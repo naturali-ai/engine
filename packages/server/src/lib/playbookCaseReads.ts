@@ -144,6 +144,62 @@ export const getPlaybookCaseMissing = async (args: {
   return { case_id: row.publicId, nodes };
 };
 
+/** A node a case needs now: an input to fill, or a confirm to answer. */
+export type PlaybookFrontierNode = { case_id: string; node_id: string };
+
+const confirmableNow = (states: CaseStates): PlaybookFrontierNode[] => {
+  return states.definition.nodes
+    .filter((node) => {
+      const view = states.views.get(node.id);
+      return (
+        node.kind === 'confirm' &&
+        view !== undefined &&
+        view.blockedBy.length === 0 &&
+        view.missing.length === 0 &&
+        (view.state === 'ready' || view.state === 'stale')
+      );
+    })
+    .map((node) => {
+      return { case_id: states.publicId, node_id: node.id };
+    });
+};
+
+/**
+ * What a case needs now, nothing later: the first wave of its missing read
+ * toward each final node, across bound upstream cases, and the confirm nodes
+ * it can answer. Empty for a case with nothing left to ask.
+ */
+export const playbookCaseFrontier = async (args: {
+  caseDbId: number;
+}): Promise<{ nodes: PlaybookFrontierNode[]; definitions: Definitions }> => {
+  const states = await caseStates({ caseDbId: args.caseDbId });
+  const definitions: Definitions = new Map();
+  const finals = states.definition.nodes.filter((node) => {
+    return node.final;
+  });
+  const firstWaves = await Promise.all(
+    finals.map(async (node) => {
+      const waves = await missingAcrossCases({
+        states,
+        node: node.id,
+        definitions,
+      });
+      return waves[0] ?? [];
+    })
+  );
+  definitions.set(states.publicId, states.definition);
+  const seen = new Set<string>();
+  const nodes = [...firstWaves.flat(), ...confirmableNow(states)].flatMap(
+    (input) => {
+      const key = `${input.case_id}/${input.node_id}`;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [{ case_id: input.case_id, node_id: input.node_id }];
+    }
+  );
+  return { nodes, definitions };
+};
+
 const mapEntry = (row: InstanceType<(typeof db)['PlaybookEntry']>) => {
   return {
     id: row.publicId,
