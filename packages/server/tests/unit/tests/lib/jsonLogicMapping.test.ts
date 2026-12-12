@@ -105,6 +105,27 @@ describe('jsonLogicMapping', () => {
       expect(value).toEqual({ a: { var: 'x' }, b: [{ var: 'y' }, 'literal'] });
     });
 
+    test.each([
+      ['==', { '==': [{ var: 'o' }, null] }],
+      ['!=', { '!=': [{ var: 'o' }, null] }],
+      ['+', { '+': [{ var: 'o' }, 1] }],
+      ['try', { try: [{ '+': [{ var: 'o' }, 1] }] }],
+    ])(
+      'an object operand to %s fails with a message naming the cause and the fix',
+      (_operator, expression) => {
+        const run = () => {
+          return evaluateLogic(expression, { o: { a: 1 } });
+        };
+        expect(run).toThrow(
+          expect.objectContaining({
+            code: 'EXPRESSION_FAILED',
+            message: expect.stringContaining('==='),
+          })
+        );
+        expect(run).not.toThrow(/^NaN$/);
+      }
+    );
+
     test('preserve returns its argument unevaluated', () => {
       expect(evaluateLogic({ preserve: { var: 'x' } }, { x: 1 })).toEqual({
         var: 'x',
