@@ -1,4 +1,5 @@
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { answerPark, parkNode } from '../../fixtures/decisionPark';
 import { mockCreateGeneration } from '../../setupTestsAfterEnv';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
@@ -104,7 +105,7 @@ describe('A loop node’s item_tool_context', () => {
         'orchestrations:UpdateOrchestration',
         'orchestrations:StartRun',
         'orchestrations:GetRun',
-        'orchestrations:SubmitHumanInput',
+        'deciders:AnswerDecision',
       ],
     });
     adminToken = setup.adminToken;
@@ -350,7 +351,7 @@ describe('A loop node’s item_tool_context', () => {
     test('a failed item keeps its place when the node parks on the others', async () => {
       const childId = await createdId({
         name: 'Parking Child',
-        nodes: [{ id: 'ask', type: 'human', prompt: 'Answer?' }],
+        nodes: [parkNode({ id: 'ask', instructions: 'Answer?' })],
       });
       const parentId = await createdId({
         name: 'Parking Fan-out',
@@ -371,9 +372,14 @@ describe('A loop node’s item_tool_context', () => {
       const [childRunId] = parked.required_action.context
         .orchestration_run_ids as string[];
 
-      const answered = await client()
-        .post(`/api/v1/orchestration-runs/${childRunId}/human-input`)
-        .send({ node_id: 'ask', output: { answer: 'yes' } });
+      const child = await client().get(
+        `/api/v1/orchestration-runs/${childRunId}`
+      );
+      const answered = await answerPark({
+        token: userToken,
+        decisionId: child.body.required_action.decision_id,
+        value: { answer: 'yes' },
+      });
       expect(answered.status).toBe(200);
 
       const settled = await client().get(
@@ -387,7 +393,11 @@ describe('A loop node’s item_tool_context', () => {
             message: expect.any(String),
           },
         },
-        { ask: { answer: 'yes' } },
+        {
+          ask: {
+            input: { type: 'value', name: 'input', value: { answer: 'yes' } },
+          },
+        },
       ]);
       expect(settled.body.state.failed_count).toBe(1);
     });

@@ -1,6 +1,6 @@
 import { DomainError } from '../errors';
 import { projectEmbeddingBilling } from './embedding';
-import { executeApprovalNode } from './orchestrationApprovalNode';
+import { executeDecisionNode } from './orchestrationDecisionNode';
 import { executeEmitEventNode } from './orchestrationEmitEventNode';
 import {
   executeLoopNode,
@@ -10,7 +10,6 @@ import {
   executeAgentNode,
   executeConditionNode,
   executeDelayNode,
-  executeHumanNode,
   executeKnowledgeNode,
   executeToolNode,
   executeTransformNode,
@@ -72,10 +71,6 @@ const dispatchSimpleNode = (args: DispatchArgs): NodeExecutionResult | null => {
       return executeTransformNode({ node: nodeDefn, state });
     case 'condition':
       return executeConditionNode({ node: nodeDefn, state });
-    case 'human':
-      return executeHumanNode({ node: nodeDefn, state });
-    case 'approval':
-      return executeApprovalNode({ node: nodeDefn, state });
     case 'delay':
       return executeDelayNode({ node: nodeDefn });
     case 'webhook':
@@ -122,6 +117,32 @@ const dispatchNestedRunNode = (
     : executeSubOrchestrationNode(nested);
 };
 
+/** The nodes that act on the run itself: an event it emits, a decision it waits on. */
+const dispatchRunScopedNode = (
+  args: DispatchArgs
+): Promise<NodeExecutionResult> | NodeExecutionResult | null => {
+  const { nodeDefn, state, projectId, runPublicId } = args;
+  if (nodeDefn.type === 'emit_event') {
+    return executeEmitEventNode({
+      node: nodeDefn,
+      state,
+      projectId,
+      runPublicId,
+    });
+  }
+  if (nodeDefn.type === 'decision') {
+    return executeDecisionNode({
+      node: nodeDefn,
+      state,
+      projectId,
+      projectIds: args.projectIds,
+      runPublicId,
+      authority: args.authority,
+    });
+  }
+  return null;
+};
+
 const dispatchNodeExecution = async (
   args: DispatchArgs
 ): Promise<NodeExecutionResult> => {
@@ -143,14 +164,9 @@ const dispatchNodeExecution = async (
   if (simple !== null) return simple;
   const nested = dispatchNestedRunNode(args);
   if (nested !== null) return nested;
+  const runScoped = dispatchRunScopedNode(args);
+  if (runScoped !== null) return runScoped;
   switch (nodeDefn.type) {
-    case 'emit_event':
-      return executeEmitEventNode({
-        node: nodeDefn,
-        state,
-        projectId,
-        runPublicId,
-      });
     case 'agent':
       return executeAgentNode({
         node: nodeDefn,

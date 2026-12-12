@@ -1,3 +1,4 @@
+import { isPlainObject } from './plainObject';
 import { agentReferences, toolReferences } from './resourceReferences';
 import { serverSideToolValidationProblem } from './serverSideToolValidation';
 import type { ValidationProblem } from './validationProblems';
@@ -11,26 +12,58 @@ type ReferencingNode = {
   agentId?: string | null;
   operationId?: string | null;
   orchestrationId?: string | null;
+  deciderId?: string | null;
+  answerer?: unknown;
+  proposedAction?: { toolId?: string } | null;
 };
 
-const TOOL_REFERENCING_TYPES = new Set(['tool', 'poll', 'approval']);
+const TOOL_REFERENCING_TYPES = new Set(['tool', 'poll']);
 
-/** The nodes whose run calls their tool; an `approval` node only proposes it. */
-const TOOL_CALLING_TYPES = new Set(['tool', 'poll']);
+type NodeReferences = {
+  agentId?: string;
+  toolIds: string[];
+  deciderId?: string;
+};
+
+/** A decision node names its proposal's tool, its answerer and its decider. */
+const decisionReferencesOf = (node: ReferencingNode): NodeReferences => {
+  const answerer = isPlainObject(node.answerer) ? node.answerer : {};
+  const answererId = typeof answerer.id === 'string' ? answerer.id : undefined;
+  const toolIds = [
+    ...(node.proposedAction?.toolId ? [node.proposedAction.toolId] : []),
+    ...(answerer.type === 'tool' && answererId ? [answererId] : []),
+  ];
+  return {
+    agentId: answerer.type === 'agent' ? answererId : undefined,
+    toolIds,
+    deciderId: node.deciderId ?? undefined,
+  };
+};
+
+/** The resources a node names: its own, or a decision node's. */
+const referencesOf = (node: ReferencingNode): NodeReferences => {
+  if (node.type === 'agent') {
+    return { agentId: node.agentId ?? undefined, toolIds: [] };
+  }
+  if (TOOL_REFERENCING_TYPES.has(node.type)) {
+    return { toolIds: node.toolId ? [node.toolId] : [] };
+  }
+  return node.type === 'decision'
+    ? decisionReferencesOf(node)
+    : { toolIds: [] };
+};
 
 /**
- * What a run of the graph starts: each node's agent, tool (an approved
- * `approval` node calls it too) and child orchestration.
+ * What a run of the graph starts: each node's agent, tool, decider and child
+ * orchestration, a decision node's answerer and proposed tool included.
  */
 export const nodeStarts = (nodes: ReferencingNode[]): CarriedAction[] => {
   return nodes.flatMap((node) => {
+    const { agentId, toolIds, deciderId } = referencesOf(node);
     const starts: CarriedAction[] = [];
-    if (node.type === 'agent' && node.agentId) {
-      starts.push(startOf({ type: 'agent', id: node.agentId }));
-    }
-    if (TOOL_REFERENCING_TYPES.has(node.type) && node.toolId) {
-      starts.push(startOf({ type: 'tool', id: node.toolId }));
-    }
+    if (agentId) starts.push(startOf({ type: 'agent', id: agentId }));
+    for (const id of toolIds) starts.push(startOf({ type: 'tool', id }));
+    if (deciderId) starts.push(startOf({ type: 'decider', id: deciderId }));
     if (node.orchestrationId) {
       starts.push(startOf({ type: 'orchestration', id: node.orchestrationId }));
     }
@@ -47,13 +80,12 @@ export const assertNodeReferencesInProject = async (args: {
   nodes: ReferencingNode[];
   projectId: number;
 }): Promise<void> => {
-  const toolIds = args.nodes.flatMap((node) => {
-    return TOOL_REFERENCING_TYPES.has(node.type) && node.toolId
-      ? [node.toolId]
-      : [];
+  const references = args.nodes.map(referencesOf);
+  const toolIds = references.flatMap((reference) => {
+    return reference.toolIds;
   });
-  const agentIds = args.nodes.flatMap((node) => {
-    return node.type === 'agent' && node.agentId ? [node.agentId] : [];
+  const agentIds = references.flatMap((reference) => {
+    return reference.agentId ? [reference.agentId] : [];
   });
   const tools = await toolReferences.requireMany({
     ids: toolIds,
@@ -68,7 +100,7 @@ export const assertNodeReferencesInProject = async (args: {
 
   const problems = args.nodes.flatMap((node, index): ValidationProblem[] => {
     const tool = node.toolId ? tools.get(node.toolId) : undefined;
-    if (!tool || !TOOL_CALLING_TYPES.has(node.type)) return [];
+    if (!tool || !TOOL_REFERENCING_TYPES.has(node.type)) return [];
     const problem = serverSideToolValidationProblem({
       tool,
       action: node.operationId,

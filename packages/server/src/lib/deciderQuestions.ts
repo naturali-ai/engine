@@ -1,4 +1,9 @@
 import { DomainError } from '../errors';
+import {
+  compileJsonSchema,
+  describeViolations,
+  schemaViolations,
+} from './jsonSchemaValidator';
 import { isPlainObject } from './plainObject';
 
 /**
@@ -35,8 +40,16 @@ export type ScoreQuestion = {
   levels: DeciderLevel[];
 };
 
+/** A free-form answer: any JSON value the question's `schema` accepts. */
+export type ValueQuestion = {
+  type: 'value';
+  name: string;
+  instructions: string;
+  schema: Record<string, unknown>;
+};
+
 export type DeciderQuestion =
-  PredicateQuestion | ChoiceQuestion | ScoreQuestion;
+  PredicateQuestion | ChoiceQuestion | ScoreQuestion | ValueQuestion;
 
 export type DeciderQuestions = DeciderQuestion[];
 
@@ -70,7 +83,8 @@ export type DecisionAnswer =
       score: number;
       probabilities?: LevelProbability[];
       confidence?: number;
-    };
+    }
+  | { type: 'value'; name: string; value: unknown };
 
 /**
  * A question name is a JSON Schema property name and a JSON Logic `var` path
@@ -89,6 +103,7 @@ const QUESTION_FIELDS: Record<DeciderQuestion['type'], ReadonlySet<string>> = {
   predicate: new Set(['type', 'name', 'instructions']),
   choice: new Set(['type', 'name', 'instructions', 'choices']),
   score: new Set(['type', 'name', 'instructions', 'levels']),
+  value: new Set(['type', 'name', 'instructions', 'schema']),
 };
 
 const invalid = (message: string): DomainError => {
@@ -157,6 +172,10 @@ const parseChoices = (args: {
   return choices;
 };
 
+const isQuestionType = (value: unknown): value is DeciderQuestion['type'] => {
+  return typeof value === 'string' && Object.hasOwn(QUESTION_FIELDS, value);
+};
+
 /** The fields every question type shares, validated. */
 const readQuestionHeader = (args: {
   path: string;
@@ -169,8 +188,10 @@ const readQuestionHeader = (args: {
     throw invalid(`${path} must be an object.`);
   }
   const { type, name, instructions } = question;
-  if (type !== 'predicate' && type !== 'choice' && type !== 'score') {
-    throw invalid(`${path}.type must be one of predicate, choice or score.`);
+  if (!isQuestionType(type)) {
+    throw invalid(
+      `${path}.type must be one of predicate, choice, score or value.`
+    );
   }
   for (const field of Object.keys(question)) {
     if (!QUESTION_FIELDS[type].has(field)) {
@@ -186,6 +207,21 @@ const readQuestionHeader = (args: {
     throw invalid(`${path}.instructions must be a non-empty string.`);
   }
   return { type, name, instructions, question };
+};
+
+/** A value question's `schema`: a JSON Schema object that compiles. */
+const parseValueSchema = (args: {
+  path: string;
+  schema: unknown;
+}): Record<string, unknown> => {
+  const at = `${args.path}.schema`;
+  if (!isPlainObject(args.schema)) {
+    throw invalid(`${at} must be a JSON Schema object.`);
+  }
+  if (!compileJsonSchema(args.schema)) {
+    throw invalid(`${at} is not a valid JSON Schema.`);
+  }
+  return args.schema;
 };
 
 const parseQuestion = (args: {
@@ -214,6 +250,13 @@ const parseQuestion = (args: {
           items: question.levels,
           keys: ['label', 'description'],
         }),
+      };
+    case 'value':
+      return {
+        type,
+        name,
+        instructions,
+        schema: parseValueSchema({ path, schema: question.schema }),
       };
   }
 };
@@ -266,6 +309,8 @@ const agentAnswerSchema = (
         minimum: 0,
         maximum: question.levels.length - 1,
       };
+    case 'value':
+      return question.schema;
   }
 };
 
@@ -292,6 +337,30 @@ export const compileAnswerSchema = (
 };
 
 /**
+ * A value answer checked against its question's schema. A provider may not
+ * enforce a structured-output schema, so the value is held to it here.
+ */
+export const machineValueAnswer = (args: {
+  path: string;
+  question: ValueQuestion;
+  value: unknown;
+}): DecisionAnswer => {
+  const violations = schemaViolations({
+    schema: args.question.schema,
+    value: args.value,
+  });
+  if (args.value === undefined || violations.length > 0) {
+    throw new DomainError(
+      'DECISION_ANSWER_INVALID',
+      `${args.path} does not satisfy the question's schema: ${
+        violations.length > 0 ? describeViolations(violations) : 'no value'
+      }.`
+    );
+  }
+  return { type: 'value', name: args.question.name, value: args.value };
+};
+
+/**
  * Maps an agent answer object that already satisfies
  * {@link compileAnswerSchema} to the decision's `answers`, in question order.
  */
@@ -309,6 +378,8 @@ export const toDecisionAnswers = (args: {
         return { type: 'choice', name, choice: String(value) };
       case 'score':
         return { type: 'score', name, score: Number(value) };
+      case 'value':
+        return machineValueAnswer({ path: name, question, value });
     }
   });
 };

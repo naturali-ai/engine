@@ -115,6 +115,7 @@ import { oauthConnectionSignInActor } from './2026-12-10-oauthConnectionSignInAc
 import { sessionConversationActor } from './2026-12-10-sessionConversationActor';
 import { sessionConversationActorContracted } from './2026-12-10-sessionConversationActorContracted';
 import { approvalsAreDecisions } from './2026-12-12-approvalsAreDecisions';
+import { decisionNodes } from './2026-12-12-decisionNodes';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -251,4 +252,5 @@ export const MIGRATIONS: Migration[] = [
   actorIdentities,
   actorIdentitiesContracted,
   approvalsAreDecisions,
+  decisionNodes,
 ];

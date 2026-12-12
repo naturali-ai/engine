@@ -44,7 +44,7 @@ Escalate to a graph only when the work needs something an agent loop cannot expr
 | --- | --- |
 | **Steps run in parallel and rejoin** | [Parallel execution rounds](/docs/modules/orchestrations#parallel-execution) and [`activation_group` fan-in](/docs/modules/orchestrations#activation-groups-fan-in). An agent loop is sequential |
 | **The branch must be auditable, not inferred** | A [`condition` node](/docs/modules/orchestrations#node-types) emits a label an edge selects on, and every attempt lands in a [node execution](/docs/modules/orchestrations#node-executions) record. A model choosing its own next step leaves no such record |
-| **A human signs off mid-run** | [`human`](/docs/modules/orchestrations#human-nodes) and [`approval`](/docs/modules/orchestrations#approval-nodes) nodes park the run and resume it later |
+| **A human signs off mid-run** | A [`decision`](/docs/modules/orchestrations#decision-nodes) node parks the run on a decision a person answers and resumes it later |
 | **The wait outlives the request** | [Durable background execution](/docs/modules/orchestrations#durable-background-execution) — `delay`, `poll`, and the `sleeping` status let a run span hours or days holding no connection open |
 | **The entity revisits states over days** | A [workflow](/docs/modules/workflows) — see the rest of this page |
 

@@ -1,4 +1,5 @@
 import { testGrant } from '../../fixtures/bootstrap';
+import { parkNode } from '../../fixtures/decisionPark';
 import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
@@ -184,7 +185,7 @@ describe('Share references through served versions and attachments', () => {
       return createIn(granteeId, '/api/v1/orchestrations', {
         name,
         nodes: [
-          { id: 'approval', type: 'human', prompt: 'Go?', options: ['go'] },
+          parkNode({ id: 'approval', instructions: 'Go?' }),
           { id: 'call', type: 'tool', tool_id: tool.id },
         ],
         edges: [{ from: 'approval', to: 'call' }],
@@ -208,9 +209,7 @@ describe('Share references through served versions and attachments', () => {
     expect(cancelled.status).toBe(200);
     for (const id of [pinned, finished, idle]) {
       await update('patch', `/api/v1/orchestrations/${id}`, {
-        nodes: [
-          { id: 'approval', type: 'human', prompt: 'Go?', options: ['go'] },
-        ],
+        nodes: [parkNode({ id: 'approval', instructions: 'Go?' })],
         edges: [],
       });
     }

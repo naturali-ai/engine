@@ -7,6 +7,7 @@ import {
 import { recoverPlaybookExports } from 'src/lib/playbookExportRender';
 
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
+import { parkNode } from '../../fixtures/decisionPark';
 import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { pollUntil } from '../../fixtures/poll';
 import { authenticatedTestClient } from '../../testClient';
@@ -112,7 +113,7 @@ beforeAll(async () => {
     .send({
       project_id: projectId,
       name: 'jobs-human',
-      nodes: [{ id: 'ask', type: 'human', prompt: 'Approve?' }],
+      nodes: [parkNode({ id: 'ask', instructions: 'Approve?' })],
       edges: [],
     });
   humanOrchestrationId = orchestration.body.id;

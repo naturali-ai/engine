@@ -64,7 +64,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `error`            | object \| null | `{ code, message, meta? }` when `status` is `failed` ([recorded failure](/docs/api#recorded-failures)) |
 | `usage`            | object         | What the run cost: token/cost roll-up (`input_tokens`, `output_tokens`, `cached_tokens`, `cache_write_tokens`, `reasoning_tokens`, `cost_usd`) summed across this run's generations **and every run it started** through `loop` / `sub_orchestration` nodes, at any depth (see [Run usage](#run-usage)). Present only on the single-run read; omitted from run lists and every write's response, a start with `wait: true` included |
 | `usage_own`        | object         | The same roll-up restricted to **this run's own nodes**, excluding nested runs. Equal to `usage` for a run with no children. Present only on the single-run read, like `usage` |
-| `required_action`  | object \| null | Present when status is `awaiting_input` — why the run is parked (see [Human Nodes](#human-nodes) and [Pausing a run](#pausing-a-run)) |
+| `required_action`  | object \| null | Present when status is `awaiting_input` — why the run is parked (see [Decision Nodes](#decision-nodes) and [Pausing a run](#pausing-a-run)) |
 | `pause_requested_at` | string \| null | ISO 8601 instant an operator pause was requested, or `null` when none is in force. Independent of `status` (see [Pausing a run](#pausing-a-run)) |
 | `pause_reason`     | string \| null | The reason supplied with the pause, when one was               |
 | `trace_id`         | string \| null | Linked observability trace, if any                                |
@@ -111,8 +111,7 @@ A record holds external I/O only (resolved input, returned artifact) and no gene
 | `transform`    | Evaluates a [JSON Logic](../advanced/expressions-and-templating.md#json-logic) rule against the current state. Uses `expression`.                                  |
 | `knowledge`    | Searches a knowledge source via the [Knowledge](./knowledge.md) module. Uses `input_mapping` with `query` and optional `memoryStoreIds`. |
 | `condition`    | Evaluates a JSON Logic rule and emits a string label. Downstream edges use `condition: "<label>"` to select the active branch.      |
-| `human`        | Pauses the run and waits for external input. The run enters `awaiting_input` status with `required_action`.                         |
-| `approval`     | Proposes a guarded tool call and pauses for a human decision via the [Approvals](./deciders.md#approvals) queue. Uses `tool_id`, `arguments`, and `expires_in`. See [Approval Nodes](#approval-nodes).                         |
+| `decision`     | Opens a [decision](./deciders.md) on a decider, on inline `questions` with an `answerer`, or on a `proposed_action` a person approves. A machine's answer continues the run; a person's leaves it `awaiting_input` until the answer or expiry. See [Decision Nodes](#decision-nodes). |
 | `loop`         | Iterates a state collection, running a sub-orchestration per item. Uses `orchestration_id`, `collection`, `item_variable`, `input_mapping`, `parallelism`, `on_item_error`, `context_keys` and `item_tool_context`. See [Loops](#loops-collection-iteration). |
 | `poll`         | Calls a tool on an interval until a JSON Logic exit condition on the response holds. Uses `tool_id`, `exit_condition`, and `interval`. See [Polling](#polling). |
 | `delay`        | Waits for a fixed `duration`, then continues. Accepts `5s`/`5m`/`2h`/`500ms` or ISO 8601 (`PT5S`).                                   |
@@ -120,7 +119,7 @@ A record holds external I/O only (resolved input, returned artifact) and no gene
 | `webhook`      | Pauses awaiting an inbound callback (`mode: "receive"`). The run enters `awaiting_input` with `required_action.type: "webhook_receive"`; resume it via `human-input`. (To send data _out_ of a graph, use `emit_event`.) |
 | `sub_orchestration` | Runs another orchestration as a single step. Uses `orchestration_id`; the child's input is the node's `input_mapping` result. The node's artifact is the **child run's `output`** — the child's [`output_mapping`](#run-output) result, or `{ terminalNodeId: terminalArtifact }` when it declares none. `state_mapping` values are JSON Logic, whose `var` reader descends dot-paths, so `{"var": "output.terminalNodeId.someField"}` pulls a deep field directly. |
 
-An orchestration does no more than its writer could. Every create, update, version restore and formation apply needs the start action of every node's target in the graph the write leaves: `agents:CreateAgentGeneration` on an `agent` node's agent, `tools:CallTool` on a `tool`, `poll` or `approval` node's tool, and `orchestrations:StartRun` on a `sub_orchestration` or `loop` node's orchestration. One it lacks is `403 ACTION_NOT_HELD` (`meta.action`, `meta.resource`), asked before the target is looked up. A run checks each start again under the authority it runs under, where the target starts: a child run its authority may not start (`orchestrations:StartRun` on the child) fails the node with `FORBIDDEN`.
+An orchestration does no more than its writer could. Every create, update, version restore and formation apply needs the start action of every node's target in the graph the write leaves: `agents:CreateAgentGeneration` on an `agent` node's agent, `tools:CallTool` on a `tool` or `poll` node's tool and on a `decision` node's `proposed_action` tool or tool answerer, `agents:CreateAgentGeneration` on a `decision` node's agent answerer, `deciders:CreateDecision` on its decider, and `orchestrations:StartRun` on a `sub_orchestration` or `loop` node's orchestration. One it lacks is `403 ACTION_NOT_HELD` (`meta.action`, `meta.resource`), asked before the target is looked up. A run checks each start again under the authority it runs under, where the target starts: a child run its authority may not start (`orchestrations:StartRun` on the child) fails the node with `FORBIDDEN`.
 
 ### Node artifacts
 
@@ -133,8 +132,8 @@ Every completed node produces an **artifact**: what `state_mapping` reads as `ou
 | `transform` | `{ result }` — the evaluated `expression`. |
 | `condition` | No artifact; the node emits a branch label. Its namespace entry is `{ label }`, read as `{"var": "nodes.<id>.label"}`. |
 | `knowledge` | `{ results }` — the matched entries. |
-| `human`, `webhook` (`mode: "receive"`) | The payload submitted to `submit-human-input`, verbatim. |
-| `approval` | `{ decision, decisionId, resolvedByPrincipalType, resolvedByPrincipalId, reason, result, editedArgs }` — see [Approval Nodes](#approval-nodes). |
+| `decision` | The decision's `answers_by_name`: each answer keyed by its question's `name` — `{"var": "output.shipping.value.city"}` reads a `value` question's answer, `{"var": "output.approval.approved"}` a `proposed_action`'s. An expired decision's is `{}`. See [Decision Nodes](#decision-nodes). |
+| `webhook` (`mode: "receive"`) | The payload submitted to `submit-human-input`, verbatim. |
 | `loop` | `{ results, failed_count }` — one entry per item, each the sub-run's `output`. See [Loops](#loops-collection-iteration). |
 | `poll` | `{ result, attempts, conditionMet, timedOut }`. See [Polling](#polling). |
 | `delay` | `{ waited }` — the `duration` as declared. |
@@ -158,7 +157,7 @@ A mismatch never fails the run. The node-level schema is a parsing aid, not a va
 [Guardrails](./guardrails.md) classify a `tool` node's call at dispatch over the **project + tool** scopes (no agent in scope); the strictest [action class](./guardrails.md#action-classes) applies:
 
 - **A / passing B** — the tool runs with the (cleaned) `input_mapping` result.
-- **C (human sign-off)** — the run parks on the node (`required_action.type: "approval"`) and files an [approval decision](./deciders.md#approvals) with the frozen arguments, like an [approval node](#approval-nodes). Approval re-dispatches the tool and follows its success edge; rejection/expiry never runs it: a matching `condition: "rejected"` / `"expired"` edge follows, and with none the run fails (`ORCHESTRATION_APPROVAL_REJECTED` / `ORCHESTRATION_APPROVAL_EXPIRED`), as for an [approval node](#approval-nodes).
+- **C (human sign-off)** — the run parks on the node (`required_action.type: "decision"`) and opens an [approval decision](./deciders.md#approvals) with the frozen arguments, like a [decision node's `proposed_action`](#decision-nodes). Approval re-dispatches the tool and follows its success edge; rejection/expiry never runs it: a matching `condition: "rejected"` / `"expired"` edge follows, and with none the run fails (`ORCHESTRATION_DECISION_REJECTED` / `ORCHESTRATION_DECISION_EXPIRED`).
 - **D / tripwire** — a routable **`blocked`** outcome: a `{ status, reason }` artifact plus a `blocked` (or `tripwire`) branch label for an edge with `condition: "blocked"`. An unlabeled success edge does not follow a blocked node.
 
 Guardrails attach to the [tool](./tools.md) (or the project) via `guardrail_ids`; there is no per-node guardrail field.
@@ -352,7 +351,7 @@ Runs execute in a **queue-backed durable worker**, detached from the starting re
 
 - `start-orchestration-run` persists the run, enqueues a `continue` task and returns `status: "queued"`; no node executes in the request. Follow with `get-orchestration-run` or lifecycle [webhook](./webhooks.md) events. By default the worker loop runs inside the API process.
 - `delay` and `poll` waits park the run as **`sleeping`** (DB state only, no worker); the scheduler enqueues a `wake` task at the persisted wake time, so `delay: "2h"` survives a restart.
-- `human` and `webhook (mode: receive)` nodes park the run as **`awaiting_input`**. `submit-human-input` applies the payload, drives the run inline and returns the settled result; `resume-orchestration-run` carries no `node_id` or payload, so it re-drives from the last checkpoint and re-parks on the same node.
+- A `decision` node a person answers parks the run as **`awaiting_input`**; the answer or the expiry resumes it ([Decision Nodes](#decision-nodes)). A `webhook (mode: receive)` node parks it too: `submit-human-input` applies the payload, drives the run inline and returns the settled result.
 - An **operator** parks a run with [`POST /api/v1/orchestration-runs/{orchestration_run_id}/pause`](/docs/api/orchestrations/pause-orchestration-run) ([Pausing a run](#pausing-a-run)).
 
 **Run identity.** Each run stores the authority it was started under, pinned to the run's project: the starter's grant and every cap on it (a key's `policy_ids`, an OAuth consent, an IAM token's bound), or a trigger's `policy_ids` for a firing nobody called. Every drive, inline, queued, woken, redriven or resumed, runs under it; whoever resumes the run lends it nothing. It is passed in-process as a value: no token is minted for a run's own calls, so none expires under long work.
@@ -436,7 +435,7 @@ A run the platform starts — a [trigger](./triggers.md) firing, a [workflow](./
 
 Each **side-effecting** node execution (`agent`, `tool`, `emit_event`, `sub_orchestration`, `loop`) is written under a run-scoped idempotency key `{orchestration_run_id}:{node_id}:{attempt}`, inserted `running` **before** the side effect and updated in place after. A **redelivery** of the same `(run, node, attempt)` finds the key `completed` and reuses the stored output; a **retry** (new attempt) is a new key and runs for real.
 
-A worker that crashes between the side effect and marking the key `completed` leaves a `running` key. An `http` tool node forwards its key verbatim as an **`Idempotency-Key`** request header so downstream services can dedupe that window. Pure nodes (`condition`, `transform`, `delay`, `human`, `approval`, `webhook`) are unkeyed.
+A worker that crashes between the side effect and marking the key `completed` leaves a `running` key. An `http` tool node forwards its key verbatim as an **`Idempotency-Key`** request header so downstream services can dedupe that window. Pure nodes (`condition`, `transform`, `delay`, `decision`, `webhook`) are unkeyed.
 
 #### Interrupted tool nodes
 
@@ -452,7 +451,7 @@ What the redelivering worker does with a `running` key on a `tool` node is the n
   "nodes": [
     { "id": "charge", "type": "tool", "tool_id": "tool_payments", "on_interrupted": "unknown" },
     { "id": "receipt", "type": "tool", "tool_id": "tool_mailer" },
-    { "id": "reconcile", "type": "human", "prompt": "Check the charge with the provider." }
+    { "id": "reconcile", "type": "decision", "proposed_action": { "tool_id": "tool_payments_refund" }, "instructions": "Check the charge with the provider." }
   ],
   "edges": [
     { "from": "charge", "to": "receipt" },
@@ -478,11 +477,11 @@ The parked run carries `required_action.type: "paused"` with the operator's `rea
 | `running` | The round in flight finishes; the loop parks the **frontier** — the nodes that had not started — at the checkpoint after it. Nothing after that runs |
 | `queued` | Parked immediately, with the graph's start nodes as the frontier. Nothing has executed |
 | `sleeping` | Parked immediately, **keeping the wake it was due**. The scheduler only claims a `sleeping` run, so the wake finds a parked run and does nothing; resuming puts it back to `sleeping` at the instant it already was |
-| `awaiting_input` | The node's own `required_action` stands, unchanged. The pause is still recorded, which is what refuses `submit-human-input` below |
+| `awaiting_input` | The node's own `required_action` stands, unchanged. The pause is still recorded, which is what holds an answer and refuses `submit-human-input` below |
 
 Pausing is **idempotent** (a second pause answers with the run unchanged); a settled run answers `409 ORCHESTRATION_RUN_NOT_PAUSABLE`.
 
-**Only `resume` lifts a pause.** While one is in force, `submit-human-input` answers `409 ORCHESTRATION_RUN_PAUSED` and an [approval](./deciders.md#approvals) answer does not drive the run; answering still records the decision, and resume re-drives the parked node, which opens a fresh one.
+**Only `resume` lifts a pause.** While one is in force, `submit-human-input` answers `409 ORCHESTRATION_RUN_PAUSED` and answering the decision a run waits on does not drive it: the answer is kept, and `resume` continues the run from it. Resumed before the answer, the run stays parked on the same decision.
 
 **A pause fans out to nested runs; a resume does not.** Every `loop` / `sub_orchestration` descendant parks at its own next checkpoint, and a child started after the pause is born paused. Each descendant is resumed by its own id, reachable through `parent_orchestration_run_id`.
 
@@ -647,7 +646,7 @@ A `loop` / `sub_orchestration` child that parks (`awaiting_input`, `sleeping`) p
 }
 ```
 
-Resolve the child (its own `submit-human-input`, approval or wake). When every listed child has settled, the parent resumes from the node: it takes the child's `output` (a `loop`, its `results` in item order), or fails as [above](#a-child-runs-failure-fails-its-parent). A `loop` keeps starting its remaining batches while an item is parked.
+Resolve the child (its own decision, callback or wake). When every listed child has settled, the parent resumes from the node: it takes the child's `output` (a `loop`, its `results` in item order), or fails as [above](#a-child-runs-failure-fails-its-parent). A `loop` keeps starting its remaining batches while an item is parked.
 
 - `submit-human-input` on the parent's node is `400 ORCHESTRATION_HUMAN_NODE_MISMATCH`: only the children's settle satisfies it.
 - A parent [paused](#pausing-a-run) when its child settles stays parked; its `resume` takes the settled outcome instead of starting the child again.
@@ -789,7 +788,7 @@ Pinning is per run: a `loop` / `sub_orchestration` node starts a **new** child r
 
 Every node attempt persists a [NodeExecution](#nodeexecution) record: resolved `input_mapping`, `output` artifact, `status`, and on failure the structured `error`, written even when the node throws, so the record shows which node failed, with what input, and why.
 
-[`GET /api/v1/orchestration-runs/{orchestration_run_id}/node-executions`](/docs/api/orchestrations/list-orchestration-run-node-executions) pages them oldest first ([list envelope](../api/index.md#pagination); default `limit` 50, max 100), retries and skipped nodes included. Guarded by `orchestrations:GetRun`; a run read, run list, run write response or `orchestration_runs.*` webhook payload carries none. A node paused for human input is `status: "requires_action"`; when `submit-human-input` satisfies it, the same record becomes `completed` with the payload as `output` (a re-entered pause reuses the record). On completion, nodes never reached (an un-traversed condition branch, an activation group that never fired) are `status: "skipped"` with `null` `input`/`output`/timestamps ([Conditional Branching in Orchestrations](/docs/tutorials/conditional-orchestration)). Reading a finished run: [Orchestrate a Sonnet - Step 9 (Inspect the run state)](/docs/tutorials/orchestrate-a-sonnet#step-9--inspect-the-run-state).
+[`GET /api/v1/orchestration-runs/{orchestration_run_id}/node-executions`](/docs/api/orchestrations/list-orchestration-run-node-executions) pages them oldest first ([list envelope](../api/index.md#pagination); default `limit` 50, max 100), retries and skipped nodes included. Guarded by `orchestrations:GetRun`; a run read, run list, run write response or `orchestration_runs.*` webhook payload carries none. A node parked on a decision or a callback is `status: "requires_action"`; when the answer or the callback resumes it, the same record becomes `completed` with the node's output (a re-entered pause reuses the record). On completion, nodes never reached (an un-traversed condition branch, an activation group that never fired) are `status: "skipped"` with `null` `input`/`output`/timestamps ([Conditional Branching in Orchestrations](/docs/tutorials/conditional-orchestration)). Reading a finished run: [Orchestrate a Sonnet - Step 9 (Inspect the run state)](/docs/tutorials/orchestrate-a-sonnet#step-9--inspect-the-run-state).
 
 ### Run usage
 
@@ -876,7 +875,7 @@ Each generation carries its own `trace_id` for the full [trace](./traces.md) of 
 
 The bag is **write-only**: it is accepted at run start and never returned on a run read, because what it carries is a credential and a run is a record every principal who may read runs can read. It does not outlive the work either — the bag is cleared once the run reaches a terminal state (`completed`, `failed`, `cancelled` or `expired`), the same way an [eval run's](evaluations.md#run-tool-context) is.
 
-It is stored **on the run** and re-read at every step (queued start, scheduler wake, human/approval resume, crash redrive) and inherited in full by `loop` / `sub_orchestration` children unless the node sets [`context_keys`](#narrowing-what-a-child-run-inherits) or, on a `loop`, [`item_tool_context`](#per-item-tool-context). Header name = the deployment's [context prefix](../advanced/tool-context.md#configuring-the-header-prefix) + the key **verbatim**; an invalid or colliding key is `400 INVALID_TOOL_CONTEXT_KEY` at start time, before any run is created; the reserved identity keys (`session_id`, `actor_id`, `actor_external_id`) are stripped. It reaches an `agent` node's generation and a `tool` or `poll` node's direct call; such a tool resolves its `{{context:}}` headers and [`preset_parameters`](../advanced/tool-context.md#pinning-a-parameter-to-the-runs-value) from the run's bag.
+It is stored **on the run** and re-read at every step (queued start, scheduler wake, decision resume, crash redrive) and inherited in full by `loop` / `sub_orchestration` children unless the node sets [`context_keys`](#narrowing-what-a-child-run-inherits) or, on a `loop`, [`item_tool_context`](#per-item-tool-context). Header name = the deployment's [context prefix](../advanced/tool-context.md#configuring-the-header-prefix) + the key **verbatim**; an invalid or colliding key is `400 INVALID_TOOL_CONTEXT_KEY` at start time, before any run is created; the reserved identity keys (`session_id`, `actor_id`, `actor_external_id`) are stripped. It reaches an `agent` node's generation and a `tool` or `poll` node's direct call; such a tool resolves its `{{context:}}` headers and [`preset_parameters`](../advanced/tool-context.md#pinning-a-parameter-to-the-runs-value) from the run's bag.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -941,7 +940,7 @@ A run carrying `{"ocaToken": "…", "tenant": "acme"}` hands that child `tenant`
 - **Nothing merges it into run state.** No node sees it, no `{ "var": … }` reads it, a strict `input_schema` never has to tolerate it.
 - **The server writes nothing here; no key is reserved.** `status`, `orchestration_version`, `trace_id`, `usage`, `artifacts`, `input`, `state` are fields of their own.
 
-It survives every drive (queued start, scheduler wake, human or approval resume, crash redrive). A non-object `metadata` is `400 VALIDATION_FAILED` at start time; no run is created. Unlike `tool_context`, it is **not** inherited by `loop` / `sub_orchestration` children; pass one per child through the graph.
+It survives every drive (queued start, scheduler wake, decision resume, crash redrive). A non-object `metadata` is `400 VALIDATION_FAILED` at start time; no run is created. Unlike `tool_context`, it is **not** inherited by `loop` / `sub_orchestration` children; pass one per child through the graph.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -983,31 +982,60 @@ curl -X POST https://api.example.com/api/v1/orchestration-runs \
 
 Filtering runs by a metadata key is not supported; filter client-side.
 
-### Human Nodes
+### Decision Nodes
 
-At a `human` node the run pauses and the run read carries `required_action`:
+A `decision` node opens a [decision](./deciders.md) whose `source` is `{ type: "orchestration_run", id, node }`. It takes exactly one of:
+
+| Field | The decision |
+| --- | --- |
+| `decider_id` | Asks the [decider](./deciders.md)'s questions of its answerer, escalation included |
+| `questions` + `answerer` | Asks the questions inline (the shape [`POST /api/v1/decisions`](/docs/api/deciders/create-inline-decision) takes) of an agent, a tool or a person |
+| `proposed_action` | Holds one `approval` question about `{ tool_id, action?, arguments }`, answered by a person; `instructions`, `reasoning`, `evidence` and `predicted_impact` go on it |
+
+`input` (JSON Logic, `{}` when omitted) is the decision's input, and `arguments`, `reasoning`, `evidence` and `predicted_impact` are resolved against run state and **frozen** onto the decision when it opens. `expires_in` (60 to 2592000 seconds, default 86400) is how long a person has to answer; beside an agent or tool answerer it is refused. Any other combination, and a node of type `human` or `approval`, is `400 ORCHESTRATION_VALIDATION_FAILED`.
+
+A `value` question carries a free-form answer its `schema` accepts:
+
+```json
+{
+  "id": "ask_owner",
+  "type": "decision",
+  "questions": [
+    {
+      "type": "value",
+      "name": "shipping",
+      "instructions": "Where does this order ship?",
+      "schema": { "type": "object", "properties": { "city": { "type": "string" } }, "required": ["city"] }
+    }
+  ],
+  "answerer": { "type": "person" },
+  "expires_in": 86400
+}
+```
+
+An agent or tool answer settles the decision and the run continues in the same execution; a failed decision fails the node, which its `retry` and `error` edges handle. A decision waiting on a person leaves the run `awaiting_input`:
 
 ```json
 {
   "required_action": {
-    "type": "human_input",
-    "node_id": "approval",
-    "prompt": "Please approve or reject."
+    "type": "decision",
+    "node_id": "ask_owner",
+    "decision_id": "dec_V1StGXR8Z5jdHi6B",
+    "expires_at": "2026-12-13T13:00:00Z"
   }
 }
 ```
 
-`required_action.type`: `human_input` for a `human` node, `webhook_receive` for a `webhook` node in `mode: "receive"`, `paused` for an [operator pause](#pausing-a-run) (no node; carries a `reason`). The first two resume via [`POST /orchestration-runs/{id}/human-input`](/docs/api/orchestrations/submit-human-input) with the paused `node_id`; webhook-receive nodes have no separate callback endpoint.
+The wait is in [`GET /api/v1/decisions`](/docs/api/deciders/list-decisions) `?status=pending`. Answering it with [`POST /api/v1/decisions/{decision_id}/answer`](/docs/api/deciders/answer-decision), which `deciders:AnswerDecision` under `deciders:SourceType` `orchestration_run` allows, resumes the run; so does the expiry. The node's output is the decision's `answers_by_name`.
 
-### Approval Nodes
+How the node routes:
 
-An `approval` node proposes a guarded tool call, opens an [approval decision](./deciders.md#approvals) (`source: { type: "orchestration_run", id, node }`) and pauses with `required_action.type: "approval"` (`decision_id`, `expires_at`). It resumes **only** when a person answers that decision with [`POST /api/v1/decisions/{decision_id}/answer`](/docs/api/deciders/answer-decision), or on server-side expiry (an expired decision never executes).
+- **`proposed_action`** — the decision (`approved` | `rejected` | `expired`) is the node's branch label. `condition: "approved"` / `"rejected"` / `"expired"` edges route by it, and an **unlabeled** edge follows **only on approval**. A rejection or expiry no edge matches fails the run: `ORCHESTRATION_DECISION_REJECTED` / `ORCHESTRATION_DECISION_EXPIRED`, `error.meta` naming `decision_id` and `node_id`.
+- **Otherwise** — the unlabeled edge follows once the decision completes. `expired` is the only label; an expiry no edge matches fails the run with `ORCHESTRATION_DECISION_EXPIRED`.
 
-`arguments`, `reasoning`, `evidence` and `predicted_impact` mappings are resolved against run state and **frozen** onto the decision when it opens. The decision (`approved` | `rejected` | `expired`) is the node's branch label:
+A parent run, a [workflow `on_enter` dispatch](./workflows.md) and a playbook node read such a failure as any failed run.
 
-- Edges labeled `condition: "approved"` / `"rejected"` / `"expired"` route by decision.
-- An **unlabeled** edge follows **only on approval**.
-- A `rejected` / `expired` decision with no edge matching it fails the run: `status: failed`, `error.code` `ORCHESTRATION_APPROVAL_REJECTED` / `ORCHESTRATION_APPROVAL_EXPIRED`, `error.meta` naming `decision_id` and `node_id`. A parent run, a [workflow `on_enter` dispatch](./workflows.md) and a playbook node read it as any failed run.
+`required_action.type` is `decision` for a `decision` node (or a `tool` node a guardrail held), `webhook_receive` for a `webhook` node in `mode: "receive"`, which resumes through [`POST /orchestration-runs/{id}/human-input`](/docs/api/orchestrations/submit-human-input) with the paused `node_id`, `child_run` for a node parked on its children, and `paused` for an [operator pause](#pausing-a-run).
 
 ### Common Errors
 
@@ -1020,15 +1048,15 @@ An `approval` node proposes a guarded tool call, opens an [approval decision](./
 | _the underlying code_              | varies | A node threw while executing. The originating error propagates **unchanged** rather than being wrapped — a referenced `agent_id`/`tool_id` that no longer exists surfaces `RESOURCE_NOT_FOUND`, and a failing `http` tool surfaces that tool's own error | Do not key error handling on `ORCHESTRATION_NODE_FAILED` for these; read the failing node's `error.code` from its [node execution](#node-executions) record |
 | `ORCHESTRATION_POLL_EXHAUSTED`     | —      | A `poll` node's `max_iterations` was reached with `failOnTimeout: true`                       | Raise `max_iterations`/`interval`, or handle `conditionMet: false` downstream instead of setting `failOnTimeout` — see [Polling](#polling) |
 | `ORCHESTRATION_RUN_DEPTH_LIMIT`    | `409`  | Starting the next `loop` / `sub_orchestration` child would nest past the effective bound — usually a graph naming itself, directly or through a cycle of two graphs | Walk `parent_orchestration_run_id` up from the failed run to find the node that re-enters a graph already in the chain; raise the project's `max_orchestration_run_depth` only if the composition is legitimately that deep — see [Nesting depth](#nesting-depth) |
-| `ORCHESTRATION_APPROVAL_REJECTED`  | `422`  | An `approval` node, or a `tool` node a class-C guardrail held, was rejected and no `condition: "rejected"` edge leaves it | Add a `rejected` edge from `error.meta.node_id` to handle the refusal — see [Approval nodes](#approval-nodes) |
+| `ORCHESTRATION_DECISION_REJECTED`  | `422`  | A `decision` node's `proposed_action`, or a `tool` node a class-C guardrail held, was rejected and no `condition: "rejected"` edge leaves it | Add a `rejected` edge from `error.meta.node_id` to handle the refusal — see [Decision nodes](#decision-nodes) |
 | `ORCHESTRATION_NODE_OUTCOME_UNKNOWN` | `422` | A `tool` node with `on_interrupted: unknown` was found interrupted with no recorded result, and no `condition: "unknown"` edge leaves it | Check with the receiving service whether the call under `error.meta.idempotency_key` took effect; add an `unknown` edge from `error.meta.node_id` to route it — see [Interrupted tool nodes](#interrupted-tool-nodes) |
-| `ORCHESTRATION_APPROVAL_EXPIRED`   | `422`  | The same node's approval expired undecided and no `condition: "expired"` edge leaves it | Add an `expired` edge from `error.meta.node_id`, or widen the approval window (`expires_in`) — see [Approval nodes](#approval-nodes) |
+| `ORCHESTRATION_DECISION_EXPIRED`   | `422`  | The decision a node waited on expired unanswered and no `condition: "expired"` edge leaves it | Add an `expired` edge from `error.meta.node_id`, or widen the window (`expires_in`) — see [Decision nodes](#decision-nodes) |
 | `ORCHESTRATION_NESTED_RUN_FAILED`  | `422`  | A `loop` / `sub_orchestration` child settled `failed`/`cancelled`/`expired` carrying no code of its own | Read the child run (`parent_orchestration_run_id` points back at this one) — a child that *does* carry a code fails its parent under that code instead — see [A child run's failure fails its parent](#a-child-runs-failure-fails-its-parent) |
 | `IDEMPOTENCY_KEY_REUSED`           | `409`  | An `idempotency_key` was reused with a different `orchestration_id`, `input`, `tool_context` or `metadata`                    | Send the changed request under a new key; repeating the original body under this key replays the run it already names — see [Starting a run at most once](#starting-a-run-at-most-once) |
 | `ORCHESTRATION_RUN_NOT_PAUSABLE`   | `409`  | The run has already settled, so there is nothing left to pause                                | Nothing to do — a settled run keeps its result; pause only applies while a run is `queued`, `running`, `sleeping` or `awaiting_input` — see [Pausing a run](#pausing-a-run) |
 | `ORCHESTRATION_RUN_PAUSED`         | `409`  | `submit-human-input` was called while an operator pause is in force                           | Resume the run first, then submit the payload — an operator pause is not liftable by satisfying the node behind it — see [Pausing a run](#pausing-a-run) |
 
-**A run stuck non-terminal:** `queued` — no worker claimed its task; confirm one runs (the API process does unless `ORCHESTRATION_WORKER_DISABLED=true`). `sleeping` — a `delay`/`poll` wait or retry backoff (`active_nodes` names the node); resumes on its own. `awaiting_input` — waits for `submit-human-input`, or [`resume-orchestration-run`](#pausing-a-run) when `required_action.type` is `paused`, or the runs in `required_action.context.orchestration_run_ids` when it is `child_run`. `running` too long self-heals: the reaper reclaims the run once its lease is older than `ORCHESTRATION_RUN_LEASE_TTL_MS` ([Durable Background Execution](#durable-background-execution)).
+**A run stuck non-terminal:** `queued` — no worker claimed its task; confirm one runs (the API process does unless `ORCHESTRATION_WORKER_DISABLED=true`). `sleeping` — a `delay`/`poll` wait or retry backoff (`active_nodes` names the node); resumes on its own. `awaiting_input` — waits for the answer to `required_action.decision_id` when `required_action.type` is `decision`, for `submit-human-input` when it is `webhook_receive`, or [`resume-orchestration-run`](#pausing-a-run) when `required_action.type` is `paused`, or the runs in `required_action.context.orchestration_run_ids` when it is `child_run`. `running` too long self-heals: the reaper reclaims the run once its lease is older than `ORCHESTRATION_RUN_LEASE_TTL_MS` ([Durable Background Execution](#durable-background-execution)).
 
 ### Who may act on an orchestration
 

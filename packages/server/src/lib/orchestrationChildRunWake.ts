@@ -44,7 +44,7 @@ export const isParkedOnChildRuns = (run: {
 };
 
 const readChildRunIds = (action: RequiredAction): string[] => {
-  const ids = action.context.orchestration_run_ids;
+  const ids = action.context?.orchestration_run_ids;
   return Array.isArray(ids)
     ? ids.filter((id): id is string => {
         return typeof id === 'string';
@@ -84,7 +84,7 @@ const readSettledChildRuns = async (
   return {
     nodeId: action.nodeId,
     runs,
-    itemErrors: readLoopItemErrors(action.context.item_errors),
+    itemErrors: readLoopItemErrors(action.context?.item_errors),
   };
 };
 

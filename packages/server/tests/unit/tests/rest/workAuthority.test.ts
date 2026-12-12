@@ -8,6 +8,7 @@ import { callTool } from 'src/lib/tools';
 import { parseWorkAuthority, type WorkAuthority } from 'src/lib/workAuthority';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { answerPark, parkNode } from '../../fixtures/decisionPark';
 import { pollFor } from '../../fixtures/poll';
 import {
   authenticatedTestClient,
@@ -93,7 +94,7 @@ describe('stored work authority', () => {
           project_id: projectId,
           name,
           nodes: [
-            { id: 'ask', type: 'human', prompt: 'Go?' },
+            parkNode({ id: 'ask', instructions: 'Go?' }),
             {
               id: 'list',
               type: 'tool',
@@ -147,10 +148,20 @@ describe('stored work authority', () => {
       };
     };
 
-    const resumeAsAdmin = (runId: string) => {
-      return authenticatedTestClient(adminToken)
-        .post(`/api/v1/orchestration-runs/${runId}/human-input`)
-        .send({ node_id: 'ask', output: {} });
+    /** Answers the run's decision as the admin, then reads the run back. */
+    const resumeAsAdmin = async (runId: string) => {
+      const parked = await db.OrchestrationRun.findOne({
+        where: { publicId: runId },
+      });
+      const answered = await answerPark({
+        token: adminToken,
+        decisionId: (parked!.requiredAction as { decisionId: string })
+          .decisionId,
+      });
+      expect(answered.status).toBe(200);
+      return authenticatedTestClient(adminToken).get(
+        `/api/v1/orchestration-runs/${runId}`
+      );
     };
 
     test('stores the trigger grant on the run', async () => {

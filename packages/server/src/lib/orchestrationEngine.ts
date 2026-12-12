@@ -2,12 +2,11 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { notFound } from '../errors';
+import { openApprovalDecision } from './decisionApprovals';
 import {
-  type DecisionOutput,
-  type HeldApproval,
-  openApprovalDecision,
-  registerApprovalResumeHandler,
-} from './decisionApprovals';
+  type DecisionRow,
+  registerDecisionSettledHandler,
+} from './decisionRecord';
 import { enactAuditedGuardrailDecision } from './guardrailEvaluationRecord';
 import { claimIdempotencyKey } from './idempotencyClaim';
 import { loggableError } from './loggableError';
@@ -18,6 +17,12 @@ import {
   resumeRunParkedOnChildren,
   wakeAfterSettle,
 } from './orchestrationChildRunWake';
+import {
+  awaitedDecisionId,
+  decisionParkOf,
+  type DecisionResumption,
+  decisionResumption,
+} from './orchestrationDecisionResume';
 import {
   emitRunLifecycleEvent,
   lifecycleEventForStatus,
@@ -37,15 +42,15 @@ import {
 import { writeNodeArtifact } from './orchestrationNodesNamespace';
 import type { RequiredAction, ScheduledWait } from './orchestrationNodeTypes';
 import {
-  recordHumanInputResumption,
   recordParkedNodeFailure,
+  recordResumedNodeOutput,
 } from './orchestrationPauseRecords';
 import { unhandledRefusal } from './orchestrationRefusal';
 import { nextRunDepthOrRefuse } from './orchestrationRunDepth';
 import { resolveRunGraph } from './orchestrationRunGraph';
 import type { PersistedWakeContext } from './orchestrationRunHelpers';
 import {
-  applyHumanInputToState,
+  applyResumedOutputToState,
   mapRunWithIncludes,
   persistScheduledWait,
   resolveResumeStartNodes,
@@ -99,36 +104,6 @@ const sleep = (ms: number): Promise<void> => {
   return new Promise<void>((resolve) => {
     return setTimeout(resolve, Math.max(ms, 0));
   });
-};
-
-const isPlainRecord = (value: unknown): value is Record<string, unknown> => {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-};
-
-// The args to re-dispatch an approved tool call with: the human's edit if
-// present, otherwise the frozen proposal. Ignored unless the parked node is a
-// guardrail-gated tool node approved via class-C.
-const resolveApprovedArguments = (args: {
-  item: HeldApproval;
-  decision: DecisionOutput;
-}): Record<string, unknown> | null => {
-  if (isPlainRecord(args.decision.editedArgs)) return args.decision.editedArgs;
-  const proposedArgs = args.item.proposedAction?.arguments;
-  return isPlainRecord(proposedArgs) ? proposedArgs : null;
-};
-
-/** Ids of the graph's `approval` nodes — the decision-routed nodes whose
- * unlabeled edges follow only on approval (see resolveNextNodes). */
-const collectApprovalNodeIds = (nodes: OrchestrationNode[]): Set<string> => {
-  return new Set(
-    nodes
-      .filter((n) => {
-        return n.type === 'approval';
-      })
-      .map((n) => {
-        return n.id;
-      })
-  );
 };
 
 /**
@@ -203,7 +178,7 @@ const buildResumeEntry = async (args: {
 };
 
 /**
- * Opens the decision an `approval` park froze, stamping its id back on the
+ * Opens the decision a proposal park froze, stamping its id back on the
  * `required_action`. Opened at settle because the run record is in scope; the
  * bulky frozen spec is dropped after — the decision is its durable home.
  */
@@ -215,9 +190,9 @@ const emitParkedApproval = async (args: {
   const { runRecord, requiredAction } = args;
   if (
     args.runStatus === 'awaiting_input' &&
-    requiredAction?.type === 'approval' &&
+    requiredAction?.type === 'decision' &&
     requiredAction.approvalSpec &&
-    !requiredAction.approvalId
+    !requiredAction.decisionId
   ) {
     const spec = requiredAction.approvalSpec;
     const item = await enactAuditedGuardrailDecision({
@@ -232,7 +207,12 @@ const emitParkedApproval = async (args: {
             id: runRecord.publicId as string,
             node: requiredAction.nodeId,
           },
-          proposedAction: { toolId: spec.toolId, arguments: spec.arguments },
+          proposedAction: {
+            toolId: spec.toolId,
+            ...(spec.action === undefined ? {} : { action: spec.action }),
+            arguments: spec.arguments,
+          },
+          instructions: spec.instructions ?? null,
           reasoning: spec.reasoning,
           evidence: spec.evidence,
           predictedImpact: spec.predictedImpact,
@@ -244,7 +224,7 @@ const emitParkedApproval = async (args: {
         return filed.id;
       },
     });
-    requiredAction.approvalId = item.id;
+    requiredAction.decisionId = item.id;
     requiredAction.expiresAt = item.expiresAt?.toISOString();
     requiredAction.approvalSpec = undefined;
   }
@@ -1044,51 +1024,45 @@ const applyChildRunsOutcome = async (args: {
     });
     throw error;
   }
-  applyHumanInputToState({
-    humanNodeId: node.id,
-    humanOutput: artifact,
+  applyResumedOutputToState({
+    resumedNodeId: node.id,
+    nodeOutput: artifact,
     nodes,
     state: args.state,
     artifacts: args.artifacts,
   });
-  await recordHumanInputResumption({
+  await recordResumedNodeOutput({
     runRecord: run,
-    humanNodeId: node.id,
-    humanOutput: artifact,
+    resumedNodeId: node.id,
+    nodeOutput: artifact,
   });
 };
 
-// A gated `tool` node's unlabeled success edge follows only on `approved`, so
-// a rejected/expired decision never falls through to the happy path.
+// A node resumed under a decision label routes by it: its unlabeled edge
+// follows only on `approved`, so a rejection or expiry never falls through to
+// the happy path. A completed decision with no label routes as any node.
 const buildResumeDecisionNodeIds = (args: {
-  nodes: OrchestrationNode[];
-  resumedNode?: OrchestrationNode;
-  humanNodeId?: string;
+  resumedNodeId?: string;
+  decisionLabel?: string;
 }): Set<string> => {
-  const ids = collectApprovalNodeIds(args.nodes);
-  if (args.resumedNode?.type === 'tool' && args.humanNodeId) {
-    ids.add(args.humanNodeId);
-  }
-  return ids;
+  return args.resumedNodeId && args.decisionLabel
+    ? new Set([args.resumedNodeId])
+    : new Set();
 };
 
-// A refused approval-gated node no edge handles fails the run; any other
-// resume, an approval included, carries on down the graph.
+// A rejection or expiry no edge handles fails the run; any other resume
+// carries on down the graph.
 const refusalOfDecision = (args: {
-  nodes: OrchestrationNode[];
   edges: OrchestrationEdge[];
-  resumedNode?: OrchestrationNode;
-  humanNodeId?: string;
-  humanOutput?: Record<string, unknown>;
+  resumedNodeId?: string;
   decisionLabel?: string;
+  decisionId?: string;
 }) => {
-  if (!args.humanNodeId || !args.decisionLabel) return null;
-  if (!buildResumeDecisionNodeIds(args).has(args.humanNodeId)) return null;
-  const decisionId = args.humanOutput?.decisionId;
+  if (!args.resumedNodeId || !args.decisionLabel) return null;
   return unhandledRefusal({
-    nodeId: args.humanNodeId,
+    nodeId: args.resumedNodeId,
     decision: args.decisionLabel,
-    decisionId: typeof decisionId === 'string' ? decisionId : null,
+    decisionId: args.decisionId ?? null,
     edges: args.edges,
   });
 };
@@ -1097,15 +1071,15 @@ const refusalOfDecision = (args: {
  * Applies a resumed node's outcome to run state. For a class-C-approved `tool`
  * node it re-dispatches the tool with the frozen/edited args (gate skipped, Q4)
  * and records the tool result as the node artifact so downstream nodes read the
- * tool output; every other resume (human input, or an approval decision on an
- * `approval`/rejected/expired node) records the submitted output as-is.
+ * tool output; every other resume records the decision's output as-is.
  */
 const applyResumeNodeOutcome = async (args: {
   run: InstanceType<typeof db.OrchestrationRun>;
   resumedNode?: OrchestrationNode;
-  humanNodeId?: string;
-  humanOutput?: Record<string, unknown>;
+  resumedNodeId?: string;
+  nodeOutput?: Record<string, unknown>;
   decisionLabel?: string;
+  decisionId?: string;
   approvedArguments?: Record<string, unknown> | null;
   childRuns?: ParkedChildRuns;
   nodes: OrchestrationNode[];
@@ -1113,7 +1087,7 @@ const applyResumeNodeOutcome = async (args: {
   state: Record<string, unknown>;
   artifacts: Record<string, unknown>;
 }): Promise<void> => {
-  const { run, resumedNode, humanNodeId, humanOutput, decisionLabel } = args;
+  const { run, resumedNode, resumedNodeId, nodeOutput, decisionLabel } = args;
 
   if (args.childRuns) {
     await applyChildRunsOutcome({ ...args, childRuns: args.childRuns });
@@ -1138,26 +1112,26 @@ const applyResumeNodeOutcome = async (args: {
     });
     applyStateMapping(resumedNode.stateMapping, toolArtifact, args.state);
     args.artifacts[resumedNode.id] = toolArtifact;
-    await recordHumanInputResumption({
+    await recordResumedNodeOutput({
       runRecord: run,
-      humanNodeId: resumedNode.id,
-      humanOutput: toolArtifact,
+      resumedNodeId: resumedNode.id,
+      nodeOutput: toolArtifact,
     });
     return;
   }
 
-  if (humanNodeId && humanOutput) {
-    applyHumanInputToState({
-      humanNodeId,
-      humanOutput,
+  if (resumedNodeId && nodeOutput) {
+    applyResumedOutputToState({
+      resumedNodeId,
+      nodeOutput,
       nodes: args.nodes,
       state: args.state,
       artifacts: args.artifacts,
     });
-    await recordHumanInputResumption({
+    await recordResumedNodeOutput({
       runRecord: run,
-      humanNodeId,
-      humanOutput,
+      resumedNodeId,
+      nodeOutput,
     });
   }
 
@@ -1180,9 +1154,10 @@ const applyResumeNodeOutcome = async (args: {
 const applyResumeOutcomeOrSettleFailure = async (args: {
   run: InstanceType<typeof db.OrchestrationRun>;
   resumedNode?: OrchestrationNode;
-  humanNodeId?: string;
-  humanOutput?: Record<string, unknown>;
+  resumedNodeId?: string;
+  nodeOutput?: Record<string, unknown>;
   decisionLabel?: string;
+  decisionId?: string;
   approvedArguments?: Record<string, unknown> | null;
   childRuns?: ParkedChildRuns;
   nodes: OrchestrationNode[];
@@ -1220,7 +1195,7 @@ const resolveResumeActivation = (args: {
   edges: OrchestrationEdge[];
   artifacts: Record<string, unknown>;
   resumedNode?: OrchestrationNode;
-  humanNodeId?: string;
+  resumedNodeId?: string;
   decisionLabel?: string;
 }): {
   completedNodes: Set<string>;
@@ -1230,27 +1205,23 @@ const resolveResumeActivation = (args: {
   const activeNodes = args.run.activeNodes as string[];
   const completedNodes = new Set<string>(
     Object.keys(args.artifacts).concat(
-      args.humanNodeId ? [args.humanNodeId] : []
+      args.resumedNodeId ? [args.resumedNodeId] : []
     )
   );
   const conditionLabels = new Map<string, string>();
   // An approval resume routes by its decision: seed the resumed node's branch
   // label so `resolveNextNodes` matches `on_expired`/`approved`/`rejected` edges
   // and gates unlabeled edges to the approval case only.
-  if (args.humanNodeId && args.decisionLabel) {
-    conditionLabels.set(args.humanNodeId, args.decisionLabel);
+  if (args.resumedNodeId && args.decisionLabel) {
+    conditionLabels.set(args.resumedNodeId, args.decisionLabel);
   }
   const startNodeIds = resolveResumeStartNodes({
-    humanNodeId: args.humanNodeId,
+    resumedNodeId: args.resumedNodeId,
     activeNodes,
     completedNodes,
     conditionLabels,
     edges: args.edges,
-    decisionNodeIds: buildResumeDecisionNodeIds({
-      nodes: args.nodes,
-      resumedNode: args.resumedNode,
-      humanNodeId: args.humanNodeId,
-    }),
+    decisionNodeIds: buildResumeDecisionNodeIds(args),
   });
   return { completedNodes, conditionLabels, startNodeIds };
 };
@@ -1274,58 +1245,68 @@ const restoreSleepingRun = async (args: {
 
 /**
  * Lifts `run`'s operator pause, answering for the runs `resume` must not
- * re-drive: one paused mid-timer, and one parked on children, where re-driving
- * the node would start them again. `null` when the frontier is to be re-driven.
+ * re-drive: one paused mid-timer, one parked on children, and one parked on a
+ * decision, where re-driving the node would start them again; a settled
+ * decision's `resumption` is what the run continues from. `null` when the
+ * frontier is to be re-driven.
  */
 const liftRunPause = async (args: {
   run: InstanceType<typeof db.OrchestrationRun>;
-}): Promise<MappedOrchestrationRun | null> => {
+}): Promise<
+  MappedOrchestrationRun | { resumption: DecisionResumption } | null
+> => {
   const { run } = args;
   await clearRunPause({ runRecord: run });
   const restored = await restoreSleepingRun({ run });
   if (restored) return restored;
-  if (!isParkedOnChildRuns(run)) return null;
-  return (
-    (await resumeRunParkedOnChildren({ run })) ??
-    mapRunWithIncludes(run.id as number)
-  );
+  if (isParkedOnChildRuns(run)) {
+    return (
+      (await resumeRunParkedOnChildren({ run })) ??
+      mapRunWithIncludes(run.id as number)
+    );
+  }
+  // Re-driving a node parked on a decision would open another: it waits on
+  // the one it holds, and continues from it once it settled.
+  const park = await decisionParkOf({ run });
+  if (park?.settled) return { resumption: park.resumption };
+  return park ? mapRunWithIncludes(run.id as number) : null;
 };
 
 export const resumeOrchestrationRunExecution = async (args: {
   run: InstanceType<typeof db.OrchestrationRun>;
-  humanNodeId?: string;
-  humanOutput?: Record<string, unknown>;
-  // Set when resuming an `approval` node: the decision ('approved' | 'rejected'
-  // | 'expired') becomes the node's branch label so `on_expired`/`approved`/…
-  // edges route, and unlabeled edges follow only on approval.
+  resumedNodeId?: string;
+  nodeOutput?: Record<string, unknown>;
+  // Set when a decision resumes the node with a label ('approved' |
+  // 'rejected' | 'expired'): the node's branch label, so `approved`/
+  // `rejected`/`expired` edges route and unlabeled edges follow only on
+  // approval.
   decisionLabel?: string;
+  // The decision the node waited on, named by a refusal no edge handles.
+  decisionId?: string;
   // Set when resuming a guardrail-gated `tool` node approved via class-C: the
   // frozen (or edited) arguments to re-dispatch the tool with, gate skipped.
   approvedArguments?: Record<string, unknown> | null;
   /**
    * Set only by the `resume` route: lift any operator pause first, and hand a
    * run paused mid-timer back to the scheduler instead of re-driving it. Every
-   * other resumption (human input, an approval decision) leaves the pause
+   * other resumption (a decision's answer or expiry) leaves the pause
    * standing, and its own caller refuses while one is in force.
    */
   liftPause?: boolean;
   /** Set by `resumeRunParkedOnChildren`: the settled children of the parked node. */
   childRuns?: ParkedChildRuns;
 }): Promise<MappedOrchestrationRun> => {
-  const { run, humanOutput, decisionLabel, childRuns } = args;
-  const humanNodeId = args.humanNodeId ?? childRuns?.nodeId;
-  log('resumeOrchestrationRunExecution %o', {
-    orchestrationRunId: run.id,
-    humanNodeId,
-    decisionLabel,
-  });
+  const { run, nodeOutput, decisionLabel, childRuns } = args;
+  const resumedNodeId = args.resumedNodeId ?? childRuns?.nodeId;
+  log('resumeOrchestrationRunExecution %o', { resumedNodeId, decisionLabel });
 
-  // `resume` is the only thing that lifts an operator pause — a human payload or
-  // an approval decision must not, or a tenant could walk past the stop.
-  // Cleared before the drive, so the loop does not re-park on the flag
-  // it just read.
+  // Only `resume` lifts an operator pause, cleared before the drive so the
+  // loop does not re-park on the flag it just read.
   if (args.liftPause) {
     const lifted = await liftRunPause({ run });
+    if (lifted && 'resumption' in lifted) {
+      return resumeOrchestrationRunExecution({ run, ...lifted.resumption });
+    }
     if (lifted) return lifted;
   }
 
@@ -1339,18 +1320,19 @@ export const resumeOrchestrationRunExecution = async (args: {
   // `prepareRunDrive` only returns null in `fail` mode, which this call is not.
   const { nodes, edges, state, artifacts } = prepared!;
 
-  const resumedNode = humanNodeId
+  const resumedNode = resumedNodeId
     ? nodes.find((n) => {
-        return n.id === humanNodeId;
+        return n.id === resumedNodeId;
       })
     : undefined;
 
   const settledOnFailure = await applyResumeOutcomeOrSettleFailure({
     run,
     resumedNode,
-    humanNodeId,
-    humanOutput,
+    resumedNodeId,
+    nodeOutput,
     decisionLabel,
+    decisionId: args.decisionId,
     approvedArguments: args.approvedArguments,
     childRuns,
     nodes,
@@ -1367,7 +1349,7 @@ export const resumeOrchestrationRunExecution = async (args: {
       edges,
       artifacts,
       resumedNode,
-      humanNodeId,
+      resumedNodeId,
       decisionLabel,
     });
 
@@ -1490,50 +1472,42 @@ export const redriveRun = async (args: {
 };
 
 /**
- * Resumes an orchestration run parked on an `approval` node once its decision
- * settles (approved/rejected/expired). Registered as a resume handler so the
- * decisions module never imports the engine. A no-op when the decision holds
- * no run, the run is no longer awaiting this node, or it has moved on.
+ * Resumes the run a settled decision holds, when it is still parked on that
+ * decision. Registered as a settled handler so the decisions module never
+ * imports the engine. A paused run keeps the answer: `resume` continues it.
  */
-const resumeRunForApproval = async (args: {
-  item: HeldApproval;
-  decision: DecisionOutput;
-}): Promise<void> => {
-  const { item, decision } = args;
-  if (!item.orchestrationRunId || !item.nodeId) return;
-
+const resumeRunForDecision = async (args: { row: DecisionRow }) => {
+  const { row } = args;
+  if (row.sourceType !== 'orchestration_run' || !row.sourceId) return;
   const run = await db.OrchestrationRun.findOne({
-    where: { publicId: item.orchestrationRunId },
+    where: { publicId: row.sourceId },
     include: [
       { model: db.Project, as: 'project' },
       { model: db.Orchestration, as: 'orchestration' },
     ],
   });
   if (!run || run.status !== 'awaiting_input') return;
-  // An operator pause outranks the decision: resolving an approval would drive
-  // the run the pause exists to stop. The decision stays settled and `resume`
-  // re-drives the parked node, which files a fresh proposal.
+  if (awaitedDecisionId(run) !== row.publicId) return;
   if (await isRunPausedForDrive({ run })) {
-    log('resumeRunForApproval: run %s is paused, not resuming', run.publicId);
+    log('resumeRunForDecision: run %s is paused, not resuming', run.publicId);
     return;
   }
-
-  const activeNodes = run.activeNodes as string[];
-  if (!activeNodes.includes(item.nodeId)) return;
-
-  log('resumeRunForApproval %o', {
+  log('resumeRunForDecision %o', {
     orchestrationRunId: run.id,
-    nodeId: item.nodeId,
-    decision: decision.decision,
+    decisionId: row.publicId,
+    status: row.status,
   });
-
-  await resumeOrchestrationRunExecution({
-    run,
-    humanNodeId: item.nodeId,
-    humanOutput: { ...decision },
-    decisionLabel: decision.decision,
-    approvedArguments: resolveApprovedArguments({ item, decision }),
-  });
+  await resumeOrchestrationRunExecution({ run, ...decisionResumption(row) });
 };
 
-registerApprovalResumeHandler(resumeRunForApproval);
+registerDecisionSettledHandler(async ({ row }) => {
+  try {
+    await resumeRunForDecision({ row });
+  } catch (error) {
+    log(
+      'resumeRunForDecision: failed id=%s %o',
+      row.publicId,
+      loggableError(error)
+    );
+  }
+});

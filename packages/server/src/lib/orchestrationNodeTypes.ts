@@ -15,22 +15,26 @@ import type { OrchestrationNode } from './orchestrations';
  */
 
 /**
- * The frozen proposal an `approval` node hands to the engine, which opens a
- * decision on it (its source the parked run) when the run settles.
+ * The frozen proposal a `decision` node's `proposed_action` or a guarded
+ * `tool` node hands to the engine, which opens a decision on it (its source
+ * the parked run) when the run settles.
  */
 export type ApprovalNodeSpec = {
   toolId: string;
+  action?: string;
   arguments: Record<string, unknown>;
+  // The approval question's instructions, when the node sets its own.
+  instructions?: string | null;
   reasoning: string | null;
   evidence: object | null;
   predictedImpact: string | null;
   expiresInSeconds: number;
   // `${guardrailId}@${version}` of the guardrail that routed this proposal to
-  // approval, or null for an explicit (non-guardrail) `approval` node.
+  // approval, or null for a `decision` node's own proposal.
   policyVersion: string | null;
   // The guardrail_evaluation records for this proposal, persisted by the
   // engine once the decision exists so they can be cross-linked via
-  // `approvalId`. Absent for an explicit `approval` node (no evaluations ran).
+  // `approvalId`. Absent for a `decision` node's own proposal.
   guardrailEvaluationRecords?: GuardrailEvaluationRecord[];
 };
 
@@ -49,8 +53,7 @@ export type WaitResume =
  * `child_run` parks a `loop` / `sub_orchestration` node on child runs that have
  * not settled; their settle resumes it, never a caller's payload.
  */
-export type RequiredActionType =
-  'human_input' | 'webhook_receive' | 'approval' | 'child_run';
+export type RequiredActionType = 'webhook_receive' | 'decision' | 'child_run';
 
 /** The branch label of a failed node: `error:<code>`, the code it recorded. */
 export type ErrorLabel = `error:${string}`;
@@ -71,12 +74,13 @@ export type NodeExecutionResult =
       kind: 'requires_action';
       type: RequiredActionType;
       nodeId: string;
-      prompt: string;
-      context: Record<string, unknown>;
-      options?: string[];
-      // Present only for `approval` requires_action: the frozen proposal the
-      // engine opens a decision on when the run parks.
+      prompt?: string;
+      context?: Record<string, unknown>;
+      // A proposal the engine opens a decision on when the run parks.
       approvalSpec?: ApprovalNodeSpec;
+      // A decision the node already opened, pending a person's answer.
+      decisionId?: string;
+      expiresAt?: string;
     }
   | {
       // Offloads a long wait to the background scheduler instead of holding
@@ -90,13 +94,12 @@ export type NodeExecutionResult =
 export type RequiredAction = {
   type: RequiredActionType;
   nodeId: string;
-  prompt: string;
-  context: Record<string, unknown>;
-  options?: string[];
+  prompt?: string;
+  context?: Record<string, unknown>;
   // `approvalSpec` is the frozen proposal a decision is opened on at settle
-  // time; `approvalId` is that decision's id, served as `decision_id`.
+  // time; `decisionId` is the decision the run waits on.
   approvalSpec?: ApprovalNodeSpec;
-  approvalId?: string;
+  decisionId?: string;
   expiresAt?: string;
 };
 

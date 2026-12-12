@@ -16,6 +16,7 @@ import {
   parseDeciderQuestions,
   type PredicateQuestion,
   type ScoreQuestion,
+  type ValueQuestion,
 } from './deciderQuestions';
 import type { AnsweredBy } from './decisionBackends';
 import {
@@ -27,6 +28,7 @@ import {
   mapDecision,
   type MappedDecision,
 } from './decisionRecord';
+import { describeViolations, schemaViolations } from './jsonSchemaValidator';
 import { isPlainObject } from './plainObject';
 import type { RequestPrincipal } from './principals';
 import { sanitizeCallerToolContext } from './toolContext';
@@ -46,6 +48,7 @@ const FIELD_OF: Record<DeciderQuestion['type'], string> = {
   predicate: 'probability',
   choice: 'choice',
   score: 'score',
+  value: 'value',
 };
 
 type Reader<Q extends DeciderQuestion> = (args: {
@@ -80,6 +83,18 @@ const readScore: Reader<ScoreQuestion> = ({ at, question, value }) => {
   return { type: 'score', name: question.name, score: value };
 };
 
+const readValue: Reader<ValueQuestion> = ({ at, question, value }) => {
+  if (value === undefined) throw invalid(at, 'is required.');
+  const violations = schemaViolations({ schema: question.schema, value });
+  if (violations.length > 0) {
+    throw invalid(
+      at,
+      `does not satisfy the question's schema: ${describeViolations(violations)}.`
+    );
+  }
+  return { type: 'value', name: question.name, value };
+};
+
 /** A question a stored decision holds: a decider's, or the engine's approval. */
 type StoredQuestion = DeciderQuestion | ApprovalQuestion;
 
@@ -109,6 +124,8 @@ const readAnswer = (args: {
       return readChoice({ ...read, question });
     case 'score':
       return readScore({ ...read, question });
+    case 'value':
+      return readValue({ ...read, question });
   }
 };
 

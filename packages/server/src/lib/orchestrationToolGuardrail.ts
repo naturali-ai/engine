@@ -125,10 +125,8 @@ const approvalResult = (args: {
   };
   return {
     kind: 'requires_action',
-    type: 'approval',
+    type: 'decision',
     nodeId: args.node.id,
-    prompt: args.node.instructions ?? 'Approval required for tool call.',
-    context: args.effectiveArgs,
     approvalSpec,
   };
 };

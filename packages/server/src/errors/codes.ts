@@ -312,7 +312,7 @@ export const ERROR_CODES = {
   DECISION_ANSWER_INVALID: {
     httpStatus: 502,
     description:
-      "Recorded on a decision, never returned by a request: the tool answered outside the contract — not a JSON object with an `answers` array, an answer missing, repeated or naming no question, a value outside the question's answer space, a probability or confidence outside 0–1, or a field the contract does not define. The message names the answer and the field.",
+      "Recorded on a decision, never returned by a request: the agent or tool answered outside the contract — an agent's structured output outside the answer schema; a tool's answer not a JSON object with an `answers` array, an answer missing, repeated or naming no question, a probability or confidence outside 0–1, or a field the contract does not define; or either's answer outside the question's answer space, a `value` its question's `schema` refuses included. The message names the answer and the field.",
   },
   TOOL_HAS_DEPENDENTS: {
     httpStatus: 409,
@@ -611,20 +611,20 @@ export const ERROR_CODES = {
     description:
       'A poll node reached its attempt limit without its exit condition becoming true (only raised when fail_on_timeout is set).',
   },
-  ORCHESTRATION_APPROVAL_REJECTED: {
+  ORCHESTRATION_DECISION_REJECTED: {
     httpStatus: 422,
     description:
-      'An approval-gated orchestration node (an `approval` node, or a `tool` node a class-C guardrail held) was rejected, and no `condition: "rejected"` edge leaves the node, so the run failed. The error `meta` names the `decision_id` and `node_id`. A `rejected` edge routes the refusal instead.',
+      'An orchestration node waiting on an approval (a `decision` node with `proposed_action`, or a `tool` node a class-C guardrail held) was rejected, and no `condition: "rejected"` edge leaves the node, so the run failed. The error `meta` names the `decision_id` and `node_id`. A `rejected` edge routes the refusal instead.',
   },
   ORCHESTRATION_NODE_OUTCOME_UNKNOWN: {
     httpStatus: 422,
     description:
       'A `tool` node declaring `on_interrupted: "unknown"` was found started with no recorded result (its worker stopped mid-call), so whether the call took effect is not known and it is not made again. No `condition: "unknown"` edge leaves the node, so the run failed. The error `meta` names the `node_id` and the `idempotency_key` the call was sent under.',
   },
-  ORCHESTRATION_APPROVAL_EXPIRED: {
+  ORCHESTRATION_DECISION_EXPIRED: {
     httpStatus: 422,
     description:
-      'An approval-gated orchestration node (an `approval` node, or a `tool` node a class-C guardrail held) expired undecided, and no `condition: "expired"` edge leaves the node, so the run failed. The error `meta` names the `decision_id` and `node_id`. An `expired` edge routes the expiry instead.',
+      'The decision an orchestration node waited on (a `decision` node, or a `tool` node a class-C guardrail held) expired unanswered, and no `condition: "expired"` edge leaves the node, so the run failed. The error `meta` names the `decision_id` and `node_id`. An `expired` edge routes the expiry instead.',
   },
   ORCHESTRATION_DISPATCH_FAILED: {
     httpStatus: 422,

@@ -273,7 +273,7 @@ describe('Approval resolution by permission', () => {
       expect(JSON.stringify(res.body.error)).toContain('resolver_kinds');
     });
 
-    test('on an orchestration approval node', async () => {
+    test('on an orchestration decision node', async () => {
       const res = await authenticatedTestClient(userToken)
         .post('/api/v1/orchestrations')
         .send({
@@ -282,9 +282,8 @@ describe('Approval resolution by permission', () => {
           nodes: [
             {
               id: 'gate',
-              type: 'approval',
-              tool_id: toolId,
-              arguments: {},
+              type: 'decision',
+              proposed_action: { tool_id: toolId, arguments: {} },
               resolver_kinds: ['user'],
             },
             { id: 'done', type: 'transform', expression: 'approved!' },

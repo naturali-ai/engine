@@ -167,6 +167,7 @@ paths:
       operationId: validateOrchestration
       x-raises:
         - UNAUTHORIZED
+        - VALIDATION_FAILED
       x-iam-action: orchestrations:ValidateOrchestration
       x-iam-resource-type: orchestration
       requestBody:
@@ -785,6 +786,7 @@ paths:
         reaches a terminal or awaiting_input state.
       operationId: startOrchestrationRun
       x-raises:
+        - ACTION_NOT_HELD
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ADMISSION_REFUSED
@@ -799,6 +801,10 @@ paths:
         - AUDIT_UNAVAILABLE
         - BUILTIN_ACTION_FAILED
         - CONVERSION_TIMEOUT
+        - DECIDER_AGENT_NOT_TOOL_LESS
+        - DECIDER_TOOL_NOT_CALLABLE
+        - DECIDER_WAITS_ON_PERSON
+        - DECISION_ANSWER_INVALID
         - EMBEDDING_NOT_CONFIGURED
         - EXPRESSION_FAILED
         - FILE_CONSUMED
@@ -1238,6 +1244,7 @@ paths:
       description: Provides human input to a run that is awaiting_input at a human node.
       operationId: submitHumanInput
       x-raises:
+        - ACTION_NOT_HELD
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ADMISSION_REFUSED
@@ -1252,6 +1259,10 @@ paths:
         - AUDIT_UNAVAILABLE
         - BUILTIN_ACTION_FAILED
         - CONVERSION_TIMEOUT
+        - DECIDER_AGENT_NOT_TOOL_LESS
+        - DECIDER_TOOL_NOT_CALLABLE
+        - DECIDER_WAITS_ON_PERSON
+        - DECISION_ANSWER_INVALID
         - EMBEDDING_NOT_CONFIGURED
         - EXPRESSION_FAILED
         - FILE_CONSUMED
@@ -1396,6 +1407,7 @@ paths:
         mid-timer goes back to `sleeping` for the wake it was already due.
       operationId: resumeOrchestrationRun
       x-raises:
+        - ACTION_NOT_HELD
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ADMISSION_REFUSED
@@ -1410,6 +1422,10 @@ paths:
         - AUDIT_UNAVAILABLE
         - BUILTIN_ACTION_FAILED
         - CONVERSION_TIMEOUT
+        - DECIDER_AGENT_NOT_TOOL_LESS
+        - DECIDER_TOOL_NOT_CALLABLE
+        - DECIDER_WAITS_ON_PERSON
+        - DECISION_ANSWER_INVALID
         - EMBEDDING_NOT_CONFIGURED
         - EXPRESSION_FAILED
         - FILE_CONSUMED
@@ -1765,11 +1781,13 @@ components:
           type: string
           description: >-
             Node execution type. Known types: agent, tool, transform,
-            knowledge, condition, human, approval, loop, poll, delay, webhook,
+            knowledge, condition, decision, loop, poll, delay, webhook,
             emit_event, sub_orchestration. Open set — new types
             may be added in minor releases, and an unrecognized type is
             accepted at create time (the run fails when the node dispatches),
-            so clients must tolerate unknown values.
+            so clients must tolerate unknown values. `human` and `approval`
+            are refused with `400 ORCHESTRATION_VALIDATION_FAILED`: a
+            `decision` node waits on an answer.
         agent_id:
           x-naturali-engine-ref: agents
           type: string
@@ -1795,34 +1813,84 @@ components:
             polling.
         prompt:
           type: string
-          description: For human nodes — prompt shown to the human reviewer.
-        options:
-          type: array
-          items:
-            type: string
-          description: For human nodes — constrained choices.
-        arguments:
+          description: >-
+            Read by no node type; an `agent` node's message is its
+            `input_mapping`.
+        decider_id:
+          x-naturali-engine-ref: deciders
+          type: string
+          description: >-
+            For decision nodes — the decider whose questions and answerer the
+            decision is opened under. Exactly one of `decider_id`, `questions`
+            or `proposed_action`.
+        questions:
+          description: >-
+            For decision nodes — the questions the decision asks, in the
+            shape `POST /decisions` takes, answered by `answerer`. A `value`
+            question carries a free-form payload its `schema` accepts.
+          allOf:
+            - $ref: './deciders.yaml#/components/schemas/DeciderQuestions'
+        answerer:
           type: object
-          additionalProperties: true
-          description: >
-            For approval nodes — input-mapping-style object (JSON Logic values)
-            resolved against run state into the proposed tool call's arguments,
-            frozen onto the approval decision it opens.
+          additionalProperties: false
+          required: [type]
+          description: >-
+            For decision nodes with `questions` — who answers: a tool-less
+            agent, a tool, or a person through
+            `POST /decisions/{decision_id}/answer`.
+          properties:
+            type:
+              type: string
+              enum: [agent, tool, person]
+            id:
+              type: string
+              description: The agent or tool; never set for a person
+        proposed_action:
+          type: object
+          additionalProperties: false
+          required: [tool_id]
+          description: >-
+            For decision nodes — the tool call a person approves: the decision
+            holds one `approval` question, and the node's `approved`,
+            `rejected` and `expired` edges route its outcome. The node only
+            decides; a `tool` node after it makes the call.
+          properties:
+            tool_id:
+              x-naturali-engine-ref: tools
+              type: string
+              description: The tool the proposal names
+            action:
+              type: string
+              description: The tool's action, for a tool with several
+            arguments:
+              type: object
+              additionalProperties: true
+              description: >-
+                Input-mapping-style object (JSON Logic values) resolved
+                against run state into the proposal's arguments, frozen on
+                the decision.
+        input:
+          description: >-
+            For decision nodes with `decider_id` or `questions` — the
+            decision's input, JSON Logic (any JSON value) resolved against run
+            state. Omitted, `{}`.
         expires_in:
           type: integer
           description: >
-            For approval nodes — seconds until the approval decision expires.
-            Defaults to 86400 (24h) when omitted. An expired decision can never
-            execute; the run routes down its `on_expired` edge.
+            For decision nodes answered by a person — seconds until the
+            decision expires, from 60 to 2592000; defaults to 86400 (24h).
+            Refused beside an agent or tool answerer. An expired decision
+            routes down the node's `expired` edge, and with none fails the run
+            with `ORCHESTRATION_DECISION_EXPIRED`.
         instructions:
           type: string
-          description: For approval nodes — optional guidance shown to the approver.
+          description: For decision nodes with `proposed_action` — the approval question's instructions.
         reasoning:
-          description: For approval nodes — JSON Logic (any JSON value) resolved into the decision's reasoning.
+          description: For decision nodes with `proposed_action` — JSON Logic (any JSON value) resolved into the decision's reasoning.
         evidence:
-          description: For approval nodes — JSON Logic (any JSON value) resolved into the decision's evidence.
+          description: For decision nodes with `proposed_action` — JSON Logic (any JSON value) resolved into the decision's evidence.
         predicted_impact:
-          description: For approval nodes — JSON Logic (any JSON value) resolved into the decision's predicted impact.
+          description: For decision nodes with `proposed_action` — JSON Logic (any JSON value) resolved into the decision's predicted impact.
         input_mapping:
           type: object
           additionalProperties: true
@@ -2028,7 +2096,8 @@ components:
         condition:
           type: string
           description: >-
-            Label to match: a condition node's output, an approval decision,
+            Label to match: a condition node's output, a decision's
+            `approved`, `rejected` or `expired`,
             `blocked`/`tripwire` for a guardrail-blocked tool node, `unknown`
             for an interrupted `on_interrupted: unknown` tool node, or, for a
             node that failed once its retries are spent, `error:<CODE>` (that
@@ -2576,9 +2645,9 @@ components:
     RequiredAction:
       type: object
       description: >-
-        Why an awaiting_input run is parked. `node_id`, `prompt` and `context`
-        describe a node's own pause and are present for every kind but `paused`,
-        which is an operator pause with no node of its own and carries `reason`
+        Why an awaiting_input run is parked. `node_id` names the node of a
+        node's own pause and is present for every kind but `paused`, which is
+        an operator pause with no node of its own and carries `reason`
         instead.
       required:
         - type
@@ -2586,18 +2655,20 @@ components:
         type:
           type: string
           enum:
-            - human_input
+            - decision
             - webhook_receive
-            - approval
             - paused
             - child_run
           description: >-
             Discriminator identifying the kind of pause. Open enum — new pause
             kinds may be added in minor releases; clients must tolerate unknown
-            values. `child_run` is a `loop` or `sub_orchestration` node whose
-            child runs, listed in `context.orchestration_run_ids`, have not
-            settled; their settle resumes it, and it accepts no human input.
-            A `loop` collecting item errors also lists, in
+            values. `decision` is a `decision` node, or a `tool` node a
+            guardrail held, waiting on the decision in `decision_id`;
+            answering it through `POST /decisions/{decision_id}/answer`, or
+            its expiry, resumes the run. `child_run` is a `loop` or
+            `sub_orchestration` node whose child runs, listed in
+            `context.orchestration_run_ids`, have not settled; their settle
+            resumes it. A `loop` collecting item errors also lists, in
             `context.item_errors` (`[{ index, code, message }]`), the items
             whose `item_tool_context` failed and started no child.
         node_id:
@@ -2607,36 +2678,27 @@ components:
             no node produced.
         prompt:
           type: string
+          description: Present for `webhook_receive`.
         context:
           type: object
+          description: >-
+            Present for `webhook_receive` (the node's resolved
+            `input_mapping`) and `child_run`.
         reason:
           type: string
           nullable: true
           description: >-
             Present for `paused` — the reason the operator gave, or null when
             they gave none.
-        options:
-          type: array
-          items:
-            type: string
-          nullable: true
-        approval_spec:
-          type: object
-          description: >-
-            Present only for `approval` pauses — the frozen tool proposal a
-            decision is opened on when the run parks. Copied as a value; inner
-            keys stay exactly as authored.
         decision_id:
           x-naturali-engine-ref: deciders
           type: string
-          description: >-
-            Present for `approval` pauses once the decision is opened: the
-            decision whose `approval` answer resumes the run.
+          description: Present for `decision` — the decision whose answer or expiry resumes the run.
           example: dec_V1StGXR8Z5jdHi6B
         expires_at:
           type: string
           format: date-time
-          description: Present for `approval` pauses — when the decision expires.
+          description: Present for `decision` — when the decision expires.
 
     PauseOrchestrationRunRequest:
       type: object

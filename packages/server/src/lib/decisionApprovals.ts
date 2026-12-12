@@ -186,6 +186,8 @@ export type OpenApprovalArgs = {
   idempotencyDigest?: string | null;
   taskPayload?: Record<string, unknown> | null;
   policyVersion?: string | null;
+  /** The approval question's instructions, over the default ones. */
+  instructions?: string | null;
 };
 
 const findPendingByDedupKey = (args: {
@@ -227,7 +229,11 @@ const previousRejectedId = async (args: {
 const rowOf = (args: OpenApprovalArgs) => {
   return {
     projectId: args.projectId,
-    questions: [APPROVAL_QUESTION],
+    questions: [
+      args.instructions
+        ? { ...APPROVAL_QUESTION, instructions: args.instructions }
+        : APPROVAL_QUESTION,
+    ],
     status: 'pending',
     answererType: 'person',
     expiresAt: new Date(Date.now() + args.expiresInSeconds * 1000),

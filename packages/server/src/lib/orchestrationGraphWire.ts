@@ -1,6 +1,7 @@
 import { DomainError } from '../errors';
 import { assertSafeMappingPath } from './orchestrationMappingPath';
 import type {
+  NodeProposedAction,
   NodeRetryPolicy,
   OrchestrationEdge,
   OrchestrationNode,
@@ -72,6 +73,28 @@ const mapRetry = (retry: NodeRetryPolicy | undefined) => {
   });
 };
 
+// ── proposed action ─────────────────────────────────────────────────────
+
+const parseProposedAction = (
+  value: unknown
+): NodeProposedAction | undefined => {
+  if (!isRecord(value)) return undefined;
+  return compact({
+    toolId: value.tool_id,
+    action: value.action,
+    arguments: value.arguments,
+  }) as NodeProposedAction;
+};
+
+const mapProposedAction = (value: NodeProposedAction | undefined) => {
+  if (!value) return undefined;
+  return compact({
+    tool_id: value.toolId,
+    action: value.action,
+    arguments: value.arguments,
+  });
+};
+
 // ── nodes ────────────────────────────────────────────────────────────────
 
 /** Wire node -> engine node. Unknown keys are dropped; `strictFields` has already rejected them. */
@@ -86,8 +109,11 @@ export const parseOrchestrationNode = (raw: unknown): OrchestrationNode => {
     operationId: node.operation_id,
     expression: node.expression,
     prompt: node.prompt,
-    options: node.options,
-    arguments: node.arguments,
+    deciderId: node.decider_id,
+    questions: node.questions,
+    answerer: node.answerer,
+    proposedAction: parseProposedAction(node.proposed_action),
+    input: node.input,
     expiresIn: node.expires_in,
     instructions: node.instructions,
     reasoning: node.reasoning,
@@ -125,8 +151,11 @@ export const mapOrchestrationNode = (node: OrchestrationNode) => {
     operation_id: node.operationId,
     expression: node.expression,
     prompt: node.prompt,
-    options: node.options,
-    arguments: node.arguments,
+    decider_id: node.deciderId,
+    questions: node.questions,
+    answerer: node.answerer,
+    proposed_action: mapProposedAction(node.proposedAction),
+    input: node.input,
     expires_in: node.expiresIn,
     instructions: node.instructions,
     reasoning: node.reasoning,

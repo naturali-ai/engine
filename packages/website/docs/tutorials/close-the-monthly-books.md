@@ -1212,7 +1212,7 @@ card: `requires_approval: true` opens a pending
 
 The guard is re-evaluated at resolution time as the `approval` principal. It is
 the same decision and audit trail an orchestration
-[`approval` node](/docs/tutorials/approval-gate) uses; its `source` names the
+[`decision` node](/docs/tutorials/approval-gate) uses; its `source` names the
 task and transition.
 
 <Tabs groupId="client">

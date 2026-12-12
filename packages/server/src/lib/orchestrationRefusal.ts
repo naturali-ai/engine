@@ -6,11 +6,11 @@ import type { OrchestrationEdge } from './orchestrations';
 
 const log = createDebug('naturali-engine:orchestrations');
 
-// Each refusal an approval can end in, and the code a run fails under when no
-// edge from the gated node handles it. A decision missing here never fails.
+// Each refusal a decision can end in, and the code a run fails under when no
+// edge from the node handles it. A label missing here never fails.
 const REFUSAL_CODES = {
-  rejected: 'ORCHESTRATION_APPROVAL_REJECTED',
-  expired: 'ORCHESTRATION_APPROVAL_EXPIRED',
+  rejected: 'ORCHESTRATION_DECISION_REJECTED',
+  expired: 'ORCHESTRATION_DECISION_EXPIRED',
 } as const;
 
 const isRefusal = (label: string): label is keyof typeof REFUSAL_CODES => {
@@ -18,10 +18,9 @@ const isRefusal = (label: string): label is keyof typeof REFUSAL_CODES => {
 };
 
 /**
- * The failure a run settles with when an approval-gated node (an `approval`
- * node or a class-C `tool` node) is refused and no `condition` edge from it
- * names that refusal. `null` when the decision is an approval or an edge
- * handles it, so the run carries on down the graph.
+ * The failure a run settles with when a node's decision (a `decision` node or
+ * a class-C `tool` node) is rejected or expires and no `condition` edge from
+ * it names that outcome. `null` otherwise, so the run carries on.
  */
 export const unhandledRefusal = (args: {
   nodeId: string;
@@ -47,7 +46,7 @@ export const unhandledRefusal = (args: {
   );
   return new DomainError(
     REFUSAL_CODES[args.decision],
-    `The approval for node '${args.nodeId}' was ${args.decision}, and no '${args.decision}' edge leaves the node.`,
+    `The decision for node '${args.nodeId}' was ${args.decision}, and no '${args.decision}' edge leaves the node.`,
     { decision_id: args.decisionId, node_id: args.nodeId }
   );
 };

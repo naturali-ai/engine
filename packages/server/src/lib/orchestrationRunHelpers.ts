@@ -241,35 +241,35 @@ export const restoreRunFromCheckpoint = async (args: {
   }
 };
 
-export const applyHumanInputToState = (args: {
-  humanNodeId: string;
-  humanOutput: Record<string, unknown>;
+export const applyResumedOutputToState = (args: {
+  resumedNodeId: string;
+  nodeOutput: Record<string, unknown>;
   nodes: OrchestrationNode[];
   state: Record<string, unknown>;
   artifacts: Record<string, unknown>;
 }): void => {
-  const { humanNodeId, humanOutput, nodes, state, artifacts } = args;
-  const humanNode = nodes.find((n) => {
-    return n.id === humanNodeId;
+  const { resumedNodeId, nodeOutput, nodes, state, artifacts } = args;
+  const resumedNode = nodes.find((n) => {
+    return n.id === resumedNodeId;
   });
-  writeNodeArtifact({ nodeId: humanNodeId, artifact: humanOutput, state });
-  if (humanNode) {
-    applyStateMapping(humanNode.stateMapping, humanOutput, state);
+  writeNodeArtifact({ nodeId: resumedNodeId, artifact: nodeOutput, state });
+  if (resumedNode) {
+    applyStateMapping(resumedNode.stateMapping, nodeOutput, state);
   }
-  artifacts[humanNodeId] = humanOutput;
+  artifacts[resumedNodeId] = nodeOutput;
 };
 
 export const resolveResumeStartNodes = (args: {
-  humanNodeId?: string;
+  resumedNodeId?: string;
   activeNodes: string[];
   completedNodes: Set<string>;
   conditionLabels: Map<string, string>;
   edges: OrchestrationEdge[];
   decisionNodeIds?: Set<string>;
 }): string[] => {
-  if (args.humanNodeId) {
+  if (args.resumedNodeId) {
     return resolveNextNodes({
-      completedNodeId: args.humanNodeId,
+      completedNodeId: args.resumedNodeId,
       completedNodes: args.completedNodes,
       conditionLabels: args.conditionLabels,
       edges: args.edges,

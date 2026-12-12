@@ -1,5 +1,11 @@
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { answerPark, parkNode } from '../../fixtures/decisionPark';
 import { authenticatedTestClient } from '../../testClient';
+
+/** A {@link parkNode}'s output: its decision's `answers_by_name`. */
+const askOutput = (value: Record<string, unknown>) => {
+  return { input: { type: 'value', name: 'input', value } };
+};
 
 describe('A parked loop / sub_orchestration child run', () => {
   let userToken: string;
@@ -38,16 +44,22 @@ describe('A parked loop / sub_orchestration child run', () => {
     return res.body;
   };
 
-  const submitAsk = (runId: string, output: Record<string, unknown>) => {
-    return client()
-      .post(`/api/v1/orchestration-runs/${runId}/human-input`)
-      .send({ node_id: 'ask', output });
+  /** Answers the child's `ask` decision, then reads the child back. */
+  const submitAsk = async (runId: string, value: Record<string, unknown>) => {
+    const child = await getRun(runId);
+    const answered = await answerPark({
+      token: userToken,
+      decisionId: child.required_action.decision_id,
+      value,
+    });
+    expect(answered.status).toBe(200);
+    return client().get(`/api/v1/orchestration-runs/${runId}`);
   };
 
   const askChild = (name: string) => {
     return createOrchestration({
       name,
-      nodes: [{ id: 'ask', type: 'human', prompt: 'Answer?' }],
+      nodes: [parkNode({ id: 'ask', instructions: 'Answer?' })],
     });
   };
 
@@ -77,7 +89,7 @@ describe('A parked loop / sub_orchestration child run', () => {
         'orchestrations:CancelRun',
         'orchestrations:PauseRun',
         'orchestrations:ResumeRun',
-        'orchestrations:SubmitHumanInput',
+        'deciders:AnswerDecision',
       ],
       createNoPermUser: false,
     });
@@ -102,7 +114,7 @@ describe('A parked loop / sub_orchestration child run', () => {
       expect(child.status).toBe('awaiting_input');
     });
 
-    test("resolving the child's human node completes the parent with the child's output", async () => {
+    test("answering the child's decision completes the parent with the child's output", async () => {
       const parent = await startRun({
         orchestrationId: await subParent('Sub Resumes'),
       });
@@ -114,14 +126,18 @@ describe('A parked loop / sub_orchestration child run', () => {
       const settled = await getRun(parent.id);
       expect(settled.status).toBe('completed');
       expect(settled.required_action).toBeNull();
-      expect(settled.output).toEqual({ sub: { ask: { answer: 'yes' } } });
+      expect(settled.output).toEqual({
+        sub: {
+          ask: askOutput({ answer: 'yes' }),
+        },
+      });
     });
 
     test("a child that fails after it parked fails the parent with the child's error", async () => {
       const childId = await createOrchestration({
         name: 'Sub Fails Child',
         nodes: [
-          { id: 'ask', type: 'human', prompt: 'Answer?' },
+          parkNode({ id: 'ask', instructions: 'Answer?' }),
           { id: 'boom', type: 'transform', expression: { throw: 'boom' } },
         ],
         edges: [{ from: 'ask', to: 'boom' }],
@@ -160,20 +176,6 @@ describe('A parked loop / sub_orchestration child run', () => {
       });
     });
 
-    test('the parent refuses human input for the node its child holds', async () => {
-      const parent = await startRun({
-        orchestrationId: await subParent('Sub Refuses Input'),
-      });
-
-      const res = await client()
-        .post(`/api/v1/orchestration-runs/${parent.id}/human-input`)
-        .send({ node_id: 'sub', output: { forged: true } });
-
-      expect(res.status).toBe(400);
-      expect(res.body.error.code).toBe('ORCHESTRATION_HUMAN_NODE_MISMATCH');
-      expect((await getRun(parent.id)).status).toBe('awaiting_input');
-    });
-
     test('a child settling while its parent is paused resumes the parent on its own resume', async () => {
       const parent = await startRun({
         orchestrationId: await subParent('Sub Paused'),
@@ -198,7 +200,7 @@ describe('A parked loop / sub_orchestration child run', () => {
       expect(resumed.status).toBe(200);
       expect(resumed.body.status).toBe('completed');
       expect(resumed.body.output).toEqual({
-        sub: { ask: { answer: 'late' } },
+        sub: { ask: askOutput({ answer: 'late' }) },
       });
     });
   });
@@ -234,7 +236,10 @@ describe('A parked loop / sub_orchestration child run', () => {
       expect(settled.status).toBe('completed');
       expect(settled.output).toEqual({
         each: {
-          results: [{ ask: { v: 'A' } }, { ask: { v: 'B' } }],
+          results: [
+            { ask: askOutput({ v: 'A' }) },
+            { ask: askOutput({ v: 'B' }) },
+          ],
           failed_count: 0,
         },
       });

@@ -206,8 +206,8 @@ export const submitHumanInput = async (args: {
 
   return resumeOrchestrationRunExecution({
     run,
-    humanNodeId: args.nodeId,
-    humanOutput: args.output,
+    resumedNodeId: args.nodeId,
+    nodeOutput: args.output,
   });
 };
 
