@@ -14,6 +14,7 @@ import {
   redactSensitiveOutputs,
   redactTemplateSecrets,
 } from './formationsSensitive';
+import { storedTemplateErrors } from './formationsStoredTemplate';
 import {
   type FormationActor,
   type FormationAuthorizer,
@@ -83,6 +84,14 @@ const mapFormationResources = (
   });
 };
 
+const templateErrorsField = (args: {
+  template: FormationTemplate | null;
+  projectPublicId: string;
+}): Pick<MappedFormation, 'template_errors'> => {
+  const errors = storedTemplateErrors(args);
+  return errors.length > 0 ? { template_errors: errors } : {};
+};
+
 const mapFormation = (
   instance: FormationRow,
   includeResources = false
@@ -92,11 +101,12 @@ const mapFormation = (
     : undefined;
 
   const template = instance.template as FormationTemplate | null;
+  const projectId = instance.project?.publicId ?? '';
 
   return {
     id: instance.publicId,
     srn: rowSrn({ type: 'formation', row: instance }),
-    project_id: instance.project?.publicId ?? '',
+    project_id: projectId,
     name: instance.name,
     template: template ? redactTemplateSecrets({ template }) : template,
     // A stored output resolved from a signing secret is dropped on the way out;
@@ -109,6 +119,7 @@ const mapFormation = (
     resolved_metadata: instance.resolvedMetadata,
     resolved_parameters: instance.resolvedParameters,
     error: (instance.error as FormationError | null) ?? null,
+    ...templateErrorsField({ template, projectPublicId: projectId }),
     ...(resources !== undefined ? { resources } : {}),
     created_at: instance.createdAt,
     updated_at: instance.updatedAt,

@@ -12,6 +12,7 @@ import {
   planResourceChange,
 } from './formationsPlanHelpers';
 import { redactPlanChanges } from './formationsSensitive';
+import { storedTemplateErrors } from './formationsStoredTemplate';
 import type {
   FormationAuthorizer,
   FormationTemplate,
@@ -21,6 +22,7 @@ import type {
 
 export const planFormation = async (args: {
   projectId: number;
+  projectPublicId: string;
   template: FormationTemplate;
   formationId?: string;
   parameters?: Record<string, string>;
@@ -99,10 +101,16 @@ export const planFormation = async (args: {
     }),
   });
 
+  const deployedTemplateErrors = storedTemplateErrors({
+    template: deployedFormation?.template,
+    projectPublicId: args.projectPublicId,
+  });
+
   // Omitted rather than empty, so a plan a caller may fully apply carries no
   // field at all rather than an empty list to interpret.
   return {
     changes: redactPlanChanges({ changes: [...changes, ...orphanedChanges] }),
     ...(unauthorizedActions.length > 0 ? { unauthorizedActions } : {}),
+    ...(deployedTemplateErrors.length > 0 ? { deployedTemplateErrors } : {}),
   };
 };
