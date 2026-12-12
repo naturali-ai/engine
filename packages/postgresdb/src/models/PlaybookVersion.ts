@@ -7,6 +7,7 @@ import {
   Table,
 } from '@ttoss/postgresdb';
 
+import { withDecisionNodes } from '../utils/playbookDecisionNodes';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { Playbook } from './Playbook';
 
@@ -68,7 +69,17 @@ export class PlaybookVersion extends Model {
   declare version: number;
 
   /** `{ definition, policy_ids }` in the wire shape, `JSON` for the key order it keeps. */
-  @Column({ type: DataType.JSON, allowNull: false })
+  @Column({
+    type: DataType.JSON,
+    allowNull: false,
+    get(this: PlaybookVersion) {
+      const config: unknown = this.getDataValue('config');
+      if (typeof config !== 'object' || config === null) return config;
+      if (!('definition' in config)) return config;
+      // expand-contract: 2026-12-12-playbook-decision-nodes
+      return { ...config, definition: withDecisionNodes(config.definition) };
+    },
+  })
   declare config: object;
 
   @Column({ type: DataType.STRING, allowNull: true })

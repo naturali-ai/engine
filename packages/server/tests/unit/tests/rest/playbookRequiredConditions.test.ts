@@ -9,7 +9,7 @@ const CASE_ACTIONS = [
   'playbooks:GetPlaybookCase',
   'playbooks:WritePlaybookCaseInputs',
   'playbooks:GetPlaybookCaseMissing',
-  'playbooks:ConfirmPlaybookCaseNode',
+  'deciders:AnswerDecision',
 ];
 
 const MARRIED = { '==': [{ var: 'married' }, true] };
@@ -82,7 +82,7 @@ const DEFINITION = {
     {
       id: 'review',
       title: 'Review',
-      kind: 'confirm',
+      kind: 'decision',
       inputs: [
         {
           name: 'couple',
@@ -106,6 +106,7 @@ type NodeBody = {
   state: string;
   missing: string[];
   blocked_by: string[];
+  decision_id: string | null;
   inputs: { name: string; revision: number | null }[];
 };
 
@@ -169,18 +170,13 @@ describe('Playbook inputs required on a condition', () => {
     );
   };
 
-  const confirmReview = async (caseId: string) => {
+  const approveReview = async (caseId: string) => {
     const review = await nodeOf(caseId, 'review');
-    return asUser()
-      .post(`/api/v1/playbook-cases/${caseId}/nodes/review/confirmation`)
-      .send({
-        decision: 'approve',
-        expected_revisions: Object.fromEntries(
-          review.inputs.map((input) => {
-            return [input.name, input.revision];
-          })
-        ),
-      });
+    const res = await asUser()
+      .post(`/api/v1/decisions/${review.decision_id}/answer`)
+      .send({ answers: [{ name: 'approval', approved: true }] });
+    await flushPlaybookExecutions();
+    return res;
   };
 
   beforeAll(async () => {
@@ -320,23 +316,22 @@ describe('Playbook inputs required on a condition', () => {
     });
   });
 
-  describe('POST /api/v1/playbook-cases/{case_id}/nodes/{node}/confirmation', () => {
-    test('refuses a confirm node whose conditionally required input is unset', async () => {
+  describe('a decision node', () => {
+    test('opens no decision while a conditionally required input is unset', async () => {
       const caseId = await newCase();
       await write(caseId, 'review', { couple: true });
 
-      const res = await confirmReview(caseId);
-
-      expect(res.status).toBe(409);
-      expect(res.body.error.code).toBe('PLAYBOOK_NODE_NOT_CONFIRMABLE');
-      expect(res.body.error.meta.missing).toEqual(['witness']);
+      expect(await nodeOf(caseId, 'review')).toMatchObject({
+        missing: ['witness'],
+        decision_id: null,
+      });
     });
 
-    test('confirms when the condition is false', async () => {
+    test('opens one, and is confirmed by its answer, when the condition is false', async () => {
       const caseId = await newCase();
       await write(caseId, 'review', { couple: false });
 
-      const res = await confirmReview(caseId);
+      const res = await approveReview(caseId);
 
       expect(res.status).toBe(200);
       expect(await nodeOf(caseId, 'review')).toMatchObject({ state: 'done' });

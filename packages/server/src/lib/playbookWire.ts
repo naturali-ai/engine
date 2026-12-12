@@ -1,4 +1,5 @@
 import { DomainError } from '../errors';
+import { parseExpiresIn } from './deciderEscalation';
 import { isPlainObject } from './plainObject';
 import {
   isPlaybookExportFormat,
@@ -38,7 +39,7 @@ const MAX_UPSTREAMS = 20;
 const NODE_KINDS: ReadonlySet<string> = new Set([
   'collect',
   'execute',
-  'confirm',
+  'decision',
   'upstream',
 ]);
 
@@ -237,7 +238,7 @@ const readNodeHeader = (args: {
   }
   if (typeof node.kind !== 'string' || !NODE_KINDS.has(node.kind)) {
     throw invalid(
-      `${path}.kind must be one of collect, execute, confirm or upstream.`
+      `${path}.kind must be one of collect, execute, decision or upstream.`
     );
   }
   if (node.final !== undefined && typeof node.final !== 'boolean') {
@@ -306,6 +307,24 @@ const readUpstreams = (
   };
 };
 
+/** How long a `decision` node's decision waits; absent, until answered. */
+const readExpiresIn = (args: {
+  path: string;
+  node: ReturnType<typeof readNodeHeader>;
+}): { expires_in?: number } => {
+  const { path, node } = args;
+  if (node.expires_in === undefined) return {};
+  if (node.kind !== 'decision') {
+    throw invalid(`${path}.expires_in is only read on a decision node.`);
+  }
+  return {
+    expires_in: parseExpiresIn({
+      value: node.expires_in,
+      path: `${path}.expires_in`,
+    }),
+  };
+};
+
 const readNodeKnowledge = (args: {
   path: string;
   node: Record<string, unknown>;
@@ -350,6 +369,7 @@ const readNode = (args: { path: string; node: unknown }): PlaybookNode => {
     ...(executor && { executor }),
     ...(upstream && { upstream }),
     ...(transformations && { transformations }),
+    ...readExpiresIn({ path, node }),
   };
 };
 

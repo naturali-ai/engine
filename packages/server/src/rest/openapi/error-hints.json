@@ -237,7 +237,7 @@
     },
     "DECISION_NOT_PENDING": {
       "http_status": 409,
-      "hint": "Read the decision with GET /api/v1/decisions/{decision_id}: a `queued` or `running` one is still with its agent or tool, and a settled one carries its `answers` or `error`. Only a `pending` decision takes an answer.",
+      "hint": "Read the decision with GET /api/v1/decisions/{decision_id}: a `queued` or `running` one is still with its agent or tool, and a settled one carries its `answers` or `error`, and a `cancelled` one was replaced: a playbook node whose inputs changed names its new decision in `decision_id`. Only a `pending` decision takes an answer.",
       "routes": [
         {
           "method": "GET",
@@ -1011,11 +1011,6 @@
       "hint": "Read the case's `nodes` for the inputs its version declares and which of them are filled by a person; correct the value to its input's schema.",
       "routes": []
     },
-    "PLAYBOOK_NODE_NOT_CONFIRMABLE": {
-      "http_status": 409,
-      "hint": "Read the case: confirm only a `confirm` node, after filling what `missing` names and once the nodes `blocked_by` names are `done`.",
-      "routes": []
-    },
     "PLAYBOOK_NODE_NOT_EXPORTABLE": {
       "http_status": 409,
       "hint": "Wait for the node to settle, or run it again if it `failed`; to export an earlier output, name its `revision` from the case's entries.",
@@ -1023,7 +1018,7 @@
     },
     "PLAYBOOK_NODE_NOT_RUNNABLE": {
       "http_status": 409,
-      "hint": "Read the case: fill what `missing` names, wait for the nodes `blocked_by` names, or confirm a `confirm` node instead of running it. A `running` node settles on its own; a `waiting` one settles when the task or run its `run` names closes or ends.",
+      "hint": "Read the case: fill what `missing` names, wait for the nodes `blocked_by` names, or answer the decision a `decision` node names in `decision_id` instead of running it. A `running` node settles on its own; a `waiting` one settles when the task or run its `run` names closes or ends.",
       "routes": []
     },
     "PLAYBOOK_SELF_WRITE": {

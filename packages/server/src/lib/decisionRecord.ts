@@ -27,6 +27,7 @@ export const DECISION_STATUSES = [
   'completed',
   'failed',
   'expired',
+  'cancelled',
 ] as const;
 
 export type DecisionStatus = (typeof DECISION_STATUSES)[number];
@@ -142,6 +143,7 @@ const EVENT_OF_STATUS = {
   completed: 'decisions.completed',
   failed: 'decisions.failed',
   expired: 'decisions.expired',
+  cancelled: 'decisions.cancelled',
 } as const;
 
 const isAnnouncedStatus = (
@@ -266,7 +268,7 @@ export const settleUnsettled = async (args: {
   return updated > 0;
 };
 
-/** Answers a `pending` decision not yet past `expires_at`. */
+/** Answers a `pending` decision not yet past `expires_at`, or holding none. */
 export const answerPending = async (args: {
   decisionDbId: number;
   answers: unknown[];
@@ -279,7 +281,7 @@ export const answerPending = async (args: {
       where: {
         id: args.decisionDbId,
         status: 'pending',
-        expiresAt: { [Op.gt]: args.now },
+        [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: args.now } }],
       },
     }
   );
@@ -303,6 +305,30 @@ export const expirePending = async (args: {
     }
   );
   return updated > 0;
+};
+
+/**
+ * Settles `pending` decisions as `cancelled`, a status no answer leaves: the
+ * work they held no longer asks the question. Returns the ids it settled, to
+ * announce once committed.
+ */
+export const cancelPending = async (args: {
+  decisionDbIds: number[];
+  transaction?: Transaction;
+}): Promise<number[]> => {
+  if (args.decisionDbIds.length === 0) return [];
+  const [, rows] = await db.Decision.update(
+    { status: 'cancelled' },
+    {
+      where: { id: args.decisionDbIds, status: 'pending' },
+      returning: true,
+      transaction: args.transaction,
+    }
+  );
+  log('cancelPending: cancelled=%d', rows.length);
+  return rows.map((row) => {
+    return row.id as number;
+  });
 };
 
 /**

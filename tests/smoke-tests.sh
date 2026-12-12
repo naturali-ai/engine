@@ -7326,31 +7326,33 @@ if [ "$(printf '%s\n' "$RESUME_RESP" | jq -r '.pause_requested_at')" != "null" ]
   exit 1
 fi
 
-echo "--- Approving a confirm node once its input is collected ---"
+echo "--- Approving a decision node once its input is collected ---"
 CONFIRM_PLAYBOOK_RESP=$($NATURALI_ENGINE_CLI create-playbook \
   --policy_ids '["'"$GRANT_POLICY_ID"'"]' \
   --project_id "$PROJECT_PUBLIC_ID" \
   --name "smoke-confirmed" \
-  --definition '{"nodes":[{"id":"revenue","title":"Revenue","kind":"collect","inputs":[{"name":"amount","schema":{"type":"number"},"required":true,"source":"manual"}]},{"id":"approve","title":"Approve","kind":"confirm","inputs":[{"name":"amount","schema":{"type":"number"},"required":true,"source":{"node_id":"revenue","field":"output.amount"}}]}]}')
+  --definition '{"nodes":[{"id":"revenue","title":"Revenue","kind":"collect","inputs":[{"name":"amount","schema":{"type":"number"},"required":true,"source":"manual"}]},{"id":"approve","title":"Approve","kind":"decision","inputs":[{"name":"amount","schema":{"type":"number"},"required":true,"source":{"node_id":"revenue","field":"output.amount"}}]}]}')
 CONFIRM_PLAYBOOK_ID=$(printf '%s\n' "$CONFIRM_PLAYBOOK_RESP" | jq -r '.id')
 CONFIRM_CASE_ID=$($NATURALI_ENGINE_CLI create-playbook-case --playbook_id "$CONFIRM_PLAYBOOK_ID" --subject "smoke confirm" | jq -r '.id')
 $NATURALI_ENGINE_CLI write-playbook-case-inputs \
   --case_id "$CONFIRM_CASE_ID" \
   --inputs '[{"node_id":"revenue","name":"amount","value":7,"expected_revision":null}]' >/dev/null
-APPROVE_STATE=""
+APPROVE_DECISION_ID="null"
 for _ in 1 2 3 4 5 6 7 8 9 10; do
-  APPROVE_STATE=$($NATURALI_ENGINE_CLI get-playbook-case --case_id "$CONFIRM_CASE_ID" | jq -r '.nodes[] | select(.id == "approve") | .state')
-  [ "$APPROVE_STATE" = "ready" ] && break
+  APPROVE_DECISION_ID=$($NATURALI_ENGINE_CLI get-playbook-case --case_id "$CONFIRM_CASE_ID" | jq -r '.nodes[] | select(.id == "approve") | .decision_id')
+  [ "$APPROVE_DECISION_ID" != "null" ] && break
   sleep 1
 done
-CONFIRM_RESP=$($NATURALI_ENGINE_CLI confirm-playbook-case-node \
-  --case_id "$CONFIRM_CASE_ID" \
-  --node approve \
-  --decision approve \
-  --expected_revisions '{"amount":2}')
-if ! printf '%s\n' "$CONFIRM_RESP" | jq -e '.nodes[] | select(.id == "approve") | .state == "done" and .output.value.amount == 7' >/dev/null 2>&1; then
-  echo "ERROR: confirm-playbook-case-node did not approve the node" >&2
+CONFIRM_RESP=$($NATURALI_ENGINE_CLI answer-decision \
+  --decision-id "$APPROVE_DECISION_ID" \
+  --answers '[{"name":"approval","approved":true}]')
+if ! printf '%s\n' "$CONFIRM_RESP" | jq -e '.status == "completed" and .source.type == "playbook_case"' >/dev/null 2>&1; then
+  echo "ERROR: answer-decision did not answer the decision node's decision" >&2
   printf '%s\n' "$CONFIRM_RESP" >&2
+  exit 1
+fi
+if ! $NATURALI_ENGINE_CLI get-playbook-case --case_id "$CONFIRM_CASE_ID" | jq -e '.nodes[] | select(.id == "approve") | .state == "done" and .output.value.amount == 7' >/dev/null 2>&1; then
+  echo "ERROR: the approved decision did not confirm the node" >&2
   exit 1
 fi
 $NATURALI_ENGINE_CLI delete-playbook-case --case_id "$CONFIRM_CASE_ID"

@@ -76,3 +76,20 @@ export const assertNotOwnWork = async (args: {
     );
   }
 };
+
+/** {@link assertNotOwnWork} for a case named by its public id. */
+export const assertNotOwnCaseWork = async (args: {
+  casePublicId: string;
+  onBehalfOf: OnBehalfOf | null;
+}): Promise<void> => {
+  const row = await db.PlaybookCase.findOne({
+    where: { publicId: args.casePublicId },
+    attributes: ['id'],
+  });
+  if (!row) return;
+  await assertNotOwnWork({
+    caseDbId: row.id as number,
+    casePublicId: args.casePublicId,
+    onBehalfOf: args.onBehalfOf,
+  });
+};

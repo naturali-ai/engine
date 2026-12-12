@@ -45,12 +45,13 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `description`     | string  | Optional                                                                                                                                                                                                                                                                                                                                                                     |
 | `instructions`    | string  | Up to 20,000 characters: how the agent working a case handles this node ([Instructions](#instructions))                                                                                                                                                                                                                                                                      |
 | `knowledge`       | object  | Merged over the definition's `knowledge` for this node; an `agent` executor's generation receives it (see [Knowledge](#knowledge))                                                                                                                                                                                                                                           |
-| `kind`            | string  | `collect` (its output is its inputs), `execute` (its executor produces the output), `confirm` (a person confirms its inputs), `upstream` (its output is a node of a bound [upstream case](#upstream-cases))                                                                                                                                                                  |
+| `kind`            | string  | `collect` (its output is its inputs), `execute` (its executor produces the output), `decision` (a person approves its inputs through a [decision](#decision-nodes)), `upstream` (its output is a node of a bound [upstream case](#upstream-cases))                                                                                                                           |
 | `final`           | boolean | A goal of the playbook. Default `false`                                                                                                                                                                                                                                                                                                                                      |
 | `inputs`          | array   | Up to 50 [inputs](#input)                                                                                                                                                                                                                                                                                                                                                    |
 | `executor`        | object  | Required on an `execute` node, refused on any other: `{ type, id, operation_id?, input? }`, `type` one of `agent`, `tool`, `decider`, `workflow`, `orchestration`; `operation_id`, only on a `tool` executor, names the action of a multi-action tool and is required by an `mcp` tool; `input` maps each field of the executor's input to JSON Logic over the node's inputs |
 | `upstream`        | object  | Required on an `upstream` node, refused on any other: `{ name, node_id }`, the declared upstream and the node of its playbook it pulls. An `upstream` node has no inputs and no executor                                                                                                                                                                                     |
 | `transformations` | array   | Final nodes only: `{ name, format, tool }`, a tool that renders the node's output as a file of `format`; see [Exports](#exports)                                                                                                                                                                                                                                             |
+| `expires_in`      | integer | `decision` nodes only: seconds, 60 to 2,592,000, each decision the node opens waits before it expires. Absent, it waits until answered or cancelled                                                                                                                                                                                                                          |
 
 ### Input
 
@@ -84,7 +85,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `automation_status`  | string         | `paused` while a [pause](#pausing-a-case) of the case or of its [project](./projects.md) stands, else `running` while an execution is queued or runs its executor, else `waiting` while every execution in flight waits on a task or run it started, else `idle` |
 | `pause_requested_at` | string \| null | When the case was paused                                                                                                                                                                                                                                         |
 | `upgrade_error`      | object \| null | Why the playbook's `auto_upgrade` left the case on its version, `{ code, message, meta? }`; null once the case moves to another version. See [Upgrading automatically](#upgrading-automatically)                                                                 |
-| `nodes`              | array          | On a single-case read: every node's `id`, `state`, `missing`, `blocked_by`, `run`, `inputs` and `output`                                                                                                                                                         |
+| `nodes`              | array          | On a single-case read: every node's `id`, `state`, `missing`, `blocked_by`, `run`, `decision_id` (a `decision` node's pending decision, else null), `inputs` and `output`                                                                                        |
 
 ### Entry
 
@@ -188,7 +189,7 @@ Computed from the case's entries and executions on each read, never stored:
 | `done`     | The output exists and every input still has the revision it was produced from                                                                                                        |
 | `stale`    | The output exists and an input changed since                                                                                                                                         |
 | `failed`   | The last execution failed on the current inputs                                                                                                                                      |
-| `rejected` | A `confirm` node's inputs were rejected and have not changed since                                                                                                                   |
+| `rejected` | A `decision` node's inputs were rejected and have not changed since                                                                                                                  |
 
 `missing` names the required inputs a node lacks; `blocked_by` names the nodes it reads that are not `done`, and on an `upstream` node the `<upstream>.<node_id>` it pulls. A [conditional](#conditional-inputs) input counts as required when its condition holds on that read.
 
@@ -207,7 +208,7 @@ Computed from the case's entries and executions on each read, never stored:
 
 - A sibling unset, waiting on its source, or refused by its schema reads `null`.
 - A truthy result makes the input required; an expression that fails to evaluate makes it required too.
-- One answer per read decides `missing`, `blocked_by`, the node's state, [what a node still needs](#what-a-node-still-needs) and [confirmation](#confirming-a-node). On a sourced input it decides whether the node waits for that source.
+- One answer per read decides `missing`, `blocked_by`, the node's state, [what a node still needs](#what-a-node-still-needs) and whether a [decision node](#decision-nodes) asks for approval. On a sourced input it decides whether the node waits for that source.
 - A sibling write that makes the input required while it is unset takes a `done` node to `stale`, with the input in `missing`, until it is set.
 - An expression reading a name that is not another input of the node is `400 PLAYBOOK_VALIDATION_FAILED`, `UNKNOWN_FIELD` at `…inputs[i].required`; a `required` that is neither a boolean nor an expression is `400 VALIDATION_FAILED`.
 
@@ -311,7 +312,7 @@ A definition's `instructions`, and a node's, tell the agent working a case how t
 
 ### The cascade
 
-Every write that can make a node runnable — a case created, inputs written, an execution settled, a pause lifted — queues an [execution](#execution) for each node that is now `ready` or `stale` with every required input set. A `confirm` node never runs. Queued executions are run by the server's worker; a node reading another runs once that one is `done`, so a node reading two changed nodes runs once.
+Every write that can make a node runnable — a case created, inputs written, an execution settled, a pause lifted — queues an [execution](#execution) for each node that is now `ready` or `stale` with every required input set, and opens or cancels the decisions of its [decision nodes](#decision-nodes). A `decision` node never runs. Queued executions are run by the server's worker; a node reading another runs once that one is `done`, so a node reading two changed nodes runs once.
 
 A `collect` node's output is its input values. Any other node starts its executor with the node's input values, mapped through the executor's `input` when it declares one:
 
@@ -335,13 +336,13 @@ A workflow task or an orchestration run settles its node when the task closes or
 
 ### Running a node
 
-[`POST /api/v1/playbook-cases/{case_id}/nodes/{node}/run`](/docs/api/playbooks/run-playbook-case-node) runs one node now; it is how a `failed` node is retried, and how a `done` node is recomputed. Only a `ready`, `stale`, `failed` or `done` node with every required input set runs; a `confirm` node, a blocked one, a `running` one and a `waiting` one answer `409 PLAYBOOK_NODE_NOT_RUNNABLE`, `meta` carrying its `state`, `missing` and `blocked_by`. A paused case answers `409 PLAYBOOK_CASE_PAUSED`.
+[`POST /api/v1/playbook-cases/{case_id}/nodes/{node}/run`](/docs/api/playbooks/run-playbook-case-node) runs one node now; it is how a `failed` node is retried, and how a `done` node is recomputed. Only a `ready`, `stale`, `failed` or `done` node with every required input set runs; a `decision` node, a blocked one, a `running` one and a `waiting` one answer `409 PLAYBOOK_NODE_NOT_RUNNABLE`, `meta` carrying its `state`, `missing` and `blocked_by`. A paused case answers `409 PLAYBOOK_CASE_PAUSED`.
 
 Without `wait` the request answers `201` with the execution `running` and it settles in the background; poll [`GET /api/v1/playbook-cases/{case_id}/executions/{execution_id}`](/docs/api/playbooks/get-playbook-case-execution). With `wait: true` it answers once the executor settles, or once it parks: a workflow task still open, or an orchestration run waiting on a person or a timer, settles the node when it closes or ends. See [Sync and Async](../advanced/sync-and-async.md). [`GET /api/v1/playbook-cases/{case_id}/executions`](/docs/api/playbooks/list-playbook-case-executions) lists a case's executions, newest first.
 
 ### Waiting on the cascade
 
-[`POST /api/v1/playbook-cases/{case_id}/inputs`](/docs/api/playbooks/write-playbook-case-inputs), [`POST /api/v1/playbook-cases/{case_id}/nodes/{node}/confirmation`](/docs/api/playbooks/confirm-playbook-case-node) and [`POST /api/v1/playbook-cases/{case_id}/upgrade`](/docs/api/playbooks/upgrade-playbook-case) answer once the write is done; the executions it queues run in the background, and the case reads `automation_status: running` until they settle. With `wait: true` the answer waits until every execution the write queued, and every one those queue in turn, has settled or parked on a task or run, and returns the case as it then stands. A paused case answers at once. The wait is bounded by the execution lease (15 minutes); a case still running then answers as it stands. See [Sync and Async](../advanced/sync-and-async.md).
+[`POST /api/v1/playbook-cases/{case_id}/inputs`](/docs/api/playbooks/write-playbook-case-inputs) and [`POST /api/v1/playbook-cases/{case_id}/upgrade`](/docs/api/playbooks/upgrade-playbook-case) answer once the write is done; the executions it queues run in the background, and the case reads `automation_status: running` until they settle. With `wait: true` the answer waits until every execution the write queued, and every one those queue in turn, has settled or parked on a task or run, and returns the case as it then stands. A paused case answers at once. The wait is bounded by the execution lease (15 minutes); a case still running then answers as it stands. See [Sync and Async](../advanced/sync-and-async.md).
 
 ### Pausing a case
 
@@ -412,20 +413,25 @@ A playbook declares `upstreams`, other playbooks of its project, and reads one o
 - **Versions.** A case reads its bound case's own version, and follows it when that case is [upgraded](#upgrading-a-case); a pulled node the new version lacks reads `blocked`. An upgrade of the dependent case fits its bindings to the target version (see [Upgrading a case](#upgrading-a-case)).
 - **Deleting.** A case other cases are bound to is `409 PLAYBOOK_CASE_HAS_DEPENDENTS`, `meta.cases` naming them; delete those first.
 
-### Confirming a node
+### Decision nodes
 
-A `confirm` node never runs: a person approves or rejects its inputs with [`POST /api/v1/playbook-cases/{case_id}/nodes/{node}/confirmation`](/docs/api/playbooks/confirm-playbook-case-node). `expected_revisions` maps each of the node's inputs to the revision read (`nodes[].inputs[].revision` on the case); an input that moved since is `409 PLAYBOOK_INPUT_CONFLICT` and nothing is written.
+A `decision` node never runs. Once every required input is set and current, the case opens a [decision](./deciders.md#approvals) asking a person to approve them: one `approval` question, the node's input values frozen in `input`, `source: { type: playbook_case, id, node }`, no `expires_at` unless the node declares `expires_in`. The node reads `ready` (or `stale`) and names the decision in `decision_id`; it also lists in [`GET /api/v1/decisions`](/docs/api/deciders/list-decisions) with `status=pending` and `source_type=playbook_case`.
 
-| `decision` | Writes                                          | Then                                                                                       |
-| ---------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `approve`  | A `confirmation` entry: the node's input values | The node is `done` with them as its output, and the nodes reading it run                   |
-| `reject`   | A `rejection` entry with the `reason`           | The node is `rejected`, and its readers blocked, until its inputs change or it is approved |
+[`POST /api/v1/decisions/{decision_id}/answer`](/docs/api/deciders/answer-decision) settles it:
 
-A confirmed node whose inputs change is `stale`, and holds everything reading it until it is confirmed again. Another node, or a `confirm` node with a required input unset or reading a node that is not `done`, is `409 PLAYBOOK_NODE_NOT_CONFIRMABLE`.
+| Answer                                     | Writes                                          | Then                                                                     |
+| ------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------ |
+| `{ "name": "approval", "approved": true }` | A `confirmation` entry: the node's input values | The node is `done` with them as its output, and the nodes reading it run |
+| `approved: false` with a `reason`          | A `rejection` entry with the `reason`           | The node is `rejected`, and its readers blocked, until its inputs change |
+
+- **Changed inputs cancel.** A change to any input while the decision is `pending` settles it `cancelled` (`decisions.cancelled`; an answer to it is `409 DECISION_NOT_PENDING`) and opens a decision on the new inputs. A required input left unset cancels it and opens none. An answer always confirms exactly the inputs it was asked about.
+- **After an answer.** A confirmed node whose inputs change is `stale`, holds everything reading it, and opens a new decision. A rejected one opens a new decision only when its inputs change.
+- **Expiry.** A decision past the node's `expires_in` is `expired`; the node waits, opening a new decision when its inputs change.
+- **Who answers.** Answering takes `deciders:AnswerDecision` on the decision, which a policy grants for playbook nodes alone with `deciders:SourceType` `playbook_case` ([Who may answer an approval](./deciders.md#who-may-answer-an-approval)). An agent's in-process tool call never answers one, and the case's own work is refused as every write into the case is ([below](#writes-from-a-cases-own-work)). Deleting the case cancels its pending decisions.
 
 ### Writes from a case's own work
 
-A case refuses input writes, confirmations and upgrades made under the stored authority of its own work — the case, one of its executions in flight, or the task or orchestration run one started, with each `loop` or `sub_orchestration` run beneath it — with `403 PLAYBOOK_SELF_WRITE`. So does a write on a project key carrying the [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) of a tool call that work made while its execution runs — a `tool` executor's call, a call from a node of an `orchestration` or `workflow` executor's run, or one an `agent` executor's generation made. An executor's result reaches its case only as the node's output.
+A case refuses input writes, answers to its decision nodes' decisions and upgrades made under the stored authority of its own work — the case, one of its executions in flight, or the task or orchestration run one started, with each `loop` or `sub_orchestration` run beneath it — with `403 PLAYBOOK_SELF_WRITE`. So does a write on a project key carrying the [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) of a tool call that work made while its execution runs — a `tool` executor's call, a call from a node of an `orchestration` or `workflow` executor's run, or one an `agent` executor's generation made. An executor's result reaches its case only as the node's output.
 
 The same holds for the work of every case that reads it as an [upstream](#upstream-cases), at any depth: a monthly DRE case's executor cannot write the `company` case it reads. A sibling bound to the same upstream case is not upstream of it and takes the write.
 
@@ -882,26 +888,26 @@ curl -X POST https://api.example.com/api/v1/playbook-cases/pbk_case_…/inputs \
 </TabItem>
 </Tabs>
 
-### Confirm a node
+### Approve a decision node
+
+Read the node's `decision_id` on the case, then answer it ([Decision nodes](#decision-nodes)):
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine confirm-playbook-case-node \
-  --case-id pbk_case_… \
-  --node approve \
-  --decision approve \
-  --expected-revisions '{ "amount": 3 }'
+naturali-engine answer-decision \
+  --decision-id dec_… \
+  --answers '[{ "name": "approval", "approved": true }]'
 ```
 
 </TabItem>
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const { data, error } = await naturaliEngine.playbooks.confirmPlaybookCaseNode({
-  path: { case_id: 'pbk_case_…', node: 'approve' },
-  body: { decision: 'approve', expected_revisions: { amount: 3 } },
+const { data, error } = await naturaliEngine.deciders.answerDecision({
+  path: { decision_id: 'dec_…' },
+  body: { answers: [{ name: 'approval', approved: true }] },
 });
 if (error) throw new Error(JSON.stringify(error));
 ```
@@ -910,10 +916,10 @@ if (error) throw new Error(JSON.stringify(error));
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -X POST https://api.example.com/api/v1/playbook-cases/pbk_case_…/nodes/approve/confirmation \
+curl -X POST https://api.example.com/api/v1/decisions/dec_…/answer \
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
-  -d '{ "decision": "approve", "expected_revisions": { "amount": 3 } }'
+  -d '{ "answers": [{ "name": "approval", "approved": true }] }'
 ```
 
 </TabItem>
@@ -1110,12 +1116,11 @@ curl -X POST https://api.example.com/api/v1/playbook-cases/pbk_case_…/resume \
 | `PLAYBOOK_CASE_HAS_DEPENDENTS`    | 409    | A delete of a case other cases are bound to as their upstream                                                                                                                                                                                                                                                    |
 | `PLAYBOOK_INPUT_CONFLICT`         | 409    | An input write's `expected_revision` is not the field's current one                                                                                                                                                                                                                                              |
 | `ACTION_NOT_HELD`                 | 403    | A definition write names an executor or transformation tool the writer may not start                                                                                                                                                                                                                             |
-| `PLAYBOOK_NODE_NOT_RUNNABLE`      | 409    | The node is a `confirm` node, blocked, `running` or `waiting`                                                                                                                                                                                                                                                    |
+| `PLAYBOOK_NODE_NOT_RUNNABLE`      | 409    | The node is a `decision` node, blocked, `running` or `waiting`                                                                                                                                                                                                                                                   |
 | `PLAYBOOK_CASE_PAUSED`            | 409    | A run of a node in a paused case                                                                                                                                                                                                                                                                                 |
 | `PLAYBOOK_CASE_NOT_PAUSED`        | 409    | A resume of a case that is not paused                                                                                                                                                                                                                                                                            |
 | `PROJECT_PAUSED`                  | 409    | A run, an export or a case resume while the case's [project](./projects.md) is paused                                                                                                                                                                                                                            |
-| `PLAYBOOK_NODE_NOT_CONFIRMABLE`   | 409    | A confirmation of a node that is not a `confirm` node, or is blocked                                                                                                                                                                                                                                             |
-| `PLAYBOOK_SELF_WRITE`             | 403    | An input write, confirmation or upgrade from the case's own work, or from that of a case reading it as an upstream                                                                                                                                                                                               |
+| `PLAYBOOK_SELF_WRITE`             | 403    | An input write, answer to a decision node's decision or upgrade from the case's own work, or from that of a case reading it as an upstream                                                                                                                                                                       |
 | `PLAYBOOK_NODE_NOT_EXPORTABLE`    | 409    | An export of the latest revision of a node that is not `done`                                                                                                                                                                                                                                                    |
 | `PLAYBOOK_EXPORT_FAILED`          | 422    | On an export's `error`: its tool failed or answered no file                                                                                                                                                                                                                                                      |
 | `PLAYBOOK_EXPORT_FORMAT_MISMATCH` | 422    | On an export's `error`: its file is not of the transformation's `format`                                                                                                                                                                                                                                         |
