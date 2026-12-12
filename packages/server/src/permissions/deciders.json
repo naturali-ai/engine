@@ -71,7 +71,7 @@
       "action": "deciders:AnswerDecision",
       "description": "Answer a pending decision as a person, an approval included",
       "condition_keys": {
-        "deciders:SourceType": "The type of the work an engine-opened decision holds: generation, orchestration_run or task; absent on a decision opened through the API"
+        "deciders:SourceType": "The type of the work an engine-opened decision holds: generation, orchestration_run, task or playbook_case; absent on a decision opened through the API"
       }
     }
   ]

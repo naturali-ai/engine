@@ -22,4 +22,17 @@ export const PENDING_CONTRACTIONS: PendingContraction[] = [
       'packages/server/src/lib/projectDependents.ts',
     ],
   },
+  {
+    expand: '2026-12-12-playbook-decision-nodes',
+    oldShape:
+      '`confirm` nodes in playbooks.definition and playbook_versions.config; playbooks:ConfirmPlaybookCaseNode in stored statements',
+    shims: [
+      'packages/postgresdb/src/models/Playbook.ts',
+      'packages/postgresdb/src/models/PlaybookVersion.ts',
+      'packages/postgresdb/src/utils/playbookDecisionNodes.ts',
+      'packages/postgresdb/tests/unit/tests/migrationPlaybookDecisionNodes.test.ts',
+      'packages/server/src/lib/playbookCaseDecisionBackfill.ts',
+      'packages/server/src/server.ts',
+    ],
+  },
 ];

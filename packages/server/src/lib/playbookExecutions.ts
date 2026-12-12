@@ -84,13 +84,13 @@ const assertRunnable = (args: {
 }): void => {
   const { node, view } = args;
   const blocked = view.missing.length > 0 || view.blockedBy.length > 0;
-  if (node.kind !== 'confirm' && !blocked && RUNNABLE_STATES.has(view.state)) {
+  if (node.kind !== 'decision' && !blocked && RUNNABLE_STATES.has(view.state)) {
     return;
   }
   throw new DomainError(
     'PLAYBOOK_NODE_NOT_RUNNABLE',
-    node.kind === 'confirm'
-      ? `Node '${node.id}' is settled by a confirmation, not a run.`
+    node.kind === 'decision'
+      ? `Node '${node.id}' is settled by answering its decision, not a run.`
       : `Node '${node.id}' is ${view.state} and cannot run now.`,
     {
       node_id: node.id,

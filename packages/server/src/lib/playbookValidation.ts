@@ -16,7 +16,7 @@ const nodePath = (index: number): string => {
 };
 
 /**
- * A collect or confirm node's output is its inputs, so its fields are known.
+ * A collect or decision node's output is its inputs, so its fields are known.
  * An upstream node's output is the node it pulls, checked against the upstream
  * playbook by `playbookUpstreams.ts`.
  */

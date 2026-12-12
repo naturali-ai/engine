@@ -1,3 +1,5 @@
+import './playbookCaseDecisionAnswers';
+
 import createDebug from 'debug';
 
 import { db } from '../db';
@@ -5,6 +7,11 @@ import { ownerActorWhere, resolveOwnerActorDbId } from './actorOwnership';
 import { type Page, paginatedList } from './pagination';
 import { advancePlaybookCase } from './playbookCascade';
 import { automationWhere, caseAutomation } from './playbookCaseAutomation';
+import {
+  announceDecisions,
+  cancelCaseDecisions,
+  pendingDecisionIds,
+} from './playbookCaseDecisions';
 import {
   findOrInsertReusableCase,
   readReuseExisting,
@@ -58,6 +65,7 @@ const mapNodes = (args: {
   snapshot: PlaybookCaseSnapshot;
   views: Map<string, PlaybookNodeView>;
   runs: Map<string, PlaybookNodeRun>;
+  decisions: Map<string, string>;
 }) => {
   // One view per node, in definition order.
   const views = [...args.views.values()];
@@ -72,6 +80,7 @@ const mapNodes = (args: {
       missing: view.missing,
       blocked_by: view.blockedBy,
       run: args.runs.get(node.id) ?? null,
+      decision_id: args.decisions.get(node.id) ?? null,
       inputs: node.inputs.map((input) => {
         return {
           name: input.name,
@@ -122,6 +131,7 @@ export const mapPlaybookCase = async (row: PlaybookCaseRow) => {
       snapshot,
       views,
       runs: await playbookNodeRuns({ snapshot }),
+      decisions: await pendingDecisionIds({ casePublicId: row.publicId }),
     }),
     created_at: row.createdAt,
     updated_at: row.updatedAt,
@@ -381,7 +391,11 @@ export const deletePlaybookCase = async (args: {
     publicId: row.publicId,
   });
   // Entries, exports and the case's own bindings cascade with the case.
-  await row.destroy();
+  const cancelled = await db.sequelize.transaction(async (transaction) => {
+    await row.destroy({ transaction });
+    return cancelCaseDecisions({ casePublicId: row.publicId, transaction });
+  });
+  await announceDecisions({ decisionDbIds: cancelled });
   await SYSTEM_FILE_RELEASES.playbooks({
     projectId: row.projectId,
     casePublicId: row.publicId,

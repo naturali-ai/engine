@@ -56,8 +56,8 @@ export const execute = (
   };
 };
 
-export const confirm = (id: string, inputs: PlaybookInput[]): PlaybookNode => {
-  return { id, title: id, kind: 'confirm', final: false, inputs };
+export const decision = (id: string, inputs: PlaybookInput[]): PlaybookNode => {
+  return { id, title: id, kind: 'decision', final: false, inputs };
 };
 
 /**
@@ -85,7 +85,7 @@ export const pricing = (): PlaybookDefinition => {
         reads('cnpj', 'client', 'input.cnpj'),
       ]),
       {
-        ...confirm('review', [reads('price', 'price', 'output')]),
+        ...decision('review', [reads('price', 'price', 'output')]),
         final: true,
         transformations: [
           { name: 'proposal', format: 'pdf', tool: 'tool_pdf' },

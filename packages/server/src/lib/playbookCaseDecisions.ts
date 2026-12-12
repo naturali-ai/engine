@@ -1,0 +1,194 @@
+import { createHash } from 'node:crypto';
+
+import { Op } from '@ttoss/postgresdb';
+import createDebug from 'debug';
+
+import { db } from '../db';
+import type { Transaction } from './dbTransaction';
+import { approvalDecisionRow } from './decisionApprovals';
+import { announceDecision, cancelPending } from './decisionRecord';
+import type { PlaybookDefinition, PlaybookNode } from './playbookDefinition';
+import type { PlaybookBasis, PlaybookNodeView } from './playbookState';
+
+const log = createDebug('naturali-engine:playbookCases');
+
+/**
+ * The decision a playbook `decision` node opens once its inputs are complete:
+ * one `approval` question about the inputs it froze, answered by a person.
+ * Its `dedup_key` names the case, the node and the revisions read, so a
+ * change to any input names another key: the pending decision is cancelled
+ * and one opens on the new inputs.
+ */
+export const PLAYBOOK_DECISION_SOURCE = 'playbook_case';
+
+/** The key of a decision on `node` reading exactly `basis`. */
+export const playbookDecisionKey = (args: {
+  casePublicId: string;
+  node: string;
+  basis: PlaybookBasis;
+}): string => {
+  const reads = Object.keys(args.basis)
+    .sort()
+    .map((name) => {
+      return [name, args.basis[name].from, args.basis[name].revision];
+    });
+  const digest = createHash('sha256')
+    .update(JSON.stringify(reads))
+    .digest('hex')
+    .slice(0, 32);
+  return `playbook_case:${args.casePublicId}:${args.node}:${digest}`;
+};
+
+/** A decision node whose inputs are complete and that no answer settled yet. */
+export const awaitsDecision = (args: {
+  node: PlaybookNode;
+  view: PlaybookNodeView;
+}): boolean => {
+  const { node, view } = args;
+  return (
+    node.kind === 'decision' &&
+    view.missing.length === 0 &&
+    view.blockedBy.length === 0 &&
+    (view.state === 'ready' || view.state === 'stale')
+  );
+};
+
+type CaseRef = { publicId: string; projectId: number };
+
+const pendingOf = (args: {
+  casePublicId: string;
+  transaction?: Transaction;
+}) => {
+  return db.Decision.findAll({
+    where: {
+      sourceType: PLAYBOOK_DECISION_SOURCE,
+      sourceId: args.casePublicId,
+      status: 'pending',
+    },
+    attributes: ['id', 'publicId', 'sourceNode', 'dedupKey'],
+    transaction: args.transaction,
+  });
+};
+
+/** Whether a decision on this key already stands: pending, answered or expired. */
+const keyStands = async (args: {
+  projectId: number;
+  key: string;
+  transaction: Transaction;
+}): Promise<boolean> => {
+  const found = await db.Decision.findOne({
+    where: {
+      projectId: args.projectId,
+      dedupKey: args.key,
+      status: { [Op.ne]: 'cancelled' },
+    },
+    attributes: ['id'],
+    transaction: args.transaction,
+  });
+  return found !== null;
+};
+
+/**
+ * Brings the case's decisions in line with its decision nodes, under the
+ * case's lock: cancels each pending decision whose node no longer awaits one
+ * on the inputs it froze, and opens one for each node awaiting one. Answers
+ * the ids it moved, to announce once the transaction commits.
+ */
+export const reconcileDecisionNodes = async (args: {
+  row: CaseRef;
+  definition: PlaybookDefinition;
+  views: Map<string, PlaybookNodeView>;
+  transaction: Transaction;
+}): Promise<number[]> => {
+  const { row, transaction } = args;
+  const wanted = new Map<string, string>();
+  for (const node of args.definition.nodes) {
+    const view = args.views.get(node.id);
+    if (!view || !awaitsDecision({ node, view })) continue;
+    wanted.set(
+      node.id,
+      playbookDecisionKey({
+        casePublicId: row.publicId,
+        node: node.id,
+        basis: view.basis,
+      })
+    );
+  }
+
+  const pending = await pendingOf({ casePublicId: row.publicId, transaction });
+  const stale = pending.filter((decision) => {
+    return (
+      !decision.sourceNode ||
+      wanted.get(decision.sourceNode) !== decision.dedupKey
+    );
+  });
+  const moved = await cancelPending({
+    decisionDbIds: stale.map((decision) => {
+      return decision.id as number;
+    }),
+    transaction,
+  });
+
+  for (const node of args.definition.nodes) {
+    const key = wanted.get(node.id);
+    if (!key) continue;
+    if (await keyStands({ projectId: row.projectId, key, transaction })) {
+      continue;
+    }
+    const created = await db.Decision.create(
+      approvalDecisionRow({
+        projectId: row.projectId,
+        source: {
+          type: PLAYBOOK_DECISION_SOURCE,
+          id: row.publicId,
+          node: node.id,
+        },
+        proposedAction: null,
+        input: args.views.get(node.id)!.values,
+        expiresInSeconds: node.expires_in ?? null,
+        dedupKey: key,
+      }),
+      { transaction }
+    );
+    moved.push(created.id as number);
+  }
+  log('reconcileDecisionNodes: case=%s moved=%d', row.publicId, moved.length);
+  return moved;
+};
+
+/** Fires the event of each decision a committed reconcile moved. */
+export const announceDecisions = async (args: {
+  decisionDbIds: number[];
+}): Promise<void> => {
+  for (const decisionDbId of args.decisionDbIds) {
+    await announceDecision({ decisionDbId });
+  }
+};
+
+/** The pending decision of each decision node, by node id. */
+export const pendingDecisionIds = async (args: {
+  casePublicId: string;
+}): Promise<Map<string, string>> => {
+  const pending = await pendingOf(args);
+  return new Map(
+    pending.flatMap((decision) => {
+      return decision.sourceNode
+        ? [[decision.sourceNode, decision.publicId] as const]
+        : [];
+    })
+  );
+};
+
+/** Cancels the pending decisions of a case being deleted. */
+export const cancelCaseDecisions = async (args: {
+  casePublicId: string;
+  transaction?: Transaction;
+}): Promise<number[]> => {
+  const pending = await pendingOf(args);
+  return cancelPending({
+    decisionDbIds: pending.map((decision) => {
+      return decision.id as number;
+    }),
+    transaction: args.transaction,
+  });
+};

@@ -7,6 +7,7 @@ import {
   type AgentToolTurn,
   startAgentToolTurn,
 } from '../../fixtures/agentToolTurn';
+import { approvalAnswer } from '../../fixtures/approvalDecisions';
 import { testGrant } from '../../fixtures/bootstrap';
 import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { authenticatedTestClient } from '../../testClient';
@@ -53,6 +54,7 @@ describe("Playbook writes from a case's own tool and orchestration executors", (
       res.body.nodes as {
         id: string;
         state: string;
+        decision_id: string | null;
         inputs: { name: string; value: unknown; revision: number | null }[];
       }[]
     ).find((candidate) => {
@@ -98,6 +100,19 @@ describe("Playbook writes from a case's own tool and orchestration executors", (
               schema: { type: 'string' },
               required: false,
               source: 'manual',
+            },
+          ],
+        },
+        {
+          id: 'd',
+          title: 'Approve',
+          kind: 'decision',
+          inputs: [
+            {
+              name: 'x',
+              schema: { type: 'string' },
+              required: true,
+              source: { node_id: 'a', field: 'output.x' },
             },
           ],
         },
@@ -156,19 +171,26 @@ describe("Playbook writes from a case's own tool and orchestration executors", (
           Buffer.from(assertion.split('.')[1], 'base64url').toString('utf-8')
         )
       );
-      const res = await authenticatedTestClient(projectKey)
-        .post(`/api/v1/playbook-cases/${params.arguments.case_id}/inputs`)
-        .set('X-Naturali-Engine-On-Behalf-Of', assertion)
-        .send({
-          inputs: [
-            {
-              node_id: 'a',
-              name: 'x',
-              value: 'direct',
-              expected_revision: null,
-            },
-          ],
-        });
+      // A `dec_` target answers that decision instead of writing a case.
+      const target = params.arguments.case_id;
+      const res = target.startsWith('dec_')
+        ? await authenticatedTestClient(projectKey)
+            .post(`/api/v1/decisions/${target}/answer`)
+            .set('X-Naturali-Engine-On-Behalf-Of', assertion)
+            .send(approvalAnswer({ approved: true }))
+        : await authenticatedTestClient(projectKey)
+            .post(`/api/v1/playbook-cases/${target}/inputs`)
+            .set('X-Naturali-Engine-On-Behalf-Of', assertion)
+            .send({
+              inputs: [
+                {
+                  node_id: 'a',
+                  name: 'x',
+                  value: 'direct',
+                  expected_revision: null,
+                },
+              ],
+            });
       const writeBack = { status: res.status, code: res.body.error?.code };
       writeBacks.push(writeBack);
       const text = JSON.stringify(writeBack);
@@ -319,6 +341,54 @@ describe("Playbook writes from a case's own tool and orchestration executors", (
         const writeBack = await runExecutorWriting({ caseId, target: other });
 
         expect(writeBack).toEqual({ status: 200 });
+      });
+
+      /** Opens the decision of the case's `d` node; answers its id. */
+      const openDecision = async (caseId: string) => {
+        const res = await admin()
+          .post(`/api/v1/playbook-cases/${caseId}/inputs`)
+          .send({
+            inputs: [
+              { node_id: 'a', name: 'x', value: 'v', expected_revision: null },
+            ],
+          });
+        expect(res.status).toBe(200);
+        await flushPlaybookExecutions();
+        const d = await nodeOf({ caseId, node: 'd' });
+        expect(d?.decision_id).toEqual(expect.stringMatching(/^dec_/));
+        return d!.decision_id!;
+      };
+
+      test("refuses an answer to the case's own decision", async () => {
+        const caseId = await newCase(playbookOf());
+        const decisionId = await openDecision(caseId);
+
+        const writeBack = await runExecutorWriting({
+          caseId,
+          target: decisionId,
+        });
+
+        expect(writeBack).toEqual({ status: 403, code: 'PLAYBOOK_SELF_WRITE' });
+        expect(await nodeOf({ caseId, node: 'd' })).toMatchObject({
+          state: 'ready',
+          decision_id: decisionId,
+        });
+      });
+
+      test("admits an answer to another case's decision", async () => {
+        const caseId = await newCase(playbookOf());
+        const other = await newCase(playbookOf());
+        const decisionId = await openDecision(other);
+
+        const writeBack = await runExecutorWriting({
+          caseId,
+          target: decisionId,
+        });
+
+        expect(writeBack).toEqual({ status: 200 });
+        expect(await nodeOf({ caseId: other, node: 'd' })).toMatchObject({
+          state: 'done',
+        });
       });
 
       test('the assertion names the work in `work_id`', async () => {

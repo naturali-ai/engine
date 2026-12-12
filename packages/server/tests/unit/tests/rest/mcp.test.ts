@@ -4235,7 +4235,7 @@ describe('MCP tools - happy path', () => {
       await flushPlaybookExecutions();
     });
 
-    test('confirm-playbook-case-node approves a confirm node', async () => {
+    test('answer-decision approves a decision node', async () => {
       const confirmed = await mcpCall('create-playbook', {
         policy_ids: grant,
         project_id: projectId,
@@ -4246,7 +4246,7 @@ describe('MCP tools - happy path', () => {
             {
               id: 'approve',
               title: 'Approve',
-              kind: 'confirm',
+              kind: 'decision',
               inputs: [
                 {
                   name: 'amount',
@@ -4280,15 +4280,26 @@ describe('MCP tools - happy path', () => {
       });
       await flushPlaybookExecutions();
 
-      const res = await mcpCall('confirm-playbook-case-node', {
+      const read = await mcpCall('get-playbook-case', {
         case_id: confirmCaseId,
-        node: 'approve',
-        decision: 'approve',
-        expected_revisions: { amount: 2 },
       });
+      const pending = parseResult(read).nodes.find((node: { id: string }) => {
+        return node.id === 'approve';
+      });
+      expect(pending.decision_id).toEqual(expect.stringMatching(/^dec_/));
+
+      const res = await mcpCall('answer-decision', {
+        decision_id: pending.decision_id,
+        answers: [{ name: 'approval', approved: true }],
+      });
+      await flushPlaybookExecutions();
 
       expect(res.status).toBe(200);
-      const approve = parseResult(res).nodes.find((node: { id: string }) => {
+      expect(parseResult(res).status).toBe('completed');
+      const after = await mcpCall('get-playbook-case', {
+        case_id: confirmCaseId,
+      });
+      const approve = parseResult(after).nodes.find((node: { id: string }) => {
         return node.id === 'approve';
       });
       expect(approve).toMatchObject({
