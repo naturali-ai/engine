@@ -208,7 +208,7 @@ describe('Playbook decision nodes', () => {
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_FAILED');
       expect(res.body.error.message).toContain(
-        'collect, execute, decision or upstream'
+        'must be one of: collect, execute, decision, upstream'
       );
     });
 
