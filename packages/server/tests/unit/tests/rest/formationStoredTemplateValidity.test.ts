@@ -75,6 +75,51 @@ describe('a stored template a later release refuses', () => {
     expect(res.body.deployed_template_errors).toEqual(staleErrors);
   });
 
+  test('a reserved tool_context key is reported, not refused', async () => {
+    const prefixEnv = 'NATURALI_ENGINE_RESERVED_TOOL_CONTEXT_PREFIX';
+    const previous = process.env[prefixEnv];
+    process.env[prefixEnv] = 'plat_';
+    try {
+      const created = await client().post('/api/v1/formations').send({
+        project_id: fx.projectId,
+        name: 'stale-reserved',
+        template: chatTemplate(),
+      });
+      expect(created.status).toBe(201);
+      await db.Formation.update(
+        {
+          template: {
+            resources: {
+              MySession: {
+                type: 'session',
+                properties: {
+                  agent_id: 'agt_unknown',
+                  tool_context: { Plat_Tenant: 'forged' },
+                },
+              },
+            },
+          },
+        },
+        { where: { publicId: created.body.id } }
+      );
+
+      const res = await client().get(`/api/v1/formations/${created.body.id}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.template_errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: 'resources.MySession.properties.tool_context',
+            message: expect.stringContaining('Plat_Tenant'),
+          }),
+        ])
+      );
+    } finally {
+      if (previous === undefined) delete process.env[prefixEnv];
+      else process.env[prefixEnv] = previous;
+    }
+  });
+
   test('a stored template that validates carries neither field', async () => {
     const created = await client().post('/api/v1/formations').send({
       project_id: fx.projectId,
