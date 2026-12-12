@@ -493,6 +493,8 @@ export type PlanResult = {
    * the refusals rather than becoming one.
    */
   unauthorizedActions?: FormationAuthorizationDenial[];
+  /** What the compared formation's stored template breaks; omitted when none. */
+  deployedTemplateErrors?: ValidationError[];
 };
 
 export type FormationEvent = {
@@ -560,6 +562,7 @@ export type PlanChangeWire = {
 export type PlanResultWire = {
   changes: PlanChangeWire[];
   unauthorized_actions?: FormationAuthorizationDenialWire[];
+  deployed_template_errors?: ValidationError[];
 };
 
 export type FormationEventWire = {
@@ -596,6 +599,9 @@ export const planResultToWire = (plan: PlanResult): PlanResultWire => {
             authorizationDenialToWire
           ),
         }
+      : {}),
+    ...(plan.deployedTemplateErrors
+      ? { deployed_template_errors: plan.deployedTemplateErrors }
       : {}),
   };
 };
@@ -644,6 +650,8 @@ export type MappedFormation = {
    * Null otherwise; a successful apply with nothing outstanding clears it.
    */
   error: FormationError | null;
+  /** What the stored template breaks of this release's rules; omitted when none. */
+  template_errors?: ValidationError[];
   resources?: MappedFormationResource[];
   created_at: Date;
   updated_at: Date;

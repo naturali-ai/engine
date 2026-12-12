@@ -224,6 +224,7 @@ formationsRouter.post('/formations/plan', async (ctx: Context) => {
 
   const plan = await planFormation({
     projectId: Number(targetProjectId),
+    projectPublicId,
     template: parsedTemplate,
     formationId: body.formation_id,
     parameters: body.parameters,

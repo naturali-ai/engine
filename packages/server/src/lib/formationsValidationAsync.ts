@@ -15,6 +15,7 @@
 
 import { normalizeDeclaredProperties } from './formationsProperties';
 import { getFormationModule } from './formationsRegistry';
+import { assertNoReservedToolContextKeysInTemplate } from './formationsToolContext';
 import type { ValidationError, ValidationResult } from './formationsTypes';
 import { validateFormationTemplate } from './formationsValidation';
 import { isPlainObject } from './plainObject';
@@ -65,6 +66,7 @@ export const validateFormationTemplateAsync = async (args: {
   projectPublicId: string | null;
 }): Promise<ValidationResult> => {
   const { template } = args;
+  assertNoReservedToolContextKeysInTemplate(template);
   const result = validateFormationTemplate(template, {
     projectPublicId: args.projectPublicId,
   });

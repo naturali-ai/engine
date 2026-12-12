@@ -76,6 +76,7 @@ One template replaces the separate API calls that create an AI provider, memory 
 | `resolved_metadata`   | object | The template's top-level `metadata` after `sub`/`param`/`ref` substitution at the last deploy (null when the template declares no metadata)                                                                                      |
 | `resolved_parameters` | object | Parameter values applied at the last deploy, for auditability (`no_echo` values masked as `***`; null when the template declares no parameters)                                                                                  |
 | `error`               | object | Why the formation is `failed` / `delete_failed`, as `{ code, message, meta }` — the same shape an error response uses. Null in every other status, and cleared by the next successful deploy                                     |
+| `template_errors`     | array  | `{ path, message }` for each rule of this release the stored template breaks; absent when it validates ([A stored template that stops validating](#a-stored-template-that-stops-validating))                                     |
 | `resources`           | array  | Resources managed by the formation                                                                                                                                                                                               |
 | `created_at`          | string | ISO 8601 creation timestamp                                                                                                                                                                                                      |
 | `updated_at`          | string | ISO 8601 last-updated timestamp                                                                                                                                                                                                  |
@@ -87,7 +88,7 @@ One template replaces the separate API calls that create an AI provider, memory 
 | `id`                   | string | Public ID (`form_res_` prefix)                               |
 | `logical_id`           | string | Logical ID from the template                                 |
 | `resource_type`        | string | Resource type (`agent`, `tool`, `memory_store`, etc.)        |
-| `physical_resource_id` | string | Public ID of the physical naturali engine resource                      |
+| `physical_resource_id` | string | Public ID of the physical naturali engine resource           |
 | `status`               | string | `pending` \| `created` \| `updated` \| `deleted` \| `failed` |
 
 ### FormationOperation
@@ -111,12 +112,12 @@ One record per deploy (create, update, delete); [`GET /api/v1/formations/{format
 
 A template has four top-level keys. Complete 14-resource template: [Deploy a Multi-Agent App with Agent Formation — Step 3 (Write the formation template)](/docs/tutorials/formations#step-3--write-the-formation-template).
 
-| Key          | Required | Description                                                                                                                                     |
-| ------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `parameters` | No       | Map of parameter names → parameter declarations                                                                                                 |
-| `resources`  | Yes      | Map of logical resource ID → resource declaration                                                                                               |
+| Key          | Required | Description                                                                                                                                                               |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parameters` | No       | Map of parameter names → parameter declarations                                                                                                                           |
+| `resources`  | Yes      | Map of logical resource ID → resource declaration                                                                                                                         |
 | `outputs`    | No       | Map of output names → values; each value is a string or one `ref`, `srn`, `param`, `sub` or [`ref_attr`](#attribute-expressions) expression, else `400 VALIDATION_FAILED` |
-| `metadata`   | No       | Arbitrary metadata; supports `sub`/`param`/`ref` substitution (see [Metadata Substitution](#metadata-substitution))                             |
+| `metadata`   | No       | Arbitrary metadata; supports `sub`/`param`/`ref` substitution (see [Metadata Substitution](#metadata-substitution))                                                       |
 
 A request carrying a template may be up to 10 MB, so documents can be declared with their content inline; every other route keeps a 1 MB body limit.
 
@@ -566,6 +567,10 @@ Plan and apply share one change rule:
 - A **write-only property** compares equal when it resolves to the value the formation last deployed, including one sent back as `{ "no_echo": true }`: the same declaration, each `param` it reads given the value that deploy recorded in `resolved_parameters`, and each `ref` naming a resource the deploy does not replace. A different value, or a `param` declared `no_echo` (never recorded), is a change.
 - A value resolving to `undefined` (a kept `use_previous_value` parameter), at any depth, reuses the previous value at the same path, or is dropped when there is none: a kept `param` inside `document.statement[0].action` keeps that action while the rest of the statement updates.
 
+### A Stored Template That Stops Validating
+
+A release can tighten what a resource type accepts, so a template that deployed can stop validating. Every formation read reports what its stored template breaks under `template_errors` (`{ path, message }`, as [`POST /api/v1/formations/validate`](/docs/api/formations/validate-formation) reports it), and [`POST /api/v1/formations/plan`](/docs/api/formations/plan-formation) with `formation_id` reports the compared formation's under `deployed_template_errors`. Both are absent when the stored template validates. The deployed resources keep running; a deploy sending the same template again is refused with `400 VALIDATION_FAILED`, so fix the template where it is kept before the next deploy.
+
 ### A Formation Only Does What the Caller Could Do Directly
 
 A formation is authorized twice: for the request (`formations:CreateFormation`, `formations:UpdateFormation`, `formations:DeleteFormation`, `formations:PlanFormation`) and **once per declared resource**, as the action a direct call would need: declaring a guardrail needs `guardrails:CreateGuardrail`, removing one needs `guardrails:DeleteGuardrail`. A `Deny` on a resource action applies to the formation path as to the route.
@@ -690,11 +695,11 @@ One signed `POST` to the registration's URL per operation, with a JSON body:
 
 Each call carries these headers, and its `X-Request-Id` ([`NATURALI_ENGINE_HEADER_PREFIX`](../self-hosting/configuration.md#header-prefix) replaces `X-Naturali-Engine-`):
 
-| Header                   | Meaning                                                                                                                                                                                                                                                                                                         |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Header                              | Meaning                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `X-Naturali-Engine-Signature`       | `t=<unix>,v1=<hex hmac-sha256 of "{t}.{body}">`, keyed with the registration's secret — the same scheme [webhooks](./webhooks.md) are signed with. Verify over the **raw** body bytes, and reject a stale `t`.                                                                                                  |
 | `X-Naturali-Engine-Idempotency-Key` | Stable per (resource, operation) across re-applies, distinct between resources. A handler that has already completed this key can answer with the same result instead of acting twice.                                                                                                                          |
-| `X-Naturali-Engine-Causation`       | When the call runs for an [event trigger](./triggers.md#loops-and-cost): the trigger chain, forwarded unchanged on a callback ([Causation](./tools.md#causation-x-naturali-engine-causation)).                                                                                                                             |
+| `X-Naturali-Engine-Causation`       | When the call runs for an [event trigger](./triggers.md#loops-and-cost): the trigger chain, forwarded unchanged on a callback ([Causation](./tools.md#causation-x-naturali-engine-causation)).                                                                                                                  |
 | `X-Naturali-Engine-Tool-Assertion`  | On `create`, `update` and `delete` only, when the deployment sets [`TOOL_ASSERTION_PRIVATE_KEY`](./tools.md#configuration): a [tool assertion](./tools.md#tool-assertions) naming the project, with no `tool_id`, whose `ath` carries the authority of the credential that deployed or tore down the formation. |
 
 What a 2xx must answer with, per operation:

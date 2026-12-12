@@ -2627,6 +2627,16 @@ components:
             still live, and `meta.failures` names it. It stays on the formation
             as pending cleanup and is retried on the next deploy or teardown,
             which clears the error once it is gone.
+        template_errors:
+          type: array
+          description: >-
+            What the stored template breaks of the rules this server enforces,
+            as `validate-formation` reports it. A template accepted at deploy
+            can stop validating when the declarable schema tightens, and a
+            deploy sending it again is refused. Absent when the stored
+            template validates.
+          items:
+            $ref: '#/components/schemas/ValidationError'
         resources:
           type: array
           items:
@@ -2727,6 +2737,14 @@ components:
             nothing, so it reports them rather than failing.
           items:
             $ref: '#/components/schemas/UnauthorizedFormationAction'
+        deployed_template_errors:
+          type: array
+          description: >-
+            With `formation_id`, what that formation's stored template breaks
+            of the rules this server enforces, as its `template_errors`
+            reports it. Absent when it validates or no formation is compared.
+          items:
+            $ref: '#/components/schemas/ValidationError'
 
     UnauthorizedFormationAction:
       type: object
