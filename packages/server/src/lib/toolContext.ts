@@ -220,6 +220,20 @@ export const withoutReservedPrefixKeys = (
   );
 };
 
+/** Why `field` may not assign the `reserved` keys. */
+export const reservedPrefixKeysMessage = (args: {
+  field: string;
+  reserved: string[];
+}): string => {
+  return `${args.field} cannot assign the key(s) ${args.reserved
+    .map((key) => {
+      return `'${key}'`;
+    })
+    .join(
+      ', '
+    )}; keys starting with '${reservedToolContextPrefix()}' are reserved to the deployment.`;
+};
+
 /**
  * Throws `INVALID_TOOL_CONTEXT_KEY` (400) when a write assigns a key under the
  * reserved prefix: only an IAM token's layer carries one.
@@ -232,13 +246,7 @@ export const assertNoReservedPrefixKeys = (args: {
   if (reserved.length === 0) return;
   throw new DomainError(
     'INVALID_TOOL_CONTEXT_KEY',
-    `${args.field} cannot assign the key(s) ${reserved
-      .map((key) => {
-        return `'${key}'`;
-      })
-      .join(
-        ', '
-      )}; keys starting with '${reservedToolContextPrefix()}' are reserved to the deployment.`,
+    reservedPrefixKeysMessage({ field: args.field, reserved }),
     { keys: reserved }
   );
 };

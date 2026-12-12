@@ -26,6 +26,15 @@ paths:
    job; anything else (lockfile change, `package.json` edit beyond `version`,
    last PR merged while behind `main`) runs them.
 
+### A release that tightens a formation-declarable schema
+
+A change that makes a `*ResourceProperties` schema or a formation module's
+checks refuse what it accepted breaks the stored templates that declare it.
+Its migration rewrites each such stored template to the accepted form, or the
+release notes name what to fix: an unmigrated template is reported on
+`template_errors` (`get-formation`) and `deployed_template_errors`
+(`plan-formation`) and refused on the next deploy that sends it.
+
 ### npm trusted publishing
 
 No `NPM_TOKEN`; `id-token: write` on the `release` job. Each package registers

@@ -75,8 +75,8 @@ describe('a request body tool_context', () => {
 
   test('a formation template is walked for reserved keys before its module hooks', () => {
     assert.match(
-      code(path.join(srcDir, 'lib/formationsValidation.ts')),
-      /assertNoReservedToolContextKeysIn\(/
+      code(path.join(srcDir, 'lib/formationsValidationAsync.ts')),
+      /assertNoReservedToolContextKeysInTemplate\(template\);\s*const result = validateFormationTemplate\(/
     );
   });
 });
