@@ -1,3 +1,5 @@
+import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
 import {
   type ChatRequest,
@@ -58,6 +60,33 @@ const definition = (args: { playbookLimit?: number } = {}) => {
   };
 };
 
+const confirmDefinition = {
+  nodes: [
+    {
+      id: 'regime',
+      title: 'Regime',
+      kind: 'collect',
+      inputs: [manual('regime')],
+    },
+    {
+      id: 'approve',
+      title: 'Approve the regime',
+      kind: 'confirm',
+      final: true,
+      instructions: 'APPROVE-INSTRUCTIONS: confirm the regime.',
+      knowledge: { document_paths: ['/margins/'], min_score: 0.5 },
+      inputs: [
+        {
+          name: 'regime',
+          schema: { type: 'string' },
+          required: true,
+          source: { node_id: 'regime', field: 'output.regime' },
+        },
+      ],
+    },
+  ],
+};
+
 describe('Playbook case context on an agent turn', () => {
   let adminToken: string;
   let projectId: string;
@@ -66,6 +95,7 @@ describe('Playbook case context on an agent turn', () => {
   let actorB: string;
   let playbookId: string;
   let caseAgentId: string;
+  let caseToolName: string;
   let plainAgentId: string;
   let seq = 0;
 
@@ -199,8 +229,9 @@ describe('Playbook case context on an agent turn', () => {
       path: '/margins/before-tax.md',
     });
     playbookId = await newPlaybook();
+    caseToolName = `cases_${crypto.randomUUID().slice(0, 8)}`;
     const caseTool = await create('/api/v1/tools', {
-      name: `cases_${crypto.randomUUID().slice(0, 8)}`,
+      name: caseToolName,
       type: 'builtin',
       actions: ['get-playbook-case-missing', 'write-playbook-case-inputs'],
     });
@@ -291,5 +322,83 @@ describe('Playbook case context on an agent turn', () => {
       return knowledge.includes(marker);
     });
     expect(found).toHaveLength(1);
+  });
+  /** Sends `text` in `sessionId` and runs the turn; its first request. */
+  const sessionTurn = async (args: {
+    sessionId: string;
+    text: string;
+    calls?: Array<{ name: string; arguments: Record<string, unknown> }>;
+  }): Promise<ChatRequest> => {
+    const marker = script.arm(args.calls ?? []);
+    const message = await asAdmin()
+      .post(`/api/v1/sessions/${args.sessionId}/messages`)
+      .send({ message: `${args.text} ${marker}` });
+    expect(message.status).toBe(201);
+    const generated = await asAdmin()
+      .post(`/api/v1/sessions/${args.sessionId}/generate?wait=true`)
+      .send({});
+    expect(generated.status).toBe(200);
+    expect(generated.body.status).toBe('completed');
+    const [first] = requestsOfTurn({
+      requests: (await stubPromise).requests,
+      marker,
+    });
+    return first;
+  };
+
+  test('a case the session wrote is followed to its next node', async () => {
+    const caseId = await newCase({ actorId: actorA });
+    const session = await asAdmin()
+      .post('/api/v1/sessions')
+      .send({ agent_id: caseAgentId, actor_id: actorA });
+    expect(session.status).toBe(201);
+    await sessionTurn({
+      sessionId: session.body.id,
+      text: `Regime is simples for ${caseId}.`,
+      calls: [
+        {
+          name: `${caseToolName}_write-playbook-case-inputs`,
+          arguments: {
+            case_id: caseId,
+            inputs: [
+              {
+                node_id: 'regime',
+                name: 'regime',
+                value: 'simples',
+                expected_revision: null,
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    const request = await sessionTurn({
+      sessionId: session.body.id,
+      text: 'What next?',
+    });
+
+    expect(systemText(request)).toContain('MARGIN-INSTRUCTIONS');
+    expect(systemText(request)).not.toContain('REGIME-INSTRUCTIONS');
+  });
+
+  test('a confirm node that can be confirmed now is on the frontier', async () => {
+    seq += 1;
+    const confirmPlaybook = await create('/api/v1/playbooks', {
+      policy_ids: await testGrant({ token: adminToken }),
+      name: `turn-context-confirm-${seq}`,
+      definition: confirmDefinition,
+    });
+    const caseId = await newCase({
+      actorId: actorA,
+      playbook: confirmPlaybook,
+    });
+    await write({ caseId, node: 'regime', name: 'regime', value: 'simples' });
+    await flushPlaybookExecutions();
+
+    const request = await turn({ actorId: actorA, caseId });
+
+    expect(systemText(request)).toContain(`${caseId}/approve`);
+    expect(systemText(request)).toContain('APPROVE-INSTRUCTIONS');
   });
 });

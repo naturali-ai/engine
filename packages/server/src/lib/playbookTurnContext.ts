@@ -196,6 +196,8 @@ const frontierConfigs = (frontier: CaseFrontier): KnowledgeConfig[] => {
 
 /** One case's scopes, under the policies its playbook version runs under. */
 const caseScopes = async (args: {
+  /** The case's actor: only the session actor's cases are read. */
+  actorId: string;
   frontier: CaseFrontier;
   configs: KnowledgeConfig[];
   query?: string;
@@ -209,8 +211,8 @@ const caseScopes = async (args: {
   const version = await db.PlaybookVersion.findOne({
     where: { playbookId: row.playbookId, version: row.playbookVersion },
     attributes: ['publicId'],
+    rejectOnEmpty: true,
   });
-  if (!version) return [];
   const authority = {
     ...forWork({
       authority: await resourceWorkAuthority({
@@ -222,7 +224,7 @@ const caseScopes = async (args: {
       }),
       work: row.publicId,
     }),
-    actor: row.actor?.publicId ?? null,
+    actor: args.actorId,
   };
   const policy = await resolveKnowledgePolicy({
     authority,
@@ -290,9 +292,10 @@ export const buildPlaybookCaseContext = async (args: {
   retrieval: KnowledgeRetrievalEntry[];
 }> => {
   const none = { system: null, messages: [], retrieval: [] };
-  if (!args.actorId || !(await offersCaseMissing(args.typedAgent))) return none;
+  const { actorId } = args;
+  if (!actorId || !(await offersCaseMissing(args.typedAgent))) return none;
 
-  const rows = await touchedCases({ ...args, actorId: args.actorId });
+  const rows = await touchedCases({ ...args, actorId });
   const readable = readableBy(args.authority);
   const frontiers: CaseFrontier[] = [];
   for (const row of rows) {
@@ -312,7 +315,12 @@ export const buildPlaybookCaseContext = async (args: {
   const scopes = (
     await Promise.all(
       frontiers.map((frontier, index) => {
-        return caseScopes({ frontier, configs: configs[index], query });
+        return caseScopes({
+          frontier,
+          configs: configs[index],
+          query,
+          actorId,
+        });
       })
     )
   ).flat();
@@ -331,7 +339,7 @@ export const buildPlaybookCaseContext = async (args: {
         query,
         ...scope,
         alsoScopes,
-        owner: servedMemoryOwner(args.actorId),
+        owner: servedMemoryOwner(actorId),
         minSimilarity: turnMinScore(allConfigs),
         limit: turnLimit(allConfigs),
       })
