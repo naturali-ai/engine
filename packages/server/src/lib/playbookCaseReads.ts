@@ -144,15 +144,15 @@ export const getPlaybookCaseMissing = async (args: {
   return { case_id: row.publicId, nodes };
 };
 
-/** A node a case needs now: an input to fill, or a confirm to answer. */
+/** A node a case needs now: an input to fill, or a decision to answer. */
 export type PlaybookFrontierNode = { case_id: string; node_id: string };
 
-const confirmableNow = (states: CaseStates): PlaybookFrontierNode[] => {
+const awaitingDecision = (states: CaseStates): PlaybookFrontierNode[] => {
   return states.definition.nodes
     .filter((node) => {
       const view = states.views.get(node.id);
       return (
-        node.kind === 'confirm' &&
+        node.kind === 'decision' &&
         view !== undefined &&
         view.blockedBy.length === 0 &&
         view.missing.length === 0 &&
@@ -166,8 +166,8 @@ const confirmableNow = (states: CaseStates): PlaybookFrontierNode[] => {
 
 /**
  * What a case needs now, nothing later: the first wave of its missing read
- * toward each final node, across bound upstream cases, and the confirm nodes
- * it can answer. Empty for a case with nothing left to ask.
+ * toward each final node, across bound upstream cases, and the decision nodes
+ * whose decision a person can answer. Empty for a case with nothing left to ask.
  */
 export const playbookCaseFrontier = async (args: {
   caseDbId: number;
@@ -189,7 +189,7 @@ export const playbookCaseFrontier = async (args: {
   );
   definitions.set(states.publicId, states.definition);
   const seen = new Set<string>();
-  const nodes = [...firstWaves.flat(), ...confirmableNow(states)].flatMap(
+  const nodes = [...firstWaves.flat(), ...awaitingDecision(states)].flatMap(
     (input) => {
       const key = `${input.case_id}/${input.node_id}`;
       if (seen.has(key)) return [];

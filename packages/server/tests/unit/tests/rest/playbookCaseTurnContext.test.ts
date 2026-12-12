@@ -60,7 +60,7 @@ const definition = (args: { playbookLimit?: number } = {}) => {
   };
 };
 
-const confirmDefinition = {
+const decisionDefinition = {
   nodes: [
     {
       id: 'regime',
@@ -71,7 +71,7 @@ const confirmDefinition = {
     {
       id: 'approve',
       title: 'Approve the regime',
-      kind: 'confirm',
+      kind: 'decision',
       final: true,
       instructions: 'APPROVE-INSTRUCTIONS: confirm the regime.',
       knowledge: { document_paths: ['/margins/'], min_score: 0.5 },
@@ -382,16 +382,16 @@ describe('Playbook case context on an agent turn', () => {
     expect(systemText(request)).not.toContain('REGIME-INSTRUCTIONS');
   });
 
-  test('a confirm node that can be confirmed now is on the frontier', async () => {
+  test('a decision node awaiting its answer is on the frontier', async () => {
     seq += 1;
-    const confirmPlaybook = await create('/api/v1/playbooks', {
+    const decisionPlaybook = await create('/api/v1/playbooks', {
       policy_ids: await testGrant({ token: adminToken }),
-      name: `turn-context-confirm-${seq}`,
-      definition: confirmDefinition,
+      name: `turn-context-decision-${seq}`,
+      definition: decisionDefinition,
     });
     const caseId = await newCase({
       actorId: actorA,
-      playbook: confirmPlaybook,
+      playbook: decisionPlaybook,
     });
     await write({ caseId, node: 'regime', name: 'regime', value: 'simples' });
     await flushPlaybookExecutions();
