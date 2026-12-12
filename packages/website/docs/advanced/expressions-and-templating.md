@@ -95,7 +95,7 @@ To pass an object that looks like an expression (for example the literal payload
 
 ### An expression that fails
 
-An expression naming an operator the engine does not know, or one that reaches a `throw`, fails with `EXPRESSION_FAILED` (`422`); the message carries what it threw, as JSON (`{"type":"kaboom"}`).
+An expression naming an operator the engine does not know, or one that reaches a `throw`, fails with `EXPRESSION_FAILED` (`422`); the message carries what it threw, as JSON (`{"type":"kaboom"}`). An operator that needs a number or a comparable value (arithmetic, `==`, `!=`, `<`, `>`, `min`, `max`) and receives an object, an array or a string that is not a number also fails with `EXPRESSION_FAILED`, saying so: read a field with `var`, or compare objects with `===`.
 
 ## Dotted paths
 
