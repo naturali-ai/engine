@@ -55,6 +55,8 @@ export const NATURALI_ENGINE_EVENTS = {
       'A decision started waiting on a person: it was asked of one, or its decider escalated the machine answer; the payload carries the decision, `expires_at` and `escalated_from` included.',
     'decisions.expired':
       'A pending decision passed its `expires_at` unanswered, or its decider was deleted; the payload carries the decision.',
+    'decisions.cancelled':
+      'A pending decision stopped waiting because the work it held no longer asks it: the inputs of the playbook node it confirms changed, or its case was deleted; the payload carries the decision.',
   },
   document: {
     'documents.created': 'A document was created.',

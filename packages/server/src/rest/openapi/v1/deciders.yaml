@@ -946,7 +946,16 @@ paths:
             type: array
             items:
               type: string
-              enum: [queued, running, pending, completed, failed, expired]
+              enum:
+                [
+                  queued,
+                  running,
+                  pending,
+                  completed,
+                  failed,
+                  expired,
+                  cancelled,
+                ]
           style: form
           explode: true
         - name: answerer_type
@@ -975,7 +984,7 @@ paths:
             type: array
             items:
               type: string
-              enum: [generation, orchestration_run, task]
+              enum: [generation, orchestration_run, task, playbook_case]
           style: form
           explode: true
         - name: expires_from
@@ -1067,7 +1076,16 @@ paths:
             type: array
             items:
               type: string
-              enum: [queued, running, pending, completed, failed, expired]
+              enum:
+                [
+                  queued,
+                  running,
+                  pending,
+                  completed,
+                  failed,
+                  expired,
+                  cancelled,
+                ]
           style: form
           explode: true
         - name: min_count
@@ -1191,8 +1209,13 @@ paths:
         runs with the answer's `arguments` in place of the proposed ones; a
         rejection does not run it. Editing `arguments` also needs what making
         the call yourself does, approving a `task` source needs firing its
-        transition, and a `builtin` tool call cannot answer an approval
-        (`403 DECISION_ANSWERED_BY_PERSON`).
+        transition, a `builtin` tool call cannot answer an approval
+        (`403 DECISION_ANSWERED_BY_PERSON`), and the work a `playbook_case`
+        source's case, or a case reading it, runs cannot answer its decision
+        (`403 PLAYBOOK_SELF_WRITE`). Answering a `playbook_case` decision
+        writes the node's `confirmation` entry when approved, or its
+        `rejection` entry with the `reason`, and the case advances. A
+        `cancelled` decision is `409 DECISION_NOT_PENDING`.
 
 
         An answer outside the space, a missing one, one naming no question or
@@ -1218,6 +1241,7 @@ paths:
         - FORBIDDEN
         - INTERNAL_ERROR
         - INVALID_TOOL_CONTEXT_KEY
+        - PLAYBOOK_SELF_WRITE
         - QUERY_TIMEOUT
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
@@ -1911,18 +1935,19 @@ components:
       properties:
         type:
           type: string
-          enum: [generation, orchestration_run, task]
+          enum: [generation, orchestration_run, task, playbook_case]
           description: >-
             `generation` for a tool call a guardrail routed to approval,
             `orchestration_run` for an `approval` node (or a guarded `tool`
-            node), `task` for a `requires_approval` transition.
+            node), `task` for a `requires_approval` transition,
+            `playbook_case` for a playbook `decision` node.
         id:
           type: string
-          description: The generation, run or task id
+          description: The generation, run, task or playbook case id
           example: orch_run_V1StGXR8Z5jdHi6B
         node:
           type: string
-          description: The waiting node, for an `orchestration_run` source
+          description: The waiting node, for an `orchestration_run` or `playbook_case` source
           example: review
         transition:
           type: string
@@ -1959,7 +1984,16 @@ components:
                 example: dec_V1StGXR8Z5jdHi6B
               status:
                 type: string
-                enum: [queued, running, pending, completed, failed, expired]
+                enum:
+                  [
+                    queued,
+                    running,
+                    pending,
+                    completed,
+                    failed,
+                    expired,
+                    cancelled,
+                  ]
               approved:
                 type: boolean
                 nullable: true
@@ -2020,11 +2054,14 @@ components:
             - $ref: '#/components/schemas/DeciderAnswerer'
         status:
           type: string
-          enum: [queued, running, pending, completed, failed, expired]
+          enum:
+            [queued, running, pending, completed, failed, expired, cancelled]
           description: >-
             `queued` and `running` while an agent or tool evaluates; `pending`
             while it waits on a person; `completed`, `failed` and `expired` are
-            settled.
+            settled; `cancelled` when the work it held stopped asking it (the
+            inputs of the playbook node it confirms changed, or its case was
+            deleted), which no answer leaves.
         input:
           nullable: true
           description: >-

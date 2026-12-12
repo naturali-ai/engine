@@ -28,7 +28,7 @@ const PROFILE = {
 const APPROVAL = {
   id: 'approval',
   title: 'Approval',
-  kind: 'confirm',
+  kind: 'decision',
   inputs: [
     {
       name: 'regime',
@@ -286,18 +286,23 @@ describe("Playbook writes from a dependent case's own work", () => {
     });
   });
 
-  describe('POST /api/v1/playbook-cases/{case_id}/nodes/{node}/confirmation', () => {
-    test("refuses a confirmation of the upstream case from the dependent's work", async () => {
+  describe('POST /api/v1/decisions/{decision_id}/answer', () => {
+    test("refuses an answer to the upstream case's decision from the dependent's work", async () => {
       const { company, dependent } = await boundPair();
+      const read = await admin().get(`/api/v1/playbook-cases/${company.id}`);
+      const approval = (
+        read.body.nodes as { id: string; decision_id: string | null }[]
+      ).find((node) => {
+        return node.id === 'approval';
+      });
+      expect(approval?.decision_id).toMatch(/^dec_/);
 
       const res = await clientFor(await runTokenFor(dependent.id))
-        .post(
-          `/api/v1/playbook-cases/${company.id}/nodes/approval/confirmation`
-        )
-        .send({ decision: 'approve', expected_revisions: { regime: 1 } });
+        .post(`/api/v1/decisions/${approval!.decision_id}/answer`)
+        .send({ answers: [{ name: 'approval', approved: true }] });
 
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('PLAYBOOK_SELF_WRITE');
+      expect(res.body.error.code).toBe('DECISION_ANSWERED_BY_PERSON');
     });
   });
 

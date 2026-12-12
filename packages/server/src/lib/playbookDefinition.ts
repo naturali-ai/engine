@@ -1,7 +1,7 @@
 export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
-export type PlaybookNodeKind = 'collect' | 'execute' | 'confirm' | 'upstream';
+export type PlaybookNodeKind = 'collect' | 'execute' | 'decision' | 'upstream';
 
 export type PlaybookExecutorType =
   'agent' | 'tool' | 'decider' | 'workflow' | 'orchestration';
@@ -107,6 +107,8 @@ export type PlaybookNode = {
   /** Only on an `upstream` node, which has no inputs and no executor. */
   upstream?: PlaybookUpstreamRef;
   transformations?: PlaybookTransformation[];
+  /** Only on a `decision` node: seconds its decision waits before expiring. */
+  expires_in?: number;
 };
 
 /** `upstreams` is absent, never empty, so a definition without one is unchanged. */

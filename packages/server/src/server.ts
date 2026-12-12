@@ -17,6 +17,7 @@ import { loggableError } from './lib/loggableError';
 import { startOrchestrationScheduler } from './lib/orchestrationScheduler';
 import { startOrchestrationWorker } from './lib/orchestrationWorker';
 import { startPlaybookScheduler } from './lib/playbookCascade';
+import { openWaitingPlaybookDecisions } from './lib/playbookCaseDecisionBackfill';
 import { applyServerTimeouts } from './lib/serverTimeouts';
 import { startTasksScheduler } from './lib/tasksScheduler';
 import { startTriggerScheduler } from './lib/triggerScheduler';
@@ -74,6 +75,9 @@ const startServer = async () => {
     // Runs queued playbook node executions, and recovers ones a restart left
     // running or whose task or run ended without an event.
     startPlaybookScheduler();
+    // Opens the decision of each case waiting on a stored `confirm` node.
+    // expand-contract: 2026-12-12-playbook-decision-nodes
+    void openWaitingPlaybookDecisions();
     // Start the webhook delivery outbox sweep so failed deliveries are retried
     // behind their backoff, and so deliveries interrupted mid-attempt by a
     // restart are reclaimed once their lease expires instead of being stranded.

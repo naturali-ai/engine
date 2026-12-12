@@ -11,6 +11,7 @@ import { findBuiltinAction } from 'src/lib/builtinActionCatalog';
 import { approvalOriginOf } from 'src/lib/decisionApprovals';
 import type { MappedDecision, WireProposedAction } from 'src/lib/decisions';
 import { isPlainObject } from 'src/lib/plainObject';
+import { assertNotOwnCaseWork } from 'src/lib/playbookSelfWrite';
 import { toolReferences } from 'src/lib/resourceReferences';
 import { projectSrn } from 'src/lib/srnNames';
 
@@ -139,9 +140,10 @@ const approvalEntryOf = (answers: unknown): Record<string, unknown> | null => {
 
 /**
  * What answering an approval needs beyond `deciders:AnswerDecision`: a
- * request of its own, never in-process work; to approve a `task` source,
- * firing its parked transition; and to edit the arguments, making the call
- * yourself. A decision holding no approval needs nothing more.
+ * request of its own, never in-process work; for a `playbook_case` source, a
+ * caller other than the work its case, or a case reading it, runs; to approve
+ * a `task` source, firing its parked transition; and to edit the arguments,
+ * making the call yourself. A decision holding no approval needs nothing more.
  */
 export const assertMayAnswerApproval = async (args: {
   ctx: Context;
@@ -160,6 +162,12 @@ export const assertMayAnswerApproval = async (args: {
       `Decision '${decision.id}' holds an approval, which a builtin tool call cannot answer.`,
       { decision_id: decision.id }
     );
+  }
+  if (decision.source.type === 'playbook_case') {
+    await assertNotOwnCaseWork({
+      casePublicId: decision.source.id,
+      onBehalfOf: args.authUser.onBehalfOf ?? null,
+    });
   }
   const entry = approvalEntryOf(args.answers);
   if (entry?.approved !== true) return;
