@@ -10,9 +10,7 @@ import { DomainError, notFound } from '../errors';
 import { type AgentAuthority, resolveAgentAuthority } from './agentAuthority';
 import { resolveAgentForGeneration } from './agentGenerationRecovery';
 import { ownerProjectId, type TypedAgent } from './agentGenerationTypes';
-import { buildKnowledgeMessages } from './agentKnowledge';
-import { readKnowledgeConfig } from './agentKnowledgeConfig';
-import { resolveKnowledgePolicy } from './agentKnowledgeScopes';
+import { agentOwnKnowledge } from './agentKnowledge';
 import { resolveAgentModel } from './agentModelResolution';
 import { assertSurfaceOffersNamedTools } from './agentNamedTools';
 import {
@@ -51,11 +49,12 @@ import {
   resolveGenerationClock,
 } from './instructionTemplates';
 import type { KnowledgeRetrieval } from './knowledgeRetrievalRecord';
+import { withPlaybookCaseContext } from './playbookTurnContext';
 import { type ReplayedWindow, replayedWindowOf } from './replayRefusal';
 import { pinServerIdentityToolContext } from './toolContext';
 import type { ToolSurface } from './toolSurfaceMeasure';
 import { measureToolSurface } from './toolSurfaceMeasure';
-import { callerNamedAuthority, turnAuthority } from './turnAuthority';
+import { turnAuthority } from './turnAuthority';
 import {
   composeTurnMessages,
   type TurnSystemAdditions,
@@ -187,6 +186,7 @@ const assembleContextMessages = async (args: {
   unavailableToolNames: string[];
   /** The turn's end user, from the identity-pinned `tool_context`. */
   actorId?: string;
+  sessionId?: string | null;
   clock: GenerationClock;
 }): Promise<{
   allMessages: Array<{ role: string; content: unknown }>;
@@ -195,35 +195,19 @@ const assembleContextMessages = async (args: {
   systemAdditions: TurnSystemAdditions;
 }> => {
   const { typedAgent } = args;
-  // The agent's own project (its owner's when shared), never the caller's
-  // scope: a turn with no caller scope would otherwise search every project.
-  const projectIds = [ownerProjectId(typedAgent)];
-  const requestedConfig = readKnowledgeConfig(args.knowledgeConfig);
-  const policyUnder = (authority: WorkAuthority | null) => {
-    return resolveKnowledgePolicy({
-      authority,
-      projectIds,
-      knowledgeProjectPublicId: (typedAgent.ownerProject ?? typedAgent.project)
-        .publicId,
-    });
+  const embeddingBilling = {
+    projectId: typedAgent.project.id,
+    generationId: args.generationId,
   };
-  const knowledge = await buildKnowledgeMessages({
-    storedConfig: readKnowledgeConfig(typedAgent.knowledgeConfig),
-    storedPolicy: await policyUnder(turnAuthority(args)),
-    requested: requestedConfig
-      ? {
-          config: requestedConfig,
-          policy: await policyUnder(callerNamedAuthority(args)),
-        }
-      : undefined,
-    projectIds,
-    embeddingBilling: {
-      projectId: args.typedAgent.project.id,
-      generationId: args.generationId,
-    },
+  const knowledge = await withPlaybookCaseContext({
+    typedAgent,
+    authority: turnAuthority(args),
     messages: args.resolvedMessages,
+    sessionId: args.sessionId,
     actorId: args.actorId,
+    embeddingBilling,
     citesSources: args.citesSources,
+    knowledge: await agentOwnKnowledge({ ...args, embeddingBilling }),
   });
 
   log(
@@ -480,6 +464,7 @@ export const buildGenerationContext = async (
     agentAuthority,
     unavailableToolNames: toolSurface.unavailableToolNames,
     actorId: toolContext?.actor_id,
+    sessionId: args.sessionId,
     clock,
   });
   provenance.record(

@@ -408,6 +408,7 @@ paths:
         user message.
       operationId: addSessionMessage
       x-raises:
+        - ACTION_NOT_HELD
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ADMISSION_REFUSED
@@ -569,6 +570,7 @@ paths:
         settles; `stream: true` with `?wait=false` is `400`.
       operationId: generateSessionResponse
       x-raises:
+        - ACTION_NOT_HELD
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ADMISSION_REFUSED
