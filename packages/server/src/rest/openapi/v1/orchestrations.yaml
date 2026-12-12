@@ -785,6 +785,7 @@ paths:
         reaches a terminal or awaiting_input state.
       operationId: startOrchestrationRun
       x-raises:
+        - ACTION_NOT_HELD
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ADMISSION_REFUSED
@@ -863,6 +864,7 @@ paths:
         - TOOL_UNREACHABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
       x-iam-action: orchestrations:StartRun
       x-iam-resource-type: orchestration
@@ -1238,6 +1240,7 @@ paths:
       description: Provides human input to a run that is awaiting_input at a human node.
       operationId: submitHumanInput
       x-raises:
+        - ACTION_NOT_HELD
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ADMISSION_REFUSED
@@ -1316,6 +1319,7 @@ paths:
         - TOOL_UNREACHABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
       x-iam-action: orchestrations:SubmitHumanInput
       x-iam-resource-type: orchestration_run
@@ -1396,6 +1400,7 @@ paths:
         mid-timer goes back to `sleeping` for the wake it was already due.
       operationId: resumeOrchestrationRun
       x-raises:
+        - ACTION_NOT_HELD
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ADMISSION_REFUSED
@@ -1472,6 +1477,7 @@ paths:
         - TOOL_UNREACHABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
       x-iam-action: orchestrations:ResumeRun
       x-iam-resource-type: orchestration_run

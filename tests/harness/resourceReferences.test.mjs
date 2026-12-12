@@ -108,6 +108,8 @@ pinReferences({
       'reads the type of a handler already resolved to an internal id',
     'lib/modelRouteDefaults.ts': "lists a route's dependents",
     'lib/modelRoutes.ts': "lists a route's dependents",
+    'lib/playbookTurnContext.ts':
+      "reads the actions of tools the turn's agent already binds",
     'lib/projectDependents.ts': "counts a project's dependents",
     'lib/projectPause.ts':
       'reads the project of an agent already resolved, for the pause check',

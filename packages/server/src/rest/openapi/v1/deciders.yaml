@@ -698,6 +698,7 @@ paths:
         - TOOL_UNREACHABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
       x-iam-action: deciders:CreateDecision
       x-iam-resource-type: decider
@@ -783,6 +784,7 @@ paths:
         never escalates.
       operationId: createInlineDecision
       x-raises:
+        - ACTION_NOT_HELD
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ADMISSION_REFUSED
@@ -853,6 +855,7 @@ paths:
         - TOOL_UNREACHABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
       x-iam-action: deciders:CreateInlineDecision
       x-iam-resource-type: decision

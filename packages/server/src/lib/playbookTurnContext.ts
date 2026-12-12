@@ -3,7 +3,6 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { DomainError } from '../errors';
 import { servedMemoryOwner } from './actorOwnership';
 import type { TypedAgent } from './agentGenerationTypes';
 import {
@@ -26,15 +25,14 @@ import {
 import { playbookCaseFrontier } from './playbookCaseReads';
 import type { PlaybookCaseRow } from './playbookCaseStore';
 import type { PlaybookDefinition } from './playbookDefinition';
-import { resolveRunAs } from './playbookExecutionWork';
 import { nodeKnowledgeConfig } from './playbookKnowledge';
 import { missingInstructions } from './playbookMissingInstructions';
-import { playbooks } from './playbooks';
 import { DEFAULT_KNOWLEDGE_SEARCH_TOP_K } from './requestBounds';
+import { resourceWorkAuthority } from './resourceWork';
 import { projectSrn } from './srnNames';
 import { buildResourceTagContext } from './tags';
 import { authUserUnder } from './turnAuthority';
-import type { WorkAuthority } from './workAuthority';
+import { forWork, type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:playbookTurnContext');
 
@@ -122,20 +120,20 @@ const readableBy = (authority: WorkAuthority | null) => {
   return async (row: PlaybookCaseRow): Promise<boolean> => {
     const user = await authUser;
     if (!user) return false;
-    const scope = await playbooks.findScope({ id: row.playbook.publicId });
-    if (!scope) return false;
+    const projectPublicId = row.project.publicId;
     return user.isAllowed({
-      projectPublicId: scope.projectPublicId,
+      projectPublicId,
       action: 'playbooks:GetPlaybookCaseMissing',
       resource: projectSrn({
-        projectId: scope.projectPublicId,
+        projectId: projectPublicId,
         type: 'playbook_case',
         parent: { type: 'playbook', id: row.playbook.publicId },
         id: row.publicId,
       }),
+      // A playbook carries no tags, so its cases' checks read none.
       context: buildResourceTagContext({
         resourceType: 'playbook_case',
-        tags: scope.tags,
+        tags: null,
       }),
     });
   };
@@ -207,16 +205,25 @@ const caseScopes = async (args: {
   });
   if (searched.length === 0) return [];
   const { row } = args.frontier;
-  // A case whose version's authority no longer resolves reads nothing.
-  const authority = await resolveRunAs({ row }).then(
-    (runAs) => {
-      return runAs.authority;
-    },
-    (error: unknown) => {
-      if (error instanceof DomainError) return null;
-      throw error;
-    }
-  );
+  // The grant the case's executors run under: its pinned version's.
+  const version = await db.PlaybookVersion.findOne({
+    where: { playbookId: row.playbookId, version: row.playbookVersion },
+    attributes: ['publicId'],
+  });
+  if (!version) return [];
+  const authority = {
+    ...forWork({
+      authority: await resourceWorkAuthority({
+        carrier: 'playbookVersions',
+        id: version.publicId,
+        projectId: row.projectId,
+        startedBy: null,
+        starts: [],
+      }),
+      work: row.publicId,
+    }),
+    actor: row.actor?.publicId ?? null,
+  };
   const policy = await resolveKnowledgePolicy({
     authority,
     projectIds: [row.projectId],

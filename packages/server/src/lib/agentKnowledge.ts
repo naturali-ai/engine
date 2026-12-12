@@ -135,7 +135,7 @@ export const buildKnowledgeMessages = async (args: {
     results,
     citesSources: args.citesSources,
   });
-  log('buildKnowledgeMessages: knowledge=%s', message.content);
+  log('buildKnowledgeMessages: injected %d results', results.length);
 
   return { messages: [message], retrieval };
 };

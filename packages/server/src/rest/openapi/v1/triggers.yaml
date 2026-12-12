@@ -575,6 +575,7 @@ paths:
         - TRIGGER_RECURSION_FORBIDDEN
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
       x-iam-action: triggers:FireTrigger
       x-iam-resource-type: trigger
