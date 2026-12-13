@@ -5,6 +5,7 @@ import { getEmbedding, projectEmbeddingBilling } from './embedding';
 import type { EmbeddingWriteAsk } from './embeddingAdmission';
 import type { GenerationEndUser } from './generationAttribution';
 
+// Stryker disable next-line StringLiteral: the debug namespace only names log output.
 const log = createDebug('naturali-engine:chunking');
 
 /**
@@ -69,6 +70,7 @@ export const joinChunks = (args: {
   });
   return args.chunks
     .map((chunk, i) => {
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: the last window starts under `step` from the end, so slicing it is a no-op.
       return i < args.chunks.length - 1 ? chunk.slice(0, step) : chunk;
     })
     .join('');
@@ -85,6 +87,7 @@ export const chunkPages = (args: {
   chunkSize?: number;
   chunkOverlap?: number;
 }): PreparedChunk[] => {
+  // Stryker disable next-line StringLiteral,CallExpression: a debug line, not behaviour.
   log('chunkPages: strategy=%s pages=%d', args.strategy, args.pages.length);
 
   if (args.strategy === 'whole') {
