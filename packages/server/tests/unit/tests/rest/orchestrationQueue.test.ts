@@ -360,6 +360,53 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       expect(execs[0].idempotencyKey).toBe(`${run.publicId}:call:1`);
     });
 
+    test('a parked decision node re-entered without an answer keeps one requires_action record', async () => {
+      const toolId = await createEchoTool();
+      const orchPk = await orchPkOf(
+        await createOrchestration({
+          name: 'Re-entered Park',
+          nodes: [
+            {
+              id: 'review',
+              type: 'decision',
+              proposed_action: { tool_id: toolId, arguments: { n: 1 } },
+            },
+          ],
+          edges: [],
+        })
+      );
+      const run = await createRunRow(orchPk);
+      const nodes = [
+        {
+          id: 'review',
+          type: 'decision' as const,
+          proposedAction: { toolId, arguments: { n: 1 } },
+        },
+      ];
+      const drive = () => {
+        return executeAndRecordNode({
+          authority: WORK_AUTHORITY,
+          nodeId: 'review',
+          runRecord: run,
+          nodes,
+          edges: [],
+          state: {},
+          projectIds: [projectPk],
+          traceId: null,
+        });
+      };
+
+      expect((await drive()).execResult.kind).toBe('requires_action');
+      expect((await drive()).execResult.kind).toBe('requires_action');
+
+      const execs = await db.OrchestrationNodeExecution.findAll({
+        where: { orchestrationRunId: run.id as number, nodeId: 'review' },
+      });
+      expect(execs).toHaveLength(1);
+      expect(execs[0].status).toBe('requires_action');
+      expect(requests).toHaveLength(0);
+    });
+
     test('a second attempt runs under a new key and is not suppressed by attempt 1', async () => {
       const toolId = await createEchoTool();
       const orchPk = await orchPkOf(
