@@ -1981,6 +1981,12 @@ components:
           type: string
           description: The waiting transition, for a `task` source
           example: deliver
+        resource:
+          type: string
+          description: >-
+            The SRN of the work, which `deciders:Source` carries when the
+            decision is answered; absent once that work is deleted.
+          example: srn:project/proj_V1StGXR8Z5jdHi6B/orchestration/orch_V1StGXR8Z5jdHi6B/orchestration_run/orch_run_V1StGXR8Z5jdHi6B
     DecisionRecurrenceGroup:
       type: object
       description: >-

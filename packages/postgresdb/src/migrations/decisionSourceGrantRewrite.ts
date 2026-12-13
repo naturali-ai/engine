@@ -3,15 +3,17 @@ import { oldGlobMatches } from './srnRewriteVocabulary';
 /**
  * A statement granting an action that answered a wait in place grants
  * `deciders:AnswerDecision` conditioned on the `deciders:SourceType` of the
- * decisions that wait now opens. Decisions are named per project, so an Allow
- * narrowed below every source in the project is not carried and a narrowed
- * Deny covers the project's decisions: the rewrite never widens what a
- * statement allows.
+ * decisions that wait now opens. Decisions are named per project, so a name
+ * narrowed below every source in the project carries over as a
+ * `StringLike deciders:Source` on the project's decisions, Allow and Deny
+ * alike: the rewrite neither widens nor narrows what a statement reaches.
  */
 
 const ANSWER = 'deciders:AnswerDecision';
 
 const SOURCE_TYPE_KEY = 'deciders:SourceType';
+
+const SOURCE_KEY = 'deciders:Source';
 
 /** Matches no real id, so only a `*` in its place matches it. */
 const ANY = '\u0001';
@@ -65,55 +67,112 @@ const decisionsOf = (args: {
 }): string | null => {
   const project = projectOf(args.resource);
   const everySource = `srn:project/${project ?? ANY}/${args.grant.everySource.replaceAll('*', ANY)}`;
-  if (!oldGlobMatches(args.resource, everySource)) return null;
+  if (
+    !oldGlobMatches(args.resource, everySource) &&
+    args.resource !== `srn:project/${project}`
+  ) {
+    return null;
+  }
   return project === undefined
     ? args.resource
     : `srn:project/${project}/decision/*`;
 };
 
-/** The resources the answering statement names; `null` when none is left. */
-const answerResource = (args: {
+/**
+ * The `deciders:Source` pattern a narrowed name becomes: verbatim, or, for an
+ * exact name above the source, every name under it, as an SRN parent reaches
+ * its children.
+ */
+const sourcePatternOf = (args: {
   grant: DecisionSourceGrant;
-  statement: Statement;
-}): { resource?: unknown } | null => {
-  const { resource, effect } = args.statement;
-  if (resource === undefined) return {};
-  const names = isStringArray(resource)
+  resource: string;
+}): string => {
+  const { resource } = args;
+  const depth = resource.split('/').length - 2;
+  const sourceDepth = args.grant.everySource.split('/').length;
+  return resource.endsWith('*') || depth >= sourceDepth
     ? resource
-    : typeof resource === 'string'
-      ? [resource]
-      : null;
-  if (!names) return null;
-  const mapped = names.flatMap((name) => {
-    const decisions = decisionsOf({ grant: args.grant, resource: name });
-    if (decisions) return [decisions];
-    if (effect !== 'Deny') return [];
-    return [`srn:project/${projectOf(name) ?? '*'}/decision/*`];
-  });
-  const unique = [...new Set(mapped)];
-  if (unique.length === 0) return null;
-  return { resource: typeof resource === 'string' ? unique[0] : unique };
+    : `${resource}/*`;
 };
 
-const answerOf = (args: {
+type Reach = {
+  /** The project-wide resources of the answering statement. */
+  whole: string[];
+  /** Each narrowed name's project decisions and source pattern. */
+  narrowed: Array<{ resource: string; source: string }>;
+};
+
+/** What each name of the statement reaches; a name in no project reaches no source. */
+const reachOf = (args: {
+  grant: DecisionSourceGrant;
+  names: string[];
+}): Reach => {
+  const reach: Reach = { whole: [], narrowed: [] };
+  for (const name of args.names) {
+    const decisions = decisionsOf({ grant: args.grant, resource: name });
+    if (decisions) {
+      reach.whole.push(decisions);
+      continue;
+    }
+    const project = projectOf(name);
+    if (project === undefined) continue;
+    reach.narrowed.push({
+      resource: `srn:project/${project}/decision/*`,
+      source: sourcePatternOf({ grant: args.grant, resource: name }),
+    });
+  }
+  return reach;
+};
+
+const conditionOf = (args: {
   grant: DecisionSourceGrant;
   statement: Statement;
-}): Statement | null => {
-  const resource = answerResource(args);
-  if (!resource) return null;
+  source?: string;
+}): Record<string, unknown> => {
   const base = isRecord(args.statement.condition)
     ? args.statement.condition
     : {};
   const equals = isRecord(base.StringEquals) ? base.StringEquals : {};
+  const like = isRecord(base.StringLike) ? base.StringLike : {};
   return {
-    ...args.statement,
-    action: [ANSWER],
-    ...resource,
-    condition: {
-      ...base,
-      StringEquals: { ...equals, [SOURCE_TYPE_KEY]: args.grant.sourceType },
-    },
+    ...base,
+    StringEquals: { ...equals, [SOURCE_TYPE_KEY]: args.grant.sourceType },
+    ...(args.source === undefined
+      ? {}
+      : { StringLike: { ...like, [SOURCE_KEY]: args.source } }),
   };
+};
+
+/** The answering statements; none for a resource that is no name. */
+const answersOf = (args: {
+  grant: DecisionSourceGrant;
+  statement: Statement;
+}): Statement[] => {
+  const { grant, statement } = args;
+  const answer = (resource: { resource?: unknown }, source?: string) => {
+    return {
+      ...statement,
+      action: [ANSWER],
+      ...resource,
+      condition: conditionOf({ grant, statement, source }),
+    };
+  };
+  const { resource } = statement;
+  if (resource === undefined) return [answer({})];
+  const single = typeof resource === 'string';
+  const names = isStringArray(resource) ? resource : single ? [resource] : null;
+  if (!names) return [];
+  const shaped = (names: string[]) => {
+    return { resource: single ? names[0] : names };
+  };
+  const reach = reachOf({ grant, names });
+  const whole = [...new Set(reach.whole)];
+  return [
+    ...(whole.length > 0 ? [answer(shaped(whole))] : []),
+    ...reach.narrowed.map(({ resource: decisions, source }) => {
+      return answer(shaped([decisions]), source);
+    }),
+  ];
 };
 
 /** The statements one statement becomes, adding an answer grant not in `present`. */
@@ -130,8 +189,8 @@ const rewriteStatement = (args: {
   const out: Statement[] =
     kept.length > 0 ? [{ ...statement, action: kept }] : [];
   if (holds(kept, ANSWER)) return out;
-  const answer = answerOf({ grant, statement });
-  if (answer && !present.has(JSON.stringify(answer))) {
+  for (const answer of answersOf({ grant, statement })) {
+    if (present.has(JSON.stringify(answer))) continue;
     out.push(answer);
     present.add(JSON.stringify(answer));
   }

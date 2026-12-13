@@ -5,6 +5,7 @@ import { db } from '../db';
 import type { Transaction } from './dbTransaction';
 import { answersByName } from './deciderQuestions';
 import type { DecisionOutcome } from './decisionBackends';
+import { decisionSourceResource } from './decisionSource';
 import { emitResourceEvent } from './eventBus';
 import type { ListOrderItem, ListWhere } from './pagination';
 import { makeResourceAccessor } from './resourceAccessor';
@@ -94,17 +95,19 @@ const proposedActionOf = (row: DecisionRow): WireProposedAction => {
   };
 };
 
-const sourceOf = (row: DecisionRow) => {
+const sourceOf = async (row: DecisionRow) => {
   if (!row.sourceType || !row.sourceId) return null;
+  const resource = await decisionSourceResource(row);
   return {
     type: row.sourceType,
     id: row.sourceId,
+    ...(resource ? { resource } : {}),
     ...(row.sourceNode ? { node: row.sourceNode } : {}),
     ...(row.sourceTransition ? { transition: row.sourceTransition } : {}),
   };
 };
 
-export const mapDecision = (row: DecisionRow) => {
+export const mapDecision = async (row: DecisionRow) => {
   return {
     id: row.publicId,
     srn: rowSrn({ type: 'decision', row }),
@@ -130,13 +133,13 @@ export const mapDecision = (row: DecisionRow) => {
     dedup_key: row.dedupKey ?? null,
     previous_decision_id: row.previousDecisionId ?? null,
     policy_version: row.policyVersion ?? null,
-    source: sourceOf(row),
+    source: await sourceOf(row),
     created_at: row.createdAt,
     updated_at: row.updatedAt,
   };
 };
 
-export type MappedDecision = ReturnType<typeof mapDecision>;
+export type MappedDecision = Awaited<ReturnType<typeof mapDecision>>;
 
 const EVENT_OF_STATUS = {
   pending: 'decisions.pending',
@@ -188,7 +191,7 @@ export const announceDecision = async (args: {
     projectPublicId: row.project.publicId,
     resourceType: 'decision',
     resourceId: row.publicId,
-    data: mapDecision(row),
+    data: await mapDecision(row),
   });
   if (row.status !== 'completed' && row.status !== 'expired') return;
   for (const handler of settledHandlers) {

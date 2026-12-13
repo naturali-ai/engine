@@ -113,36 +113,63 @@ describe('rewritePlaybookConfirmGrants', () => {
     });
   });
 
-  test('an Allow narrowed to one playbook is not widened to every decision', () => {
+  const narrowed = (effect: 'Allow' | 'Deny', source: string) => {
+    return {
+      effect,
+      action: ['deciders:AnswerDecision'],
+      resource: 'srn:project/proj_1/decision/*',
+      condition: {
+        StringEquals: { 'deciders:SourceType': 'playbook_case' },
+        StringLike: { 'deciders:Source': source },
+      },
+    };
+  };
+
+  test.each(['Allow', 'Deny'] as const)(
+    'a %s narrowed to one playbook carries over to its decisions alone',
+    (effect) => {
+      expect(
+        rewritePlaybookConfirmGrants({
+          statement: [
+            {
+              effect,
+              action: ['playbooks:ConfirmPlaybookCaseNode'],
+              resource: 'srn:project/proj_1/playbook/pbk_1',
+            },
+          ],
+        })
+      ).toEqual({
+        statement: [narrowed(effect, 'srn:project/proj_1/playbook/pbk_1/*')],
+      });
+    }
+  );
+
+  test('a name reaching every case and a narrowed one each keep their reach', () => {
     expect(
       rewritePlaybookConfirmGrants({
         statement: [
           {
             effect: 'Allow',
             action: ['playbooks:ConfirmPlaybookCaseNode'],
-            resource: 'srn:project/proj_1/playbook/pbk_1',
-          },
-        ],
-      })
-    ).toEqual({ statement: [] });
-  });
-
-  test('a Deny narrowed to one playbook denies every playbook decision', () => {
-    expect(
-      rewritePlaybookConfirmGrants({
-        statement: [
-          {
-            effect: 'Deny',
-            action: ['playbooks:ConfirmPlaybookCaseNode'],
-            resource: 'srn:project/proj_1/playbook/pbk_1',
+            resource: [
+              'srn:project/proj_1/playbook/pbk_1/playbook_case/case_1',
+              'srn:project/proj_2/*',
+            ],
           },
         ],
       })
     ).toEqual({
       statement: [
         {
-          effect: 'Deny',
-          ...answer({ resource: 'srn:project/proj_1/decision/*' }),
+          effect: 'Allow',
+          ...answer({ resource: ['srn:project/proj_2/decision/*'] }),
+        },
+        {
+          ...narrowed(
+            'Allow',
+            'srn:project/proj_1/playbook/pbk_1/playbook_case/case_1'
+          ),
+          resource: ['srn:project/proj_1/decision/*'],
         },
       ],
     });

@@ -242,7 +242,7 @@ const recordAndEvaluate = async (
 
   // Read before the evaluation starts, whose first write moves the row to
   // `running`: the background answer is the decision as it was admitted.
-  const queued = mapDecision(await decisions.reload(decision));
+  const queued = await mapDecision(await decisions.reload(decision));
   outliveCaller(() => {
     void evaluate().catch((error: unknown) => {
       log(

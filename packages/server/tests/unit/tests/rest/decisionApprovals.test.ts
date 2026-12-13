@@ -502,6 +502,178 @@ describe('Approval decisions', () => {
     });
   });
 
+  describe('answering is granted by source (deciders:Source)', () => {
+    type Sources = {
+      orchestration: string;
+      workflow: string;
+      playbook: string;
+    };
+    type Held = Record<keyof Sources, { id: string; parent: string }>;
+    let sourceToken: string;
+    let granted: Held;
+    let other: Held;
+
+    // No public route parks work on a seeded approval, so each source row is
+    // written as its producer leaves it.
+    const writeSources = async (name: string): Promise<Held> => {
+      const base = { projectId: projectInternalId, name };
+      const orchestration = await db.Orchestration.create(base);
+      const run = await db.OrchestrationRun.create({
+        orchestrationId: orchestration.id,
+        orchestrationVersion: 1,
+        projectId: projectInternalId,
+        status: 'awaiting_input',
+        state: {},
+        activeNodes: [],
+        artifacts: {},
+        input: {},
+      });
+      const workflow = await db.Workflow.create(base);
+      const task = await db.Task.create({
+        projectId: projectInternalId,
+        workflowId: workflow.id,
+        workflowVersion: 1,
+        title: name,
+        state: 'open',
+        enteredStateAt: new Date(),
+      });
+      const playbook = await db.Playbook.create({ ...base, definition: {} });
+      const playbookCase = await db.PlaybookCase.create({
+        projectId: projectInternalId,
+        playbookId: playbook.id,
+        playbookVersion: 1,
+        subject: name,
+      });
+      return {
+        orchestration: { id: run.publicId, parent: orchestration.publicId },
+        workflow: { id: task.publicId, parent: workflow.publicId },
+        playbook: { id: playbookCase.publicId, parent: playbook.publicId },
+      };
+    };
+
+    const SOURCE_TYPES = {
+      orchestration: 'orchestration_run',
+      workflow: 'task',
+      playbook: 'playbook_case',
+    } as const;
+
+    const seedOn = (kind: keyof Sources, held: Held) => {
+      return seed({ source: { type: SOURCE_TYPES[kind], id: held[kind].id } });
+    };
+
+    beforeAll(async () => {
+      granted = await writeSources('source-granted');
+      other = await writeSources('source-other');
+      const user = await authenticatedTestClient(adminToken)
+        .post('/api/v1/users')
+        .send({ username: 'sourceapprover', password: 'sourceapproverpass' });
+      const policy = await authenticatedTestClient(adminToken)
+        .post('/api/v1/policies')
+        .send({
+          document: {
+            statement: [
+              {
+                effect: 'Allow',
+                action: ['deciders:GetDecision'],
+                resource: [`srn:project/${projectId}`],
+              },
+              ...(['orchestration', 'workflow', 'playbook'] as const).map(
+                (kind) => {
+                  return {
+                    effect: 'Allow',
+                    action: ['deciders:AnswerDecision'],
+                    resource: [`srn:project/${projectId}/decision/*`],
+                    condition: {
+                      StringLike: {
+                        'deciders:Source': `srn:project/${projectId}/${kind}/${granted[kind].parent}/*`,
+                      },
+                    },
+                  };
+                }
+              ),
+            ],
+          },
+        });
+      expect(policy.status).toBe(201);
+      await authenticatedTestClient(adminToken)
+        .put(`/api/v1/users/${user.body.id}/policies`)
+        .send({ policy_ids: [policy.body.id] });
+      sourceToken = await loginAs('sourceapprover', 'sourceapproverpass');
+    });
+
+    test('a decision names the SRN of the work it holds', async () => {
+      const seeded = await seedOn('orchestration', granted);
+
+      const res = await authenticatedTestClient(userToken).get(
+        `/api/v1/decisions/${seeded.id}`
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.body.source).toEqual({
+        type: 'orchestration_run',
+        id: granted.orchestration.id,
+        resource: `srn:project/${projectId}/orchestration/${granted.orchestration.parent}/orchestration_run/${granted.orchestration.id}`,
+      });
+    });
+
+    test.each(['orchestration', 'workflow', 'playbook'] as const)(
+      'a grant on one %s answers its decisions',
+      async (kind) => {
+        const seeded = await seedOn(kind, granted);
+
+        const res = await approveDecision({
+          token: sourceToken,
+          id: seeded.id,
+        });
+
+        expect(res.status).toBe(200);
+      }
+    );
+
+    test.each(['orchestration', 'workflow', 'playbook'] as const)(
+      "and not another %s's",
+      async (kind) => {
+        const seeded = await seedOn(kind, other);
+
+        const res = await approveDecision({
+          token: sourceToken,
+          id: seeded.id,
+        });
+
+        expect(res.status).toBe(403);
+      }
+    );
+
+    test('a decision holding no source is not reached', async () => {
+      const created = await authenticatedTestClient(adminToken)
+        .post('/api/v1/decisions')
+        .send({
+          project_id: projectId,
+          answerer: { type: 'person' },
+          questions: [
+            { type: 'predicate', name: 'ok', instructions: 'Is it ok?' },
+          ],
+          input: 'x',
+        });
+
+      const res = await authenticatedTestClient(sourceToken)
+        .post(`/api/v1/decisions/${created.body.id}/answer`)
+        .send({ answers: [{ name: 'ok', probability: 1 }] });
+
+      expect(res.status).toBe(403);
+    });
+
+    test('is 401 without a credential', async () => {
+      const seeded = await seedOn('orchestration', granted);
+
+      const res = await testClient
+        .post(`/api/v1/decisions/${seeded.id}/answer`)
+        .send(approvalAnswer({ approved: true }));
+
+      expect(res.status).toBe(401);
+    });
+  });
+
   /**
    * Approving as proposed adjudicates a call somebody else's agent composed;
    * editing composes a new one, which runs under the proposer's authority.
