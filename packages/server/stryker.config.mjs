@@ -16,6 +16,7 @@ export default {
       // The lib tests covering `mutate`: the whole `tests/lib` outruns the
       // initial run's timeout.
       testMatch: [
+        'chunking',
         'eventMatching',
         'filePaths',
         'iam',
@@ -40,6 +41,7 @@ export default {
   },
   // Only modules a lib test reaches: one only `rest/` tests reach scores 0%.
   mutate: [
+    'src/lib/chunking.ts',
     'src/lib/eventMatching.ts',
     'src/lib/filePaths.ts',
     'src/lib/iamEngine.ts',

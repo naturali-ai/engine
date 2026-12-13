@@ -113,6 +113,57 @@ describe('chunking', () => {
       expect(chunks[0].content).toHaveLength(DEFAULT_CHUNK_SIZE);
     });
 
+    test('each window repeats the overlap from the previous one', () => {
+      const chunks = chunkPages({
+        pages: [{ text: 'abcdefghij' }],
+        strategy: 'size',
+        chunkSize: 4,
+        chunkOverlap: 2,
+      });
+      expect(
+        chunks.map((c) => {
+          return c.content;
+        })
+      ).toEqual(['abcd', 'cdef', 'efgh', 'ghij', 'ij']);
+    });
+
+    test('a negative overlap reads as none', () => {
+      const chunks = chunkPages({
+        pages: [{ text: 'abcdefghij' }],
+        strategy: 'size',
+        chunkSize: 4,
+        chunkOverlap: -3,
+      });
+      expect(
+        chunks.map((c) => {
+          return c.content;
+        })
+      ).toEqual(['abcd', 'efgh', 'ij']);
+    });
+
+    test('text a whole number of windows long ends on its last full window', () => {
+      const chunks = chunkPages({
+        pages: [{ text: 'abcdefghij' + 'klmnopqrst' }],
+        strategy: 'size',
+        chunkSize: 10,
+        chunkOverlap: 0,
+      });
+      expect(chunks).toEqual([
+        { content: 'abcdefghij', chunkIndex: 0 },
+        { content: 'klmnopqrst', chunkIndex: 1 },
+      ]);
+    });
+
+    test('empty text yields one empty chunk', () => {
+      const chunks = chunkPages({
+        pages: [{ text: '' }],
+        strategy: 'size',
+        chunkSize: 10,
+        chunkOverlap: 3,
+      });
+      expect(chunks).toEqual([{ content: '', chunkIndex: 0 }]);
+    });
+
     test('combines multiple pages before splitting', () => {
       const chunks = chunkPages({
         pages: [{ text: 'abc' }, { text: 'def' }],
