@@ -126,6 +126,7 @@ describe('actions withheld from the agent tool surface', () => {
         description: null,
         actions: ['create-api-key', 'list-decisions'],
       },
+      projectPublicId: 'proj_test',
       buildContextHeaders: () => {
         return {};
       },

@@ -35,6 +35,7 @@ import { loggableError } from './loggableError';
 import { mcpDefinitionGate } from './mcpDefinitionPins';
 import { openMcpTransport } from './mcpTransport';
 import { isPlainObject } from './plainObject';
+import { findProjectPublicId } from './projects';
 import { toolReferences } from './resourceReferences';
 import {
   resolveSecretRefsInString,
@@ -1156,13 +1157,16 @@ const resolveBuiltinToolEntry = async (params: {
   args: ResolveToolByTypeArgs & { projectPublicId?: string };
 }): Promise<Record<string, Tool>> => {
   const { typedTool, meter, args } = params;
+  const projectPublicId = await findProjectPublicId({
+    id: typedTool.projectId,
+  });
   return {
     ...resolveNaturaliEngineTools({
       typedTool,
       meter,
       agentAuthority: args.agentAuthority,
       authority: args.authority,
-      projectPublicId: args.projectPublicId,
+      projectPublicId,
       toolContext: args.toolContext,
       traceId: args.traceId,
       parentTraceId: args.parentTraceId,
@@ -1173,6 +1177,7 @@ const resolveBuiltinToolEntry = async (params: {
     }),
     ...(await resolveAddedBuiltinActions({
       toolName: typedTool.name,
+      projectPublicId,
       actions: typedTool.actions ?? [],
       meter,
       presetParameters: typedTool.presetParameters,
@@ -1576,9 +1581,9 @@ export const resolveAgentToolBindings = async (args: {
    */
   callerProjectId: number;
   /**
-   * The generation's project on the wire. Pins `project_id` on every builtin
-   * action that names one, so the model cannot move the call to another
-   * project the caller's bearer happens to reach.
+   * The generation's project on the wire: the calling project each call is
+   * gated in and a shared tool is told. A builtin action runs in its tool's
+   * own project instead (`builtinProjectPin.ts`).
    */
   projectPublicId?: string;
   projectIds?: number[];

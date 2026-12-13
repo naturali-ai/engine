@@ -49,3 +49,37 @@ describe('builtin action catalog chokepoint', () => {
     );
   });
 });
+
+/**
+ * Every builtin action runs in its tool's project through one pinning step
+ * (`lib/builtinProjectPin.ts`): a site that finds an action and builds its
+ * call without it would let the model or a preset move the call.
+ */
+describe('builtin project pin chokepoint', () => {
+  test('every site building a builtin call pins the project', () => {
+    const sites = sourceFiles(srcDir).filter((file) => {
+      const text = code(file);
+      return (
+        /\bfindBuiltinAction\(/.test(text) &&
+        /\b(executeNaturaliEngineTool|callAddedBuiltinAction|resolveMcpTools)\(/.test(
+          text
+        )
+      );
+    });
+    assert.deepEqual(
+      sites
+        .map((file) => {
+          return path.relative(srcDir, file);
+        })
+        .sort(),
+      [
+        'lib/agentToolResolverExternalTools.ts',
+        'lib/builtinAddedActions.ts',
+        'lib/toolsCallDispatch.ts',
+      ]
+    );
+    for (const file of sites) {
+      assert.match(code(file), /\bpinBuiltinProject\(/, file);
+    }
+  });
+});

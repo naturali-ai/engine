@@ -162,6 +162,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     "The target's answer is over this deployment's ceiling (`meta.max_bytes`). Ask the target for less (a page, a filter, a smaller file), or ask the operator to raise `TOOL_RESPONSE_MAX_BYTES`.",
   BUILTIN_ACTION_FAILED:
     "Read the error's own `code` and `message`: the deployment's builtin action decided this answer, and it says what to change.",
+  BUILTIN_PROJECT_MISMATCH:
+    "Omit `project_id`: a builtin action always runs in its tool's project (`meta.tool_project_id`). To act on another project, call a builtin tool that project owns.",
   MCP_TOOL_ERROR:
     'The MCP server answered the call with a failure rather than a result — `meta.mcp_tool` names the tool and `meta.mcp_url` the server, and `meta.upstream_code` the code it answered, when it answered one. The message carries what the server said; fix the arguments or the server-side condition it names, then retry. The call reached the server, so this is not a connectivity or allowlist problem.',
   AI_PROVIDER_ERROR:

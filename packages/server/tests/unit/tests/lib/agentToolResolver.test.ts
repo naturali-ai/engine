@@ -595,6 +595,7 @@ describe('resolveNaturaliEngineTools', () => {
         actions: ['completely-unknown-action-xyz', 'list-tools'],
         presetParameters: null,
       },
+      projectPublicId: 'proj_test',
       buildContextHeaders: () => {
         return {};
       },

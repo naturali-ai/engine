@@ -14,9 +14,11 @@ import { executeNaturaliEngineTool } from './agentToolResolverExternalTools';
 import { buildMcpToolExecute } from './agentToolResolverMcp';
 import { type BuiltinAction, findBuiltinAction } from './builtinActionCatalog';
 import { callAddedBuiltinAction } from './builtinAddedActions';
+import { pinBuiltinProject } from './builtinProjectPin';
 import { findDeferredProxy, innerToolName } from './mcpDeferredProxy';
 import { fetchMcpToolListing } from './mcpToolListing';
 import { type McpTransport, openMcpTransport } from './mcpTransport';
+import { findProjectPublicId } from './projects';
 import type { CallerCredential } from './toolAuth';
 import { buildContextHeaders } from './toolContext';
 import type { CallableToolDefinition } from './toolsCall';
@@ -110,6 +112,9 @@ export const callNaturaliEngineTool = async (
   tool: CallableToolDefinition,
   args: {
     action?: string;
+    /** The call's resolved presets and its input, merged into `mergedInput`. */
+    presetParameters: Record<string, unknown> | null;
+    input: Record<string, unknown> | undefined;
     mergedInput: Record<string, unknown>;
     meter: ToolExecutionMeter;
     authority: WorkAuthority | null;
@@ -140,6 +145,12 @@ export const callNaturaliEngineTool = async (
       `action "${action}" is not a known builtin action.`
     );
   }
+  // `meter.projectId` is the tool's own project, every action's.
+  const pin = pinBuiltinProject({
+    projectPublicId: await findProjectPublicId({ id: args.meter.projectId }),
+    presetParameters: args.presetParameters,
+    input: args.input,
+  });
   const mergedInput = actionInput({
     found,
     input: args.mergedInput,
@@ -150,6 +161,7 @@ export const callNaturaliEngineTool = async (
       url: found.url,
       action,
       input: mergedInput,
+      pin,
       meter: args.meter,
       toolContext: args.toolContext,
       contextKeys: tool.contextKeys,
@@ -161,7 +173,7 @@ export const callNaturaliEngineTool = async (
   return executeNaturaliEngineTool({
     toolName: tool.name,
     def,
-    rawArgs: mergedInput,
+    rawArgs: { ...mergedInput, ...pin },
     meter: args.meter,
     authority,
     agentAuthority: args.agentAuthority,
@@ -351,6 +363,8 @@ export const dispatchDirectTool = async (args: {
   type: string;
   tool: CallableToolDefinition;
   action?: string;
+  presetParameters: Record<string, unknown> | null;
+  input: Record<string, unknown> | undefined;
   mergedInput: Record<string, unknown>;
   authority: WorkAuthority | null;
   meter: ToolExecutionMeter;
@@ -373,6 +387,8 @@ export const dispatchDirectTool = async (args: {
   if (args.type === 'builtin') {
     return callNaturaliEngineTool(args.tool, {
       action: args.action,
+      presetParameters: args.presetParameters,
+      input: args.input,
       mergedInput: args.mergedInput,
       meter: args.meter,
       authority: args.authority,
