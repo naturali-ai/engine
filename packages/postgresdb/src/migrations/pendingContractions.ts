@@ -29,15 +29,6 @@ export const PENDING_CONTRACTIONS: PendingContraction[] = [
     ],
   },
   {
-    expand: '2026-12-12-approvals-are-decisions',
-    oldShape:
-      'approval_items and the ApprovalItem model; approvals: actions in stored statements; the approval_created and approval_resolved activity kinds',
-    shims: [
-      'packages/postgresdb/src/models/ActivityEntry.ts',
-      'packages/server/src/lib/projectDependents.ts',
-    ],
-  },
-  {
     expand: '2026-12-12-playbook-decision-nodes',
     oldShape:
       '`confirm` nodes in playbooks.definition and playbook_versions.config; playbooks:ConfirmPlaybookCaseNode in stored statements',
