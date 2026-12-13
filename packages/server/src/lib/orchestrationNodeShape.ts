@@ -9,7 +9,10 @@ import {
   REFUSED_NODE_TYPES,
 } from './orchestrationDecisionNode';
 import { loopItemVariable } from './orchestrationLoopItemContext';
-import { REQUIRED_NODE_FIELDS } from './orchestrationNodeFields';
+import {
+  REQUIRED_NODE_FIELDS,
+  TYPE_SCOPED_NODE_FIELDS,
+} from './orchestrationNodeFields';
 import {
   LOOP_ITEM_ERROR_MODES,
   type OrchestrationNode,
@@ -163,6 +166,26 @@ const refusedTypeIssue = (args: {
   };
 };
 
+const typeScopedFieldIssues = (args: {
+  node: OrchestrationNode;
+  basePath: string;
+}): OrchestrationValidationIssue[] => {
+  const { node, basePath } = args;
+  return Object.entries(TYPE_SCOPED_NODE_FIELDS).flatMap(([field, types]) => {
+    const value = (node as Record<string, unknown>)[field];
+    if (value === undefined || value === null) return [];
+    if (types?.includes(node.type)) return [];
+    const wireName = toWireName(field);
+    return [
+      {
+        code: 'FIELD_NOT_ALLOWED',
+        path: `${basePath}.${wireName}`,
+        message: `${node.type} node '${node.id}' declares '${wireName}', which only ${types?.join(', ')} nodes take.`,
+      },
+    ];
+  });
+};
+
 const validateNodeShape = (args: {
   node: OrchestrationNode;
   index: number;
@@ -202,6 +225,8 @@ const validateNodeShape = (args: {
       });
     }
   }
+
+  issues.push(...typeScopedFieldIssues({ node, basePath }));
 
   issues.push(...(TYPE_SHAPE_ISSUES[node.type]?.({ node, basePath }) ?? []));
 

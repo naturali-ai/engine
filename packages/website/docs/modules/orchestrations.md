@@ -106,7 +106,7 @@ A record holds external I/O only (resolved input, returned artifact) and no gene
 
 | Type           | Description                                                                                                                         |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `agent`        | Invokes a naturali engine [Agent](./agents.md) with a prompt. Uses `agent_id` and `prompt`.                                                    |
+| `agent`        | Invokes a naturali engine [Agent](./agents.md). Uses `agent_id`, `prompt` and `input_mapping`; see [Agent node message](#agent-node-message). `prompt` on any other node type is refused. |
 | `tool`         | Calls a naturali engine [Tool](./tools.md). Uses `tool_id`, `input_mapping` and optional `on_interrupted` ([Interrupted tool nodes](#interrupted-tool-nodes)). Its artifact is the tool's own result object — see [Node artifacts](#node-artifacts). Gated by [Guardrails](./guardrails.md) at dispatch — see [Guardrail interception](#guardrail-interception-on-tool-nodes).                     |
 | `transform`    | Evaluates a [JSON Logic](../advanced/expressions-and-templating.md#json-logic) rule against the current state. Uses `expression`.                                  |
 | `knowledge`    | Searches a knowledge source via the [Knowledge](./knowledge.md) module. Uses `input_mapping` with `query` and optional `memoryStoreIds`. |
@@ -127,7 +127,7 @@ Every completed node produces an **artifact**: what `state_mapping` reads as `ou
 | Type | Artifact |
 | ---- | -------- |
 | `agent` | `{ content, object }` — the text response, and the parsed value when a schema applied (`null` otherwise). See [Agent node output_schema](#agent-node-output_schema). |
-| `tool` | **The tool's result object itself**, not a wrapper — a tool returning `{"status":"ok"}` yields `{"status":"ok"}`, read as `{"var": "output.status"}`. Only a **non-object** result (string, number) is wrapped as `{ result }`. A call a guardrail refused yields `{ status: "blocked" | "tripwire", reason }` instead — see [Guardrail interception](#guardrail-interception-on-tool-nodes). |
+| `tool` | **The tool's result object itself**, not a wrapper — a tool returning `{"status":"ok"}` yields `{"status":"ok"}`, read as `{"var": "output.status"}`. Only a **non-object** result (string, number) is wrapped as `{ result }`. A call a guardrail refused yields `{ status, reason }` instead, `status` being `blocked` or `tripwire` — see [Guardrail interception](#guardrail-interception-on-tool-nodes). |
 | `transform` | `{ result }` — the evaluated `expression`. |
 | `condition` | No artifact; the node emits a branch label. Its namespace entry is `{ label }`, read as `{"var": "nodes.<id>.label"}`. |
 | `knowledge` | `{ results }` — the matched entries. |
@@ -139,6 +139,29 @@ Every completed node produces an **artifact**: what `state_mapping` reads as `ou
 | `sub_orchestration` | The child run's `output` — see [Run output](#run-output). |
 
 On a `tool` node returning a JSON object, `{"var": "output.result"}` resolves to `null`; map the field the tool returns.
+
+#### Agent node message
+
+An `agent` node sends its agent one user message:
+
+1. `prompt`, when set — a literal string, sent as written: no `{{…}}` template, no JSON Logic.
+2. Then the [`input_mapping`](#input-mapping-json-logic) result, one `key: value` line per key, the value JSON-encoded, after a blank line.
+
+A node with no `input_mapping` sends the prompt alone; one with no `prompt` sends the lines alone. Everything that depends on run state goes in `input_mapping`:
+
+```json
+{
+  "id": "summarise",
+  "type": "agent",
+  "agent_id": "agent_V1StGXR8Z5jdHi6B",
+  "prompt": "Summarize the ticket in one sentence.",
+  "input_mapping": { "ticket": { "var": "input.ticket" } }
+}
+```
+
+sends `Summarize the ticket in one sentence.\n\nticket: "Printer jams on page 2"`.
+
+`prompt` on any other node type is `400 ORCHESTRATION_VALIDATION_FAILED` (`FIELD_NOT_ALLOWED` at `nodes[i].prompt`). A node's `prompt` is unrelated to a parked run's [`required_action.prompt`](#a-parked-child-parks-its-parent), which the engine writes.
 
 #### Agent node `output_schema`
 
@@ -547,7 +570,8 @@ Every completed node's artifact is recorded at `state.nodes.<nodeId>`, `state_ma
     "id": "summarise",
     "type": "agent",
     "agent_id": "agent_xyz",
-    "input_mapping": { "prompt": { "var": "nodes.fetch.text" } }
+    "prompt": "Summarize this page.",
+    "input_mapping": { "page": { "var": "nodes.fetch.text" } }
   }
 ]
 ```
@@ -661,7 +685,7 @@ Graphs are validated **before** persistence: `create-orchestration` / `update-or
 | `TOOL_RUNS_ON_CLIENT` | A `tool` or `poll` node names a `client` tool, which cannot run server-side | |
 | `WRONG_FIELD` | A field named for another node type | a `tool` node with `action` instead of `operation_id` |
 | `INVALID_VALUE` | A field outside its accepted values | a `loop` node's `on_item_error` other than `fail` / `collect` |
-| `FIELD_NOT_ALLOWED` | A field the node cannot take | `on_interrupted` on a node other than `tool`; `retry` beside `on_interrupted: unknown` (at `nodes[i].retry`) |
+| `FIELD_NOT_ALLOWED` | A field the node cannot take | `prompt` on a node other than `agent`; `on_interrupted` on a node other than `tool`; `retry` beside `on_interrupted: unknown` (at `nodes[i].retry`) |
 | `ITEM_VARIABLE_COLLISION` | A `loop` node's `input_mapping` key equal to its `item_variable` | `item_variable: "doc"` with `input_mapping: { "doc": ... }` |
 | `INVALID_TYPE` | `nodes` is not an array | |
 | `DUPLICATE_NODE_ID` | Duplicate node id | two nodes share `id: "a"` |
@@ -1130,7 +1154,7 @@ naturali-engine create-orchestration \
   --name "fetch-and-summarize" \
   --nodes '[
     {"id":"fetch","type":"tool","tool_id":"tool_abc","state_mapping": { "state.raw": { "var": "output.text" } }},
-    {"id":"summarise","type":"agent","agent_id":"agent_xyz","input_mapping":{"prompt":{"var":"raw"}},"state_mapping": { "state.summary": { "var": "output.content" } }}
+    {"id":"summarise","type":"agent","agent_id":"agent_xyz","prompt":"Summarize this text.","input_mapping":{"text":{"var":"raw"}},"state_mapping": { "state.summary": { "var": "output.content" } }}
   ]' \
   --edges '[{"from":"fetch","to":"summarise"}]'
 ```
@@ -1157,7 +1181,8 @@ const { data, error } = await naturaliEngine.orchestrations.createOrchestration(
         id: 'summarise',
         type: 'agent',
         agent_id: 'agent_xyz',
-        input_mapping: { prompt: { var: 'raw' } },
+        prompt: 'Summarize this text.',
+        input_mapping: { text: { var: 'raw' } },
         state_mapping: { 'state.summary': { var: 'output.content' } },
       },
     ],
@@ -1188,7 +1213,8 @@ curl -X POST https://api.example.com/api/v1/orchestrations \
         "id": "summarise",
         "type": "agent",
         "agent_id": "agent_xyz",
-        "input_mapping": {"prompt": {"var": "raw"}},
+        "prompt": "Summarize this text.",
+        "input_mapping": {"text": {"var": "raw"}},
         "state_mapping": { "state.summary": { "var": "output.content" } }
       }
     ],
