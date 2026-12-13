@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.171.1](https://github.com/naturali-ai/engine/compare/v0.171.0...v0.171.1) (2026-12-13)
+
+### Bug Fixes
+
+* **deciders:** a decision held by an actor's work is that actor's ([#2511](https://github.com/naturali-ai/engine/issues/2511)) ([829d168](https://github.com/naturali-ai/engine/commit/829d168a1488d158014ce6153541e8f1eccb0849))
+
 # [0.171.0](https://github.com/naturali-ai/engine/compare/v0.170.0...v0.171.0) (2026-12-13)
 
 * feat(guardrails)!: guardrail classes and outcomes name what they do (#2503) ([53a07cd](https://github.com/naturali-ai/engine/commit/53a07cd3200383b9f4a2b11a69915125f68a7d0c)), closes [#2503](https://github.com/naturali-ai/engine/issues/2503)
