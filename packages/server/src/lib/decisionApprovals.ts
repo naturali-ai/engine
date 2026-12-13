@@ -14,6 +14,7 @@ import {
   decisions,
   registerDecisionSettledHandler,
 } from './decisionRecord';
+import { decisionSourceResource } from './decisionSource';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
 import { isUniqueViolation } from './uniqueViolation';
@@ -341,19 +342,28 @@ export const openApprovalDecision = async (
 /** The action key answering carries, so a policy can grant it by producer. */
 export const DECISION_SOURCE_TYPE_KEY = 'deciders:SourceType';
 
+/** The action key naming the SRN of the work a decision holds. */
+export const DECISION_SOURCE_KEY = 'deciders:Source';
+
 /**
- * What a check to answer a decision carries: the type of the work it holds.
- * A decision opened through the API holds none, which a grant conditioned on
- * the key does not reach.
+ * What a check to answer a decision carries: the type and SRN of the work it
+ * holds. A decision opened through the API holds none, which a grant
+ * conditioned on either key does not reach.
  */
 export const answerActionContext = async (args: {
   id: string;
 }): Promise<Record<string, string>> => {
   const row = await db.Decision.findOne({
     where: { publicId: args.id },
-    attributes: ['sourceType'],
+    attributes: ['projectId', 'sourceType', 'sourceId'],
+    include: [{ model: db.Project, as: 'project', attributes: ['publicId'] }],
   });
-  return row?.sourceType ? { [DECISION_SOURCE_TYPE_KEY]: row.sourceType } : {};
+  if (!row?.sourceType) return {};
+  const resource = await decisionSourceResource(row);
+  return {
+    [DECISION_SOURCE_TYPE_KEY]: row.sourceType,
+    ...(resource ? { [DECISION_SOURCE_KEY]: resource } : {}),
+  };
 };
 
 /** The run, agent and generation an approval decision holds, for the records that cite them. */

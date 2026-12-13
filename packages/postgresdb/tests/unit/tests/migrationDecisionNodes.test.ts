@@ -211,40 +211,39 @@ describe('rewriteHumanInputGrants', () => {
     expect(rewriteHumanInputGrants(once)).toEqual(once);
   });
 
-  test('an Allow narrowed to one orchestration is not widened to every decision', () => {
-    expect(
-      rewriteHumanInputGrants({
+  test.each([
+    ['Allow', 'srn:project/proj_A/orchestration/orc_1'],
+    ['Deny', 'srn:project/proj_A/orchestration/orc_1/*'],
+  ] as const)(
+    'a %s narrowed to one orchestration carries over to its decisions alone',
+    (effect, resource) => {
+      expect(
+        rewriteHumanInputGrants({
+          statement: [
+            {
+              effect,
+              action: ['orchestrations:SubmitHumanInput'],
+              resource,
+            },
+          ],
+        })
+      ).toEqual({
         statement: [
           {
-            effect: 'Allow',
-            action: ['orchestrations:SubmitHumanInput'],
-            resource: 'srn:project/proj_A/orchestration/orc_1',
+            effect,
+            action: ['deciders:AnswerDecision'],
+            resource: 'srn:project/proj_A/decision/*',
+            condition: {
+              StringEquals: { 'deciders:SourceType': 'orchestration_run' },
+              StringLike: {
+                'deciders:Source': 'srn:project/proj_A/orchestration/orc_1/*',
+              },
+            },
           },
         ],
-      })
-    ).toEqual({ statement: [] });
-  });
-
-  test('a Deny narrowed to one orchestration denies every run decision', () => {
-    expect(
-      rewriteHumanInputGrants({
-        statement: [
-          {
-            effect: 'Deny',
-            action: ['orchestrations:SubmitHumanInput'],
-            resource: 'srn:project/proj_A/orchestration/orc_1/*',
-          },
-        ],
-      })
-    ).toEqual({
-      statement: [
-        {
-          ...answer({ resource: 'srn:project/proj_A/decision/*' }),
-          effect: 'Deny',
-        },
-      ],
-    });
-  });
+      });
+    }
+  );
 
   test('a statement that already reaches answering stays as it is', () => {
     const doc = { statement: [{ effect: 'Allow', action: ['*'] }] };

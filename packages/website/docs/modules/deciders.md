@@ -79,7 +79,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `dedup_key`       | string  | Shared by every decision on the same proposal; see [Duplicate proposals](#duplicate-proposals)                   |
 | `previous_decision_id` | string | The latest rejected decision with this `dedup_key`, when the proposal recurred after it                     |
 | `policy_version`  | string  | The `guardrail_id@version` that required the decision                                                          |
-| `source`          | object  | `{ type, id, node?, transition? }`: the work the decision holds — `generation`, `orchestration_run`, `task` or `playbook_case`; null on a decision opened through the API |
+| `source`          | object  | `{ type, id, node?, transition?, resource? }`: the work the decision holds — `generation`, `orchestration_run`, `task` or `playbook_case` — and `resource`, its SRN; null on a decision opened through the API |
 | `created_at`      | string  | ISO 8601 creation timestamp                                                                                      |
 | `updated_at`      | string  | ISO 8601 last-updated timestamp                                                                                  |
 
@@ -693,7 +693,27 @@ curl -X POST https://api.example.com/api/v1/decisions/dec_…/answer \
 }
 ```
 
-A decision opened through the API carries no source, so a grant conditioned on the key does not reach it.
+It also carries `deciders:Source`, the SRN of that work, the decision's `source.resource`. A policy narrows answering to one orchestration, workflow or playbook with a pattern on its parent:
+
+| `source.type`       | `deciders:Source`                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------- |
+| `generation`        | `srn:project/<project_id>/generation/<generation_id>`                                  |
+| `orchestration_run` | `srn:project/<project_id>/orchestration/<orchestration_id>/orchestration_run/<run_id>` |
+| `task`              | `srn:project/<project_id>/workflow/<workflow_id>/task/<task_id>`                       |
+| `playbook_case`     | `srn:project/<project_id>/playbook/<playbook_id>/playbook_case/<case_id>`              |
+
+```json
+{
+  "effect": "Allow",
+  "action": ["deciders:AnswerDecision"],
+  "resource": ["srn:project/proj_…/decision/*"],
+  "condition": {
+    "StringLike": { "deciders:Source": "srn:project/proj_…/orchestration/orch_…/*" }
+  }
+}
+```
+
+A decision opened through the API carries no source, and one whose work was deleted no `deciders:Source`, so a grant conditioned on either key does not reach it.
 
 - **An agent never answers an approval through the API**: a [`builtin`](./tools.md#builtin) `answer-decision` call, or any other work running in process, is refused on a decision holding an `approval` question (`403 DECISION_ANSWERED_BY_PERSON`). It answers every other decision. An [approval decider](#approval-deciders)'s own agent or tool answers its decision as any decider's answerer does.
 - **A playbook node's decision** is refused to the case's own work and to that of a case reading it as an upstream, including a project key carrying the [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) of a tool call such work made (`403 PLAYBOOK_SELF_WRITE`), as every write into a case is ([Writes from a case's own work](./playbooks.md#writes-from-a-cases-own-work)). An agent working the case for a person, on that person's credential, answers it once they approve, when its policies grant `deciders:AnswerDecision` under `deciders:SourceType` `playbook_case`.

@@ -54,6 +54,7 @@ describe('Approval resolution by permission', () => {
       .send({ transition: 'publish' });
     expect(fireRes.status).toBe(200);
     return {
+      workflowId: workflowRes.body.id as string,
       taskId: taskRes.body.id as string,
       approvalId: fireRes.body.pending_decision_id as string,
     };
@@ -150,7 +151,7 @@ describe('Approval resolution by permission', () => {
 
   describe('resolving an item', () => {
     test('the parked task names its pending decision', async () => {
-      const { taskId, approvalId } = await parkedGate();
+      const { workflowId, taskId, approvalId } = await parkedGate();
 
       const item = await getApproval(approvalId);
 
@@ -159,6 +160,7 @@ describe('Approval resolution by permission', () => {
         type: 'task',
         id: taskId,
         transition: 'publish',
+        resource: `srn:project/${projectId}/workflow/${workflowId}/task/${taskId}`,
       });
     });
 

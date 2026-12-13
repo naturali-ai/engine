@@ -3925,6 +3925,7 @@ describe('Tasks', () => {
         type: 'task',
         id: taskId,
         transition: 'publish',
+        resource: `srn:project/${projectId}/workflow/${gatedWorkflowId}/task/${taskId}`,
       });
       expect(approval.proposed_action).toBeNull();
 
