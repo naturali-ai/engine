@@ -39,7 +39,9 @@ export const decidersFormationModule = defineFormationModule({
     };
     if (properties.questions !== undefined) {
       check('questions', () => {
-        return parseDeciderQuestions(properties.questions);
+        return parseDeciderQuestions(properties.questions, {
+          approval: 'accepted',
+        });
       });
     }
     const { answerer } = properties;

@@ -16,6 +16,8 @@ export type FormationModuleFixtures = {
   converterToolId: string;
   /** The name an agent binding the converter tool is offered it under. */
   converterToolName: string;
+  /** A decider asking one approval question, for a guardrail's `decider_id`. */
+  approvalDeciderId: string;
   policyA: string;
   policyB: string;
   datasetId: string;
@@ -80,6 +82,14 @@ export const setupFormationModuleFixtures = async (args: {
       preset_parameters: { action: 'list-tools' },
     }),
     converterToolName: `${args.prefix}-converter_list-tools`,
+    approvalDeciderId: await created('deciders', {
+      project_id: projectId,
+      name: `${args.prefix} Approver`,
+      answerer: { type: 'person' },
+      questions: [
+        { type: 'approval', name: 'approval', instructions: 'Run it?' },
+      ],
+    }),
     policyA: await policy('agents:CreateAgentGeneration'),
     policyB: await policy('agents:GetAgent'),
     datasetId: await created('datasets', {

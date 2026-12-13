@@ -40,6 +40,10 @@ const answerLines = (question: DeciderQuestion): string[] => {
         'Answer with a value this JSON Schema accepts:',
         JSON.stringify(question.schema),
       ];
+    case 'approval':
+      return [
+        'Answer with an object: `approved` true to let the proposed action run, false to refuse it, and `reason` saying why.',
+      ];
   }
 };
 

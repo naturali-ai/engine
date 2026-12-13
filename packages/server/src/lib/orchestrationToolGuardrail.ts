@@ -7,19 +7,20 @@ import type {
 } from './agentToolGuardrail';
 import {
   classifyGuardrailCall,
-  governingGuardrailVersion,
   governingResult,
   STOPPED_RESULTS,
 } from './agentToolGuardrail';
+import { approvalAnswerOf } from './approvalQuestion';
 import { emitGuardrailTripwireEvent } from './exceptionAutoFile';
 import type { CollectedGuardrail } from './guardrailCollection';
 import { collectApplicableGuardrails } from './guardrailCollection';
-import type { GuardrailEvaluationRecord } from './guardrailEvaluationRecord';
+import {
+  askMachineSteps,
+  handToSettlement,
+  openPersonSteps,
+} from './guardrailDecisionChain';
 import { enactAuditedGuardrailOutcome } from './guardrailEvaluationRecord';
-import type {
-  ApprovalNodeSpec,
-  NodeExecutionResult,
-} from './orchestrationNodeTypes';
+import type { NodeExecutionResult } from './orchestrationNodeTypes';
 import type { OrchestrationNode } from './orchestrations';
 import { toolReferences } from './resourceReferences';
 import type { WorkAuthority } from './workAuthority';
@@ -100,33 +101,98 @@ const stoppedResult = (args: {
   };
 };
 
-const approvalResult = (args: {
+/**
+ * Asks a held node call's decisions (`guardrailDecisionChain.ts`): every
+ * machine approving runs it; a refusal routes the node `rejected`; a decision
+ * left to a person parks the run on it.
+ */
+const decideToolNode = async (args: {
+  classification: GuardrailClassification;
   node: OrchestrationNode;
   toolId: string;
-  effectiveArgs: Record<string, unknown>;
-  reasoning: string | null;
-  evidence: object | null;
-  predictedImpact: string | null;
-  expiresInSeconds: number;
-  policyVersion: string | null;
-  guardrailEvaluationRecords: GuardrailEvaluationRecord[];
-}): NodeExecutionResult => {
-  const approvalSpec: ApprovalNodeSpec = {
-    toolId: args.toolId,
-    arguments: args.effectiveArgs,
-    reasoning: args.reasoning,
-    evidence: args.evidence,
-    predictedImpact: args.predictedImpact,
-    expiresInSeconds: args.expiresInSeconds,
-    policyVersion: args.policyVersion,
-    guardrailEvaluationRecords: args.guardrailEvaluationRecords,
-  };
+  projectId: number;
+  authority: WorkAuthority | null;
+  orchestrationRunId: string | null;
+}): Promise<ToolNodeGateResult & { decisionId: string | null }> => {
+  const { classification, node } = args;
+  const progress = await askMachineSteps({
+    call: {
+      projectId: args.projectId,
+      source: {
+        type: 'orchestration_run',
+        id: args.orchestrationRunId ?? '',
+        node: node.id,
+      },
+      proposedAction: {
+        toolId: args.toolId,
+        arguments: classification.effectiveArgs,
+      },
+      reasoning: classification.justification.reasoning,
+      evidence: classification.justification.evidence,
+      predictedImpact: classification.justification.predictedImpact,
+      agentId: null,
+      sessionId: null,
+      dedupKey: null,
+    },
+    steps: classification.chain,
+    authority: args.authority,
+  });
+  if (progress.kind === 'approved') {
+    return {
+      kind: 'execute',
+      input: progress.arguments,
+      guardrailIds: classification.evaluated.map((entry) => {
+        return entry.result.guardrailId;
+      }),
+      decisionId: progress.row?.publicId ?? null,
+    };
+  }
+  if (progress.kind === 'stopped') {
+    const artifact = {
+      status: 'rejected',
+      decision_id: progress.row.publicId,
+      reason: approvalAnswerOf(progress.row.answers)?.reason ?? null,
+    };
+    return {
+      kind: 'result',
+      result: { kind: 'routed', nodeId: node.id, label: 'rejected', artifact },
+      decisionId: progress.row.publicId,
+    };
+  }
+  const held =
+    progress.kind === 'person'
+      ? await openPersonSteps({ ...progress, authority: args.authority })
+      : await handToSettlement(progress.row);
   return {
-    kind: 'requires_action',
-    type: 'decision',
-    nodeId: args.node.id,
-    approvalSpec,
+    kind: 'result',
+    result: {
+      kind: 'requires_action',
+      type: 'decision',
+      nodeId: node.id,
+      decisionId: held.publicId,
+      expiresAt: held.expiresAt?.toISOString(),
+    },
+    decisionId: held.publicId,
   };
+};
+
+/** The decisions, between their audit intent and result. */
+const auditedToolNodeDecision = async (
+  args: Parameters<typeof decideToolNode>[0]
+): Promise<ToolNodeGateResult> => {
+  const { decisionId: _decisionId, ...decided } =
+    await enactAuditedGuardrailOutcome({
+      projectId: args.projectId,
+      toolId: args.toolId,
+      records: args.classification.records,
+      enact: () => {
+        return decideToolNode(args);
+      },
+      approvalIdOf: (settled) => {
+        return settled.decisionId;
+      },
+    });
+  return decided;
 };
 
 // Maps a classified outcome to a node result: park on a decision, a routable
@@ -141,25 +207,7 @@ const enactToolNodeOutcome = (args: {
   projectPublicId: string;
   orchestrationRunId: string | null;
 }): ToolNodeGateResult => {
-  const { outcome, cleanArgs, effectiveArgs, justification, evaluated } =
-    args.classification;
-
-  if (outcome === 'require_decision') {
-    return {
-      kind: 'result',
-      result: approvalResult({
-        node: args.node,
-        toolId: args.toolId,
-        effectiveArgs,
-        reasoning: justification.reasoning,
-        evidence: justification.evidence,
-        predictedImpact: justification.predictedImpact,
-        expiresInSeconds: args.classification.approvalExpiresInSeconds,
-        policyVersion: governingGuardrailVersion({ evaluated, outcome }),
-        guardrailEvaluationRecords: args.classification.records,
-      }),
-    };
-  }
+  const { outcome, cleanArgs, evaluated } = args.classification;
 
   if (outcome === 'block' || outcome === 'trip') {
     const tripped =
@@ -260,10 +308,16 @@ export const runToolNodeGate = async (args: {
       orchestrationRunId: args.orchestrationRunId ?? null,
     });
   };
-  // A `require_decision` outcome takes effect when the run settles and opens
-  // its decision, so its records ride on the approval spec and are audited
-  // there.
-  if (classification.outcome === 'require_decision') return enact();
+  if (classification.outcome === 'require_decision') {
+    return auditedToolNodeDecision({
+      classification,
+      node: args.node,
+      toolId,
+      projectId: args.projectId,
+      authority: args.authority,
+      orchestrationRunId: args.orchestrationRunId ?? null,
+    });
+  }
   return enactAuditedGuardrailOutcome({
     projectId: args.projectId,
     toolId,

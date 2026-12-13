@@ -314,6 +314,11 @@ export const ERROR_CODES = {
     description:
       "Recorded on a decision, never returned by a request: the agent or tool answered outside the contract — an agent's structured output outside the answer schema; a tool's answer not a JSON object with an `answers` array, an answer missing, repeated or naming no question, a probability or confidence outside 0–1, or a field the contract does not define; or either's answer outside the question's answer space, a `value` its question's `schema` refuses included. The message names the answer and the field.",
   },
+  DECIDER_HAS_DEPENDENTS: {
+    httpStatus: 409,
+    description:
+      'One or more guardrails name the decider in `decider_id`, and it cannot be deleted. `meta.guardrail_ids` lists them.',
+  },
   TOOL_HAS_DEPENDENTS: {
     httpStatus: 409,
     description:

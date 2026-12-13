@@ -68,7 +68,13 @@ export const decisionParkOf = async (args: {
     where: { publicId: decisionId },
     include: [{ model: db.Project, as: 'project' }],
   })) as DecisionRow | null;
-  if (row?.status === 'completed' || row?.status === 'expired') {
+  // A chained decision that failed settles the run as a refusal.
+  const failedInChain = row?.status === 'failed' && row.chain !== null;
+  if (
+    row?.status === 'completed' ||
+    row?.status === 'expired' ||
+    failedInChain
+  ) {
     return { settled: true, resumption: decisionResumption(row) };
   }
   return { settled: false };

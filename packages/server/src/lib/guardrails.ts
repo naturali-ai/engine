@@ -3,21 +3,24 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import type { CollectedGuardrail } from './guardrailCollection';
+import { assertGuardrailDecider } from './guardrailDecider';
 import type { GuardrailDocument } from './guardrailDocument';
 import { validateGuardrailDocument } from './guardrailDocument';
 import {
   buildGuardrailConfigSnapshot,
   guardrailVersionStore,
 } from './guardrailVersionSnapshot';
+import {
+  assertContextToolRunnable,
+  assertWriterStartsGuardrailWork,
+} from './guardrailWork';
 import { type Page, paginatedList } from './pagination';
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
-import { toolReferences } from './resourceReferences';
 import { toResourceRef } from './resourceVersions';
 import { rowSrn } from './srnNames';
-import { serverSideToolProblem } from './toolsCallDispatch';
 import type { VersionedWrite } from './writePrecondition';
-import { assertWriterHolds, startOf, type Writer } from './writerRule';
+import type { Writer } from './writerRule';
 
 const log = createDebug('naturali-engine:guardrails');
 
@@ -66,6 +69,7 @@ export const mapGuardrail = (guardrail: GuardrailInstance) => {
     document: guardrail.document,
     context_tool_id: guardrail.contextToolId,
     context_mode: guardrail.contextMode,
+    decider_id: guardrail.deciderId,
     created_at: guardrail.createdAt,
     updated_at: guardrail.updatedAt,
   };
@@ -194,51 +198,6 @@ const validateContextMode = (contextMode: unknown): void => {
   }
 };
 
-const CONTEXT_TOOL_PROBLEMS = {
-  runs_on_client:
-    'is a client tool, which cannot run server-side where a guardrail is evaluated',
-  action_required:
-    "needs the action to call in its preset_parameters: a guardrail's call names none",
-} as const;
-
-const assertContextToolRunnable = async (args: {
-  contextToolId: string | null | undefined;
-  projectId: number;
-}): Promise<void> => {
-  const tools = await toolReferences.requireMany({
-    ids: args.contextToolId ? [args.contextToolId] : [],
-    projectId: args.projectId,
-    reach: 'project',
-  });
-  const tool = args.contextToolId ? tools.get(args.contextToolId) : undefined;
-  if (!tool) return;
-  // The call's input is `{ call }`, which names no action.
-  const problem = serverSideToolProblem({ tool, action: null, input: null });
-  if (!problem) return;
-  throw new DomainError(
-    'VALIDATION_FAILED',
-    `Guardrail context_tool_id '${tool.publicId}' ${CONTEXT_TOOL_PROBLEMS[problem]}.`
-  );
-};
-
-/** Holds the writer to the context tool the guardrail calls on every evaluation. */
-const assertWriterCallsContextTool = (args: {
-  writer: Writer;
-  projectId: number;
-  contextToolId: string | null | undefined;
-}): Promise<unknown> => {
-  return assertWriterHolds({
-    carrier: 'guardrails',
-    writer: args.writer,
-    projectId: args.projectId,
-    carried: {
-      actions: args.contextToolId
-        ? [startOf({ type: 'tool', id: args.contextToolId })]
-        : [],
-    },
-  });
-};
-
 export const createGuardrail = async (
   args: {
     projectId: number;
@@ -247,6 +206,7 @@ export const createGuardrail = async (
     document: object;
     contextToolId?: string | null;
     contextMode?: string | null;
+    deciderId?: string | null;
   } & GuardrailVersionAuthorship
 ): Promise<MappedGuardrail> => {
   log(
@@ -262,10 +222,15 @@ export const createGuardrail = async (
     contextToolId: args.contextToolId,
     projectId: args.projectId,
   });
-  await assertWriterCallsContextTool({
+  await assertGuardrailDecider({
+    deciderId: args.deciderId,
+    projectId: args.projectId,
+  });
+  await assertWriterStartsGuardrailWork({
     writer: args.writer,
     projectId: args.projectId,
     contextToolId: args.contextToolId,
+    deciderId: args.deciderId,
   });
 
   const guardrail = await db.Guardrail.create({
@@ -276,6 +241,7 @@ export const createGuardrail = async (
     document: args.document,
     contextToolId: args.contextToolId ?? null,
     contextMode: args.contextMode ?? 'merge',
+    deciderId: args.deciderId ?? null,
   });
 
   // Version 1 is archived on create, so a guardrail has recoverable history from
@@ -353,6 +319,7 @@ export const updateGuardrail = async (
     document?: object;
     contextToolId?: string | null;
     contextMode?: string | null;
+    deciderId?: string | null;
   } & GuardrailVersionAuthorship
 ): Promise<MappedGuardrail> => {
   log(
@@ -388,13 +355,22 @@ export const updateGuardrail = async (
     validateGuardrailDocument(args.document);
     updates.document = args.document;
   }
-  await assertWriterCallsContextTool({
+  if (args.deciderId !== undefined) {
+    await assertGuardrailDecider({
+      deciderId: args.deciderId,
+      projectId: guardrail.projectId,
+    });
+    updates.deciderId = args.deciderId;
+  }
+  await assertWriterStartsGuardrailWork({
     writer: args.writer,
     projectId: guardrail.projectId,
     contextToolId:
       args.contextToolId === undefined
         ? guardrail.contextToolId
         : args.contextToolId,
+    deciderId:
+      args.deciderId === undefined ? guardrail.deciderId : args.deciderId,
   });
 
   // A `document` write bumps the version, so the audit chain survives edits.
@@ -487,6 +463,7 @@ export const loadGuardrailForEvaluation = async (args: {
       document: instance.document as GuardrailDocument,
       contextToolId: instance.contextToolId,
       contextMode: instance.contextMode ?? 'merge',
+      deciderId: instance.deciderId,
     },
     projectId: instance.projectId,
     projectPublicId: instance.project.publicId,

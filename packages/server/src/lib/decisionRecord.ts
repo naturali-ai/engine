@@ -5,6 +5,7 @@ import { db } from '../db';
 import type { Transaction } from './dbTransaction';
 import { answersByName } from './deciderQuestions';
 import type { DecisionOutcome } from './decisionBackends';
+import { chainSettlementOf } from './decisionChain';
 import { decisionSourceResource } from './decisionSource';
 import { emitResourceEvent } from './eventBus';
 import type { ListOrderItem, ListWhere } from './pagination';
@@ -173,6 +174,46 @@ export const registerDecisionSettledHandler = (
   settledHandlers.push(handler);
 };
 
+type ChainAdvancer = DecisionSettledHandler;
+
+let chainAdvancer: ChainAdvancer | null = null;
+
+/** The one function that asks a held call's next decision. */
+export const registerDecisionChainAdvancer = (advancer: ChainAdvancer) => {
+  chainAdvancer = advancer;
+};
+
+/**
+ * Hands a settled decision to what waits on it: the gate keeps its own, an
+ * approved step with steps left asks the next, anything else resumes the
+ * work. A failed chained decision resumes it too, as a refusal.
+ */
+export const settleHeldWork = async (args: {
+  row: DecisionRow;
+  toolContext?: Record<string, string>;
+}): Promise<void> => {
+  const { row } = args;
+  const settlement = chainSettlementOf(row);
+  if (settlement === 'gate') return;
+  if (settlement === 'advance') {
+    if (!chainAdvancer)
+      throw new Error('No decision chain advancer is registered.');
+    await chainAdvancer(args);
+    return;
+  }
+  const failedInChain = row.status === 'failed' && row.chain !== null;
+  if (
+    row.status !== 'completed' &&
+    row.status !== 'expired' &&
+    !failedInChain
+  ) {
+    return;
+  }
+  for (const handler of settledHandlers) {
+    await handler(args);
+  }
+};
+
 /**
  * Fires the event of the decision's status, carrying the decision as read
  * now, then resumes what waits on a settled one. Every write that moves a
@@ -193,10 +234,7 @@ export const announceDecision = async (args: {
     resourceId: row.publicId,
     data: await mapDecision(row),
   });
-  if (row.status !== 'completed' && row.status !== 'expired') return;
-  for (const handler of settledHandlers) {
-    await handler({ row, toolContext: args.toolContext });
-  }
+  await settleHeldWork({ row, toolContext: args.toolContext });
 };
 
 /** What a machine left when it escalated: its answers, or why it gave none. */

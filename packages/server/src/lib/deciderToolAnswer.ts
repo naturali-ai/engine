@@ -8,7 +8,7 @@ import type {
   LevelProbability,
   ScoreQuestion,
 } from './deciderQuestions';
-import { machineValueAnswer } from './deciderQuestions';
+import { machineApprovalAnswer, machineValueAnswer } from './deciderQuestions';
 import { isPlainObject } from './plainObject';
 
 /**
@@ -29,6 +29,7 @@ const ANSWER_FIELDS: Record<DeciderQuestion['type'], ReadonlySet<string>> = {
   choice: new Set(['type', 'name', 'choice', 'probabilities', 'confidence']),
   score: new Set(['type', 'name', 'score', 'probabilities', 'confidence']),
   value: new Set(['type', 'name', 'value']),
+  approval: new Set(['type', 'name', 'approved', 'reason', 'arguments']),
 };
 
 /** An object parsed from the tool's result: as returned, or from its text. */
@@ -227,6 +228,8 @@ const readAnswer = (args: {
         question,
         value: answer.value,
       });
+    case 'approval':
+      return machineApprovalAnswer({ name: question.name, value: answer });
   }
 };
 

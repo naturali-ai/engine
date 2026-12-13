@@ -21,6 +21,7 @@ import { Project } from './Project';
       unique: true,
       fields: ['public_id'],
     },
+    { name: 'guardrails_decider_id_idx', fields: ['decider_id'] },
   ],
   hooks: {
     beforeValidate: (instance: Guardrail) => {
@@ -69,6 +70,11 @@ export class Guardrail extends Model {
 
   @Column({ type: DataType.STRING, allowNull: true })
   declare contextToolId: string | null;
+
+  // The decider whose decision a `require_decision` outcome opens; its public
+  // id, like `contextToolId`. Null: a person answers.
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare deciderId: string | null;
 
   @Column({ type: DataType.STRING, allowNull: true, defaultValue: 'merge' })
   declare contextMode: string | null;

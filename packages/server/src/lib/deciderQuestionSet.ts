@@ -47,7 +47,7 @@ export const deciderQuestionSetAt = async (args: {
   };
   return {
     version: args.version,
-    questions: parseDeciderQuestions(questions),
+    questions: parseDeciderQuestions(questions, { approval: 'accepted' }),
     escalation: storedEscalation(escalation),
   };
 };

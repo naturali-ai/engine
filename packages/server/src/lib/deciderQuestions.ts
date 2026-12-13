@@ -1,4 +1,5 @@
 import { DomainError } from '../errors';
+import type { ApprovalAnswer, ApprovalQuestion } from './approvalQuestion';
 import {
   compileJsonSchema,
   describeViolations,
@@ -49,7 +50,11 @@ export type ValueQuestion = {
 };
 
 export type DeciderQuestion =
-  PredicateQuestion | ChoiceQuestion | ScoreQuestion | ValueQuestion;
+  | PredicateQuestion
+  | ChoiceQuestion
+  | ScoreQuestion
+  | ValueQuestion
+  | ApprovalQuestion;
 
 export type DeciderQuestions = DeciderQuestion[];
 
@@ -84,7 +89,8 @@ export type DecisionAnswer =
       probabilities?: LevelProbability[];
       confidence?: number;
     }
-  | { type: 'value'; name: string; value: unknown };
+  | { type: 'value'; name: string; value: unknown }
+  | ApprovalAnswer;
 
 /**
  * A question name is a JSON Schema property name and a JSON Logic `var` path
@@ -104,6 +110,7 @@ const QUESTION_FIELDS: Record<DeciderQuestion['type'], ReadonlySet<string>> = {
   choice: new Set(['type', 'name', 'instructions', 'choices']),
   score: new Set(['type', 'name', 'instructions', 'levels']),
   value: new Set(['type', 'name', 'instructions', 'schema']),
+  approval: new Set(['type', 'name', 'instructions']),
 };
 
 const invalid = (message: string): DomainError => {
@@ -190,7 +197,7 @@ const readQuestionHeader = (args: {
   const { type, name, instructions } = question;
   if (!isQuestionType(type)) {
     throw invalid(
-      `${path}.type must be one of predicate, choice, score or value.`
+      `${path}.type must be one of predicate, choice, score, value or approval.`
     );
   }
   for (const field of Object.keys(question)) {
@@ -258,14 +265,26 @@ const parseQuestion = (args: {
         instructions,
         schema: parseValueSchema({ path, schema: question.schema }),
       };
+    case 'approval':
+      return { type, name, instructions };
   }
+};
+
+/** Whether a question set is one `approval` question and nothing else. */
+export const isApprovalQuestionSet = (questions: DeciderQuestions): boolean => {
+  return questions.length === 1 && questions[0].type === 'approval';
 };
 
 /**
  * Validates a question set and returns it in canonical form, keeping the
- * caller's order of questions, choices and levels.
+ * caller's order of questions, choices and levels. `approval` says whether the
+ * site takes an approval question: a decider does, a set sent with a request
+ * does not, since only the engine proposes the action one asks about.
  */
-export const parseDeciderQuestions = (value: unknown): DeciderQuestions => {
+export const parseDeciderQuestions = (
+  value: unknown,
+  options: { approval: 'accepted' | 'refused' }
+): DeciderQuestions => {
   if (!Array.isArray(value)) {
     throw invalid('questions must be an array.');
   }
@@ -276,14 +295,27 @@ export const parseDeciderQuestions = (value: unknown): DeciderQuestions => {
   }
 
   const names = new Set<string>();
-  return value.map((question, index) => {
-    const parsed = parseQuestion({ path: `questions[${index}]`, question });
-    if (names.has(parsed.name)) {
-      throw invalid(`questions holds the name '${parsed.name}' twice.`);
+  const parsed = value.map((question, index) => {
+    const read = parseQuestion({ path: `questions[${index}]`, question });
+    if (names.has(read.name)) {
+      throw invalid(`questions holds the name '${read.name}' twice.`);
     }
-    names.add(parsed.name);
-    return parsed;
+    names.add(read.name);
+    return read;
   });
+  const holdsApproval = parsed.some((question) => {
+    return question.type === 'approval';
+  });
+  if (holdsApproval && options.approval === 'refused') {
+    throw invalid(
+      'questions holds an approval question, which only a decider declares.'
+    );
+  }
+  // An approval decides whether one proposed action runs, so it is asked alone.
+  if (holdsApproval && parsed.length > 1) {
+    throw invalid('questions holding an approval question hold no other.');
+  }
+  return parsed;
 };
 
 /**
@@ -311,6 +343,17 @@ const agentAnswerSchema = (
       };
     case 'value':
       return question.schema;
+    case 'approval':
+      return {
+        type: 'object',
+        additionalProperties: false,
+        required: ['approved'],
+        properties: {
+          approved: { type: 'boolean' },
+          reason: { type: 'string' },
+          arguments: { type: 'object' },
+        },
+      };
   }
 };
 
@@ -360,6 +403,27 @@ export const machineValueAnswer = (args: {
   return { type: 'value', name: args.question.name, value: args.value };
 };
 
+/** An approval answer a machine gave, in the shape a person's has. */
+export const machineApprovalAnswer = (args: {
+  name: string;
+  value: unknown;
+}): DecisionAnswer => {
+  const value = isPlainObject(args.value) ? args.value : {};
+  if (typeof value.approved !== 'boolean') {
+    throw new DomainError(
+      'DECISION_ANSWER_INVALID',
+      `${args.name}.approved must be a boolean.`
+    );
+  }
+  return {
+    type: 'approval',
+    name: args.name,
+    approved: value.approved,
+    reason: typeof value.reason === 'string' ? value.reason : null,
+    arguments: isPlainObject(value.arguments) ? value.arguments : null,
+  };
+};
+
 /**
  * Maps an agent answer object that already satisfies
  * {@link compileAnswerSchema} to the decision's `answers`, in question order.
@@ -380,6 +444,8 @@ export const toDecisionAnswers = (args: {
         return { type: 'score', name, score: Number(value) };
       case 'value':
         return machineValueAnswer({ path: name, question, value });
+      case 'approval':
+        return machineApprovalAnswer({ name, value });
     }
   });
 };

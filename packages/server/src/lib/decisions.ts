@@ -12,7 +12,8 @@ import {
 } from './deciderAnswerer';
 import {
   type DeciderEscalation,
-  escalationVerdict,
+  escalatedOutcome,
+  type Escalation,
   parseExpiresIn,
 } from './deciderEscalation';
 import { parseDecisionInput } from './deciderInput';
@@ -28,6 +29,10 @@ import {
   type DecisionOutcome,
   failedOutcome,
 } from './decisionBackends';
+import {
+  assertQuestionsFitCall,
+  type HeldCallColumns,
+} from './decisionHeldCall';
 import {
   announceDecision,
   DECISION_LEASE_MS,
@@ -77,45 +82,6 @@ const waitsOnPersonError = (deciderId: string): DomainError => {
     `Decider '${deciderId}' can leave a decision waiting on a person, which this caller cannot wait for.`,
     { decider_id: deciderId }
   );
-};
-
-type Escalation = { when: object; expiresIn: number; answerer: WireAnswerer };
-
-/** The machine's answer, or the hand-over to a person it escalates to. */
-const escalatedOutcome = (args: {
-  outcome: DecisionOutcome;
-  escalation: Escalation;
-}) => {
-  const { outcome, escalation } = args;
-  if (outcome.status === 'completed') {
-    const verdict = escalationVerdict({
-      when: escalation.when,
-      answers: outcome.answers,
-    });
-    if (!verdict.escalate) {
-      return { status: 'completed' as const, outcome };
-    }
-    return {
-      status: 'pending' as const,
-      expiresInSeconds: escalation.expiresIn,
-      escalatedFrom: {
-        answerer: escalation.answerer,
-        answers: outcome.answers,
-        error: verdict.error,
-        generation_id: outcome.generationId,
-      },
-    };
-  }
-  return {
-    status: 'pending' as const,
-    expiresInSeconds: escalation.expiresIn,
-    escalatedFrom: {
-      answerer: escalation.answerer,
-      answers: null,
-      error: outcome.error,
-      generation_id: null,
-    },
-  };
 };
 
 /**
@@ -170,6 +136,7 @@ type DecisionRecord = {
   input: unknown;
   metadata?: Record<string, unknown>;
   origin?: DecisionOrigin;
+  held?: HeldCallColumns;
 };
 
 const rowOf = (args: DecisionRecord) => {
@@ -184,6 +151,7 @@ const rowOf = (args: DecisionRecord) => {
     sourceType: args.origin?.type ?? null,
     sourceId: args.origin?.id ?? null,
     sourceNode: args.origin?.node ?? null,
+    ...args.held,
   };
 };
 
@@ -263,7 +231,7 @@ const refuseMachineExpiry = (expiresIn: unknown): void => {
   );
 };
 
-export const createDecision = async (args: {
+type CreateDecisionArgs = {
   projectIds?: number[];
   deciderId: string;
   input: unknown;
@@ -286,7 +254,13 @@ export const createDecision = async (args: {
   personAnswers: PersonAnswers;
   /** The work that waits on the decision. */
   origin?: DecisionOrigin;
-}): Promise<MappedDecision> => {
+  /** The guardrail-held call an approval decider decides; only it asks one. */
+  held?: HeldCallColumns;
+};
+
+export const createDecision = async (
+  args: CreateDecisionArgs
+): Promise<MappedDecision> => {
   log('createDecision: deciderId=%s wait=%s', args.deciderId, args.wait);
 
   const decider = await deciders.getByPublicId({
@@ -303,16 +277,23 @@ export const createDecision = async (args: {
     decider,
     version: args.version,
   });
+  assertQuestionsFitCall({
+    deciderId: decider.publicId as string,
+    questions: questionSet.questions,
+    held: args.held,
+  });
   const answerer = answererOf(decider);
   const record: DecisionRecord = {
     projectId: decider.projectId,
     deciderId: decider.publicId,
     deciderVersion: questionSet.version,
-    questions: null,
+    // A held call's approval reads its question off the row, as every approval does.
+    questions: args.held ? questionSet.questions : null,
     answerer,
     input: args.input,
     metadata: args.metadata,
     origin: args.origin,
+    held: args.held,
   };
 
   if (answerer.type === 'person') {
@@ -375,10 +356,14 @@ export const createInlineDecision = async (args: {
   source: string;
   /** The work that waits on the decision. */
   origin?: DecisionOrigin;
+  /** The guardrail-held call an approval decider decides; only it asks one. */
+  held?: HeldCallColumns;
 }): Promise<MappedDecision> => {
   log('createInlineDecision: projectId=%d wait=%s', args.projectId, args.wait);
 
-  const questions = parseDeciderQuestions(args.questions);
+  const questions = parseDeciderQuestions(args.questions, {
+    approval: 'refused',
+  });
   const answerer: ResolvedAnswerer = await resolveAnswerer({
     projectId: args.projectId,
     answerer: args.answerer,

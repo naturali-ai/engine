@@ -38,6 +38,7 @@ A guardrail is a standalone, versioned resource, separate from [IAM policies](./
 | `document`    | object  | The action-class document (see below)                              |
 | `context_tool_id` | string | Optional [tool](./tools.md) the platform calls at evaluation time to fetch fresh [guardrail context](#guards-and-guardrail-context) |
 | `context_mode` | string \| null | How tool-fetched context combines with the caller-supplied context: `merge` (default) or `replace`. `null` when explicitly cleared |
+| `decider_id` | string \| null | The [decider](./deciders.md) that approves a call this guardrail requires a decision on; it asks one `approval` question and no other. `null`: a person answers. See [Who decides](#who-decides) |
 | `created_at`  | string  | ISO 8601 creation timestamp                                        |
 | `updated_at`  | string  | ISO 8601 last-updated timestamp                                    |
 
@@ -87,14 +88,26 @@ Every applying guardrail evaluates and the strictest outcome wins, ordered `trip
 | ----- | ---------------------- | -------------------------------------------------------------------------------------------- |
 | `execute` | Read-only / harmless   | Always execute; logged to the activity feed                                                  |
 | `guard` | Autonomous with a guard | Execute **iff the guard passes**; a failing guard [trips](#tripwires) |
-| `require_decision` | Human sign-off         | Opens an [approval decision](./deciders.md#approvals) (`source.type: generation`); executes only on approval    |
+| `require_decision` | Sign-off               | Opens an [approval decision](./deciders.md#approvals) answered by a person or the guardrail's decider (`source.type: generation`); executes only on approval |
 | `block` | Forbidden              | The call is blocked at dispatch; the model receives a blocked tool result and continues its turn |
 
 A `class` expression returning anything other than `"execute"` / `"guard"` / `"require_decision"` / `"block"` resolves to `default_class` (default `require_decision`). Mapping autonomy grades onto classes: [Layers are concerns, not autonomy levels](/docs/agent-system-layers#layers-are-concerns-not-autonomy-levels).
 
 `require_decision` uses the [approval decision](./deciders.md#approvals)'s return-pending mechanics: the tool result is `{ "status": "pending_decision", "decision_id": …, "expires_at": … }` and the turn completes. Approval starts a continuation generation with the frozen (or edited) arguments; rejection executes nothing; expiry ends the chain unless the agent opts in ([Agents → Decision Expiry](./agents.md#decision-expiry)).
 
-The document may carry `expires_in` (seconds): the window of the decision the guardrail requires (default 24h). When several guardrails require the decision, the shortest window applies (one without `expires_in` counts as 24h), in agent tool dispatch and the [orchestration tool node](#orchestration-tool-nodes) alike.
+### Who decides
+
+When the composed outcome is `require_decision`, every guardrail that required it must be approved:
+
+- **One decision per distinct `decider_id`**; the guardrails naming none share one, answered by a person.
+- **A machine first, a person last.** Deciders answered by an agent or a tool are asked first, at the gate, and their answer is awaited; then deciders answered by a person; the guardrails naming no decider last.
+- **One pending decision at a time.** Approving one opens the next; the held work waits on the current one (an orchestration run's `required_action.decision_id` moves to it). An approver's edited `arguments` are what the next one decides on and what runs.
+- **A rejection stops the rest**, as does a machine decision that fails without an [escalation](./deciders.md#escalation).
+- **The shortest `expires_in`** among the guardrails behind a decision applies to it (one without `expires_in` counts as 24h).
+
+A call every machine approves, with no person left to ask, runs in the same turn with no pending decision; its evaluation still reads `outcome: require_decision`. A machine's refusal answers the call `{ "status": "rejected", "decision_id": …, "reason": … }`. A machine decider whose [escalation](./deciders.md#escalation) hands the decision to a person holds the call on it like a person's decision.
+
+A decider's decision carries the held call's `proposed_action` and `source`; a machine answerer receives `{ proposed_action, reasoning, evidence, predicted_impact }` as its input and answers `{ approved, reason?, arguments? }`.
 
 ### Classification
 
@@ -112,7 +125,9 @@ To gate several tools differently, create a guardrail per tool and [attach](#att
 
 ### Who may write a guardrail with a context tool
 
-A guardrail with a `context_tool_id` calls that tool on every evaluation. Every create, update, version restore and formation apply of one needs `tools:CallTool` on it, even when the write leaves `context_tool_id` as it is: the [writer rule](./iam.md#the-writer-rule). One the writer lacks is `403 ACTION_NOT_HELD` (`meta.action`, `meta.resource`).
+A guardrail with a `context_tool_id` calls that tool on every evaluation, and one with a `decider_id` asks that decider. Every create, update, version restore and formation apply of one needs `tools:CallTool` on the tool and `deciders:CreateDecision` on the decider, even when the write leaves them as they are: the [writer rule](./iam.md#the-writer-rule). One the writer lacks is `403 ACTION_NOT_HELD` (`meta.action`, `meta.resource`).
+
+A `decider_id` naming no decider in the project, or one that asks anything but a single `approval` question, is `400 VALIDATION_FAILED` with `meta.field: decider_id`.
 
 ### Guards and Guardrail Context
 
@@ -347,14 +362,14 @@ Attach it to every write tool. What counts:
 
 ### Client Tools
 
-[Client tools](./tools.md) are gated at the `requires_action` handoff: `execute` and a passing `guard` hand the call to the client; `require_decision` opens the approval decision first and hands off only on approval; `block` blocks the handoff; a tripwire aborts before anything reaches the client. The platform cannot observe what the client does after.
+[Client tools](./tools.md) are gated at the `requires_action` handoff: `execute` and a passing `guard` hand the call to the client; `require_decision` asks its [deciders](#who-decides) first and hands off only on approval; `block` blocks the handoff; a tripwire aborts before anything reaches the client. The platform cannot observe what the client does after.
 
 ### Orchestration tool nodes
 
 An [orchestration](./orchestrations.md) `tool` node is gated at dispatch with no agent in scope, so it composes only the **project + tool** scopes (`agentId`/`generationId` are `null` on the evaluation identity and audit record). The strictest outcome is enacted as:
 
 - **`execute`** — the tool executes with the (cleaned) node inputs.
-- **`require_decision`** — the run parks on the node with a `required_action` of `type: "decision"`, opening an [approval decision](./deciders.md#approvals) (`source.type: orchestration_run`). On approval the node re-dispatches with the frozen (or edited) arguments without re-evaluating the guardrail; on rejection or expiry the tool never runs and only a matching decision edge (`condition: "rejected"` / `"expired"`) follows.
+- **`require_decision`** — the run parks on the node with a `required_action` of `type: "decision"`, opening an [approval decision](./deciders.md#approvals) (`source.type: orchestration_run`). On approval the node re-dispatches with the frozen (or edited) arguments without re-evaluating the guardrail; on rejection or expiry the tool never runs and only a matching decision edge (`condition: "rejected"` / `"expired"`) follows. Machine deciders are asked at the gate ([Who decides](#who-decides)): when they all approve the node runs without parking, and a refusal routes the node `rejected` at once, failing the run with `ORCHESTRATION_DECISION_REJECTED` when no `rejected` edge leaves it.
 - **`block` / `trip`** — a routable outcome, not a run failure: the node records a `{ status, reason }` artifact and branches by label, so an edge conditioned on `blocked` (for `block`) or `tripwire` (for `trip`) routes to a fallback path. An unlabeled success edge does not follow a blocked node.
 
 ### Direct calls and pipeline steps

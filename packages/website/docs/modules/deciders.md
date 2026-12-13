@@ -98,7 +98,7 @@ The question and answer shapes are those of OpenAI's Decisions API. `questions` 
 | `score`     | Where it sits on a scale  | `levels`: 2 to 20 `{ label, description }`, ordered; a level is named by its zero-based index |
 | `value`     | A free-form answer        | `schema`: a JSON Schema object the answer must satisfy; one that does not compile is refused  |
 
-An `approval` question asks a person whether the decision's `proposed_action` runs. Only a decision naturali engine opens holds one, and then nothing else; a decider or a request declaring it is `400 VALIDATION_FAILED`. See [Approvals](#approvals).
+An `approval` question asks whether the decision's `proposed_action` runs. A decider may ask one `approval` question and no other, which makes it an [approval decider](#approval-deciders); a set mixing it with another question, and a decision's inline `questions` holding one, are `400 VALIDATION_FAILED`. See [Approvals](#approvals).
 
 A `name` is unique within the set, starts with a letter or underscore and holds only letters, digits and underscores (at most 64). Every `value`, `label` and `description` is a non-empty string, and no field outside the table is accepted. A violation is `400 VALIDATION_FAILED`, naming the path.
 
@@ -602,7 +602,7 @@ curl -X POST https://api.example.com/api/v1/decisions/dec_…/answer \
 
 ### Approvals
 
-A wait on a person's approval is a decision the engine opens, answered by a person, holding one `approval` question about a frozen `proposed_action`, or about frozen inputs. Four producers open one, each recorded in `source`:
+A wait on an approval is a decision the engine opens, answered by a person or by a guardrail's [approval decider](#approval-deciders), holding one `approval` question about a frozen `proposed_action`, or about frozen inputs. Four producers open one, each recorded in `source`:
 
 | Producer                                                                                          | `source`                                         | On approval                                              |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------- |
@@ -625,6 +625,13 @@ A wait on a person's approval is a decision the engine opens, answered by a pers
   "expires_at": "2026-12-13T13:00:00Z"
 }
 ```
+
+#### Approval deciders
+
+A decider whose `questions` hold one `approval` question and no other approves the calls a [guardrail](./guardrails.md#who-decides) that names it in `decider_id` holds. Its decision carries the held call's `proposed_action` and `source`, and its answerer is the decider's: a person, or an agent or tool that receives `{ proposed_action, reasoning, evidence, predicted_impact }` as `input` and answers `{ "name", "approved", "reason"?, "arguments"? }`. Its [escalation](#escalation) hands the decision to a person as for any decider.
+
+- It decides only a held call: requesting a decision of it ([`POST /api/v1/deciders/{decider_id}/decisions`](/docs/api/deciders/create-decision), a playbook or orchestration node, an eval scorer) is `400 VALIDATION_FAILED` with `meta.decider_id`.
+- While a guardrail names it, an update replacing its `questions` with anything but one `approval` question is `400 VALIDATION_FAILED` (`meta.field: questions`, `meta.guardrail_ids`), and deleting it is `409 DECIDER_HAS_DEPENDENTS`.
 
 #### Answering an approval
 
@@ -708,7 +715,7 @@ It also carries `deciders:Source`, the SRN of that work, the decision's `source.
 
 A decision opened through the API carries no source, and one whose work was deleted no `deciders:Source`, so a grant conditioned on either key does not reach it.
 
-- **An agent never answers an approval**: a [`builtin`](./tools.md#builtin) `answer-decision` call, or any other work running in process, is refused on a decision holding an `approval` question (`403 DECISION_ANSWERED_BY_PERSON`). It answers every other decision.
+- **An agent never answers an approval through the API**: a [`builtin`](./tools.md#builtin) `answer-decision` call, or any other work running in process, is refused on a decision holding an `approval` question (`403 DECISION_ANSWERED_BY_PERSON`). It answers every other decision. An [approval decider](#approval-deciders)'s own agent or tool answers its decision as any decider's answerer does.
 - **A playbook node's decision** is refused to the case's own work and to that of a case reading it as an upstream, including a project key carrying the [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) of a tool call such work made (`403 PLAYBOOK_SELF_WRITE`), as every write into a case is ([Writes from a case's own work](./playbooks.md#writes-from-a-cases-own-work)). An agent working the case for a person, on that person's credential, answers it once they approve, when its policies grant `deciders:AnswerDecision` under `deciders:SourceType` `playbook_case`.
 - **Approving a task transition** also needs firing it: `tasks:TransitionTask` with [`tasks:Transition`](./iam.md#action-keys) on the task.
 - **Editing the arguments** takes what making the call would, since the approved action executes under the **proposing** work's principal:
@@ -1017,6 +1024,7 @@ A `decider` [formation](./formations.md) resource (`DeciderResourceProperties`) 
 | `DECIDER_WAITS_ON_PERSON`     | 400    | An eval scorer or a playbook node names a decider that can wait on a person   |
 | `DECISION_INVALID_EDIT`       | 400    | An approval's edited `arguments` are refused                                  |
 | `ACTION_NOT_HELD`             | 403    | The writer may not start the decider's answerer                               |
+| `DECIDER_HAS_DEPENDENTS`      | 409    | A delete names a decider a guardrail's `decider_id` names (`meta.guardrail_ids`) |
 | `DECISION_ANSWERED_BY_PERSON` | 403    | A `builtin` tool call answers an approval                                     |
 | `DECISION_NOT_PENDING`        | 409    | An answer to a decision that is not `pending`, `cancelled` included           |
 | `DECISION_EXPIRED`            | 409    | An answer to a decision past `expires_at`                                     |

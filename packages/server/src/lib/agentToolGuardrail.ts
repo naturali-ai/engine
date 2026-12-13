@@ -9,13 +9,14 @@ import {
   resolvedActionName,
   stripApprovalJustification,
 } from './agentToolApproval';
-import { openApprovalDecision } from './decisionApprovals';
+import { approvalAnswerOf } from './approvalQuestion';
+import type { ChainStep } from './decisionChain';
+import type { DecisionRow } from './decisionRecord';
 import { emitGuardrailTripwireEvent } from './exceptionAutoFile';
 import {
   type GenerationProvenance,
   persistGenerationProvenance,
 } from './generationProvenance';
-import { routedApprovalTerms } from './guardrailApprovalTerms';
 import type { CollectedGuardrail } from './guardrailCollection';
 import { collectApplicableGuardrails } from './guardrailCollection';
 import {
@@ -28,6 +29,13 @@ import {
   resolveEffectiveContext,
   runtimeForGuardrail,
 } from './guardrailContext';
+import {
+  askMachineSteps,
+  handToSettlement,
+  type HeldCall,
+  openPersonSteps,
+  planDecisionChain,
+} from './guardrailDecisionChain';
 import {
   type ComposedGuardrailOutcome,
   evaluateGuardrail,
@@ -228,16 +236,6 @@ export const governingResult = (
   })?.result;
 };
 
-/** `${guardrailId}@${version}` of the guardrail that produced the composed
- * outcome, or null. Stamps tripwire-exception provenance for both paths. */
-export const governingGuardrailVersion = (args: {
-  evaluated: EvaluatedGuardrail[];
-  outcome: GuardrailOutcome;
-}): string | null => {
-  const governing = governingResult(args.evaluated, args.outcome);
-  return governing ? `${governing.guardrailId}@${governing.version}` : null;
-};
-
 // Justification the model may attach to a proposed call, split off the executed
 // arguments and frozen onto the approval decision.
 export type Justification = {
@@ -246,11 +244,75 @@ export type Justification = {
   predictedImpact: string | null;
 };
 
+/** The tool result of a held call a decider refused, or failed to answer. */
+const rejectedResult = (row: DecisionRow): Record<string, unknown> => {
+  const answer = approvalAnswerOf(row.answers);
+  return {
+    status: 'rejected',
+    decision_id: row.publicId,
+    reason:
+      answer?.reason ??
+      (row.status === 'failed' ? 'The decider failed to answer.' : null),
+  };
+};
+
+const pendingResult = (row: DecisionRow): Record<string, unknown> => {
+  return {
+    status: 'pending_decision',
+    decision_id: row.publicId,
+    expires_at: toIso(row.expiresAt),
+  };
+};
+
+/** The call an agent's gate holds, frozen onto each decision it opens. */
+const heldCallOfGate = async (args: {
+  gate: {
+    toolId: string | null;
+    toolName: string;
+    action: string;
+    context: ResolverGuardrailContext;
+  };
+  effectiveArgs: Record<string, unknown>;
+  justification: Justification;
+}): Promise<HeldCall> => {
+  const { gate } = args;
+  const proposalToolId =
+    gate.toolId ?? inlineProposalToolId({ toolName: gate.toolName });
+  return {
+    projectId: gate.context.projectId,
+    // Non-null on the agent path, the only caller of requireDecision.
+    source: {
+      type: 'generation',
+      id: gate.context.generationId ?? '',
+      node: null,
+    },
+    proposedAction: {
+      toolId: proposalToolId,
+      action: gate.action,
+      arguments: args.effectiveArgs,
+    },
+    reasoning: args.justification.reasoning,
+    evidence: args.justification.evidence,
+    predictedImpact: args.justification.predictedImpact,
+    agentId: gate.context.agentId,
+    sessionId: gate.context.sessionId ?? null,
+    dedupKey: computeToolCallDedupKey({
+      projectId: gate.context.projectId,
+      // The coercion keeps the dedup key identical for real agent calls.
+      agentId: gate.context.agentId ?? '',
+      toolId: proposalToolId,
+      action: gate.action,
+      arguments: args.effectiveArgs,
+      runsAs: await toolCallRunsAs(gate.context.generationId),
+    }),
+  };
+};
+
 /**
- * The `require_decision` branch: opens the decision (return-pending / dedup),
- * writes the audit records linked to it, and returns the `pending_decision`
- * tool result. Split out so the wrapped execute stays within its complexity
- * budget.
+ * The `require_decision` branch: asks the call's decisions
+ * (`guardrailDecisionChain.ts`) and writes the audit records linked to the
+ * last one. Every machine approving runs the call (`arguments`); otherwise
+ * the tool result is `rejected` or `pending_decision`.
  */
 const requireDecision = async (args: {
   gate: {
@@ -261,68 +323,52 @@ const requireDecision = async (args: {
   };
   effectiveArgs: Record<string, unknown>;
   justification: Justification;
-  expiresInSeconds: number;
-  evaluated: EvaluatedGuardrail[];
+  chain: ChainStep[];
   records: GuardrailEvaluationRecord[];
-}): Promise<Record<string, unknown>> => {
+}): Promise<
+  { arguments: Record<string, unknown> } | { result: Record<string, unknown> }
+> => {
   const { gate } = args;
-  // Stored before the item exists: the continuation it resumes into inherits
-  // what this turn had read, and the turn may still be running then.
+  // Stored before the decision exists: the continuation it resumes into
+  // inherits what this turn had read, and the turn may still be running then.
   if (gate.context.generationId && gate.context.provenance) {
     await persistGenerationProvenance({
       generationId: gate.context.generationId,
       provenance: gate.context.provenance,
     });
   }
-  const governing = governingResult(args.evaluated, 'require_decision');
-  const proposalToolId =
-    gate.toolId ?? inlineProposalToolId({ toolName: gate.toolName });
-  const emit = async () => {
-    return openApprovalDecision({
-      projectId: gate.context.projectId,
-      // Non-null on the agent path, the only caller of requireDecision.
-      source: { type: 'generation', id: gate.context.generationId ?? '' },
-      proposedAction: {
-        toolId: proposalToolId,
-        action: gate.action,
-        arguments: args.effectiveArgs,
-      },
-      reasoning: args.justification.reasoning,
-      evidence: args.justification.evidence,
-      predictedImpact: args.justification.predictedImpact,
-      expiresInSeconds: args.expiresInSeconds,
-      dedupKey: computeToolCallDedupKey({
-        projectId: gate.context.projectId,
-        // Non-null on the agent path (the only caller of requireDecision); the
-        // coercion keeps the dedup key identical for real agent calls.
-        agentId: gate.context.agentId ?? '',
-        toolId: proposalToolId,
-        action: gate.action,
-        arguments: args.effectiveArgs,
-        runsAs: await toolCallRunsAs(gate.context.generationId),
-      }),
-      agentId: gate.context.agentId,
-      sessionId: gate.context.sessionId ?? null,
-      policyVersion: governing
-        ? `${governing.guardrailId}@${governing.version}`
-        : null,
+  const call = await heldCallOfGate(args);
+  const decide = async () => {
+    const progress = await askMachineSteps({
+      call,
+      steps: args.chain,
+      authority: gate.context.authority,
     });
+    if (progress.kind === 'approved') return progress;
+    if (progress.kind === 'stopped') {
+      return { row: progress.row, result: rejectedResult(progress.row) };
+    }
+    const held =
+      progress.kind === 'person'
+        ? await openPersonSteps({
+            ...progress,
+            authority: gate.context.authority,
+          })
+        : await handToSettlement(progress.row);
+    return { row: held, result: pendingResult(held) };
   };
-  const item = await enactAuditedGuardrailOutcome({
+  const decided = await enactAuditedGuardrailOutcome({
     projectId: gate.context.projectId,
     toolId: gate.toolId,
     records: args.records,
-    enact: emit,
-    approvalIdOf: (filed) => {
-      return filed.id;
+    enact: decide,
+    approvalIdOf: (settled) => {
+      return settled.row?.publicId ?? null;
     },
   });
-
-  return {
-    status: 'pending_decision',
-    decision_id: item.id,
-    expires_at: toIso(item.expiresAt),
-  };
+  return 'result' in decided
+    ? { result: decided.result }
+    : { arguments: decided.arguments };
 };
 
 /** The tool result of a call a guardrail stopped, keyed by its outcome. */
@@ -367,8 +413,8 @@ export type GuardrailClassification = {
   cleanArgs: Record<string, unknown>;
   effectiveArgs: Record<string, unknown>;
   justification: Justification;
-  // The decision's terms if one is required (`routedApprovalTerms`).
-  approvalExpiresInSeconds: number;
+  // The decisions a `require_decision` outcome asks (`planDecisionChain`).
+  chain: ChainStep[];
   evaluated: EvaluatedGuardrail[];
   records: GuardrailEvaluationRecord[];
 };
@@ -418,10 +464,14 @@ export const classifyGuardrailCall = async (args: {
     identity,
     context: args.context,
   });
-  const terms = routedApprovalTerms({
-    guardrails: args.guardrails,
-    results: composed.evaluations,
-  });
+  const chain =
+    composed.outcome === 'require_decision'
+      ? await planDecisionChain({
+          projectId: args.context.projectId,
+          guardrails: args.guardrails,
+          results: composed.evaluations,
+        })
+      : [];
   const { outcome } = composed;
   log(
     'guardrail gate: action=%s outcome=%s guardrails=%d',
@@ -438,7 +488,7 @@ export const classifyGuardrailCall = async (args: {
     cleanArgs,
     effectiveArgs,
     justification: { reasoning, evidence, predictedImpact },
-    approvalExpiresInSeconds: terms.expiresInSeconds,
+    chain,
     evaluated,
     records,
   };
@@ -467,13 +517,13 @@ export const evaluateAndRoute = async (args: {
     cleanArgs,
     effectiveArgs,
     justification,
-    approvalExpiresInSeconds,
+    chain,
     evaluated,
     records,
   } = await classifyGuardrailCall(args);
 
   if (outcome === 'require_decision') {
-    const result = await requireDecision({
+    const decided = await requireDecision({
       gate: {
         toolId: args.toolId,
         toolName: args.toolName,
@@ -482,11 +532,12 @@ export const evaluateAndRoute = async (args: {
       },
       effectiveArgs,
       justification,
-      expiresInSeconds: approvalExpiresInSeconds,
-      evaluated,
+      chain,
       records,
     });
-    return { outcome, cleanArgs, result };
+    return 'result' in decided
+      ? { outcome, cleanArgs, result: decided.result }
+      : { outcome: 'execute', cleanArgs: decided.arguments };
   }
 
   return enactAuditedGuardrailOutcome({
@@ -546,7 +597,9 @@ const buildGuardedExecute = (args: {
       result: outcome.result ?? STOPPED_RESULTS.block,
       status:
         outcome.outcome === 'require_decision'
-          ? 'pending_decision'
+          ? outcome.result?.status === 'rejected'
+            ? 'rejected'
+            : 'pending_decision'
           : STOPPED_RESULTS[outcome.outcome].status,
     });
   };

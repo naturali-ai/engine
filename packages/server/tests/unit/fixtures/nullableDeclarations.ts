@@ -402,6 +402,7 @@ export const DECLARATIONS: Record<string, Declaration[]> = {
         expires_in: 3600,
         context_tool_id: fx.converterToolId,
         context_mode: 'merge',
+        decider_id: fx.approvalDeciderId,
       };
     },
   ],

@@ -227,7 +227,9 @@ paths:
         answerer or a rewrite of what the decider already holds leaves
         `version` where it is. The decider as the update leaves it is checked:
         an escalation on a person answerer, or an agent or tool answerer
-        without `policy_ids`, is `400 VALIDATION_FAILED`.
+        without `policy_ids`, is `400 VALIDATION_FAILED`, as is `questions`
+        other than one `approval` question while a guardrail's `decider_id`
+        names the decider (`meta.guardrail_ids`).
       operationId: updateDecider
       x-raises:
         - ACTION_NOT_HELD
@@ -308,12 +310,14 @@ paths:
       summary: Delete a decider
       description: >-
         Deletes a decider and its version archive. Its decisions remain and keep
-        naming the decider's ID.
+        naming the decider's ID. A decider a guardrail's `decider_id` names is
+        `409 DECIDER_HAS_DEPENDENTS` until the guardrail stops naming it.
       operationId: deleteDecider
       x-raises:
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
+        - DECIDER_HAS_DEPENDENTS
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
@@ -343,6 +347,12 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '404':
           description: Decider not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: A guardrail's `decider_id` names the decider (`DECIDER_HAS_DEPENDENTS`, `meta.guardrail_ids`)
           content:
             application/json:
               schema:
@@ -624,6 +634,10 @@ paths:
         `queued`; poll `GET /api/v1/decisions/{decision_id}` or subscribe to
         `decisions.completed`, `decisions.failed` and `decisions.pending`. With
         `wait: true` it is `201` with the decision settled or `pending`.
+
+
+        A decider asking an `approval` question decides only a call a guardrail
+        holds: a request for it is `400 VALIDATION_FAILED`.
       operationId: createDecision
       x-raises:
         - ACTION_NOT_HELD
@@ -801,6 +815,7 @@ paths:
         - CONVERSION_TIMEOUT
         - DECIDER_AGENT_NOT_TOOL_LESS
         - DECIDER_TOOL_NOT_CALLABLE
+        - DECIDER_WAITS_ON_PERSON
         - DECISION_ANSWER_INVALID
         - EMBEDDING_NOT_CONFIGURED
         - EXPRESSION_FAILED
@@ -1376,9 +1391,10 @@ components:
         `choices` (2 to 20, in the order the model is shown them). A `score`
         rates against ordered `levels` (2 to 20); its answer is a level index,
         or a value between two when a tool weighs them. A `value` is answered
-        with any JSON value its `schema` accepts. An `approval` asks a person
-        whether the decision's `proposed_action` runs; only a decision the
-        engine opens holds one, and a request declaring it is
+        with any JSON value its `schema` accepts. An `approval` asks whether
+        the decision's `proposed_action` runs. A decider asks one `approval`
+        and no other question, which a guardrail's `decider_id` names; a
+        decision's inline `questions` holding one are
         `400 VALIDATION_FAILED`.
       properties:
         type:
