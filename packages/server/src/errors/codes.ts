@@ -950,10 +950,10 @@ export const ERROR_CODES = {
     description:
       'The exception item has already been resolved and cannot be acknowledged or resolved again.',
   },
-  DECISION_ANSWERED_BY_PERSON: {
+  DECISION_SELF_ANSWER: {
     httpStatus: 403,
     description:
-      'The decision holds an `approval` question, which only a request of its own answers: a `builtin` tool call, or any other work running in process, cannot approve or reject the action an agent or run proposed. `meta.decision_id` names the decision.',
+      'The decision holds the work answering it: the generation chain whose call or question it holds, the orchestration run, the task, or the playbook case (or a case reading it) that opened it. Work never settles a decision on its own action; another caller the policies allow answers it. `meta.decision_id` names the decision.',
   },
   DECISION_INVALID_EDIT: {
     httpStatus: 400,

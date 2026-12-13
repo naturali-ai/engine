@@ -369,7 +369,10 @@ describe("Playbook writes from a case's own tool and orchestration executors", (
           target: decisionId,
         });
 
-        expect(writeBack).toEqual({ status: 403, code: 'PLAYBOOK_SELF_WRITE' });
+        expect(writeBack).toEqual({
+          status: 403,
+          code: 'DECISION_SELF_ANSWER',
+        });
         expect(await nodeOf({ caseId, node: 'd' })).toMatchObject({
           state: 'ready',
           decision_id: decisionId,

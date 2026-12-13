@@ -1234,11 +1234,13 @@ paths:
         `approval` resumes the work it holds: approved, the proposed action
         runs with the answer's `arguments` in place of the proposed ones; a
         rejection does not run it. Editing `arguments` also needs what making
-        the call yourself does, approving a `task` source needs firing its
-        transition, a `builtin` tool call cannot answer an approval
-        (`403 DECISION_ANSWERED_BY_PERSON`), and the work a `playbook_case`
-        source's case, or a case reading it, runs cannot answer its decision
-        (`403 PLAYBOOK_SELF_WRITE`). Answering a `playbook_case` decision
+        the call yourself does, and approving a `task` source needs firing its
+        transition. The work a decision holds never answers it
+        (`403 DECISION_SELF_ANSWER`): a `builtin` tool call from the
+        generation chain whose call or question it holds, or from the
+        orchestration run, task or playbook case (or a case reading it) that
+        opened it. Any other caller, a `builtin` tool call included, answers
+        as its policies allow. Answering a `playbook_case` decision
         writes the node's `confirmation` entry when approved, or its
         `rejection` entry with the `reason`, and the case advances. A
         `cancelled` decision is `409 DECISION_NOT_PENDING`.
@@ -1259,15 +1261,14 @@ paths:
         - AI_PROVIDER_MISCONFIGURED
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
-        - DECISION_ANSWERED_BY_PERSON
         - DECISION_EXPIRED
         - DECISION_INVALID_EDIT
         - DECISION_NOT_PENDING
+        - DECISION_SELF_ANSWER
         - EMBEDDING_NOT_CONFIGURED
         - FORBIDDEN
         - INTERNAL_ERROR
         - INVALID_TOOL_CONTEXT_KEY
-        - PLAYBOOK_SELF_WRITE
         - QUERY_TIMEOUT
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND

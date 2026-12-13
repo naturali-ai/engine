@@ -302,7 +302,7 @@ describe("Playbook writes from a dependent case's own work", () => {
         .send({ answers: [{ name: 'approval', approved: true }] });
 
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('DECISION_ANSWERED_BY_PERSON');
+      expect(res.body.error.code).toBe('DECISION_SELF_ANSWER');
     });
   });
 

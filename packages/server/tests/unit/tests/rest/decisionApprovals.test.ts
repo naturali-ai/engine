@@ -381,27 +381,9 @@ describe('Approval decisions', () => {
     });
   });
 
-  // A builtin `answer-decision` call is in-process work: it answers any
-  // decision but an approval, which an agent must never settle for itself.
+  // A builtin `answer-decision` call is in-process work, answering as its
+  // policies allow (self-answering: decisionSelfAnswer.test.ts).
   describe('answering from in-process work', () => {
-    test('an approval is refused with DECISION_ANSWERED_BY_PERSON', async () => {
-      const seeded = await seed();
-      const work = workClient(
-        await workAuthorityOfToken({ token: adminToken, project: projectId })
-      );
-
-      const res = await work
-        .post(`/api/v1/decisions/${seeded.id}/answer`)
-        .send(approvalAnswer({ approved: true }));
-
-      expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('DECISION_ANSWERED_BY_PERSON');
-      const after = await authenticatedTestClient(adminToken).get(
-        `/api/v1/decisions/${seeded.id}`
-      );
-      expect(after.body.status).toBe('pending');
-    });
-
     test('any other decision is answered', async () => {
       const created = await authenticatedTestClient(adminToken)
         .post('/api/v1/decisions')
