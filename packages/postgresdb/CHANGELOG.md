@@ -3,6 +3,65 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.171.0](https://github.com/naturali-ai/engine/compare/v0.170.0...v0.171.0) (2026-12-13)
+
+* feat(guardrails)!: guardrail classes and outcomes name what they do (#2503) ([53a07cd](https://github.com/naturali-ai/engine/commit/53a07cd3200383b9f4a2b11a69915125f68a7d0c)), closes [#2503](https://github.com/naturali-ai/engine/issues/2503)
+* feat(orchestrations)!: an agent node's prompt leads its message, and other nodes refuse it (#2502) ([4711d32](https://github.com/naturali-ai/engine/commit/4711d32868940cf2a4412473ea2f7a0d067d15ec)), closes [#2502](https://github.com/naturali-ai/engine/issues/2502)
+* feat(orchestrations)!: an orchestration waits on an answer through one decision node (#2499) ([8f7d6cc](https://github.com/naturali-ai/engine/commit/8f7d6cc9562e8502120f185488796beab37ad64c)), closes [#2499](https://github.com/naturali-ai/engine/issues/2499)
+* feat(playbooks)!: a playbook confirm node is a decision node, and a decision can be cancelled (#2496) ([c05a862](https://github.com/naturali-ai/engine/commit/c05a862855237ee1c5cdbf8350b4e19e87024e19)), closes [#2496](https://github.com/naturali-ai/engine/issues/2496)
+* feat(deciders)!: an approval is a decision, and the approvals module is removed (#2490) ([c9bebf5](https://github.com/naturali-ai/engine/commit/c9bebf5f8866876b18bc6cfd203306fac37cea8a)), closes [#2490](https://github.com/naturali-ai/engine/issues/2490)
+
+### Bug Fixes
+
+* **deciders:** a migrated Deny on a source never refuses an API-opened decision ([#2508](https://github.com/naturali-ai/engine/issues/2508)) ([d159bf5](https://github.com/naturali-ai/engine/commit/d159bf50412627d8370c6f45bd448e4723da1cd4))
+
+### Features
+
+* **deciders:** answering a decision carries deciders:Source, the srn of its work ([#2505](https://github.com/naturali-ai/engine/issues/2505)) ([0a5b823](https://github.com/naturali-ai/engine/commit/0a5b823b21f4fe6c1700ae93ed05789c44e9b52c))
+* **guardrails:** a guardrail names the decider that approves the calls it holds ([#2506](https://github.com/naturali-ai/engine/issues/2506)) ([a80af0a](https://github.com/naturali-ai/engine/commit/a80af0a5a7637239c7d7e739bcf5805f40614869))
+
+### BREAKING CHANGES
+
+* `/approvals` and its routes, `approvals:*` actions,
+  `approvals.*` events and `apr_` ids are gone. Answer an approval with
+  `POST /decisions/{decision_id}/answer` (`deciders:AnswerDecision`, keyed by
+  `deciders:SourceType`); list them with `GET /decisions` and
+  `GET /decisions/recurrences`; every `approval_id` on the wire is
+  `decision_id`; activity kinds are `decision_created` and `decision_answered`.
+* `POST /orchestration-runs/{id}/human-input`,
+  `orchestrations:SubmitHumanInput`, the `webhook` node type and
+  `required_action.type` `webhook_receive` are removed; a run waits on a
+  callback through a `decision` node answered at
+  `POST /decisions/{decision_id}/answer`. `ORCHESTRATION_RUN_NOT_AWAITING_INPUT`
+  is `ORCHESTRATION_RUN_NOT_RESUMABLE`; `ORCHESTRATION_HUMAN_NODE_MISMATCH` and
+  `ORCHESTRATION_RUN_PAUSED` are removed.
+* `prompt` on a node other than `agent` is refused with
+  `400 ORCHESTRATION_VALIDATION_FAILED` (`FIELD_NOT_ALLOWED` at
+  `nodes[i].prompt`); a stored formation template declaring one is reported on
+  `template_errors` and refused on its next deploy until the field is removed.
+  An `agent` node that sets `prompt` sends it to its agent.
+* guardrail `class` / `default_class` take execute, guard,
+  require_decision and block, not A/B/C/D; `escalate` is refused (write a class
+  conditional on the check instead); an evaluation's `decision` is `outcome`
+  with values execute / require_decision / block / trip, in the dry run, the
+  audit detail and `TOOL_DISPATCH_FAILED` meta; a held tool result's status is
+  `pending_decision`; the agent field `on_approval_expiry` is
+  `on_decision_expiry`; the exception kind `approval_expired` is
+  `decision_expired`.
+* playbook node `kind: confirm` is `kind: decision`;
+  `POST /playbook-cases/{case_id}/nodes/{node}/confirmation`,
+  `playbooks:ConfirmPlaybookCaseNode`, `expected_revisions` and
+  `PLAYBOOK_NODE_NOT_CONFIRMABLE` are gone. Answer the node's `decision_id`
+  with `POST /decisions/{decision_id}/answer` (`deciders:AnswerDecision`,
+  `deciders:SourceType` `playbook_case`). A formation template declaring a
+  `confirm` node is reported on `template_errors` until it says `decision`.
+* the `human` and `approval` node types are refused; use a
+  `decision` node. `required_action.type` `human_input` and `approval` are
+  `decision`, with `decision_id` and `expires_at` and no `prompt`, `options` or
+  `approval_spec`. `ORCHESTRATION_APPROVAL_REJECTED` / `_EXPIRED` are
+  `ORCHESTRATION_DECISION_REJECTED` / `_EXPIRED`. An agent answer outside a
+  decider's answer space fails the decision with `DECISION_ANSWER_INVALID`.
+
 # [0.170.0](https://github.com/naturali-ai/engine/compare/v0.169.0...v0.170.0) (2026-12-12)
 
 * feat(server)!: a decision is answered by an agent, a tool or a person, and can escalate (#2488) ([bd13ddb](https://github.com/naturali-ai/engine/commit/bd13ddb2c684988b66cf7cab23fa5031b3d3d177)), closes [#2488](https://github.com/naturali-ai/engine/issues/2488)

@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.171.0](https://github.com/naturali-ai/engine/compare/v0.170.0...v0.171.0) (2026-12-13)
+
+* feat(deciders)!: an approval is a decision, and the approvals module is removed (#2490) ([c9bebf5](https://github.com/naturali-ai/engine/commit/c9bebf5f8866876b18bc6cfd203306fac37cea8a)), closes [#2490](https://github.com/naturali-ai/engine/issues/2490)
+
+### BREAKING CHANGES
+
+* `/approvals` and its routes, `approvals:*` actions,
+  `approvals.*` events and `apr_` ids are gone. Answer an approval with
+  `POST /decisions/{decision_id}/answer` (`deciders:AnswerDecision`, keyed by
+  `deciders:SourceType`); list them with `GET /decisions` and
+  `GET /decisions/recurrences`; every `approval_id` on the wire is
+  `decision_id`; activity kinds are `decision_created` and `decision_answered`.
+
 # [0.170.0](https://github.com/naturali-ai/engine/compare/v0.169.0...v0.170.0) (2026-12-12)
 
 **Note:** Version bump only for package @naturali/engine-sdk
