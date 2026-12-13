@@ -347,8 +347,8 @@ export const DECISION_SOURCE_KEY = 'deciders:Source';
 
 /**
  * What a check to answer a decision carries: the type and SRN of the work it
- * holds. A decision opened through the API holds none, which a grant
- * conditioned on either key does not reach.
+ * holds. A decision opened through the API carries both empty, which matches
+ * as an absent key would yet keeps a `Deny` conditioned on either from holding.
  */
 export const answerActionContext = async (args: {
   id: string;
@@ -358,7 +358,10 @@ export const answerActionContext = async (args: {
     attributes: ['projectId', 'sourceType', 'sourceId'],
     include: [{ model: db.Project, as: 'project', attributes: ['publicId'] }],
   });
-  if (!row?.sourceType) return {};
+  if (!row) return {};
+  if (!row.sourceType) {
+    return { [DECISION_SOURCE_TYPE_KEY]: '', [DECISION_SOURCE_KEY]: '' };
+  }
   const resource = await decisionSourceResource(row);
   return {
     [DECISION_SOURCE_TYPE_KEY]: row.sourceType,

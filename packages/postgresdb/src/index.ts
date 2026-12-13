@@ -1,4 +1,6 @@
 export { MIGRATIONS } from './migrations';
+export { rewriteHumanInputGrants } from './migrations/humanInputGrantRewrite';
+export { rewritePlaybookConfirmGrants } from './migrations/playbookConfirmGrantRewrite';
 export * as models from './models';
 export type { AiProviderSlug } from './models/AiProvider';
 export { AI_PROVIDER_SLUGS } from './models/AiProvider';
