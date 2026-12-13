@@ -717,7 +717,7 @@ It also carries `deciders:Source`, the SRN of that work, the decision's `source.
 }
 ```
 
-A decision opened through the API carries no source, and one whose work was deleted no `deciders:Source`, so a grant conditioned on either key does not reach it.
+A decision opened through the API carries both keys empty, so an `Allow` conditioned on a source does not reach it and a `Deny` conditioned on one does not refuse it. One whose work was deleted carries no `deciders:Source`: an `Allow` conditioned on it does not reach it and a `Deny` conditioned on it applies.
 
 - **An agent never answers an approval through the API**: a [`builtin`](./tools.md#builtin) `answer-decision` call, or any other work running in process, is refused on a decision holding an `approval` question (`403 DECISION_ANSWERED_BY_PERSON`). It answers every other decision. An [approval decider](#approval-deciders)'s own agent or tool answers its decision as any decider's answerer does.
 - **A playbook node's decision** is refused to the case's own work and to that of a case reading it as an upstream, including a project key carrying the [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) of a tool call such work made (`403 PLAYBOOK_SELF_WRITE`), as every write into a case is ([Writes from a case's own work](./playbooks.md#writes-from-a-cases-own-work)). An agent working the case for a person, on that person's credential, answers it once they approve, when its policies grant `deciders:AnswerDecision` under `deciders:SourceType` `playbook_case`.

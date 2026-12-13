@@ -472,8 +472,8 @@ An action key, `<module>:<Key>`, holds a value only the actions declaring it sup
 | ------------------ | ---------------------- | -------------------------------------------------------------------------------- |
 | `tasks:Transition` | `tasks:TransitionTask` | The transition fired                                                             |
 | `tasks:State`      | `tasks:CreateTask`     | The state the task is created in: the named `state`, else the workflow's initial |
-| `deciders:SourceType` | `deciders:AnswerDecision` | The work an engine-opened decision holds: `generation`, `orchestration_run`, `task` or `playbook_case`; absent on a decision opened through the API |
-| `deciders:Source` | `deciders:AnswerDecision` | The SRN of the work an engine-opened decision holds, its [`source.resource`](./deciders.md#who-may-answer-an-approval); absent on a decision opened through the API |
+| `deciders:SourceType` | `deciders:AnswerDecision` | The work an engine-opened decision holds: `generation`, `orchestration_run`, `task` or `playbook_case`; empty on a decision opened through the API |
+| `deciders:Source` | `deciders:AnswerDecision` | The SRN of the work an engine-opened decision holds, its [`source.resource`](./deciders.md#who-may-answer-an-approval); empty on a decision opened through the API |
 
 - A statement naming an action key must name only actions that declare it: a wildcard (`tasks:*`, `*`) or any other action is `400 VALIDATION_FAILED` when the policy is written.
 - A check that does not carry the key, such as a [playbook](./playbooks.md) executor starting a workflow or the [writer rule](#the-writer-rule) of a carrier that would, treats it as absent: a `Deny` conditioned on it applies and an `Allow` conditioned on it grants nothing.
