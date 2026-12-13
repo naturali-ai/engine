@@ -537,11 +537,12 @@ components:
           example: ['srn:project/proj_abc/file']
         condition:
           type: object
-          additionalProperties: true
+          additionalProperties: false
           description: >
-            Optional condition block. Keys are condition operators (e.g.
-            StringEquals) mapping to context-key/value maps; evaluated by the
-            policy compiler. A context key must be one the platform supplies —
+            Optional condition block. Keys are condition operators, each
+            mapping context keys to string values; any other operator or a
+            non-string value is `400 VALIDATION_FAILED`. A context key must be
+            one the platform supplies —
             `iam:ResourceType`, `iam:ResourceTag/<tag>` (the tag on the target
             resource) or `iam:RequestTag/<key>` (the tag value the request
             writes); any other key is `400 VALIDATION_FAILED`. A listed key
@@ -551,9 +552,26 @@ components:
             keys are matched by exact string and are never case-converted, so
             they round-trip exactly as written: `iam:ResourceTag/cost_center`
             selects the tag `cost_center`, not `costCenter`.
+          properties:
+            StringEquals:
+              $ref: '#/components/schemas/PolicyConditionBlock'
+            StringNotEquals:
+              $ref: '#/components/schemas/PolicyConditionBlock'
+            StringLike:
+              $ref: '#/components/schemas/PolicyConditionBlock'
           example: { StringEquals: { 'iam:ResourceTag/env': 'prod' } }
         denial:
           $ref: '#/components/schemas/PolicyDenial'
+    PolicyConditionBlock:
+      type: object
+      description: >-
+        Context keys to the value each must match: exactly under
+        `StringEquals`, by inequality under `StringNotEquals`, as a glob (`*`
+        any run, `?` one character) under `StringLike`. A value may name a
+        policy variable, such as `${iam:ActorId}`.
+      additionalProperties:
+        type: string
+      example: { 'iam:ResourceTag/env': 'prod' }
     PolicyDenial:
       type: object
       additionalProperties: false

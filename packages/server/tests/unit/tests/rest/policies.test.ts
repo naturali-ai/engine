@@ -175,6 +175,34 @@ describe('Policies', () => {
     });
 
     test.each([
+      [{ StringLike: { 'iam:ResourceTag/env': ['prod'] } }],
+      [{ StringEquals: { 'iam:ResourceTag/tier': 1 } }],
+      [{ NumericEquals: { 'iam:ResourceTag/tier': '1' } }],
+    ])(
+      'returns 400 for a condition the spec does not declare: %o',
+      async (condition) => {
+        const response = await authenticatedTestClient(adminToken)
+          .post('/api/v1/policies')
+          .send({
+            name: 'Undeclared Condition Policy',
+            document: {
+              statement: [
+                {
+                  effect: 'Deny',
+                  action: ['files:GetFile'],
+                  resource: ['*'],
+                  condition,
+                },
+              ],
+            },
+          });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe('VALIDATION_FAILED');
+      }
+    );
+
+    test.each([
       [{ 'naturali-engine:ResourceTag/env': 'prod' }],
       [{ 'naturali-engine:ResourceType': 'file' }],
       [{ 'iam:ResourceTag/owner': '${naturali-engine:ActorId}' }],
