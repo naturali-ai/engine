@@ -262,6 +262,9 @@ JSON Logic has no absolute-value operator, so each reconciliation uses `if` to
 pick the positive subtraction order. Run input and run state are different
 namespaces: read input as `{"var": "input.tolerance"}` and a state key written
 upstream as a bare `{"var": "total_variance"}`.
+`draft_memo` sends its `prompt` as written, then the `input_mapping` result
+(the period and the variance) as context lines
+([Agent node message](/docs/modules/orchestrations#agent-node-message)).
 
 `validate-orchestration` checks the graph statically without persisting
 anything. See [Orchestrations](/docs/modules/orchestrations#node-types) for the
@@ -299,7 +302,8 @@ CLOSE_NODES='[
     "expression": { "cat": [ "Period ", { "var": "input.period" }, " tied out within tolerance." ] },
     "state_mapping": { "state.close_note": { "var": "output.result" } } },
   { "id": "draft_memo", "type": "agent", "agent_id": "'"$MEMO_AGENT_ID"'",
-    "input_mapping": { "prompt": { "cat": [ "Period ", { "var": "input.period" }, " has an unreconciled variance of ", { "var": "total_variance" }, " USD across bank, AR and AP." ] } },
+    "prompt": "Write the controller a short memo on the unreconciled variance of this period across bank, AR and AP.",
+    "input_mapping": { "period": { "var": "input.period" }, "variance_usd": { "var": "total_variance" } },
     "state_mapping": { "state.memo": { "var": "output.content" } } }
 ]'
 
@@ -464,16 +468,11 @@ const closeNodes = [
     id: 'draft_memo',
     type: 'agent',
     agent_id: MEMO_AGENT_ID,
+    prompt:
+      'Write the controller a short memo on the unreconciled variance of this period across bank, AR and AP.',
     input_mapping: {
-      prompt: {
-        cat: [
-          'Period ',
-          { var: 'input.period' },
-          ' has an unreconciled variance of ',
-          { var: 'total_variance' },
-          ' USD across bank, AR and AP.',
-        ],
-      },
+      period: { var: 'input.period' },
+      variance_usd: { var: 'total_variance' },
     },
     state_mapping: { 'state.memo': { var: 'output.content' } },
   },

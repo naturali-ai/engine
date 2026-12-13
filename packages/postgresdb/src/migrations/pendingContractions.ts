@@ -41,4 +41,10 @@ export const PENDING_CONTRACTIONS: PendingContraction[] = [
       '`human` and `approval` nodes in stored orchestrations and versions; `human_input` and `approval` required actions on parked runs; orchestrations:SubmitHumanInput in stored statements',
     shims: [],
   },
+  {
+    expand: '2026-12-13-orchestration-node-prompt-agent-only',
+    oldShape:
+      '`prompt` on non-agent nodes in stored orchestrations and versions',
+    shims: [],
+  },
 ];
