@@ -29,15 +29,6 @@ export const PENDING_CONTRACTIONS: PendingContraction[] = [
     ],
   },
   {
-    expand: '2026-12-12-approvals-are-decisions',
-    oldShape:
-      'approval_items and the ApprovalItem model; approvals: actions in stored statements; the approval_created and approval_resolved activity kinds',
-    shims: [
-      'packages/postgresdb/src/models/ActivityEntry.ts',
-      'packages/server/src/lib/projectDependents.ts',
-    ],
-  },
-  {
     expand: '2026-12-12-playbook-decision-nodes',
     oldShape:
       '`confirm` nodes in playbooks.definition and playbook_versions.config; playbooks:ConfirmPlaybookCaseNode in stored statements',
@@ -54,6 +45,12 @@ export const PENDING_CONTRACTIONS: PendingContraction[] = [
     expand: '2026-12-12-decision-nodes',
     oldShape:
       '`human` and `approval` nodes in stored orchestrations and versions; `human_input` and `approval` required actions on parked runs; orchestrations:SubmitHumanInput in stored statements',
+    shims: [],
+  },
+  {
+    expand: '2026-12-13-approvals-are-decisions-contracted',
+    oldShape:
+      'the emptied approval_items table and its enum types, which the release counting it on project delete still reads',
     shims: [],
   },
   {

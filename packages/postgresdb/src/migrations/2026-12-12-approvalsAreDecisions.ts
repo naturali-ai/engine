@@ -89,6 +89,15 @@ const pendingCopies = async (context: MigrationContext): Promise<number> => {
   });
 };
 
+/** Carries every pending approval with no decision of its id into one. */
+export const copyPending = async (context: MigrationContext): Promise<void> => {
+  const copies = await pendingCopies(context);
+  context.say(`carrying ${copies} pending approvals into decisions`);
+  if (copies > 0) {
+    await context.run({ sql: COPY_SQL, values: [APPROVAL_QUESTIONS] });
+  }
+};
+
 const pendingGrants = (context: MigrationContext): Promise<PendingGrant[]> => {
   return pendingGrantRewrites({
     context,
@@ -112,7 +121,9 @@ const missingColumns = async (context: MigrationContext) => {
   return missing;
 };
 
-const rewriteGrants = async (context: MigrationContext): Promise<void> => {
+export const rewriteGrants = async (
+  context: MigrationContext
+): Promise<void> => {
   const pending = await pendingGrants(context);
   context.say(`rewriting approvals grants in ${pending.length} rows`);
   // One statement, so no row keeps an action no route checks any more.
@@ -137,11 +148,7 @@ export const approvalsAreDecisions = defineMigration({
       context.say(`adding decisions.${column}`);
       await context.addColumnIfMissing({ table: 'decisions', column, type });
     }
-    const copies = await pendingCopies(context);
-    context.say(`carrying ${copies} pending approvals into decisions`);
-    if (copies > 0) {
-      await context.run({ sql: COPY_SQL, values: [APPROVAL_QUESTIONS] });
-    }
+    await copyPending(context);
     await rewriteGrants(context);
   },
 });

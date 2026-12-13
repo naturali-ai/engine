@@ -7,7 +7,6 @@ export { Agent } from './Agent';
 export { AgentVersion } from './AgentVersion';
 export { AiProvider } from './AiProvider';
 export { ApiKey } from './ApiKey';
-export { ApprovalItem } from './ApprovalItem';
 export { AuditEntry } from './AuditEntry';
 export { Chat } from './Chat';
 export { Collection } from './Collection';

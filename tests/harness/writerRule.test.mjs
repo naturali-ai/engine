@@ -74,7 +74,6 @@ const carriers = () => {
 const NOT_A_CARRIER = {
   ActivityEntry: 'records what ran',
   Actor: 'an end user; it starts nothing',
-  ApprovalItem: 'records a proposed call; the approval runs it',
   ConversationMessage: 'records which agent answered',
   ExceptionItem: 'records a failure',
   Generation: 'records a run',

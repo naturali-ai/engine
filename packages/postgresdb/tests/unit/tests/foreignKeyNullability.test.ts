@@ -34,7 +34,6 @@ const NOT_NULL_FOREIGN_KEYS = [
   'agents.project_id',
   'ai_providers.project_id',
   'api_keys.user_id',
-  'approval_items.project_id',
   'chats.project_id',
   'collection_items.collection_id',
   'collections.project_id',

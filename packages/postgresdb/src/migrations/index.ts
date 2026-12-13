@@ -117,6 +117,7 @@ import { sessionConversationActorContracted } from './2026-12-10-sessionConversa
 import { approvalsAreDecisions } from './2026-12-12-approvalsAreDecisions';
 import { decisionNodes } from './2026-12-12-decisionNodes';
 import { playbookDecisionNodes } from './2026-12-12-playbookDecisionNodes';
+import { approvalsAreDecisionsContracted } from './2026-12-13-approvalsAreDecisionsContracted';
 import { guardrailOutcomes } from './2026-12-13-guardrailOutcomes';
 import { orchestrationNodePromptAgentOnly } from './2026-12-13-orchestrationNodePromptAgentOnly';
 
@@ -259,4 +260,5 @@ export const MIGRATIONS: Migration[] = [
   decisionNodes,
   orchestrationNodePromptAgentOnly,
   guardrailOutcomes,
+  approvalsAreDecisionsContracted,
 ];
