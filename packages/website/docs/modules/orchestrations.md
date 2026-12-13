@@ -127,7 +127,7 @@ Every completed node produces an **artifact**: what `state_mapping` reads as `ou
 | Type | Artifact |
 | ---- | -------- |
 | `agent` | `{ content, object }` — the text response, and the parsed value when a schema applied (`null` otherwise). See [Agent node output_schema](#agent-node-output_schema). |
-| `tool` | **The tool's result object itself**, not a wrapper — a tool returning `{"status":"ok"}` yields `{"status":"ok"}`, read as `{"var": "output.status"}`. Only a **non-object** result (string, number) is wrapped as `{ result }`. A call a guardrail refused yields `{ status: "blocked" | "tripwire", reason }` instead — see [Guardrail interception](#guardrail-interception-on-tool-nodes). |
+| `tool` | **The tool's result object itself**, not a wrapper — a tool returning `{"status":"ok"}` yields `{"status":"ok"}`, read as `{"var": "output.status"}`. Only a **non-object** result (string, number) is wrapped as `{ result }`. A call a guardrail refused yields `{ status, reason }` instead, `status` being `blocked` or `tripwire` — see [Guardrail interception](#guardrail-interception-on-tool-nodes). |
 | `transform` | `{ result }` — the evaluated `expression`. |
 | `condition` | No artifact; the node emits a branch label. Its namespace entry is `{ label }`, read as `{"var": "nodes.<id>.label"}`. |
 | `knowledge` | `{ results }` — the matched entries. |
