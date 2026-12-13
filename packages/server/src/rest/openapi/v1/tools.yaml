@@ -543,6 +543,10 @@ paths:
         even when `input` sets it. Keys the presets do not name are taken from
         `input` as sent.
 
+        A `builtin` action runs in the tool's own project: its `project_id` is
+        that project's, and a preset or `input` `project_id` naming another
+        is refused with `400 BUILTIN_PROJECT_MISMATCH`.
+
         Guardrails attached to the tool or to its project adjudicate the call
         before dispatch, composing project + tool scope. A call this route
         cannot await a decision on — `require_decision`, `block`, or a trip
@@ -579,6 +583,7 @@ paths:
         - API_KEY_PROJECT_SCOPE
         - AUDIT_UNAVAILABLE
         - BUILTIN_ACTION_FAILED
+        - BUILTIN_PROJECT_MISMATCH
         - EXPRESSION_FAILED
         - FORBIDDEN
         - INTERNAL_ERROR
@@ -641,8 +646,7 @@ paths:
                 summary: Call a naturali engine list-documents action
                 value:
                   action: list-documents
-                  input:
-                    project_id: proj_abc123
+                  input: {}
               http_tool:
                 summary: Call an HTTP tool
                 value:

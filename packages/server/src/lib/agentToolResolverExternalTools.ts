@@ -16,6 +16,7 @@ import {
   builtinActionToolName,
   findBuiltinAction,
 } from './builtinActionCatalog';
+import { pinBuiltinProject } from './builtinProjectPin';
 import { type LogToolCallingError } from './externalToolCall';
 import { type HandoffCall, handoffFor } from './generationHandoff';
 import { dispatchApiRequestOrThrow } from './inProcessApi';
@@ -175,22 +176,32 @@ export const executeNaturaliEngineTool = async (
   }
 };
 
-/**
- * The generation's project, pinned onto every builtin action that names one.
- *
- * `project_id` decides which project the call acts on, and a bearer spanning
- * several is ordinary — so left to the model it is a choice, and the agent can
- * act outside the project it was invoked in. Merged after the tool's own
- * presets so neither the model's argument nor an operator's preset can move it,
- * and stripped from the schema so it is not something to guess at.
- *
- * Only the keys an operation declares are read when the request is built, so
- * this is inert on an action that names no project.
- */
-const pinnedProjectParameters = (
-  projectPublicId?: string
-): Record<string, unknown> => {
-  return projectPublicId ? { project_id: projectPublicId } : {};
+/** A call's arguments: the input, its presets over it, the project over both. */
+const pinnedCallArgs = (args: {
+  toolName: string;
+  def: ToolDefinition;
+  presetParameters: Record<string, unknown> | null;
+  projectPublicId: string;
+  toolContext?: Record<string, string>;
+  input: unknown;
+}): Record<string, unknown> => {
+  const presetParameters = resolvePresetParametersForCall({
+    presetParameters: args.presetParameters,
+    toolContext: args.toolContext,
+    toolName: args.toolName,
+    schema: args.def.inputSchema,
+  });
+  return mergePresetParameters({
+    presetParameters: {
+      ...presetParameters,
+      ...pinBuiltinProject({
+        projectPublicId: args.projectPublicId,
+        presetParameters,
+        input: args.input,
+      }),
+    },
+    input: args.input,
+  });
 };
 
 const buildNaturaliEngineActionTool = (args: {
@@ -199,7 +210,7 @@ const buildNaturaliEngineActionTool = (args: {
   def: ToolDefinition;
   meter: ToolExecutionMeter;
   presetParameters: Record<string, unknown> | null;
-  projectPublicId?: string;
+  projectPublicId: string;
   agentAuthority?: AgentAuthority;
   authority: WorkAuthority | null;
   toolContext?: Record<string, string>;
@@ -214,10 +225,12 @@ const buildNaturaliEngineActionTool = (args: {
   }) => Record<string, string>;
   logToolCallingError: LogToolCallingError;
 }): ToolWithGatePresets => {
-  const pinned = pinnedProjectParameters(args.projectPublicId);
   const effectiveInputSchema = stripPresetKeysFromSchema(
     args.def.inputSchema as JSONSchema7,
-    { ...args.presetParameters, ...pinned }
+    {
+      ...args.presetParameters,
+      ...pinBuiltinProject({ projectPublicId: args.projectPublicId }),
+    }
   );
   const built = tool({
     description: args.toolDescription ?? args.def.description,
@@ -227,22 +240,10 @@ const buildNaturaliEngineActionTool = (args: {
       options: { toolCallId: string; abortSignal?: AbortSignal }
     ) => {
       const generationId = args.meter.attribution.generationId;
-      const rawArgs = mergePresetParameters({
-        presetParameters: {
-          ...resolvePresetParametersForCall({
-            presetParameters: args.presetParameters,
-            toolContext: args.toolContext,
-            toolName: args.toolName,
-            schema: args.def.inputSchema,
-          }),
-          ...pinned,
-        },
-        input: toolArgs,
-      });
       return executeNaturaliEngineTool({
         toolName: args.toolName,
         def: args.def,
-        rawArgs,
+        rawArgs: pinnedCallArgs({ ...args, input: toolArgs }),
         meter: args.meter,
         authority: args.authority,
         agentAuthority: args.agentAuthority,
@@ -286,8 +287,8 @@ export const resolveNaturaliEngineTools = (args: {
   meter: ToolExecutionMeter;
   agentAuthority?: AgentAuthority;
   authority: WorkAuthority | null;
-  /** The project the generation runs in; see `pinnedProjectParameters`. */
-  projectPublicId?: string;
+  /** The tool's own project, every action's (`builtinProjectPin.ts`). */
+  projectPublicId: string;
   toolContext?: Record<string, string>;
   contextKeys?: string[] | null;
   traceId?: string;

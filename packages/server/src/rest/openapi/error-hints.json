@@ -136,6 +136,11 @@
       "hint": "Read the error's own `code` and `message`: the deployment's builtin action decided this answer, and it says what to change.",
       "routes": []
     },
+    "BUILTIN_PROJECT_MISMATCH": {
+      "http_status": 400,
+      "hint": "Omit `project_id`: a builtin action always runs in its tool's project (`meta.tool_project_id`). To act on another project, call a builtin tool that project owns.",
+      "routes": []
+    },
     "CHAIN_NOT_FOUND": {
       "http_status": 404,
       "hint": "Check the id and the project the credential can see, then retry. Listing the collection confirms whether the resource exists.",

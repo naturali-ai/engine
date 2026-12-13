@@ -590,7 +590,7 @@
   "tests/unit/tests/rest/naturaliEngineSelfCall.test.ts": 10.3,
   "tests/unit/tests/rest/naturaliEngineToolAgentPolicyScope.test.ts": 3.8,
   "tests/unit/tests/rest/naturaliEngineToolPathPin.test.ts": 5.4,
-  "tests/unit/tests/rest/naturaliEngineToolProjectPin.test.ts": 2.3,
+  "tests/unit/tests/rest/builtinProjectPin.test.ts": 2.3,
   "tests/unit/tests/rest/naturaliEngineToolResourceKinds.test.ts": 6.2,
   "tests/unit/tests/rest/startingPrincipalBoundary.test.ts": 8.3,
   "tests/unit/tests/rest/subAgentActor.test.ts": 2.7,

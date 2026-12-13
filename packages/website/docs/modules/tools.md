@@ -417,7 +417,9 @@ Over [MCP](../mcp/introduction.md) these are ordinary operations (the caller is 
 
 #### The project a builtin action acts on
 
-On every action that takes `project_id` the server pins it to the agent's own project and removes it from the model's schema. The pin outranks a [preset parameter](#preset-parameters) naming another project and applies to agent tool calls only; a direct [`POST /tools/{tool_id}/call`](/docs/api/tools/call-tool) is unaffected.
+Every action, native or [added](#who-serves-an-action), runs in the tool's own project, on an agent's call and a direct [`POST /tools/{tool_id}/call`](/docs/api/tools/call-tool) alike. On an action whose input declares `project_id`, the server sets it to that project after the [preset parameters](#preset-parameters) and removes it from the model's schema. A preset or argument `project_id` naming another project is `400 BUILTIN_PROJECT_MISMATCH`, never overridden; `meta.source` says which (`preset` or `argument`) and `meta.tool_project_id` names the tool's project. In an agent turn the refused call fails and the [transcript](./generations.md#transcript) records the code.
+
+A [shared](./shares.md) agent's builtin calls reach the project of the tool it is bound to, not the grantee's it runs in, so they act only where that project's authority reaches. To act on another project, bind a `builtin` tool that project owns.
 
 #### How a builtin action is executed
 
@@ -563,7 +565,7 @@ A preset value may be a [`{{context:<key>}}`](../advanced/tool-context.md#pinnin
 
 Credential and scope both come from the run, neither from the model. A key missing from the call's `tool_context` is `400 MISSING_TOOL_CONTEXT_KEY` (the literal placeholder is never sent); a resolved value is retyped to the parameter's declared schema type. `{{secret:...}}` is not resolved in a preset (secrets are headers-only).
 
-Presets and model arguments reach the action wherever the OpenAPI operation declares the parameter (path, query, body): a `list-*` action's `project_id`, filters and pagination are query parameters, so `{ "project_id": "proj_abc123" }` locks a `builtin` tool to one project. An omitted argument is left out, never sent empty.
+Presets and model arguments reach the action wherever the OpenAPI operation declares the parameter (path, query, body): a `list-*` action's filters and pagination are query parameters, so `{ "limit": 10 }` fixes a `builtin` tool's page size. `project_id` is always the tool's own ([The project a builtin action acts on](#the-project-a-builtin-action-acts-on)). An omitted argument is left out, never sent empty.
 
 ### Credentials Are References, Never Literals
 

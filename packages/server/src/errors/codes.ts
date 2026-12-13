@@ -826,6 +826,11 @@ export const ERROR_CODES = {
     description:
       "A builtin action answered an error whose code this API does not define, such as an admission refusal or an error from an action the deployment adds. The response carries the action's own status, `code`, `message` and `meta`, as its REST answer does, not this code; this entry documents where such an answer comes from. A builtin action's non-2xx answer with no error envelope is this code itself, its `meta` carrying `tool_status_code`, `tool_action` and `tool_method`.",
   },
+  BUILTIN_PROJECT_MISMATCH: {
+    httpStatus: 400,
+    description:
+      "A `builtin` action runs in its tool's own project, and a `project_id` preset or call argument named another. Refused on a direct call and on an agent's call alike, for native actions and those the deployment adds. The error `meta` carries `field` (`project_id`), `source` (`preset` or `argument`) and `tool_project_id`.",
+  },
   TOOL_RESPONSE_TOO_LARGE: {
     httpStatus: 502,
     description:

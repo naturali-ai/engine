@@ -477,6 +477,8 @@ const runResolvedTool = async (
     : await dispatchDirectTool({
         ...args,
         type,
+        presetParameters,
+        input,
         mergedInput,
         meter: { ...meter, attribution },
       });

@@ -12,8 +12,16 @@ import {
   builtinActionToolName,
   findBuiltinAction,
 } from './builtinActionCatalog';
+import { pinBuiltinProject } from './builtinProjectPin';
 import type { LogToolCallingError } from './externalToolCall';
+import { fetchMcpToolListing } from './mcpToolListing';
 import { openMcpTransport } from './mcpTransport';
+import {
+  mergePresetParameters,
+  presetParametersForAction,
+  presetsDeclaredBy,
+} from './toolPresetParameters';
+import { resolvePresetParametersForCall } from './toolTemplates';
 import type { ToolExecutionMeter } from './usageToolRecording';
 
 const log = createDebug('naturali-engine:tools');
@@ -35,13 +43,44 @@ const openTransport = (args: AddedBinding & { url: string }) => {
 };
 
 /**
+ * An added action whose call first refuses a preset or argument naming a
+ * project other than its tool's; the pin itself rides on its presets.
+ */
+const refusingOtherProjects = (args: {
+  tool: Tool;
+  action: string;
+  projectPublicId: string;
+  presetParameters: Record<string, unknown> | null;
+  toolContext?: Record<string, string>;
+}): Tool => {
+  const { execute } = args.tool;
+  if (!execute) return args.tool;
+  return {
+    ...args.tool,
+    execute: (input, options) => {
+      pinBuiltinProject({
+        projectPublicId: args.projectPublicId,
+        presetParameters: resolvePresetParametersForCall({
+          presetParameters: args.presetParameters,
+          toolContext: args.toolContext,
+          toolName: args.action,
+        }),
+        input,
+      });
+      return execute(input, options);
+    },
+  };
+};
+
+/**
  * The added actions among a `builtin` tool's `actions`, each named
  * `<toolName>_<action>` like a native one; `resolveNaturaliEngineTools` resolves the
- * native ones.
+ * native ones. Each runs in the tool's project (`builtinProjectPin.ts`).
  */
 export const resolveAddedBuiltinActions = async (
   args: AddedBinding & {
     toolName: string;
+    projectPublicId: string;
     actions: string[];
     presetParameters?: Record<string, unknown> | null;
     presetParametersByAction?: object | null;
@@ -65,12 +104,28 @@ export const resolveAddedBuiltinActions = async (
     url,
     names
   );
+  const storedPresets = new Map(
+    names.map((action) => {
+      return [
+        action,
+        presetParametersForAction({
+          presetParameters: args.presetParameters,
+          presetParametersByAction: args.presetParametersByAction,
+          action,
+        }),
+      ];
+    })
+  );
+  const pin = pinBuiltinProject({ projectPublicId: args.projectPublicId });
   const resolved = await resolveMcpTools({
     transport: await openTransport({ ...args, url }),
     typedTool: {
       actions: names,
-      presetParameters: args.presetParameters,
-      presetParametersByAction: args.presetParametersByAction,
+      presetParametersByAction: Object.fromEntries(
+        names.map((action) => {
+          return [action, { ...storedPresets.get(action), ...pin }];
+        })
+      ),
     },
     meter: args.meter,
     toolContext: args.toolContext,
@@ -79,26 +134,56 @@ export const resolveAddedBuiltinActions = async (
   });
   return Object.fromEntries(
     Object.entries(resolved).map(([action, tool]) => {
-      return [builtinActionToolName({ toolName: args.toolName, action }), tool];
+      return [
+        builtinActionToolName({ toolName: args.toolName, action }),
+        refusingOtherProjects({
+          tool,
+          action,
+          projectPublicId: args.projectPublicId,
+          presetParameters: storedPresets.get(action) ?? null,
+          toolContext: args.toolContext,
+        }),
+      ];
     })
   );
 };
 
-/** One direct call of an added action, its presets already merged into `input`. */
+/**
+ * One direct call of an added action, its presets already merged into
+ * `input`, with `pin` over them where the action's listed schema declares it.
+ */
 export const callAddedBuiltinAction = async (
   args: AddedBinding & {
     url: string;
     action: string;
     input: Record<string, unknown>;
+    pin: Record<string, unknown>;
     logToolCallingError: LogToolCallingError;
     abortSignal?: AbortSignal;
   }
 ): Promise<unknown> => {
   log('callAddedBuiltinAction: url=%s action=%s', args.url, args.action);
+  const transport = await openTransport(args);
+  const listing = await fetchMcpToolListing({
+    transport,
+    logToolCallingError: args.logToolCallingError,
+  });
+  const listed = listing?.find((mcpTool) => {
+    return mcpTool.name === args.action;
+  });
   return buildMcpToolExecute({
-    transport: await openTransport(args),
+    transport,
     mcpToolName: args.action,
     meter: args.meter,
     logToolCallingError: args.logToolCallingError,
-  })(args.input, { abortSignal: args.abortSignal });
+  })(
+    mergePresetParameters({
+      presetParameters: presetsDeclaredBy({
+        presetParameters: args.pin,
+        schema: listed?.inputSchema,
+      }),
+      input: args.input,
+    }),
+    { abortSignal: args.abortSignal }
+  );
 };

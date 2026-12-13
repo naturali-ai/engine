@@ -302,7 +302,7 @@ describe('Agent run_as', () => {
       });
     });
 
-    test('a shared agent acts in the project it was shared into under its own policies', async () => {
+    test("a shared agent's builtin call reaches its tool's project, not the grantee's", async () => {
       const listFiles = await turn.createTool({
         type: 'builtin',
         execute: undefined,
@@ -334,17 +334,6 @@ describe('Agent run_as', () => {
           name: turn.unique('runas-grantee-key'),
           project_id: grantee.body.id,
         });
-      const filename = turn.unique('grantee') + '.txt';
-      const file = await turn
-        .api()
-        .post('/api/v1/files/upload/base64')
-        .send({
-          project_id: grantee.body.id,
-          filename,
-          content_type: 'text/plain',
-          content: Buffer.from('in the grantee').toString('base64'),
-        });
-      expect(file.status).toBe(201);
       const share = await turn
         .api()
         .post('/api/v1/shares')
@@ -371,10 +360,18 @@ describe('Agent run_as', () => {
 
       expect(res.body.status).toBe('completed');
       const results = JSON.parse(res.body.output?.content ?? '[]');
-      expect(results[0].error).toBeUndefined();
-      expect(results[0].data).toEqual([
-        expect.objectContaining({ id: file.body.id }),
-      ]);
+      // The grantee's key is scoped to the grantee project, so the tool's
+      // project is refused it.
+      expect(results[0]).toMatchObject({
+        status: 403,
+        error: {
+          code: 'API_KEY_PROJECT_SCOPE',
+          meta: {
+            requested_project: turn.projectId,
+            scoped_project: grantee.body.id,
+          },
+        },
+      });
       const direct = await authenticatedTestClient(granteeKey.body.key)
         .post(`/api/v1/tools/${listFiles.id}/call`)
         .send({ input: {} });
