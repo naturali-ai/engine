@@ -110,7 +110,11 @@ describe('guardrail decision chain', () => {
   };
 
   /** Runs a tool node calling `path`, held by `guardrailIds` in that order. */
-  const runGated = async (args: { path: string; guardrailIds: string[] }) => {
+  const runGated = async (args: {
+    path: string;
+    guardrailIds: string[];
+    rejectedEdge?: boolean;
+  }) => {
     const toolId = await post('tools', {
       name: unique('gated'),
       type: 'http',
@@ -133,7 +137,10 @@ describe('guardrail decision chain', () => {
           state_mapping: { 'state.branch': { var: 'output.result' } },
         },
       ],
-      edges: [{ from: 'act', to: 'refused', condition: 'rejected' }],
+      edges:
+        args.rejectedEdge === false
+          ? [{ from: 'act', to: 'refused' }]
+          : [{ from: 'act', to: 'refused', condition: 'rejected' }],
     });
     const run = await authenticatedTestClient(userToken)
       .post('/api/v1/orchestration-runs')
@@ -250,6 +257,27 @@ describe('guardrail decision chain', () => {
 
     expect(run.status).toBe('completed');
     expect(callsTo('/act-3')).toHaveLength(0);
+  });
+
+  test('a machine refusing with no rejected edge fails the run as a person refusing does', async () => {
+    const deciderId = await approvalDecider({
+      path: '/refuse-3b',
+      answer: { approved: false, reason: 'too much' },
+    });
+    const run = await runGated({
+      path: '/act-3b',
+      guardrailIds: [await guardrail({ deciderId })],
+      rejectedEdge: false,
+    });
+
+    expect(run.status).toBe('failed');
+    const failed = await getRun(run.id);
+    expect(failed.error).toMatchObject({
+      code: 'ORCHESTRATION_DECISION_REJECTED',
+      meta: { node_id: 'act' },
+    });
+    expect(failed.error.meta.decision_id).toMatch(/^dec_/);
+    expect(callsTo('/act-3b')).toHaveLength(0);
   });
 
   test('a machine is asked before a person, whatever the attachment order', async () => {
