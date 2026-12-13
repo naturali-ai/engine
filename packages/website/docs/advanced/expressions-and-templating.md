@@ -109,7 +109,7 @@ Plain dotted strings appear where a value is an **address**, not an expression:
 
 :::note[Mapping keys are stored verbatim]
 
-The keys of an `input_mapping`, `state_mapping`, or approval-node `arguments` leave naturali engine exactly as written — as a sub-tool's request-body key, an `emit_event` node's `data` key, or a line in the prompt an agent node builds. They are never case-converted: a key written `cost_center` arrives as `cost_center`, and any `{"var": ...}` that reads it keeps the same spelling.
+The keys of an `input_mapping`, `state_mapping`, or approval-node `arguments` leave naturali engine exactly as written — as a sub-tool's request-body key, an `emit_event` node's `data` key, or a `key: value` line of an agent node's [message](../modules/orchestrations.md#agent-node-message). They are never case-converted: a key written `cost_center` arrives as `cost_center`, and any `{"var": ...}` that reads it keeps the same spelling.
 
 :::
 

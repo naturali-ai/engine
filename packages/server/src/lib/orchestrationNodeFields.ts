@@ -23,6 +23,17 @@ export const REQUIRED_NODE_FIELDS: Partial<
 };
 
 /**
+ * Fields only some node types read, each with the types that read it. A node
+ * of any other type declaring one is refused, so a field no executor reads is
+ * never accepted and silently ignored.
+ */
+export const TYPE_SCOPED_NODE_FIELDS: Partial<
+  Record<keyof OrchestrationNode, ReadonlyArray<OrchestrationNode['type']>>
+> = {
+  prompt: ['agent'],
+};
+
+/**
  * Reads a node field an executor cannot run without, throwing
  * `ORCHESTRATION_NODE_FAILED` when it is absent and returning the value
  * non-nullable so the caller needs no further narrowing.

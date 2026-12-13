@@ -208,21 +208,21 @@ cat > squad.json << 'EOF'
             "id": "research",
             "type": "agent",
             "agent_id": { "ref": "Researcher" },
-            "input_mapping": { "prompt": { "var": "input.topic" } },
+            "input_mapping": { "topic": { "var": "input.topic" } },
             "state_mapping":{"state.research":{"var":"output.content"}}
           },
           {
             "id": "write",
             "type": "agent",
             "agent_id": { "ref": "Writer" },
-            "input_mapping": { "prompt": { "var": "research" } },
+            "input_mapping": { "research": { "var": "research" } },
             "state_mapping":{"state.draft":{"var":"output.content"}}
           },
           {
             "id": "review",
             "type": "agent",
             "agent_id": { "ref": "Reviewer" },
-            "input_mapping": { "prompt": { "var": "research" } },
+            "input_mapping": { "research": { "var": "research" } },
             "state_mapping":{"state.notes":{"var":"output.content"}}
           },
           {
@@ -319,21 +319,21 @@ const template = {
             id: 'research',
             type: 'agent',
             agent_id: { ref: 'Researcher' },
-            input_mapping: { prompt: { var: 'input.topic' } },
+            input_mapping: { topic: { var: 'input.topic' } },
             state_mapping: { 'state.research': { var: 'output.content' } },
           },
           {
             id: 'write',
             type: 'agent',
             agent_id: { ref: 'Writer' },
-            input_mapping: { prompt: { var: 'research' } },
+            input_mapping: { research: { var: 'research' } },
             state_mapping: { 'state.draft': { var: 'output.content' } },
           },
           {
             id: 'review',
             type: 'agent',
             agent_id: { ref: 'Reviewer' },
-            input_mapping: { prompt: { var: 'research' } },
+            input_mapping: { research: { var: 'research' } },
             state_mapping: { 'state.notes': { var: 'output.content' } },
           },
           {
@@ -424,21 +424,21 @@ cat > squad.json << 'EOF'
             "id": "research",
             "type": "agent",
             "agent_id": { "ref": "Researcher" },
-            "input_mapping": { "prompt": { "var": "input.topic" } },
+            "input_mapping": { "topic": { "var": "input.topic" } },
             "state_mapping":{"state.research":{"var":"output.content"}}
           },
           {
             "id": "write",
             "type": "agent",
             "agent_id": { "ref": "Writer" },
-            "input_mapping": { "prompt": { "var": "research" } },
+            "input_mapping": { "research": { "var": "research" } },
             "state_mapping":{"state.draft":{"var":"output.content"}}
           },
           {
             "id": "review",
             "type": "agent",
             "agent_id": { "ref": "Reviewer" },
-            "input_mapping": { "prompt": { "var": "research" } },
+            "input_mapping": { "research": { "var": "research" } },
             "state_mapping":{"state.notes":{"var":"output.content"}}
           },
           {
@@ -791,7 +791,7 @@ UPDATED_TEMPLATE=$(printf '%s' "$TEMPLATE" | jq '
     "id": "proofread",
     "type": "agent",
     "agent_id": { "ref": "Proofreader" },
-    "input_mapping": { "prompt": { "var": "research" } },
+    "input_mapping": { "research": { "var": "research" } },
     "state_mapping":{"state.citationNotes":{"var":"output.content"}}
   }] |
   .resources.ContentSquad.properties.edges += [
@@ -835,7 +835,7 @@ updatedTemplate.resources.ContentSquad.properties.nodes.push({
   id: 'proofread',
   type: 'agent',
   agent_id: { ref: 'Proofreader' },
-  input_mapping: { prompt: { var: 'research' } },
+  input_mapping: { research: { var: 'research' } },
   state_mapping: { 'state.citationNotes': { var: 'output.content' } },
 });
 updatedTemplate.resources.ContentSquad.properties.edges.push(
@@ -868,7 +868,7 @@ UPDATED_TEMPLATE=$(printf '%s' "$TEMPLATE" | jq '
     "id": "proofread",
     "type": "agent",
     "agent_id": { "ref": "Proofreader" },
-    "input_mapping": { "prompt": { "var": "research" } },
+    "input_mapping": { "research": { "var": "research" } },
     "state_mapping":{"state.citationNotes":{"var":"output.content"}}
   }] |
   .resources.ContentSquad.properties.edges += [
