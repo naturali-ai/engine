@@ -796,6 +796,12 @@ paths:
         `wait`, `expires_in`, a person answerer and the tool contract are those
         of `POST /api/v1/deciders/{decider_id}/decisions`. An inline decision
         never escalates.
+
+
+        Asked of a person by an agent's `builtin` tool call, the decision's
+        `source` is that generation and the call's tool result is `{ status:
+        pending_decision, decision_id, expires_at }`; the answer continues the
+        agent with `{ status: completed, decision_id, answers_by_name }`.
       operationId: createInlineDecision
       x-raises:
         - ACTION_NOT_HELD

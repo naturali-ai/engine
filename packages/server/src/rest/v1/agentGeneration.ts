@@ -1,5 +1,6 @@
 // Side-effect import: registers the tool-call approval resume handler (Milestone
 // 1) so a resolved `origin: tool_call` item fires its continuation generation.
+import 'src/lib/agentQuestionContinuation';
 import 'src/lib/agentToolApprovalContinuation';
 
 import { Router } from '@ttoss/http-server';

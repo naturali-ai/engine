@@ -551,6 +551,10 @@ The answers are stored in `answers` and `answers_by_name` in the shape a machine
 
 A sweep settles a `pending` decision past `expires_at` as `expired`; it can never be answered after.
 
+#### Asked from an agent's turn
+
+An agent asks a person through a `builtin` tool calling [`POST /api/v1/decisions`](/docs/api/deciders/create-inline-decision) or [`POST /api/v1/deciders/{decider_id}/decisions`](/docs/api/deciders/create-decision). The decision's `source` is `{ "type": "generation", "id": "gen_…" }`, and the call answers `{ "status": "pending_decision", "decision_id": "dec_…", "expires_at": "…" }` as the tool result, so the generation completes its turn. The answer starts a [continuation generation](./agents.md#continuation-chains) whose message carries `{ "status": "completed", "decision_id", "answers_by_name" }`. An expiry ends the chain unless the agent sets `on_decision_expiry: "react"` ([Agents → Decision Expiry](./agents.md#decision-expiry)), which continues with `{ "status": "expired", "decision_id" }`. A decision a machine answers in the call, or one escalated to a person, is the tool result as is.
+
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
 

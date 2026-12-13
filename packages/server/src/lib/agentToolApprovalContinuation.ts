@@ -1,6 +1,5 @@
 import createDebug from 'debug';
 
-import { db } from '../db';
 import {
   type AgentAuthority,
   resolveAgentAuthority,
@@ -8,7 +7,11 @@ import {
 } from './agentAuthority';
 import { emitClientToolReHandoff } from './agentClientToolReHandoff';
 import { fireAgentContinuation } from './agentContinuation';
-import { reactsToExpiredDecision } from './agentDecisionExpiry';
+import {
+  recordChainExpiry,
+  reportsExpiryToAgent,
+  resolveContinuationAuthority,
+} from './agentDecisionContinuation';
 import {
   runApprovedWriteMemory,
   WRITE_MEMORY_TOOL_ID,
@@ -23,7 +26,6 @@ import {
   type HeldApproval,
   registerApprovalResumeHandler,
 } from './decisionApprovals';
-import { expireChainIfSettled } from './generationChains';
 import { countStoredToolResult } from './generationProvenance';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
@@ -32,34 +34,12 @@ import { toolCallRunsAs } from './toolCallRunsAs';
 import { toolErrorAnswer } from './toolErrorRelay';
 import { callTool } from './tools';
 import { meterNativeToolExecution } from './usageToolRecording';
-import {
-  forWork,
-  parseWorkAuthority,
-  type WorkAuthority,
-} from './workAuthority';
+import { type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:decisions');
 
 const errorMessage = (error: unknown): string => {
   return error instanceof Error ? error.message : String(error);
-};
-
-/**
- * The continuation's authority: the one the generation that proposed the
- * approved call stores. The approval can sit pending for days, so it comes
- * from the row, not the resolving request: the approver decided *whether* the
- * action happens, not *as whom*. Null when there is no proposing generation.
- */
-const resolveContinuationAuthority = async (args: {
-  item: HeldApproval;
-}): Promise<WorkAuthority | null> => {
-  if (!args.item.generationId) return null;
-  const proposing = await db.Generation.findOne({
-    where: { publicId: args.item.generationId },
-    attributes: ['authority'],
-  });
-  const authority = parseWorkAuthority(proposing?.authority);
-  return authority ? forWork({ authority, work: args.item.id }) : null;
 };
 
 /** The end user the proposing generation ran for, bound into its policies. */
@@ -344,47 +324,6 @@ const buildContinuationMessage = (args: {
     );
   }
   return parts.join(' ');
-};
-
-/**
- * Whether this agent wants an expired approval reported back to it.
- *
- * Read off the agent at resume time rather than frozen onto the approval at
- * proposal time: the item can sit pending for days, and what its owner wants
- * applied is the config as it stands now — the same reason the chain budget is
- * read live rather than captured. An agent that no longer exists cannot react,
- * so a missing row terminates.
- */
-const reportsExpiryToAgent = async (args: {
-  item: HeldApproval;
-  projectInternalId: number;
-}): Promise<boolean> => {
-  if (!args.item.agentId) return false;
-  const agent = await agentReferences.find({
-    id: args.item.agentId,
-    projectId: args.projectInternalId,
-    reach: 'project',
-  });
-  return reactsToExpiredDecision(agent?.onDecisionExpiry);
-};
-
-/**
- * Records a terminal expiry on the chain the lapsed call belonged to, when it
- * belonged to one. A chain whose *root* held the call has no row — chains are
- * created by the first continuation — so this only fires for a chain that had
- * already grown, which is exactly the case where "it ended on a deadline" is
- * worth distinguishing from "it finished".
- */
-const recordChainExpiry = async (item: HeldApproval): Promise<void> => {
-  if (!item.generationId) return;
-  const generation = await db.Generation.findOne({
-    where: { publicId: item.generationId },
-    attributes: ['rootGenerationId'],
-  });
-  if (!generation?.rootGenerationId) return;
-  await expireChainIfSettled({
-    rootGenerationId: generation.rootGenerationId,
-  });
 };
 
 /**
