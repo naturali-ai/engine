@@ -277,7 +277,7 @@ describe('Formations — price resources', () => {
       expect(after?.unit_price).toBe(0.00002);
     });
 
-    test('a negative unit_price fails the update and leaves the row', async () => {
+    test('a negative unit_price is refused and leaves the row', async () => {
       const model = 'fpp-negative-model';
       const deployed = await deploy({
         name: 'fpp-negative',
@@ -290,8 +290,7 @@ describe('Formations — price resources', () => {
         properties: priceProps(model, { unit_price: -1 }),
       });
 
-      expect(res.status).toBe(200);
-      expect(res.body.status).toBe('failed');
+      expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_FAILED');
       expect((await projectPrice(model))?.unit_price).toBe(0.00002);
     });

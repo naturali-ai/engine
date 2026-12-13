@@ -85,8 +85,23 @@ export const isLogic = (value: unknown): boolean => {
  * What an expression threw, as text. The engine throws bare objects — an
  * unknown operator is `{ type: 'Unknown Operator' }`, a `throw` is
  * `{ type: <value> }` — which `String()` would collapse to "[object Object]".
+ * An operand it cannot coerce to a number is a bare `NaN`, which `try`
+ * rethrows as `{ message: 'NaN' }` or `{ type: 'NaN' }`.
  */
+const NAN_MESSAGE =
+  'An operator received an object, an array or a value that is not a number where it needs a number or a comparable value (arithmetic, ==, !=, <, >, min, max). Read a field with var, or compare objects with ===.';
+
+const isThrownNaN = (error: unknown): boolean => {
+  if (Number.isNaN(error)) return true;
+  if (typeof error !== 'object' || error === null) return false;
+  return (
+    ('message' in error && error.message === 'NaN') ||
+    ('type' in error && error.type === 'NaN')
+  );
+};
+
 const describeThrown = (error: unknown): string => {
+  if (isThrownNaN(error)) return NAN_MESSAGE;
   if (error instanceof Error) return error.message;
   if (typeof error === 'object' && error !== null) {
     try {

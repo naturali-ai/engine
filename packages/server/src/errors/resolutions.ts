@@ -101,7 +101,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   DECISION_ANSWER_INVALID:
     "Make the tool answer `{ answers: [{ name, probability | choice | score, probabilities?, confidence? }] }`, one per question, as OpenAI's Decisions API does; map an engine's own fields with the tool's `output_mapping` or a `pipeline` tool's `output`. Then request a new decision.",
   DECISION_NOT_PENDING:
-    'Read the decision with {{GET /decisions/{decision_id}}}: a `queued` or `running` one is still with its agent or tool, and a settled one carries its `answers` or `error`. Only a `pending` decision takes an answer.',
+    'Read the decision with {{GET /decisions/{decision_id}}}: a `queued` or `running` one is still with its agent or tool, and a settled one carries its `answers` or `error`, and a `cancelled` one was replaced: a playbook node whose inputs changed names its new decision in `decision_id`. Only a `pending` decision takes an answer.',
   DECISION_EXPIRED:
     'Request a new decision; pass a longer `expires_in`, or a longer `escalation.expires_in` on the decider, to give a person more time.',
   DECIDER_WAITS_ON_PERSON:
@@ -281,7 +281,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   ON_BEHALF_OF_INVALID:
     'Forward the tool assertion of the call being served unchanged, within its lifetime, with the API key of the project it names; or drop the header to write as the key.',
   PLAYBOOK_NODE_NOT_RUNNABLE:
-    'Read the case: fill what `missing` names, wait for the nodes `blocked_by` names, or confirm a `confirm` node instead of running it. A `running` node settles on its own; a `waiting` one settles when the task or run its `run` names closes or ends.',
+    'Read the case: fill what `missing` names, wait for the nodes `blocked_by` names, or answer the decision a `decision` node names in `decision_id` instead of running it. A `running` node settles on its own; a `waiting` one settles when the task or run its `run` names closes or ends.',
   PLAYBOOK_EXECUTION_INTERRUPTED:
     'Run the node again with `{{POST /playbook-cases/{case_id}/nodes/{node}/run}}` once whatever its executor called is known not to need undoing.',
   PLAYBOOK_CASE_PAUSED:
@@ -289,8 +289,6 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   PLAYBOOK_CASE_NOT_PAUSED: 'Nothing to do: the case is already running.',
   PLAYBOOK_SELF_WRITE:
     "Return the value as the executor's result instead: it becomes the node's output, which the nodes reading it take as input.",
-  PLAYBOOK_NODE_NOT_CONFIRMABLE:
-    'Read the case: confirm only a `confirm` node, after filling what `missing` names and once the nodes `blocked_by` names are `done`.',
   PLAYBOOK_NODE_NOT_EXPORTABLE:
     "Wait for the node to settle, or run it again if it `failed`; to export an earlier output, name its `revision` from the case's entries.",
   PLAYBOOK_EXPORT_FAILED:

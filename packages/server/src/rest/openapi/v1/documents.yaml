@@ -358,6 +358,7 @@ paths:
         - UNAUTHORIZED
         - UNSUPPORTED_FILE_TYPE
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
       x-iam-action: documents:IngestDocument
       x-iam-resource-type: document
@@ -1607,6 +1608,7 @@ paths:
         - UNAUTHORIZED
         - UNSUPPORTED_FILE_TYPE
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
       x-iam-action: documents:IngestDocument
       x-iam-resource-type: document

@@ -115,6 +115,7 @@ import { oauthConnectionSignInActor } from './2026-12-10-oauthConnectionSignInAc
 import { sessionConversationActor } from './2026-12-10-sessionConversationActor';
 import { sessionConversationActorContracted } from './2026-12-10-sessionConversationActorContracted';
 import { approvalsAreDecisions } from './2026-12-12-approvalsAreDecisions';
+import { playbookDecisionNodes } from './2026-12-12-playbookDecisionNodes';
 import { decisionNodes } from './2026-12-12-decisionNodes';
 
 /**
@@ -252,5 +253,6 @@ export const MIGRATIONS: Migration[] = [
   actorIdentities,
   actorIdentitiesContracted,
   approvalsAreDecisions,
+  playbookDecisionNodes,
   decisionNodes,
 ];

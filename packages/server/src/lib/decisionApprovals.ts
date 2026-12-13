@@ -20,16 +20,18 @@ const log = createDebug('naturali-engine:decisions');
 
 /**
  * The decisions the engine opens to wait on a person's approval: a held tool
- * call (`generation`), a parked `approval` node (`orchestration_run`) or a
- * parked `requires_approval` transition (`task`). Each holds one `approval`
- * question about a frozen proposed action; its answer or expiry resumes the
- * work through the handler its producer registers.
+ * call (`generation`), a parked `approval` node (`orchestration_run`), a
+ * parked `requires_approval` transition (`task`) or a playbook `decision`
+ * node (`playbook_case`). Each holds one `approval` question about a frozen
+ * proposed action or frozen inputs; its answer or expiry resumes the work
+ * through the handler its producer registers.
  */
 
 export const APPROVAL_SOURCE_TYPES = [
   'generation',
   'orchestration_run',
   'task',
+  'playbook_case',
 ] as const;
 
 export type ApprovalSourceType = (typeof APPROVAL_SOURCE_TYPES)[number];
@@ -56,6 +58,8 @@ export type HeldApproval = {
   /** The parked task and transition, for a `task` source. */
   taskId: string | null;
   taskTransition: string | null;
+  /** The case, for a `playbook_case` source; `nodeId` names its node. */
+  playbookCaseId: string | null;
   agentId: string | null;
   sessionId: string | null;
   proposedAction: ProposedAction;
@@ -115,6 +119,7 @@ export const heldApprovalOf = (row: DecisionRow): HeldApproval | null => {
     nodeId: row.sourceNode,
     taskId: idOf('task'),
     taskTransition: row.sourceTransition,
+    playbookCaseId: idOf('playbook_case'),
     agentId: row.sourceAgentId,
     sessionId: row.sourceSessionId,
     proposedAction: row.proposedAction,
@@ -175,10 +180,13 @@ export type OpenApprovalArgs = {
     transition?: string | null;
   };
   proposedAction: ProposedAction;
+  /** What the answerer decides on when no action is proposed. */
+  input?: object | null;
   reasoning?: string | null;
   evidence?: object | null;
   predictedImpact?: string | null;
-  expiresInSeconds: number;
+  /** `null`: the decision waits until answered or cancelled. */
+  expiresInSeconds: number | null;
   dedupKey?: string | null;
   agentId?: string | null;
   sessionId?: string | null;
@@ -205,7 +213,7 @@ const findPendingByDedupKey = (args: {
 };
 
 /** A re-proposal after a rejection links to it, so the answerer sees the recurrence. */
-const previousRejectedId = async (args: {
+export const previousRejectedId = async (args: {
   projectId: number;
   dedupKey?: string | null;
 }): Promise<string | null> => {
@@ -226,7 +234,7 @@ const previousRejectedId = async (args: {
 };
 
 /** The row an approval opens; an absent field is the column's `null`. */
-const rowOf = (args: OpenApprovalArgs) => {
+export const approvalDecisionRow = (args: OpenApprovalArgs) => {
   return {
     projectId: args.projectId,
     questions: [
@@ -236,8 +244,12 @@ const rowOf = (args: OpenApprovalArgs) => {
     ],
     status: 'pending',
     answererType: 'person',
-    expiresAt: new Date(Date.now() + args.expiresInSeconds * 1000),
+    expiresAt:
+      args.expiresInSeconds === null
+        ? null
+        : new Date(Date.now() + args.expiresInSeconds * 1000),
     proposedAction: args.proposedAction,
+    input: args.input,
     reasoning: args.reasoning,
     evidence: args.evidence,
     predictedImpact: args.predictedImpact,
@@ -289,7 +301,7 @@ export const openApprovalDecision = async (
   let created: InstanceType<(typeof db)['Decision']>;
   try {
     created = await db.Decision.create({
-      ...rowOf(args),
+      ...approvalDecisionRow(args),
       previousDecisionId: await previousRejectedId(args),
     });
   } catch (error) {

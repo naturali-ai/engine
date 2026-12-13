@@ -62,7 +62,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `decider_version` | integer | The question-set version the decision was answered under. Null for an inline decision                            |
 | `questions`       | array   | The questions an inline decision was answered under. Null for a decider's decision                               |
 | `answerer`        | object  | `{ type, id }`: the answerer the decision was opened for                                                         |
-| `status`          | string  | `queued` \| `running` \| `pending` \| `completed` \| `failed` \| `expired`                                       |
+| `status`          | string  | `queued` \| `running` \| `pending` \| `completed` \| `failed` \| `expired` \| `cancelled` ([Cancelled decisions](#cancelled-decisions)) |
 | `input`           | any     | What is judged, on a decision a person may answer; null otherwise, and once [retention](#stored-input) purges it |
 | `answers`         | array   | One [answer](#answers) per question, in question order. Null until the decision completes                        |
 | `answers_by_name` | object  | The same answers keyed by question name. Null until the decision completes                                       |
@@ -79,7 +79,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `dedup_key`       | string  | Shared by every decision on the same proposal; see [Duplicate proposals](#duplicate-proposals)                   |
 | `previous_decision_id` | string | The latest rejected decision with this `dedup_key`, when the proposal recurred after it                     |
 | `policy_version`  | string  | The `guardrail_id@version` that routed the call to approval                                                      |
-| `source`          | object  | `{ type, id, node?, transition? }`: the work the decision holds — `generation`, `orchestration_run` or `task`; null on a decision opened through the API |
+| `source`          | object  | `{ type, id, node?, transition? }`: the work the decision holds — `generation`, `orchestration_run`, `task` or `playbook_case`; null on a decision opened through the API |
 | `created_at`      | string  | ISO 8601 creation timestamp                                                                                      |
 | `updated_at`      | string  | ISO 8601 last-updated timestamp                                                                                  |
 
@@ -545,7 +545,8 @@ The answers are stored in `answers` and `answers_by_name` in the shape a machine
 | A rejection without `reason`                                                             | `400 VALIDATION_FAILED`                  |
 | Edited `arguments` that are not an object, fail the tool's schema, or on no proposed action | `400 DECISION_INVALID_EDIT`           |
 | An approval answered by a `builtin` tool call                                            | `403 DECISION_ANSWERED_BY_PERSON`        |
-| The decision is not `pending`                                                            | `409 DECISION_NOT_PENDING`               |
+| A playbook node's decision answered by its case's own work                               | `403 PLAYBOOK_SELF_WRITE`                |
+| The decision is not `pending`, or was `cancelled`                                        | `409 DECISION_NOT_PENDING`               |
 | The decision is past `expires_at`, or expired                                            | `409 DECISION_EXPIRED`                   |
 
 A sweep settles a `pending` decision past `expires_at` as `expired`; it can never be answered after.
@@ -601,15 +602,16 @@ curl -X POST https://api.example.com/api/v1/decisions/dec_…/answer \
 
 ### Approvals
 
-A wait on a person's approval is a decision the engine opens, answered by a person, holding one `approval` question about a frozen `proposed_action`. Three producers open one, each recorded in `source`:
+A wait on a person's approval is a decision the engine opens, answered by a person, holding one `approval` question about a frozen `proposed_action`, or about frozen inputs. Four producers open one, each recorded in `source`:
 
 | Producer                                                                                          | `source`                                         | On approval                                              |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------- |
 | A [guardrail](./guardrails.md) routing an agent's tool call to approval                           | `{ "type": "generation", "id": "gen_…" }`        | The tool runs; a continuation reports the result         |
 | An orchestration [`decision` node](./orchestrations.md#decision-nodes) with `proposed_action`, or a guarded `tool` node  | `{ "type": "orchestration_run", "id", "node" }`  | The run follows the node's `approved` edge               |
 | A [`requires_approval`](./workflows.md#approval-gated-transitions) task transition                 | `{ "type": "task", "id", "transition" }`         | The transition fires as the `approval` principal         |
+| A playbook [`decision` node](./playbooks.md#decision-nodes) whose inputs are complete               | `{ "type": "playbook_case", "id", "node" }`      | The node is confirmed, and the nodes reading it run      |
 
-`expires_at` comes from the expiry the producer declares (a guardrail's or node's `expires_in`, 24 hours otherwise). `proposed_action`, `reasoning`, `evidence` and `predicted_impact` are frozen when it opens; later state never changes what the answerer sees. A task transition proposes no action: its `proposed_action` is null and `source` names the transition.
+`expires_at` comes from the expiry the producer declares (a guardrail's or node's `expires_in`, 24 hours otherwise); a playbook `decision` node's decision has none unless the node declares `expires_in`. `proposed_action`, `reasoning`, `evidence` and `predicted_impact` are frozen when it opens; later state never changes what the answerer sees. A task transition proposes no action: its `proposed_action` is null and `source` names the transition. A playbook node proposes no action either: `input` holds the node's inputs as read, and a change to any of them [cancels](#cancelled-decisions) the decision.
 
 ```json
 {
@@ -673,7 +675,7 @@ curl -X POST https://api.example.com/api/v1/decisions/dec_…/answer \
 
 #### Who may answer an approval
 
-`deciders:AnswerDecision` alone decides who answers: any principal holding it on the decision may approve or reject; there is no per-decision assignment. The check carries the action key `deciders:SourceType` — `generation`, `orchestration_run` or `task` — so a policy can grant answering by producer:
+`deciders:AnswerDecision` alone decides who answers: any principal holding it on the decision may approve or reject; there is no per-decision assignment. The check carries the action key `deciders:SourceType` — `generation`, `orchestration_run`, `task` or `playbook_case` — so a policy can grant answering by producer:
 
 ```json
 {
@@ -687,6 +689,7 @@ curl -X POST https://api.example.com/api/v1/decisions/dec_…/answer \
 A decision opened through the API carries no source, so a grant conditioned on the key does not reach it.
 
 - **An agent never answers an approval**: a [`builtin`](./tools.md#builtin) `answer-decision` call, or any other work running in process, is refused on a decision holding an `approval` question (`403 DECISION_ANSWERED_BY_PERSON`). It answers every other decision.
+- **A playbook node's decision** is refused to the case's own work and to that of a case reading it as an upstream, including a project key carrying the [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) of a tool call such work made (`403 PLAYBOOK_SELF_WRITE`), as every write into a case is ([Writes from a case's own work](./playbooks.md#writes-from-a-cases-own-work)). An agent working the case for a person, on that person's credential, answers it once they approve, when its policies grant `deciders:AnswerDecision` under `deciders:SourceType` `playbook_case`.
 - **Approving a task transition** also needs firing it: `tasks:TransitionTask` with [`tasks:Transition`](./iam.md#action-keys) on the task.
 - **Editing the arguments** takes what making the call would, since the approved action executes under the **proposing** work's principal:
 
@@ -701,6 +704,7 @@ An edit failing any check is `403 FORBIDDEN`; approving as proposed is unaffecte
 #### How the work resumes
 
 - **A `decision` node: the run parks** as `awaiting_input` with `required_action.decision_id`. The answer resumes it with the decision's `answers_by_name` as the node output, routing `approved` / `rejected` / `expired` edges; a rejection or expiry no edge handles fails the run ([Decision nodes](./orchestrations.md#decision-nodes)).
+- **A playbook `decision` node: the node waits** with the decision in `decision_id`. An approval writes the node's `confirmation` entry, its output, and the nodes reading it run; a rejection writes its `rejection` entry with the `reason` and holds the node `rejected` until its inputs change; an expiry leaves it waiting until they do ([Decision nodes](./playbooks.md#decision-nodes)).
 - **A task transition: the gate parks.** The task shows `pending_transition` and `pending_decision_id`, and no other transition fires until the decision settles. An approval fires the transition (its guard re-evaluated then); a rejection or expiry clears the gate and appends a note to the task's history. See [Workflows](./workflows.md#approval-gated-transitions).
 - **A tool call: return-pending.** The held call returns `{ "status": "pending_approval", "decision_id": "dec_…", "expires_at": "…" }` as the **tool result**, and the generation completes its turn. The answer starts a **continuation generation** (linked by `initiator_generation_id`) that feeds the outcome back to the agent: on approval the frozen (or edited) arguments execute first and the tool's output becomes the outcome's `result`; on rejection nothing executes. **Expiry ends the chain** unless the agent sets `on_approval_expiry: "react"` ([Agents → Approval Expiry](./agents.md#approval-expiry)); the `expired` decision, its `decisions.expired` event and the auto-filed `approval_expired` exception are the record. When the original generation ran in a session or conversation, the continuation's messages append there. The continuation runs the agent's own config, [`tool_choice`](./agents.md#tool-choice) included.
 
@@ -768,6 +772,10 @@ curl "https://api.example.com/api/v1/decisions/recurrences?project_id=proj_…" 
 
 </TabItem>
 </Tabs>
+
+### Cancelled decisions
+
+A `pending` decision whose work no longer asks its question is settled `cancelled`, and `decisions.cancelled` fires: the inputs of the playbook [`decision` node](./playbooks.md#decision-nodes) it confirms changed, or its case was deleted. No answer leaves `cancelled`: answering is `409 DECISION_NOT_PENDING`, `meta.status: cancelled`. A changed input opens a new decision on the new inputs, named by the node's `decision_id`. No route cancels a decision.
 
 ### Escalation
 
@@ -923,6 +931,7 @@ A [`decider` scorer](./evaluations.md#decider-scorers-decider) grades each item 
 | `decisions.failed`    | A decision settled without answers; the payload carries `error`    |
 | `decisions.pending`   | A decision started waiting on a person: asked of one, or escalated |
 | `decisions.expired`   | A pending decision passed `expires_at`, or its decider was deleted |
+| `decisions.cancelled` | A pending decision's work stopped asking it ([Cancelled decisions](#cancelled-decisions)) |
 
 Each carries the decision, inline or not; an [approval](#approvals)'s answer is `answers_by_name.approval`. See [Webhooks](./webhooks.md).
 
@@ -989,7 +998,7 @@ A `decider` [formation](./formations.md) resource (`DeciderResourceProperties`) 
 | `DECISION_INVALID_EDIT`       | 400    | An approval's edited `arguments` are refused                                  |
 | `ACTION_NOT_HELD`             | 403    | The writer may not start the decider's answerer                               |
 | `DECISION_ANSWERED_BY_PERSON` | 403    | A `builtin` tool call answers an approval                                     |
-| `DECISION_NOT_PENDING`        | 409    | An answer to a decision that is not `pending`                                 |
+| `DECISION_NOT_PENDING`        | 409    | An answer to a decision that is not `pending`, `cancelled` included           |
 | `DECISION_EXPIRED`            | 409    | An answer to a decision past `expires_at`                                     |
 | `NAME_CONFLICT`               | 409    | Another decider in the project has the name                                   |
 | `VERSION_CONFLICT`            | 409    | `expected_version` is stale                                                   |

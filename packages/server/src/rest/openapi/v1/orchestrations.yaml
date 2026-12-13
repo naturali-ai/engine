@@ -869,6 +869,7 @@ paths:
         - TOOL_UNREACHABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
       x-iam-action: orchestrations:StartRun
       x-iam-resource-type: orchestration
@@ -1327,6 +1328,7 @@ paths:
         - TOOL_UNREACHABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
       x-iam-action: orchestrations:SubmitHumanInput
       x-iam-resource-type: orchestration_run
@@ -1488,6 +1490,7 @@ paths:
         - TOOL_UNREACHABLE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
         - WORK_AUTHORITY_MISSING
       x-iam-action: orchestrations:ResumeRun
       x-iam-resource-type: orchestration_run

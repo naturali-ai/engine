@@ -34,7 +34,7 @@ export type PlaybookNodeRecord = {
    * execution that returned an equal value moves it without a new revision.
    */
   output?: PlaybookFieldValue & { basis: PlaybookBasis };
-  /** Present only when the latest decision on a confirm node rejected it. */
+  /** Present only when the latest answer on a decision node rejected it. */
   rejection?: { basis: PlaybookBasis };
   /** The latest execution, with the task or run it waits on while it does. */
   execution?: {
@@ -62,7 +62,7 @@ export type PlaybookNodeState =
 
 export type PlaybookNodeView = {
   state: PlaybookNodeState;
-  /** The cascade starts an execution now. Never true on a confirm node. */
+  /** The cascade starts an execution now. Never true on a decision node. */
   runnable: boolean;
   basis: PlaybookBasis;
   /** The inputs that are set, by name: what an execution reads. */
@@ -278,7 +278,7 @@ const viewOf = (args: {
   return {
     state,
     runnable:
-      node.kind !== 'confirm' &&
+      node.kind !== 'decision' &&
       !blocked &&
       (state === 'ready' || state === 'stale'),
     basis: reads.basis,

@@ -4,9 +4,11 @@ import {
   getFormationProjectPrice,
   updateFormationProjectPrice,
 } from '../priceBookFormation';
+import { validatePriceInput } from '../priceCompute';
 import { toOptionalString } from '../resource-inputs/normalizers';
 import { DEFAULT_PRICE_BOOK_ID } from '../srnNames';
 import { defineFormationModule } from './defineFormationModule';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 export const pricesFormationModule = defineFormationModule({
   resourceType: 'price',
@@ -19,6 +21,24 @@ export const pricesFormationModule = defineFormationModule({
     delete: 'projects:ManageProjectPrices',
   },
   resourceLabel: 'price',
+
+  extraChecks: (args) => {
+    const { component, unit, unit_price: unitPrice } = args.properties;
+    if (
+      typeof component !== 'string' ||
+      typeof unit !== 'string' ||
+      typeof unitPrice !== 'number'
+    ) {
+      return;
+    }
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['unit_price', 'component', 'unit'],
+      check: () => {
+        return validatePriceInput({ component, unit, unitPrice });
+      },
+    });
+  },
 
   create: ({ properties, projectId }) => {
     return createFormationProjectPrice({

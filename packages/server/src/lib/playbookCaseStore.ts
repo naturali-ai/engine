@@ -20,7 +20,7 @@ import {
 } from './playbookState';
 import { playbookVersionStore } from './playbookVersionSnapshot';
 import { parsePlaybookDefinition } from './playbookWire';
-import { createdByColumns, type RequestPrincipal } from './principals';
+import { createdByColumns, type RecordedPrincipal } from './principals';
 import { makeResourceAccessor } from './resourceAccessor';
 import { toResourceRef } from './resourceVersions';
 
@@ -211,7 +211,7 @@ export type PlaybookEntryWrite = {
   value: JsonValue | Record<string, unknown>;
   basis: PlaybookBasis | null;
   playbookVersion: number;
-  createdBy: RequestPrincipal | null;
+  createdBy: RecordedPrincipal | null;
   onBehalfOf: OnBehalfOf | null;
 };
 

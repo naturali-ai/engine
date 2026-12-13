@@ -741,20 +741,20 @@ describe('Playbook executions', () => {
       });
     });
 
-    test('returns 409 for a confirm node and for one waiting on its task', async () => {
+    test('returns 409 for a decision node and for one waiting on its task', async () => {
       const caseId = await newCase({
         definition: {
           nodes: [
             ...runsOnAmount({ type: 'workflow', id: workflowId }).nodes,
-            { id: 'approve', title: 'Approve', kind: 'confirm', inputs: [] },
+            { id: 'approve', title: 'Approve', kind: 'decision', inputs: [] },
           ],
         },
       });
       await write(caseId, [{ node_id: 'pricing', name: 'amount', value: 1 }]);
 
-      const confirm = await run(caseId, 'approve');
-      expect(confirm.status).toBe(409);
-      expect(confirm.body.error.code).toBe('PLAYBOOK_NODE_NOT_RUNNABLE');
+      const decision = await run(caseId, 'approve');
+      expect(decision.status).toBe(409);
+      expect(decision.body.error.code).toBe('PLAYBOOK_NODE_NOT_RUNNABLE');
 
       const waiting = await run(caseId, 'pricing');
       expect(waiting.status).toBe(409);

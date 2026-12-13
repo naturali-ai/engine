@@ -605,6 +605,7 @@ paths:
         generate — so a flow using client tools should pass `?wait=true`.
       operationId: generateConversationMessage
       x-raises:
+        - ACTION_NOT_HELD
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
         - ADMISSION_REFUSED

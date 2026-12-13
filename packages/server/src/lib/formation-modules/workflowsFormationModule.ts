@@ -12,11 +12,13 @@ import {
   type WorkflowState,
   type WorkflowTransition,
 } from '../workflows';
+import { assertWorkflowValid } from '../workflowsStructure';
 import {
   workflowCollectionToCamel as toCamelCollection,
   workflowCollectionToSnake as toSnakeCollection,
 } from '../workflowsValidation';
 import { defineFormationModule } from './defineFormationModule';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 // `states`/`transitions` are stored camelCase but authored snake_case. The
 // conversion lives in `workflowsValidation.ts`, shared with `rest/v1/workflows.ts`.
@@ -28,6 +30,23 @@ export const workflowsFormationModule = defineFormationModule({
     create: 'workflows:CreateWorkflow',
     update: 'workflows:UpdateWorkflow',
     delete: 'workflows:DeleteWorkflow',
+  },
+
+  // The definition's shape, as its create checks it; the targets its states
+  // dispatch to are read from the project at apply.
+  extraChecks: (args) => {
+    const states = toCamelCollection<WorkflowState>(args.properties.states);
+    const transitions = toCamelCollection<WorkflowTransition>(
+      args.properties.transitions
+    );
+    if (!states || !transitions) return;
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['states', 'transitions'],
+      check: () => {
+        assertWorkflowValid({ states, transitions });
+      },
+    });
   },
 
   create: ({ properties, projectId, actor }) => {

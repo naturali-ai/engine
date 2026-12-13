@@ -1,4 +1,4 @@
-import { rebuildKey } from '../filePaths';
+import { assertCallerPath, rebuildKey } from '../filePaths';
 import {
   buildPath,
   createFile,
@@ -9,6 +9,7 @@ import {
 import { toNullableMetadataBag } from '../metadataBag';
 import { toOptionalString } from '../resource-inputs/normalizers';
 import { defineFormationModule } from './defineFormationModule';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 export const filesFormationModule = defineFormationModule({
   resourceType: 'file',
@@ -43,6 +44,21 @@ export const filesFormationModule = defineFormationModule({
         }).path;
       },
     },
+  },
+
+  extraChecks: (args) => {
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['prefix', 'filename'],
+      check: () => {
+        assertCallerPath(
+          buildPath({
+            prefix: toOptionalString(args.properties.prefix),
+            filename: toOptionalString(args.properties.filename),
+          })
+        );
+      },
+    });
   },
 
   // storage_type / storage_path are not part of the file resource schema —

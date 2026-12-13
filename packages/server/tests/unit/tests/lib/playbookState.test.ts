@@ -11,7 +11,7 @@ import {
   basis,
   type CaseSnapshot,
   collect,
-  confirm,
+  decision,
   diamond,
   execute,
   manual,
@@ -380,11 +380,11 @@ describe('nodeStates', () => {
     });
   });
 
-  describe('confirm nodes', () => {
+  describe('decision nodes', () => {
     const definition = {
       nodes: [
         collect('a', [manual('x')]),
-        confirm('ok', [reads('x', 'a', 'output.x')]),
+        decision('ok', [reads('x', 'a', 'output.x')]),
         execute('after', [reads('ok', 'ok', 'output')]),
       ],
     };

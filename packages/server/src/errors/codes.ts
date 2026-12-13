@@ -292,7 +292,7 @@ export const ERROR_CODES = {
   DECISION_NOT_PENDING: {
     httpStatus: 409,
     description:
-      'The decision is not waiting on a person: it is still being evaluated by its agent or tool, or it already settled. Only a `pending` decision takes an answer. `meta.status` names its status.',
+      'The decision is not waiting on a person: it is still being evaluated by its agent or tool, it already settled, or it was `cancelled` because the work it held no longer asks it. Only a `pending` decision takes an answer. `meta.status` names its status.',
   },
   DECISION_EXPIRED: {
     httpStatus: 409,
@@ -1016,7 +1016,7 @@ export const ERROR_CODES = {
   PLAYBOOK_NODE_NOT_RUNNABLE: {
     httpStatus: 409,
     description:
-      'The node cannot run now: it is a `confirm` node, a required input is unset or reads a node that is not `done`, or it is already `running` or `waiting` on the task or run it started. `meta` carries the `state`, `missing` and `blocked_by`.',
+      'The node cannot run now: it is a `decision` node, settled by answering its decision, a required input is unset or reads a node that is not `done`, or it is already `running` or `waiting` on the task or run it started. `meta` carries the `state`, `missing` and `blocked_by`.',
   },
   PLAYBOOK_EXECUTION_INTERRUPTED: {
     httpStatus: 500,
@@ -1041,11 +1041,6 @@ export const ERROR_CODES = {
     httpStatus: 403,
     description:
       "A write into a case from the work it, or a case reading it as an upstream, is running: a call made under the stored authority of such a case, of one of its executions in flight, or of the task or orchestration run one started, or a project key sending the `On-Behalf-Of` of a tool call such work or such an execution's generation made. An executor's output reaches its case only as the node's output.",
-  },
-  PLAYBOOK_NODE_NOT_CONFIRMABLE: {
-    httpStatus: 409,
-    description:
-      'The node cannot be confirmed: it is not a `confirm` node, or a required input is unset or reads a node that is not `done`. `meta` carries the `state`, `missing` and `blocked_by`.',
   },
   PLAYBOOK_NODE_NOT_EXPORTABLE: {
     httpStatus: 409,
