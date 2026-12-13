@@ -1,5 +1,4 @@
 import type { db } from '../db';
-import type { GuardrailEvaluationRecord } from './guardrailEvaluationRecord';
 import type { OrchestrationNode } from './orchestrations';
 
 /**
@@ -29,13 +28,6 @@ export type ApprovalNodeSpec = {
   evidence: object | null;
   predictedImpact: string | null;
   expiresInSeconds: number;
-  // `${guardrailId}@${version}` of the guardrail that routed this proposal to
-  // approval, or null for a `decision` node's own proposal.
-  policyVersion: string | null;
-  // The guardrail_evaluation records for this proposal, persisted by the
-  // engine once the decision exists so they can be cross-linked via
-  // `approvalId`. Absent for a `decision` node's own proposal.
-  guardrailEvaluationRecords?: GuardrailEvaluationRecord[];
 };
 
 /**
@@ -67,7 +59,7 @@ export type NodeExecutionResult =
       // blocked action or a failure routed along an error edge.
       kind: 'routed';
       nodeId: string;
-      label: 'blocked' | 'tripwire' | 'unknown' | ErrorLabel;
+      label: 'blocked' | 'tripwire' | 'rejected' | 'unknown' | ErrorLabel;
       artifact: Record<string, unknown>;
     }
   | {

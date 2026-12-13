@@ -6,6 +6,7 @@ import type {
   RequiredAction,
   ScheduledWait,
 } from './orchestrationNodeTypes';
+import { unhandledRefusal } from './orchestrationRefusal';
 import type { OrchestrationEdge, OrchestrationNode } from './orchestrations';
 
 /**
@@ -96,6 +97,27 @@ const recordCompletedNode = (args: {
   applyStateMapping(nodeDefn.stateMapping, execResult.artifact, state);
 };
 
+// A node a decider refused at the gate fails the run as a resumed refusal does
+// (`unhandledRefusal`) when no edge names the refusal.
+const throwOnUnhandledRefusal = (args: {
+  nodeId: string;
+  execResult: Extract<
+    NodeExecutionResult,
+    { kind: 'artifact' | 'condition' | 'routed' }
+  >;
+  edges: OrchestrationEdge[];
+}): void => {
+  if (args.execResult.kind !== 'routed') return;
+  const decisionId = args.execResult.artifact.decision_id;
+  const refusal = unhandledRefusal({
+    nodeId: args.nodeId,
+    decision: args.execResult.label,
+    decisionId: typeof decisionId === 'string' ? decisionId : null,
+    edges: args.edges,
+  });
+  if (refusal) throw refusal;
+};
+
 // A routed node (guardrail-blocked, or failed onto an error edge) advances as a
 // decision node, so its unlabeled happy-path edge never auto-follows.
 const settleCompletedNode = (args: {
@@ -123,6 +145,11 @@ const settleCompletedNode = (args: {
     state: args.state,
   });
   args.completedNodes.add(args.nodeId);
+  throwOnUnhandledRefusal({
+    nodeId: args.nodeId,
+    execResult: args.execResult,
+    edges: args.edges,
+  });
   if (!args.advance) return;
   advanceSuccessors({
     nodeId: args.nodeId,

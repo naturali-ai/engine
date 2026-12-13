@@ -16,6 +16,8 @@ const log = createDebug('naturali-engine:guardrails');
 export type CollectedGuardrail = AttachedGuardrail & {
   contextToolId: string | null;
   contextMode: string;
+  /** The approval decider a `require_decision` outcome asks; null: a person. */
+  deciderId: string | null;
 };
 
 // Stands in for a guardrail_id whose guardrail was deleted: evaluates to class
@@ -63,6 +65,7 @@ export const collectApplicableGuardrails = async (args: {
       'document',
       'contextToolId',
       'contextMode',
+      'deciderId',
     ],
   });
   const byId = new Map(
@@ -84,6 +87,7 @@ export const collectApplicableGuardrails = async (args: {
           document: danglingDocument,
           contextToolId: null,
           contextMode: 'merge',
+          deciderId: null,
         });
         continue;
       }
@@ -94,6 +98,7 @@ export const collectApplicableGuardrails = async (args: {
         document: row.document as GuardrailDocument,
         contextToolId: row.contextToolId,
         contextMode: row.contextMode ?? 'merge',
+        deciderId: row.deciderId,
       });
     }
   }

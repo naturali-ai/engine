@@ -97,7 +97,7 @@ const questionIssues = (args: {
 }): ValidationProblem[] => {
   if (args.node.questions === undefined) return [];
   try {
-    parseDeciderQuestions(args.node.questions);
+    parseDeciderQuestions(args.node.questions, { approval: 'refused' });
     return [];
   } catch (error) {
     return [
@@ -224,7 +224,6 @@ const approvalRequest = (args: {
       value: node.expiresIn,
       path: 'expires_in',
     }),
-    policyVersion: null,
   };
   return {
     kind: 'requires_action',

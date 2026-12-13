@@ -23,6 +23,10 @@ import {
   deciderVersionStore,
 } from './deciderVersionSnapshot';
 import { announceDecision, expireDeciderPending } from './decisionRecord';
+import {
+  assertDeciderKeepsGuardrails,
+  guardrailsNamingDecider,
+} from './guardrailDecider';
 import { type Page, paginatedList } from './pagination';
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
@@ -57,7 +61,7 @@ export const deciders = makeResourceAccessor<DeciderRow>({
 
 /** The stored question set, as it was validated on write. */
 export const deciderQuestionsOf = (row: DeciderRow): DeciderQuestions => {
-  return parseDeciderQuestions(row.questions);
+  return parseDeciderQuestions(row.questions, { approval: 'accepted' });
 };
 
 export const mapDecider = (row: DeciderRow) => {
@@ -148,7 +152,9 @@ export const createDecider = async (
 
   const name = validateName(args.name);
   const description = validateDescription(args.description);
-  const questions = parseDeciderQuestions(args.questions);
+  const questions = parseDeciderQuestions(args.questions, {
+    approval: 'accepted',
+  });
   const answerer = await resolveAnswerer(args);
   const escalation = parseDeciderEscalation({
     escalation: args.escalation,
@@ -303,7 +309,15 @@ export const updateDecider = async (
   const questions =
     args.questions === undefined
       ? undefined
-      : parseDeciderQuestions(args.questions);
+      : parseDeciderQuestions(args.questions, { approval: 'accepted' });
+
+  if (questions !== undefined) {
+    await assertDeciderKeepsGuardrails({
+      projectId: decider.projectId,
+      deciderId: decider.publicId as string,
+      questions,
+    });
+  }
 
   // `save` mutates the instance in place, so this one reference yields both the
   // pre- and post-write question set.
@@ -348,6 +362,17 @@ export const deleteDecider = async (args: {
 }): Promise<void> => {
   log('deleteDecider: id=%s', args.id);
   const decider = await deciders.getByPublicId(args);
+  const guardrailIds = await guardrailsNamingDecider({
+    projectId: decider.projectId,
+    deciderId: decider.publicId as string,
+  });
+  if (guardrailIds.length > 0) {
+    throw new DomainError(
+      'DECIDER_HAS_DEPENDENTS',
+      `Decider '${decider.publicId}' decides the held calls of guardrails ${guardrailIds.join(', ')}, and cannot be deleted.`,
+      { guardrail_ids: guardrailIds }
+    );
+  }
 
   // Decisions name the decider by public id and outlive it; a pending one
   // loses the questions it would be answered against, so it expires.

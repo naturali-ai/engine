@@ -57,6 +57,7 @@ const ROLES = {
     'DeciderVersion.config',
     'Decision.answeredBy',
     'Decision.answers',
+    'Decision.chain',
     'Decision.error',
     'Decision.escalatedFrom',
     'Decision.evidence',

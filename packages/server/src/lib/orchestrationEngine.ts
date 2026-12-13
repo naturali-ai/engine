@@ -7,7 +7,6 @@ import {
   type DecisionRow,
   registerDecisionSettledHandler,
 } from './decisionRecord';
-import { enactAuditedGuardrailOutcome } from './guardrailEvaluationRecord';
 import { claimIdempotencyKey } from './idempotencyClaim';
 import { loggableError } from './loggableError';
 import { getOrchestrationQueueDriver } from './orchestration-queue-drivers';
@@ -195,34 +194,23 @@ const emitParkedApproval = async (args: {
     !requiredAction.decisionId
   ) {
     const spec = requiredAction.approvalSpec;
-    const item = await enactAuditedGuardrailOutcome({
+    const item = await openApprovalDecision({
       projectId: runRecord.projectId as number,
-      toolId: spec.toolId,
-      records: spec.guardrailEvaluationRecords ?? [],
-      enact: () => {
-        return openApprovalDecision({
-          projectId: runRecord.projectId as number,
-          source: {
-            type: 'orchestration_run',
-            id: runRecord.publicId as string,
-            node: requiredAction.nodeId,
-          },
-          proposedAction: {
-            toolId: spec.toolId,
-            ...(spec.action === undefined ? {} : { action: spec.action }),
-            arguments: spec.arguments,
-          },
-          instructions: spec.instructions ?? null,
-          reasoning: spec.reasoning,
-          evidence: spec.evidence,
-          predictedImpact: spec.predictedImpact,
-          expiresInSeconds: spec.expiresInSeconds,
-          policyVersion: spec.policyVersion,
-        });
+      source: {
+        type: 'orchestration_run',
+        id: runRecord.publicId as string,
+        node: requiredAction.nodeId,
       },
-      approvalIdOf: (filed) => {
-        return filed.id;
+      proposedAction: {
+        toolId: spec.toolId,
+        ...(spec.action === undefined ? {} : { action: spec.action }),
+        arguments: spec.arguments,
       },
+      instructions: spec.instructions ?? null,
+      reasoning: spec.reasoning,
+      evidence: spec.evidence,
+      predictedImpact: spec.predictedImpact,
+      expiresInSeconds: spec.expiresInSeconds,
     });
     requiredAction.decisionId = item.id;
     requiredAction.expiresAt = item.expiresAt?.toISOString();

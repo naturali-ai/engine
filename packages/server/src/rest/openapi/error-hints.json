@@ -186,6 +186,16 @@
         }
       ]
     },
+    "DECIDER_HAS_DEPENDENTS": {
+      "http_status": 409,
+      "hint": "Clear `decider_id` on the guardrails in `meta.guardrail_ids` with `PATCH /api/v1/guardrails/{guardrail_id}`, or delete them, then delete the decider.",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/guardrails/{guardrail_id}"
+        }
+      ]
+    },
     "DECIDER_TOOL_NOT_CALLABLE": {
       "http_status": 400,
       "hint": "Point the decider at an `http`, `pipeline` or `builtin` tool with no `input` or `questions` in its `preset_parameters`; a `builtin` tool names its `action` there. Reach an `mcp` tool through a `pipeline` step, which names its own `action`.",

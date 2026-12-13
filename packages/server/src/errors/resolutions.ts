@@ -106,6 +106,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Request a new decision; pass a longer `expires_in`, or a longer `escalation.expires_in` on the decider, to give a person more time.',
   DECIDER_WAITS_ON_PERSON:
     'Point the scorer or node at a decider answered by an agent or a tool, without `escalation` for a playbook node, or change the decider with {{PATCH /deciders/{decider_id}}}.',
+  DECIDER_HAS_DEPENDENTS:
+    'Clear `decider_id` on the guardrails in `meta.guardrail_ids` with `{{PATCH /guardrails/{guardrail_id}}}`, or delete them, then delete the decider.',
   TOOL_HAS_DEPENDENTS:
     'Delete the deciders that name the tool, or point them at another answerer with `{{PATCH /deciders/{decider_id}}}`, then delete the tool. Accepted shares (`meta.accepted_share_count`) are revoked by retrying with `force=true`; ingestion rules (`meta.ingestion_rule_count`) are repointed with `{{PATCH /ingestion-rules/{ingestion_rule_id}}}`, or left without a converter by `force=true`.',
   ACTION_NOT_HELD:

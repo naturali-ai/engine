@@ -44,7 +44,7 @@ const invalid = (path: string, message: string): DomainError => {
   return new DomainError('VALIDATION_FAILED', `${path} ${message}`, { path });
 };
 
-const FIELD_OF: Record<DeciderQuestion['type'], string> = {
+const FIELD_OF: Record<Exclude<DeciderQuestion['type'], 'approval'>, string> = {
   predicate: 'probability',
   choice: 'choice',
   score: 'score',
@@ -184,7 +184,8 @@ const notPending = (row: DecisionRow): DomainError => {
 const questionsOf = async (row: DecisionRow): Promise<StoredQuestion[]> => {
   const approval = approvalQuestionOf(row.questions);
   if (approval) return [approval];
-  if (row.questions) return parseDeciderQuestions(row.questions);
+  if (row.questions)
+    return parseDeciderQuestions(row.questions, { approval: 'accepted' });
   const decider = await db.Decider.findOne({
     where: { publicId: row.deciderId, projectId: row.projectId },
     attributes: ['id'],
@@ -197,7 +198,8 @@ const questionsOf = async (row: DecisionRow): Promise<StoredQuestion[]> => {
   /* istanbul ignore next -- deleting a decider expires its pending decisions. */
   if (!archived) throw notPending(row);
   return parseDeciderQuestions(
-    (archived.config as { questions: unknown }).questions
+    (archived.config as { questions: unknown }).questions,
+    { approval: 'accepted' }
   );
 };
 
