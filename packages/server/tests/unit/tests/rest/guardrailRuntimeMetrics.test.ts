@@ -9,7 +9,7 @@ import {
 // calls it counts.
 
 const ceiling = (key: string, limit: number) => {
-  return { class: 'B', guard: { '<': [{ var: key }, limit] } };
+  return { class: 'guard', guard: { '<': [{ var: key }, limit] } };
 };
 
 describe('guardrail runtime metrics', () => {
@@ -40,7 +40,7 @@ describe('guardrail runtime metrics', () => {
   }) => {
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('TOOL_DISPATCH_FAILED');
-    expect(res.body.error.meta.outcome).toBe('tripwire');
+    expect(res.body.error.meta.outcome).toBe('trip');
   };
 
   describe('POST /api/v1/tools/{tool_id}/call', () => {
@@ -104,7 +104,7 @@ describe('guardrail runtime metrics', () => {
     test('runtime.tools.name selects a per-tool cap inside one guardrail', async () => {
       const lookupName = turn.unique('lookup');
       const guardrailId = await turn.createGuardrail({
-        class: 'B',
+        class: 'guard',
         guard: {
           if: [
             { '==': [{ var: 'runtime.tools.name' }, lookupName] },
@@ -216,7 +216,7 @@ describe('guardrail runtime metrics', () => {
         res.body.context_snapshot['runtime.projects.cost_usd.24h']
       ).toBeNull();
       expect(res.body.guard_result).toBe(false);
-      expect(res.body.decision).toBe('tripwire');
+      expect(res.body.outcome).toBe('trip');
     });
   });
 

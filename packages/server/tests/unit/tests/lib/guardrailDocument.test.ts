@@ -21,12 +21,12 @@ describe('validateGuardrailDocument', () => {
   describe('valid documents', () => {
     test('accepts a bare class literal', () => {
       expect(() => {
-        return validateGuardrailDocument({ class: 'C' });
+        return validateGuardrailDocument({ class: 'require_decision' });
       }).not.toThrow();
     });
 
     test('accepts each of A/B/C/D as a literal', () => {
-      for (const klass of ['A', 'B', 'C', 'D']) {
+      for (const klass of ['execute', 'guard', 'require_decision', 'block']) {
         expect(() => {
           return validateGuardrailDocument({ class: klass });
         }).not.toThrow();
@@ -36,15 +36,20 @@ describe('validateGuardrailDocument', () => {
     test('accepts a class expression over args with a guard over context/runtime', () => {
       expect(() => {
         return validateGuardrailDocument({
-          default_class: 'C',
-          class: { if: [{ '<': [{ var: 'args.amount' }, 500] }, 'B', 'C'] },
+          default_class: 'require_decision',
+          class: {
+            if: [
+              { '<': [{ var: 'args.amount' }, 500] },
+              'guard',
+              'require_decision',
+            ],
+          },
           guard: {
             and: [
               { '<=': [{ var: 'args.amount' }, { var: 'context.max_daily' }] },
               { '<': [{ var: 'runtime.projects.cost_usd.24h' }, 1000] },
             ],
           },
-          escalate: true,
         });
       }).not.toThrow();
     });
@@ -53,7 +58,7 @@ describe('validateGuardrailDocument', () => {
       for (const key of RUNTIME_CONTEXT_CATALOG) {
         expect(() => {
           return validateGuardrailDocument({
-            class: 'B',
+            class: 'guard',
             guard: { '!=': [{ var: key }, null] },
           });
         }).not.toThrow();
@@ -63,7 +68,7 @@ describe('validateGuardrailDocument', () => {
     test('accepts a var with a default value that is itself an expression', () => {
       expect(() => {
         return validateGuardrailDocument({
-          class: 'B',
+          class: 'guard',
           guard: {
             '<': [{ var: ['context.spent', { var: 'args.fallback' }] }, 10],
           },
@@ -86,8 +91,8 @@ describe('validateGuardrailDocument', () => {
                     { '!!': { var: 'content.type' } },
                   ],
                 },
-                'D',
-                'A',
+                'block',
+                'execute',
               ],
             },
           });
@@ -98,7 +103,7 @@ describe('validateGuardrailDocument', () => {
     test('accepts the reduce scope vars current and accumulator', () => {
       expect(() => {
         return validateGuardrailDocument({
-          class: 'B',
+          class: 'guard',
           guard: {
             '<': [
               {
@@ -118,7 +123,7 @@ describe('validateGuardrailDocument', () => {
     test('accepts the element itself and its index', () => {
       expect(() => {
         return validateGuardrailDocument({
-          class: 'B',
+          class: 'guard',
           guard: {
             all: [
               { var: 'args.items' },
@@ -132,7 +137,7 @@ describe('validateGuardrailDocument', () => {
     test('accepts a root var reached from inside an iterator through ../..', () => {
       expect(() => {
         return validateGuardrailDocument({
-          class: 'B',
+          class: 'guard',
           guard: {
             some: [
               { var: 'args.items' },
@@ -151,7 +156,7 @@ describe('validateGuardrailDocument', () => {
     test('checks the namespace of a root var reached through ../..', () => {
       expectValidationError(
         {
-          class: 'B',
+          class: 'guard',
           guard: {
             some: [
               { var: 'args.items' },
@@ -166,7 +171,7 @@ describe('validateGuardrailDocument', () => {
     test('checks the runtime catalog for a root var reached through ../..', () => {
       expectValidationError(
         {
-          class: 'B',
+          class: 'guard',
           guard: {
             all: [
               { var: 'args.items' },
@@ -180,7 +185,7 @@ describe('validateGuardrailDocument', () => {
 
     test('checks the namespace of the iterated array', () => {
       expectValidationError(
-        { class: 'B', guard: { some: [{ var: 'items' }, true] } },
+        { class: 'guard', guard: { some: [{ var: 'items' }, true] } },
         /'items' is outside/
       );
     });
@@ -188,7 +193,7 @@ describe('validateGuardrailDocument', () => {
     test('checks the namespace of the reduce initial value', () => {
       expectValidationError(
         {
-          class: 'B',
+          class: 'guard',
           guard: {
             reduce: [
               { var: 'args.items' },
@@ -210,7 +215,10 @@ describe('validateGuardrailDocument', () => {
     });
 
     test('rejects an unknown top-level field', () => {
-      expectValidationError({ class: 'C', rules: [] }, /unknown field 'rules'/);
+      expectValidationError(
+        { class: 'require_decision', rules: [] },
+        /unknown field 'rules'/
+      );
     });
 
     // The document's field list lives in `GuardrailDocument`, and the schema is
@@ -223,14 +231,14 @@ describe('validateGuardrailDocument', () => {
       });
 
       expectValidationError(
-        { class: 'C', rules: [] },
+        { class: 'require_decision', rules: [] },
         new RegExp(`Allowed fields: ${[...allowedFields].join(', ')}\\.`)
       );
     });
 
     test('rejects a missing class', () => {
       expectValidationError(
-        { default_class: 'C' },
+        { default_class: 'require_decision' },
         /missing the required 'class'/
       );
     });
@@ -240,38 +248,36 @@ describe('validateGuardrailDocument', () => {
     });
 
     test('rejects a class that is a non-logic object', () => {
-      expectValidationError(
-        { class: { foo: 1 } },
-        /class' must be a class literal/
-      );
+      expectValidationError({ class: { foo: 1 } }, /class' must be one of/);
     });
 
     test('rejects an invalid default_class', () => {
       expectValidationError(
-        { class: 'B', default_class: 'Z' },
+        { class: 'guard', default_class: 'Z' },
         /default_class' must be one of/
       );
     });
 
     test('rejects a guard that is not a JSON Logic expression', () => {
       expectValidationError(
-        { class: 'B', guard: { foo: 1 } },
+        { class: 'guard', guard: { foo: 1 } },
         /guard' must be a JSON Logic expression/
       );
     });
 
-    test('rejects a non-boolean escalate', () => {
-      expectValidationError(
-        { class: 'B', escalate: 'yes' },
-        /escalate' must be a boolean/
-      );
+    test('rejects escalate: a failing guard always trips', () => {
+      expectValidationError({ class: 'guard', escalate: true }, /escalate/);
+    });
+
+    test('rejects a letter class', () => {
+      expectValidationError({ class: 'C' }, /must be one of/);
     });
   });
 
   describe('variable namespace rejections (fail-closed)', () => {
     test('rejects a class expression referencing an out-of-namespace var', () => {
       expectValidationError(
-        { class: { if: [{ var: 'foo.bar' }, 'B', 'C'] } },
+        { class: { if: [{ var: 'foo.bar' }, 'guard', 'require_decision'] } },
         /class expression references an unknown variable/
       );
     });
@@ -279,7 +285,7 @@ describe('validateGuardrailDocument', () => {
     test('rejects a guard referencing a runtime key outside the catalog', () => {
       expectValidationError(
         {
-          class: 'B',
+          class: 'guard',
           guard: { '<': [{ var: 'runtime.projects.cost_usd.90d' }, 1] },
         },
         /not in the runtime\.\* catalog/
@@ -288,7 +294,7 @@ describe('validateGuardrailDocument', () => {
 
     test('rejects a bare runtime namespace reference', () => {
       expectValidationError(
-        { class: 'B', guard: { '!=': [{ var: 'runtime' }, null] } },
+        { class: 'guard', guard: { '!=': [{ var: 'runtime' }, null] } },
         /references an unknown variable/
       );
     });
@@ -296,7 +302,7 @@ describe('validateGuardrailDocument', () => {
     test('rejects a namespace other than args, context and runtime', () => {
       expectValidationError(
         {
-          class: 'B',
+          class: 'guard',
           guard: { '<': [{ var: 'naturaliEngine.projects.cost_usd.24h' }, 1] },
         },
         /outside the args\.\* \/ context\.\* \/ runtime\.\* namespaces/
@@ -306,7 +312,7 @@ describe('validateGuardrailDocument', () => {
     test('accepts bare args and context namespace references', () => {
       expect(() => {
         return validateGuardrailDocument({
-          class: 'B',
+          class: 'guard',
           guard: { and: [{ var: 'args' }, { var: 'context' }] },
         });
       }).not.toThrow();
@@ -314,7 +320,10 @@ describe('validateGuardrailDocument', () => {
 
     test('accepts a positive-integer expires_in (default approval window)', () => {
       expect(() => {
-        return validateGuardrailDocument({ class: 'C', expires_in: 259200 });
+        return validateGuardrailDocument({
+          class: 'require_decision',
+          expires_in: 259200,
+        });
       }).not.toThrow();
     });
   });
@@ -322,22 +331,22 @@ describe('validateGuardrailDocument', () => {
   describe('expires_in', () => {
     test('rejects a non-positive expires_in', () => {
       expectValidationError(
-        { class: 'C', expires_in: 0 },
+        { class: 'require_decision', expires_in: 0 },
         /expires_in.*positive integer/i
       );
       expectValidationError(
-        { class: 'C', expires_in: -60 },
+        { class: 'require_decision', expires_in: -60 },
         /expires_in.*positive integer/i
       );
     });
 
     test('rejects a non-integer expires_in', () => {
       expectValidationError(
-        { class: 'C', expires_in: 1.5 },
+        { class: 'require_decision', expires_in: 1.5 },
         /expires_in.*positive integer/i
       );
       expectValidationError(
-        { class: 'C', expires_in: '3600' },
+        { class: 'require_decision', expires_in: '3600' },
         /expires_in.*positive integer/i
       );
     });

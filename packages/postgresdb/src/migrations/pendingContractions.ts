@@ -14,6 +14,21 @@ export type PendingContraction = {
 
 export const PENDING_CONTRACTIONS: PendingContraction[] = [
   {
+    expand: '2026-12-13-guardrail-outcomes',
+    oldShape:
+      'letter classes and `escalate` in guardrails.document and guardrail_versions.config; route_to_approval / blocked / tripwire in guardrail_evaluations.decision; on_approval_expiry in agent_versions.config; approval_expired in exception_items.kind',
+    shims: [
+      'packages/postgresdb/src/models/AgentVersion.ts',
+      'packages/postgresdb/src/models/ExceptionItem.ts',
+      'packages/postgresdb/src/models/Guardrail.ts',
+      'packages/postgresdb/src/models/GuardrailVersion.ts',
+      'packages/postgresdb/src/utils/guardrailVocabulary.ts',
+      'packages/postgresdb/tests/unit/tests/migrationGuardrailOutcomes.test.ts',
+      'packages/server/src/lib/claimLiveEvidenceReads.ts',
+      'packages/server/src/lib/exceptions.ts',
+    ],
+  },
+  {
     expand: '2026-12-12-approvals-are-decisions',
     oldShape:
       'approval_items and the ApprovalItem model; approvals: actions in stored statements; the approval_created and approval_resolved activity kinds',

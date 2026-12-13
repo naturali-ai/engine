@@ -133,7 +133,7 @@ describe('Formation resource authorization', () => {
               },
               MyGuardrail: {
                 type: 'guardrail',
-                properties: { name: 'fra-guardrail', class: 'A' },
+                properties: { name: 'fra-guardrail', class: 'execute' },
               },
             },
           },
@@ -341,7 +341,7 @@ describe('Formation resource authorization', () => {
               },
               MyGuardrail: {
                 type: 'guardrail',
-                properties: { name: 'fra-planned-guardrail', class: 'A' },
+                properties: { name: 'fra-planned-guardrail', class: 'execute' },
               },
             },
           },
@@ -407,7 +407,7 @@ describe('Formation resource authorization', () => {
               },
               Added: {
                 type: 'guardrail',
-                properties: { name: 'fra-added-guardrail', class: 'A' },
+                properties: { name: 'fra-added-guardrail', class: 'execute' },
               },
             },
           },

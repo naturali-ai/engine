@@ -2,7 +2,7 @@ import { isPlainObject } from './plainObject';
 import { stableDigest } from './stableDigest';
 import type { ToolCallRunsAs } from './toolCallRunsAs';
 
-// Used solely by the guardrail interceptor when a class-C guardrail files an
+// Used solely by the guardrail interceptor when a `require_decision` guardrail files an
 // approval — guardrails are the single tool-call gating mechanism.
 
 // Absent an `expires_in` on the caller, a tool-call approval defaults to a 24h

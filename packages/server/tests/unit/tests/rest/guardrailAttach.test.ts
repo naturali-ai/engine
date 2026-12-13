@@ -30,7 +30,11 @@ describe('Guardrail attachment (guardrail_ids)', () => {
   const createGuardrail = async (name: string): Promise<string> => {
     const res = await authenticatedTestClient(userToken)
       .post('/api/v1/guardrails')
-      .send({ project_id: projectId, name, document: { class: 'C' } });
+      .send({
+        project_id: projectId,
+        name,
+        document: { class: 'require_decision' },
+      });
     expect(res.status).toBe(201);
     return res.body.id;
   };
@@ -106,7 +110,7 @@ describe('Guardrail attachment (guardrail_ids)', () => {
         .send({
           project_id: otherProjectRes.body.id,
           name: 'Foreign',
-          document: { class: 'C' },
+          document: { class: 'require_decision' },
         });
 
       const res = await authenticatedTestClient(userToken)

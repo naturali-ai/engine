@@ -20,13 +20,13 @@ const KNOWLEDGE = 'runtime.generations.knowledge_results.total';
 /** Sign-off once the turn has read anything the key counts. */
 const holdAfter = (key: string) => {
   return {
-    default_class: 'C',
-    class: { if: [{ '>': [{ var: key }, 0] }, 'C', 'A'] },
+    default_class: 'require_decision',
+    class: { if: [{ '>': [{ var: key }, 0] }, 'require_decision', 'execute'] },
   };
 };
 
 const OK = { ok: true };
-const PENDING = expect.objectContaining({ status: 'pending_approval' });
+const PENDING = expect.objectContaining({ status: 'pending_decision' });
 
 describe('runtime.generations.* — what the turn has read', () => {
   let turn: AgentToolTurn;
@@ -155,7 +155,9 @@ describe('runtime.generations.* — what the turn has read', () => {
 
     test('a call the gate holds counts nothing', async () => {
       const held = await turn.createTool({
-        guardrail_ids: [await turn.createGuardrail({ class: 'C' })],
+        guardrail_ids: [
+          await turn.createGuardrail({ class: 'require_decision' }),
+        ],
       });
       const write = await turn.createTool({
         guardrail_ids: [await turn.createGuardrail(holdAfter(UNTRUSTED))],
@@ -463,7 +465,7 @@ describe('runtime.generations.* — what the turn has read', () => {
 
       expect(res.status).toBe(422);
       expect(res.body.error.code).toBe('TOOL_DISPATCH_FAILED');
-      expect(res.body.error.meta.outcome).toBe('route_to_approval');
+      expect(res.body.error.meta.outcome).toBe('require_decision');
     });
 
     test('an unserved generations key is refused at write time', async () => {

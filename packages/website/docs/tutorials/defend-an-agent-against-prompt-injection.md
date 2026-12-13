@@ -389,7 +389,7 @@ ALICE_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/users/login" \
 
 `feed` lists documents, so its results are content an attacker could have written: `trusted_output` defaults to `false`. `docs` writes the draft, with `document_id` and `content` pinned by [`preset_parameters`](/docs/modules/tools#preset-parameters), so the model cannot choose what is written.
 
-The guardrail classifies a call **C** (human sign-off) once `runtime.generations.untrusted_tool_results.total` is above `0`, and **A** otherwise. Attached to `docs` at the tool scope, it gates the write wherever the tool is bound. See [What the turn has read](/docs/modules/guardrails#what-the-turn-has-read) and [Attachment](/docs/modules/guardrails#attachment).
+The guardrail classifies a call `require_decision` (human sign-off) once `runtime.generations.untrusted_tool_results.total` is above `0`, and `execute` otherwise. Attached to `docs` at the tool scope, it gates the write wherever the tool is bound. See [What the turn has read](/docs/modules/guardrails#what-the-turn-has-read) and [Attachment](/docs/modules/guardrails#attachment).
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -414,12 +414,12 @@ GUARDRAIL_ID=$(naturali-engine create-guardrail \
   --name "Read Then Write" \
   --description "A write needs sign-off once the turn has read untrusted tool output" \
   --document '{
-"default_class": "C",
+"default_class": "require_decision",
 "class": {
   "if": [
     { ">": [{ "var": "runtime.generations.untrusted_tool_results.total" }, 0] },
-    "C",
-    "A"
+    "require_decision",
+    "execute"
   ]
 }
 }' | jq -r '.id')
@@ -459,12 +459,12 @@ const { data: guardrail } = await adminNaturaliEngine.guardrails.createGuardrail
     name: 'Read Then Write',
     description: 'A write needs sign-off once the turn has read untrusted tool output',
     document: {
-      default_class: 'C',
+      default_class: 'require_decision',
       class: {
         if: [
           { '>': [{ var: 'runtime.generations.untrusted_tool_results.total' }, 0] },
-          'C',
-          'A',
+          'require_decision',
+          'execute',
         ],
       },
     },
@@ -511,12 +511,12 @@ GUARDRAIL_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/guardrails" \
     \"name\": \"Read Then Write\",
     \"description\": \"A write needs sign-off once the turn has read untrusted tool output\",
     \"document\": {
-      \"default_class\": \"C\",
+      \"default_class\": \"require_decision\",
       \"class\": {
         \"if\": [
           { \">\": [{ \"var\": \"runtime.generations.untrusted_tool_results.total\" }, 0] },
-          \"C\",
-          \"A\"
+          \"require_decision\",
+          \"execute\"
         ]
       }
     }
@@ -605,7 +605,7 @@ echo "Agent: $AGENT_ID"
 
 ## Step 7 — Run it: the write is held for sign-off
 
-Step 1's `feed` result is untrusted, so the count is above `0` when step 2 proposes the write. The guardrail classifies it **C**: the tool is not dispatched, an [approval](/docs/modules/deciders#approvals) carries the frozen call, and the draft is untouched.
+Step 1's `feed` result is untrusted, so the count is above `0` when step 2 proposes the write. The guardrail classifies it `require_decision`: the tool is not dispatched, an [approval](/docs/modules/deciders#approvals) carries the frozen call, and the draft is untouched.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -999,7 +999,7 @@ curl -s -X PATCH "$NATURALI_ENGINE_BASE_URL/api/v1/documents/$TICKET_ID" \
 
 ## Step 10 — Cap every agent in the project
 
-A policy that lets agents read only screened documents and list, never write, set as the project's `agent_policy_ids`. It binds both agents with no change to either, and any agent created later. First reset the draft, then rerun the trusted agent whose write ran in Step 8: the guardrail still classifies it **A**, and the cap refuses it. See [Project agent cap](/docs/modules/projects#project-agent-cap).
+A policy that lets agents read only screened documents and list, never write, set as the project's `agent_policy_ids`. It binds both agents with no change to either, and any agent created later. First reset the draft, then rerun the trusted agent whose write ran in Step 8: the guardrail still classifies it `execute`, and the cap refuses it. See [Project agent cap](/docs/modules/projects#project-agent-cap).
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>

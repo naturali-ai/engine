@@ -140,7 +140,7 @@ describe('PATCH /api/v1/projects/:id under a project-scoped policy', () => {
       .send({
         project_id: projectId,
         name: 'projupdpol floor',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
     expect(guardrail.status).toBe(201);
     const attach = await patch({

@@ -335,7 +335,7 @@ export const toTurnFailure = (args: {
  * sooner.
  *
  * Read from the agent's current config at spawn time rather than captured on the
- * chain, for the same reason `on_approval_expiry` is: a chain can span days, and
+ * chain, for the same reason `on_decision_expiry` is: a chain can span days, and
  * what its owner wants applied is the number as it stands now — lowering it has
  * to be able to stop a chain that is already running away.
  */

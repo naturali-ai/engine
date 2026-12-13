@@ -3718,7 +3718,7 @@ describe('Tasks', () => {
           .send({
             project_id: projectId,
             name: `block-all-${Math.random().toString(36).slice(2)}`,
-            document: { class: 'D' },
+            document: { class: 'block' },
           })
       ).body.id;
 

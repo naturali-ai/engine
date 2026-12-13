@@ -301,7 +301,7 @@ describe('Approval resolution by permission', () => {
         .send({
           project_id: projectId,
           name: unique('resolve-guard'),
-          document: { class: 'C', resolver_kinds: ['user'] },
+          document: { class: 'require_decision', resolver_kinds: ['user'] },
         });
 
       expect(res.status).toBe(400);
@@ -323,7 +323,7 @@ describe('Approval resolution by permission', () => {
                 type: 'guardrail',
                 properties: {
                   name: unique('formation-guard'),
-                  class: 'C',
+                  class: 'require_decision',
                   resolver_kinds: ['user'],
                 },
               },

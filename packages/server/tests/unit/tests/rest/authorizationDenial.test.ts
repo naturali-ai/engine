@@ -125,7 +125,7 @@ describe('authorization denials', () => {
           resources: {
             MyGuardrail: {
               type: 'guardrail',
-              properties: { name: 'authz-deny-guardrail', class: 'A' },
+              properties: { name: 'authz-deny-guardrail', class: 'execute' },
             },
           },
         },

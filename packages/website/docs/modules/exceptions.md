@@ -32,7 +32,7 @@ Exceptions are **auto-filed** (or filed as `manual`); there is no public create 
 | `project_id` | string | Owning project |
 | `status` | string | `open`, `acknowledged`, `resolved` |
 | `severity` | string | `info`, `warning`, `critical` |
-| `kind` | string | `run_failed`, `guardrail_tripwire`, `approval_expired`, `quota_unpriced`, `event_trigger_loop`, `chain_limit`, `mcp_definition_drift`, `manual` |
+| `kind` | string | `run_failed`, `guardrail_tripwire`, `decision_expired`, `quota_unpriced`, `event_trigger_loop`, `chain_limit`, `mcp_definition_drift`, `manual` |
 | `title` | string | Human-readable one-line summary |
 | `detail` | object \| null | Structured context (tool, error, guardrail version) |
 | `occurrence_count` | integer | Times this exact failure was observed while open |
@@ -59,7 +59,7 @@ Severity is keyed to actionability. Each `kind` has a default a producer may ove
 |---|---|---|
 | `run_failed` | `critical` | A run died after exhausting retries — needs intervention |
 | `guardrail_tripwire` | `warning` | The guard worked as designed; also a feedback-loop signal |
-| `approval_expired` | `warning` | Fail-safe missed SLA — the action never ran |
+| `decision_expired` | `warning` | Fail-safe missed SLA — the action never ran |
 | `quota_unpriced` | `warning` | A cost cap is measuring less than it caps; needs a config fix, not incident response |
 | `event_trigger_loop` | `warning` | The causation guard stopped a self-feeding [event trigger](./triggers.md#loops-and-cost); the wiring still needs a human |
 | `chain_limit` | `warning` | A [continuation chain](./chains.md) spent its generation budget — the guard stopped it, and an agent that cannot terminate on its own still needs a human |
@@ -70,7 +70,7 @@ Severity is keyed to actionability. Each `kind` has a default a producer may ove
 
 Identical failures fold into one **open** item: a partial unique index keys at most one open exception per dedup key; recurrences bump `occurrence_count` and `last_seen_at` in one statement, so concurrent recurrences each count (only the first emits `exceptions.created`). Resolving frees the key, so a later recurrence opens a fresh item. `manual` items are never deduped.
 
-The kinds a generation raises (`guardrail_tripwire`, `chain_limit`, and `approval_expired` through the generation that proposed the call) carry that generation's `actor_id`, and the actor is part of their dedup key: the same guardrail tripped on the same agent and tool by two actors is two items, each counting its own occurrences. Every other kind has `actor_id: null`.
+The kinds a generation raises (`guardrail_tripwire`, `chain_limit`, and `decision_expired` through the generation that proposed the call) carry that generation's `actor_id`, and the actor is part of their dedup key: the same guardrail tripped on the same agent and tool by two actors is two items, each counting its own occurrences. Every other kind has `actor_id: null`.
 
 ### Triage lifecycle
 
@@ -82,7 +82,7 @@ Filed as `open`. **Acknowledge** (`acknowledged`) signals someone is on it; **re
 
 ### Producers
 
-Producers subscribe to platform events: `run_failed` rides `orchestration_runs.failed` of a top-level run (a child run's failure is its parent node's: a `loop` under `on_item_error: collect` records it in `results`, anything else fails the parent, which files it), `approval_expired` rides `decisions.expired` of a decision holding an [approval](./deciders.md#approvals) (`detail.decision_id` names it), `guardrail_tripwire` rides `guardrails.tripwire` from the guardrail dispatch path. Filing is fire-and-forget.
+Producers subscribe to platform events: `run_failed` rides `orchestration_runs.failed` of a top-level run (a child run's failure is its parent node's: a `loop` under `on_item_error: collect` records it in `results`, anything else fails the parent, which files it), `decision_expired` rides `decisions.expired` of a decision holding an [approval](./deciders.md#approvals) (`detail.decision_id` names it), `guardrail_tripwire` rides `guardrails.tripwire` from the guardrail dispatch path. Filing is fire-and-forget.
 
 `event_trigger_loop` is filed by the [event-trigger](./triggers.md#loops-and-cost) dispatcher when a trigger refuses to extend the causal chain that reached it (the chain already names it, or is past the depth cap). Deduped on trigger and reason, so `occurrence_count` is how often it was refused; `detail` carries the chain and event name, the only place that wiring is visible (events are not persisted).
 

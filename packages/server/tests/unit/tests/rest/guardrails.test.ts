@@ -11,11 +11,13 @@ const GUARDRAIL_ACTIONS = [
   'guardrails:EvaluateGuardrail',
 ];
 
-// A class-B-below-500 / C-above document with a 24h-spend guard — the canonical
+// A guard-below-500 / C-above document with a 24h-spend guard — the canonical
 // example from the guardrails module docs.
 const budgetDocument = {
-  default_class: 'C',
-  class: { if: [{ '<': [{ var: 'args.amount' }, 500] }, 'B', 'C'] },
+  default_class: 'require_decision',
+  class: {
+    if: [{ '<': [{ var: 'args.amount' }, 500] }, 'guard', 'require_decision'],
+  },
   guard: { '<': [{ var: 'runtime.projects.cost_usd.24h' }, 1000] },
 };
 
@@ -91,7 +93,7 @@ describe('Guardrails', () => {
       expect(response.body.context_mode).toBe('merge');
       expect(response.body.context_tool_id).toBeNull();
       // The snake_case document field survives caseTransform unmangled.
-      expect(response.body.document.default_class).toBe('C');
+      expect(response.body.document.default_class).toBe('require_decision');
       expect(response.body.document.class).toEqual(budgetDocument.class);
       // internal DB id is never exposed
       expect(response.body.internalId).toBeUndefined();
@@ -103,10 +105,10 @@ describe('Guardrails', () => {
         .send({
           project_id: projectId,
           name: 'Always Sign-off',
-          document: { class: 'C' },
+          document: { class: 'require_decision' },
         });
       expect(response.status).toBe(201);
-      expect(response.body.document.class).toBe('C');
+      expect(response.body.document.class).toBe('require_decision');
     });
 
     test('a document supplied as a JSON-encoded string is refused by the schema', async () => {
@@ -115,30 +117,39 @@ describe('Guardrails', () => {
         .send({
           project_id: projectId,
           name: 'String Document',
-          document: JSON.stringify({ class: 'B', escalate: true }),
+          document: JSON.stringify({ class: 'guard' }),
         });
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe('VALIDATION_FAILED');
     });
 
     test('unauthenticated request returns 401', async () => {
-      const response = await testClient
-        .post('/api/v1/guardrails')
-        .send({ project_id: projectId, name: 'X', document: { class: 'C' } });
+      const response = await testClient.post('/api/v1/guardrails').send({
+        project_id: projectId,
+        name: 'X',
+        document: { class: 'require_decision' },
+      });
       expect(response.status).toBe(401);
     });
 
     test('user without permission returns 404', async () => {
       const response = await authenticatedTestClient(noPermToken)
         .post('/api/v1/guardrails')
-        .send({ project_id: projectId, name: 'X', document: { class: 'C' } });
+        .send({
+          project_id: projectId,
+          name: 'X',
+          document: { class: 'require_decision' },
+        });
       expect(response.status).toBe(403);
     });
 
     test('missing name returns 400', async () => {
       const response = await authenticatedTestClient(userToken)
         .post('/api/v1/guardrails')
-        .send({ project_id: projectId, document: { class: 'C' } });
+        .send({
+          project_id: projectId,
+          document: { class: 'require_decision' },
+        });
       expect(response.status).toBe(400);
     });
 
@@ -156,7 +167,7 @@ describe('Guardrails', () => {
         .send({
           project_id: projectId,
           name: 'Bad',
-          document: { class: 'C', rules: [] },
+          document: { class: 'require_decision', rules: [] },
         });
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe('VALIDATION_FAILED');
@@ -171,7 +182,7 @@ describe('Guardrails', () => {
         .send({
           project_id: projectId,
           name: 'Bad',
-          document: { default_class: 'C' },
+          document: { default_class: 'require_decision' },
         });
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe('VALIDATION_FAILED');
@@ -184,7 +195,7 @@ describe('Guardrails', () => {
           project_id: projectId,
           name: 'Bad',
           document: {
-            class: 'B',
+            class: 'guard',
             guard: { '<': [{ var: 'runtime.projects.cost_usd.90d' }, 1] },
           },
         });
@@ -211,7 +222,7 @@ describe('Guardrails', () => {
         .send({
           project_id: projectId,
           name: 'Bad Mode',
-          document: { class: 'C' },
+          document: { class: 'require_decision' },
           context_mode: 'sideways',
         });
       expect(response.status).toBe(400);
@@ -221,7 +232,7 @@ describe('Guardrails', () => {
     test('admin without project scoping and no project_id returns 400', async () => {
       const response = await authenticatedTestClient(adminToken)
         .post('/api/v1/guardrails')
-        .send({ name: 'No Project', document: { class: 'C' } });
+        .send({ name: 'No Project', document: { class: 'require_decision' } });
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe('VALIDATION_FAILED');
       expect(response.body.error.message).toBe('project_id is required');
@@ -277,7 +288,7 @@ describe('Guardrails', () => {
       );
       expect(response.status).toBe(200);
       expect(response.body.id).toBe(guardrailId);
-      expect(response.body.document.default_class).toBe('C');
+      expect(response.body.document.default_class).toBe('require_decision');
     });
 
     test('unauthenticated request returns 401', async () => {
@@ -323,7 +334,7 @@ describe('Guardrails', () => {
         .send({
           project_id: projectId,
           name: 'Patch Target',
-          document: { class: 'C' },
+          document: { class: 'require_decision' },
         });
       patchId = res.body.id;
     });
@@ -350,10 +361,26 @@ describe('Guardrails', () => {
     test('a document write bumps and archives the version', async () => {
       const response = await authenticatedTestClient(userToken)
         .patch(`/api/v1/guardrails/${patchId}`)
-        .send({ document: { class: 'B', escalate: true } });
+        .send({ document: { class: 'guard', expires_in: 600 } });
       expect(response.status).toBe(200);
       expect(response.body.version).toBe(2);
-      expect(response.body.document.escalate).toBe(true);
+      expect(response.body.document.expires_in).toBe(600);
+    });
+
+    test('a document naming escalate is refused: a failing guard always trips', async () => {
+      const response = await authenticatedTestClient(userToken)
+        .patch(`/api/v1/guardrails/${patchId}`)
+        .send({ document: { class: 'guard', escalate: true } });
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    });
+
+    test('a letter class is refused', async () => {
+      const response = await authenticatedTestClient(userToken)
+        .patch(`/api/v1/guardrails/${patchId}`)
+        .send({ document: { class: 'C' } });
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_FAILED');
     });
 
     test('invalid document returns 400', async () => {
@@ -389,12 +416,12 @@ describe('Guardrails', () => {
         .send({
           project_id: projectId,
           name: 'Versioned',
-          document: { class: 'C' },
+          document: { class: 'require_decision' },
         });
       versionedId = res.body.id;
       await authenticatedTestClient(userToken)
         .patch(`/api/v1/guardrails/${versionedId}`)
-        .send({ document: { class: 'B' } });
+        .send({ document: { class: 'guard' } });
     });
 
     test('fetches the original archived version', async () => {
@@ -404,7 +431,7 @@ describe('Guardrails', () => {
       expect(response.status).toBe(200);
       expect(response.body.guardrail_id).toBe(versionedId);
       expect(response.body.version).toBe(1);
-      expect(response.body.config.document.class).toBe('C');
+      expect(response.body.config.document.class).toBe('require_decision');
     });
 
     test('fetches a later archived version', async () => {
@@ -412,7 +439,7 @@ describe('Guardrails', () => {
         `/api/v1/guardrails/${versionedId}/versions/2`
       );
       expect(response.status).toBe(200);
-      expect(response.body.config.document.class).toBe('B');
+      expect(response.body.config.document.class).toBe('guard');
     });
 
     test('unknown version returns 404', async () => {
@@ -444,7 +471,7 @@ describe('Guardrails', () => {
         .send({
           project_id: projectId,
           name: 'Undeletable By NoPerm',
-          document: { class: 'C' },
+          document: { class: 'require_decision' },
         });
 
       const response = await authenticatedTestClient(noPermToken).delete(
@@ -459,7 +486,7 @@ describe('Guardrails', () => {
         .send({
           project_id: projectId,
           name: 'Throwaway',
-          document: { class: 'C' },
+          document: { class: 'require_decision' },
         });
       const id = createRes.body.id;
 
@@ -512,8 +539,14 @@ describe('Guardrails', () => {
           project_id: projectId,
           name: 'Dry-run Guardrail',
           document: {
-            default_class: 'C',
-            class: { if: [{ '<': [{ var: 'args.amount' }, 500] }, 'B', 'C'] },
+            default_class: 'require_decision',
+            class: {
+              if: [
+                { '<': [{ var: 'args.amount' }, 500] },
+                'guard',
+                'require_decision',
+              ],
+            },
             guard: { '==': [{ var: 'context.tier' }, 'trusted'] },
           },
         });
@@ -527,7 +560,7 @@ describe('Guardrails', () => {
       expect(response.status).toBe(404);
     });
 
-    test('returns the would-be record and executes nothing (class B, guard passes)', async () => {
+    test('returns the would-be record and executes nothing (guard, guard passes)', async () => {
       const response = await authenticatedTestClient(userToken)
         .post(`/api/v1/guardrails/${evalGuardrailId}/evaluate`)
         .send({
@@ -538,8 +571,8 @@ describe('Guardrails', () => {
       expect(response.status).toBe(200);
       expect(response.body.kind).toBe('guardrail_evaluation');
       expect(response.body.guardrail_id).toBe(evalGuardrailId);
-      expect(response.body.class).toBe('B');
-      expect(response.body.decision).toBe('execute');
+      expect(response.body.class).toBe('guard');
+      expect(response.body.outcome).toBe('execute');
       expect(response.body.guard_result).toBe(true);
       expect(response.body.context_source).toBe('caller');
       // Only the referenced vars are snapshotted, at their evaluation-time values.
@@ -547,17 +580,17 @@ describe('Guardrails', () => {
       expect(response.body.context_snapshot['context.tier']).toBe('trusted');
     });
 
-    test('resolves class C above the threshold → route_to_approval', async () => {
+    test('resolves require_decision above the threshold → require_decision', async () => {
       const response = await authenticatedTestClient(userToken)
         .post(`/api/v1/guardrails/${evalGuardrailId}/evaluate`)
         .send({ args: { amount: 999 } });
 
       expect(response.status).toBe(200);
-      expect(response.body.class).toBe('C');
-      expect(response.body.decision).toBe('route_to_approval');
+      expect(response.body.class).toBe('require_decision');
+      expect(response.body.outcome).toBe('require_decision');
     });
 
-    test('a failing class-B guard trips (tripwire) in the dry run', async () => {
+    test('a failing guard guard trips (trip) in the dry run', async () => {
       const response = await authenticatedTestClient(userToken)
         .post(`/api/v1/guardrails/${evalGuardrailId}/evaluate`)
         .send({
@@ -566,23 +599,23 @@ describe('Guardrails', () => {
         });
 
       expect(response.status).toBe(200);
-      expect(response.body.class).toBe('B');
+      expect(response.body.class).toBe('guard');
       expect(response.body.guard_result).toBe(false);
-      expect(response.body.decision).toBe('tripwire');
+      expect(response.body.outcome).toBe('trip');
     });
 
     test('a multi-word snake_case context var resolves through caseTransform', async () => {
       // `guardrail_context` is a pass-through bag, so a caller's snake_case key
       // reaches evaluation verbatim and the document's `var` resolves. Camelised
-      // in transit, the canonical budget example hard-stops every class-B call.
+      // in transit, the canonical budget example hard-stops every guard call.
       const res = await authenticatedTestClient(userToken)
         .post('/api/v1/guardrails')
         .send({
           project_id: projectId,
           name: 'Snake-case Budget Guardrail',
           document: {
-            default_class: 'C',
-            class: 'B',
+            default_class: 'require_decision',
+            class: 'guard',
             guard: {
               '<=': [
                 { var: 'args.amount' },
@@ -601,9 +634,9 @@ describe('Guardrails', () => {
         });
 
       expect(response.status).toBe(200);
-      expect(response.body.class).toBe('B');
+      expect(response.body.class).toBe('guard');
       expect(response.body.guard_result).toBe(true);
-      expect(response.body.decision).toBe('execute');
+      expect(response.body.outcome).toBe('execute');
       // The snapshot records the resolved value, not a spurious null.
       expect(response.body.context_snapshot['context.max_daily_budget']).toBe(
         500
@@ -625,8 +658,8 @@ describe('Guardrails', () => {
                     { '!!': { var: 'content.type' } },
                   ],
                 },
-                'D',
-                'A',
+                'block',
+                'execute',
               ],
             },
           },
@@ -639,8 +672,8 @@ describe('Guardrails', () => {
         .send({ args: { messages } });
 
       expect(response.status).toBe(200);
-      expect(response.body.class).toBe('D');
-      expect(response.body.decision).toBe('blocked');
+      expect(response.body.class).toBe('block');
+      expect(response.body.outcome).toBe('block');
       expect(response.body.context_snapshot).toEqual({
         'args.messages': messages,
       });
@@ -666,7 +699,7 @@ describe('Guardrails', () => {
           project_id: projectId,
           name: 'Usage Guardrail',
           document: {
-            class: 'B',
+            class: 'guard',
             guard: { '<': [{ var: 'runtime.projects.cost_usd.24h' }, 1000] },
           },
         });
@@ -678,10 +711,10 @@ describe('Guardrails', () => {
         .send({ args: { amount: 1 }, tool_id: 'tool_unknown00000000' });
 
       expect(response.status).toBe(200);
-      expect(response.body.class).toBe('B');
+      expect(response.body.class).toBe('guard');
       // No usage events → windowed cost is 0, under the ceiling → guard passes.
       expect(response.body.guard_result).toBe(true);
-      expect(response.body.decision).toBe('execute');
+      expect(response.body.outcome).toBe('execute');
       expect(
         response.body.context_snapshot['runtime.projects.cost_usd.24h']
       ).toBe(0);
@@ -694,7 +727,7 @@ describe('Guardrails', () => {
           project_id: projectId,
           name: 'Run Ceiling Guardrail',
           document: {
-            class: 'B',
+            class: 'guard',
             guard: {
               '<': [
                 { var: 'runtime.orchestrations.tokens.total' },
@@ -714,7 +747,7 @@ describe('Guardrails', () => {
       // A dry-run has no run in scope, so the counter is unresolvable: the guard
       // fails rather than reading 0 and passing under a huge ceiling.
       expect(response.body.guard_result).toBe(false);
-      expect(response.body.decision).toBe('tripwire');
+      expect(response.body.outcome).toBe('trip');
       expect(
         response.body.context_snapshot['runtime.orchestrations.tokens.total']
       ).toBeNull();
@@ -734,7 +767,7 @@ describe('Guardrails', () => {
             project_id: projectId,
             name: `Stale Var ${path}`,
             document: {
-              class: 'B',
+              class: 'guard',
               guard: { '<': [{ var: path }, 10] },
             },
           });
@@ -750,7 +783,7 @@ describe('Guardrails', () => {
           project_id: projectId,
           name: 'Run Namespace Guardrail',
           document: {
-            class: 'A',
+            class: 'execute',
             guard: {
               '==': [{ var: 'runtime.orchestrations.tool_calls.total' }, null],
             },

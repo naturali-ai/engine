@@ -861,7 +861,7 @@ describe('Agent knowledge', () => {
         });
       };
 
-      test('an agent-scope class D guardrail blocks the write, and nothing is stored', async () => {
+      test('an agent-scope block guardrail blocks the write, and nothing is stored', async () => {
         const writeStoreId = await freshStore();
         const agentId = await createAgent({
           scope,
@@ -869,7 +869,7 @@ describe('Agent knowledge', () => {
           guardrailIds: [
             await createGuardrail({
               projectId: scope.projectId,
-              document: { class: 'D' },
+              document: { class: 'block' },
             }),
           ],
         });
@@ -881,7 +881,7 @@ describe('Agent knowledge', () => {
 
         expect(JSON.parse(result)).toEqual({
           status: 'blocked',
-          reason: 'Blocked by a guardrail (class D).',
+          reason: 'Blocked by a guardrail.',
         });
         expect(await contentsOf(writeStoreId)).toEqual([]);
       });
@@ -903,7 +903,7 @@ describe('Agent knowledge', () => {
             guardrail_ids: [
               await createGuardrail({
                 projectId: gatedScope.projectId,
-                document: { class: 'C' },
+                document: { class: 'require_decision' },
               }),
             ],
           });
@@ -951,7 +951,7 @@ describe('Agent knowledge', () => {
         return text ?? '';
       };
 
-      test('a project-scope class C guardrail files an approval instead of writing', async () => {
+      test('a project-scope require_decision guardrail files an approval instead of writing', async () => {
         const { agentId, writeStoreId } = await signOffAgent({});
 
         const { result } = await remember({
@@ -961,7 +961,7 @@ describe('Agent knowledge', () => {
 
         expect(JSON.parse(result)).toEqual(
           expect.objectContaining({
-            status: 'pending_approval',
+            status: 'pending_decision',
             decision_id: expect.stringMatching(/^dec_/),
           })
         );

@@ -117,7 +117,7 @@ One producer per kind:
 
 - **`action_executed`** — after a successful tool call, from the orchestration tool-node executor (attributed to run and node, `agent_id` null) or the agent tool resolver (attributed to agent and generation, covering [conversation](./conversations.md), [session](./sessions.md), and resumed generations). The orchestration path threads no agent identity into the resolver, so a tool node never double-records.
 
-  Recording sits **inside** the [guardrail](./guardrails.md) interceptor, after the tool returns: a call blocked, tripped, routed to approval, or whose target threw is never recorded. Not recorded: [client tools](./tools.md) (no server-side execution to attest) and the built-in knowledge-retrieval tools (a [knowledge](./knowledge.md) lookup reads, it does not act).
+  Recording sits **inside** the [guardrail](./guardrails.md) interceptor, after the tool returns: a call blocked, tripped, held for a decision, or whose target threw is never recorded. Not recorded: [client tools](./tools.md) (no server-side execution to attest) and the built-in knowledge-retrieval tools (a [knowledge](./knowledge.md) lookup reads, it does not act).
 - **`decision_created`** — subscribes to `decisions.pending` for a decision holding an [approval](./deciders.md#approvals), filed while it waits. `ref_id` is the decision; a decision opened through the API files nothing, and `decisions.expired` is not filed.
 - **`decision_answered`** — subscribes to `decisions.completed` for the same decisions; `detail.approved` is the answer.
 - **`exception_created`** — subscribes to `exceptions.created` ([Exceptions](./exceptions.md#producers)).

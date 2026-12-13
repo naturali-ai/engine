@@ -9,7 +9,7 @@
  */
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { assertValidOnApprovalExpiry } from './agentApprovalExpiry';
+import { assertValidOnDecisionExpiry } from './agentDecisionExpiry';
 import { readKnowledgeConfig } from './agentKnowledgeConfig';
 import {
   assertValidMaxOutputTokens,
@@ -51,7 +51,7 @@ import { validateAgentTraceContentMode } from './traceContentPolicy';
 /** The shape of each setting a create or an update may carry. */
 export const assertValidAgentSettings = (args: {
   outputSchema?: unknown;
-  onApprovalExpiry?: unknown;
+  onDecisionExpiry?: unknown;
   stopConditions?: unknown;
   promptCaching?: unknown;
   citationConfig?: unknown;
@@ -62,7 +62,7 @@ export const assertValidAgentSettings = (args: {
 }): void => {
   validateOutputSchema(args.outputSchema);
   assertValidToolChoices(args);
-  assertValidOnApprovalExpiry(args.onApprovalExpiry);
+  assertValidOnDecisionExpiry(args.onDecisionExpiry);
   assertValidStopConditions(args.stopConditions);
   assertValidPromptCaching(args.promptCaching);
   assertValidCitationConfig(args.citationConfig);

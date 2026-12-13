@@ -35,8 +35,14 @@ describe('resource version store', () => {
 
   const documentAllowing = (limit: number) => {
     return {
-      default_class: 'C',
-      class: { if: [{ '<': [{ var: 'args.amount' }, limit] }, 'B', 'C'] },
+      default_class: 'require_decision',
+      class: {
+        if: [
+          { '<': [{ var: 'args.amount' }, limit] },
+          'guard',
+          'require_decision',
+        ],
+      },
     };
   };
 

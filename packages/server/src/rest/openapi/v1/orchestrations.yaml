@@ -1940,7 +1940,7 @@ components:
           description: >-
             Label to match: a condition node's output, a decision's
             `approved`, `rejected` or `expired`,
-            `blocked`/`tripwire` for a guardrail-blocked tool node, `unknown`
+            `blocked` / `tripwire` for a tool node a guardrail blocked or tripped, `unknown`
             for an interrupted `on_interrupted: unknown` tool node, or, for a
             node that failed once its retries are spent, `error:<CODE>` (that
             error code only; an unknown code is refused) or `error` (any code).

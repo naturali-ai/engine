@@ -168,14 +168,18 @@ export class Agent extends Model {
   declare traceContentMode: string | null;
 
   /**
-   * What happens when one of this agent's held tool calls expires un-approved:
+   * What happens when one of this agent's held tool calls expires unanswered:
    * `null` (the default) ends the chain there, `'react'` spawns the
    * continuation that reports the staleness to the agent. See
-   * `agentApprovalExpiry.ts` in the server package for why terminating is the
+   * `agentDecisionExpiry.ts` in the server package for why terminating is the
    * default.
    */
-  @Column({ type: DataType.STRING(16), allowNull: true })
-  declare onApprovalExpiry: string | null;
+  @Column({
+    type: DataType.STRING(16),
+    allowNull: true,
+    field: 'on_approval_expiry',
+  })
+  declare onDecisionExpiry: string | null;
 
   /** The IANA timezone `{{generation:...}}` instruction tokens render in. */
   @Column({ type: DataType.STRING(64), allowNull: false, defaultValue: 'UTC' })

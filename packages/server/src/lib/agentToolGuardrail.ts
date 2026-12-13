@@ -29,15 +29,15 @@ import {
   runtimeForGuardrail,
 } from './guardrailContext';
 import {
-  type ComposedGuardrailDecision,
+  type ComposedGuardrailOutcome,
   evaluateGuardrail,
-  type GuardrailDecision,
   type GuardrailEvaluationResult,
-  strictestDecision,
+  type GuardrailOutcome,
+  strictestOutcome,
 } from './guardrailEvaluation';
 import {
   buildEvaluationRecord,
-  enactAuditedGuardrailDecision,
+  enactAuditedGuardrailOutcome,
   type GuardrailEvaluationRecord,
 } from './guardrailEvaluationRecord';
 import { isPlainObject } from './plainObject';
@@ -57,7 +57,7 @@ const toIso = (value: unknown): string => {
  * generation entry point (where agent / generation / project / session and the
  * caller's `guardrail_context` are all known). `baseGuardrails` are the project-
  * and agent-scope guardrails, collected once; the tool-scope ones are collected
- * per tool in the gate. Threaded into the resolver alongside the M1 approval
+ * per tool in the gate. Threaded into the resolver alongside the approval
  * context, never assembled inside the resolver.
  */
 export type ResolverGuardrailContext = {
@@ -124,15 +124,13 @@ export const buildResolverGuardrailContext = async (args: {
   };
 };
 
-// Whether any applying guardrail can route to approval, which is what triggers
-// injecting the model-visible justification fields.
-const canRouteToApproval = (guardrails: CollectedGuardrail[]): boolean => {
+// Whether any applying guardrail can require a decision, which is what
+// triggers injecting the model-visible justification fields.
+const canRequireDecision = (guardrails: CollectedGuardrail[]): boolean => {
   return guardrails.some((guardrail) => {
     const { document } = guardrail;
     if (typeof document.class !== 'string') return true; // expression → unknown
-    if (document.class === 'C') return true;
-    if (document.class === 'B' && document.escalate === true) return true;
-    return false;
+    return document.class === 'require_decision';
   });
 };
 
@@ -145,7 +143,7 @@ export type EvaluatedGuardrail = {
  * Evaluates every applying guardrail against one call, each with its own
  * effective `context.*` (caller context combined with its context tool per
  * `context_mode`) over shared `args.*` and `runtime.*`. Returns the composed
- * (strictest) decision plus per-guardrail records for the audit trail.
+ * (strictest) outcome plus per-guardrail records for the audit trail.
  */
 const evaluateAll = async (args: {
   guardrails: CollectedGuardrail[];
@@ -153,7 +151,7 @@ const evaluateAll = async (args: {
   identity: GuardrailCallIdentity;
   context: ResolverGuardrailContext;
 }): Promise<{
-  composed: ComposedGuardrailDecision;
+  composed: ComposedGuardrailOutcome;
   evaluated: EvaluatedGuardrail[];
 }> => {
   const now = new Date();
@@ -203,13 +201,13 @@ const evaluateAll = async (args: {
     evaluated.push({ result, record });
   }
 
-  const decision = evaluated.reduce<GuardrailDecision>((acc, entry) => {
-    return strictestDecision(acc, entry.result.decision);
+  const outcome = evaluated.reduce<GuardrailOutcome>((acc, entry) => {
+    return strictestOutcome(acc, entry.result.outcome);
   }, 'execute');
 
   return {
     composed: {
-      decision,
+      outcome,
       evaluations: evaluated.map((entry) => {
         return entry.result;
       }),
@@ -218,37 +216,28 @@ const evaluateAll = async (args: {
   };
 };
 
-// The guardrail whose decision matched the composed (strictest) outcome — its
-// version stamps the approval decision / provenance. First match wins, matching the
+// The guardrail whose outcome matched the composed (strictest) one — its
+// version stamps the decision / provenance. First match wins, matching the
 // left-to-right (project → agent → tool) collection order.
 export const governingResult = (
   evaluated: EvaluatedGuardrail[],
-  decision: GuardrailDecision
+  outcome: GuardrailOutcome
 ): GuardrailEvaluationResult | undefined => {
   return evaluated.find((entry) => {
-    return entry.result.decision === decision;
+    return entry.result.outcome === outcome;
   })?.result;
 };
 
 /** `${guardrailId}@${version}` of the guardrail that produced the composed
- * decision, or null. Stamps tripwire-exception provenance for both paths. */
+ * outcome, or null. Stamps tripwire-exception provenance for both paths. */
 export const governingGuardrailVersion = (args: {
   evaluated: EvaluatedGuardrail[];
-  decision: GuardrailDecision;
+  outcome: GuardrailOutcome;
 }): string | null => {
-  const governing = governingResult(args.evaluated, args.decision);
+  const governing = governingResult(args.evaluated, args.outcome);
   return governing ? `${governing.guardrailId}@${governing.version}` : null;
 };
 
-/**
- * Wraps one resolved tool's `execute` with the guardrail interceptor. At call
- * time it composes every applying guardrail's decision over the live context and
- * enacts the strictest: `execute` runs the tool; `blocked` (class D) returns a
- * refusal; `route_to_approval` (class C, or an escalating class-B guard failure)
- * opens an approval decision and returns `pending_approval` (return-pending);
- * `tripwire` (a class-B guard failure) aborts. Every evaluation is written to
- * the audit trail fire-and-forget, never blocking dispatch.
- */
 // Justification the model may attach to a proposed call, split off the executed
 // arguments and frozen onto the approval decision.
 export type Justification = {
@@ -258,11 +247,12 @@ export type Justification = {
 };
 
 /**
- * The route_to_approval branch: opens the decision (return-pending / dedup),
- * writes the audit records linked to it, and returns the `pending_approval` tool
- * result. Split out so the wrapped execute stays within its complexity budget.
+ * The `require_decision` branch: opens the decision (return-pending / dedup),
+ * writes the audit records linked to it, and returns the `pending_decision`
+ * tool result. Split out so the wrapped execute stays within its complexity
+ * budget.
  */
-const routeToApproval = async (args: {
+const requireDecision = async (args: {
   gate: {
     toolId: string | null;
     toolName: string;
@@ -284,13 +274,13 @@ const routeToApproval = async (args: {
       provenance: gate.context.provenance,
     });
   }
-  const governing = governingResult(args.evaluated, 'route_to_approval');
+  const governing = governingResult(args.evaluated, 'require_decision');
   const proposalToolId =
     gate.toolId ?? inlineProposalToolId({ toolName: gate.toolName });
   const emit = async () => {
     return openApprovalDecision({
       projectId: gate.context.projectId,
-      // Non-null on the agent path, the only caller of routeToApproval.
+      // Non-null on the agent path, the only caller of requireDecision.
       source: { type: 'generation', id: gate.context.generationId ?? '' },
       proposedAction: {
         toolId: proposalToolId,
@@ -303,7 +293,7 @@ const routeToApproval = async (args: {
       expiresInSeconds: args.expiresInSeconds,
       dedupKey: computeToolCallDedupKey({
         projectId: gate.context.projectId,
-        // Non-null on the agent path (the only caller of routeToApproval); the
+        // Non-null on the agent path (the only caller of requireDecision); the
         // coercion keeps the dedup key identical for real agent calls.
         agentId: gate.context.agentId ?? '',
         toolId: proposalToolId,
@@ -318,7 +308,7 @@ const routeToApproval = async (args: {
         : null,
     });
   };
-  const item = await enactAuditedGuardrailDecision({
+  const item = await enactAuditedGuardrailOutcome({
     projectId: gate.context.projectId,
     toolId: gate.toolId,
     records: args.records,
@@ -329,31 +319,35 @@ const routeToApproval = async (args: {
   });
 
   return {
-    status: 'pending_approval',
+    status: 'pending_decision',
     decision_id: item.id,
     expires_at: toIso(item.expiresAt),
   };
 };
 
-const BLOCK_RESULTS: Record<'blocked' | 'tripwire', Record<string, string>> = {
-  blocked: { status: 'blocked', reason: 'Blocked by a guardrail (class D).' },
-  tripwire: {
+/** The tool result of a call a guardrail stopped, keyed by its outcome. */
+export const STOPPED_RESULTS: Record<
+  'block' | 'trip',
+  { status: 'blocked' | 'tripwire'; reason: string }
+> = {
+  block: { status: 'blocked', reason: 'Blocked by a guardrail.' },
+  trip: {
     status: 'tripwire',
     reason:
-      'A guardrail tripwire fired: a class-B guard failed and the action was aborted.',
+      "A guardrail tripwire fired: the call's guard failed and the action was aborted.",
   },
 };
 
 /**
  * The outcome of composing every applying guardrail over one proposed call and
- * enacting the strictest decision. `cleanArgs` is the model args with the
- * approval-justification fields stripped — what actually executes (or is
- * released to a client). `result` is the tool result to surface for a
- * non-`execute` decision (`route_to_approval` → `pending_approval`; `blocked` /
- * `tripwire` → the refusal object); it is absent when `decision === 'execute'`.
+ * enacting the strictest. `cleanArgs` is the model args with the
+ * justification fields stripped — what actually executes (or is released to a
+ * client). `result` is the tool result to surface for a non-`execute` outcome
+ * (`require_decision` → `pending_decision`; `block` / `trip` → the refusal
+ * object); it is absent when `outcome === 'execute'`.
  */
 export type GuardrailGateOutcome = {
-  decision: GuardrailDecision;
+  outcome: GuardrailOutcome;
   cleanArgs: Record<string, unknown>;
   result?: Record<string, unknown>;
 };
@@ -361,19 +355,19 @@ export type GuardrailGateOutcome = {
 /**
  * The composed outcome of evaluating every applying guardrail over one proposed
  * call, WITHOUT enacting any side effect. This is the pure classify half of the
- * classify → route core: the strictest `decision`, the stripped `cleanArgs`,
+ * classify → route core: the strictest `outcome`, the stripped `cleanArgs`,
  * the `effectiveArgs` that would execute (presets + clean), the split-off
  * `justification`, and the per-guardrail audit records (not yet persisted).
  * `evaluateAndRoute` (agent path) and the orchestration tool-node gate both
- * start here, then diverge on how they enact a non-`execute` decision (emit an
- * inline approval vs. park the run).
+ * start here, then diverge on how they enact a non-`execute` outcome (open an
+ * inline decision vs. park the run).
  */
 export type GuardrailClassification = {
-  decision: GuardrailDecision;
+  outcome: GuardrailOutcome;
   cleanArgs: Record<string, unknown>;
   effectiveArgs: Record<string, unknown>;
   justification: Justification;
-  // The approval's terms if this routes to one (`routedApprovalTerms`).
+  // The decision's terms if one is required (`routedApprovalTerms`).
   approvalExpiresInSeconds: number;
   evaluated: EvaluatedGuardrail[];
   records: GuardrailEvaluationRecord[];
@@ -381,10 +375,10 @@ export type GuardrailClassification = {
 
 /**
  * The pure classify step: strip the justification, compose every applying
- * guardrail's decision over the live context, and return the strictest decision
+ * guardrail's outcome over the live context, and return the strictest outcome
  * plus everything a caller needs to enact it. No side effects — the caller
- * decides whether/how to persist audit records and route a non-`execute`
- * decision.
+ * decides whether/how to persist audit records and enact a non-`execute`
+ * outcome.
  */
 export const classifyGuardrailCall = async (args: {
   modelArgs: unknown;
@@ -428,11 +422,11 @@ export const classifyGuardrailCall = async (args: {
     guardrails: args.guardrails,
     results: composed.evaluations,
   });
-  const { decision } = composed;
+  const { outcome } = composed;
   log(
-    'guardrail gate: action=%s decision=%s guardrails=%d',
+    'guardrail gate: action=%s outcome=%s guardrails=%d',
     args.action,
-    decision,
+    outcome,
     args.guardrails.length
   );
   const records = evaluated.map((entry) => {
@@ -440,7 +434,7 @@ export const classifyGuardrailCall = async (args: {
   });
 
   return {
-    decision,
+    outcome,
     cleanArgs,
     effectiveArgs,
     justification: { reasoning, evidence, predictedImpact },
@@ -452,10 +446,10 @@ export const classifyGuardrailCall = async (args: {
 
 /**
  * The shared classify → route core: strip the justification, compose every
- * applying guardrail's decision over the live context, and enact the strictest.
+ * applying guardrail's outcome over the live context, and enact the strictest.
  * Both the server-side `execute` wrapper ({@link buildGuardedExecute}) and the
  * client-tool gate ({@link buildClientToolGate}) run through this — the only
- * difference is what they do with an `execute` decision (run the tool vs. release
+ * difference is what they do with an `execute` outcome (run the tool vs. release
  * the call to the client). Every evaluation is written to the audit trail
  * fire-and-forget, never blocking dispatch.
  */
@@ -469,7 +463,7 @@ export const evaluateAndRoute = async (args: {
   context: ResolverGuardrailContext;
 }): Promise<GuardrailGateOutcome> => {
   const {
-    decision,
+    outcome,
     cleanArgs,
     effectiveArgs,
     justification,
@@ -478,8 +472,8 @@ export const evaluateAndRoute = async (args: {
     records,
   } = await classifyGuardrailCall(args);
 
-  if (decision === 'route_to_approval') {
-    const result = await routeToApproval({
+  if (outcome === 'require_decision') {
+    const result = await requireDecision({
       gate: {
         toolId: args.toolId,
         toolName: args.toolName,
@@ -492,21 +486,19 @@ export const evaluateAndRoute = async (args: {
       evaluated,
       records,
     });
-    return { decision, cleanArgs, result };
+    return { outcome, cleanArgs, result };
   }
 
-  return enactAuditedGuardrailDecision({
+  return enactAuditedGuardrailOutcome({
     projectId: args.context.projectId,
     toolId: args.toolId,
     records,
     enact: () => {
-      if (decision === 'execute') {
-        return { decision, cleanArgs };
+      if (outcome === 'execute') {
+        return { outcome, cleanArgs };
       }
       const tripped =
-        decision === 'tripwire'
-          ? governingResult(evaluated, decision)
-          : undefined;
+        outcome === 'trip' ? governingResult(evaluated, outcome) : undefined;
       if (tripped) {
         void emitGuardrailTripwireEvent({
           projectId: args.context.projectId,
@@ -520,7 +512,7 @@ export const evaluateAndRoute = async (args: {
           generationId: args.context.generationId,
         });
       }
-      return { decision, cleanArgs, result: BLOCK_RESULTS[decision] };
+      return { outcome, cleanArgs, result: STOPPED_RESULTS[outcome] };
     },
   });
 };
@@ -545,17 +537,17 @@ const buildGuardedExecute = (args: {
       context: args.context,
     });
 
-    if (outcome.decision === 'execute') {
+    if (outcome.outcome === 'execute') {
       const [, ...rest] = executeArgs;
       return args.originalExecute(outcome.cleanArgs, ...rest);
     }
-    // `result` is always set for non-`execute` decisions.
+    // `result` is always set for non-`execute` outcomes.
     return markedToolResult({
-      result: outcome.result ?? BLOCK_RESULTS.blocked,
+      result: outcome.result ?? STOPPED_RESULTS.block,
       status:
-        outcome.decision === 'route_to_approval'
-          ? 'pending_approval'
-          : outcome.decision,
+        outcome.outcome === 'require_decision'
+          ? 'pending_decision'
+          : STOPPED_RESULTS[outcome.outcome].status,
     });
   };
 };
@@ -566,7 +558,7 @@ const buildGuardedExecute = (args: {
  * the resolver attaches this closure under {@link CLIENT_TOOL_GATE}, and the
  * handoff runs it over each proposed call to decide whether the call is released
  * to the client (`execute`) or held back with a synthesized tool result
- * (`route_to_approval` / `blocked` / `tripwire`). See
+ * (`require_decision` / `block` / `trip`). See
  * [guardrails.md — Client Tools].
  */
 export type ClientToolGate = (call: {
@@ -638,8 +630,8 @@ export const gateResolvedToolsWithGuardrails = (args: {
   if (applicable.length === 0) return args.tools;
 
   // The schema the justification fields are injected into, when this gate can
-  // file an approval and the tool owns a local schema to carry them.
-  const injectable = canRouteToApproval(applicable)
+  // open a decision and the tool owns a local schema to carry them.
+  const injectable = canRequireDecision(applicable)
     ? args.rawParameters
     : undefined;
   const gated: Record<string, Tool> = {};

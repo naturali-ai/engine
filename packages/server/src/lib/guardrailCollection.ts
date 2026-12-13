@@ -29,7 +29,7 @@ const danglingDocument: GuardrailDocument = { class: DEFAULT_ACTION_CLASS };
  * ready for `evaluateGuardrail`. One entry is produced per (id, scope), so a
  * guardrail attached at two scopes evaluates (and audits) once per scope. A
  * referenced id whose guardrail no longer exists is **not** dropped: it is kept
- * as a dangling entry that fails closed to class C at evaluation time, so a
+ * as a dangling entry that fails closed to `require_decision` at evaluation time, so a
  * deleted guardrail can never silently open a gate. Documents are loaded at
  * their current version — attachments track the id, and an edit takes effect
  * immediately everywhere (guardrails.md — Versioning).
@@ -76,7 +76,7 @@ export const collectApplicableGuardrails = async (args: {
     for (const id of ids) {
       const row = byId.get(id);
       if (!row) {
-        // Dangling reference — fail closed to class C.
+        // Dangling reference — fail closed to `require_decision`.
         collected.push({
           guardrailId: id,
           version: 0,

@@ -75,7 +75,7 @@ Every loop needs a success predicate, a budget, and an escalation path.
 | The claim is grounded          | [Knowledge](/docs/modules/knowledge) results carry a `source_type` and a link to the document or memory entry they came from       |
 | A branch condition holds       | A `condition` node in an [orchestration](/docs/modules/orchestrations), evaluated over JSON Logic                                  |
 
-Guardrails run after the model produces the call and before anything touches the outside world, composing stricter-wins across project, agent, and tool scope. A class-C action becomes an approval decision instead of executing. See [Gate a Dangerous Tool with Guardrails](/docs/tutorials/gate-a-tool-with-guardrails).
+Guardrails run after the model produces the call and before anything touches the outside world, composing stricter-wins across project, agent, and tool scope. A `require_decision` call becomes an approval decision instead of executing. See [Gate a Dangerous Tool with Guardrails](/docs/tutorials/gate-a-tool-with-guardrails).
 
 ### A budget — a loop with no ceiling is a cost leak
 
@@ -134,7 +134,7 @@ A verdict supports a claim, and the claim is written before the evidence. Each v
 | 7. Interpretation | The pass rate with its interval, per kind, against a baseline | [Uncertainty](/docs/modules/evaluations#uncertainty), [Grouped aggregates](/docs/modules/evaluations#grouped-aggregates), [Baseline deltas](/docs/modules/evaluations#baseline-deltas) |
 | 8. Supported claim | The claim's verdict: the run's, made worse by the version's production and the run's age | [Pass semantics](/docs/modules/evaluations#pass-semantics), [Claims a version holds](/docs/modules/agents#claims-a-version-holds) |
 
-**Gate the change on the verdict** (step 9): promoting the canary, encoding a guardrail `deny` or rewording an instruction waits for the verdict. [Eval-gated promotion](/docs/modules/agents#eval-gated-promotion) is the gate.
+**Gate the change on the verdict** (step 9): promoting the canary, encoding a guardrail `block` or rewording an instruction waits for the verdict. [Eval-gated promotion](/docs/modules/agents#eval-gated-promotion) is the gate.
 
 **Keep the history append-only**: the decision creates an [agent version](/docs/modules/agents#versioning-and-staged-rollout), every generation records the version that served it, and production yields the next step 1. A run against the new version, with the old version's run as its `baseline_run_id`, reports what moved.
 
@@ -147,7 +147,7 @@ The ratchet acts on the other three layers and needs no graph. Order in practice
 | **You changed an instruction, model, or tool** and cannot say whether it got better | An [evaluation](/docs/modules/evaluations) — a dataset of cases, scorers that produce a number, and a run compared against a named baseline                    |
 | **A regression is live** and nobody can name what changed        | Append-only [agent versions](/docs/modules/agents#versioning-and-staged-rollout), with the served version stamped on every generation as `agent_version`                         |
 | **Promotion is a judgment call made under deadline**             | A staged [release](/docs/modules/agents#staged-rollout) (stable/canary split) whose promotion is gated on an eval verdict                                    |
-| **A human keeps making the same correction**                     | The decision [recurrences](/docs/modules/deciders#recurrences) rolls up repeated rejections with their reasons — the prompt to encode a [guardrail](/docs/modules/guardrails) `deny` that stops the pattern upstream |
+| **A human keeps making the same correction**                     | The decision [recurrences](/docs/modules/deciders#recurrences) rolls up repeated rejections with their reasons — the prompt to encode a [guardrail](/docs/modules/guardrails) `block` that stops the pattern upstream |
 | **Guidance was added to an agent and nobody knows if it works**   | Instructions are soft context, so efficacy is an eval question: run the regression set with and without the wording and compare against the baseline                  |
 
 ### A verdict, not an opinion
@@ -168,14 +168,14 @@ Every [approval](/docs/modules/deciders#approvals) rejection carries its reason,
 
 [Memories](/docs/modules/memories) are facts the agents learn about the world; a correction is doctrine about how the agent should act. Doctrine has two homes:
 
-- **Hard** — a [guardrail](/docs/modules/guardrails) `deny`, refusing the action upstream. For constraints that must never be violated; recurring rejections are the signal.
+- **Hard** — a [guardrail](/docs/modules/guardrails) `block`, refusing the action upstream. For constraints that must never be violated; recurring rejections are the signal.
 - **Soft** — the agent's `instructions`, which the model is expected but not forced to follow, archived by [agent versions](/docs/modules/agents#versioning-and-staged-rollout) on every write.
 
 Whether a wording change improved anything is an eval, not a judgment.
 
 ### What the ratchet must never do
 
-Promote by itself. The platform owns the *queue*, the *recurrence signal*, and the *verdict*; a human owns the judgment: rewording an instruction, encoding a guardrail `deny`, and promoting a canary stay human-gated.
+Promote by itself. The platform owns the *queue*, the *recurrence signal*, and the *verdict*; a human owns the judgment: rewording an instruction, encoding a guardrail `block`, and promoting a canary stay human-gated.
 
 The pieces for a self-modifying loop exist: a [`builtin` tool](/docs/modules/tools#builtin) can expose `update-agent`, `update-guardrail`, `set-agent-release`, `start-eval-run`, `promote-agent-release`, so an agent with those actions and a permitting credential can propose changes to its own definitions, with [eval-gated promotion](/docs/modules/agents#eval-gated-promotion) as the deterministic brake. Two limits mark where platform enforcement ends:
 
@@ -208,11 +208,11 @@ Every agent system has all four layers. **Delegation** (maturity grades 0–4) i
 | --- | --- | --- |
 | **0 — Deterministic tooling** | Everything — no model in the path | [`pipeline`](/docs/modules/tools#pipeline) and [`http`](/docs/modules/tools#http) tools, tool-only [orchestrations](/docs/modules/orchestrations), [workflow](/docs/modules/workflows) guards, [triggers](/docs/modules/triggers) — all JSON Logic, no LLM |
 | **1 — Assistant** | Nothing — the model reads and proposes, the application executes | [Agents](/docs/modules/agents) with [`client` tools](/docs/modules/tools#client) (the run pauses on `requires_action`), `knowledge_config`, [sessions](/docs/modules/sessions) |
-| **2 — Supervised autonomy** | Each action a policy clears, per call | [Guardrail action classes](/docs/modules/guardrails#action-classes) A/B/C/D, [approvals](/docs/modules/deciders#approvals), [quotas](/docs/modules/quotas) |
+| **2 — Supervised autonomy** | Each action a policy clears, per call | [Guardrail action classes](/docs/modules/guardrails#action-classes) `execute`/`guard`/`require_decision`/`block`, [approvals](/docs/modules/deciders#approvals), [quotas](/docs/modules/quotas) |
 | **3 — End-to-end automation** | Whole flows, agents invoking agents | [Orchestrations](/docs/modules/orchestrations), [workflows](/docs/modules/workflows), [nested agent calls](/docs/modules/agents#nested-agent-calls), [triggers](/docs/modules/triggers) |
 | **4 — Self-modification** | The system changes its own definitions | A composition, not a shipped mode — see [What the ratchet must never do](#what-the-ratchet-must-never-do) |
 
-Grades 0–2 are one mechanism: a guardrail's [action classes](/docs/modules/guardrails#action-classes) apply this dial per tool call (class A is grade 0/1, class B grade 2 with a deterministic guard, class C hands the call to a human), and `default_class` falling back to **C** means an unclassified call never gains autonomy by accident.
+Grades 0–2 are one mechanism: a guardrail's [action classes](/docs/modules/guardrails#action-classes) apply this dial per tool call (`execute` is grade 0/1, `guard` grade 2 with a deterministic guard, `require_decision` hands the call to a human), and `default_class` falling back to `require_decision` means an unclassified call never gains autonomy by accident.
 
 ## Diagnose before you build
 

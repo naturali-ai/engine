@@ -568,13 +568,13 @@ describe('Exceptions', () => {
     });
 
     test('a guardrail tripwire on a tool node files a guardrail_tripwire exception', async () => {
-      // class B with a guard that always fails, no escalate → tripwire.
+      // guard with a guard that always fails, no escalate → tripwire.
       const guardrailRes = await authenticatedTestClient(userToken)
         .post('/api/v1/guardrails')
         .send({
           project_id: projectId,
           name: 'Always Trips',
-          document: { class: 'B', guard: { '==': [1, 2] } },
+          document: { class: 'guard', guard: { '==': [1, 2] } },
         });
       expect(guardrailRes.status).toBe(201);
 
@@ -650,7 +650,7 @@ describe('Exceptions', () => {
       });
     };
 
-    test('an expired approval decision files an approval_expired exception', async () => {
+    test('an expired approval decision files an decision_expired exception', async () => {
       const held = await openApproval({
         projectId: projectInternalId,
         source: { type: 'orchestration_run', id: 'run_exp_1', node: 'gate' },
@@ -660,7 +660,7 @@ describe('Exceptions', () => {
       await expireDueDecisions();
       const match = await waitForException((e) => {
         return (
-          e.kind === 'approval_expired' &&
+          e.kind === 'decision_expired' &&
           e.orchestration_run_id === 'run_exp_1'
         );
       });

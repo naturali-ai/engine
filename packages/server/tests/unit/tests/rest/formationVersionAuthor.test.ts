@@ -57,7 +57,7 @@ describe('Formation version author', () => {
           type: 'guardrail',
           properties: {
             name: 'author-guardrail',
-            class: revision === 1 ? 'C' : 'B',
+            class: revision === 1 ? 'require_decision' : 'guard',
           },
         },
         Flow: {

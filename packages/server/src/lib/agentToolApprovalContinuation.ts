@@ -1,7 +1,6 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { reactsToExpiredApproval } from './agentApprovalExpiry';
 import {
   type AgentAuthority,
   resolveAgentAuthority,
@@ -9,6 +8,7 @@ import {
 } from './agentAuthority';
 import { emitClientToolReHandoff } from './agentClientToolReHandoff';
 import { fireAgentContinuation } from './agentContinuation';
+import { reactsToExpiredDecision } from './agentDecisionExpiry';
 import {
   runApprovedWriteMemory,
   WRITE_MEMORY_TOOL_ID,
@@ -365,7 +365,7 @@ const reportsExpiryToAgent = async (args: {
     projectId: args.projectInternalId,
     reach: 'project',
   });
-  return reactsToExpiredApproval(agent?.onApprovalExpiry);
+  return reactsToExpiredDecision(agent?.onDecisionExpiry);
 };
 
 /**

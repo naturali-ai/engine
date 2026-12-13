@@ -37,7 +37,7 @@ export type ExceptionSeverity = (typeof EXCEPTION_SEVERITIES)[number];
 export const EXCEPTION_KINDS = [
   'run_failed',
   'guardrail_tripwire',
-  'approval_expired',
+  'decision_expired',
   'quota_unpriced',
   'event_trigger_loop',
   'chain_limit',
@@ -51,7 +51,7 @@ export type ExceptionKind = (typeof EXCEPTION_KINDS)[number];
  * severity. Keyed to actionability rather than raw "badness": a run that failed
  * after exhausting retries needs intervention (`critical`); a guardrail tripwire
  * is the guard working as designed and also feeds learned rules (`warning`); a
- * lapsed approval is a fail-safe missed SLA (`warning`); a cost cap that cannot
+ * lapsed decision is a fail-safe missed SLA (`warning`); a cost cap that cannot
  * be evaluated is a control silently protecting nothing — it needs a config fix,
  * not an incident response (`warning`); an event trigger that refused to extend
  * a causal chain, and a continuation chain that spent its generation budget, are
@@ -62,7 +62,7 @@ export type ExceptionKind = (typeof EXCEPTION_KINDS)[number];
 const DEFAULT_SEVERITY_BY_KIND: Record<ExceptionKind, ExceptionSeverity> = {
   run_failed: 'critical',
   guardrail_tripwire: 'warning',
-  approval_expired: 'warning',
+  decision_expired: 'warning',
   quota_unpriced: 'warning',
   event_trigger_loop: 'warning',
   chain_limit: 'warning',
@@ -91,9 +91,9 @@ const exceptionItems = makeResourceAccessor<ExceptionInstance>({
 
 /**
  * Converts `detail`'s own top-level keys from camelCase to snake_case
- * without recursing into nested values. Producers (fileApprovalExpiredException,
+ * without recursing into nested values. Producers (fileDecisionExpiredException,
  * fileGuardrailTripwireException, quotaEvents, guardrailEvaluationRecord's
- * `route_to_approval` detail) build `detail` entirely from server-owned
+ * `require_decision` detail) build `detail` entirely from server-owned
  * fields (`decisionId`, `toolId`, `toolName`, `guardrailVersion`, `quotaId`,
  * ...), so the top level is always safe to rename. A *nested* bag like
  * `contextSnapshot` (spread in verbatim from a guardrail evaluation record)
@@ -341,7 +341,13 @@ export const listExceptions = async (args: {
   });
   if (args.statuses?.length) where.status = args.statuses;
   if (args.severity) where.severity = args.severity;
-  if (args.kind) where.kind = args.kind;
+  if (args.kind) {
+    // expand-contract: 2026-12-13-guardrail-outcomes
+    where.kind =
+      args.kind === 'decision_expired'
+        ? ['decision_expired', 'approval_expired']
+        : args.kind;
+  }
   // The column holds the public id verbatim: an unknown actor matches nothing.
   if (args.actorId !== undefined) where.actorId = args.actorId;
 

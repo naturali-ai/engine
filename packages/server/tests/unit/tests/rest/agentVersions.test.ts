@@ -151,7 +151,7 @@ describe('Agent versions', () => {
           // Configuration for the same reason as `trace_content_mode` below:
           // whether an expired approval continues the chain is part of how the
           // agent behaved, so a restore has to bring it back.
-          'on_approval_expiry',
+          'on_decision_expiry',
           'output_schema',
           'policy_ids',
           // Configuration: whether a turn marked a cache breakpoint changes
@@ -326,22 +326,22 @@ describe('Agent versions', () => {
       expect(v2.body.config.instructions).toBe('regrettable edit');
     });
 
-    test('restore brings back on_approval_expiry', async () => {
+    test('restore brings back on_decision_expiry', async () => {
       // The field decides whether an expired approval resumes the chain, so a
       // rollback that dropped it would silently change how the agent behaves
       // while reporting a restored config.
-      const agent = await createAgent({ on_approval_expiry: 'react' });
+      const agent = await createAgent({ on_decision_expiry: 'react' });
 
       await authenticatedTestClient(userToken)
         .patch(`/api/v1/agents/${agent.id}`)
-        .send({ on_approval_expiry: 'terminate' });
+        .send({ on_decision_expiry: 'terminate' });
 
       const restored = await authenticatedTestClient(userToken).post(
         `/api/v1/agents/${agent.id}/versions/1/restore`
       );
 
       expect(restored.status).toBe(200);
-      expect(restored.body.on_approval_expiry).toBe('react');
+      expect(restored.body.on_decision_expiry).toBe('react');
     });
 
     test('restoring the current config is a no-op that creates no version', async () => {

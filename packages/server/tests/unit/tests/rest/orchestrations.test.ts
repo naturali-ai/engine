@@ -1159,7 +1159,7 @@ describe('Orchestrations', () => {
               id: 'emit',
               type: 'transform',
               expression: {
-                preserve: { action_id: 'x', approval_expired: true },
+                preserve: { action_id: 'x', decision_expired: true },
               },
             },
           ],
@@ -1169,7 +1169,7 @@ describe('Orchestrations', () => {
       expect(createRes.status).toBe(201);
       // The stored definition must keep the author's snake_case keys.
       expect(createRes.body.nodes[0].expression).toEqual({
-        preserve: { action_id: 'x', approval_expired: true },
+        preserve: { action_id: 'x', decision_expired: true },
       });
 
       const runRes = await authenticatedTestClient(userToken)
@@ -1179,7 +1179,7 @@ describe('Orchestrations', () => {
       expect(runRes.body.status).toBe('completed');
       expect(runRes.body.state.nodes.emit.result).toEqual({
         action_id: 'x',
-        approval_expired: true,
+        decision_expired: true,
       });
       expect(runRes.body.state.nodes.emit.result.actionId).toBeUndefined();
     });

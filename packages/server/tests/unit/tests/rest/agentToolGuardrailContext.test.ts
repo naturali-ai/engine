@@ -10,7 +10,13 @@ import { offeredProperties } from '../../fixtures/scriptedModel';
 // what it is asked and how it answers are both under the test's control.
 
 const TIER_ROUTES = {
-  class: { if: [{ '==': [{ var: 'context.tier' }, 'high'] }, 'C', 'A'] },
+  class: {
+    if: [
+      { '==': [{ var: 'context.tier' }, 'high'] },
+      'require_decision',
+      'execute',
+    ],
+  },
 };
 
 describe('POST /api/v1/agents/:agent_id/generate — guardrail context', () => {
@@ -64,7 +70,7 @@ describe('POST /api/v1/agents/:agent_id/generate — guardrail context', () => {
       body: { guardrail_context: { tier: 'low' } },
     });
 
-    expect(high.results[0].status).toBe('pending_approval');
+    expect(high.results[0].status).toBe('pending_decision');
     expect(low.results).toEqual([{ ok: true }]);
     // An expression class may resolve to C, so the call can carry a justification.
     expect(
@@ -74,7 +80,7 @@ describe('POST /api/v1/agents/:agent_id/generate — guardrail context', () => {
 
   test('the context tool is asked about every call, with presets pinned and justification removed', async () => {
     const gate = await gateWithContextTool({
-      document: { class: 'A' },
+      document: { class: 'execute' },
       tool: {
         parameters: {
           type: 'object',
@@ -115,7 +121,7 @@ describe('POST /api/v1/agents/:agent_id/generate — guardrail context', () => {
   test("the context tool's `call.args` are the guard's `args.*`", async () => {
     const gate = await gateWithContextTool({
       document: {
-        class: 'B',
+        class: 'guard',
         guard: {
           and: [
             {
@@ -151,7 +157,11 @@ describe('POST /api/v1/agents/:agent_id/generate — guardrail context', () => {
     const gate = await gateWithContextTool({
       document: {
         class: {
-          if: [{ '==': [{ var: 'context.caller_ok' }, true] }, 'A', 'C'],
+          if: [
+            { '==': [{ var: 'context.caller_ok' }, true] },
+            'execute',
+            'require_decision',
+          ],
         },
       },
     });
@@ -170,7 +180,11 @@ describe('POST /api/v1/agents/:agent_id/generate — guardrail context', () => {
     const gate = await gateWithContextTool({
       document: {
         class: {
-          if: [{ '==': [{ var: 'context.caller_ok' }, true] }, 'A', 'C'],
+          if: [
+            { '==': [{ var: 'context.caller_ok' }, true] },
+            'execute',
+            'require_decision',
+          ],
         },
       },
       contextMode: 'replace',
@@ -183,7 +197,7 @@ describe('POST /api/v1/agents/:agent_id/generate — guardrail context', () => {
       body: { guardrail_context: { caller_ok: true } },
     });
 
-    expect(results[0].status).toBe('pending_approval');
+    expect(results[0].status).toBe('pending_decision');
   });
 
   test('a context tool that ignores its input still resolves `context.*`', async () => {
@@ -195,7 +209,7 @@ describe('POST /api/v1/agents/:agent_id/generate — guardrail context', () => {
       calls: [{ name: gate.refund.name, args: { amount: 1 } }],
     });
 
-    expect(results[0].status).toBe('pending_approval');
+    expect(results[0].status).toBe('pending_decision');
   });
 
   test('a failing context tool fails closed to the caller context', async () => {
@@ -210,7 +224,7 @@ describe('POST /api/v1/agents/:agent_id/generate — guardrail context', () => {
       calls: [{ name: gate.refund.name, args: { amount: 1 } }],
     });
 
-    // No caller context and no tool answer: `context.tier` is null, so class A.
+    // No caller context and no tool answer: `context.tier` is null, so execute.
     expect(results).toEqual([{ ok: true }]);
   });
 

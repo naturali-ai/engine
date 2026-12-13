@@ -3,7 +3,7 @@ import * as auditLog from 'src/lib/auditLog';
 import { runRetentionSweep } from 'src/lib/auditScheduler';
 import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
 import type { GuardrailEvaluationRecord } from 'src/lib/guardrailEvaluationRecord';
-import { enactAuditedGuardrailDecision } from 'src/lib/guardrailEvaluationRecord';
+import { enactAuditedGuardrailOutcome } from 'src/lib/guardrailEvaluationRecord';
 
 import {
   createScopedPrincipal,
@@ -857,12 +857,12 @@ describe('Audit Log — pagination and queue metrics', () => {
 });
 
 describe('Audit Log — guardrail_evaluation detail kind (audit-log P2)', () => {
-  // A minimal evaluation record for a given decision; the production
-  // enactAuditedGuardrailDecision helper is the shared choke point that mirrors
-  // decision-changing records into the audit log.
+  // A minimal evaluation record for a given outcome; the production
+  // enactAuditedGuardrailOutcome helper is the shared choke point that mirrors
+  // outcome-changing records into the audit log.
   const record = (
     guardrailId: string,
-    decision: GuardrailEvaluationRecord['decision']
+    outcome: GuardrailEvaluationRecord['outcome']
   ): GuardrailEvaluationRecord => {
     return {
       kind: 'guardrail_evaluation',
@@ -871,9 +871,9 @@ describe('Audit Log — guardrail_evaluation detail kind (audit-log P2)', () => 
       scope: 'tool',
       tool: 'refund',
       action: 'refund',
-      class: decision === 'blocked' ? 'D' : 'B',
-      decision,
-      guardResult: decision === 'tripwire' ? false : null,
+      class: outcome === 'block' ? 'block' : 'guard',
+      outcome,
+      guardResult: outcome === 'trip' ? false : null,
       contextSource: 'none',
       contextSnapshot: {},
       agentId: null,
@@ -891,9 +891,9 @@ describe('Audit Log — guardrail_evaluation detail kind (audit-log P2)', () => 
 
   test('a decision-changing evaluation surfaces as a guardrail_evaluation entry, snake-cased through the API', async () => {
     const guardrailId = 'guard_auditp2block0';
-    await enactAuditedGuardrailDecision({
+    await enactAuditedGuardrailOutcome({
       projectId: await internalProjectId(),
-      records: [record(guardrailId, 'blocked')],
+      records: [record(guardrailId, 'block')],
       enact: () => {
         return undefined;
       },
@@ -914,7 +914,7 @@ describe('Audit Log — guardrail_evaluation detail kind (audit-log P2)', () => 
     // shared schema fixture so the guardrails kind and the audit PRD can't drift.
     assertGuardrailEvaluationDetail(entry!.detail, 'snake');
     const detail = entry!.detail as Record<string, unknown>;
-    expect(detail.decision).toBe('blocked');
+    expect(detail.outcome).toBe('block');
     expect(detail.guardrail_id).toBe(guardrailId);
   });
 
@@ -925,9 +925,9 @@ describe('Audit Log — guardrail_evaluation detail kind (audit-log P2)', () => 
     let enacted = false;
     try {
       await expect(
-        enactAuditedGuardrailDecision({
+        enactAuditedGuardrailOutcome({
           projectId: await internalProjectId(),
-          records: [record(storedId, 'blocked'), record(refusedId, 'blocked')],
+          records: [record(storedId, 'block'), record(refusedId, 'block')],
           enact: () => {
             enacted = true;
           },
@@ -957,7 +957,7 @@ describe('Audit Log — guardrail_evaluation detail kind (audit-log P2)', () => 
 
   test('a plain execute evaluation writes no audit entry (selective-write boundary)', async () => {
     const guardrailId = 'guard_auditp2exec00';
-    await enactAuditedGuardrailDecision({
+    await enactAuditedGuardrailOutcome({
       projectId: await internalProjectId(),
       records: [record(guardrailId, 'execute')],
       enact: () => {
@@ -1181,7 +1181,7 @@ describe('Audit Log — audit_entries.created webhook (audit-log P3)', () => {
     });
 
     const events = await captureEvents(async () => {
-      await enactAuditedGuardrailDecision({
+      await enactAuditedGuardrailOutcome({
         enact: () => {
           return undefined;
         },
@@ -1194,8 +1194,8 @@ describe('Audit Log — audit_entries.created webhook (audit-log P3)', () => {
             scope: 'tool',
             tool: 'refund',
             action: 'refund',
-            class: 'D',
-            decision: 'blocked',
+            class: 'block',
+            outcome: 'block',
             guardResult: null,
             contextSource: 'none',
             contextSnapshot: {},
@@ -1327,7 +1327,7 @@ describe('Audit Log — NDJSON export (audit-log P3)', () => {
     const project = await db.Project.findOne({
       where: { publicId: projectId },
     });
-    await enactAuditedGuardrailDecision({
+    await enactAuditedGuardrailOutcome({
       enact: () => {
         return undefined;
       },
@@ -1340,8 +1340,8 @@ describe('Audit Log — NDJSON export (audit-log P3)', () => {
           scope: 'tool',
           tool: 'refund',
           action: 'refund',
-          class: 'D',
-          decision: 'blocked',
+          class: 'block',
+          outcome: 'block',
           guardResult: null,
           contextSource: 'none',
           contextSnapshot: {},

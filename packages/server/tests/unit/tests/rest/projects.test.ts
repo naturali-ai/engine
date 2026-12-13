@@ -1164,8 +1164,14 @@ describe('Projects', () => {
           project_id: project,
           name: 'late-module-guardrail',
           document: {
-            default_class: 'C',
-            class: { if: [{ '<': [{ var: 'args.amount' }, 500] }, 'B', 'C'] },
+            default_class: 'require_decision',
+            class: {
+              if: [
+                { '<': [{ var: 'args.amount' }, 500] },
+                'guard',
+                'require_decision',
+              ],
+            },
           },
         });
       expect(guardrailRes.status).toBe(201);
@@ -1230,8 +1236,8 @@ describe('Projects', () => {
         projectId: internalProjectId,
         guardrailId: 'grd_late_module',
         scope: 'agent',
-        resolvedClass: 'C',
-        decision: 'allowed',
+        resolvedClass: 'require_decision',
+        outcome: 'execute',
         contextSource: 'none',
         contextSnapshot: {},
       });

@@ -474,15 +474,15 @@ describe('a formation declared in camelCase', () => {
       camel: (seed) => {
         return {
           name: `Guardrail Camel ${seed}`,
-          class: 'A',
-          defaultClass: 'C',
+          class: 'execute',
+          defaultClass: 'require_decision',
           contextToolId: fx.converterToolId,
         };
       },
       expectRead: (seed) => {
         return {
           name: `Guardrail Camel ${seed}`,
-          default_class: 'C',
+          default_class: 'require_decision',
           context_tool_id: fx.converterToolId,
         };
       },

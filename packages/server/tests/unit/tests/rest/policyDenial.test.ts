@@ -115,7 +115,7 @@ describe('a policy denial', () => {
         .send({
           project_id: turn.projectId,
           name: 'denied',
-          document: { class: 'A' },
+          document: { class: 'execute' },
         });
 
       expect(res.status).toBe(403);
@@ -123,7 +123,7 @@ describe('a policy denial', () => {
     });
 
     test('on a read of one guardrail', async () => {
-      const guardrailId = await turn.createGuardrail({ class: 'A' });
+      const guardrailId = await turn.createGuardrail({ class: 'execute' });
 
       const res = await authenticatedTestClient(key).get(
         `/api/v1/guardrails/${guardrailId}`
@@ -153,7 +153,7 @@ describe('a policy denial', () => {
             resources: {
               MyGuardrail: {
                 type: 'guardrail',
-                properties: { name: 'denied-guardrail', class: 'A' },
+                properties: { name: 'denied-guardrail', class: 'execute' },
               },
             },
           },

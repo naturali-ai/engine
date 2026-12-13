@@ -30,8 +30,14 @@ describe('a policy scoped to one guardrail does not reach another', () => {
         project_id: projectId,
         name,
         document: {
-          default_class: 'C',
-          class: { if: [{ '<': [{ var: 'args.amount' }, 500] }, 'B', 'C'] },
+          default_class: 'require_decision',
+          class: {
+            if: [
+              { '<': [{ var: 'args.amount' }, 500] },
+              'guard',
+              'require_decision',
+            ],
+          },
           guard: { '<': [{ var: 'args.amount' }, 1000] },
         },
       });

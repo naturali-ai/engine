@@ -21,11 +21,11 @@ const stubPromise = startChatCompletionStub({ reply: script.reply });
 const TRIPWIRE = {
   status: 'tripwire',
   reason:
-    'A guardrail tripwire fired: a class-B guard failed and the action was aborted.',
+    "A guardrail tripwire fired: the call's guard failed and the action was aborted.",
 };
 
 const ceiling = (key: string, limit: number) => {
-  return { class: 'B', guard: { '<': [{ var: key }, limit] } };
+  return { class: 'guard', guard: { '<': [{ var: key }, limit] } };
 };
 
 describe('write_memory usage', () => {
@@ -226,7 +226,7 @@ describe('write_memory usage', () => {
 
     test('a write a guardrail blocks records no event', async () => {
       const { agentId } = await createAgent({
-        guardrailIds: [await createGuardrail({ class: 'D' })],
+        guardrailIds: [await createGuardrail({ class: 'block' })],
       });
 
       const { generationId, result } = await remember({
@@ -251,7 +251,7 @@ describe('write_memory usage', () => {
             await create('/api/v1/guardrails', {
               project_id: gatedProjectId,
               name: unique('hold'),
-              document: { class: 'C' },
+              document: { class: 'require_decision' },
             }),
           ],
         });

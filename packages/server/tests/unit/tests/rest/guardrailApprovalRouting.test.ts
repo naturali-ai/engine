@@ -10,9 +10,9 @@ import { holdsThroughout, pollFor, pollUntil } from '../../fixtures/poll';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 /**
- * A class-C guardrail on a bound tool routes each of the agent's calls to an
+ * A `require_decision` guardrail on a bound tool routes each of the agent's calls to an
  * approval instead of running it, and the turn carries on with a
- * `pending_approval` result. Under a forcing `tool_choice` every step is such a
+ * `pending_decision` result. Under a forcing `tool_choice` every step is such a
  * call, so the turn can only end on its step budget or on the terminal tool the
  * agent declares; once the held calls expire, the sweeper resumes an agent that
  * reacts to expiry and ends the chain of one that does not.
@@ -143,7 +143,7 @@ describe('Guardrail-routed tool approvals', () => {
 
   const createAgent = async (args: {
     fixture: Omit<Fixture, 'agentId'>;
-    onApprovalExpiry?: string;
+    onDecisionExpiry?: string;
     gatedToolId?: string;
   }): Promise<string> => {
     const res = await authenticatedTestClient(adminToken)
@@ -160,8 +160,8 @@ describe('Guardrail-routed tool approvals', () => {
         tool_choice: 'required',
         stop_conditions: [{ type: 'has_tool_call', tool_name: DONE_TOOL }],
         max_steps: MAX_STEPS,
-        ...(args.onApprovalExpiry
-          ? { on_approval_expiry: args.onApprovalExpiry }
+        ...(args.onDecisionExpiry
+          ? { on_decision_expiry: args.onDecisionExpiry }
           : {}),
       });
     expect(res.status).toBe(201);
@@ -169,12 +169,12 @@ describe('Guardrail-routed tool approvals', () => {
   };
 
   /**
-   * A project whose refund tool is gated by a class-C guardrail, beside an
+   * A project whose refund tool is gated by a `require_decision` guardrail, beside an
    * ungated `done` tool — the exit a forced turn reaches must not itself be
    * held — and a forcing agent bound to both.
    */
   const createFixture = async (
-    args: { onApprovalExpiry?: string } = {}
+    args: { onDecisionExpiry?: string } = {}
   ): Promise<Fixture> => {
     fixtureCount += 1;
     const projectRes = await authenticatedTestClient(adminToken)
@@ -199,7 +199,7 @@ describe('Guardrail-routed tool approvals', () => {
       .send({
         project_id: projectId,
         name: `routing-route-to-approval-${fixtureCount}`,
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
     expect(guardrailRes.status).toBe(201);
 
@@ -233,7 +233,7 @@ describe('Guardrail-routed tool approvals', () => {
       ...base,
       agentId: await createAgent({
         fixture: base,
-        onApprovalExpiry: args.onApprovalExpiry,
+        onDecisionExpiry: args.onDecisionExpiry,
       }),
     };
   };
@@ -434,7 +434,7 @@ describe('Guardrail-routed tool approvals', () => {
       // The second step was shown the first call's held result.
       expect(toolResultsIn(modelRequests[1])).toEqual([
         expect.objectContaining({
-          status: 'pending_approval',
+          status: 'pending_decision',
           decision_id: expect.stringMatching(/^dec_/),
         }),
       ]);
@@ -639,7 +639,7 @@ describe('Guardrail-routed tool approvals', () => {
         read: async () => {
           const res = await authenticatedTestClient(adminToken)
             .get('/api/v1/exceptions')
-            .query({ project_id: fixture.projectId, kind: 'approval_expired' });
+            .query({ project_id: fixture.projectId, kind: 'decision_expired' });
           expect(res.status).toBe(200);
           return res.body.data as Record<string, unknown>[];
         },
@@ -647,7 +647,7 @@ describe('Guardrail-routed tool approvals', () => {
           return first;
         },
       });
-      expect(exception.kind).toBe('approval_expired');
+      expect(exception.kind).toBe('decision_expired');
       // The resume is fire-and-forget and spawns nothing on this path, so the
       // assertion is that nothing appears for the whole window.
       await holdsThroughout({
@@ -662,7 +662,7 @@ describe('Guardrail-routed tool approvals', () => {
     });
 
     test('an agent that reacts to expiry is resumed, still forced, once per held call', async () => {
-      const fixture = await createFixture({ onApprovalExpiry: 'react' });
+      const fixture = await createFixture({ onDecisionExpiry: 'react' });
       const seed = await generate(fixture.agentId);
       modelRequests = [];
 
@@ -690,7 +690,7 @@ describe('Guardrail-routed tool approvals', () => {
     });
 
     test('a declared terminal tool lets a forced continuation conclude', async () => {
-      const fixture = await createFixture({ onApprovalExpiry: 'react' });
+      const fixture = await createFixture({ onDecisionExpiry: 'react' });
       const seed = await generate(fixture.agentId);
       forcedToolName = DONE_TOOL;
 

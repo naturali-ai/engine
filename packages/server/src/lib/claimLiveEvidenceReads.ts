@@ -30,6 +30,7 @@ export const readLiveCounts = async (args: {
     args.window
   );
 
+  // expand-contract: 2026-12-13-guardrail-outcomes (the 'tripwire' outcome)
   const [rows] = await db.sequelize.query(
     `WITH served AS (
        SELECT g."public_id", g."status"
@@ -46,7 +47,7 @@ export const readLiveCounts = async (args: {
        (SELECT count(*)
           FROM "guardrail_evaluations" e
           JOIN served s ON e."generation_id" = s."public_id"
-         WHERE e."decision" = 'tripwire') AS tripwires,
+         WHERE e."decision" IN ('trip', 'tripwire')) AS tripwires,
        (SELECT count(*)
           FROM "decisions" d
           JOIN served s ON d."source_id" = s."public_id"

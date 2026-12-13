@@ -619,10 +619,9 @@ const CASES: RoundTripCase[] = [
     build: (seed) => {
       const declared = {
         name: `Guardrail ${seed}`,
-        class: 'B',
-        default_class: 'C',
+        class: 'guard',
+        default_class: 'require_decision',
         guard: { '<': [{ var: 'runtime.projects.cost_usd.24h' }, 1000] },
-        escalate: true,
         expires_in: 3600,
         context_tool_id: fx.converterToolId,
         context_mode: 'merge',
@@ -632,13 +631,15 @@ const CASES: RoundTripCase[] = [
         expectRead: declared,
         // The document is one atomic write: a field the new declaration omits
         // is dropped, not merged.
-        update: { name: `Guardrail ${seed} Updated`, class: 'C' },
+        update: {
+          name: `Guardrail ${seed} Updated`,
+          class: 'require_decision',
+        },
         expectAfterUpdate: {
           name: `Guardrail ${seed} Updated`,
-          class: 'C',
+          class: 'require_decision',
           default_class: null,
           guard: null,
-          escalate: null,
           expires_in: null,
         },
       };

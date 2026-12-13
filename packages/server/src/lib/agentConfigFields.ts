@@ -27,7 +27,7 @@ export type AgentUpdateFields = {
   singleSessionPerActor?: boolean;
   guardrailIds?: string[] | null;
   traceContentMode?: string | null;
-  onApprovalExpiry?: string | null;
+  onDecisionExpiry?: string | null;
   timezone?: unknown;
 };
 
@@ -58,7 +58,7 @@ export const AGENT_SCALAR_FIELDS = [
   'singleSessionPerActor',
   'guardrailIds',
   'traceContentMode',
-  'onApprovalExpiry',
+  'onDecisionExpiry',
   'timezone',
 ] as const;
 
@@ -96,6 +96,6 @@ export const AGENT_CREATE_DEFAULTS = {
   promptCaching: null,
   citationConfig: null,
   maxContextMessages: null,
-  onApprovalExpiry: null,
+  onDecisionExpiry: null,
   timezone: DEFAULT_TIMEZONE,
 };

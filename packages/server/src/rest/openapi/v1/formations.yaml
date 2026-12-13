@@ -997,12 +997,12 @@ components:
             Agent-scope zero-retention setting (`full` or `none`). `null`
             inherits the project's setting. `full` is refused when the project's
             own mode is `none`.
-        on_approval_expiry:
+        on_decision_expiry:
           type: string
           nullable: true
           enum: [terminate, react, null]
           description: >-
-            What happens when a held tool call expires un-approved:
+            What happens when a held tool call expires unanswered:
             `terminate` (the default when null) ends the chain, `react` spawns
             a continuation that reports the staleness to the agent.
         timezone:
@@ -2349,37 +2349,36 @@ components:
           description: Optional description
         class:
           description: >-
-            A class literal (`A` / `B` / `C` / `D`) or a JSON Logic expression
-            returning one. An invalid result resolves to `default_class`.
+            An action class or a JSON Logic expression returning one:
+            `execute` runs the call, `guard` runs it when `guard` passes and
+            trips otherwise, `require_decision` holds it for a decision,
+            `block` refuses it. An invalid result resolves to `default_class`.
           oneOf:
             - type: string
-              enum: [A, B, C, D]
+              enum: [execute, guard, require_decision, block]
             - type: object
         default_class:
           type: string
-          enum: [A, B, C, D, null]
+          enum: [execute, guard, require_decision, block, null]
           nullable: true
           description: >-
             Applied when the `class` expression returns anything other than a
-            valid class. Defaults to `C` (fail-closed).
+            valid class. Defaults to `require_decision` (fail-closed).
         guard:
           type: object
           nullable: true
           description: >-
-            A single JSON Logic expression; when the call classifies as `B` it
-            executes only if this evaluates truthy.
-        escalate:
-          type: boolean
-          nullable: true
-          description: When true, a passing guard still opens an approval decision.
+            A single JSON Logic expression; when the call classifies as `guard`
+            it runs only if this evaluates truthy, and the guardrail trips
+            otherwise.
         expires_in:
           type: integer
           minimum: 1
           nullable: true
           description: >-
-            Default approval window in seconds for a class-C approval this
-            guardrail files. Omitted, the platform's 24h default applies. When
-            several guardrails apply, the governing one's value is used.
+            Window in seconds of the decision this guardrail requires. Omitted,
+            the platform's 24h default applies. When several guardrails require
+            the decision, the shortest window applies.
         context_tool_id:
           x-naturali-engine-ref: tools
           type: string

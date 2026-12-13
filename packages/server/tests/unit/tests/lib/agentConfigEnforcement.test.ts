@@ -215,7 +215,7 @@ const ENFORCEMENT: Record<(typeof AGENT_SCALAR_FIELDS)[number], Declaration> = {
     enforces:
       'The timezone the `{{generation:...}}` instruction tokens render in, unless the request names one.',
   },
-  onApprovalExpiry: {
+  onDecisionExpiry: {
     modules: ['agentToolApprovalContinuation.ts'],
     enforces:
       'Decides whether a lapsed approval terminates the turn or resumes it.',

@@ -254,7 +254,7 @@ describe('Agent memory per actor', () => {
       const guardrailId = await create('/api/v1/guardrails', {
         project_id: projectId,
         name: `hold-${crypto.randomUUID()}`,
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
       const agentId = await agentWith(
         { write_memory_store_id: storeId },

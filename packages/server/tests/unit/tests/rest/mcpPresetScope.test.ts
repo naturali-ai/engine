@@ -173,7 +173,7 @@ describe('mcp preset scope', () => {
    * carries no `folder`.
    */
   describe('guardrails', () => {
-    const noFolder = { class: 'B', guard: { '!': { var: 'args.folder' } } };
+    const noFolder = { class: 'guard', guard: { '!': { var: 'args.folder' } } };
 
     const gatedMcpTool = async () => {
       return mcpTool(

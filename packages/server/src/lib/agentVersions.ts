@@ -155,7 +155,7 @@ const archivedConfigToUpdateArgs = (config: AgentConfigSnapshot) => {
     maxContextMessages: configNumber(config.max_context_messages),
     singleSessionPerActor: configBoolean(config.single_session_per_actor),
     guardrailIds: configArray<string>(config.guardrail_ids),
-    onApprovalExpiry: configString(config.on_approval_expiry),
+    onDecisionExpiry: configString(config.on_decision_expiry),
     // A version archived with no timezone renders in UTC.
     timezone: configString(config.timezone) ?? DEFAULT_TIMEZONE,
   };

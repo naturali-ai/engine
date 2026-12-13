@@ -2458,7 +2458,7 @@ describe('Agents', () => {
     });
   });
 
-  describe('on_approval_expiry', () => {
+  describe('on_decision_expiry', () => {
     test('defaults to null — an expired approval ends the chain', async () => {
       const res = await authenticatedTestClient(userToken)
         .post('/api/v1/agents')
@@ -2469,7 +2469,7 @@ describe('Agents', () => {
         });
 
       expect(res.status).toBe(201);
-      expect(res.body.on_approval_expiry).toBeNull();
+      expect(res.body.on_decision_expiry).toBeNull();
     });
 
     test('an agent can opt into reacting to an expiry', async () => {
@@ -2479,16 +2479,16 @@ describe('Agents', () => {
           project_id: projectId,
           ai_provider_id: aiProviderId,
           name: 'expiry-react',
-          on_approval_expiry: 'react',
+          on_decision_expiry: 'react',
         });
 
       expect(res.status).toBe(201);
-      expect(res.body.on_approval_expiry).toBe('react');
+      expect(res.body.on_decision_expiry).toBe('react');
 
       const read = await authenticatedTestClient(userToken).get(
         `/api/v1/agents/${res.body.id}`
       );
-      expect(read.body.on_approval_expiry).toBe('react');
+      expect(read.body.on_decision_expiry).toBe('react');
     });
 
     test('an existing agent can be switched by update', async () => {
@@ -2502,19 +2502,19 @@ describe('Agents', () => {
 
       const res = await authenticatedTestClient(userToken)
         .patch(`/api/v1/agents/${created.body.id}`)
-        .send({ on_approval_expiry: 'react' });
+        .send({ on_decision_expiry: 'react' });
 
       expect(res.status).toBe(200);
-      expect(res.body.on_approval_expiry).toBe('react');
+      expect(res.body.on_decision_expiry).toBe('react');
 
       // And back — clearing it returns the agent to the terminating default
       // rather than leaving the opt-in stuck on.
       const cleared = await authenticatedTestClient(userToken)
         .patch(`/api/v1/agents/${created.body.id}`)
-        .send({ on_approval_expiry: null });
+        .send({ on_decision_expiry: null });
 
       expect(cleared.status).toBe(200);
-      expect(cleared.body.on_approval_expiry).toBeNull();
+      expect(cleared.body.on_decision_expiry).toBeNull();
     });
 
     test('rejects a non-string value with 400', async () => {
@@ -2524,7 +2524,7 @@ describe('Agents', () => {
           project_id: projectId,
           ai_provider_id: aiProviderId,
           name: 'expiry-number',
-          on_approval_expiry: 5,
+          on_decision_expiry: 5,
         });
 
       expect(res.status).toBe(400);
@@ -2539,7 +2539,7 @@ describe('Agents', () => {
           project_id: projectId,
           ai_provider_id: aiProviderId,
           name: 'expiry-bogus',
-          on_approval_expiry: 'continue',
+          on_decision_expiry: 'continue',
         });
 
       expect(res.status).toBe(400);

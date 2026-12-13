@@ -89,9 +89,9 @@ export class GuardrailEvaluation extends Model {
   @Column({ type: DataType.STRING, allowNull: false })
   declare resolvedClass: string;
 
-  // 'execute' | 'route_to_approval' | 'blocked' | 'tripwire'.
-  @Column({ type: DataType.STRING, allowNull: false })
-  declare decision: string;
+  // 'execute' | 'require_decision' | 'block' | 'trip'.
+  @Column({ type: DataType.STRING, allowNull: false, field: 'decision' })
+  declare outcome: string;
 
   @Column({ type: DataType.BOOLEAN, allowNull: true })
   declare guardResult: boolean | null;

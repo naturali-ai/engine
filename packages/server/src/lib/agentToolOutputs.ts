@@ -228,7 +228,7 @@ export const submitToolOutputs = async (args: {
     submittedOutputsProvenance({ toolOutputs: args.toolOutputs, pending })
   );
   // Merge the results the guardrail gate synthesized for client calls it did not
-  // release (class D / tripwire / pending_approval). They belong to the same
+  // release (blocked / tripwire / pending_decision). They belong to the same
   // assistant turn, so the provider needs them alongside the client's outputs.
   const syntheticMessages = buildSyntheticToolResultMessages(
     pending.syntheticToolResults ?? []

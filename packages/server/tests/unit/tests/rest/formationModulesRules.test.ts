@@ -259,13 +259,6 @@ describe('POST /api/v1/formations/validate — module rules', () => {
       message: /Guardrail 'class' literal must be one of/,
     },
     {
-      name: 'a guardrail escalate is a boolean',
-      template: () => {
-        return one('guardrail', { name: 'Bad', class: 'A', escalate: 'yes' });
-      },
-      message: /Guardrail 'escalate' must be a boolean/,
-    },
-    {
       name: 'a file storage location is system-managed',
       template: () => {
         return one('file', { storage_type: 'local', filename: 'f.txt' });

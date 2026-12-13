@@ -365,7 +365,7 @@ describe('Usage of a generation that pauses on a client tool', () => {
       .send({
         project_id: projectId,
         name: 'Block the probe',
-        document: { class: 'D' },
+        document: { class: 'block' },
       });
     expect(guardrail.status).toBe(201);
     const blockedToolId = await createClientTool({

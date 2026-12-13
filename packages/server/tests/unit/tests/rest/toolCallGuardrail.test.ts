@@ -7,7 +7,7 @@ import { authenticatedTestClient } from '../../testClient';
  * dangerous tool is meant to be enough. Only the agent dispatch and the
  * orchestration `tool` node honoured it: a direct call and a pipeline step
  * reached `callTool` with nothing consulting the tool's `guardrail_ids`, so
- * either one walked past a class-D block.
+ * either one walked past a `block`.
  */
 describe('a tool-scoped guardrail governs every way the tool is called', () => {
   let adminToken: string;
@@ -55,7 +55,7 @@ describe('a tool-scoped guardrail governs every way the tool is called', () => {
       .send({
         project_id: projectId,
         name: 'tcguard-forbid',
-        document: { class: 'D' },
+        document: { class: 'block' },
       });
     expect(blockingGuardrail.status).toBe(201);
 
@@ -86,14 +86,14 @@ describe('a tool-scoped guardrail governs every way the tool is called', () => {
     pipelineOverBlockedId = pipelineRes.body.id;
   });
 
-  test('a direct call of a class-D tool is refused', async () => {
+  test('a direct call of a block tool is refused', async () => {
     const res = await authenticatedTestClient(userToken)
       .post(`/api/v1/tools/${blockedToolId}/call`)
       .send({ action: 'list-tools', input: {} });
 
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('TOOL_DISPATCH_FAILED');
-    expect(res.body.error.meta.outcome).toBe('blocked');
+    expect(res.body.error.meta.outcome).toBe('block');
   });
 
   // The pipeline runner wraps a failing step, so the refusal arrives naming
@@ -106,7 +106,7 @@ describe('a tool-scoped guardrail governs every way the tool is called', () => {
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('PIPELINE_STEP_FAILED');
     expect(res.body.error.meta.step_id).toBe('step1');
-    expect(res.body.error.message).toContain("settled as 'blocked'");
+    expect(res.body.error.message).toContain("settled as 'block'");
   });
 
   test('a tool nothing gates still calls straight through', async () => {
@@ -120,13 +120,13 @@ describe('a tool-scoped guardrail governs every way the tool is called', () => {
 
   // A direct call has no turn to return a pending result into and no run to
   // park, so sign-off cannot be awaited — it is refused rather than executed.
-  test('a class-C tool is refused rather than executed', async () => {
+  test('a require_decision tool is refused rather than executed', async () => {
     const approvalGuardrail = await authenticatedTestClient(adminToken)
       .post('/api/v1/guardrails')
       .send({
         project_id: projectId,
         name: 'tcguard-signoff',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
     const signOffToolId = await createBuiltinTool({
       name: 'tcguard-signoff-tool',
@@ -139,6 +139,6 @@ describe('a tool-scoped guardrail governs every way the tool is called', () => {
 
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('TOOL_DISPATCH_FAILED');
-    expect(res.body.error.meta.outcome).toBe('route_to_approval');
+    expect(res.body.error.meta.outcome).toBe('require_decision');
   });
 });

@@ -223,7 +223,9 @@ describe('POST /api/v1/agents/:agent_id/generate — tool resolution', () => {
       const httpName = turn.unique('inline');
       const clientName = turn.unique('inline');
       const agentId = await turn.createAgent({
-        guardrail_ids: [await turn.createGuardrail({ class: 'C' })],
+        guardrail_ids: [
+          await turn.createGuardrail({ class: 'require_decision' }),
+        ],
         tool_bindings: [
           {
             tool: {
@@ -257,12 +259,12 @@ describe('POST /api/v1/agents/:agent_id/generate — tool resolution', () => {
       });
 
       expect(results).toEqual([
-        expect.objectContaining({ status: 'pending_approval' }),
-        expect.objectContaining({ status: 'pending_approval' }),
+        expect.objectContaining({ status: 'pending_decision' }),
+        expect.objectContaining({ status: 'pending_decision' }),
       ]);
       expect(turn.target.requestsAt(`/${httpName}`)).toEqual([]);
       // An http tool declared without parameters still offers the
-      // justification fields a class-C call carries onto its approval.
+      // justification fields a require_decision call carries onto its approval.
       expect(
         offeredSchema({ model: turn.model, toolName: httpName })?.properties
       ).toHaveProperty('approval_reasoning');

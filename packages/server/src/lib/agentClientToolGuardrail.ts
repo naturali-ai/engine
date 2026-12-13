@@ -5,6 +5,7 @@ import {
   CLIENT_TOOL_GATE,
   type ClientToolGate,
   type GatedClientTool,
+  STOPPED_RESULTS,
 } from './agentToolGuardrail';
 
 const log = createDebug('naturali-engine:guardrails');
@@ -23,7 +24,7 @@ export type ReleasedClientCall = {
   input: unknown;
 };
 
-/** A tool result the gate synthesized for a call it did NOT release (D / tripwire / pending_approval). */
+/** A tool result the gate synthesized for a call it did NOT release (block / trip / pending_decision). */
 export type SynthesizedClientResult = {
   toolCallId: string;
   toolName: string;
@@ -43,9 +44,9 @@ const readGate = (tool: Tool | undefined): ClientToolGate | undefined => {
 /**
  * The guardrail gate for the `requires_action` handoff: runs the gate the
  * resolver attached to each pending client tool call and partitions the batch
- * into **released** (class A or a passing class B, handed to the client with
- * the approval-justification fields stripped) and **synthesizedResults**
- * (class D, a class-B tripwire, or class C `route_to_approval` — not released,
+ * into **released** (`execute`, handed to the client with the justification
+ * fields stripped) and **synthesizedResults** (`block`, `trip` or
+ * `require_decision` — not released,
  * with a tool result synthesized so the model loop can proceed). See
  * [guardrails.md — Client Tools]. A tool with no gate is released untouched.
  */
@@ -63,7 +64,7 @@ export const gatePendingClientTools = async (args: {
       continue;
     }
     const outcome = await gate({ input: call.input });
-    if (outcome.decision === 'execute') {
+    if (outcome.outcome === 'execute') {
       released.push({
         toolCallId: call.toolCallId,
         toolName: call.toolName,
@@ -74,8 +75,8 @@ export const gatePendingClientTools = async (args: {
     synthesizedResults.push({
       toolCallId: call.toolCallId,
       toolName: call.toolName,
-      // `result` is always set for a non-execute decision; fall back defensively.
-      output: outcome.result ?? { status: 'blocked' },
+      // `result` is always set for a non-execute outcome; fall back defensively.
+      output: outcome.result ?? STOPPED_RESULTS.block,
     });
   }
 

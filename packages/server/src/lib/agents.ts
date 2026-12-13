@@ -86,7 +86,7 @@ export const mapAgent = (agent: AgentRow): MappedAgent => {
     single_session_per_actor: agent.singleSessionPerActor,
     guardrail_ids: agent.guardrailIds,
     trace_content_mode: agent.traceContentMode,
-    on_approval_expiry: agent.onApprovalExpiry,
+    on_decision_expiry: agent.onDecisionExpiry,
     timezone: agent.timezone,
     version: agent.version,
     // Normalized rather than echoed raw, so the release the API reports is
@@ -159,7 +159,7 @@ export const createAgent = async (
     singleSessionPerActor?: boolean;
     guardrailIds?: string[] | null;
     traceContentMode?: string | null;
-    onApprovalExpiry?: string | null;
+    onDecisionExpiry?: string | null;
     timezone?: unknown;
     writer: Writer;
   } & AgentVersionAuthorship

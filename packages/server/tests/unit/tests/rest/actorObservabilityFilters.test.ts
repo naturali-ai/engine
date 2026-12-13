@@ -87,7 +87,7 @@ describe('actor_id on list-traces and list-exceptions', () => {
     turn = await startAgentToolTurn({ prefix: 'actorfilters' });
     const gated = await turn.gatedTool({
       documents: [
-        { class: 'B', guard: { '<': [{ var: 'args.amount' }, 100] } },
+        { class: 'guard', guard: { '<': [{ var: 'args.amount' }, 100] } },
       ],
     });
     gatedAgentId = gated.agentId;

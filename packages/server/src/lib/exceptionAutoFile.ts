@@ -76,7 +76,7 @@ const fileRunFailedException = async (
   });
 };
 
-const fileApprovalExpiredException = async (
+const fileDecisionExpiredException = async (
   event: NaturaliEngineEvent
 ): Promise<void> => {
   const decision = event.data;
@@ -87,8 +87,8 @@ const fileApprovalExpiredException = async (
   const origin = await approvalOriginOf({ decisionId });
   await fileException({
     projectId: event.projectId,
-    kind: 'approval_expired',
-    title: `Approval decision ${decisionId} expired unanswered`,
+    kind: 'decision_expired',
+    title: `Decision ${decisionId} expired unanswered`,
     detail: {
       decisionId,
       toolId: asRecord(decision.proposed_action).tool_id,
@@ -96,7 +96,7 @@ const fileApprovalExpiredException = async (
     orchestrationRunId: origin.orchestrationRunId,
     agentId: origin.agentId,
     actorId: await generationActorId(origin.generationId),
-    dedupKey: `approval_expired:${decisionId}`,
+    dedupKey: `decision_expired:${decisionId}`,
   });
 };
 
@@ -176,7 +176,7 @@ const EXCEPTION_FILERS = new Map<
   (event: NaturaliEngineEvent) => Promise<void>
 >([
   ['orchestration_runs.failed', fileRunFailedException],
-  ['decisions.expired', fileApprovalExpiredException],
+  ['decisions.expired', fileDecisionExpiredException],
   ['guardrails.tripwire', fileGuardrailTripwireException],
   ['generations.chain_limit', fileChainLimitException],
 ]);

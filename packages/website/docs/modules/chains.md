@@ -51,7 +51,7 @@ There is no `root_generation_id` on the wire; the root is the internal key. Ever
 
 `concluded` is **not terminal**: an approval resolved months later spawns another hop and the chain returns to `active`. The status answers *which chains might still be spending?*
 
-`expired` differs from `concluded` because a deadline, not a choice, stopped it. See [Approval Expiry](./agents.md#approval-expiry).
+`expired` differs from `concluded` because a deadline, not a choice, stopped it. See [Decision Expiry](./agents.md#decision-expiry).
 
 ### Status is observability, not a gate
 
