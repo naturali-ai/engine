@@ -64,7 +64,7 @@ const deploy = async (args: {
 const giveAgentHistory = async (agentId: string) => {
   const project = await db.Project.findOne({ where: { publicId: projectId } });
   await saveTrace({
-    traceId: `trc_refused_${agentId}`,
+    traceId: `trc_refused_${agentId.slice(-16)}`,
     projectId: project!.id as number,
     projectPublicId: projectId,
     agentId,
