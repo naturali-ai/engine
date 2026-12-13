@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.171.1](https://github.com/naturali-ai/engine/compare/v0.171.0...v0.171.1) (2026-12-13)
+
+**Note:** Version bump only for package @naturali/engine-sdk
+
 # [0.171.0](https://github.com/naturali-ai/engine/compare/v0.170.0...v0.171.0) (2026-12-13)
 
 * feat(deciders)!: an approval is a decision, and the approvals module is removed (#2490) ([c9bebf5](https://github.com/naturali-ai/engine/commit/c9bebf5f8866876b18bc6cfd203306fac37cea8a)), closes [#2490](https://github.com/naturali-ai/engine/issues/2490)

@@ -3,6 +3,22 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.171.1](https://github.com/naturali-ai/engine/compare/v0.171.0...v0.171.1) (2026-12-13)
+
+* fix(tools)!: every builtin action runs in its tool's own project (#2512) ([e1e8c39](https://github.com/naturali-ai/engine/commit/e1e8c395d684aba35de23bfb4157aacb16c3ee8b)), closes [#2512](https://github.com/naturali-ai/engine/issues/2512)
+
+### Bug Fixes
+
+* **deciders:** a decision held by an actor's work is that actor's ([#2511](https://github.com/naturali-ai/engine/issues/2511)) ([829d168](https://github.com/naturali-ai/engine/commit/829d168a1488d158014ce6153541e8f1eccb0849))
+
+### BREAKING CHANGES
+
+* a builtin action runs in its tool's own project, not the
+  generation's: a shared agent's builtin calls reach the tool's project, not
+  the grantee's. A direct tools call of a builtin action whose input or preset
+  project_id names another project is 400 BUILTIN_PROJECT_MISMATCH instead of
+  acting there, and an agent's such call fails instead of being overridden.
+
 # [0.171.0](https://github.com/naturali-ai/engine/compare/v0.170.0...v0.171.0) (2026-12-13)
 
 * feat(guardrails)!: guardrail classes and outcomes name what they do (#2503) ([53a07cd](https://github.com/naturali-ai/engine/commit/53a07cd3200383b9f4a2b11a69915125f68a7d0c)), closes [#2503](https://github.com/naturali-ai/engine/issues/2503)
