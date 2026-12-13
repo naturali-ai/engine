@@ -132,16 +132,14 @@ describe(NAME, () => {
     ]);
   });
 
-  test('drops approval_items and its enum types', async () => {
+  test('empties approval_items and keeps the table for the previous release', async () => {
     expect(
       await selectRows({
         client,
-        sql: `SELECT tablename AS name FROM pg_tables WHERE tablename = 'approval_items'
-              UNION ALL
-              SELECT typname AS name FROM pg_type
-               WHERE typname IN ('enum_approval_items_origin', 'enum_approval_items_status')`,
+        sql: `SELECT (SELECT count(*)::int FROM approval_items) AS items,
+                     to_regclass('approval_items') IS NOT NULL AS table_kept`,
       })
-    ).toEqual([]);
+    ).toEqual([{ items: 0, table_kept: true }]);
   });
 
   test('re-running it is a no-op', async () => {

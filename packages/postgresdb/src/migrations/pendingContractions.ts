@@ -48,6 +48,12 @@ export const PENDING_CONTRACTIONS: PendingContraction[] = [
     shims: [],
   },
   {
+    expand: '2026-12-13-approvals-are-decisions-contracted',
+    oldShape:
+      'the emptied approval_items table and its enum types, which the release counting it on project delete still reads',
+    shims: [],
+  },
+  {
     expand: '2026-12-13-orchestration-node-prompt-agent-only',
     oldShape:
       '`prompt` on non-agent nodes in stored orchestrations and versions',
