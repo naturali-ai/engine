@@ -263,6 +263,7 @@ paths:
         - FORMATION_INVALID_METADATA
         - FORMATION_INVALID_PARAMETERS
         - FORMATION_MISSING_PARAMETERS
+        - FORMATION_REMOVED_RESOURCE_NOT_DELETED
         - FORMATION_REPLACE_CLEANUP_FAILED
         - FORMATION_RESOURCE_TYPE_UNREGISTERED
         - INTERNAL_ERROR
@@ -447,12 +448,22 @@ paths:
         `error.code: "FORMATION_REPLACE_CLEANUP_FAILED"` — the desired state is
         realised, and `error.meta.failures` names every resource still live. The
         next deploy retries the disposal.
+
+
+        A deploy that removed a resource from the template and whose delete
+        the resource refused (an agent with generation history, a policy still
+        attached) answers `status: "active"` with
+        `error.code: "FORMATION_REMOVED_RESOURCE_NOT_DELETED"`: the resource
+        stays on the formation with `status: "failed"`, `error.meta.failures`
+        names it and why, and the next deploy deletes it again.
+        `plan-formation` warns of it beforehand with `deletion_blocker`.
       operationId: updateFormation
       x-raises:
         - FORBIDDEN
         - FORMATION_INVALID_METADATA
         - FORMATION_INVALID_PARAMETERS
         - FORMATION_MISSING_PARAMETERS
+        - FORMATION_REMOVED_RESOURCE_NOT_DELETED
         - FORMATION_REPLACE_CLEANUP_FAILED
         - FORMATION_RESOURCE_TYPE_UNREGISTERED
         - INTERNAL_ERROR
@@ -2550,7 +2561,11 @@ components:
             - updated
             - deleted
             - failed
-          description: Current resource status
+          description: >-
+            Current resource status. `failed` is a resource whose last create,
+            update or delete failed, including one removed from the template
+            whose delete it refused: it is still live, the formation's `error`
+            names it, and the next deploy deletes it again.
 
     Formation:
       type: object
@@ -2643,6 +2658,12 @@ components:
             still live, and `meta.failures` names it. It stays on the formation
             as pending cleanup and is retried on the next deploy or teardown,
             which clears the error once it is gone.
+
+
+            Another is `FORMATION_REMOVED_RESOURCE_NOT_DELETED`, when a deploy
+            removed a resource from the template and its delete was refused:
+            `meta.failures` names it with the refusal, and the resource stays
+            on the formation as `failed` until a deploy deletes it.
         template_errors:
           type: array
           description: >-
@@ -2735,6 +2756,16 @@ components:
               type: object
               additionalProperties: true
               nullable: true
+        deletion_blocker:
+          allOf:
+            - $ref: './errors.yaml#/components/schemas/StoredError'
+          description: >-
+            On a delete, why the resource will refuse it (e.g.
+            `AGENT_HAS_DEPENDENTS` naming the agent's generations and traces,
+            `POLICY_HAS_DEPENDENTS` naming what the policy is attached to). The
+            deploy still succeeds and reports it as
+            `FORMATION_REMOVED_RESOURCE_NOT_DELETED`. Absent when no refusal is
+            predicted.
 
     PlanResult:
       type: object

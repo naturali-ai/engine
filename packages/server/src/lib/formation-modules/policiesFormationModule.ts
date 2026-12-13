@@ -3,6 +3,7 @@ import type { PolicyDocument } from '../iam';
 import {
   createPolicy,
   deletePolicy,
+  findPolicyDeletionBlocker,
   getPolicy,
   policyDocumentErrors,
   updatePolicy,
@@ -80,6 +81,13 @@ export const policiesFormationModule = defineFormationModule({
 
   remove: ({ physicalResourceId }) => {
     return deletePolicy({ policyId: physicalResourceId });
+  },
+
+  deletionBlocker: ({ physicalResourceId, alsoDeleting }) => {
+    return findPolicyDeletionBlocker({
+      policyId: physicalResourceId,
+      alsoDeleting,
+    });
   },
 
   fetch: ({ physicalResourceId }) => {

@@ -400,6 +400,11 @@
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
       "routes": []
     },
+    "FORMATION_REMOVED_RESOURCE_NOT_DELETED": {
+      "http_status": 409,
+      "hint": "Resolve what refused each delete in `meta.failures` (its `error`) and deploy again, or keep the resource: declare it again with `deletion_policy: retain`, deploy, then remove it.",
+      "routes": []
+    },
     "FORMATION_REPLACE_CLEANUP_FAILED": {
       "http_status": 500,
       "hint": "Retry with backoff. If it persists, the server log carries the detail the response deliberately omits.",

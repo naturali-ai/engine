@@ -5,9 +5,6 @@ import {
   applyCreateChange,
   failFormationOperation,
   isCreateChange,
-  isOrphanedResource,
-  isResourceAlreadyGone,
-  markResourceDeleted,
   seedResolvedNames,
 } from './formationsApplyHelpers';
 import {
@@ -29,17 +26,19 @@ import {
   topologicalSort,
 } from './formationsHelpers';
 import {
+  buildCompletedDeployError,
+  handleOrphanedDeletes,
+} from './formationsOrphans';
+import {
   resolveDeclaredProperties,
   resolveFormationMetadata,
   resolveFormationOutputs,
 } from './formationsResolve';
-import { applyDeleteResource } from './formationsResourceHandlers';
 import {
   type AppliedChange,
   rollbackAppliedChanges,
 } from './formationsRollback';
 import {
-  buildFormationError,
   type FormationActor,
   type FormationEvent,
   formationFailure,
@@ -49,49 +48,6 @@ import {
 import { loggableError } from './loggableError';
 
 const log = createDebug('naturali-engine:formations');
-
-export const handleOrphanedDeletes = async (args: {
-  template: FormationTemplate;
-  existingResources: InstanceType<(typeof db)['FormationResource']>[];
-  projectId: number;
-  actor: FormationActor;
-  events: FormationEvent[];
-}): Promise<void> => {
-  const { template, existingResources, events } = args;
-  const declaredLogicalIds = new Set(Object.keys(template.resources));
-  const toDelete = existingResources.filter((resource) => {
-    return isOrphanedResource({ resource, declaredLogicalIds });
-  });
-  for (const resource of toDelete) {
-    try {
-      // A row whose create never succeeded has nothing to delete upstream.
-      if (resource.physicalResourceId && resource.deletionPolicy !== 'retain') {
-        await applyDeleteResource({
-          resourceType: resource.resourceType,
-          physicalResourceId: resource.physicalResourceId,
-          projectId: args.projectId,
-          actor: args.actor,
-          logicalId: resource.logicalId,
-          resourceKey: resource.publicId,
-        });
-      }
-      await markResourceDeleted({ resource, events });
-    } catch (error) {
-      if (isResourceAlreadyGone(error)) {
-        await markResourceDeleted({ resource, events });
-        continue;
-      }
-      events.push({
-        timestamp: new Date().toISOString(),
-        logicalId: resource.logicalId,
-        resourceType: resource.resourceType,
-        action: 'delete',
-        status: 'failed',
-        error: formationFailure(error),
-      });
-    }
-  }
-};
 
 type ResourceRow = InstanceType<(typeof db)['FormationResource']>;
 
@@ -275,29 +231,6 @@ const runResourceChanges = async (args: {
   return true;
 };
 
-/**
- * The error a completed deploy still carries, when a replaced resource could not
- * be disposed of.
- *
- * The desired state is realised, so the operation is not a failure — but
- * `completed` with a null `error` would hide a resource that is still live,
- * still billable, and no longer reachable through the formation. Naming the
- * un-deleted ids here puts it in the one place a caller already reads after a
- * deploy, rather than in the events list nothing prompts them to open.
- */
-const buildCleanupFailureError = (failures: CleanupFailure[]) => {
-  const named = failures
-    .map((failure) => {
-      return `${failure.physical_resource_id} (${failure.logical_id})`;
-    })
-    .join(', ');
-  return buildFormationError({
-    code: 'FORMATION_REPLACE_CLEANUP_FAILED',
-    message: `The deploy succeeded, but ${String(failures.length)} replaced resource(s) could not be deleted and are still live: ${named}. They stay on the formation as pending cleanup and are retried on the next deploy or teardown.`,
-    meta: { failures },
-  });
-};
-
 // Persists a successful apply: resolves outputs, top-level metadata, and the
 // auditable parameter set, then flips the formation to `active`.
 const finalizeSucceededFormation = async (args: {
@@ -312,6 +245,7 @@ const finalizeSucceededFormation = async (args: {
   projectId: number;
   actor: FormationActor;
   cleanupFailures: CleanupFailure[];
+  removalFailures: CleanupFailure[];
 }): Promise<void> => {
   const {
     formation,
@@ -321,6 +255,7 @@ const finalizeSucceededFormation = async (args: {
     operation,
     events,
     cleanupFailures,
+    removalFailures,
   } = args;
   const outputs = await resolveFormationOutputs({
     template: workingTemplate,
@@ -328,17 +263,14 @@ const finalizeSucceededFormation = async (args: {
     srnOf: args.srnOf,
     projectId: args.projectId,
   });
-  const error =
-    cleanupFailures.length > 0
-      ? buildCleanupFailureError(cleanupFailures)
-      : null;
+  const error = buildCompletedDeployError({ cleanupFailures, removalFailures });
   await operation.update({ status: 'completed', events, error });
   await formation.update({
     status: 'active',
     // A deploy that succeeds retires the previous failure: `error` describes
     // the current status, not the stack's history (that is what the operation
-    // list is for) — so a leaked cleanup is reported here only while it is
-    // still outstanding.
+    // list is for) — so a leaked cleanup or a refused removal is reported here
+    // only while it is still outstanding.
     error,
     outputs,
     template,
@@ -409,7 +341,7 @@ export const applyFormationTemplate = async (args: {
   });
   if (!ok) return;
 
-  await handleOrphanedDeletes({
+  const removalFailures = await handleOrphanedDeletes({
     template: workingTemplate,
     existingResources,
     projectId: args.projectId,
@@ -439,6 +371,7 @@ export const applyFormationTemplate = async (args: {
     projectId: args.projectId,
     actor: args.actor,
     cleanupFailures,
+    removalFailures,
   });
   log('applyFormationTemplate: succeeded formationId=%s', formation.publicId);
 };

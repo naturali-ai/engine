@@ -15,6 +15,7 @@ import {
   clearablePropertiesOf,
   getFormationModule,
 } from './formationsRegistry';
+import { collectDeletionBlockers } from './formationsTeardown';
 import type { PlanChange, ResourceDeclaration } from './formationsTypes';
 
 // A ref to a not-yet-created resource is left unresolved rather than thrown, so
@@ -146,27 +147,34 @@ export const planResourceChange = async (args: {
 // Ledger resources the new template no longer declares are deleted on the next
 // `update-formation`, so surfacing them keeps `plan` and `update` reporting the
 // same set. Tombstoned rows are excluded, or a resource removed in a prior
-// deploy would keep showing up as pending.
-export const computeOrphanedPlanChanges = (args: {
+// deploy would keep showing up as pending. A delete the resource will refuse
+// carries the refusal, asked with the same pre-flight a teardown runs.
+export const computeOrphanedPlanChanges = async (args: {
   templateResourceKeys: Set<string>;
   existingResources: InstanceType<(typeof db)['FormationResource']>[];
-}): PlanChange[] => {
+}): Promise<PlanChange[]> => {
   const { templateResourceKeys, existingResources } = args;
-  return existingResources
-    .filter((resource) => {
-      return isOrphanedResource({
-        resource,
-        declaredLogicalIds: templateResourceKeys,
-      });
-    })
-    .map((r) => {
-      return {
-        logicalId: r.logicalId,
-        resourceType: r.resourceType,
-        ...(r.physicalResourceId
-          ? { physicalResourceId: r.physicalResourceId }
-          : {}),
-        action: 'delete' as const,
-      };
+  const orphans = existingResources.filter((resource) => {
+    return isOrphanedResource({
+      resource,
+      declaredLogicalIds: templateResourceKeys,
     });
+  });
+  const blockers = new Map(
+    (await collectDeletionBlockers(orphans)).map((event) => {
+      return [event.logicalId, event.error];
+    })
+  );
+  return orphans.map((r) => {
+    const blocker = blockers.get(r.logicalId);
+    return {
+      logicalId: r.logicalId,
+      resourceType: r.resourceType,
+      ...(r.physicalResourceId
+        ? { physicalResourceId: r.physicalResourceId }
+        : {}),
+      action: 'delete' as const,
+      ...(blocker ? { deletionBlocker: blocker } : {}),
+    };
+  });
 };

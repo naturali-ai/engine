@@ -235,6 +235,12 @@ export const findAgentDeletionBlocker = async (args: {
       `Agent '${args.id}' has ${String(counts.generationCount)} dependent generation(s), ` +
       `${String(counts.traceCount)} trace(s), ${String(counts.acceptedShareCount)} accepted ` +
       `share(s) and ${String(counts.ingestionRuleCount)} ingestion rule(s), so it cannot be deleted.`,
+    meta: {
+      generation_count: counts.generationCount,
+      trace_count: counts.traceCount,
+      accepted_share_count: counts.acceptedShareCount,
+      ingestion_rule_count: counts.ingestionRuleCount,
+    },
   };
 };
 

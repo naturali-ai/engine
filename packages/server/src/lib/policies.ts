@@ -21,6 +21,7 @@ import { validateProjectPolicyDocument } from './projectPolicyValidation';
 import { projectScopeWhere } from './projectScope';
 import type { ResourceScope } from './resourceAccessor';
 import { bindingRoot, resourceSrn } from './srnNames';
+import type { OwnStoredError } from './storedError';
 
 const log = createDebug('naturali-engine:policies');
 
@@ -367,6 +368,40 @@ export const updatePolicy = async (args: {
   return mapPolicy(policy);
 };
 
+/**
+ * Why deleting the policy would refuse, or `null` when it would succeed.
+ * `alsoDeleting` names rows deleted along with it, which block nothing.
+ */
+export const findPolicyDeletionBlocker = async (args: {
+  policyId: string;
+  alsoDeleting: ReadonlySet<string>;
+}): Promise<OwnStoredError | null> => {
+  const dependents = await findPolicyDependents({
+    policyPublicId: args.policyId,
+    limit: MAX_DEPENDENT_SAMPLE,
+    excludingPublicIds: args.alsoDeleting,
+  });
+  const blocking = dependents.filter((dependent) => {
+    return dependent.count > 0;
+  });
+  if (blocking.length === 0) return null;
+  const counts = blocking.map((dependent) => {
+    return `${dependent.count} ${dependent.noun}(s)`;
+  });
+  return {
+    code: 'POLICY_HAS_DEPENDENTS',
+    message: `Policy '${args.policyId}' is attached to ${counts.join(', ')}; it cannot be deleted.`,
+    meta: Object.fromEntries(
+      dependents.flatMap((dependent) => {
+        return [
+          [dependent.meta.count, dependent.count],
+          [dependent.meta.sample, dependent.sample],
+        ];
+      })
+    ),
+  };
+};
+
 export const deletePolicy = async (args: {
   policyId: string;
 }): Promise<void> => {
@@ -377,30 +412,12 @@ export const deletePolicy = async (args: {
     throw notFound({ noun: 'Policy', id: args.policyId });
   }
 
-  const dependents = await findPolicyDependents({
-    policyPublicId: args.policyId,
-    limit: MAX_DEPENDENT_SAMPLE,
+  const blocker = await findPolicyDeletionBlocker({
+    policyId: args.policyId,
+    alsoDeleting: new Set(),
   });
-  if (
-    dependents.some((dependent) => {
-      return dependent.count > 0;
-    })
-  ) {
-    const counts = dependents.map((dependent) => {
-      return `${dependent.count} ${dependent.noun}(s)`;
-    });
-    throw new DomainError(
-      'POLICY_HAS_DEPENDENTS',
-      `Policy '${args.policyId}' is attached to ${counts.join(', ')}; it cannot be deleted.`,
-      Object.fromEntries(
-        dependents.flatMap((dependent) => {
-          return [
-            [dependent.meta.count, dependent.count],
-            [dependent.meta.sample, dependent.sample],
-          ];
-        })
-      )
-    );
+  if (blocker) {
+    throw new DomainError(blocker.code, blocker.message, blocker.meta);
   }
 
   await db.sequelize.transaction(async (transaction: Transaction) => {

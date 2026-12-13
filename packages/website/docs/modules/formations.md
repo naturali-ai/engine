@@ -473,11 +473,22 @@ The dependency graph is built from explicit `depends_on` entries, implicit `ref`
 | `created` | Successfully created by a formation deploy                                   |
 | `updated` | Successfully updated by a subsequent deploy                                  |
 | `deleted` | Deleted when removed from the template, or rolled back after a failed deploy |
-| `failed`  | Last operation failed                                                        |
+| `failed`  | Last operation failed, including a refused delete of a removed resource      |
 
 A **replaced** resource (see [Custom Resource Types](#custom-resource-types)) stays `updated`, with `physical_resource_id` re-pointed at the replacement. The deploy records a `replace` event and, after every other change in the operation, a `replace-cleanup` event for the disposal of the old resource (`replace-retained` when `deletion_policy` is `retain`).
 
 A `deleted` resource is an audit tombstone: `get-formation` still lists it; `plan-formation` (as a `delete` action) and `update-formation` report it once, at the deploy that removes it from the template; a later no-op reconcile never re-lists it.
+
+### Removing a Resource Whose Delete Is Refused
+
+A resource removed from the template is deleted by the deploy, after every other change. When the resource refuses the delete (an agent with generation or trace history, `AGENT_HAS_DEPENDENTS`; a policy still attached to something, `POLICY_HAS_DEPENDENTS`; any blocker a teardown pre-flights, listed below), the deploy still completes and the formation stays `active`, but nothing is hidden:
+
+- the resource stays on the formation with `status: "failed"` and is still live;
+- the formation and the operation carry `error.code: "FORMATION_REMOVED_RESOURCE_NOT_DELETED"`, with `error.meta.failures` naming each `{ logical_id, resource_type, physical_resource_id, error }`, `error` being the refusal;
+- the operation's `events` hold a `delete` event with `status: "failed"`;
+- `plan-formation` warns beforehand: the `delete` change carries `deletion_blocker`, the refusal the delete will meet.
+
+The next deploy deletes the resource again, so resolving the blocker (deleting the agent's generations, detaching the policy) and deploying again removes it and clears the error. To keep the resource instead, declare it again with `deletion_policy: retain`, deploy, then remove it: a retained resource is dropped from the formation and left standing.
 
 ### A Failed Deploy Still Answers 2xx
 
@@ -542,7 +553,7 @@ Stack statuses:
 
 Deletion is idempotent: a managed resource already removed, outside the formation or by an earlier attempt, counts as gone. A teardown that cannot finish answers `409 FORMATION_DELETE_FAILED`, naming every blocker in `error.meta.failures` as `{ logical_id, resource_type, error }`, `error` being the blocker's own `{ code, message, meta? }` (`AGENT_HAS_DEPENDENTS`, `TOOL_HAS_DEPENDENTS`, `PLAYBOOK_HAS_CASES`, …).
 
-**A predictable blocker is caught before anything is deleted.** Teardown pre-flights the resources it is about to remove; a foreseeable refusal destroys nothing, the stack stays `active`, and the same `delete-formation` succeeds once the blocker is resolved. The predictable blockers are an **agent with generation or trace history**, which the platform never force-deletes on its own ([`DELETE /api/v1/agents/{agent_id}?force=true`](/docs/api/agents/delete-agent) is an operator decision), an **agent or tool a [decider](./deciders.md#formations) outside the stack names as its `answerer`**, and a **workflow with open tasks** (`WORKFLOW_HAS_OPEN_TASKS`): close or cancel them first. A decider in the same stack blocks nothing: it is deleted first. Declare the agent with `deletion_policy: retain` to leave it standing; a retained resource is never deleted, so never blocks. An eval run is one generation per dataset item, so an agent shipped with the eval that verifies it has history the moment the suite runs; see [Gate a Canary Promotion on an Eval](../tutorials/gate-a-canary-promotion-on-an-eval.md).
+**A predictable blocker is caught before anything is deleted.** Teardown pre-flights the resources it is about to remove; a foreseeable refusal destroys nothing, the stack stays `active`, and the same `delete-formation` succeeds once the blocker is resolved. The predictable blockers are an **agent with generation or trace history**, which the platform never force-deletes on its own ([`DELETE /api/v1/agents/{agent_id}?force=true`](/docs/api/agents/delete-agent) is an operator decision), an **agent or tool a [decider](./deciders.md#formations) outside the stack names as its `answerer`**, a **workflow with open tasks** (`WORKFLOW_HAS_OPEN_TASKS`): close or cancel them first, and a **policy attached to anything outside the stack** (`POLICY_HAS_DEPENDENTS`). A decider in the same stack blocks nothing: it is deleted first. Declare the agent with `deletion_policy: retain` to leave it standing; a retained resource is never deleted, so never blocks. An eval run is one generation per dataset item, so an agent shipped with the eval that verifies it has history the moment the suite runs; see [Gate a Canary Promotion on an Eval](../tutorials/gate-a-canary-promotion-on-an-eval.md).
 
 An **unforeseeable** error surfaces mid-teardown: resources removed before it stay removed (teardown does not roll back), the stack is left `delete_failed`, and the error message says which case applies. Resolve the blockers and delete again.
 
@@ -550,12 +561,13 @@ An **unforeseeable** error surfaces mid-teardown: resources removed before it st
 
 Each entry in `plan-formation`'s `changes[]` carries `logical_id`, `resource_type`, `action`, `physical_resource_id`, `drifted` and a `diff` object:
 
-| Field          | Type            | Description                                                                                                                                                                                      |
-| -------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `action`       | string          | What the deploy does: `create`, `update`, `delete` or `no-op`                                                                                                                                    |
-| `drifted`      | boolean \| null | On an `update` or `no-op`: whether the resource differs from what the last deploy applied, or no longer exists; `null` when its live state cannot be read                                        |
-| `diff.desired` | object          | Resolved desired-state properties, after parameter and `ref`/`sub` substitution — credential-bearing properties read as `{ "no_echo": true }`, see [Secrets in Templates](#secrets-in-templates) |
-| `diff.current` | object \| null  | The live properties — `null` for a `create`, an unregistered resource type, a resource that no longer exists, or a failed read                                                                   |
+| Field              | Type            | Description                                                                                                                                                                                                      |
+| ------------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action`           | string          | What the deploy does: `create`, `update`, `delete` or `no-op`                                                                                                                                                    |
+| `drifted`          | boolean \| null | On an `update` or `no-op`: whether the resource differs from what the last deploy applied, or no longer exists; `null` when its live state cannot be read                                                        |
+| `diff.desired`     | object          | Resolved desired-state properties, after parameter and `ref`/`sub` substitution — credential-bearing properties read as `{ "no_echo": true }`, see [Secrets in Templates](#secrets-in-templates)                 |
+| `diff.current`     | object \| null  | The live properties — `null` for a `create`, an unregistered resource type, a resource that no longer exists, or a failed read                                                                                   |
+| `deletion_blocker` | object          | On a `delete`: the refusal the resource will answer, `{ code, message, meta? }` (see [Removing a Resource Whose Delete Is Refused](#removing-a-resource-whose-delete-is-refused)); absent when none is predicted |
 
 An `update` or `no-op` is decided against the properties the last deploy applied, never the live ones, so the plan's action is the deploy's. A change made outside the formation is reported as `drifted: true` and left alone: the deploy writes the resource only when the template changes it, and then sends every declared property, overwriting the out-of-band edit. A write-only type (`secret`) has no live state to read: its `diff.current` is the last-applied snapshot and `drifted` is `null`.
 
