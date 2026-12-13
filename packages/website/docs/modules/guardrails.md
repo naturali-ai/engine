@@ -88,7 +88,7 @@ Every applying guardrail evaluates and the strictest outcome wins, ordered `trip
 | ----- | ---------------------- | -------------------------------------------------------------------------------------------- |
 | `execute` | Read-only / harmless   | Always execute; logged to the activity feed                                                  |
 | `guard` | Autonomous with a guard | Execute **iff the guard passes**; a failing guard [trips](#tripwires) |
-| `require_decision` | Sign-off               | Opens an [approval decision](./deciders.md#approvals) answered by a person or the guardrail's decider (`source.type: generation`); executes only on approval |
+| `require_decision` | Sign-off               | Opens an [approval decision](./deciders.md#approvals) answered by a person or the guardrail's decider (`source.type: generation`); executes only on approval; the chain that made the call never answers it (`403 DECISION_SELF_ANSWER`) |
 | `block` | Forbidden              | The call is blocked at dispatch; the model receives a blocked tool result and continues its turn |
 
 A `class` expression returning anything other than `"execute"` / `"guard"` / `"require_decision"` / `"block"` resolves to `default_class` (default `require_decision`). Mapping autonomy grades onto classes: [Layers are concerns, not autonomy levels](/docs/agent-system-layers#layers-are-concerns-not-autonomy-levels).

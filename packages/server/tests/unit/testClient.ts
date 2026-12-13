@@ -139,6 +139,8 @@ export const workRequest = (args: {
   method: 'get' | 'post' | 'put' | 'patch' | 'delete';
   path: string;
   body?: unknown;
+  /** The generation whose tool call makes the request. */
+  generation?: string;
   // Read like a supertest response body.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 }): Promise<{ status: number; body: any }> => {
@@ -146,7 +148,11 @@ export const workRequest = (args: {
     method: args.method,
     path: args.path,
     body: args.body,
-    as: { authority: args.authority, actor: null, generation: null },
+    as: {
+      authority: args.authority,
+      actor: null,
+      generation: args.generation ?? null,
+    },
   });
 };
 
@@ -187,17 +193,23 @@ type WorkRequestBuilder = PromiseLike<
  * {@link authenticatedTestClient}'s shape for stored work: each request runs
  * in-process under `authority`.
  */
-export const workClient = (authority: WorkAuthority) => {
+export const workClient = (
+  authority: WorkAuthority,
+  options: { generation?: string } = {}
+) => {
   const build = (method: WorkMethod, path: string, body?: unknown) => {
     const builder: WorkRequestBuilder = {
       send: (next) => {
         return build(method, path, next);
       },
       then: (onFulfilled, onRejected) => {
-        return workRequest({ authority, method, path, body }).then(
-          onFulfilled,
-          onRejected
-        );
+        return workRequest({
+          authority,
+          method,
+          path,
+          body,
+          generation: options.generation,
+        }).then(onFulfilled, onRejected);
       },
     };
     return builder;

@@ -544,8 +544,7 @@ The answers are stored in `answers` and `answers_by_name` in the shape a machine
 | An answer outside its space, missing, repeated or naming no question; nothing is written | `400 VALIDATION_FAILED`, naming the path |
 | A rejection without `reason`                                                             | `400 VALIDATION_FAILED`                  |
 | Edited `arguments` that are not an object, fail the tool's schema, or on no proposed action | `400 DECISION_INVALID_EDIT`           |
-| An approval answered by a `builtin` tool call                                            | `403 DECISION_ANSWERED_BY_PERSON`        |
-| A playbook node's decision answered by its case's own work                               | `403 PLAYBOOK_SELF_WRITE`                |
+| The decision answered by the work it holds                                               | `403 DECISION_SELF_ANSWER`               |
 | The decision is not `pending`, or was `cancelled`                                        | `409 DECISION_NOT_PENDING`               |
 | The decision is past `expires_at`, or expired                                            | `409 DECISION_EXPIRED`                   |
 
@@ -690,7 +689,7 @@ curl -X POST https://api.example.com/api/v1/decisions/dec_…/answer \
 
 #### Who may answer an approval
 
-`deciders:AnswerDecision` alone decides who answers: any principal holding it on the decision may approve or reject; there is no per-decision assignment. The check carries the action key `deciders:SourceType` — `generation`, `orchestration_run`, `task` or `playbook_case` — so a policy can grant answering by producer:
+`deciders:AnswerDecision` decides who answers: any principal holding it on the decision may approve or reject, except the work the decision holds (below); there is no per-decision assignment. The check carries the action key `deciders:SourceType` — `generation`, `orchestration_run`, `task` or `playbook_case` — so a policy can grant answering by producer:
 
 ```json
 {
@@ -723,8 +722,16 @@ It also carries `deciders:Source`, the SRN of that work, the decision's `source.
 
 A decision opened through the API carries both keys empty, so an `Allow` conditioned on a source does not reach it and a `Deny` conditioned on one does not refuse it. One whose work was deleted carries no `deciders:Source`: an `Allow` conditioned on it does not reach it and a `Deny` conditioned on it applies.
 
-- **An agent never answers an approval through the API**: a [`builtin`](./tools.md#builtin) `answer-decision` call, or any other work running in process, is refused on a decision holding an `approval` question (`403 DECISION_ANSWERED_BY_PERSON`). It answers every other decision. An [approval decider](#approval-deciders)'s own agent or tool answers its decision as any decider's answerer does.
-- **A playbook node's decision** is refused to the case's own work and to that of a case reading it as an upstream, including a project key carrying the [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) of a tool call such work made (`403 PLAYBOOK_SELF_WRITE`), as every write into a case is ([Writes from a case's own work](./playbooks.md#writes-from-a-cases-own-work)). An agent working the case for a person, on that person's credential, answers it once they approve, when its policies grant `deciders:AnswerDecision` under `deciders:SourceType` `playbook_case`.
+- **The work a decision holds never answers it** (`403 DECISION_SELF_ANSWER`): a [`builtin`](./tools.md#builtin) `answer-decision` call, or a project key carrying the [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) of a tool call, made by that work. That work is, per `source.type`:
+
+| `source.type`       | The work refused                                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `generation`        | Any generation of the [continuation chain](./agents.md#continuation-chains) whose call or question the decision holds |
+| `orchestration_run` | The run, a child run under it, or an agent turn the run started                                                   |
+| `task`              | The task, or an agent turn it started                                                                             |
+| `playbook_case`     | The case's own work, and that of a case reading it as an upstream                                                 |
+
+  Any other caller answers as its policies allow, a `builtin` call of another agent or run included, approvals too. An Expert's agent answers its case's decision on its person's word when its policies grant `deciders:AnswerDecision` under `deciders:SourceType` `playbook_case`. An [approval decider](#approval-deciders)'s own agent or tool answers its decision as any decider's answerer does.
 - **Approving a task transition** also needs firing it: `tasks:TransitionTask` with [`tasks:Transition`](./iam.md#action-keys) on the task.
 - **Editing the arguments** takes what making the call would, since the approved action executes under the **proposing** work's principal:
 
@@ -1033,7 +1040,7 @@ A `decider` [formation](./formations.md) resource (`DeciderResourceProperties`) 
 | `DECISION_INVALID_EDIT`       | 400    | An approval's edited `arguments` are refused                                  |
 | `ACTION_NOT_HELD`             | 403    | The writer may not start the decider's answerer                               |
 | `DECIDER_HAS_DEPENDENTS`      | 409    | A delete names a decider a guardrail's `decider_id` names (`meta.guardrail_ids`) |
-| `DECISION_ANSWERED_BY_PERSON` | 403    | A `builtin` tool call answers an approval                                     |
+| `DECISION_SELF_ANSWER`        | 403    | The work a decision holds answers it                                          |
 | `DECISION_NOT_PENDING`        | 409    | An answer to a decision that is not `pending`, `cancelled` included           |
 | `DECISION_EXPIRED`            | 409    | An answer to a decision past `expires_at`                                     |
 | `NAME_CONFLICT`               | 409    | Another decider in the project has the name                                   |

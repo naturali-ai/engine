@@ -79,8 +79,8 @@ describe('actions withheld from the agent tool surface', () => {
     ['create-agent-generation'],
     ['get-secret'],
     ['list-decisions'],
-    // Refused per decision instead: one holding an approval is never answered
-    // by a builtin call (`DECISION_ANSWERED_BY_PERSON`).
+    // Refused per decision instead: the work a decision holds never answers
+    // it (`DECISION_SELF_ANSWER`).
     ['answer-decision'],
     ['get-ai-provider-prices'],
   ])('%s stays available', (action) => {

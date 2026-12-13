@@ -1,5 +1,6 @@
 import { db } from 'src/db';
 import type { HeldApproval } from 'src/lib/decisionApprovals';
+import { saveTrace } from 'src/lib/traces';
 
 import { expectAdminListSpansProjects } from '../../fixtures/adminUnscopedList';
 import {
@@ -18,6 +19,7 @@ import {
   authenticatedTestClient,
   loginAs,
   testClient,
+  workAuthorityOf,
   workAuthorityOfToken,
   workClient,
 } from '../../testClient';
@@ -381,26 +383,111 @@ describe('Approval decisions', () => {
     });
   });
 
-  // A builtin `answer-decision` call is in-process work: it answers any
-  // decision but an approval, which an agent must never settle for itself.
+  // A builtin `answer-decision` call is in-process work: its policies decide
+  // what it answers, except a decision holding the work making the call.
   describe('answering from in-process work', () => {
-    test('an approval is refused with DECISION_ANSWERED_BY_PERSON', async () => {
-      const seeded = await seed();
-      const work = workClient(
-        await workAuthorityOfToken({ token: adminToken, project: projectId })
+    const workOf = async (args: { work?: string; generation?: string }) => {
+      const me =
+        await authenticatedTestClient(adminToken).get('/api/v1/users/me');
+      return workClient(
+        workAuthorityOf({
+          project: projectId,
+          user: me.body.id,
+          work: args.work,
+        }),
+        { generation: args.generation }
       );
+    };
+
+    test("another work's approval is answered", async () => {
+      const seeded = await seed();
+      const work = await workOf({ generation: 'gen_otherworkgen00' });
+
+      const res = await work
+        .post(`/api/v1/decisions/${seeded.id}/answer`)
+        .send(approvalAnswer({ approved: false, reason: 'no' }));
+
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('completed');
+    });
+
+    test('a continuation in the chain a decision holds cannot answer it', async () => {
+      const seeded = await seed({
+        source: { type: 'generation', id: 'gen_chainroot00001' },
+      });
+      const admin = authenticatedTestClient(adminToken);
+      const provider = await admin.post('/api/v1/ai-providers').send({
+        project_id: projectId,
+        name: 'self-answer provider',
+        provider: 'ollama',
+        default_model: 'stub-model',
+        base_url: 'http://127.0.0.1:1',
+      });
+      const agent = await admin.post('/api/v1/agents').send({
+        project_id: projectId,
+        ai_provider_id: provider.body.id,
+        name: 'self-answer agent',
+      });
+      const traceId = `trc_selfanswer_${Date.now()}`;
+      await saveTrace({
+        traceId,
+        projectId: projectInternalId,
+        projectPublicId: projectId,
+        agentId: agent.body.id,
+        generationId: 'gen_chainhop000001',
+        steps: [],
+      });
+      const trace = await db.Trace.findOne({ where: { publicId: traceId } });
+      await db.Generation.create({
+        publicId: 'gen_chainhop000001',
+        projectId: projectInternalId,
+        agentPublicId: agent.body.id,
+        traceId: trace!.id as number,
+        rootGenerationId: 'gen_chainroot00001',
+        status: 'running',
+        startedAt: new Date(),
+      });
+      const work = await workOf({ generation: 'gen_chainhop000001' });
 
       const res = await work
         .post(`/api/v1/decisions/${seeded.id}/answer`)
         .send(approvalAnswer({ approved: true }));
 
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('DECISION_ANSWERED_BY_PERSON');
-      const after = await authenticatedTestClient(adminToken).get(
-        `/api/v1/decisions/${seeded.id}`
-      );
-      expect(after.body.status).toBe('pending');
+      expect(res.body.error.code).toBe('DECISION_SELF_ANSWER');
     });
+
+    test.each([
+      [
+        'generation',
+        'gen_selfanswer0001',
+        { generation: 'gen_selfanswer0001' },
+      ],
+      [
+        'orchestration_run',
+        'orr_selfanswer0001',
+        { work: 'orr_selfanswer0001' },
+      ],
+      ['task', 'task_selfanswer001', { work: 'task_selfanswer001' }],
+    ] as const)(
+      'the %s a decision holds cannot answer it',
+      async (type, id, answering) => {
+        const seeded = await seed({ source: { type, id } });
+        const work = await workOf(answering);
+
+        const res = await work
+          .post(`/api/v1/decisions/${seeded.id}/answer`)
+          .send(approvalAnswer({ approved: true }));
+
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('DECISION_SELF_ANSWER');
+        expect(res.body.error.meta).toEqual({ decision_id: seeded.id });
+        const after = await authenticatedTestClient(adminToken).get(
+          `/api/v1/decisions/${seeded.id}`
+        );
+        expect(after.body.status).toBe('pending');
+      }
+    );
 
     test('any other decision is answered', async () => {
       const created = await authenticatedTestClient(adminToken)

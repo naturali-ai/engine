@@ -15,6 +15,7 @@ import {
   authenticatedTestClient,
   loginAs,
   testClient,
+  workAuthorityOf,
   workAuthorityOfToken,
   workClient,
 } from '../../testClient';
@@ -409,7 +410,7 @@ describe('Playbook decision nodes', () => {
       expect(res.status).toBe(404);
     });
 
-    test('in-process work cannot answer it', async () => {
+    test("another work's builtin call answers it", async () => {
       const caseId = await newCase();
       await writeAmount(caseId, 5);
       const work = workClient(
@@ -418,10 +419,26 @@ describe('Playbook decision nodes', () => {
 
       const res = await work
         .post(`/api/v1/decisions/${await decisionOf(caseId)}/answer`)
+        .send(approvalAnswer({ approved: false, reason: 'no' }));
+
+      expect(res.status).toBe(200);
+    });
+
+    test('the work of its own case cannot answer it', async () => {
+      const caseId = await newCase();
+      await writeAmount(caseId, 5);
+      const me =
+        await authenticatedTestClient(adminToken).get('/api/v1/users/me');
+      const work = workClient(
+        workAuthorityOf({ project: projectId, user: me.body.id, work: caseId })
+      );
+
+      const res = await work
+        .post(`/api/v1/decisions/${await decisionOf(caseId)}/answer`)
         .send(approvalAnswer({ approved: true }));
 
       expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('DECISION_ANSWERED_BY_PERSON');
+      expect(res.body.error.code).toBe('DECISION_SELF_ANSWER');
       expect((await nodeOf(caseId, 'approve')).state).toBe('ready');
     });
   });

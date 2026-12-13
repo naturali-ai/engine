@@ -10,8 +10,8 @@ import { callerDenied } from 'src/lib/authorizationDenial';
 import { findBuiltinAction } from 'src/lib/builtinActionCatalog';
 import { approvalOriginOf } from 'src/lib/decisionApprovals';
 import type { MappedDecision, WireProposedAction } from 'src/lib/decisions';
+import { assertNotSelfAnswer } from 'src/lib/decisionSelfAnswer';
 import { isPlainObject } from 'src/lib/plainObject';
-import { assertNotOwnCaseWork } from 'src/lib/playbookSelfWrite';
 import { toolReferences } from 'src/lib/resourceReferences';
 import { projectSrn } from 'src/lib/srnNames';
 
@@ -139,11 +139,9 @@ const approvalEntryOf = (answers: unknown): Record<string, unknown> | null => {
 };
 
 /**
- * What answering an approval needs beyond `deciders:AnswerDecision`: a
- * request of its own, never in-process work; for a `playbook_case` source, a
- * caller other than the work its case, or a case reading it, runs; to approve
- * a `task` source, firing its parked transition; and to edit the arguments,
- * making the call yourself. A decision holding no approval needs nothing more.
+ * What answering needs beyond `deciders:AnswerDecision`: a caller other than
+ * the work the decision holds; to approve a `task` source, firing its parked
+ * transition; and to edit the arguments, making the call yourself.
  */
 export const assertMayAnswerApproval = async (args: {
   ctx: Context;
@@ -154,21 +152,7 @@ export const assertMayAnswerApproval = async (args: {
 }): Promise<void> => {
   const { decision } = args;
   if (!decision.source) return;
-  // As approve and reject were, an approval is kept out of builtin tools: in-
-  // process work never answers one, so an agent cannot approve its own call.
-  if (args.authUser.work) {
-    throw new DomainError(
-      'DECISION_ANSWERED_BY_PERSON',
-      `Decision '${decision.id}' holds an approval, which a builtin tool call cannot answer.`,
-      { decision_id: decision.id }
-    );
-  }
-  if (decision.source.type === 'playbook_case') {
-    await assertNotOwnCaseWork({
-      casePublicId: decision.source.id,
-      onBehalfOf: args.authUser.onBehalfOf ?? null,
-    });
-  }
+  await assertNotSelfAnswer({ authUser: args.authUser, decision });
   const entry = approvalEntryOf(args.answers);
   if (entry?.approved !== true) return;
   if (decision.source.type === 'task' && decision.source.transition) {

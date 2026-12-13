@@ -9,7 +9,9 @@ import { casesWithUpstreams } from './playbookCaseUpstreams';
  * `work` and, when it is a `loop` / `sub_orchestration` child run, each run
  * above it: a child resumed on its own is driven on a token naming itself.
  */
-const workLineage = async (args: { work: string }): Promise<string[]> => {
+export const workLineage = async (args: {
+  work: string;
+}): Promise<string[]> => {
   const lineage = [args.work];
   for (;;) {
     const run = await db.OrchestrationRun.findOne({
@@ -45,6 +47,17 @@ const casesOfWork = async (args: { work: string }): Promise<number[]> => {
   ];
 };
 
+/** Whether `work` runs `caseDbId`, or a case reading it as an upstream. */
+export const workReachesCase = async (args: {
+  caseDbId: number;
+  work: string;
+}): Promise<boolean> => {
+  const reached = await casesWithUpstreams({
+    caseDbIds: await casesOfWork({ work: args.work }),
+  });
+  return reached.has(args.caseDbId);
+};
+
 /**
  * Refuses a write into a case from the work it is running or from the work of
  * a case downstream of it: a call made under the stored authority of such a
@@ -65,31 +78,11 @@ export const assertNotOwnWork = async (args: {
     args.onBehalfOf?.work_id ??
     args.onBehalfOf?.generation_id;
   if (!work) return;
-  const reached = await casesWithUpstreams({
-    caseDbIds: await casesOfWork({ work }),
-  });
-  if (reached.has(args.caseDbId)) {
+  if (await workReachesCase({ caseDbId: args.caseDbId, work })) {
     throw new DomainError(
       'PLAYBOOK_SELF_WRITE',
       `Case '${args.casePublicId}' cannot be written by work it, or a case reading it, is running.`,
       { work }
     );
   }
-};
-
-/** {@link assertNotOwnWork} for a case named by its public id. */
-export const assertNotOwnCaseWork = async (args: {
-  casePublicId: string;
-  onBehalfOf: OnBehalfOf | null;
-}): Promise<void> => {
-  const row = await db.PlaybookCase.findOne({
-    where: { publicId: args.casePublicId },
-    attributes: ['id'],
-  });
-  if (!row) return;
-  await assertNotOwnWork({
-    caseDbId: row.id as number,
-    casePublicId: args.casePublicId,
-    onBehalfOf: args.onBehalfOf,
-  });
 };

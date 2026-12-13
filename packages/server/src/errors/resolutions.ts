@@ -291,6 +291,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   PLAYBOOK_CASE_PAUSED:
     'Resume the case with `{{POST /playbook-cases/{case_id}/resume}}`, then retry.',
   PLAYBOOK_CASE_NOT_PAUSED: 'Nothing to do: the case is already running.',
+  DECISION_SELF_ANSWER:
+    'Leave the decision to another caller: a person, or an agent outside the work it holds, granted `deciders:AnswerDecision` on it.',
   PLAYBOOK_SELF_WRITE:
     "Return the value as the executor's result instead: it becomes the node's output, which the nodes reading it take as input.",
   PLAYBOOK_NODE_NOT_EXPORTABLE:
