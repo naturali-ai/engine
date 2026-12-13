@@ -1342,7 +1342,7 @@ describe('Orchestrations', () => {
       expect(runRes.body.status).toBe('awaiting_input');
       // `input` keys are author-authored and carry back verbatim, never
       // rewritten by the outbound transform.
-      const decisionRes = await authenticatedTestClient(userToken).get(
+      const decisionRes = await authenticatedTestClient(adminToken).get(
         `/api/v1/decisions/${runRes.body.required_action.decision_id}`
       );
       expect(decisionRes.status).toBe(200);
@@ -3533,7 +3533,7 @@ describe('Orchestrations', () => {
         .post('/api/v1/orchestrations')
         .send({
           name: 'Webhook Receive',
-          nodes: [{ id: 'wh', type: 'webhook', mode: 'receive' }],
+          nodes: [{ id: 'wh', type: 'webhook' }],
           edges: [],
           project_id: projectId,
         });
