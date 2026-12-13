@@ -129,13 +129,13 @@ A policy document is a JSON object of statements:
 
 ### Statement
 
-| Field       | Type       | Required | Description                                                                                    |
-| ----------- | ---------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `effect`    | `string`   | Yes      | `"Allow"` or `"Deny"`                                                                          |
-| `action`    | `string[]` | Yes      | Actions this statement applies to (supports wildcards)                                         |
-| `resource`  | `string[]` | No       | SRNs this statement applies to (default: `["*"]`)                                              |
-| `condition` | `object`   | No       | Conditions that must be true for the statement to apply                                        |
-| `denial`    | `object`   | No       | On a `Deny`: the code and message a refusal it decides answers ([Denial codes](#denial-codes)) |
+| Field       | Type       | Required | Description                                                                                       |
+| ----------- | ---------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `effect`    | `string`   | Yes      | `"Allow"` or `"Deny"`                                                                             |
+| `action`    | `string[]` | Yes      | Actions this statement applies to (supports wildcards)                                            |
+| `resource`  | `string[]` | No       | SRNs this statement applies to (default: `["*"]`)                                                 |
+| `condition` | `object`   | No       | [Operators](#condition-operators) to context keys and their string values, all of which must hold |
+| `denial`    | `object`   | No       | On a `Deny`: the code and message a refusal it decides answers ([Denial codes](#denial-codes))    |
 
 A policy write refuses a document with `400 VALIDATION_FAILED` (an IAM token's inline `policy`, with `400 IAM_TOKEN_POLICY_INVALID`) when it carries a key other than `statement`, a statement field of the wrong shape, an action the deployment does not enforce, a pattern naming a type no registration declares, a condition key nothing supplies, a non-string condition value, or a `denial.code` the deployment does not declare. An IAM token's inline bound and an `On-Behalf-Of` assertion's policy sets are held to the same rules each time they are read: one naming what the deployment no longer declares is refused.
 
