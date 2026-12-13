@@ -33,8 +33,9 @@ contract runs.
   the old form while N deploys, so register it, and its contract reruns the
   rewrite. A contract writing rows names its expand in a comment
   `contract-of: <expand migration name>` instead.
-- **Contract (release N+1, the release right after the expand ships).
-  Mandatory, and the step that matters most.** One change: a migration drops
+- **Contract (release N+1, the minor release right after the expand ships;
+  a patch release carries fixes only and is never N+1). Mandatory, and the
+  step that matters most.** One change: a migration drops
   the old column or table and its trigger or view, rewrites any old values
   left in a surviving column, and the code deletes every marked line —
   fallbacks, compatibility branches and their tests — and the
@@ -44,7 +45,7 @@ contract runs.
   file the contract's task in Track, depending on the naturali-engine release task that
   ships the expand.
 - **Checks.** `tests/harness/pendingContractions.test.mjs` fails when an
-  entry's expand shipped in a release before the latest (the contract is
+  entry's expand shipped in a minor line before the latest's (the contract is
   overdue), when a marker and the registry disagree, when an unreleased
   migration `UPDATE`s rows unregistered and without `contract-of:`, and when
   a sync in `src` does not use `SCHEMA_SYNC_OPTIONS`. Run it from the workspace root:

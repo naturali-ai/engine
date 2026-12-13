@@ -104,6 +104,19 @@ const markers = () => {
 };
 
 /**
+ * The newest published version of a minor line before the latest's: a patch
+ * carries fixes only, so it is not the release that contracts an expand.
+ */
+export const previousLine = (versions) => {
+  const line = (version) => {
+    return version.split('.').slice(0, 2).join('.');
+  };
+  return versions.find((version) => {
+    return line(version) !== line(versions[0]);
+  });
+};
+
+/**
  * Entries whose expand shipped in a release before the latest. Migrations are
  * never deleted, so one in the previous release's tree shipped there or earlier.
  */
@@ -218,7 +231,7 @@ describe('pending contractions', () => {
   });
 
   test('no contract is overdue', () => {
-    const [, previous] = publishedVersions();
+    const previous = previousLine(publishedVersions());
     const overdue = overdueContractions({
       entries: PENDING_CONTRACTIONS,
       migrationFileOf: migrationFiles(),
@@ -334,8 +347,14 @@ describe('unregistered rewrite checks on fixtures', () => {
 });
 
 describe('pending contraction checks on fixtures', () => {
+  test('a patch is not the release after an expand', () => {
+    assert.equal(previousLine(['0.171.1', '0.171.0', '0.170.0']), '0.170.0');
+    assert.equal(previousLine(['0.172.0', '0.171.1', '0.171.0']), '0.171.1');
+    assert.equal(previousLine(['1.0.0', '0.171.1']), '0.171.1');
+  });
+
   test('an expand shipped before the latest release is overdue', () => {
-    const [, previous] = publishedVersions();
+    const previous = previousLine(publishedVersions());
     const fixture = {
       expand: '2026-09-11-memory-tags-to-jsonb',
       oldShape: 'memories.tags text[]',
