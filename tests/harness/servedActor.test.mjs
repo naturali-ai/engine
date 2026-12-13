@@ -69,6 +69,18 @@ const MODULES = [
   },
   {
     owns: (route) => {
+      return (
+        /^(GET|POST) \/decisions(\/recurrences|\/:decision_id(\/answer)?)?$/.test(
+          route
+        ) && route !== 'POST /decisions'
+      );
+    },
+    create: null,
+    list: ['GET /decisions', 'GET /decisions/recurrences'],
+    item: /\bdecisionAccess\.authorize(Read|Write)\(/,
+  },
+  {
+    owns: (route) => {
       return route === 'POST /knowledge/search';
     },
     create: null,
@@ -78,7 +90,7 @@ const MODULES = [
 ];
 
 const LIST_ACTOR =
-  /\b(servedListActor|caseListActor|memoryListActor|knowledgeOwner)\(/;
+  /\b(servedListActor|caseListActor|memoryListActor|knowledgeOwner|decisionListActor)\(/;
 
 /** Every route handler of an actor-owned module, with its source. */
 const ownedRoutes = () => {
@@ -119,7 +131,7 @@ const definition = (file, name) => {
 
 /**
  * A request serving an actor reaches that actor's sessions, conversations,
- * memories and playbook cases only. Every route of those modules confines
+ * memories, playbook cases and the decisions their work holds only. Every route of those modules confines
  * through one call per kind, and each call reads the served actor only
  * through `servedActor.ts`, so no route answers the confinement its own way.
  */
@@ -150,6 +162,7 @@ describe('served actor confinement', () => {
       ['conversationHelpers.ts', 'requireConversationAccess'],
       ['memoryEntryAccess.ts', 'resolveEntryForAction'],
       ['playbookAccess.ts', 'pinnedCase'],
+      ['decisionServedActor.ts', 'confined'],
     ]) {
       assert.match(
         definition(file, name),

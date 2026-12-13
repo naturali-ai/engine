@@ -3,6 +3,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { approvalAnswerOf } from './approvalQuestion';
+import type { ActorDecisionsWhere } from './decisionActors';
 import type { DecisionStatus } from './decisionRecord';
 import { emptyPage, type Page, pageOf } from './pagination';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
@@ -97,6 +98,8 @@ const byRecurrence = (
 export const listDecisionRecurrences = async (args: {
   projectIds: ProjectScope;
   statuses?: readonly DecisionStatus[];
+  /** The served actor's decisions only (`rest/v1/decisionServedActor.ts`). */
+  actorWhere?: ActorDecisionsWhere;
   minCount?: number;
   limit?: number;
   cursor?: string;
@@ -114,6 +117,7 @@ export const listDecisionRecurrences = async (args: {
   // and this is a review surface, not a hot path.
   const rows = await db.Decision.findAll({
     where: {
+      ...args.actorWhere,
       ...projectScopeWhere({ projectIds: args.projectIds }),
       status: rejectionsOnly ? ['completed'] : args.statuses,
       dedupKey: { [Op.ne]: null },

@@ -551,6 +551,10 @@ The answers are stored in `answers` and `answers_by_name` in the shape a machine
 
 A sweep settles a `pending` decision past `expires_at` as `expired`; it can never be answered after.
 
+#### Whose decision it is
+
+A decision belongs to the actor whose work it holds: a `playbook_case` source's case actor, a `generation` source's session actor. A request serving an actor ([an actor access token](./actor-tokens.md#calling-the-api-as-the-actor), an `On-Behalf-Of` assertion, a session turn's `builtin` call) reads and answers only that actor's decisions: any other, one opened through the API included, is `404` on [`GET /api/v1/decisions/{decision_id}`](/docs/api/deciders/get-decision) and [`POST /api/v1/decisions/{decision_id}/answer`](/docs/api/deciders/answer-decision), and left out of [`GET /api/v1/decisions`](/docs/api/deciders/list-decisions) and [`GET /api/v1/decisions/recurrences`](/docs/api/deciders/list-decision-recurrences). A person signed in as an actor answers their own playbook cases' decisions, never another person's.
+
 #### Asked from an agent's turn
 
 An agent asks a person through a `builtin` tool calling [`POST /api/v1/decisions`](/docs/api/deciders/create-inline-decision) or [`POST /api/v1/deciders/{decider_id}/decisions`](/docs/api/deciders/create-decision). The decision's `source` is `{ "type": "generation", "id": "gen_…" }`, and the call answers `{ "status": "pending_decision", "decision_id": "dec_…", "expires_at": "…" }` as the tool result, so the generation completes its turn. The answer starts a [continuation generation](./agents.md#continuation-chains) whose message carries `{ "status": "completed", "decision_id", "answers_by_name" }`. An expiry ends the chain unless the agent sets `on_decision_expiry: "react"` ([Agents → Decision Expiry](./agents.md#decision-expiry)), which continues with `{ "status": "expired", "decision_id" }`. A decision a machine answers in the call, or one escalated to a person, is the tool result as is.
