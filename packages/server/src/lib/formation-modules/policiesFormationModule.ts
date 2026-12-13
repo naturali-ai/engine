@@ -4,9 +4,9 @@ import {
   createPolicy,
   deletePolicy,
   getPolicy,
+  policyDocumentErrors,
   updatePolicy,
 } from '../policies';
-import { validateProjectPolicyDocument } from '../projectPolicyValidation';
 import { findProjectPublicId } from '../projects';
 import { toOptionalString } from '../resource-inputs/normalizers';
 import { defineFormationModule } from './defineFormationModule';
@@ -29,9 +29,10 @@ export const policiesFormationModule = defineFormationModule({
   extraChecks: ({ properties, basePath, projectPublicId, errors }) => {
     const document = properties.document;
     if (document == null || !isObjectRecord(document)) return;
-    for (const message of validateProjectPolicyDocument({
+    for (const message of policyDocumentErrors({
       document,
-      projectPublicId,
+      project: { publicId: projectPublicId },
+      organization: null,
     })) {
       errors.push({ path: `${basePath}.document`, message });
     }

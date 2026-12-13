@@ -1,10 +1,17 @@
+import { validateCriteria } from '../evaluationCriteria';
 import { createEval, deleteEval, getEval, updateEval } from '../evaluations';
+import {
+  validateEvidence,
+  validateGroupBy,
+  validatePassThreshold,
+} from '../evaluationValidation';
 import {
   toNullableArray,
   toNullableNumber,
   toOptionalString,
 } from '../resource-inputs/normalizers';
 import { defineFormationModule } from './defineFormationModule';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 export const evalsFormationModule = defineFormationModule({
   resourceType: 'eval',
@@ -13,6 +20,47 @@ export const evalsFormationModule = defineFormationModule({
     create: 'evaluations:CreateEval',
     update: 'evaluations:UpdateEval',
     delete: 'evaluations:DeleteEval',
+  },
+
+  extraChecks: (args) => {
+    const { properties } = args;
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['pass_threshold'],
+      check: () => {
+        return validatePassThreshold(properties.pass_threshold);
+      },
+    });
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['group_by'],
+      check: () => {
+        return validateGroupBy(properties.group_by);
+      },
+    });
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['evidence', 'group_by'],
+      check: () => {
+        return validateEvidence({
+          evidence: properties.evidence,
+          groupBy:
+            typeof properties.group_by === 'string'
+              ? properties.group_by
+              : null,
+        });
+      },
+    });
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['criteria', 'scorers'],
+      check: () => {
+        return validateCriteria({
+          criteria: properties.criteria,
+          scorers: properties.scorers,
+        });
+      },
+    });
   },
 
   create: ({ properties, projectId, actor }) => {

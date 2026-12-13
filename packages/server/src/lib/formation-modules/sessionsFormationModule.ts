@@ -1,5 +1,6 @@
 import { db } from '../../db';
 import { notFound } from '../../errors';
+import { assertEnumField } from '../enumField';
 import { lookupAgentInternalId } from '../formationLookups';
 import {
   toNullableString,
@@ -10,11 +11,13 @@ import {
   createSession,
   deleteSession,
   getSession,
+  SESSION_STATUSES,
   updateSession,
 } from '../sessions';
 import { toStoredToolContext } from '../toolContext';
 import { defineFormationModule } from './defineFormationModule';
 import { pushStringBagValueErrors } from './formationSpecLoader';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 const getSessionAgentInternalId = async (
   sessionPublicId: string
@@ -62,6 +65,17 @@ export const sessionsFormationModule = defineFormationModule({
 
   extraChecks: (args) => {
     pushStringBagValueErrors({ ...args, field: 'tool_context' });
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['status'],
+      check: () => {
+        assertEnumField({
+          field: 'status',
+          value: toOptionalString(args.properties.status),
+          allowed: SESSION_STATUSES,
+        });
+      },
+    });
   },
 
   create: async ({ properties, projectId }) => {

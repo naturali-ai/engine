@@ -175,7 +175,7 @@ describe('Formation with workflow resources', () => {
       expect(res.body.transitions[1].guard).toEqual(GUARD);
     });
 
-    test('an invalid definition fails the resource', async () => {
+    test('an invalid definition is refused before anything is created', async () => {
       formationSeq += 1;
       const res = await authenticatedTestClient(userToken)
         .post('/api/v1/formations')
@@ -191,10 +191,14 @@ describe('Formation with workflow resources', () => {
             transitions: [],
           }),
         });
-      expect(res.status).toBe(201);
-      expect(res.body.status).toBe('failed');
-      expect(res.body.resources[0].status).toBe('failed');
-      expect(res.body.resources[0].physical_resource_id).toBeNull();
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      expect(res.body.error.meta.details).toEqual([
+        {
+          path: 'resources.Flow.properties.states',
+          message: expect.stringContaining('exactly one initial state'),
+        },
+      ]);
     });
 
     test('returns 401 without a token', async () => {

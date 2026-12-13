@@ -4,16 +4,25 @@ import {
   configCredentialError,
   redactAiProviderSecrets,
 } from '../aiProviderConfigSecrets';
+import { assertAiProviderConfig } from '../aiProviderConfigValidation';
 import { deleteAiProvider } from '../aiProviderDeletion';
-import type { ModelAliases } from '../aiProviderModelAliases';
+import {
+  assertModelAliases,
+  assertModelOffered,
+  type ModelAliases,
+} from '../aiProviderModelAliases';
 import {
   createAiProvider,
   getAiProvider,
   updateAiProvider,
 } from '../aiProviders';
 import { lookupSecretInternalId } from '../formationLookups';
-import type { ModelInputLimits } from '../inputLimits';
-import type { ModelInputModalities } from '../inputModalityGate';
+import type { ValidationError } from '../formationsTypes';
+import { assertModelInputLimits, type ModelInputLimits } from '../inputLimits';
+import {
+  assertModelInputModalities,
+  type ModelInputModalities,
+} from '../inputModalityGate';
 import {
   toNullableObject,
   toNullableString,
@@ -23,6 +32,55 @@ import {
 import { SECRET_USE_ACTION } from '../secretUse';
 import { defineFormationModule } from './defineFormationModule';
 import { isObjectRecord } from './formationSpecLoader';
+import { pushWriteCheckErrors } from './formationWriteCheck';
+
+/** The model declarations `createAiProvider` checks before it reads the project. */
+const pushModelDeclarationErrors = (args: {
+  properties: Record<string, unknown>;
+  basePath: string;
+  errors: ValidationError[];
+}): void => {
+  const { properties } = args;
+  pushWriteCheckErrors({
+    ...args,
+    fields: ['model_aliases'],
+    check: () => {
+      assertModelAliases(properties.model_aliases);
+    },
+  });
+  pushWriteCheckErrors({
+    ...args,
+    fields: ['model_input_modalities'],
+    check: () => {
+      assertModelInputModalities(properties.model_input_modalities);
+    },
+  });
+  pushWriteCheckErrors({
+    ...args,
+    fields: ['model_input_limits'],
+    check: () => {
+      assertModelInputLimits(properties.model_input_limits);
+    },
+  });
+  if (typeof properties.default_model !== 'string') return;
+  const defaultModel = properties.default_model;
+  pushWriteCheckErrors({
+    ...args,
+    fields: ['default_model', 'model_aliases', 'model_aliases_only'],
+    check: () => {
+      assertModelOffered({
+        aiProvider: {
+          modelAliases:
+            (toNullableObject(properties.model_aliases) as ModelAliases) ??
+            null,
+          modelAliasesOnly:
+            toOptionalBoolean(properties.model_aliases_only) ?? false,
+        },
+        model: defaultModel,
+      });
+    },
+  });
+};
 
 export const aiProvidersFormationModule = defineFormationModule({
   resourceType: 'ai_provider',
@@ -51,14 +109,29 @@ export const aiProvidersFormationModule = defineFormationModule({
 
   // Refused at validation so neither a plan nor `lastAppliedProperties` ever
   // holds the credential.
-  extraChecks: ({ properties, basePath, errors }) => {
+  extraChecks: (args) => {
+    const { properties, basePath, errors } = args;
     const error = configCredentialError(properties.config);
     if (error) {
       errors.push({
         path: `${basePath}.${error.field}`,
         message: error.message,
       });
+    } else {
+      pushWriteCheckErrors({
+        ...args,
+        fields: ['provider', 'base_url', 'config'],
+        check: () => {
+          assertAiProviderConfig({
+            provider: properties.provider as AiProviderSlug,
+            baseUrl: toOptionalString(properties.base_url),
+            config: toNullableObject(properties.config) as
+              Record<string, unknown> | null | undefined,
+          });
+        },
+      });
     }
+    pushModelDeclarationErrors(args);
   },
 
   create: async ({ properties, projectId, actor }) => {

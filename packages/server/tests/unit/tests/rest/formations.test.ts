@@ -3446,8 +3446,7 @@ resources:
     });
 
     test('rejects a squad template whose orchestration graph is invalid', async () => {
-      // A cyclic graph with no loop node must fail orchestration validation at
-      // apply time, marking the orchestration resource failed.
+      // A cyclic graph with no loop node is refused before anything applies.
       const badTemplate = {
         resources: {
           BadFlow: {
@@ -3475,18 +3474,14 @@ resources:
           template: badTemplate,
         });
 
-      // The formation is created but the orchestration resource fails to apply.
-      expect(res.status).toBe(201);
-      const badResource = res.body.resources.find(
-        (r: { logical_id: string }) => {
-          return r.logical_id === 'BadFlow';
-        }
-      );
-      expect(badResource.status).toBe('failed');
-
-      await authenticatedTestClient(userToken).delete(
-        `/api/v1/formations/${res.body.id}`
-      );
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      expect(res.body.error.meta.details).toEqual([
+        {
+          path: 'resources.BadFlow.properties.nodes',
+          message: expect.stringContaining('Cycle detected'),
+        },
+      ]);
     });
   });
 

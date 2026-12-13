@@ -172,8 +172,9 @@ export const holdsFormationExpression = (value: unknown): boolean => {
 
 /**
  * The module rules' errors a template is shown: none on a field that resolves
- * only at apply, and none on a path the schema checks (`errors`) already
- * refused, so each path carries one error.
+ * only at apply, and none on a field the schema checks (`errors`) already
+ * refused at or below, so each path carries one error and the schema's finer
+ * one wins.
  */
 export const moduleRuleErrors = (args: {
   errors: ValidationError[];
@@ -189,8 +190,15 @@ export const moduleRuleErrors = (args: {
       return error.path;
     })
   );
+  const refusedWithin = (path: string): boolean => {
+    if (reported.has(path)) return true;
+    if (path === args.basePath) return false;
+    return [...reported].some((refused) => {
+      return refused.startsWith(`${path}.`) || refused.startsWith(`${path}[`);
+    });
+  };
   return args.extraErrors.filter((error) => {
-    if (reported.has(error.path)) return false;
+    if (refusedWithin(error.path)) return false;
     return !unresolved.some((field) => {
       const fieldPath = `${args.basePath}.${field}`;
       return (

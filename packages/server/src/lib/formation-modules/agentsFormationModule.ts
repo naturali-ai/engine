@@ -1,13 +1,14 @@
 import { deleteAgent, findAgentDeletionBlocker } from '../agentDelete';
 import { toStoredKnowledgeConfig } from '../agentKnowledgeConfig';
-import { parseAgentRunAs } from '../agentRunAs';
+import { assertRunAsHasPolicies, parseAgentRunAs } from '../agentRunAs';
 import { createAgent, getAgent, updateAgent } from '../agents';
+import { assertForcedToolChoiceCanStop } from '../agentStopConditions';
 import type { AgentToolBinding } from '../agentToolBindings';
+import { assertValidAgentSettings } from '../agentWriteValidation';
 import type { ValidationError } from '../formationsTypes';
 import {
+  assertValidInstructionTokens,
   DEFAULT_TIMEZONE,
-  findInvalidInstructionTokens,
-  VALID_INSTRUCTION_TOKENS,
 } from '../instructionTemplates';
 import { validateModelRouteExclusivity } from '../modelRoutes';
 import {
@@ -21,6 +22,7 @@ import {
 import { redactAgentToolSecrets } from '../toolSecretRedaction';
 import { defineFormationModule } from './defineFormationModule';
 import { isObjectRecord } from './formationSpecLoader';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 // ── Property validation ──────────────────────────────────────────────────
 
@@ -63,24 +65,6 @@ const pushModelBindingErrors = (args: {
   if (message) errors.push({ path: basePath, message });
 };
 
-/** The REST write's token rule, reported per field before the apply. */
-const pushInstructionTokenErrors = (args: {
-  properties: Record<string, unknown>;
-  basePath: string;
-  errors: ValidationError[];
-}): void => {
-  const { properties, basePath, errors } = args;
-  if (typeof properties.instructions !== 'string') return;
-  for (const token of new Set(
-    findInvalidInstructionTokens(properties.instructions)
-  )) {
-    errors.push({
-      path: `${basePath}.instructions`,
-      message: `'${token}' is not a valid token; the valid ones are ${VALID_INSTRUCTION_TOKENS}`,
-    });
-  }
-};
-
 // Bindings are stored camelCase but authored snake_case. Only `tool_id`
 // entries are supported in formations — declare a tool resource instead of an
 // inline `tool` — so the conversion enumerates known keys.
@@ -113,8 +97,41 @@ const toOptional = <T>(value: T | null | undefined): T | undefined => {
   return value ?? undefined;
 };
 
+/** The fields `assertValidAgentSettings` holds a write to, as `createAgent` takes them. */
+const agentSettingsOf = (properties: Record<string, unknown>) => {
+  return {
+    toolChoice: toOptional(toNullableStringOrObject(properties.tool_choice)),
+    stopConditions: toOptional(
+      toNullableArray<object>(properties.stop_conditions)
+    ),
+    onApprovalExpiry: toOptional(
+      toOptionalString(properties.on_approval_expiry)
+    ),
+    stepRules: toOptional(toNullableArray<object>(properties.step_rules)),
+    maxOutputTokens: toOptional(toNullableNumber(properties.max_output_tokens)),
+    reasoning: toOptional(toNullableObject(properties.reasoning)),
+    outputSchema: toOptional(toNullableObject(properties.output_schema)),
+    promptCaching: toOptional(toNullableObject(properties.prompt_caching)),
+    citationConfig: toOptional(toNullableObject(properties.citation_config)),
+  };
+};
+
+/** Each setting's template field, judged on its own. */
+const AGENT_SETTING_FIELDS = {
+  toolChoice: 'tool_choice',
+  stopConditions: 'stop_conditions',
+  onApprovalExpiry: 'on_approval_expiry',
+  stepRules: 'step_rules',
+  maxOutputTokens: 'max_output_tokens',
+  reasoning: 'reasoning',
+  outputSchema: 'output_schema',
+  promptCaching: 'prompt_caching',
+  citationConfig: 'citation_config',
+} as const;
+
 const mapAgentProperties = (properties: Record<string, unknown>) => {
   return {
+    ...agentSettingsOf(properties),
     aiProviderId: toOptionalString(properties.ai_provider_id),
     modelRouteId: toOptionalString(properties.model_route_id),
     name: toOptionalString(properties.name),
@@ -122,24 +139,14 @@ const mapAgentProperties = (properties: Record<string, unknown>) => {
     model: toOptionalString(properties.model),
     toolBindings: toOptional(resolveFormationToolBindings(properties)),
     maxSteps: toOptional(toNullableNumber(properties.max_steps)),
-    toolChoice: toOptional(toNullableStringOrObject(properties.tool_choice)),
-    stopConditions: toOptional(
-      toNullableArray<object>(properties.stop_conditions)
-    ),
     activeToolIds: toOptional(
       toNullableArray<string>(properties.active_tool_ids)
     ),
-    onApprovalExpiry: toOptional(
-      toOptionalString(properties.on_approval_expiry)
-    ),
     timezone: toOptionalString(properties.timezone),
     guardrailIds: toOptional(toNullableArray<string>(properties.guardrail_ids)),
-    stepRules: toOptional(toNullableArray<object>(properties.step_rules)),
     policyIds: toOptional(toNullableArray<string>(properties.policy_ids)),
     runAs: parseAgentRunAs(properties.run_as),
     temperature: toOptional(toNullableNumber(properties.temperature)),
-    maxOutputTokens: toOptional(toNullableNumber(properties.max_output_tokens)),
-    reasoning: toOptional(toNullableObject(properties.reasoning)),
     maxContextMessages: toOptional(
       toNullableNumber(properties.max_context_messages)
     ),
@@ -152,10 +159,52 @@ const mapAgentProperties = (properties: Record<string, unknown>) => {
     knowledgeConfig: toOptional(
       toStoredKnowledgeConfig(properties.knowledge_config)
     ),
-    outputSchema: toOptional(toNullableObject(properties.output_schema)),
-    promptCaching: toOptional(toNullableObject(properties.prompt_caching)),
-    citationConfig: toOptional(toNullableObject(properties.citation_config)),
   };
+};
+
+/** The checks `createAgent` runs on the declared agent before it reads the project. */
+const pushAgentSettingErrors = (args: {
+  properties: Record<string, unknown>;
+  basePath: string;
+  errors: ValidationError[];
+}): void => {
+  const { properties } = args;
+  const settings = agentSettingsOf(properties);
+  for (const [key, field] of Object.entries(AGENT_SETTING_FIELDS)) {
+    pushWriteCheckErrors({
+      ...args,
+      fields: [field],
+      check: () => {
+        assertValidAgentSettings({
+          [key]: settings[key as keyof typeof settings],
+        });
+      },
+    });
+  }
+  pushWriteCheckErrors({
+    ...args,
+    fields: ['tool_choice', 'stop_conditions'],
+    check: () => {
+      assertForcedToolChoiceCanStop(settings);
+    },
+  });
+  pushWriteCheckErrors({
+    ...args,
+    fields: ['instructions'],
+    check: () => {
+      assertValidInstructionTokens(toOptionalString(properties.instructions));
+    },
+  });
+  pushWriteCheckErrors({
+    ...args,
+    fields: ['run_as', 'policy_ids'],
+    check: () => {
+      assertRunAsHasPolicies({
+        runAs: parseAgentRunAs(properties.run_as),
+        policyIds: toNullableArray<string>(properties.policy_ids),
+      });
+    },
+  });
 };
 
 export const agentsFormationModule = defineFormationModule({
@@ -170,7 +219,7 @@ export const agentsFormationModule = defineFormationModule({
   extraChecks: ({ properties, basePath, errors }) => {
     pushToolBindingErrors({ properties, basePath, errors });
     pushModelBindingErrors({ properties, basePath, errors });
-    pushInstructionTokenErrors({ properties, basePath, errors });
+    pushAgentSettingErrors({ properties, basePath, errors });
   },
 
   create: async ({ properties, projectId, actor }) => {
