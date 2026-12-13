@@ -38,6 +38,10 @@ import { setAuditResourceHint } from 'src/middleware/audit';
 
 import { assertMayAnswerApproval } from './decisionApprovalAccess';
 import {
+  decisionListActor,
+  servedActorDecisionAccess,
+} from './decisionServedActor';
+import {
   parseDateQuery,
   parseEnumListQuery,
   parsePagination,
@@ -61,14 +65,19 @@ const deciderAccess = makeItemRouteAuthorizer({
   label: 'Decider',
 });
 
-/** `/decisions/:decision_id` authorizes against the decision's own SRN. */
-const decisionAccess = makeItemRouteAuthorizer({
-  findScope: decisions.findScope,
-  resourceType: 'decision',
-  shownBy: readsShowing({ module: 'deciders', noun: 'Decision' }),
-  param: 'decision_id',
-  label: 'Decision',
-});
+/**
+ * `/decisions/:decision_id` authorizes against the decision's own SRN, and a
+ * request serving an actor reaches only that actor's decisions.
+ */
+const decisionAccess = servedActorDecisionAccess(
+  makeItemRouteAuthorizer({
+    findScope: decisions.findScope,
+    resourceType: 'decision',
+    shownBy: readsShowing({ module: 'deciders', noun: 'Decision' }),
+    param: 'decision_id',
+    label: 'Decision',
+  })
+);
 
 const parseString = (value: unknown): string | undefined => {
   return typeof value === 'string' ? value : undefined;
@@ -352,6 +361,7 @@ decidersRouter.get('/decisions', async (ctx: Context) => {
 
   ctx.body = await listDecisions({
     projectIds,
+    actorWhere: await decisionListActor(ctx),
     deciderId: parseString(ctx.query.decider_id),
     statuses: parseEnumListQuery({
       ctx,
@@ -393,6 +403,7 @@ decidersRouter.get('/decisions/recurrences', async (ctx: Context) => {
 
   ctx.body = await listDecisionRecurrences({
     projectIds,
+    actorWhere: await decisionListActor(ctx),
     statuses: parseEnumListQuery({
       ctx,
       name: 'status',

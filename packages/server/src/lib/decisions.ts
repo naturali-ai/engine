@@ -23,6 +23,7 @@ import {
 } from './deciderQuestions';
 import { deciderQuestionSetAt } from './deciderQuestionSet';
 import { deciders } from './deciders';
+import type { ActorDecisionsWhere } from './decisionActors';
 import {
   admitDecisionBackend,
   type DecisionEvaluation,
@@ -413,14 +414,18 @@ export const listDecisions = async (args: {
   statuses?: readonly DecisionStatus[];
   answererTypes?: readonly string[];
   sourceTypes?: readonly string[];
+  /** The served actor's decisions only (`rest/v1/decisionServedActor.ts`). */
+  actorWhere?: ActorDecisionsWhere;
   expiresFrom?: Date;
   expiresTo?: Date;
   limit?: number;
   cursor?: string;
 }): Promise<Page<MappedDecision>> => {
   log('listDecisions: projectIds=%o', args.projectIds);
-  const where: Record<string, unknown> = {};
-  Object.assign(where, projectScopeWhere({ projectIds: args.projectIds }));
+  const where: Record<string | symbol, unknown> = {
+    ...args.actorWhere,
+    ...projectScopeWhere({ projectIds: args.projectIds }),
+  };
   if (args.deciderId !== undefined) where.deciderId = args.deciderId;
   if (args.statuses?.length) where.status = args.statuses;
   if (args.answererTypes?.length) where.answererType = args.answererTypes;
