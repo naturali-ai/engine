@@ -310,6 +310,7 @@ describe('Decision node', () => {
         type: 'orchestration_run',
         id: runId,
         node: 'ask_owner',
+        resource: `srn:project/${projectId}/orchestration/${orchestrationId}/orchestration_run/${runId}`,
       });
       const pending = await authenticatedTestClient(userToken).get(
         `/api/v1/decisions?project_id=${projectId}&status=pending&source_type=orchestration_run`
@@ -526,6 +527,7 @@ describe('Decision node', () => {
         type: 'orchestration_run',
         id: runId,
         node: 'review',
+        resource: `srn:project/${projectId}/orchestration/${orchestrationId}/orchestration_run/${runId}`,
       });
       expect(decision.body.proposed_action).toEqual({
         tool_id: refundToolId,
