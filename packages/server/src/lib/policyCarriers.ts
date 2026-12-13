@@ -330,15 +330,22 @@ const namingReplacements = (policyPublicId: string) => {
   return { id: policyPublicId, ids: JSON.stringify([policyPublicId]) };
 };
 
-/** Each carrier refusing the delete of the policy, with its live rows naming it. */
+/**
+ * Each carrier refusing the delete of the policy, with its live rows naming it
+ * other than `excludingPublicIds`, the rows deleted along with the policy.
+ */
 export const findPolicyDependents = async (args: {
   policyPublicId: string;
   limit: number;
+  excludingPublicIds: ReadonlySet<string>;
 }): Promise<PolicyDependentCount[]> => {
-  const replacements = namingReplacements(args.policyPublicId);
+  const replacements = {
+    ...namingReplacements(args.policyPublicId),
+    excluding: JSON.stringify([...args.excludingPublicIds]),
+  };
   return Promise.all(
     dependentsOn('refuse').map(async (dependents) => {
-      const where = `FROM ${dependents.table} WHERE (${namingPolicy(dependents)})`;
+      const where = `FROM ${dependents.table} WHERE (${namingPolicy(dependents)}) AND NOT (:excluding::jsonb @> to_jsonb(public_id))`;
       const [sample, [rows]] = await Promise.all([
         publicIdsOf({
           sql: `SELECT public_id ${where} ORDER BY id LIMIT ${Number(args.limit)}`,

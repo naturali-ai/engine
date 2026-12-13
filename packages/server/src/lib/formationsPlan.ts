@@ -83,9 +83,9 @@ export const planFormation = async (args: {
   );
 
   // Surface resources the ledger still tracks but the new template no longer
-  // declares — they are about to be orphaned/deleted on `update-formation` —
-  // so `plan` and `update` agree on the same set of changes.
-  const orphanedChanges = computeOrphanedPlanChanges({
+  // declares — they are about to be deleted on `update-formation` — so `plan`
+  // and `update` agree on the same set of changes.
+  const orphanedChanges = await computeOrphanedPlanChanges({
     templateResourceKeys,
     existingResources,
   });

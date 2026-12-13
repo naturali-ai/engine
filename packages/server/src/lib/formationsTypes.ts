@@ -482,6 +482,8 @@ export type PlanChange = {
     desired: Record<string, unknown>;
     current: Record<string, unknown> | null;
   };
+  /** On a delete: why the resource will refuse it. */
+  deletionBlocker?: StoredError;
 };
 
 export type PlanResult = {
@@ -557,6 +559,7 @@ export type PlanChangeWire = {
     desired: Record<string, unknown>;
     current: Record<string, unknown> | null;
   };
+  deletion_blocker?: StoredError;
 };
 
 export type PlanResultWire = {
@@ -586,6 +589,9 @@ export const planChangeToWire = (change: PlanChange): PlanChangeWire => {
       : {}),
     ...(change.drifted !== undefined ? { drifted: change.drifted } : {}),
     ...(change.diff !== undefined ? { diff: change.diff } : {}),
+    ...(change.deletionBlocker !== undefined
+      ? { deletion_blocker: change.deletionBlocker }
+      : {}),
   };
 };
 

@@ -325,6 +325,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'The file is too large to parse inside the request. Call the same operation without `wait=true` and poll the handle it returns.',
   BOOTSTRAP_ALREADY_COMPLETED:
     'The first admin already exists, so bootstrap is closed for good. Sign in instead, and create further users with `{{POST /users}}`.',
+  FORMATION_REMOVED_RESOURCE_NOT_DELETED:
+    'Resolve what refused each delete in `meta.failures` (its `error`) and deploy again, or keep the resource: declare it again with `deletion_policy: retain`, deploy, then remove it.',
   AGENT_HAS_DEPENDENTS:
     'Delete the deciders that name the agent (`meta.decider_count`), or point them at another agent with `{{PATCH /deciders/{decider_id}}}`; they block deletion even under `force=true`. Generations, traces, accepted shares and ingestion rules block only until `force=true`.',
   AI_PROVIDER_HAS_DEPENDENTS:
