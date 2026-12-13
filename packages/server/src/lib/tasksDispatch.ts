@@ -30,8 +30,8 @@ export const RUN_SETTLED_STATUSES: ReadonlySet<
   MappedOrchestrationRun['status']
 > = new Set(['completed', ...NON_SUCCESS_TERMINAL_STATUSES]);
 
-// A run parked on outside input (an approval, a `human` node, a receiving
-// webhook) can wait for days; the in-process awaiter stops there and the
+// A run parked on a decision (an approval, a person's answer, a callback) can
+// wait for days; the in-process awaiter stops there and the
 // reconciler routes the task once the run settles.
 const RUN_PARKED_STATUSES: ReadonlySet<MappedOrchestrationRun['status']> =
   new Set(['awaiting_input']);

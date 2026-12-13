@@ -801,11 +801,6 @@
       "hint": "The request was accepted and then could not be carried out. The failure is in the work, not the request shape — read `meta` and the trace for which step failed before retrying.",
       "routes": []
     },
-    "ORCHESTRATION_HUMAN_NODE_MISMATCH": {
-      "http_status": 400,
-      "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
-      "routes": []
-    },
     "ORCHESTRATION_MAX_ITERATIONS_EXCEEDED": {
       "http_status": 422,
       "hint": "The request was accepted and then could not be carried out. The failure is in the work, not the request shape — read `meta` and the trace for which step failed before retrying.",
@@ -846,11 +841,6 @@
         }
       ]
     },
-    "ORCHESTRATION_RUN_NOT_AWAITING_INPUT": {
-      "http_status": 409,
-      "hint": "The request is well-formed but the resource is not in a state that allows it. Resolve the conflicting state named in the message, then retry.",
-      "routes": []
-    },
     "ORCHESTRATION_RUN_NOT_CANCELLABLE": {
       "http_status": 409,
       "hint": "The request is well-formed but the resource is not in a state that allows it. Resolve the conflicting state named in the message, then retry.",
@@ -866,15 +856,10 @@
       "hint": "The request is well-formed but the resource is not in a state that allows it. Resolve the conflicting state named in the message, then retry.",
       "routes": []
     },
-    "ORCHESTRATION_RUN_PAUSED": {
+    "ORCHESTRATION_RUN_NOT_RESUMABLE": {
       "http_status": 409,
-      "hint": "Resume the run with `POST /api/v1/orchestration-runs/{orchestration_run_id}/resume`, then retry.",
-      "routes": [
-        {
-          "method": "POST",
-          "path": "/orchestration-runs/{orchestration_run_id}/resume"
-        }
-      ]
+      "hint": "The request is well-formed but the resource is not in a state that allows it. Resolve the conflicting state named in the message, then retry.",
+      "routes": []
     },
     "ORCHESTRATION_VALIDATION_FAILED": {
       "http_status": 400,

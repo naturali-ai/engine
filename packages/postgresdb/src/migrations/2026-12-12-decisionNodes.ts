@@ -16,18 +16,20 @@ import { rewriteHumanInputGrants } from './humanInputGrantRewrite';
 /**
  * An orchestration waits on an answer through one node type, `decision`.
  *
- * - Every stored graph and archived version has its `human` and `approval`
- *   nodes rewritten into `decision` nodes (`decisionNodeRewrite.ts`).
- * - A run parked on a `human` node waits on a pending decision holding the
- *   node's question, sourced on the run; a run parked on an approval waits on
+ * - Every stored graph and archived version has its `human`, `webhook` and
+ *   `approval` nodes rewritten into `decision` nodes (`decisionNodeRewrite.ts`).
+ * - A run parked on a `human` or `webhook` node waits on a pending decision
+ *   holding the node's question, sourced on the run; a run parked on an approval waits on
  *   the decision it already holds, under `required_action.type` `decision`.
  * - Every stored statement granting `orchestrations:SubmitHumanInput` grants
  *   `deciders:AnswerDecision` on the decisions a run waits on instead.
  */
 
-const REPLACED = `('human', 'approval')`;
+const REPLACED = `('human', 'webhook', 'approval')`;
 
 const HUMAN_INPUT = 'human_input';
+
+const WEBHOOK_RECEIVE = 'webhook_receive';
 
 const APPROVAL = 'approval';
 
@@ -72,7 +74,7 @@ const versionRows = (context: MigrationContext) => {
 };
 
 const PARKED_WHERE = `r.status::text = 'awaiting_input'
-  AND r.required_action->>'type' IN ('${HUMAN_INPUT}', '${APPROVAL}')`;
+  AND r.required_action->>'type' IN ('${HUMAN_INPUT}', '${WEBHOOK_RECEIVE}', '${APPROVAL}')`;
 
 const parkedRuns = (context: MigrationContext) => {
   return context.select<RunRow>({
@@ -282,7 +284,7 @@ const pendingCount = async (context: MigrationContext): Promise<number> => {
 export const decisionNodes = defineMigration({
   name: '2026-12-12-decision-nodes',
   description:
-    'Orchestration human and approval nodes become decision nodes; runs parked on them wait on decisions, and SubmitHumanInput grants become AnswerDecision grants.',
+    'Orchestration human, webhook and approval nodes become decision nodes; runs parked on them wait on decisions, and SubmitHumanInput grants become AnswerDecision grants.',
   isApplied: async (context) => {
     return (await pendingCount(context)) === 0;
   },

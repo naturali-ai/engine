@@ -148,7 +148,7 @@ Once a project accepts a share of a tool, it names that tool by id like one of i
 
 - an agent's `tool_bindings`, `active_tool_ids` and `step_rules[].active_tool_ids`;
 - a pipeline step's `tool_id`;
-- an orchestration `tool`, `poll` or `approval` node;
+- an orchestration `tool` or `poll` node, or a `decision` node's `proposed_action`;
 - a trigger's tool target;
 - an ingestion rule's `tool_id`, including one declared in a [formation](./formations.md) template.
 

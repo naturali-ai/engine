@@ -6,10 +6,7 @@ import {
   type OrchestrationRunRow,
   orchestrationRuns,
 } from './orchestrationAccessor';
-import {
-  isParkedOnChildRuns,
-  wakeParentOfSettledRun,
-} from './orchestrationChildRunWake';
+import { wakeParentOfSettledRun } from './orchestrationChildRunWake';
 import { resumeOrchestrationRunExecution } from './orchestrationEngine';
 import { findStartNodes } from './orchestrationGraph';
 import { resolveRunGraph } from './orchestrationRunGraph';
@@ -165,52 +162,6 @@ export const pauseOrchestrationRun = async (args: {
   return mapRunWithIncludes(run.id as number);
 };
 
-export const submitHumanInput = async (args: {
-  runPublicId: string;
-  projectIds?: number[];
-  nodeId: string;
-  output: Record<string, unknown>;
-}): Promise<MappedOrchestrationRun> => {
-  log('submitHumanInput %o', {
-    runPublicId: args.runPublicId,
-    nodeId: args.nodeId,
-  });
-
-  const run = await orchestrationRuns.getByPublicId({
-    id: args.runPublicId,
-    projectIds: args.projectIds,
-  });
-
-  if (run.status !== 'awaiting_input')
-    throw new DomainError(
-      'ORCHESTRATION_RUN_NOT_AWAITING_INPUT',
-      `Run '${args.runPublicId}' is not awaiting input (status: '${run.status}').`
-    );
-
-  // An operator pause has no payload to supply, and a pause standing behind a
-  // human node must not be lifted by satisfying it — resume the run first, then
-  // submit.
-  if (isRunPaused(run))
-    throw new DomainError(
-      'ORCHESTRATION_RUN_PAUSED',
-      `Run '${args.runPublicId}' is paused and takes no human input.`
-    );
-
-  // A node parked on child runs takes their outcome, never a caller's payload.
-  const activeNodes = run.activeNodes as string[];
-  if (!activeNodes.includes(args.nodeId) || isParkedOnChildRuns(run))
-    throw new DomainError(
-      'ORCHESTRATION_HUMAN_NODE_MISMATCH',
-      `Node '${args.nodeId}' is not the active human node for run '${args.runPublicId}'.`
-    );
-
-  return resumeOrchestrationRunExecution({
-    run,
-    resumedNodeId: args.nodeId,
-    nodeOutput: args.output,
-  });
-};
-
 export const resumeOrchestrationRun = async (args: {
   runPublicId: string;
   projectIds?: number[];
@@ -224,8 +175,8 @@ export const resumeOrchestrationRun = async (args: {
 
   if (run.status !== 'awaiting_input')
     throw new DomainError(
-      'ORCHESTRATION_RUN_NOT_AWAITING_INPUT',
-      `Run '${args.runPublicId}' is not awaiting input (status: '${run.status}').`
+      'ORCHESTRATION_RUN_NOT_RESUMABLE',
+      `Run '${args.runPublicId}' is not parked (status: '${run.status}').`
     );
 
   // Lifting one run's pause under a paused project would restart the work the

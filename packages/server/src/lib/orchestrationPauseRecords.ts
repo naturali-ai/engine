@@ -5,9 +5,8 @@ import { db } from '../db';
 const log = createDebug('naturali-engine:orchestrations');
 
 /**
- * The `node_executions` lifecycle of a paused node — a `human`,
- * `webhook (mode: "receive")`, or `approval` node that parks the run as
- * `awaiting_input`.
+ * The `node_executions` lifecycle of a paused node — a `decision` node that
+ * parks the run as `awaiting_input`.
  *
  * A pause writes one `requires_action` record per attempt when it first parks
  * (see `summarizeNodeResult`). That record is then either **re-entered** (the
@@ -58,10 +57,10 @@ export const reuseRequiresActionRow = async (args: {
 };
 
 /**
- * Finalizes a human/webhook-receive node's own `node_executions` entry once
- * its pause is satisfied. Without this, that record is never revisited and the
+ * Finalizes a parked node's own `node_executions` entry once its pause is
+ * satisfied. Without this, that record is never revisited and the
  * finished run's history keeps claiming the node is still waiting on an action,
- * even though the submitted payload was already applied to `state`/`artifacts`
+ * even though the answer was already applied to `state`/`artifacts`
  * by `applyResumedOutputToState`.
  */
 export const recordResumedNodeOutput = async (args: {

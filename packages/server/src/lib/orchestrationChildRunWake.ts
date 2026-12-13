@@ -6,9 +6,8 @@
  * (`nestedNodeArtifact`) and the parent drives on, or fails with the child's
  * error.
  *
- * Nothing else satisfies that node: `submit-human-input` refuses it, and an
- * operator `resume` re-checks the children instead of re-driving the node,
- * which would start them again.
+ * Nothing else satisfies that node: an operator `resume` re-checks the
+ * children instead of re-driving the node, which would start them again.
  */
 import createDebug from 'debug';
 

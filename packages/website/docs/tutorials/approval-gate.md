@@ -532,7 +532,7 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs/$RUN2_ID" \
 
 ## How It Works
 
-The decision's proposal is [frozen when it opens](/docs/modules/deciders#approvals); [expiry is a hard gate](/docs/modules/deciders#answering-an-approval) enforced by a sweep; `source` names the run and node it holds. An unlabeled edge from an approval node follows only on approval, so model rejection and expiry with labeled edges.
+The decision's proposal is [frozen when it opens](/docs/modules/deciders#approvals); [expiry is a hard gate](/docs/modules/deciders#answering-an-approval) enforced by a sweep; `source` names the run and node it holds. An unlabeled edge from a `proposed_action` decision node follows only on approval, so model rejection and expiry with labeled edges.
 
 ## Next Steps
 

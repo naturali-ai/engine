@@ -567,24 +567,15 @@ export const ERROR_CODES = {
     description:
       'The idempotency key is already claimed by a run, generation, session message or task transition sent from a different request. A key names one request, so a caller that changed the body and kept the key has a bug; send the new request under a new key, or repeat the original body to replay what the key already names.',
   },
-  ORCHESTRATION_RUN_NOT_AWAITING_INPUT: {
+  ORCHESTRATION_RUN_NOT_RESUMABLE: {
     httpStatus: 409,
-    description: 'The orchestration run is not awaiting input.',
+    description:
+      'The orchestration run is not parked (`awaiting_input`), so there is nothing to resume: it is queued, running, sleeping or already settled.',
   },
   ORCHESTRATION_RUN_NOT_PAUSABLE: {
     httpStatus: 409,
     description:
       "The orchestration run has already settled, so there is nothing left to pause. Unlike cancel, a pause keeps the run's last checkpoint and the existing resume route re-drives it from there — so it only applies to a run that is queued, running, sleeping or awaiting input.",
-  },
-  ORCHESTRATION_RUN_PAUSED: {
-    httpStatus: 409,
-    description:
-      'An operator pause is in force on the run, so the requested action was refused. An operator pause has no payload to supply, and a pause standing behind a human or approval node must not be lifted by satisfying it — resume the run first, then submit.',
-  },
-  ORCHESTRATION_HUMAN_NODE_MISMATCH: {
-    httpStatus: 400,
-    description:
-      'The specified node is not the active human node waiting for input.',
   },
   ORCHESTRATION_NESTED_RUN_FAILED: {
     httpStatus: 422,

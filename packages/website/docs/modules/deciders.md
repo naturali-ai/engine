@@ -734,7 +734,7 @@ An approved `builtin` action is held to the proposing agent's [`policy_ids`](./a
 
 #### Duplicate proposals
 
-A held tool call's decision carries a `dedup_key` derived from the agent, tool, action, resolved arguments and the identity the call runs as, so two end users proposing the same call get a decision each. While a decision with the key is `pending`, the same proposal gets that decision (its `decision_id` in the tool result). Once it settles, the proposal opens a fresh one; after a **rejection**, the fresh decision's `previous_decision_id` links back to it. A node's decision is not deduplicated; each run pauses once per `approval` node.
+A held tool call's decision carries a `dedup_key` derived from the agent, tool, action, resolved arguments and the identity the call runs as, so two end users proposing the same call get a decision each. While a decision with the key is `pending`, the same proposal gets that decision (its `decision_id` in the tool result). Once it settles, the proposal opens a fresh one; after a **rejection**, the fresh decision's `previous_decision_id` links back to it. A node's decision is not deduplicated; each run pauses once per `decision` node.
 
 #### Recurrences
 

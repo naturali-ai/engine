@@ -1,6 +1,6 @@
 /**
- * Rewrites a stored orchestration graph's `human` and `approval` nodes into
- * `decision` nodes. `orchestrations.nodes` holds them camelCase and
+ * Rewrites a stored orchestration graph's `human`, `webhook` and `approval`
+ * nodes into `decision` nodes. `orchestrations.nodes` holds them camelCase and
  * `orchestration_versions.config.nodes` snake_case, so each field is named in
  * both spellings.
  *
@@ -8,6 +8,8 @@
  *   else any object) a person answers; its `input_mapping` becomes `input`.
  *   Its output moves under `input.value`, so every `var` path reading it — its
  *   own `state_mapping`'s `output.…`, any node's `nodes.<id>.…` — follows.
+ * - `webhook` (receive is its only mode) becomes the same, its question any
+ *   object, answered by the caller that delivered the callback.
  * - `approval` becomes a decision on `proposed_action`.
  */
 
@@ -43,8 +45,25 @@ const SHORTEST_EXPIRY_SECONDS = 60;
 
 const DEFAULT_PROMPT = 'Human input required.';
 
+const CALLBACK_PROMPT = 'Waiting for a callback.';
+
 const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+};
+
+/** The node types whose wait becomes one `value` question a person answers. */
+const VALUE_WAITS: Record<string, string> = {
+  human: DEFAULT_PROMPT,
+  webhook: CALLBACK_PROMPT,
+};
+
+const isValueWait = (node: unknown): node is Node & { id: string } => {
+  return (
+    isRecord(node) &&
+    typeof node.type === 'string' &&
+    node.type in VALUE_WAITS &&
+    typeof node.id === 'string'
+  );
 };
 
 const without = (node: Node, keys: string[]): Node => {
@@ -59,6 +78,7 @@ const without = (node: Node, keys: string[]): Node => {
 export const humanQuestion = (args: {
   prompt: unknown;
   schema: unknown;
+  fallback?: string;
 }): Record<string, unknown> => {
   return Object.fromEntries([
     ['type', 'value'],
@@ -67,7 +87,7 @@ export const humanQuestion = (args: {
       'instructions',
       typeof args.prompt === 'string' && args.prompt.trim() !== ''
         ? args.prompt
-        : DEFAULT_PROMPT,
+        : (args.fallback ?? DEFAULT_PROMPT),
     ],
     ['schema', isRecord(args.schema) ? args.schema : { type: 'object' }],
   ]);
@@ -122,12 +142,13 @@ const clampExpiry = (value: unknown): number | undefined => {
   );
 };
 
-const fromHuman = (node: Node, casing: Casing): Node => {
+const fromValueWait = (node: Node, casing: Casing): Node => {
   const f = FIELDS[casing];
   const rest = without(node, [
     'type',
     'prompt',
     'options',
+    'mode',
     f.inputMapping,
     f.outputSchema,
   ]);
@@ -136,7 +157,11 @@ const fromHuman = (node: Node, casing: Casing): Node => {
     ...rest,
     type: 'decision',
     questions: [
-      humanQuestion({ prompt: node.prompt, schema: node[f.outputSchema] }),
+      humanQuestion({
+        prompt: node.prompt,
+        schema: node[f.outputSchema],
+        fallback: VALUE_WAITS[String(node.type)],
+      }),
     ],
     answerer: { type: 'person' },
     ...(node[f.inputMapping] === undefined
@@ -165,8 +190,9 @@ const fromApproval = (node: Node, casing: Casing): Node => {
 };
 
 /**
- * The graph with every `human` and `approval` node rewritten, and every path
- * reading a `human` node's output moved; `outputMapping` is the graph's own.
+ * The graph with every `human`, `webhook` and `approval` node rewritten, and
+ * every path reading a `human` or `webhook` node's output moved;
+ * `outputMapping` is the graph's own.
  */
 export const rewriteGraph = (args: {
   nodes: unknown[];
@@ -174,23 +200,18 @@ export const rewriteGraph = (args: {
   casing: Casing;
 }): { nodes: unknown[]; outputMapping: unknown } => {
   const humanIds = args.nodes.flatMap((node) => {
-    return isRecord(node) &&
-      node.type === 'human' &&
-      typeof node.id === 'string'
-      ? [node.id]
-      : [];
+    return isValueWait(node) ? [node.id] : [];
   });
   const prefixes = humanIds.flatMap((id) => {
     return [`nodes.${id}`, `state.nodes.${id}`];
   });
   const nodes = args.nodes.map((node) => {
     if (!isRecord(node)) return node;
-    const rewritten =
-      node.type === 'human'
-        ? fromHuman(node, args.casing)
-        : node.type === 'approval'
-          ? fromApproval(node, args.casing)
-          : node;
+    const rewritten = isValueWait(node)
+      ? fromValueWait(node, args.casing)
+      : node.type === 'approval'
+        ? fromApproval(node, args.casing)
+        : node;
     return prefixes.length === 0
       ? rewritten
       : moveVarPaths(rewritten, prefixes);

@@ -77,11 +77,6 @@
       "description": "Pause a run in flight, resumable from its last checkpoint"
     },
     {
-      "operationId": "submitHumanInput",
-      "action": "orchestrations:SubmitHumanInput",
-      "description": "Submit human input to a paused orchestration run"
-    },
-    {
       "operationId": "resumeOrchestrationRun",
       "action": "orchestrations:ResumeRun",
       "description": "Resume a paused orchestration run from its last checkpoint"

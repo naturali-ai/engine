@@ -53,7 +53,7 @@ export type WaitResume =
  * `child_run` parks a `loop` / `sub_orchestration` node on child runs that have
  * not settled; their settle resumes it, never a caller's payload.
  */
-export type RequiredActionType = 'webhook_receive' | 'decision' | 'child_run';
+export type RequiredActionType = 'decision' | 'child_run';
 
 /** The branch label of a failed node: `error:<code>`, the code it recorded. */
 export type ErrorLabel = `error:${string}`;

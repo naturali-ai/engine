@@ -17,7 +17,6 @@ import {
 import type { NodeExecutionResult } from './orchestrationNodeTypes';
 import { executePollNode } from './orchestrationPollNode';
 import type { OrchestrationNode } from './orchestrations';
-import { executeWebhookNode } from './orchestrationWebhookNode';
 import type { WorkAuthority } from './workAuthority';
 
 /**
@@ -73,8 +72,6 @@ const dispatchSimpleNode = (args: DispatchArgs): NodeExecutionResult | null => {
       return executeConditionNode({ node: nodeDefn, state });
     case 'delay':
       return executeDelayNode({ node: nodeDefn });
-    case 'webhook':
-      return executeWebhookNode({ node: nodeDefn, state });
     default:
       return null;
   }

@@ -49,7 +49,6 @@ export type OrchestratorNodeType =
   | 'loop'
   | 'poll'
   | 'delay'
-  | 'webhook'
   | 'emit_event'
   | 'sub_orchestration';
 
@@ -131,10 +130,6 @@ export type OrchestrationNode = {
   // delay node / poll node — duration string: a friendly suffix form
   // (`5s`, `30s`, `5m`, `2h`, `500ms`) or ISO 8601 (e.g. PT5S).
   duration?: string;
-  // webhook node — parks the run awaiting an inbound callback (`mode: receive`).
-  // Outbound notification is not a webhook node concern: emit an `emit_event`
-  // node instead and let a Webhook subscription deliver it (see eventType).
-  mode?: 'receive';
   // emit_event node — emits an internal domain event that subscribed Webhooks
   // deliver, so a graph never holds a URL or secret of its own. Fire-and-forget:
   // the run neither blocks on nor fails from the delivery outcome.
@@ -756,6 +751,5 @@ export {
   cancelOrchestrationRun,
   pauseOrchestrationRun,
   resumeOrchestrationRun,
-  submitHumanInput,
 } from './orchestrationRunActions';
 export { validateOrchestrationGraph } from './orchestrationValidation';

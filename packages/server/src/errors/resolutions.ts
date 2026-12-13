@@ -337,8 +337,6 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Re-process the existing document with `{{POST /documents/{document_id}/ingest}}` (`meta.document_id`), or upload a new copy of the file to ingest it separately.',
   CONVERTER_FAILED:
     'The message names the converter and how it failed. A tool converter that defers with `{ status: "pending" }` runs only without `wait=true`; otherwise fix the converter\'s tool or agent and ingest again.',
-  ORCHESTRATION_RUN_PAUSED:
-    'Resume the run with `{{POST /orchestration-runs/{orchestration_run_id}/resume}}`, then retry.',
   OUTPUT_SCHEMA_STREAMING_UNSUPPORTED:
     'Set `stream` to false, or remove `output_schema` from the agent or the request.',
   SECRET_NOT_DECRYPTABLE:

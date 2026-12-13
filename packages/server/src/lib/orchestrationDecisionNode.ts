@@ -189,6 +189,8 @@ export const decisionNodeShapeIssues = (args: {
 export const REFUSED_NODE_TYPES: Record<string, string> = {
   human: "a 'decision' node with one 'value' question and a person answerer",
   approval: "a 'decision' node with 'proposed_action'",
+  webhook:
+    "a 'decision' node with one 'value' question, answered through POST /decisions/{decision_id}/answer",
 };
 
 const asStringOrNull = (value: unknown): string | null => {

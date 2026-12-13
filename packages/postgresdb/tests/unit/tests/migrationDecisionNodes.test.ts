@@ -93,6 +93,44 @@ describe('rewriteGraph', () => {
     ]);
   });
 
+  test('a webhook node asks one value question of any object, and paths reading its output follow it', () => {
+    const graph = rewriteGraph({
+      casing: 'snake',
+      nodes: [
+        {
+          id: 'hook',
+          type: 'webhook',
+          mode: 'receive',
+          input_mapping: { order: { var: 'input.order' } },
+        },
+        {
+          id: 'next',
+          type: 'transform',
+          expression: { var: 'nodes.hook.paid' },
+        },
+      ],
+      outputMapping: null,
+    });
+
+    expect(graph.nodes).toEqual([
+      {
+        id: 'hook',
+        type: 'decision',
+        questions: [
+          VALUE_QUESTION('Waiting for a callback.', { type: 'object' }),
+        ],
+        answerer: { type: 'person' },
+        input: { order: { var: 'input.order' } },
+        expires_in: 2592000,
+      },
+      {
+        id: 'next',
+        type: 'transform',
+        expression: { var: 'nodes.hook.input.value.paid' },
+      },
+    ]);
+  });
+
   test('an approval node proposes its tool call, its window kept in range', () => {
     const { nodes } = rewriteGraph({
       casing: 'snake',
@@ -173,6 +211,41 @@ describe('rewriteHumanInputGrants', () => {
     expect(rewriteHumanInputGrants(once)).toEqual(once);
   });
 
+  test('an Allow narrowed to one orchestration is not widened to every decision', () => {
+    expect(
+      rewriteHumanInputGrants({
+        statement: [
+          {
+            effect: 'Allow',
+            action: ['orchestrations:SubmitHumanInput'],
+            resource: 'srn:project/proj_A/orchestration/orc_1',
+          },
+        ],
+      })
+    ).toEqual({ statement: [] });
+  });
+
+  test('a Deny narrowed to one orchestration denies every run decision', () => {
+    expect(
+      rewriteHumanInputGrants({
+        statement: [
+          {
+            effect: 'Deny',
+            action: ['orchestrations:SubmitHumanInput'],
+            resource: 'srn:project/proj_A/orchestration/orc_1/*',
+          },
+        ],
+      })
+    ).toEqual({
+      statement: [
+        {
+          ...answer({ resource: 'srn:project/proj_A/decision/*' }),
+          effect: 'Deny',
+        },
+      ],
+    });
+  });
+
   test('a statement that already reaches answering stays as it is', () => {
     const doc = { statement: [{ effect: 'Allow', action: ['*'] }] };
     expect(rewriteHumanInputGrants(doc)).toEqual(doc);
@@ -193,12 +266,14 @@ describe(NAME, () => {
         id serial PRIMARY KEY, nodes json NOT NULL, output_mapping json);
       INSERT INTO orchestrations (nodes, output_mapping) VALUES
         ('[{"id":"ask","type":"human","prompt":"Ok?"},{"id":"gate","type":"approval","toolId":"tool_1"}]', NULL),
-        ('[{"id":"t","type":"transform","expression":1}]', NULL);
+        ('[{"id":"t","type":"transform","expression":1}]', NULL),
+        ('[{"id":"hook","type":"webhook","mode":"receive"}]', NULL);
       CREATE TABLE orchestration_versions (
         id serial PRIMARY KEY, orchestration_id integer, version integer,
         config json NOT NULL);
       INSERT INTO orchestration_versions (orchestration_id, version, config) VALUES
-        (1, 1, '{"nodes":[{"id":"ask","type":"human","prompt":"Ok?"},{"id":"gate","type":"approval","tool_id":"tool_1"}],"edges":[]}');
+        (1, 1, '{"nodes":[{"id":"ask","type":"human","prompt":"Ok?"},{"id":"gate","type":"approval","tool_id":"tool_1"}],"edges":[]}'),
+        (3, 1, '{"nodes":[{"id":"hook","type":"webhook","mode":"receive"}],"edges":[]}');
       CREATE TABLE orchestration_runs (
         id serial PRIMARY KEY, public_id varchar(32), project_id integer,
         orchestration_id integer, orchestration_version integer,
@@ -209,6 +284,8 @@ describe(NAME, () => {
          '{"type":"human_input","nodeId":"ask","prompt":"Ok?","context":{"a":1}}'),
         ('orun_approval', 7, 1, 1, 'awaiting_input',
          '{"type":"approval","nodeId":"gate","approvalId":"dec_held","expiresAt":"2026-12-13T00:00:00.000Z"}'),
+        ('orun_hook', 7, 3, 1, 'awaiting_input',
+         '{"type":"webhook_receive","nodeId":"hook","prompt":"Waiting for webhook callback.","context":{}}'),
         ('orun_done', 7, 1, 1, 'completed', NULL);
       CREATE TABLE decisions (
         id serial PRIMARY KEY, public_id varchar(32) NOT NULL,
@@ -252,12 +329,59 @@ describe(NAME, () => {
     });
   });
 
+  test('a stored webhook node is a decision node', async () => {
+    const [graph] = await selectRows({
+      client,
+      sql: 'SELECT nodes FROM orchestrations WHERE id = 3',
+    });
+
+    expect(graph.nodes).toEqual([
+      {
+        id: 'hook',
+        type: 'decision',
+        questions: [
+          VALUE_QUESTION('Waiting for a callback.', { type: 'object' }),
+        ],
+        answerer: { type: 'person' },
+        expiresIn: 2592000,
+      },
+    ]);
+  });
+
+  test('a run waiting on a callback waits on a pending decision sourced on it', async () => {
+    const [decision] = await selectRows({
+      client,
+      sql: `SELECT public_id, questions, source_id, source_node
+              FROM decisions WHERE source_id = 'orun_hook'`,
+    });
+    const [run] = await selectRows({
+      client,
+      sql: `SELECT required_action FROM orchestration_runs
+             WHERE public_id = 'orun_hook'`,
+    });
+
+    expect(decision).toEqual({
+      public_id: expect.stringMatching(/^dec_/),
+      questions: [
+        VALUE_QUESTION('Waiting for a callback.', { type: 'object' }),
+      ],
+      source_id: 'orun_hook',
+      source_node: 'hook',
+    });
+    expect(run.required_action).toEqual({
+      type: 'decision',
+      nodeId: 'hook',
+      decisionId: decision.public_id,
+      expiresAt: expect.any(String),
+    });
+  });
+
   test('a run waiting on human input waits on a pending decision sourced on it', async () => {
     const [decision] = await selectRows({
       client,
       sql: `SELECT public_id, project_id, status, answerer_type, input,
                    questions, source_type, source_id, source_node
-              FROM decisions`,
+              FROM decisions WHERE source_id = 'orun_human'`,
     });
     const [run] = await selectRows({
       client,
@@ -327,6 +451,6 @@ describe(NAME, () => {
         client,
         sql: 'SELECT count(*)::int AS n FROM decisions',
       })
-    ).toEqual([{ n: 1 }]);
+    ).toEqual([{ n: 2 }]);
   });
 });

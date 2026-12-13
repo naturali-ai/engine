@@ -120,13 +120,6 @@ describe('Orchestrations', () => {
     edges: [],
   };
 
-  // The node `submit-human-input` serves.
-  const webhookNodeOrchestration = {
-    name: 'Webhook Receive Pipeline',
-    nodes: [{ id: 'approval', type: 'webhook', mode: 'receive' }],
-    edges: [],
-  };
-
   /** Answers the run's parked decision, then reads the run back. */
   const answerRun = async (args: {
     token: string;
@@ -193,7 +186,6 @@ describe('Orchestrations', () => {
         'orchestrations:GetRun',
         'orchestrations:CancelRun',
         'orchestrations:PauseRun',
-        'orchestrations:SubmitHumanInput',
         'deciders:AnswerDecision',
         'orchestrations:ResumeRun',
       ],
@@ -1314,20 +1306,18 @@ describe('Orchestrations', () => {
       expect(createRes.body.error.code).toBe('ORCHESTRATION_VALIDATION_FAILED');
     });
 
-    test('input_mapping resolves literals, run-input {var} refs, and expressions', async () => {
-      // End-to-end proof of JSON Logic input_mapping: a webhook-receive node
-      // surfaces its resolved inputs as required_action.context. The {var} ref
-      // reads a value passed at run time.
+    test('a decision node input resolves literals, run-input {var} refs, and expressions', async () => {
+      // End-to-end proof of JSON Logic mapping: a decision node's `input` is
+      // resolved against the run state onto the decision it opens. The {var}
+      // ref reads a value passed at run time.
       const createRes = await authenticatedTestClient(userToken)
         .post('/api/v1/orchestrations')
         .send({
           name: 'JSON Logic Mapping',
           nodes: [
             {
-              id: 'review',
-              type: 'webhook',
-              mode: 'receive',
-              input_mapping: {
+              ...parkNode({ id: 'review' }),
+              input: {
                 language: 'pt-BR',
                 threshold: 0.8,
                 documentId: { var: 'input.temaDocumentId' },
@@ -1350,9 +1340,13 @@ describe('Orchestrations', () => {
         });
       expect(runRes.status).toBe(201);
       expect(runRes.body.status).toBe('awaiting_input');
-      // `input_mapping` keys are author-authored and carry back verbatim, never
+      // `input` keys are author-authored and carry back verbatim, never
       // rewritten by the outbound transform.
-      expect(runRes.body.required_action.context).toEqual({
+      const decisionRes = await authenticatedTestClient(userToken).get(
+        `/api/v1/decisions/${runRes.body.required_action.decision_id}`
+      );
+      expect(decisionRes.status).toBe(200);
+      expect(decisionRes.body.input).toEqual({
         language: 'pt-BR',
         threshold: 0.8,
         documentId: 'ood_123',
@@ -3518,119 +3512,58 @@ describe('Orchestrations', () => {
     });
   });
 
-  describe('POST /api/v1/orchestration-runs/:orchestration_run_id/human-input', () => {
-    let humanOrchId: string;
-    let humanRunId: string;
-
-    beforeAll(async () => {
+  describe('the human-input route and the webhook node', () => {
+    test('POST /api/v1/orchestration-runs/:orchestration_run_id/human-input is not served', async () => {
       const createRes = await authenticatedTestClient(userToken)
         .post('/api/v1/orchestrations')
-        .send({ ...webhookNodeOrchestration, project_id: projectId });
-      expect(createRes.status).toBe(201);
-      humanOrchId = createRes.body.id;
-
-      const runRes = await authenticatedTestClient(userToken)
-        .post('/api/v1/orchestration-runs')
-        .send({ wait: true, orchestration_id: humanOrchId, input: {} });
-      expect(runRes.status).toBe(201);
-      humanRunId = runRes.body.id;
-    });
-
-    test('run is paused waiting for the callback', async () => {
-      const response = await authenticatedTestClient(userToken).get(
-        `/api/v1/orchestration-runs/${humanRunId}`
-      );
-      expect(response.status).toBe(200);
-      expect(response.body.status).toBe('awaiting_input');
-      expect(response.body.required_action).toBeDefined();
-      expect(response.body.required_action.node_id).toBe('approval');
-      expect(response.body.required_action.type).toBe('webhook_receive');
-    });
-
-    test('submitting human input resumes the run', async () => {
-      const response = await authenticatedTestClient(userToken)
-        .post(`/api/v1/orchestration-runs/${humanRunId}/human-input`)
-        .send({ node_id: 'approval', output: { choice: 'approve' } });
-      expect(response.status).toBe(200);
-      expect(['completed', 'running', 'awaiting_input']).toContain(
-        response.body.status
-      );
-    });
-
-    test('missing node_id returns 400', async () => {
-      const response = await authenticatedTestClient(userToken)
-        .post(`/api/v1/orchestration-runs/${humanRunId}/human-input`)
-        .send({ output: { choice: 'approve' } });
-      expect(response.status).toBe(400);
-    });
-
-    test('non-string node_id returns 400', async () => {
-      const response = await authenticatedTestClient(userToken)
-        .post(`/api/v1/orchestration-runs/${humanRunId}/human-input`)
-        .send({ node_id: 123, output: { choice: 'approve' } });
-      expect(response.status).toBe(400);
-    });
-
-    test('non-object output is refused by the schema', async () => {
-      const createRes = await authenticatedTestClient(userToken)
-        .post('/api/v1/orchestrations')
-        .send({ ...webhookNodeOrchestration, project_id: projectId });
+        .send({ ...humanNodeOrchestration, project_id: projectId });
       const runRes = await authenticatedTestClient(userToken)
         .post('/api/v1/orchestration-runs')
         .send({ wait: true, orchestration_id: createRes.body.id, input: {} });
-
-      const response = await authenticatedTestClient(userToken)
-        .post(`/api/v1/orchestration-runs/${runRes.body.id}/human-input`)
-        .send({ node_id: 'approval', output: 'not-an-object' });
-      expect(response.status).toBe(400);
-      expect(response.body.error.code).toBe('VALIDATION_FAILED');
-    });
-
-    test('submitting human input for a non-existent run returns 404', async () => {
-      const response = await authenticatedTestClient(userToken)
-        .post(`/api/v1/orchestration-runs/run_nonexistent0000000/human-input`)
-        .send({ node_id: 'approval', output: {} });
-      expect(response.status).toBe(404);
-      expect(response.body.error.code).toBe('ORCHESTRATION_RUN_NOT_FOUND');
-    });
-
-    test('unauthenticated request returns 401', async () => {
-      const response = await testClient
-        .post(`/api/v1/orchestration-runs/${humanRunId}/human-input`)
-        .send({ node_id: 'approval', output: {} });
-      expect(response.status).toBe(401);
-    });
-
-    // resolveRunAuth explicitly 403s on an empty projectIds array.
-    test('user without permission returns 404', async () => {
-      const response = await authenticatedTestClient(noPermToken)
-        .post(`/api/v1/orchestration-runs/${humanRunId}/human-input`)
-        .send({ node_id: 'approval', output: {} });
-      expect(response.status).toBe(404);
-    });
-
-    // The bootstrap admin has no project membership, so `resolveProjectIds()`
-    // legitimately returns `undefined`. human-input required a resolvable
-    // primary id and rejected that with a spurious 400.
-    test('admin (unrestricted JWT, no explicit project) can submit human input', async () => {
-      const createRes = await authenticatedTestClient(adminToken)
-        .post('/api/v1/orchestrations')
-        .send({ ...webhookNodeOrchestration, project_id: projectId });
-      expect(createRes.status).toBe(201);
-
-      const runRes = await authenticatedTestClient(adminToken)
-        .post('/api/v1/orchestration-runs')
-        .send({ wait: true, orchestration_id: createRes.body.id, input: {} });
-      expect(runRes.status).toBe(201);
       expect(runRes.body.status).toBe('awaiting_input');
 
-      const response = await authenticatedTestClient(adminToken)
+      const response = await authenticatedTestClient(userToken)
         .post(`/api/v1/orchestration-runs/${runRes.body.id}/human-input`)
-        .send({ node_id: 'approval', output: { choice: 'approve' } });
-      expect(response.status).toBe(200);
-      expect(['completed', 'running', 'awaiting_input']).toContain(
-        response.body.status
+        .send({ node_id: 'approval', output: {} });
+      expect(response.status).toBe(404);
+    });
+
+    test('a webhook node is refused at create', async () => {
+      const response = await authenticatedTestClient(userToken)
+        .post('/api/v1/orchestrations')
+        .send({
+          name: 'Webhook Receive',
+          nodes: [{ id: 'wh', type: 'webhook', mode: 'receive' }],
+          edges: [],
+          project_id: projectId,
+        });
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('ORCHESTRATION_VALIDATION_FAILED');
+      expect(response.body.error.meta.problems).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: 'REFUSED_NODE_TYPE',
+            path: 'nodes[0].type',
+          }),
+        ])
       );
+    });
+
+    test('a callback answers the run through its decision', async () => {
+      const createRes = await authenticatedTestClient(userToken)
+        .post('/api/v1/orchestrations')
+        .send({ ...humanNodeOrchestration, project_id: projectId });
+      const runRes = await authenticatedTestClient(userToken)
+        .post('/api/v1/orchestration-runs')
+        .send({ wait: true, orchestration_id: createRes.body.id, input: {} });
+      expect(runRes.body.required_action.type).toBe('decision');
+
+      const done = await answerRun({
+        token: userToken,
+        runId: runRes.body.id,
+        value: { delivered: true },
+      });
+      expect(done.body.status).toBe('completed');
     });
   });
 
@@ -3720,6 +3653,7 @@ describe('Orchestrations', () => {
         `/api/v1/orchestration-runs/${runRes.body.id}/resume`
       );
       expect(resumeRes.status).toBe(409);
+      expect(resumeRes.body.error.code).toBe('ORCHESTRATION_RUN_NOT_RESUMABLE');
     });
   });
 
@@ -3886,36 +3820,6 @@ describe('Orchestrations', () => {
       } finally {
         fetchSpy.mockRestore();
       }
-    });
-
-    test('webhook receive mode pauses the run', async () => {
-      const createRes = await authenticatedTestClient(userToken)
-        .post('/api/v1/orchestrations')
-        .send({
-          name: 'Webhook Receive',
-          nodes: [{ id: 'wh', type: 'webhook', mode: 'receive' }],
-          edges: [],
-          project_id: projectId,
-        });
-      expect(createRes.status).toBe(201);
-
-      const runRes = await authenticatedTestClient(userToken)
-        .post('/api/v1/orchestration-runs')
-        .send({ wait: true, orchestration_id: createRes.body.id, input: {} });
-      expect(runRes.status).toBe(201);
-      expect(runRes.body.status).toBe('awaiting_input');
-
-      // Without a `type` discriminator, a client cannot tell this
-      // webhook-receive pause apart from a `decision` node pause.
-      expect(runRes.body.required_action.type).toBe('webhook_receive');
-
-      const submitRes = await authenticatedTestClient(userToken)
-        .post(`/api/v1/orchestration-runs/${runRes.body.id}/human-input`)
-        .send({ node_id: 'wh', output: { delivered: true } });
-      expect(submitRes.status).toBe(200);
-      expect(['completed', 'running', 'awaiting_input']).toContain(
-        submitRes.body.status
-      );
     });
 
     test('loop node without orchestration_id is rejected at create', async () => {
@@ -4544,63 +4448,6 @@ describe('Orchestrations', () => {
         `/api/v1/orchestration-runs/${pausedRunId}/cancel`
       );
       expect(secondCancel.status).toBe(409);
-    });
-  });
-
-  // ── Submit human input edge cases ─────────────────────────────────────────
-
-  describe('Submit human input edge cases', () => {
-    let edgeOrchId: string;
-    let edgeRunId: string;
-
-    beforeAll(async () => {
-      const createRes = await authenticatedTestClient(userToken)
-        .post('/api/v1/orchestrations')
-        .send({
-          name: 'Human Edge Cases Orch',
-          nodes: [{ id: 'step', type: 'webhook', mode: 'receive' }],
-          edges: [],
-          project_id: projectId,
-        });
-      expect(createRes.status).toBe(201);
-      edgeOrchId = createRes.body.id;
-
-      const runRes = await authenticatedTestClient(userToken)
-        .post('/api/v1/orchestration-runs')
-        .send({ wait: true, orchestration_id: edgeOrchId, input: {} });
-      expect(runRes.status).toBe(201);
-      edgeRunId = runRes.body.id;
-    });
-
-    test('submitting human input with wrong nodeId returns 400', async () => {
-      const response = await authenticatedTestClient(userToken)
-        .post(`/api/v1/orchestration-runs/${edgeRunId}/human-input`)
-        .send({ node_id: 'wrong_node_id', output: { choice: 'a' } });
-      expect(response.status).toBe(400);
-    });
-
-    test('submitting human input to a completed run returns 409', async () => {
-      // Create and complete a fresh orchestration (no human node)
-      const createRes = await authenticatedTestClient(userToken)
-        .post('/api/v1/orchestrations')
-        .send({
-          name: 'Completed For Human Submit',
-          nodes: [{ id: 'A', type: 'transform', expression: 'done' }],
-          edges: [],
-          project_id: projectId,
-        });
-      expect(createRes.status).toBe(201);
-
-      const runRes = await authenticatedTestClient(userToken)
-        .post('/api/v1/orchestration-runs')
-        .send({ wait: true, orchestration_id: createRes.body.id, input: {} });
-      expect(runRes.status).toBe(201);
-      expect(runRes.body.status).toBe('completed');
-
-      const submitRes = await authenticatedTestClient(userToken)
-        .post(`/api/v1/orchestration-runs/${runRes.body.id}/human-input`)
-        .send({ node_id: 'A', output: { val: 1 } });
-      expect(submitRes.status).toBe(409);
     });
   });
 
