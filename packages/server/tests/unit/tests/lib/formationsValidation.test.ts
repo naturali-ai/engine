@@ -533,7 +533,7 @@ describe('validateFormationTemplate', () => {
           type: 'guardrail',
           properties: {
             name: 'gate',
-            document: { class: 'A' },
+            document: { class: 'execute' },
             context_mode: null,
           },
         },

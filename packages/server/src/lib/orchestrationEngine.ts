@@ -7,7 +7,7 @@ import {
   type DecisionRow,
   registerDecisionSettledHandler,
 } from './decisionRecord';
-import { enactAuditedGuardrailDecision } from './guardrailEvaluationRecord';
+import { enactAuditedGuardrailOutcome } from './guardrailEvaluationRecord';
 import { claimIdempotencyKey } from './idempotencyClaim';
 import { loggableError } from './loggableError';
 import { getOrchestrationQueueDriver } from './orchestration-queue-drivers';
@@ -195,7 +195,7 @@ const emitParkedApproval = async (args: {
     !requiredAction.decisionId
   ) {
     const spec = requiredAction.approvalSpec;
-    const item = await enactAuditedGuardrailDecision({
+    const item = await enactAuditedGuardrailOutcome({
       projectId: runRecord.projectId as number,
       toolId: spec.toolId,
       records: spec.guardrailEvaluationRecords ?? [],
@@ -1068,7 +1068,7 @@ const refusalOfDecision = (args: {
 };
 
 /**
- * Applies a resumed node's outcome to run state. For a class-C-approved `tool`
+ * Applies a resumed node's outcome to run state. For a decision-approved `tool`
  * node it re-dispatches the tool with the frozen/edited args (gate skipped, Q4)
  * and records the tool result as the node artifact so downstream nodes read the
  * tool output; every other resume records the decision's output as-is.
@@ -1142,7 +1142,7 @@ const applyResumeNodeOutcome = async (args: {
 /**
  * Applies a resumed node's outcome, returning a settled `failed` run when the
  * application throws: a refusal no edge handles (`refusalOfDecision`) throws
- * here, and a class-C-approved `tool` node re-dispatches its tool here
+ * here, and a decision-approved `tool` node re-dispatches its tool here
  * (e.g. an HTTP call that can return a non-2xx); on the normal run path such a
  * throw is caught by the run loop and fails the run, but this code runs inside
  * the approval resume handler (`resumeRunForApproval`), which
@@ -1283,7 +1283,7 @@ export const resumeOrchestrationRunExecution = async (args: {
   decisionLabel?: string;
   // The decision the node waited on, named by a refusal no edge handles.
   decisionId?: string;
-  // Set when resuming a guardrail-gated `tool` node approved via class-C: the
+  // Set when resuming a guardrail-gated `tool` node approved through its decision: the
   // frozen (or edited) arguments to re-dispatch the tool with, gate skipped.
   approvedArguments?: Record<string, unknown> | null;
   /**

@@ -58,7 +58,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `max_context_messages`     | number           | Maximum number of recent messages sent to the model per generation — see [Context Window Limiting](#context-window-limiting)                                                   |
 | `single_session_per_actor` | boolean          | When `true`, only one open session per `actor_id` is allowed — see [Single Session Per Actor](#single-session-per-actor)                                                       |
 | `trace_content_mode`       | string \| null   | `null` (default) inherits the project's setting; `none` opts this agent into [zero-retention](#zero-retention) — its trace and generation content is never written             |
-| `on_approval_expiry`       | string \| null   | What happens when a held tool call expires un-approved — `null`/`terminate` (default) ends the chain, `react` reports it to the agent. See [Approval Expiry](#approval-expiry) |
+| `on_decision_expiry`       | string \| null   | What happens when a held tool call expires un-approved — `null`/`terminate` (default) ends the chain, `react` reports it to the agent. See [Decision Expiry](#decision-expiry) |
 | `timezone`                 | string           | IANA timezone the [instruction tokens](#instruction-tokens) render in (default: `UTC`)                                                                                         |
 | `version`                  | number           | Current config version, starting at `1` — see [Versioning and Staged Rollout](#versioning-and-staged-rollout)                                                                  |
 | `active_release`           | object/null      | Staged rollout in progress, or `null` when all traffic serves this config — see [Staged Rollout](#staged-rollout)                                                              |
@@ -1366,16 +1366,16 @@ A generation event names the generation (`resource_type: generation`, `resource_
 
 `data` above is abridged; it holds every field of the record.
 
-### Approval Expiry
+### Decision Expiry
 
-A [held tool call](./deciders.md#approvals) nobody decides expires after its TTL; `on_approval_expiry` decides what follows:
+A [held tool call](./deciders.md#approvals) nobody decides expires after its TTL; `on_decision_expiry` decides what follows:
 
 | Value                            | Behavior                                                                                                          |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `null` / `"terminate"` (default) | The chain ends there. No generation is spawned and no model call is paid for.                                     |
 | `"react"`                        | A [continuation](#continuation-chains) is spawned to report the staleness to the agent, which may then act on it. |
 
-Termination still records: the decision reads `expired`, the `decisions.expired` webhook fires and an [`approval_expired` exception](./exceptions.md#producers) is filed. A continuation adds no record and costs a model call; set `react` only for an agent that handles staleness (retrying differently, notifying through an ungated tool). A lapsed call inside an existing [chain](./chains.md) moves it to `expired`. Approved and rejected approvals always continue.
+Termination still records: the decision reads `expired`, the `decisions.expired` webhook fires and a [`decision_expired` exception](./exceptions.md#producers) is filed. A continuation adds no record and costs a model call; set `react` only for an agent that handles staleness (retrying differently, notifying through an ungated tool). A lapsed call inside an existing [chain](./chains.md) moves it to `expired`. Approved and rejected approvals always continue.
 
 ### Continuation chains
 
@@ -1383,7 +1383,7 @@ A generation can be resumed long after its request (an approval decided days lat
 
 At the [generation ceiling](./chains.md#bounding-a-chain) further resumptions stop with `stop_reason: "chain_limit"` and file a [`chain_limit` exception](./exceptions.md#producers); the budget counts generations, not hops (a turn holding several gated calls seeds one continuation per call).
 
-The chain is identified by its root generation, recorded on every hop and never rewritten (deleting an agent rewrites trace lineage, so a trace-identified chain could be re-rooted with a fresh budget). By default an expiry ends a chain ([Approval Expiry](#approval-expiry)).
+The chain is identified by its root generation, recorded on every hop and never rewritten (deleting an agent rewrites trace lineage, so a trace-identified chain could be re-rooted with a fresh budget). By default an expiry ends a chain ([Decision Expiry](#decision-expiry)).
 
 ## Configuration
 

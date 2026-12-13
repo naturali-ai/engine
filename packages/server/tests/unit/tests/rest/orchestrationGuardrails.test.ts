@@ -79,10 +79,10 @@ describe('Orchestration tool-node guardrails', () => {
     jest.restoreAllMocks();
   });
 
-  test('a class-D guardrail blocks the tool call before it dispatches', async () => {
+  test('a block guardrail blocks the tool call before it dispatches', async () => {
     const guardrailId = await createGuardrail({
       name: 'Block All',
-      document: { class: 'D' },
+      document: { class: 'block' },
     });
     const toolId = await createTool({
       name: 'Blocked Tool',
@@ -136,7 +136,7 @@ describe('Orchestration tool-node guardrails', () => {
   test('an unlabeled successor does not auto-follow a blocked tool node', async () => {
     const guardrailId = await createGuardrail({
       name: 'Block All 2',
-      document: { class: 'D' },
+      document: { class: 'block' },
     });
     const toolId = await createTool({
       name: 'Blocked Tool 2',
@@ -207,10 +207,10 @@ describe('Orchestration tool-node guardrails', () => {
     expect(callToolSpy).toHaveBeenCalledTimes(1);
   });
 
-  test('a class-A guardrail lets the tool execute', async () => {
+  test('a execute guardrail lets the tool execute', async () => {
     const guardrailId = await createGuardrail({
       name: 'Allow All',
-      document: { class: 'A' },
+      document: { class: 'execute' },
     });
     const toolId = await createTool({
       name: 'Allowed Tool',
@@ -240,11 +240,11 @@ describe('Orchestration tool-node guardrails', () => {
   });
 
   // ── Class C: route to approval, park the run, execute on approval ──────────
-  describe('class-C approval routing', () => {
+  describe('require_decision approval routing', () => {
     const buildApprovalPipeline = async (): Promise<string> => {
       const guardrailId = await createGuardrail({
         name: 'Needs Approval',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
       const toolId = await createTool({
         name: 'Approvable Tool',
@@ -286,7 +286,7 @@ describe('Orchestration tool-node guardrails', () => {
         });
     };
 
-    test('a class-C guardrail parks the run and files an approval item', async () => {
+    test('a require_decision guardrail parks the run and files an approval item', async () => {
       const orchestrationId = await buildApprovalPipeline();
       const callToolSpy = jest
         .spyOn(toolsModule, 'callTool')
@@ -341,7 +341,7 @@ describe('Orchestration tool-node guardrails', () => {
       const EXPIRES_IN = 259200; // 72h — deliberately not the 24h default
       const guardrailId = await createGuardrail({
         name: 'Approval With Window',
-        document: { class: 'C', expires_in: EXPIRES_IN },
+        document: { class: 'require_decision', expires_in: EXPIRES_IN },
       });
       const toolId = await createTool({
         name: 'Windowed Tool',
@@ -385,7 +385,7 @@ describe('Orchestration tool-node guardrails', () => {
           windows.map((expiresIn, index) => {
             return createGuardrail({
               name: `Window ${index} ${expiresIn}`,
-              document: { class: 'C', expires_in: expiresIn },
+              document: { class: 'require_decision', expires_in: expiresIn },
             });
           })
         );
@@ -456,7 +456,7 @@ describe('Orchestration tool-node guardrails', () => {
     test('the filed approval records the governing guardrail version', async () => {
       const guardrailId = await createGuardrail({
         name: 'Versioned Approval',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
       const toolId = await createTool({
         name: 'Versioned Tool',
@@ -525,7 +525,7 @@ describe('Orchestration tool-node guardrails', () => {
     test('a `rejected` edge routes the refusal and the run completes', async () => {
       const guardrailId = await createGuardrail({
         name: 'Needs Approval (handled)',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
       const toolId = await createTool({
         name: 'Approvable Tool (handled)',

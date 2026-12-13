@@ -98,7 +98,7 @@ describe('guardrail context tool', () => {
     guardrailId = await createGuardrail({
       name: 'guardctx-trusted',
       document: {
-        class: 'B',
+        class: 'guard',
         guard: { '==': [{ var: 'context.tier' }, 'trusted'] },
       },
       context_tool_id: contextToolId,
@@ -135,7 +135,7 @@ describe('guardrail context tool', () => {
         .send({
           project_id: projectId,
           name: `guardctx-${Math.random().toString(36).slice(2)}`,
-          document: { class: 'B' },
+          document: { class: 'guard' },
           context_tool_id: contextToolId,
         });
     };
@@ -261,7 +261,7 @@ describe('guardrail context tool', () => {
         .send({ args: { amount: 9 }, tool_id: refundToolId });
 
       expect(response.status).toBe(200);
-      expect(response.body.decision).toBe('execute');
+      expect(response.body.outcome).toBe('execute');
       expect(response.body.context_source).toBe('tool');
       expect(contextRequests).toEqual([refundCall({ amount: 9 })]);
     });
@@ -293,7 +293,7 @@ describe('guardrail context tool', () => {
       const builtinGuardrailId = await createGuardrail({
         name: 'guardctx-builtin',
         document: {
-          class: 'B',
+          class: 'guard',
           guard: { '==': [{ var: 'context.name' }, 'refund'] },
         },
         context_tool_id: builtinContextToolId,
@@ -305,7 +305,7 @@ describe('guardrail context tool', () => {
 
       expect(response.status).toBe(200);
       expect(response.body.context_snapshot['context.name']).toBe('refund');
-      expect(response.body.decision).toBe('execute');
+      expect(response.body.outcome).toBe('execute');
     });
   });
 });

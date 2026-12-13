@@ -31,7 +31,7 @@ export const setupNullableFixtures = async (
     conversationId: await created('conversations', { name: 'Nullable Conv' }),
     guardrailId: await created('guardrails', {
       name: 'Nullable Guardrail',
-      document: { class: 'A' },
+      document: { class: 'execute' },
     }),
     secretId: await created('secrets', { name: 'nullable', value: 'v' }),
   };
@@ -73,7 +73,7 @@ export const DECLARATIONS: Record<string, Declaration[]> = {
         reasoning: { effort: 'low' },
         single_session_per_actor: true,
         trace_content_mode: 'full',
-        on_approval_expiry: 'react',
+        on_decision_expiry: 'react',
         knowledge_config: { memory_store_ids: [fx.memoryStoreId], limit: 25 },
         output_schema: { type: 'object' },
         prompt_caching: { enabled: true },
@@ -396,10 +396,9 @@ export const DECLARATIONS: Record<string, Declaration[]> = {
       return {
         name: `Guardrail ${seed}`,
         description: 'a guardrail',
-        class: 'B',
-        default_class: 'C',
+        class: 'guard',
+        default_class: 'require_decision',
         guard: { '<': [1, 2] },
-        escalate: true,
         expires_in: 3600,
         context_tool_id: fx.converterToolId,
         context_mode: 'merge',

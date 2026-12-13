@@ -3281,9 +3281,13 @@ describe('MCP tools - happy path', () => {
         name: 'MCP Guardrail',
         document: {
           class: {
-            if: [{ '<': [{ var: 'args.amount' }, 500] }, 'B', 'C'],
+            if: [
+              { '<': [{ var: 'args.amount' }, 500] },
+              'guard',
+              'require_decision',
+            ],
           },
-          default_class: 'C',
+          default_class: 'require_decision',
           guard: {
             and: [
               {
@@ -3309,7 +3313,7 @@ describe('MCP tools - happy path', () => {
       expect(res.status).toBe(200);
       const result = parseResult(res);
       // Contract fields stay snake_case — not camelCased to defaultClass/expiresIn.
-      expect(result.document.default_class).toBe('C');
+      expect(result.document.default_class).toBe('require_decision');
       expect(result.document.expires_in).toBe(259200);
       expect(result.document.defaultClass).toBeUndefined();
       expect(result.document.expiresIn).toBeUndefined();
@@ -3331,7 +3335,7 @@ describe('MCP tools - happy path', () => {
       expect(updRes.status).toBe(200);
       expect(updRes.body.result?.isError).toBeFalsy();
       const updated = parseResult(updRes);
-      expect(updated.document.default_class).toBe('C');
+      expect(updated.document.default_class).toBe('require_decision');
     });
 
     test('list-guardrail-versions returns the archive newest first', async () => {
@@ -3344,7 +3348,9 @@ describe('MCP tools - happy path', () => {
       expect(result.data[0].guardrail_id).toBe(guardrailId);
       // The archived config carries the document as a value — its contract keys
       // survive the MCP round trip uncased, same as the live read above.
-      expect(result.data[0].config.document.default_class).toBe('C');
+      expect(result.data[0].config.document.default_class).toBe(
+        'require_decision'
+      );
       expect(result.data[0].config.document.defaultClass).toBeUndefined();
     });
 
@@ -3356,13 +3362,13 @@ describe('MCP tools - happy path', () => {
       expect(res.status).toBe(200);
       const result = parseResult(res);
       expect(result.version).toBe(1);
-      expect(result.config.document.default_class).toBe('C');
+      expect(result.config.document.default_class).toBe('require_decision');
     });
 
     test('restore-guardrail-version appends rather than rewinding', async () => {
       const tightened = await mcpCall('update-guardrail', {
         guardrail_id: guardrailId,
-        document: { class: 'D' },
+        document: { class: 'block' },
       });
       expect(tightened.status).toBe(200);
       const bumped = parseResult(tightened).version;
@@ -3374,7 +3380,7 @@ describe('MCP tools - happy path', () => {
       expect(res.status).toBe(200);
       const restored = parseResult(res);
       expect(restored.version).toBe(bumped + 1);
-      expect(restored.document.default_class).toBe('C');
+      expect(restored.document.default_class).toBe('require_decision');
     });
 
     test('evaluate-guardrail keeps context_snapshot var-path keys verbatim', async () => {
@@ -3385,8 +3391,8 @@ describe('MCP tools - happy path', () => {
       });
       expect(res.status).toBe(200);
       const result = parseResult(res);
-      expect(result.class).toBe('B');
-      expect(result.decision).toBe('execute');
+      expect(result.class).toBe('guard');
+      expect(result.outcome).toBe('execute');
       const keys = Object.keys(result.context_snapshot);
       // Var paths are a fixed contract — snake_case, matching the runtime.* catalog.
       expect(keys).toContain('args.amount');

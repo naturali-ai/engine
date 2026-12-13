@@ -288,7 +288,7 @@ describe('Writer rule: what a resource starts', () => {
       return {
         project_id: projectId,
         name: unique('wrs-guardrail'),
-        document: { class: 'B' },
+        document: { class: 'guard' },
         context_tool_id: contextToolId,
       };
     };

@@ -49,7 +49,7 @@ describe('Continuation chains', () => {
   const createFixture = async (args: {
     projectBudget?: number;
     agentBudget?: number;
-    onApprovalExpiry?: string;
+    onDecisionExpiry?: string;
   }): Promise<Fixture> => {
     fixtureCount += 1;
     const projectRes = await authenticatedTestClient(adminToken)
@@ -96,8 +96,8 @@ describe('Continuation chains', () => {
                 },
               ],
             }),
-        ...(args.onApprovalExpiry
-          ? { on_approval_expiry: args.onApprovalExpiry }
+        ...(args.onDecisionExpiry
+          ? { on_decision_expiry: args.onDecisionExpiry }
           : {}),
       });
     expect(agentRes.status).toBe(201);

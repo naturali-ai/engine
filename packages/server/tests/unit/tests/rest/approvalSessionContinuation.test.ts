@@ -67,7 +67,7 @@ describe('POST /api/v1/decisions/{decision_id}/answer, rejecting on a session-ba
       .send({
         project_id: projectId,
         name: 'Refunds Need Sign-off',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
     expect(guardrail.status).toBe(201);
 

@@ -14,9 +14,9 @@ import TabItem from '@theme/TabItem';
 
 # Gate a Dangerous Tool with Guardrails
 
-A [guardrail](/docs/modules/guardrails) classifies every gated tool call into an action class with deterministic JSON Logic: **A** (always execute), **B** (execute if a guard passes), **C** (human sign-off), **D** (forbidden).
+A [guardrail](/docs/modules/guardrails) classifies every gated tool call into an action class with deterministic JSON Logic: `execute` (always execute), `guard` (execute if a guard passes), `require_decision` (human sign-off), `block` (forbidden).
 
-Build one guardrail over a budget-update tool, dry-run it, drive it from an [orchestration](/docs/modules/orchestrations) tool node through all three outcomes (execute, park for sign-off, tripwire), read the governance trail ([approvals](/docs/modules/deciders#approvals), [exceptions](/docs/modules/exceptions), [audit log](/docs/modules/audit-log)), then tighten the whole project with a second guardrail. No AI provider is required.
+Build one guardrail over a budget-update tool, dry-run it, drive it from an [orchestration](/docs/modules/orchestrations) tool node through all three outcomes (execute, park for sign-off, trip), read the governance trail ([approvals](/docs/modules/deciders#approvals), [exceptions](/docs/modules/exceptions), [audit log](/docs/modules/audit-log)), then tighten the whole project with a second guardrail. No AI provider is required.
 
 ## Prerequisites
 
@@ -183,7 +183,7 @@ echo "BUDGET_TOOL_ID: $BUDGET_TOOL_ID"
 
 ## Step 4 — Write the guardrail
 
-A [guardrail document](/docs/modules/guardrails#classification) has `class`, `guard`, and the fail-closed `default_class`. Here: class **B** below 500, **C** at or above, guard requiring the amount under 200. Amounts `150`, `900`, and `450` exercise every outcome.
+A [guardrail document](/docs/modules/guardrails#classification) has `class`, `guard`, and the fail-closed `default_class`. Here: `guard` below 500, `require_decision` at or above, guard requiring the amount under 200. Amounts `150`, `900`, and `450` exercise every outcome.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -194,8 +194,8 @@ GUARDRAIL_ID=$(naturali-engine create-guardrail \
   --name "Budget Update Guardrail" \
   --description "Autonomous under 200, gated under 500, sign-off above" \
   --document '{
-"default_class": "C",
-"class": { "if": [{ "<": [{ "var": "args.amount" }, 500] }, "B", "C"] },
+"default_class": "require_decision",
+"class": { "if": [{ "<": [{ "var": "args.amount" }, 500] }, "guard", "require_decision"] },
 "guard": { "<": [{ "var": "args.amount" }, 200] }
 }' | jq -r '.id')
 echo "GUARDRAIL_ID: $GUARDRAIL_ID"
@@ -211,8 +211,8 @@ const { data: guardrail } = await adminNaturaliEngine.guardrails.createGuardrail
     name: 'Budget Update Guardrail',
     description: 'Autonomous under 200, gated under 500, sign-off above',
     document: {
-      default_class: 'C',
-      class: { if: [{ '<': [{ var: 'args.amount' }, 500] }, 'B', 'C'] },
+      default_class: 'require_decision',
+      class: { if: [{ '<': [{ var: 'args.amount' }, 500] }, 'guard', 'require_decision'] },
       guard: { '<': [{ var: 'args.amount' }, 200] },
     },
   },
@@ -227,7 +227,7 @@ const GUARDRAIL_ID = guardrail.id;
 GUARDRAIL_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/guardrails" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Budget Update Guardrail\",\"description\":\"Autonomous under 200, gated under 500, sign-off above\",\"document\":{\"default_class\":\"C\",\"class\":{\"if\":[{\"<\":[{\"var\":\"args.amount\"},500]},\"B\",\"C\"]},\"guard\":{\"<\":[{\"var\":\"args.amount\"},200]}}}" \
+  -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Budget Update Guardrail\",\"description\":\"Autonomous under 200, gated under 500, sign-off above\",\"document\":{\"default_class\":\"require_decision\",\"class\":{\"if\":[{\"<\":[{\"var\":\"args.amount\"},500]},\"guard\",\"require_decision\"]},\"guard\":{\"<\":[{\"var\":\"args.amount\"},200]}}}" \
   | jq -r '.id')
 echo "GUARDRAIL_ID: $GUARDRAIL_ID"
 ```
@@ -248,15 +248,15 @@ Validated on write: every `var` must resolve to the `args.*`, `context.*`, or `r
 
 ```bash
 naturali-engine evaluate-guardrail --guardrail-id "$GUARDRAIL_ID" --tool-id "$BUDGET_TOOL_ID" \
-  --args '{"amount": 150}' | jq '{class, decision, guard_result, context_snapshot}'
+  --args '{"amount": 150}' | jq '{class, outcome, guard_result, context_snapshot}'
 ```
 
 Expected output (under both thresholds):
 
 ```json
 {
-  "class": "B",
-  "decision": "execute",
+  "class": "guard",
+  "outcome": "execute",
   "guard_result": true,
   "context_snapshot": {
     "args.amount": 150
@@ -268,15 +268,15 @@ The other two amounts:
 
 ```bash
 naturali-engine evaluate-guardrail --guardrail-id "$GUARDRAIL_ID" --tool-id "$BUDGET_TOOL_ID" \
-  --args '{"amount": 900}' | jq '{class, decision, guard_result}'
+  --args '{"amount": 900}' | jq '{class, outcome, guard_result}'
 ```
 
 ```bash
 naturali-engine evaluate-guardrail --guardrail-id "$GUARDRAIL_ID" --tool-id "$BUDGET_TOOL_ID" \
-  --args '{"amount": 450}' | jq '{class, decision, guard_result}'
+  --args '{"amount": 450}' | jq '{class, outcome, guard_result}'
 ```
 
-`900` classifies **C** (`decision: "route_to_approval"`, `guard_result: null`: the guard is not consulted for class C). `450` classifies **B** but fails the `< 200` guard: `decision: "tripwire"`.
+`900` classifies `require_decision` (`outcome: "require_decision"`, `guard_result: null`: the guard is consulted only for `guard`). `450` classifies `guard` but fails the `< 200` guard: `outcome: "trip"`.
 
 </TabItem>
 <TabItem value="sdk" label="SDK">
@@ -287,11 +287,11 @@ for (const amount of [150, 900, 450]) {
     path: { guardrail_id: GUARDRAIL_ID },
     body: { args: { amount }, tool_id: BUDGET_TOOL_ID },
   });
-  console.log(amount, evaluation.class, evaluation.decision, evaluation.guard_result);
+  console.log(amount, evaluation.class, evaluation.outcome, evaluation.guard_result);
 }
-// 150 B execute      true
-// 900 C route_to_approval null
-// 450 B tripwire     false
+// 150 guard            execute          true
+// 900 require_decision require_decision null
+// 450 guard            trip             false
 ```
 
 </TabItem>
@@ -303,7 +303,7 @@ for amount in 150 900 450; do
     -H "Authorization: Bearer $ADMIN_TOKEN" \
     -H "Content-Type: application/json" \
     -d "{\"args\":{\"amount\":$amount},\"tool_id\":\"$BUDGET_TOOL_ID\"}" \
-    | jq '{class, decision, guard_result}'
+    | jq '{class, outcome, guard_result}'
 done
 ```
 
@@ -442,9 +442,9 @@ echo "ORCHESTRATION_ID: $ORCHESTRATION_ID"
 
 ---
 
-## Step 8 — Class B with a passing guard: the call just runs
+## Step 8 — A passing guard: the call just runs
 
-A [run](/docs/modules/orchestrations#examples) with `amount: 150` classifies **B**, passes the guard, and dispatches the tool.
+A [run](/docs/modules/orchestrations#examples) with `amount: 150` classifies `guard`, passes the guard, and dispatches the tool.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -496,9 +496,9 @@ printf '%s\n' "$RUN1" | jq '{status, required_action}'
 
 ---
 
-## Step 9 — Class C: the run parks for sign-off
+## Step 9 — A call that requires a decision parks for sign-off
 
-`amount: 900` classifies **C**: the tool is not dispatched, the run parks as `awaiting_input`, and an [approval decision](/docs/modules/deciders#approvals) carries the frozen arguments.
+`amount: 900` classifies `require_decision`: the tool is not dispatched, the run parks as `awaiting_input`, and an [approval decision](/docs/modules/deciders#approvals) carries the frozen arguments.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -615,7 +615,7 @@ On approval the tool is re-dispatched with the frozen (or edited) arguments; the
 
 ## Step 10 — A failing guard: the tripwire
 
-`amount: 450` classifies **B** but fails the `< 200` guard. By default a failing class-B guard is a [tripwire](/docs/modules/guardrails#tripwires-and-escalate): the action aborts.
+`amount: 450` classifies `guard` but fails the `< 200` guard. A failing guard is a [tripwire](/docs/modules/guardrails#tripwires): the action aborts.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -636,7 +636,7 @@ Expected output (the run succeeds down the `tripwire` edge):
   "outcome": "Stopped by a guardrail.",
   "refusal": {
     "status": "tripwire",
-    "reason": "A guardrail tripwire fired: a class-B guard failed and the action was aborted."
+    "reason": "A guardrail tripwire fired: the call's guard failed and the action was aborted."
   }
 }
 ```
@@ -704,37 +704,37 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/exceptions?project_id=$PROJECT_ID&kind
 </Tabs>
 
 :::tip
-`"escalate": true` in the document routes a failing guard to an approval decision instead of aborting. It is per-guardrail; a tripwire from another applying guardrail still wins.
+To require a decision when the check fails instead of aborting, make the class conditional on it: `{"class": {"if": [<check>, "execute", "require_decision"]}, "default_class": "require_decision"}`. A trip from another applying guardrail still wins.
 :::
 
 ---
 
 ## Step 11 — Read the governance trail
 
-Every evaluation writes a `guardrail_evaluation` record. Those that changed the outcome (`route_to_approval`, `blocked`, `tripwire`, not plain `execute`) are also mirrored into the [audit log](/docs/modules/audit-log#system-originated-entries) as platform-originated entries.
+Every evaluation writes a `guardrail_evaluation` record. Those that changed the outcome (`require_decision`, `block`, `trip`, not plain `execute`) are also mirrored into the [audit log](/docs/modules/audit-log#system-originated-entries) as platform-originated entries.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
 
 ```bash
 naturali-engine list-audit-entries --project-id "$PROJECT_ID" --action "guardrails:Evaluate" \
-  | jq '[.data[] | {resource_srn, class: .detail.class, decision: .detail.decision, decision_id: .detail.decision_id}]'
+  | jq '[.data[] | {resource_srn, class: .detail.class, outcome: .detail.outcome, decision_id: .detail.decision_id}]'
 ```
 
-Expected output (the class-C route and the tripwire; the class-B `execute` from Step 8 stays only in the guardrail's own evaluation records):
+Expected output (the `require_decision` and the `trip`; the `execute` from Step 8 stays only in the guardrail's own evaluation records):
 
 ```json
 [
   {
     "resource_srn": "srn:project/proj_.../guardrail/guard_...",
-    "class": "B",
-    "decision": "tripwire",
+    "class": "guard",
+    "outcome": "trip",
     "decision_id": null
   },
   {
     "resource_srn": "srn:project/proj_.../guardrail/guard_...",
-    "class": "C",
-    "decision": "route_to_approval",
+    "class": "require_decision",
+    "outcome": "require_decision",
     "decision_id": "dec_..."
   }
 ]
@@ -750,7 +750,7 @@ const { data: audit } = await adminNaturaliEngine.auditLog.listAuditEntries({
   params: { query: { project_id: PROJECT_ID, action: 'guardrails:Evaluate' } },
 });
 for (const entry of audit.data) {
-  console.log(entry.detail.class, entry.detail.decision, entry.detail.context_snapshot);
+  console.log(entry.detail.class, entry.detail.outcome, entry.detail.context_snapshot);
 }
 ```
 
@@ -760,7 +760,7 @@ for (const entry of audit.data) {
 ```bash
 curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/audit-log?project_id=$PROJECT_ID&action=guardrails:Evaluate" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
-  | jq '[.data[] | {class: .detail.class, decision: .detail.decision}]'
+  | jq '[.data[] | {class: .detail.class, outcome: .detail.outcome}]'
 ```
 
 </TabItem>
@@ -770,7 +770,7 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/audit-log?project_id=$PROJECT_ID&actio
 
 ## Step 12 — Raise the floor for the whole project
 
-There is no override resource; [attach a tighter guardrail at the project scope](/docs/modules/guardrails#running-a-tighter-posture-in-one-project). An always-`C` document forces sign-off on every tool call in the project. Composition is stricter-wins, so the `amount: 150` call from Step 8 now parks.
+There is no override resource; [attach a tighter guardrail at the project scope](/docs/modules/guardrails#running-a-tighter-posture-in-one-project). An always-`require_decision` document forces sign-off on every tool call in the project. Composition is stricter-wins, so the `amount: 150` call from Step 8 now parks.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -779,7 +779,7 @@ There is no override resource; [attach a tighter guardrail at the project scope]
 BASELINE_ID=$(naturali-engine create-guardrail \
   --project-id "$PROJECT_ID" \
   --name "Sign-off Baseline" \
-  --document '{"class": "C"}' | jq -r '.id')
+  --document '{"class": "require_decision"}' | jq -r '.id')
 
 naturali-engine update-project --project-id "$PROJECT_ID" \
   --guardrail-ids "$BASELINE_ID" | jq '{guardrail_ids}'
@@ -806,7 +806,7 @@ const { data: baseline } = await adminNaturaliEngine.guardrails.createGuardrail(
   body: {
     project_id: PROJECT_ID,
     name: 'Sign-off Baseline',
-    document: { class: 'C' },
+    document: { class: 'require_decision' },
   },
 });
 
@@ -832,7 +832,7 @@ console.log(run4.status); // awaiting_input — the tool-scoped guardrail said e
 BASELINE_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/guardrails" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Sign-off Baseline\",\"document\":{\"class\":\"C\"}}" \
+  -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Sign-off Baseline\",\"document\":{\"class\":\"require_decision\"}}" \
   | jq -r '.id')
 
 curl -s -X PATCH "$NATURALI_ENGINE_BASE_URL/api/v1/projects/$PROJECT_ID" \
@@ -863,8 +863,8 @@ Every write that changes `document` increments `version` and archives it, so an 
 
 ```bash
 naturali-engine update-guardrail --guardrail-id "$GUARDRAIL_ID" --document '{
-"default_class": "C",
-"class": { "if": [{ "<": [{ "var": "args.amount" }, 500] }, "B", "C"] },
+"default_class": "require_decision",
+"class": { "if": [{ "<": [{ "var": "args.amount" }, 500] }, "guard", "require_decision"] },
 "guard": { "<": [{ "var": "args.amount" }, 100] }
 }' | jq '{version}'
 
@@ -914,8 +914,8 @@ const { data: updated } = await adminNaturaliEngine.guardrails.updateGuardrail({
   path: { guardrail_id: GUARDRAIL_ID },
   body: {
     document: {
-      default_class: 'C',
-      class: { if: [{ '<': [{ var: 'args.amount' }, 500] }, 'B', 'C'] },
+      default_class: 'require_decision',
+      class: { if: [{ '<': [{ var: 'args.amount' }, 500] }, 'guard', 'require_decision'] },
       guard: { '<': [{ var: 'args.amount' }, 100] },
     },
   },
@@ -944,7 +944,7 @@ await adminNaturaliEngine.guardrails.deleteGuardrail({
 curl -s -X PATCH "$NATURALI_ENGINE_BASE_URL/api/v1/guardrails/$GUARDRAIL_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"document":{"default_class":"C","class":{"if":[{"<":[{"var":"args.amount"},500]},"B","C"]},"guard":{"<":[{"var":"args.amount"},100]}}}' \
+  -d '{"document":{"default_class":"require_decision","class":{"if":[{"<":[{"var":"args.amount"},500]},"guard","require_decision"]},"guard":{"<":[{"var":"args.amount"},100]}}}' \
   | jq '{version}'
 
 curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/guardrails/$GUARDRAIL_ID/versions/1" \

@@ -82,10 +82,14 @@ describe('definition key order', () => {
         return {
           project_id: projectId,
           name: 'Key Order Guardrail',
-          document: { default_class: 'C', escalate: false, class: 'B' },
+          document: {
+            default_class: 'require_decision',
+            expires_in: 60,
+            class: 'guard',
+          },
         };
       },
-      change: { method: 'patch', body: { document: { class: 'B' } } },
+      change: { method: 'patch', body: { document: { class: 'guard' } } },
       read: (body) => {
         return body.document;
       },

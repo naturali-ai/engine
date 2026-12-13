@@ -19,7 +19,7 @@ const isRefusal = (label: string): label is keyof typeof REFUSAL_CODES => {
 
 /**
  * The failure a run settles with when a node's decision (a `decision` node or
- * a class-C `tool` node) is rejected or expires and no `condition` edge from
+ * a held `tool` node) is rejected or expires and no `condition` edge from
  * it names that outcome. `null` otherwise, so the run carries on.
  */
 export const unhandledRefusal = (args: {

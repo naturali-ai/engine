@@ -6,25 +6,29 @@ import { isPlainObject } from './plainObject';
 
 /**
  * Guardrail action classes (see the guardrails module docs):
- *   A — read-only / harmless (always execute)
- *   B — autonomous with a guard (execute iff the guard passes)
- *   C — human sign-off (opens an approval decision)
- *   D — forbidden (blocked at dispatch)
+ *   execute          — harmless; always runs
+ *   guard            — runs iff the guard passes, else trips
+ *   require_decision — runs once a decision approves it
+ *   block            — never runs
  */
-export const ACTION_CLASSES = ['A', 'B', 'C', 'D'] as const;
+export const ACTION_CLASSES = [
+  'execute',
+  'guard',
+  'require_decision',
+  'block',
+] as const;
 
 export type ActionClass = (typeof ACTION_CLASSES)[number];
 
-/** Fail-closed default: anything nobody classified requires a human. */
-export const DEFAULT_ACTION_CLASS: ActionClass = 'C';
+/** Fail-closed default: anything nobody classified requires a decision. */
+export const DEFAULT_ACTION_CLASS: ActionClass = 'require_decision';
 
 export type GuardrailDocument = {
   class: ActionClass | Record<string, unknown>;
   default_class?: ActionClass;
   guard?: Record<string, unknown>;
-  escalate?: boolean;
-  // Lets a guardrail carry its own sign-off deadline without a separate
-  // taxonomy; the governing guardrail's value wins when several apply.
+  // The deadline of the decision this guardrail requires; the shortest among
+  // the guardrails behind one decision applies.
   expires_in?: number;
 };
 
@@ -33,7 +37,6 @@ export const GUARDRAIL_DOCUMENT_KEYS = [
   'class',
   'default_class',
   'guard',
-  'escalate',
   'expires_in',
 ] as const satisfies readonly (keyof GuardrailDocument)[];
 
@@ -118,7 +121,7 @@ const validateClassField = (klass: unknown): void => {
   }
   throw new DomainError(
     'VALIDATION_FAILED',
-    "Guardrail 'class' must be a class literal (A/B/C/D) or a JSON Logic expression."
+    `Guardrail 'class' must be one of ${ACTION_CLASSES.join(' / ')} or a JSON Logic expression.`
   );
 };
 
@@ -143,12 +146,6 @@ const validateOptionalFields = (document: Record<string, unknown>): void => {
     );
   }
   validateGuardField(document);
-  if ('escalate' in document && typeof document.escalate !== 'boolean') {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      "Guardrail 'escalate' must be a boolean."
-    );
-  }
   if (
     'expires_in' in document &&
     (typeof document.expires_in !== 'number' ||
@@ -164,8 +161,8 @@ const validateOptionalFields = (document: Record<string, unknown>): void => {
 };
 
 /**
- * Validates a guardrail document against the `{ class, default_class, guard?,
- * escalate? }` contract and the fail-closed variable rules. Throws
+ * Validates a guardrail document against the `{ class, default_class?, guard?,
+ * expires_in? }` contract and the fail-closed variable rules. Throws
  * `DomainError('VALIDATION_FAILED', ...)` on any violation so the route handler
  * returns `400`. Pure — no database or evaluation, safe to call on every write.
  */

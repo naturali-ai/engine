@@ -1,9 +1,8 @@
 /**
  * Shared schema fixture for the `guardrail_evaluation` audit `detail` kind.
  *
- * Audit-log PRD Phase 2 requires a single fixture that both the guardrails kind
- * and the audit-log substrate assert against, so the `detail` schema cannot
- * drift between the two PRDs. It is imported by the guardrail dispatch test
+ * One fixture both the guardrails kind and the audit log assert against, so
+ * the `detail` schema cannot drift between them. It is imported by the guardrail dispatch test
  * (which produces the entries) and the audit-log test (which reads them back),
  * so any change to the record shape must update this one place or fail both.
  *
@@ -22,7 +21,7 @@ export const GUARDRAIL_EVALUATION_DETAIL_KEYS_CAMEL = [
   'tool',
   'action',
   'class',
-  'decision',
+  'outcome',
   'guardResult',
   'contextSource',
   'contextSnapshot',
@@ -39,7 +38,7 @@ export const GUARDRAIL_EVALUATION_DETAIL_KEYS_SNAKE = [
   'tool',
   'action',
   'class',
-  'decision',
+  'outcome',
   'guard_result',
   'context_source',
   'context_snapshot',
@@ -48,12 +47,12 @@ export const GUARDRAIL_EVALUATION_DETAIL_KEYS_SNAKE = [
   'generation_id',
 ] as const;
 
-/** The four decisions a guardrail evaluation can enact. */
-export const GUARDRAIL_DECISIONS = [
+/** The four outcomes a guardrail evaluation can enact. */
+export const GUARDRAIL_OUTCOMES = [
   'execute',
-  'route_to_approval',
-  'blocked',
-  'tripwire',
+  'require_decision',
+  'block',
+  'trip',
 ] as const;
 
 /**
@@ -63,14 +62,14 @@ export const GUARDRAIL_DECISIONS = [
  * `guardrail_evaluations` table. This mirrors the production boundary in
  * `persistGuardrailEvaluations`.
  */
-export const isAuditWorthyDecision = (decision: string): boolean => {
-  return decision !== 'execute';
+export const isAuditWorthyOutcome = (outcome: string): boolean => {
+  return outcome !== 'execute';
 };
 
 /**
  * Asserts an audit `detail` payload is a well-formed `guardrail_evaluation`
  * record in the given case spelling. Throws (fails the test) on any missing key
- * or wrong `kind`/`decision`.
+ * or wrong `kind`/`outcome`.
  */
 export const assertGuardrailEvaluationDetail = (
   detail: unknown,
@@ -99,13 +98,9 @@ export const assertGuardrailEvaluationDetail = (
   }
 
   if (
-    typeof record.decision !== 'string' ||
-    !GUARDRAIL_DECISIONS.includes(
-      record.decision as (typeof GUARDRAIL_DECISIONS)[number]
-    )
+    typeof record.outcome !== 'string' ||
+    !(GUARDRAIL_OUTCOMES as readonly string[]).includes(record.outcome)
   ) {
-    throw new Error(
-      `detail.decision is not a known decision: ${record.decision}`
-    );
+    throw new Error(`detail.outcome is not a known outcome: ${record.outcome}`);
   }
 };

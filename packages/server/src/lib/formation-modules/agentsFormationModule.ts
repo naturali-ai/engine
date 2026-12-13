@@ -104,8 +104,8 @@ const agentSettingsOf = (properties: Record<string, unknown>) => {
     stopConditions: toOptional(
       toNullableArray<object>(properties.stop_conditions)
     ),
-    onApprovalExpiry: toOptional(
-      toOptionalString(properties.on_approval_expiry)
+    onDecisionExpiry: toOptional(
+      toOptionalString(properties.on_decision_expiry)
     ),
     stepRules: toOptional(toNullableArray<object>(properties.step_rules)),
     maxOutputTokens: toOptional(toNullableNumber(properties.max_output_tokens)),
@@ -120,7 +120,7 @@ const agentSettingsOf = (properties: Record<string, unknown>) => {
 const AGENT_SETTING_FIELDS = {
   toolChoice: 'tool_choice',
   stopConditions: 'stop_conditions',
-  onApprovalExpiry: 'on_approval_expiry',
+  onDecisionExpiry: 'on_decision_expiry',
   stepRules: 'step_rules',
   maxOutputTokens: 'max_output_tokens',
   reasoning: 'reasoning',
@@ -248,7 +248,7 @@ export const agentsFormationModule = defineFormationModule({
       toolChoice: toNullableStringOrObject(properties.tool_choice),
       stopConditions: toNullableArray<object>(properties.stop_conditions),
       activeToolIds: toNullableArray<string>(properties.active_tool_ids),
-      onApprovalExpiry: toNullableString(properties.on_approval_expiry),
+      onDecisionExpiry: toNullableString(properties.on_decision_expiry),
       // The template is the whole desired state: an undeclared timezone is UTC.
       timezone: toOptionalString(properties.timezone) ?? DEFAULT_TIMEZONE,
       guardrailIds: toNullableArray<string>(properties.guardrail_ids),
@@ -301,7 +301,7 @@ export const agentsFormationModule = defineFormationModule({
       tool_choice: agent.tool_choice,
       stop_conditions: agent.stop_conditions,
       active_tool_ids: agent.active_tool_ids,
-      on_approval_expiry: agent.on_approval_expiry,
+      on_decision_expiry: agent.on_decision_expiry,
       timezone: agent.timezone,
       guardrail_ids: agent.guardrail_ids,
       step_rules: agent.step_rules,

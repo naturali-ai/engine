@@ -9,17 +9,22 @@ import { isPlainObject } from './plainObject';
 const log = createDebug('naturali-engine:guardrails');
 
 /**
- * The enacted outcome of evaluating a guardrail against one tool call. Ordered
- * from most to least strict — composition takes the strictest across every
- * applying guardrail (guardrails.md — Attachment):
+ * What evaluating a guardrail against one tool call enacts. Composition takes
+ * the strictest across every applying guardrail (guardrails.md — Attachment):
  *
- *   blocked            — class D; the call never reaches the outside world
- *   tripwire           — a class-B guard failed with no `escalate`; hard stop
- *   route_to_approval  — class C, or a failing class-B guard with `escalate`
- *   execute            — class A, or a class-B guard that passed
+ *   trip              — a `guard` class whose guard failed; hard stop
+ *   block             — the `block` class; the call never runs
+ *   require_decision  — the `require_decision` class; runs once approved
+ *   execute           — the `execute` class, or a `guard` that passed
  */
-export type GuardrailDecision =
-  'execute' | 'route_to_approval' | 'tripwire' | 'blocked';
+export const GUARDRAIL_OUTCOMES = [
+  'execute',
+  'require_decision',
+  'block',
+  'trip',
+] as const;
+
+export type GuardrailOutcome = (typeof GUARDRAIL_OUTCOMES)[number];
 
 /** Where a guardrail was attached — one record is emitted per scope. */
 export type GuardrailScope = 'project' | 'agent' | 'tool';
@@ -49,30 +54,32 @@ export type GuardrailEvaluationResult = {
   version: number;
   scope: GuardrailScope;
   class: ActionClass;
-  decision: GuardrailDecision;
-  // The guard expression's boolean outcome; `null` when the class was not B
-  // (no guard was evaluated).
+  outcome: GuardrailOutcome;
+  // The guard expression's boolean result; `null` when the class was not
+  // `guard` (no guard was evaluated).
   guardResult: boolean | null;
 };
 
-export type ComposedGuardrailDecision = {
-  decision: GuardrailDecision;
+export type ComposedGuardrailOutcome = {
+  outcome: GuardrailOutcome;
   evaluations: GuardrailEvaluationResult[];
 };
 
-const DECISION_RANK: Record<GuardrailDecision, number> = {
+// `trip` outranks `block` so a failing guard's event and exception are never
+// hidden by another guardrail's `block`; both stop the call.
+const OUTCOME_RANK: Record<GuardrailOutcome, number> = {
   execute: 0,
-  route_to_approval: 1,
-  tripwire: 2,
-  blocked: 3,
+  require_decision: 1,
+  block: 2,
+  trip: 3,
 };
 
-/** Returns the stricter of two decisions (ties keep the first). */
-export const strictestDecision = (
-  a: GuardrailDecision,
-  b: GuardrailDecision
-): GuardrailDecision => {
-  return DECISION_RANK[b] > DECISION_RANK[a] ? b : a;
+/** Returns the stricter of two outcomes (ties keep the first). */
+export const strictestOutcome = (
+  a: GuardrailOutcome,
+  b: GuardrailOutcome
+): GuardrailOutcome => {
+  return OUTCOME_RANK[b] > OUTCOME_RANK[a] ? b : a;
 };
 
 // The object JSON Logic reads `var` dot-paths against. `args` /
@@ -166,8 +173,8 @@ const hasUnsafeComparisonWithUnresolvedVar = (
  * a valid class. Anything else — a missing key (`null`), a typo, a number, an
  * evaluator error, or an unsafe `<`/`<=`/`>`/`>=` comparison over an
  * unresolvable `runtime.*`/`context.*` var — resolves to `default_class`, itself
- * defaulting to `C` (fail-closed): a misconfigured or under-resolved
- * classification never grants autonomy.
+ * defaulting to `require_decision` (fail-closed): a misconfigured or
+ * under-resolved classification never grants autonomy.
  */
 const resolveClass = (
   document: GuardrailDocument,
@@ -198,7 +205,7 @@ const resolveClass = (
 };
 
 /**
- * Whether a class-B call's guard passes. A B with no guard expression fails
+ * Whether a `guard`-class call's guard passes. One with no guard expression fails
  * closed (nothing to pass); an evaluator error, or an unsafe `<`/`<=`/`>`/`>=`
  * comparison over an unresolvable `runtime.*`/`context.*` var, counts as a failed
  * guard — forgetting to supply context tightens the posture, never loosens
@@ -228,10 +235,9 @@ const guardPasses = (
 };
 
 /**
- * Evaluates one guardrail against a call: resolves the class, then maps it to a
- * decision. Class A → execute, D → blocked, C → route_to_approval; class B
- * executes iff its guard passes, otherwise trips (or routes to approval when
- * the document opts into `escalate`).
+ * Evaluates one guardrail against a call: resolves the class, then maps it to
+ * an outcome. `execute`, `require_decision` and `block` are their own outcome;
+ * `guard` executes iff its guard passes, otherwise trips.
  */
 export const evaluateGuardrail = (args: {
   guardrail: AttachedGuardrail;
@@ -248,51 +254,41 @@ export const evaluateGuardrail = (args: {
     class: klass,
   };
 
-  if (klass === 'A') {
-    return { ...base, decision: 'execute', guardResult: null };
+  if (klass !== 'guard') {
+    return { ...base, outcome: klass, guardResult: null };
   }
-  if (klass === 'D') {
-    return { ...base, decision: 'blocked', guardResult: null };
-  }
-  if (klass === 'C') {
-    return { ...base, decision: 'route_to_approval', guardResult: null };
-  }
-
-  // Class B — gated by the guard.
   const guardResult = guardPasses(guardrail.document, logicContext);
-  if (guardResult) {
-    return { ...base, decision: 'execute', guardResult: true };
-  }
-  const decision: GuardrailDecision =
-    guardrail.document.escalate === true ? 'route_to_approval' : 'tripwire';
-  return { ...base, decision, guardResult: false };
+  return {
+    ...base,
+    outcome: guardResult ? 'execute' : 'trip',
+    guardResult,
+  };
 };
 
 /**
  * Evaluates every guardrail applying to a call and returns the strictest
- * decision across them (guardrails.md — Attachment). Composition is
- * order-independent and can only tighten: `A` is the identity, and the
- * guards-AND rule falls out of stricter-wins — any failing class-B guard yields
- * `tripwire` / `route_to_approval`, which outranks another guardrail's `execute`.
- * An empty set means no guardrail gates the call, so it executes.
+ * outcome across them (guardrails.md — Attachment). Composition is
+ * order-independent and can only tighten: `execute` is the identity, and any
+ * failing guard yields `trip`, which outranks every other outcome. An empty
+ * set means no guardrail gates the call, so it executes.
  */
-export const composeGuardrailDecision = (args: {
+export const composeGuardrailOutcome = (args: {
   guardrails: AttachedGuardrail[];
   context: GuardrailEvaluationContext;
-}): ComposedGuardrailDecision => {
+}): ComposedGuardrailOutcome => {
   const evaluations = args.guardrails.map((guardrail) => {
     return evaluateGuardrail({ guardrail, context: args.context });
   });
 
-  const decision = evaluations.reduce<GuardrailDecision>((acc, evaluation) => {
-    return strictestDecision(acc, evaluation.decision);
+  const outcome = evaluations.reduce<GuardrailOutcome>((acc, evaluation) => {
+    return strictestOutcome(acc, evaluation.outcome);
   }, 'execute');
 
   log(
-    'composeGuardrailDecision: guardrails=%d decision=%s',
+    'composeGuardrailOutcome: guardrails=%d outcome=%s',
     args.guardrails.length,
-    decision
+    outcome
   );
 
-  return { decision, evaluations };
+  return { outcome, evaluations };
 };

@@ -404,7 +404,10 @@ describe('Shared tools', () => {
         .send({
           project_id: publisherId,
           name: 'Publisher gate',
-          document: { default_class: 'C', class: 'C' },
+          document: {
+            default_class: 'require_decision',
+            class: 'require_decision',
+          },
         });
       const gated = await shareTool('gatedTool');
       await authenticatedTestClient(adminToken)

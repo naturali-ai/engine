@@ -9,7 +9,8 @@ import type {
 import { classifyGuardrailCall, governingResult } from './agentToolGuardrail';
 import { emitGuardrailTripwireEvent } from './exceptionAutoFile';
 import { collectApplicableGuardrails } from './guardrailCollection';
-import { enactAuditedGuardrailDecision } from './guardrailEvaluationRecord';
+import type { GuardrailOutcome } from './guardrailEvaluation';
+import { enactAuditedGuardrailOutcome } from './guardrailEvaluationRecord';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:guardrails');
@@ -30,7 +31,7 @@ const log = createDebug('naturali-engine:guardrails');
  */
 export type ToolCallGuardrailMode = 'apply' | 'already-adjudicated';
 
-type SettledOutcome = 'blocked' | 'tripwire' | 'route_to_approval';
+type SettledOutcome = Exclude<GuardrailOutcome, 'execute'>;
 
 export type DirectToolGateResult =
   | {
@@ -42,12 +43,12 @@ export type DirectToolGateResult =
   | { kind: 'settled'; outcome: SettledOutcome };
 
 /**
- * Maps a classified decision to what a direct call can do with it: proceed with
- * the cleaned arguments, or settle. A tripwire also emits the event the
+ * Maps a classified outcome to what a direct call can do with it: proceed with
+ * the cleaned arguments, or settle. A trip also emits the event the
  * exceptions module turns into a `guardrail_tripwire` exception, as it does on
  * every other surface.
  */
-const enactDirectDecision = (args: {
+const enactDirectOutcome = (args: {
   classification: GuardrailClassification;
   toolId: string | null;
   toolName: string;
@@ -55,8 +56,8 @@ const enactDirectDecision = (args: {
   projectId: number;
   projectPublicId: string;
 }): DirectToolGateResult => {
-  const { decision, cleanArgs, evaluated } = args.classification;
-  if (decision === 'execute') {
+  const { outcome, cleanArgs, evaluated } = args.classification;
+  if (outcome === 'execute') {
     return {
       kind: 'execute',
       input: cleanArgs,
@@ -67,7 +68,7 @@ const enactDirectDecision = (args: {
   }
 
   const tripped =
-    decision === 'tripwire' ? governingResult(evaluated, decision) : undefined;
+    outcome === 'trip' ? governingResult(evaluated, outcome) : undefined;
   if (tripped) {
     void emitGuardrailTripwireEvent({
       projectId: args.projectId,
@@ -81,7 +82,7 @@ const enactDirectDecision = (args: {
     });
   }
 
-  return { kind: 'settled', outcome: decision };
+  return { kind: 'settled', outcome };
 };
 
 /**
@@ -158,18 +159,18 @@ export const runDirectToolGate = async (args: {
   });
 
   log(
-    'runDirectToolGate: tool=%s action=%s decision=%s',
+    'runDirectToolGate: tool=%s action=%s outcome=%s',
     args.toolId ?? args.toolName,
     action,
-    classification.decision
+    classification.outcome
   );
 
-  return enactAuditedGuardrailDecision({
+  return enactAuditedGuardrailOutcome({
     projectId: args.projectId,
     toolId: args.toolId,
     records: classification.records,
     enact: () => {
-      return enactDirectDecision({
+      return enactDirectOutcome({
         classification,
         toolId: args.toolId,
         toolName: args.toolName,
@@ -184,10 +185,10 @@ export const runDirectToolGate = async (args: {
 /**
  * The gate as a guard: proceeds with the cleaned arguments, or throws.
  *
- * Every non-`execute` decision throws here, including `route_to_approval`. A
- * direct call has no turn to return a `pending_approval` result into and no run
- * to park, so sign-off cannot be awaited — the same reason a workflow `tool`
- * dispatch fails on one. An approval-gated tool belongs behind an agent or an
+ * Every non-`execute` outcome throws here, including `require_decision`. A
+ * direct call has no turn to return a `pending_decision` result into and no run
+ * to park, so a decision cannot be awaited — the same reason a workflow `tool`
+ * dispatch fails on one. A decision-gated tool belongs behind an agent or an
  * orchestration, whose dispatch can park and resume.
  */
 export const assertToolCallAllowed = async (args: {

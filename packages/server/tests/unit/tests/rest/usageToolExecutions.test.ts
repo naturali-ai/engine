@@ -323,7 +323,7 @@ describe('tool_execution usage', () => {
         .send({
           project_id: projectId,
           name: `block-${Math.random().toString(36).slice(2, 10)}`,
-          document: { class: 'D' },
+          document: { class: 'block' },
         });
       const toolId = await createHttpTool('/ok', {
         guardrail_ids: [guardrail.body.id],
@@ -341,7 +341,7 @@ describe('tool_execution usage', () => {
         .send({
           project_id: projectId,
           name: `allow-${Math.random().toString(36).slice(2, 10)}`,
-          document: { class: 'A' },
+          document: { class: 'execute' },
         });
       const toolId = await createHttpTool('/ok', {
         guardrail_ids: [guardrail.body.id],

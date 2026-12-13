@@ -194,7 +194,7 @@ describe('client tools on POST /api/v1/agents/:agent_id/generate', () => {
     test('a blocked call is never handed over: the model reads the refusal and answers', async () => {
       const agentId = await guardedAgent({
         name: 'Blocked Client Agent',
-        guardrailClass: 'D',
+        guardrailClass: 'block',
       });
       stub.reply(
         toolCallCompletion([
@@ -213,7 +213,7 @@ describe('client tools on POST /api/v1/agents/:agent_id/generate', () => {
     test('a released call suspends at requires_action with its arguments', async () => {
       const agentId = await guardedAgent({
         name: 'Released Client Agent',
-        guardrailClass: 'A',
+        guardrailClass: 'execute',
       });
       stub.reply(
         toolCallCompletion([

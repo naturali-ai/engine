@@ -64,7 +64,7 @@ describe('Guardrail versions', () => {
     test('creating a guardrail archives version 1', async () => {
       const guardrail = await createGuardrail({
         name: 'Archive On Create',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
         version_label: 'initial',
       });
       expect(guardrail.version).toBe(1);
@@ -77,7 +77,9 @@ describe('Guardrail versions', () => {
       expect(res.body.id).toMatch(/^guard_ver_/);
       expect(res.body.guardrail_id).toBe(guardrail.id);
       expect(res.body.version).toBe(1);
-      expect(res.body.config).toEqual({ document: { class: 'C' } });
+      expect(res.body.config).toEqual({
+        document: { class: 'require_decision' },
+      });
       expect(res.body.label).toBe('initial');
       expect(res.body).toMatchObject({
         created_by_principal_type: 'user',
@@ -90,7 +92,7 @@ describe('Guardrail versions', () => {
       const guardrail = await createGuardrail({
         name: 'Config Shape',
         description: 'metadata that is not versioned',
-        document: { class: 'B', default_class: 'C' },
+        document: { class: 'guard', default_class: 'require_decision' },
       });
 
       const res = await authenticatedTestClient(userToken).get(
@@ -105,19 +107,19 @@ describe('Guardrail versions', () => {
       // The document is copied as a value, so its contract-fixed keys survive
       // verbatim — `default_class` is not re-cased on the way in or out.
       expect(res.body.config.document).toEqual({
-        class: 'B',
-        default_class: 'C',
+        class: 'guard',
+        default_class: 'require_decision',
       });
     });
 
     test('a document change bumps the version and archives the new document', async () => {
       const guardrail = await createGuardrail({
         name: 'Bumps',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
 
       const updated = await patchGuardrail(guardrail.id, {
-        document: { class: 'B' },
+        document: { class: 'guard' },
         version_label: 'tightened',
       });
       expect(updated.version).toBe(2);
@@ -129,15 +131,15 @@ describe('Guardrail versions', () => {
         `/api/v1/guardrails/${guardrail.id}/versions/2`
       );
 
-      expect(v1.body.config.document.class).toBe('C');
-      expect(v2.body.config.document.class).toBe('B');
+      expect(v1.body.config.document.class).toBe('require_decision');
+      expect(v2.body.config.document.class).toBe('guard');
       expect(v2.body.label).toBe('tightened');
     });
 
     test('a metadata-only edit archives no version', async () => {
       const guardrail = await createGuardrail({
         name: 'Metadata Only',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
 
       const updated = await patchGuardrail(guardrail.id, {
@@ -156,12 +158,12 @@ describe('Guardrail versions', () => {
     test('re-writing the document the guardrail already holds archives no version', async () => {
       const guardrail = await createGuardrail({
         name: 'No-op Write',
-        document: { class: 'B', default_class: 'C' },
+        document: { class: 'guard', default_class: 'require_decision' },
       });
 
       // Same document, different key order — the comparison is structural.
       const updated = await patchGuardrail(guardrail.id, {
-        document: { default_class: 'C', class: 'B' },
+        document: { default_class: 'require_decision', class: 'guard' },
       });
 
       expect(updated.version).toBe(1);
@@ -178,11 +180,13 @@ describe('Guardrail versions', () => {
     beforeAll(async () => {
       const guardrail = await createGuardrail({
         name: 'Listed',
-        document: { class: 'A' },
+        document: { class: 'execute' },
       });
       listedId = guardrail.id;
-      await patchGuardrail(listedId, { document: { class: 'B' } });
-      await patchGuardrail(listedId, { document: { class: 'C' } });
+      await patchGuardrail(listedId, { document: { class: 'guard' } });
+      await patchGuardrail(listedId, {
+        document: { class: 'require_decision' },
+      });
     });
 
     test('lists versions newest first', async () => {
@@ -197,7 +201,7 @@ describe('Guardrail versions', () => {
           return row.version;
         })
       ).toEqual([3, 2, 1]);
-      expect(res.body.data[0].config.document.class).toBe('C');
+      expect(res.body.data[0].config.document.class).toBe('require_decision');
     });
 
     test('honors limit and cursor', async () => {
@@ -230,7 +234,7 @@ describe('Guardrail versions', () => {
         .send({
           project_id: otherProjectId,
           name: 'Other Project',
-          document: { class: 'C' },
+          document: { class: 'require_decision' },
         });
       expect(other.status).toBe(201);
 
@@ -252,9 +256,9 @@ describe('Guardrail versions', () => {
     test('restore appends a new version rather than rewinding the counter', async () => {
       const guardrail = await createGuardrail({
         name: 'Restorable',
-        document: { class: 'A' },
+        document: { class: 'execute' },
       });
-      await patchGuardrail(guardrail.id, { document: { class: 'D' } });
+      await patchGuardrail(guardrail.id, { document: { class: 'block' } });
 
       const res = await authenticatedTestClient(userToken).post(
         `/api/v1/guardrails/${guardrail.id}/versions/1/restore`
@@ -262,7 +266,7 @@ describe('Guardrail versions', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.version).toBe(3);
-      expect(res.body.document).toEqual({ class: 'A' });
+      expect(res.body.document).toEqual({ class: 'execute' });
 
       // Version 2 — the policy that was rolled back — is still retrievable, so
       // an exception or approval item citing it does not dangle.
@@ -270,12 +274,12 @@ describe('Guardrail versions', () => {
         `/api/v1/guardrails/${guardrail.id}/versions/2`
       );
       expect(v2.status).toBe(200);
-      expect(v2.body.config.document).toEqual({ class: 'D' });
+      expect(v2.body.config.document).toEqual({ class: 'block' });
 
       const v3 = await authenticatedTestClient(userToken).get(
         `/api/v1/guardrails/${guardrail.id}/versions/3`
       );
-      expect(v3.body.config.document).toEqual({ class: 'A' });
+      expect(v3.body.config.document).toEqual({ class: 'execute' });
       expect(v3.body.label).toBe('restored from v1');
       expect(v3.body).toMatchObject({
         created_by_principal_type: 'user',
@@ -286,9 +290,9 @@ describe('Guardrail versions', () => {
     test('an explicit label annotates the version the restore creates', async () => {
       const guardrail = await createGuardrail({
         name: 'Labelled Restore',
-        document: { class: 'A' },
+        document: { class: 'execute' },
       });
-      await patchGuardrail(guardrail.id, { document: { class: 'D' } });
+      await patchGuardrail(guardrail.id, { document: { class: 'block' } });
 
       const res = await authenticatedTestClient(userToken)
         .post(`/api/v1/guardrails/${guardrail.id}/versions/1/restore`)
@@ -304,7 +308,7 @@ describe('Guardrail versions', () => {
     test('restoring the live policy is a no-op that creates no version', async () => {
       const guardrail = await createGuardrail({
         name: 'Restore Current',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
 
       const res = await authenticatedTestClient(userToken).post(
@@ -323,9 +327,9 @@ describe('Guardrail versions', () => {
     test('restore leaves metadata untouched — only the policy rolls back', async () => {
       const guardrail = await createGuardrail({
         name: 'Metadata Survives',
-        document: { class: 'A' },
+        document: { class: 'execute' },
       });
-      await patchGuardrail(guardrail.id, { document: { class: 'D' } });
+      await patchGuardrail(guardrail.id, { document: { class: 'block' } });
       await patchGuardrail(guardrail.id, {
         name: 'Renamed After The Edit',
         description: 'set after version 2',
@@ -336,7 +340,7 @@ describe('Guardrail versions', () => {
       );
 
       expect(res.status).toBe(200);
-      expect(res.body.document).toEqual({ class: 'A' });
+      expect(res.body.document).toEqual({ class: 'execute' });
       expect(res.body.name).toBe('Renamed After The Edit');
       expect(res.body.description).toBe('set after version 2');
     });
@@ -344,7 +348,7 @@ describe('Guardrail versions', () => {
     test('unknown version returns 404', async () => {
       const guardrail = await createGuardrail({
         name: 'Missing Version Restore',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
 
       const res = await authenticatedTestClient(userToken).post(
@@ -356,7 +360,7 @@ describe('Guardrail versions', () => {
     test('non-integer version returns 400', async () => {
       const guardrail = await createGuardrail({
         name: 'Bad Version Restore',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
 
       const res = await authenticatedTestClient(userToken).post(
@@ -375,7 +379,7 @@ describe('Guardrail versions', () => {
     test('a user without RestoreGuardrailVersion is refused', async () => {
       const guardrail = await createGuardrail({
         name: 'No Restore Permission',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
 
       const res = await authenticatedTestClient(noPermToken).post(
@@ -392,9 +396,9 @@ describe('Guardrail versions', () => {
     test('deleting a guardrail removes its archived versions', async () => {
       const guardrail = await createGuardrail({
         name: 'Deleted With Versions',
-        document: { class: 'C' },
+        document: { class: 'require_decision' },
       });
-      await patchGuardrail(guardrail.id, { document: { class: 'B' } });
+      await patchGuardrail(guardrail.id, { document: { class: 'guard' } });
 
       const del = await authenticatedTestClient(userToken).delete(
         `/api/v1/guardrails/${guardrail.id}`
@@ -448,7 +452,7 @@ describe('Guardrail versions', () => {
       restrictedGuardrailId = (
         await createGuardrail({
           name: 'Restricted Key Target',
-          document: { class: 'C' },
+          document: { class: 'require_decision' },
         })
       ).id;
     });

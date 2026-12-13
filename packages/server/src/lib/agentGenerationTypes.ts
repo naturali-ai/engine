@@ -33,7 +33,7 @@ export type ClientToolCall = {
 
 /**
  * A tool result synthesized for a client call the gate did NOT release
- * (class D / tripwire / pending_approval).
+ * (blocked / tripwire / pending_decision).
  */
 export type ClientToolResult = {
   toolCallId: string;

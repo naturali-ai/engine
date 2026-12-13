@@ -268,7 +268,7 @@ describe('Tool-call approval continuation', () => {
   const createAgent = async (args: {
     aiProviderId: string;
     name: string;
-    onApprovalExpiry?: string;
+    onDecisionExpiry?: string;
     toolIds?: string[];
   }): Promise<string> => {
     const res = await authenticatedTestClient(adminToken)
@@ -277,8 +277,8 @@ describe('Tool-call approval continuation', () => {
         project_id: projectId,
         ai_provider_id: args.aiProviderId,
         name: args.name,
-        ...(args.onApprovalExpiry
-          ? { on_approval_expiry: args.onApprovalExpiry }
+        ...(args.onDecisionExpiry
+          ? { on_decision_expiry: args.onDecisionExpiry }
           : {}),
         ...(args.toolIds
           ? {
@@ -380,7 +380,7 @@ describe('Tool-call approval continuation', () => {
     reactingAgentId = await createAgent({
       aiProviderId: providerRes.body.id,
       name: 'aprcont-reacting-agent',
-      onApprovalExpiry: 'react',
+      onDecisionExpiry: 'react',
     });
     clientAgentId = await createAgent({
       aiProviderId: providerRes.body.id,

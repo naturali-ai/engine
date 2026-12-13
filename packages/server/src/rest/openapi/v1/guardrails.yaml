@@ -64,25 +64,25 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateGuardrailRequest'
             examples:
-              always_approve:
-                summary: Always require human sign-off
+              always_decide:
+                summary: Always require a decision
                 value:
                   name: Sign-off Guardrail
                   document:
-                    class: C
+                    class: require_decision
               budget_threshold:
-                summary: Class B below a threshold, C at or above, guarded by 24h spend
+                summary: Guarded below a threshold, a decision at or above, guarded by 24h spend
                 value:
                   name: Budget Update Guardrail
                   document:
-                    default_class: C
+                    default_class: require_decision
                     class:
                       if:
                         - '<':
                             - var: args.amount
                             - 500
-                        - B
-                        - C
+                        - guard
+                        - require_decision
                     guard:
                       '<':
                         - var: runtime.projects.cost_usd.24h
@@ -764,61 +764,55 @@ components:
       scheme: bearer
       description: JWT token or sk_ api key
   schemas:
+    GuardrailActionClass:
+      type: string
+      enum:
+        - execute
+        - guard
+        - require_decision
+        - block
     GuardrailDocument:
       type: object
       required:
         - class
-      # The five fields below are the whole document; `validateGuardrailDocument`
+      # The four fields below are the whole document; `validateGuardrailDocument`
       # refuses any other key. The JSON Logic an author writes lives inside
       # `class` and `guard`, which declare no properties of their own and are
       # therefore carried as opaque values.
       additionalProperties: false
       description: >
         The action-class document. `class` maps a call to an action class;
-        `guard` gates class-B autonomy. Both are single JSON Logic expressions
+        `guard` gates a `guard`-class call. Both are single JSON Logic expressions
         over the `args.*` / `context.*` / `runtime.*` namespaces.
       properties:
         class:
           description: >
-            A class literal (`A` / `B` / `C` / `D`) or a JSON Logic expression
-            returning one. An invalid result resolves to `default_class`.
+            An action class or a JSON Logic expression returning one:
+            `execute` runs the call, `guard` runs it when `guard` passes and
+            trips otherwise, `require_decision` holds it for a decision,
+            `block` refuses it. An invalid result resolves to `default_class`.
           oneOf:
-            - type: string
-              enum:
-                - A
-                - B
-                - C
-                - D
+            - $ref: '#/components/schemas/GuardrailActionClass'
             - type: object
         default_class:
-          type: string
-          enum:
-            - A
-            - B
-            - C
-            - D
           description: >
             Applied when the `class` expression returns anything other than a
-            valid class. Defaults to `C` (fail-closed).
+            valid class. Defaults to `require_decision` (fail-closed).
+          allOf:
+            - $ref: '#/components/schemas/GuardrailActionClass'
         guard:
           type: object
           description: >
-            A single JSON Logic expression; when the call classifies as `B` it
-            must evaluate truthy to execute autonomously. Compose multiple
-            conditions with `{ "and": [...] }`.
-        escalate:
-          type: boolean
-          description: >
-            When `true`, a failing guard routes to approval instead of tripping
-            fail-closed.
+            A single JSON Logic expression; when the call classifies as `guard`
+            it must evaluate truthy to run, and the guardrail trips otherwise.
+            Compose multiple conditions with `{ "and": [...] }`.
         expires_in:
           type: integer
           minimum: 1
           description: >
-            Default approval window in seconds for a class-C approval this
-            guardrail files. Omitted → the platform's 24h default. When several
-            guardrails apply, the governing (strictest-matching) one's value is
-            used.
+            Window in seconds of the decision this guardrail requires. Omitted
+            → the platform's 24h default. When several guardrails require the
+            decision, the shortest window applies.
     Guardrail:
       type: object
       required:
@@ -902,24 +896,24 @@ components:
           type: string
           nullable: true
         class:
-          type: string
           description: The resolved class (or the applied default_class).
-          enum:
-            - A
-            - B
-            - C
-            - D
-        decision:
+          allOf:
+            - $ref: '#/components/schemas/GuardrailActionClass'
+        outcome:
           type: string
+          description: >
+            What the guardrail did with the call: `execute` ran it,
+            `require_decision` held it for a decision, `block` refused it,
+            `trip` refused it on a failing guard.
           enum:
             - execute
-            - route_to_approval
-            - blocked
-            - tripwire
+            - require_decision
+            - block
+            - trip
         guard_result:
           type: boolean
           nullable: true
-          description: The guard outcome; null when the call did not classify as B.
+          description: The guard outcome; null when the call did not classify as `guard`.
         context_source:
           type: string
           enum:

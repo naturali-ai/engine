@@ -17,13 +17,13 @@ const KNOWLEDGE = 'runtime.generations.knowledge_results.total';
 
 const holdAfter = (key: string) => {
   return {
-    default_class: 'C',
-    class: { if: [{ '>': [{ var: key }, 0] }, 'C', 'A'] },
+    default_class: 'require_decision',
+    class: { if: [{ '>': [{ var: key }, 0] }, 'require_decision', 'execute'] },
   };
 };
 
 const OK = { ok: true };
-const PENDING = expect.objectContaining({ status: 'pending_approval' });
+const PENDING = expect.objectContaining({ status: 'pending_decision' });
 
 describe('session turns count what the messages they are sent carry', () => {
   let turn: AgentToolTurn;

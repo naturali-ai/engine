@@ -14,8 +14,8 @@ import {
 import { resolveProjectPublicId } from './eventBus';
 import type { GuardrailContextSource } from './guardrailContext';
 import type {
-  GuardrailDecision,
   GuardrailEvaluationResult,
+  GuardrailOutcome,
 } from './guardrailEvaluation';
 import { loggableError } from './loggableError';
 
@@ -27,15 +27,15 @@ const log = createDebug('naturali-engine:guardrails');
 const GUARDRAIL_EVALUATION_AUDIT_ACTION = 'guardrails:Evaluate';
 
 /**
- * A guardrail evaluation is audit-worthy only when it *changed the call's
- * outcome*: routed it to approval, blocked it, or tripped a tripwire. A plain
+ * A guardrail evaluation is audit-worthy only when it *changed what the call
+ * does*: required a decision, blocked it, or tripped. A plain
  * `execute` is the identity (the call proceeds untouched) and is high-volume
  * operational telemetry — it stays solely in the dedicated
  * `guardrail_evaluations` table and is deliberately kept out of the
  * mutation-focused audit log, which a per-call `execute` firehose would flood.
  */
-const isAuditWorthyDecision = (decision: GuardrailDecision): boolean => {
-  return decision !== 'execute';
+const isAuditWorthyOutcome = (outcome: GuardrailOutcome): boolean => {
+  return outcome !== 'execute';
 };
 
 /**
@@ -52,7 +52,7 @@ export type GuardrailEvaluationRecord = {
   tool: string | null;
   action: string | null;
   class: string;
-  decision: GuardrailDecision;
+  outcome: GuardrailOutcome;
   guardResult: boolean | null;
   contextSource: GuardrailContextSource;
   contextSnapshot: Record<string, unknown>;
@@ -76,7 +76,7 @@ export const mapGuardrailEvaluation = (record: GuardrailEvaluationRecord) => {
     tool: record.tool,
     action: record.action,
     class: record.class,
-    decision: record.decision,
+    outcome: record.outcome,
     guard_result: record.guardResult,
     context_source: record.contextSource,
     context_snapshot: record.contextSnapshot,
@@ -109,7 +109,7 @@ export const buildEvaluationRecord = (args: {
     tool: args.toolName ?? null,
     action: args.action ?? null,
     class: args.result.class,
-    decision: args.result.decision,
+    outcome: args.result.outcome,
     guardResult: args.result.guardResult,
     contextSource: args.contextSource,
     contextSnapshot: args.contextSnapshot,
@@ -122,7 +122,7 @@ export const buildEvaluationRecord = (args: {
 /**
  * Stores one row per evaluation record in `guardrail_evaluations`. Never
  * throws: the row is telemetry and must not fail the call it describes. The
- * `approvalId` links a class-C record to the approval decision it opened.
+ * `approvalId` links a `require_decision` record to the decision it opened.
  */
 const persistGuardrailEvaluationRows = async (args: {
   projectId: number;
@@ -145,7 +145,7 @@ const persistGuardrailEvaluationRows = async (args: {
           toolName: record.tool,
           action: record.action,
           resolvedClass: record.class,
-          decision: record.decision,
+          outcome: record.outcome,
           guardResult: record.guardResult,
           contextSource: record.contextSource,
           contextSnapshot: record.contextSnapshot,
@@ -185,9 +185,9 @@ const auditEntryOf = (args: {
     resourceId: record.guardrailId,
     detail: {
       ...record,
-      // Only the routed record opened an approval decision; the others did not.
+      // Only a record requiring a decision opened one; the others did not.
       decisionId:
-        record.decision === 'route_to_approval' ? args.approvalId : null,
+        record.outcome === 'require_decision' ? args.approvalId : null,
     },
   };
 };
@@ -233,14 +233,14 @@ const completeAll = async (args: {
 };
 
 /**
- * Runs `enact`, the effect of a guardrail decision (opening the approval decision,
+ * Runs `enact`, the effect of a guardrail outcome (opening the decision,
  * refusing the call, firing the tripwire), between the audit intent and result
- * of each decision-changing record. When an intent cannot be stored the
- * decision is not enacted and `AUDIT_UNAVAILABLE` is thrown. Every record is
+ * of each outcome-changing record. When an intent cannot be stored the
+ * outcome is not enacted and `AUDIT_UNAVAILABLE` is thrown. Every record is
  * then stored in `guardrail_evaluations`, `approvalIdOf` linking it to the
  * item the decision filed.
  */
-export const enactAuditedGuardrailDecision = async <T>(args: {
+export const enactAuditedGuardrailOutcome = async <T>(args: {
   projectId: number;
   toolId?: string | null;
   records: GuardrailEvaluationRecord[];
@@ -248,7 +248,7 @@ export const enactAuditedGuardrailDecision = async <T>(args: {
   approvalIdOf?: (result: T) => string | null;
 }): Promise<T> => {
   const worthy = args.records.filter((record) => {
-    return isAuditWorthyDecision(record.decision);
+    return isAuditWorthyOutcome(record.outcome);
   });
   const projectPublicId =
     worthy.length > 0

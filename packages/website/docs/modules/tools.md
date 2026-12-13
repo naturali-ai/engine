@@ -13,7 +13,7 @@ Standalone, reusable tool definitions that agents call during generation.
 
 A tool is one project-scoped record of type, input schema and execution config, shareable across agents and callable directly via the API. Types: `http` (external HTTP endpoint), `client` (executed locally by the calling application), `mcp` (proxies an MCP server), `builtin` (naturali engine platform action), `pipeline` (fixed sequence of other tools as one call). Any other `type` is `400 VALIDATION_FAILED` on create and update.
 
-A [Trigger](./triggers.md) with `target_type: tool` invokes a tool automatically. A [Guardrail](./guardrails.md) on the tool (every agent) or on the agent classifies calls and routes them to the [approval decision](./deciders.md#approvals).
+A [Trigger](./triggers.md) with `target_type: tool` invokes a tool automatically. A [Guardrail](./guardrails.md) on the tool (every agent) or on the agent classifies calls; a call that requires a decision goes to the [approval decision](./deciders.md#approvals).
 
 > See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 

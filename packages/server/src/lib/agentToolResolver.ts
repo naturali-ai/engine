@@ -999,7 +999,7 @@ const localInjectableSchema = (
   typedTool: AgentToolRow
 ): Record<string, unknown> | undefined => {
   // `http` / `pipeline` carry a local JSON Schema the justification fields can
-  // be injected into; `client` tools do too, so a class-C client call can carry
+  // be injected into; `client` tools do too, so a held client call can carry
   // model justification onto the approval item at the requires_action handoff.
   if (
     typedTool.type === 'http' ||

@@ -169,10 +169,12 @@ describe('generation progress rows', () => {
   test('a call a guardrail stops is told apart from an executed one', async () => {
     const tripped = await turn.gatedTool({
       documents: [
-        { class: 'B', guard: { '<': [{ var: 'args.amount' }, 100] } },
+        { class: 'guard', guard: { '<': [{ var: 'args.amount' }, 100] } },
       ],
     });
-    const routed = await turn.gatedTool({ documents: [{ class: 'C' }] });
+    const routed = await turn.gatedTool({
+      documents: [{ class: 'require_decision' }],
+    });
 
     const trip = await turn.generate({
       agentId: tripped.agentId,
@@ -187,7 +189,7 @@ describe('generation progress rows', () => {
       expect.objectContaining({ status: 'tripwire' }),
     ]);
     expect(await toolCallEnds(approval.id)).toEqual([
-      expect.objectContaining({ status: 'pending_approval' }),
+      expect.objectContaining({ status: 'pending_decision' }),
     ]);
   });
 

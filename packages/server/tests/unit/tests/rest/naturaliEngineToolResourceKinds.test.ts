@@ -361,7 +361,10 @@ describe('POST /api/v1/agents/:agent_id/generate — builtin resource kinds', ()
         realId: await create('/api/v1/guardrails', {
           project_id: projectId,
           name: 'kinds-guardrail',
-          document: { default_class: 'C', class: 'C' },
+          document: {
+            default_class: 'require_decision',
+            class: 'require_decision',
+          },
         }),
         absentId: 'guard_absent',
       }),

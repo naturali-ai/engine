@@ -137,7 +137,7 @@ describe('versioned write contract', () => {
         return createIn('/api/v1/guardrails', {
           project_id: projectId,
           name: 'Contract Guardrail',
-          document: { class: 'C' },
+          document: { class: 'require_decision' },
         });
       },
       writes: [
@@ -146,7 +146,7 @@ describe('versioned write contract', () => {
           send: (id, extra) => {
             return client()
               .patch(`/api/v1/guardrails/${id}`)
-              .send({ ...{ document: { class: 'B' } }, ...extra });
+              .send({ ...{ document: { class: 'guard' } }, ...extra });
           },
         },
         {

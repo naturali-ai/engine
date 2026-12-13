@@ -17,7 +17,7 @@ export const routedApprovalTerms = (args: {
 }): GuardrailApprovalTerms => {
   const routing = args.results
     .filter((result) => {
-      return result.decision === 'route_to_approval';
+      return result.outcome === 'require_decision';
     })
     .map((result) => {
       return args.guardrails.find((collected) => {

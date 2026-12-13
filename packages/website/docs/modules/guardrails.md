@@ -1,5 +1,5 @@
 ---
-description: "Policies that classify each agent tool call as execute, require approval or block, with non-LLM guard expressions composed stricter-wins."
+description: "Policies that classify each agent tool call as execute, require a decision or block, with non-LLM guard expressions composed stricter-wins."
 ---
 
 import Tabs from '@theme/Tabs';
@@ -7,13 +7,13 @@ import TabItem from '@theme/TabItem';
 
 # Guardrails
 
-Guardrails classify every tool call an agent makes into an action class — execute autonomously, route to human approval, or block — using deterministic, non-LLM guard expressions.
+Guardrails classify every tool call an agent makes into an action class — execute, guard, require a decision, or block — using deterministic, non-LLM guard expressions.
 
 ## Overview
 
-A guardrail is a standalone, versioned resource, separate from [IAM policies](./policies.md): a policy decides whether a caller may invoke an endpoint; a guardrail decides whether an agent may take this action, with these arguments, in this context, without a human signing off. It maps tool calls to **action classes** (A/B/C/D) and gates class-B autonomy behind guard expressions evaluated after the model produces the call and before it executes.
+A guardrail is a standalone, versioned resource, separate from [IAM policies](./policies.md): a policy decides whether a caller may invoke an endpoint; a guardrail decides whether an agent may take this action, with these arguments, in this context, without a human signing off. It maps tool calls to **action classes** (`execute`/`guard`/`require_decision`/`block`) and gates a `guard`-class call behind a guard expression evaluated after the model produces the call and before it executes.
 
-Class-C actions route into the [approval decision](./deciders.md#approvals), guards read spend from [usage metering](./usage.md), and expressions use the [JSON Logic](../advanced/expressions-and-templating.md#json-logic) evaluator that [orchestrations](./orchestrations.md) use. Tools, agents and projects each carry a `guardrail_ids` list, so a guardrail [attaches](#attachment) at any of those scopes; the strictest decision wins.
+`require_decision` calls route into the [approval decision](./deciders.md#approvals), guards read spend from [usage metering](./usage.md), and expressions use the [JSON Logic](../advanced/expressions-and-templating.md#json-logic) evaluator that [orchestrations](./orchestrations.md) use. Tools, agents and projects each carry a `guardrail_ids` list, so a guardrail [attaches](#attachment) at any of those scopes; the strictest outcome wins.
 
 > See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 
@@ -45,10 +45,10 @@ The `document`:
 
 | Field           | Type              | Description                                                                                  |
 | --------------- | ----------------- | -------------------------------------------------------------------------------------------- |
-| `class`         | string \| object  | A class literal (`"A"` \| `"B"` \| `"C"` \| `"D"`) **or** a JSON Logic expression returning one — see [Classification](#classification) |
-| `default_class` | string            | Applied when the `class` expression returns anything other than a valid class (a missing key, `null`, a typo). Defaults to `C` (fail-closed) |
-| `guard`         | object            | A single JSON Logic expression; when the call classifies as `B`, it must evaluate truthy to execute autonomously. Compose multiple conditions with `{ "and": [...] }` |
-| `escalate`      | boolean           | When `true`, a failing guard routes to approval instead of tripping fail-closed              |
+| `class`         | string \| object  | A class literal (`"execute"` \| `"guard"` \| `"require_decision"` \| `"block"`) **or** a JSON Logic expression returning one — see [Classification](#classification) |
+| `default_class` | string            | Applied when the `class` expression returns anything other than a valid class (a missing key, `null`, a typo). Defaults to `require_decision` (fail-closed) |
+| `guard`         | object            | A single JSON Logic expression; when the call classifies as `guard`, it must evaluate truthy to execute; otherwise the guardrail trips. Compose multiple conditions with `{ "and": [...] }` |
+| `expires_in`    | integer           | Window in seconds of the decision this guardrail requires (default 24h); see [Action Classes](#action-classes) |
 
 ### GuardrailVersion
 
@@ -79,33 +79,33 @@ A guardrail attaches through the `guardrail_ids` list on one of three resources;
 
 Adding an id can only tighten the outcome, so it needs the carrying resource's update permission (`tools:UpdateTool`, `agents:UpdateAgent`, `projects:UpdateProject`). Removing an id can loosen posture, so it additionally requires `guardrails:DetachGuardrail`.
 
-Every applying guardrail evaluates and the strictest decision wins, ordered `blocked` > `tripwire` > `route_to_approval` > `execute`; where several classify the same call as `B`, all their guards must pass. Composition is order-independent; `A` is the identity. One `guardrail_evaluation` record is written per guardrail evaluated.
+Every applying guardrail evaluates and the strictest outcome wins, ordered `trip` > `block` > `require_decision` > `execute`; where several classify the same call as `guard`, all their guards must pass. Composition is order-independent; `execute` is the identity. One `guardrail_evaluation` record is written per guardrail evaluated.
 
 ### Action Classes
 
 | Class | Meaning                | Behavior                                                                                     |
 | ----- | ---------------------- | -------------------------------------------------------------------------------------------- |
-| **A** | Read-only / harmless   | Always execute; logged to the activity feed                                                  |
-| **B** | Autonomous with a guard | Execute **iff the guard passes**; a failing guard trips fail-closed (or routes to approval — see [Tripwires](#tripwires-and-escalate)) |
-| **C** | Human sign-off         | Opens an [approval decision](./deciders.md#approvals) (`source.type: generation`); executes only on approval    |
-| **D** | Forbidden              | The call is blocked at dispatch; the model receives a blocked tool result and continues its turn |
+| `execute` | Read-only / harmless   | Always execute; logged to the activity feed                                                  |
+| `guard` | Autonomous with a guard | Execute **iff the guard passes**; a failing guard [trips](#tripwires) |
+| `require_decision` | Human sign-off         | Opens an [approval decision](./deciders.md#approvals) (`source.type: generation`); executes only on approval    |
+| `block` | Forbidden              | The call is blocked at dispatch; the model receives a blocked tool result and continues its turn |
 
-A `class` expression returning anything other than `"A"` / `"B"` / `"C"` / `"D"` resolves to `default_class` (default **C**). Mapping autonomy grades onto classes: [Layers are concerns, not autonomy levels](/docs/agent-system-layers#layers-are-concerns-not-autonomy-levels).
+A `class` expression returning anything other than `"execute"` / `"guard"` / `"require_decision"` / `"block"` resolves to `default_class` (default `require_decision`). Mapping autonomy grades onto classes: [Layers are concerns, not autonomy levels](/docs/agent-system-layers#layers-are-concerns-not-autonomy-levels).
 
-Class C uses the [approval decision](./deciders.md#approvals)'s return-pending mechanics: the tool result is `{ "status": "pending_approval", "decision_id": …, "expires_at": … }` and the turn completes. Approval starts a continuation generation with the frozen (or edited) arguments; rejection executes nothing; expiry ends the chain unless the agent opts in ([Agents → Approval Expiry](./agents.md#approval-expiry)).
+`require_decision` uses the [approval decision](./deciders.md#approvals)'s return-pending mechanics: the tool result is `{ "status": "pending_decision", "decision_id": …, "expires_at": … }` and the turn completes. Approval starts a continuation generation with the frozen (or edited) arguments; rejection executes nothing; expiry ends the chain unless the agent opts in ([Agents → Decision Expiry](./agents.md#decision-expiry)).
 
-The document may carry `expires_in` (seconds): the sign-off window for a class-C approval it files (default 24h). When several guardrails route one call to approval, the item takes the shortest window among them (one without `expires_in` counts as 24h), in agent tool dispatch and the [orchestration tool node](#orchestration-tool-nodes) alike.
+The document may carry `expires_in` (seconds): the window of the decision the guardrail requires (default 24h). When several guardrails require the decision, the shortest window applies (one without `expires_in` counts as 24h), in agent tool dispatch and the [orchestration tool node](#orchestration-tool-nodes) alike.
 
 ### Classification
 
-`class` is a literal (`{ "class": "C" }` always requires sign-off) or a single JSON Logic expression returning the class, evaluated over the same namespaces as guards (`args.*` / `context.*` / `runtime.*`). There is no rule list; anything other than a valid class falls through to `default_class`.
+`class` is a literal (`{ "class": "require_decision" }` always requires sign-off) or a single JSON Logic expression returning the class, evaluated over the same namespaces as guards (`args.*` / `context.*` / `runtime.*`). There is no rule list; anything other than a valid class falls through to `default_class`.
 
-To gate several tools differently, create a guardrail per tool and [attach](#attachment) each to its tool rather than branching on `runtime.tools.name`. This example classifies a budget update **B** below a threshold and **C** at or above it:
+To gate several tools differently, create a guardrail per tool and [attach](#attachment) each to its tool rather than branching on `runtime.tools.name`. This example classifies a budget update `guard` below a threshold and `require_decision` at or above it:
 
 ```json
 {
-  "default_class": "C",
-  "class": { "if": [{ "<": [{ "var": "args.amount" }, 500] }, "B", "C"] },
+  "default_class": "require_decision",
+  "class": { "if": [{ "<": [{ "var": "args.amount" }, 500] }, "guard", "require_decision"] },
   "guard": { "<=": [{ "var": "args.amount" }, { "var": "context.max_daily_budget" }] }
 }
 ```
@@ -131,8 +131,8 @@ Inside an iterator (`some`, `all`, `none`, `map`, `filter`, `reduce`), a `var` i
   "class": {
     "if": [
       { "some": [{ "var": "args.messages" }, { "!!": { "var": "content.type" } }] },
-      "D",
-      "A"
+      "block",
+      "execute"
     ]
   }
 }
@@ -203,7 +203,7 @@ Two windows at once, and a failure circuit breaker, in one guard:
 
 ```json
 {
-  "class": "B",
+  "class": "guard",
   "guard": {
     "and": [
       { "<": [{ "var": "runtime.tools.tool_calls.24h" }, 50] },
@@ -214,19 +214,32 @@ Two windows at once, and a failure circuit breaker, in one guard:
 }
 ```
 
-**Fail-closed at both ends.** At write time, a `var` outside the three namespaces (other than an iterator's own element), or a `runtime.*` key outside the catalog, is rejected with `400`. At evaluation time, a `context.*` key absent from the effective context, a context-tool failure or timeout, or an unresolvable `runtime.*` provider fails closed: in `class` the result is `default_class`; in `guard` it counts as a failed guard and tripwire semantics apply.
+**Fail-closed at both ends.** At write time, a `var` outside the three namespaces (other than an iterator's own element), or a `runtime.*` key outside the catalog, is rejected with `400`. At evaluation time, a `context.*` key absent from the effective context, a context-tool failure or timeout, or an unresolvable `runtime.*` provider fails closed: in `class` the result is `default_class`; in `guard` it counts as a failed guard and the guardrail [trips](#tripwires).
 
 **Variable casing.** `guardrail_context` (and a dry-run's `args`) keys pass through verbatim, with no snake↔camel conversion; snake_case is recommended (it matches the `runtime.*` catalog): `{ "var": "context.max_daily_budget" }` reads a supplied `max_daily_budget`.
 
 **Missing keys.** JSON Logic coerces an absent `var` to a falsy, zero-ish value, so `{ "<": [{ "var": "args.amount" }, 500] }` is `true` when `args.amount` is absent. Test presence explicitly when that must not reach the permissive branch: `{ "and": [{ "var": "args.amount" }, { "<": [{ "var": "args.amount" }, 500] }] }`.
 
-### Tripwires and `escalate`
+### Tripwires
 
-A failing class-B guard is a **tripwire**: by default it aborts the action and files an exception. `escalate: true` routes the call to the [approval decision](./deciders.md#approvals) instead.
+A failing guard is a **tripwire**: the guardrail's outcome is `trip`, which aborts the action and files an exception.
 
-A tripwire emits a `guardrails.tripwire` [webhook event](./webhooks.md) naming the guardrail that governed the decision (`resource_id`). `data` is that guardrail as [`GET /api/v1/guardrails/{guardrail_id}`](/docs/api/guardrails/get-guardrail) answers it, plus `guardrail_version` (the version that tripped), `tool_id`, `tool_name`, `action`, `agent_id`, `generation_id`, `orchestration_run_id` and `node_id` (`null` where the call had none).
+A tripwire emits a `guardrails.tripwire` [webhook event](./webhooks.md) naming the guardrail that governed the outcome (`resource_id`). `data` is that guardrail as [`GET /api/v1/guardrails/{guardrail_id}`](/docs/api/guardrails/get-guardrail) answers it, plus `guardrail_version` (the version that tripped), `tool_id`, `tool_name`, `action`, `agent_id`, `generation_id`, `orchestration_run_id` and `node_id` (`null` where the call had none).
 
-`escalate` is per-guardrail: a failing guard yields `tripwire` without it and `route_to_approval` with it; `tripwire` outranks `route_to_approval` in the [decision ordering](#attachment).
+To require a decision when a check fails instead, make the class conditional on the check:
+
+```json
+{
+  "class": {
+    "if": [
+      { "<": [{ "var": "runtime.tools.tool_calls.24h" }, 50] },
+      "execute",
+      "require_decision"
+    ]
+  },
+  "default_class": "require_decision"
+}
+```
 
 ### Per-run spend ceilings
 
@@ -241,7 +254,7 @@ Give the ceiling itself as `guardrail_context` (or a context tool) so one guardr
 naturali-engine create-guardrail \
   --name "Per-run token ceiling" \
   --document '{
-    "class": "B",
+    "class": "guard",
     "guard": {
       "<": [
         { "var": "runtime.orchestrations.tokens.total" },
@@ -259,7 +272,7 @@ const { data, error } = await naturaliEngine.guardrails.createGuardrail({
   body: {
     name: 'Per-run token ceiling',
     document: {
-      class: 'B',
+      class: 'guard',
       guard: {
         '<': [
           { var: 'runtime.orchestrations.tokens.total' },
@@ -282,7 +295,7 @@ curl -X POST https://api.example.com/api/v1/guardrails \
   -d '{
     "name": "Per-run token ceiling",
     "document": {
-      "class": "B",
+      "class": "guard",
       "guard": {
         "<": [
           { "var": "runtime.orchestrations.tokens.total" },
@@ -307,12 +320,12 @@ Attach it to the tools the run dispatches; the guard fails before the tool runs.
 
 ```json
 {
-  "default_class": "C",
+  "default_class": "require_decision",
   "class": {
     "if": [
       { ">": [{ "var": "runtime.generations.untrusted_tool_results.total" }, 0] },
-      "C",
-      "A"
+      "require_decision",
+      "execute"
     ]
   }
 }
@@ -330,26 +343,26 @@ Attach it to every write tool. What counts:
 - **Across a conversation's turns.** A [session](./sessions.md#context-window) or conversation turn starts from the counts of the messages it is sent. Each message is stamped when written: a `document` user message with one knowledge result, an assistant message with what its turn read beyond the messages it was sent. A message trimmed by `max_context_messages` no longer counts; a [fork](./sessions.md#forking) keeps its copied messages' stamps.
 - **Durable.** The counts are stored as numbers on the generation, never read back from content, so they hold across a `submit-tool-outputs` resumption, a recovered generation, an approval continuation, `trace_content_mode: "none"` and a content purge.
 - **Outside a generation** — a direct call, a pipeline step, an orchestration tool node, a [dry run](#dry-run-evaluation) — the keys are unresolvable and fail closed. Attach these guardrails at agent or tool scope.
-- **Results only.** A call held for approval, blocked or tripped counts nothing; the platform's own results (`write_memory`) are trusted.
+- **Results only.** A call held for a decision, blocked or tripped counts nothing; the platform's own results (`write_memory`) are trusted.
 
 ### Client Tools
 
-[Client tools](./tools.md) are gated at the `requires_action` handoff: class **A** and a passing **B** hand the call to the client; class **C** opens the approval decision first and hands off only on approval; class **D** blocks the handoff; a tripwire aborts before anything reaches the client. The platform cannot observe what the client does after.
+[Client tools](./tools.md) are gated at the `requires_action` handoff: `execute` and a passing `guard` hand the call to the client; `require_decision` opens the approval decision first and hands off only on approval; `block` blocks the handoff; a tripwire aborts before anything reaches the client. The platform cannot observe what the client does after.
 
 ### Orchestration tool nodes
 
-An [orchestration](./orchestrations.md) `tool` node is gated at dispatch with no agent in scope, so it composes only the **project + tool** scopes (`agentId`/`generationId` are `null` on the evaluation identity and audit record). The strictest decision is enacted as:
+An [orchestration](./orchestrations.md) `tool` node is gated at dispatch with no agent in scope, so it composes only the **project + tool** scopes (`agentId`/`generationId` are `null` on the evaluation identity and audit record). The strictest outcome is enacted as:
 
-- **A / passing B** — the tool executes with the (cleaned) node inputs.
-- **C** — the run parks on the node with a `requires_action` of `type: "approval"`, opening an [approval decision](./deciders.md#approvals) (`source.type: orchestration_run`). On approval the node re-dispatches with the frozen (or edited) arguments without re-evaluating the guardrail; on rejection or expiry the tool never runs and only a matching decision edge (`condition: "rejected"` / `"expired"`) follows.
-- **D / tripwire** — a routable `blocked` outcome, not a run failure: the node records a `{ status, reason }` artifact and branches by label, so an edge conditioned on `blocked` (or `tripwire`) routes to a fallback path. An unlabeled success edge does not follow a blocked node.
+- **`execute`** — the tool executes with the (cleaned) node inputs.
+- **`require_decision`** — the run parks on the node with a `required_action` of `type: "decision"`, opening an [approval decision](./deciders.md#approvals) (`source.type: orchestration_run`). On approval the node re-dispatches with the frozen (or edited) arguments without re-evaluating the guardrail; on rejection or expiry the tool never runs and only a matching decision edge (`condition: "rejected"` / `"expired"`) follows.
+- **`block` / `trip`** — a routable outcome, not a run failure: the node records a `{ status, reason }` artifact and branches by label, so an edge conditioned on `blocked` (for `block`) or `tripwire` (for `trip`) routes to a fallback path. An unlabeled success edge does not follow a blocked node.
 
 ### Direct calls and pipeline steps
 
 A tool-scoped guardrail also gates the dispatches with no agent and no orchestration graph: [`POST /api/v1/tools/{tool_id}/call`](/docs/api/tools/call-tool), every step of a `pipeline` tool, a [trigger](./triggers.md) whose target is a tool, an [ingestion rule](./ingestion-rules.md) converter, an [eval](./evaluations.md) tool scorer, and a `tool_id` embedded in a message. These compose **project + tool** scope only, and none can await a decision:
 
-- **A / passing B** — the call runs with the cleaned arguments.
-- **C / D / tripwire** — refused with `422 TOOL_DISPATCH_FAILED`, whose `meta` carries the `tool_id` and the `outcome` that settled it. Inside a pipeline the step's own `PIPELINE_STEP_FAILED` names the settled step.
+- **`execute`** — the call runs with the cleaned arguments.
+- **`require_decision` / `block` / `trip`** — refused with `422 TOOL_DISPATCH_FAILED`, whose `meta` carries the `tool_id` and the `outcome` that settled it. Inside a pipeline the step's own `PIPELINE_STEP_FAILED` names the settled step.
 
 A gated pipeline is adjudicated before its first step runs, so a refusal never leaves half a pipeline applied. Reach an approval-gated tool through an agent or an orchestration, which can park on the sign-off.
 
@@ -357,7 +370,7 @@ Not gated: a guardrail's own [context fetch](#guards-and-guardrail-context), and
 
 ### Running a tighter posture in one project
 
-There is no override resource: [attach](#attachment) a tighter guardrail at the project scope (`{ "class": "C" }` forces sign-off on every call its agents make) or at one tool's scope. Stricter-wins means it can only tighten; other projects are untouched.
+There is no override resource: [attach](#attachment) a tighter guardrail at the project scope (`{ "class": "require_decision" }` forces sign-off on every call its agents make) or at one tool's scope. Stricter-wins means it can only tighten; other projects are untouched.
 
 ### Versioning
 
@@ -379,7 +392,7 @@ Attachments reference the id, not a version, so a document edit takes effect eve
 
 ### Deletion
 
-A guardrail cannot be deleted while attached: [`DELETE /api/v1/guardrails/{guardrail_id}`](/docs/api/guardrails/delete-guardrail) returns `409` listing the tools, agents and projects whose `guardrail_ids` reference it. Each must be detached first (`guardrails:DetachGuardrail`, see [Attachment](#attachment)). A dangling reference met at evaluation time fails closed as class **C**.
+A guardrail cannot be deleted while attached: [`DELETE /api/v1/guardrails/{guardrail_id}`](/docs/api/guardrails/delete-guardrail) returns `409` listing the tools, agents and projects whose `guardrail_ids` reference it. Each must be detached first (`guardrails:DetachGuardrail`, see [Attachment](#attachment)). A dangling reference met at evaluation time fails closed as `require_decision`.
 
 ### Dry-run Evaluation
 
@@ -397,8 +410,8 @@ Every evaluation writes a `guardrail_evaluation` activity entry and stamps the g
   "scope": "tool",
   "tool": "update-budget",
   "action": "update-budget",
-  "class": "B",
-  "decision": "execute",
+  "class": "guard",
+  "outcome": "execute",
   "guard_result": true,
   "context_source": "merged",
   "context_snapshot": {
@@ -414,18 +427,18 @@ Every evaluation writes a `guardrail_evaluation` activity entry and stamps the g
 ```
 
 - `tool` / `action` name the call being classified; both are `null` for a call with no tool in scope.
-- `decision` is one of `execute` \| `route_to_approval` \| `blocked` \| `tripwire`.
+- `outcome` is one of `execute` \| `require_decision` \| `block` \| `trip`.
 - `class` is the resolved class; when the `class` expression returned an invalid value it is the applied `default_class`.
-- `scope` records where this guardrail was attached: `project` \| `agent` \| `tool`. One record per applying guardrail; the enacted `decision` is the strictest across them.
+- `scope` records where this guardrail was attached: `project` \| `agent` \| `tool`. One record per applying guardrail; the enacted `outcome` is the strictest across them.
 - `context_source` records where the effective context came from: `caller` \| `tool` \| `merged` \| `none`.
-- `guard_result` is the guard expression's boolean outcome; `null` when the document has no guard or the call did not classify as `B`.
+- `guard_result` is the guard expression's boolean outcome; `null` when the document has no guard or the call did not classify as `guard`.
 - `context_snapshot` is a flat map of only the vars the evaluation referenced, keyed by fully-qualified path and frozen at evaluation-time value (an iterator's element vars are covered by the iterated array's own entry); unreferenced (possibly sensitive) context is never recorded.
 
-Evaluations that changed the call's outcome (`route_to_approval`, `blocked`, `tripwire`; not `execute`) are also mirrored into the [audit log](./audit-log.md#system-originated-entries) as a platform-originated entry (`action: guardrails:Evaluate`, `detail.kind: guardrail_evaluation`); a `route_to_approval` entry also carries the opened `decision_id`.
+Evaluations that changed the call's outcome (`require_decision`, `block`, `trip`; not `execute`) are also mirrored into the [audit log](./audit-log.md#system-originated-entries) as a platform-originated entry (`action: guardrails:Evaluate`, `detail.kind: guardrail_evaluation`); a `require_decision` entry also carries the opened `decision_id`.
 
 ### Formation resource
 
-A `guardrail` [formation](./formations.md) resource (`GuardrailResourceProperties`) takes the fields of [Create a guardrail](#create-a-guardrail) with every `document` field flattened to a top-level property: `name`, `description`, `class`, `default_class`, `guard`, `escalate`, `expires_in`, `context_tool_id`, `context_mode`. `context_tool_id` may be a `{ "ref": "ResourceName" }` to a `tool` resource in the same template, and a tool or agent resource can attach it via `guardrail_ids: [{ "ref": "ResourceName" }]`. The document fields are recombined into one `document` write on every create/update, so an update omitting one drops it (matching [`PATCH /api/v1/guardrails/{guardrail_id}`](/docs/api/guardrails/update-guardrail)'s full-replace semantics for `document`).
+A `guardrail` [formation](./formations.md) resource (`GuardrailResourceProperties`) takes the fields of [Create a guardrail](#create-a-guardrail) with every `document` field flattened to a top-level property: `name`, `description`, `class`, `default_class`, `guard`, `expires_in`, `context_tool_id`, `context_mode`. `context_tool_id` may be a `{ "ref": "ResourceName" }` to a `tool` resource in the same template, and a tool or agent resource can attach it via `guardrail_ids: [{ "ref": "ResourceName" }]`. The document fields are recombined into one `document` write on every create/update, so an update omitting one drops it (matching [`PATCH /api/v1/guardrails/{guardrail_id}`](/docs/api/guardrails/update-guardrail)'s full-replace semantics for `document`).
 
 ### Who may act on a guardrail
 
@@ -454,7 +467,7 @@ Listing guardrails stays project-scoped: [`GET /api/v1/guardrails`](/docs/api/gu
 
 ### Create a guardrail
 
-Class **B** below 500, **C** at or above; executes autonomously only while 24h spend stays under 1000.
+`guard` below 500, `require_decision` at or above; executes autonomously only while 24h spend stays under 1000.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -463,8 +476,8 @@ Class **B** below 500, **C** at or above; executes autonomously only while 24h s
 naturali-engine create-guardrail \
   --name "Budget Update Guardrail" \
   --document '{
-    "default_class": "C",
-    "class": { "if": [{ "<": [{ "var": "args.amount" }, 500] }, "B", "C"] },
+    "default_class": "require_decision",
+    "class": { "if": [{ "<": [{ "var": "args.amount" }, 500] }, "guard", "require_decision"] },
     "guard": { "<": [{ "var": "runtime.projects.cost_usd.24h" }, 1000] }
   }'
 ```
@@ -483,8 +496,8 @@ const { data, error } = await naturaliEngine.guardrails.createGuardrail({
   body: {
     name: 'Budget Update Guardrail',
     document: {
-      default_class: 'C',
-      class: { if: [{ '<': [{ var: 'args.amount' }, 500] }, 'B', 'C'] },
+      default_class: 'require_decision',
+      class: { if: [{ '<': [{ var: 'args.amount' }, 500] }, 'guard', 'require_decision'] },
       guard: { '<': [{ var: 'runtime.projects.cost_usd.24h' }, 1000] },
     },
   },
@@ -502,8 +515,8 @@ curl -X POST https://api.example.com/api/v1/guardrails \
   -d '{
     "name": "Budget Update Guardrail",
     "document": {
-      "default_class": "C",
-      "class": { "if": [{ "<": [{ "var": "args.amount" }, 500] }, "B", "C"] },
+      "default_class": "require_decision",
+      "class": { "if": [{ "<": [{ "var": "args.amount" }, 500] }, "guard", "require_decision"] },
       "guard": { "<": [{ "var": "runtime.projects.cost_usd.24h" }, 1000] }
     }
   }'
@@ -514,7 +527,7 @@ curl -X POST https://api.example.com/api/v1/guardrails \
 
 ### Dry-run a guardrail before attaching
 
-Preview the decision the guardrail above would make; nothing executes or is filed:
+Preview the outcome the guardrail above would make; nothing executes or is filed:
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -549,12 +562,12 @@ curl -X POST https://api.example.com/api/v1/guardrails/guard_V1StGXR8Z5jdHi6B/ev
 </TabItem>
 </Tabs>
 
-The response is the would-be [evaluation record](#evaluation-audit-record): class **B**, passing guard, `runtime.projects.cost_usd.24h` resolved live:
+The response is the would-be [evaluation record](#evaluation-audit-record): class `guard`, passing guard, `runtime.projects.cost_usd.24h` resolved live:
 
 ```json
 {
-  "class": "B",
-  "decision": "execute",
+  "class": "guard",
+  "outcome": "execute",
   "guard_result": true,
   "context_source": "none",
   "context_snapshot": {

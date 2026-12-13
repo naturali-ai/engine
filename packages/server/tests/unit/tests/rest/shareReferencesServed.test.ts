@@ -341,7 +341,7 @@ describe('Share references through served versions and attachments', () => {
     });
     const guardrail = await createIn(granteeId, '/api/v1/guardrails', {
       name: 'Reads context',
-      document: { class: 'A' },
+      document: { class: 'execute' },
       context_tool_id: pipeline,
     });
     const agent = await createIn(granteeId, '/api/v1/agents', {

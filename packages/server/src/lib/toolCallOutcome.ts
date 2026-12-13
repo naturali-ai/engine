@@ -8,7 +8,7 @@
 export const MARKED_TOOL_CALL_STATUSES = [
   'blocked',
   'tripwire',
-  'pending_approval',
+  'pending_decision',
   'denied',
   'failed',
 ] as const;

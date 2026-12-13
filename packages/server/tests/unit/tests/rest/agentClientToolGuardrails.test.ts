@@ -47,8 +47,8 @@ describe('POST /api/v1/agents/:agent_id/generate — client tool guardrail gate'
     return { ...tool, agentId, guardrailId };
   };
 
-  test('class A releases the call to the client without its justification', async () => {
-    const tool = await gatedClientTool({ document: { class: 'A' } });
+  test('execute releases the call to the client without its justification', async () => {
+    const tool = await gatedClientTool({ document: { class: 'execute' } });
 
     const body = await turn.startTurn({
       agentId: tool.agentId,
@@ -63,8 +63,8 @@ describe('POST /api/v1/agents/:agent_id/generate — client tool guardrail gate'
     ]);
   });
 
-  test('class D blocks the handoff and the turn continues on the refusal', async () => {
-    const tool = await gatedClientTool({ document: { class: 'D' } });
+  test('block blocks the handoff and the turn continues on the refusal', async () => {
+    const tool = await gatedClientTool({ document: { class: 'block' } });
 
     const { results } = await turn.generate({
       agentId: tool.agentId,
@@ -74,8 +74,10 @@ describe('POST /api/v1/agents/:agent_id/generate — client tool guardrail gate'
     expect(results).toEqual([expect.objectContaining({ status: 'blocked' })]);
   });
 
-  test('class C files an approval with the justification split off', async () => {
-    const tool = await gatedClientTool({ document: { class: 'C' } });
+  test('require_decision files an approval with the justification split off', async () => {
+    const tool = await gatedClientTool({
+      document: { class: 'require_decision' },
+    });
 
     const { results } = await turn.generate({
       agentId: tool.agentId,
@@ -88,7 +90,7 @@ describe('POST /api/v1/agents/:agent_id/generate — client tool guardrail gate'
     });
 
     expect(results[0]).toMatchObject({
-      status: 'pending_approval',
+      status: 'pending_decision',
       decision_id: expect.stringMatching(/^dec_/),
     });
     const approval = await turn
@@ -107,9 +109,12 @@ describe('POST /api/v1/agents/:agent_id/generate — client tool guardrail gate'
     });
   });
 
-  test('a passing class-B guard releases the call; a failing one trips', async () => {
+  test('a passing guard guard releases the call; a failing one trips', async () => {
     const tool = await gatedClientTool({
-      document: { class: 'B', guard: { '<': [{ var: 'args.amount' }, 100] } },
+      document: {
+        class: 'guard',
+        guard: { '<': [{ var: 'args.amount' }, 100] },
+      },
     });
 
     const passed = await turn.startTurn({
@@ -130,7 +135,9 @@ describe('POST /api/v1/agents/:agent_id/generate — client tool guardrail gate'
   test('a mixed batch hands off the released call and answers the held one', async () => {
     const tool = await gatedClientTool({
       document: {
-        class: { if: [{ '<': [{ var: 'args.amount' }, 100] }, 'A', 'D'] },
+        class: {
+          if: [{ '<': [{ var: 'args.amount' }, 100] }, 'execute', 'block'],
+        },
       },
     });
 
@@ -169,7 +176,7 @@ describe('POST /api/v1/agents/:agent_id/generate — client tool guardrail gate'
   test('the context tool is asked about the proposed client call', async () => {
     const contextTool = await turn.createTool({ parameters: undefined });
     const tool = await gatedClientTool({
-      document: { class: 'A' },
+      document: { class: 'execute' },
       guardrail: { context_tool_id: contextTool.id, context_mode: 'merge' },
     });
 

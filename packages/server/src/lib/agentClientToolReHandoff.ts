@@ -92,7 +92,7 @@ const reHandoffToolContext = (args: {
 };
 
 /**
- * Class-C (and escalated class-B) client-tool approvals cannot be executed
+ * Client-tool calls held for a decision cannot be executed
  * server-side on approval the way a persisted server tool is — a client tool
  * only runs on the caller. So instead of `callTool`, approving one **re-hands
  * the frozen (or edited) call off to the client**: a fresh generation, linked to

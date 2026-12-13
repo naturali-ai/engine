@@ -5,7 +5,7 @@ import {
 import { authenticatedTestClient } from '../../testClient';
 
 // A guardrail declared in a formation carries the REST document's
-// `expires_in`, and the class-C approval it files expires on that window.
+// `expires_in`, and the require_decision approval it files expires on that window.
 
 const EXPIRES_IN = 7200;
 
@@ -37,7 +37,7 @@ test('a formation guardrail with expires_in files approvals on that window', asy
           type: 'guardrail',
           properties: {
             name: 'Windowed Guardrail',
-            class: 'C',
+            class: 'require_decision',
             expires_in: EXPIRES_IN,
           },
         },
@@ -93,7 +93,11 @@ test('a formation guardrail refuses a non-positive expires_in at that field', as
         resources: {
           Guard: {
             type: 'guardrail',
-            properties: { name: 'Bad Window', class: 'C', expires_in: 0 },
+            properties: {
+              name: 'Bad Window',
+              class: 'require_decision',
+              expires_in: 0,
+            },
           },
         },
       },

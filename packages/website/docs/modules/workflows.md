@@ -253,8 +253,8 @@ The tool runs server-side, so a write naming a `client` tool (`TOOL_RUNS_ON_CLIE
 
 Two cases fail the dispatch with `TOOL_DISPATCH_FAILED` and belong behind an **orchestration** dispatch:
 
-- a guardrail routes the tool to **human approval** (class C): a task dispatch has no run to park and resume;
-- a guardrail **blocks** the call (class D, or a class-B tripwire): it never ran, so it is a dispatch failure routable through `on_failure`.
+- a guardrail **requires a decision** (`require_decision`): a task dispatch has no run to park and resume;
+- a guardrail **refuses** the call (`block`, or `trip` on a failing guard): it never ran, so it is a dispatch failure routable through `on_failure`.
 
 An `http` tool receives an **`Idempotency-Key`** request header, `{task_id}:{entered_state_at}:{attempt}` (`entered_state_at` in epoch milliseconds, `attempt` 1 without `retry`), so the receiving service can dedupe. A redelivery of the same attempt sends the same key; a retry, or another entry into the state, sends a new one. The call is abandoned after `NATURALI_ENGINE_TOOL_CALL_TIMEOUT_MS` (default `300000`) and fails the dispatch.
 
@@ -844,7 +844,7 @@ When the depth would exceed `TASK_AUTOMATION_CHAIN_LIMIT` (default `50`), the tr
 | `TASK_TRANSITION_CONFLICT`           | 409    | The transition is not valid from the current state, or the task is closed                                                                                                                                                       |
 | `TASK_STATE_FULL`                    | 409    | The state a create, transition or migration would enter already holds its `max_tasks` open tasks; `meta.state`, `meta.max_tasks`. See [State capacity](#state-capacity)                                                         |
 | `TASK_AUTOMATION_PROVENANCE_MISSING` | 500    | An `automation` transition would be persisted with `principal_id`, `generation_id`, `orchestration_run_id`, `tool_id`, `unblocking_task` and `unholding_task` all null — rejected as a writer bug rather than silently recorded |
-| `TOOL_DISPATCH_FAILED`               | 422    | A `tool` dispatch's call was settled before it ran — blocked by a guardrail, or routed to human approval, which a task dispatch cannot park on                                                                                  |
+| `TOOL_DISPATCH_FAILED`               | 422    | A `tool` dispatch's call was settled before it ran — settled by a guardrail as `block` or `trip`, or as `require_decision`, which a task dispatch cannot park on                                                                                  |
 | `INVALID_TOOL_CONTEXT_KEY`           | 400    | A `tool_context` key on `create-task` / `transition-task` is not a valid header name, or two keys collide on one header. See [Dispatch tool context](#dispatch-tool-context)                                                    |
 | `TASK_AUTOMATION_CHAIN_LIMIT`        | 409    | The task has run `TASK_AUTOMATION_CHAIN_LIMIT` machine-driven transitions with no outside intervention; the next one is refused. See [The automation chain budget](#the-automation-chain-budget)                                |
 | `TASK_NOT_PAUSABLE`                  | 409    | The task is closed, so it has no automation left to pause. See [Pausing a task](#pausing-a-task)                                                                                                                                |

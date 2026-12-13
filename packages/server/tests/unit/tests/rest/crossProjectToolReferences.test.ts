@@ -366,7 +366,10 @@ describe('Cross-project tool references', () => {
         .send({
           project_id: projectAId,
           name: 'Foreign context tool',
-          document: { default_class: 'C', class: 'C' },
+          document: {
+            default_class: 'require_decision',
+            class: 'require_decision',
+          },
           context_tool_id: foreignToolId,
         });
 

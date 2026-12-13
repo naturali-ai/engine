@@ -10,7 +10,7 @@ import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { pollGet, pollUntil } from '../../fixtures/poll';
 import { authenticatedTestClient } from '../../testClient';
 
-// A task whose `on_enter` orchestration parks on a class-C guardrail waits in
+// A task whose `on_enter` orchestration parks on a require_decision guardrail waits in
 // its state for the approval, then routes on the run's final state.
 
 describe('Task orchestration dispatch held for approval', () => {
@@ -67,7 +67,7 @@ describe('Task orchestration dispatch held for approval', () => {
         .send({
           project_id: projectId,
           name: 'Needs approval',
-          document: { class: 'C' },
+          document: { class: 'require_decision' },
         })
     ).body.id;
     const toolId = (

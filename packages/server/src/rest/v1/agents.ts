@@ -60,7 +60,7 @@ type CreateAgentBody = {
   single_session_per_actor?: unknown;
   guardrail_ids?: unknown;
   trace_content_mode?: unknown;
-  on_approval_expiry?: unknown;
+  on_decision_expiry?: unknown;
   timezone?: unknown;
   project_id?: string;
   /** Write-only tag for the version this write creates; never stored on the agent. */
@@ -122,7 +122,7 @@ const parseUpdateAgentBody = (body: Record<string, unknown>) => {
     // Forwarded unvalidated for the same reason as `trace_content_mode`: the
     // lib owns the vocabulary, so a bad value is a 400 rather than a silent
     // fallback to the terminating default.
-    onApprovalExpiry: parseOptional<string | null>(body.on_approval_expiry),
+    onDecisionExpiry: parseOptional<string | null>(body.on_decision_expiry),
     // Forwarded unvalidated: the lib canonicalizes it or refuses it with a 400.
     timezone: body.timezone,
     // Annotates the archived version, not the agent — deliberately absent from
@@ -210,7 +210,7 @@ const buildCreateAgentArgs = (args: {
         : undefined,
     guardrailIds: parseGuardrailIds(body.guardrail_ids),
     traceContentMode: body.trace_content_mode as string | null | undefined,
-    onApprovalExpiry: body.on_approval_expiry as string | null | undefined,
+    onDecisionExpiry: body.on_decision_expiry as string | null | undefined,
     timezone: body.timezone,
   };
 };

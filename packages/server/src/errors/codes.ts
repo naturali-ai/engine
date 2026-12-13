@@ -610,7 +610,7 @@ export const ERROR_CODES = {
   ORCHESTRATION_DECISION_REJECTED: {
     httpStatus: 422,
     description:
-      'An orchestration node waiting on an approval (a `decision` node with `proposed_action`, or a `tool` node a class-C guardrail held) was rejected, and no `condition: "rejected"` edge leaves the node, so the run failed. The error `meta` names the `decision_id` and `node_id`. A `rejected` edge routes the refusal instead.',
+      'An orchestration node waiting on an approval (a `decision` node with `proposed_action`, or a `tool` node a `require_decision` guardrail held) was rejected, and no `condition: "rejected"` edge leaves the node, so the run failed. The error `meta` names the `decision_id` and `node_id`. A `rejected` edge routes the refusal instead.',
   },
   ORCHESTRATION_NODE_OUTCOME_UNKNOWN: {
     httpStatus: 422,
@@ -620,7 +620,7 @@ export const ERROR_CODES = {
   ORCHESTRATION_DECISION_EXPIRED: {
     httpStatus: 422,
     description:
-      'The decision an orchestration node waited on (a `decision` node, or a `tool` node a class-C guardrail held) expired unanswered, and no `condition: "expired"` edge leaves the node, so the run failed. The error `meta` names the `decision_id` and `node_id`. An `expired` edge routes the expiry instead.',
+      'The decision an orchestration node waited on (a `decision` node, or a `tool` node a `require_decision` guardrail held) expired unanswered, and no `condition: "expired"` edge leaves the node, so the run failed. The error `meta` names the `decision_id` and `node_id`. An `expired` edge routes the expiry instead.',
   },
   ORCHESTRATION_DISPATCH_FAILED: {
     httpStatus: 422,
@@ -630,7 +630,7 @@ export const ERROR_CODES = {
   TOOL_DISPATCH_FAILED: {
     httpStatus: 422,
     description:
-      'A tool call was settled by a guardrail before it ran — blocked (class D or a class-B tripwire), or routed to human approval (class C) on a path with nowhere to park. The error `meta` carries the `tool_id` and the `outcome` that settled it. Raised on every dispatch that cannot await sign-off: a direct `POST /tools/{tool_id}/call`, a pipeline step, a trigger firing a tool target, and a workflow on_enter `tool` dispatch. Reach the tool through an agent or an orchestration instead when it is approval-gated: both can park on the approval and resume from it.',
+      'A tool call was settled by a guardrail before it ran — blocked (`block`), tripped (a failing `guard`), or held for a decision (`require_decision`) on a path with nowhere to park. The error `meta` carries the `tool_id` and the `outcome` that settled it. Raised on every dispatch that cannot await a decision: a direct `POST /tools/{tool_id}/call`, a pipeline step, a trigger firing a tool target, and a workflow on_enter `tool` dispatch. Reach the tool through an agent or an orchestration instead when it requires a decision: both can park on the decision and resume from it.',
   },
   EMBEDDING_NOT_CONFIGURED: {
     httpStatus: 503,

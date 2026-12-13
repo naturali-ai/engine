@@ -3322,7 +3322,7 @@ echo "--- Deleting project-detail tool ---"
 $NATURALI_ENGINE_CLI delete-tool --tool-id "$PROJECT_DETAIL_TOOL_ID"
 echo "Project-detail tool deleted."
 
-# 22g. Guardrail-gated tool call (manage-by-exception). A class-C guardrail
+# 22g. Guardrail-gated tool call (manage-by-exception). A require_decision guardrail
 # attached at the agent scope opens an approval decision (source type
 # generation) instead of executing; answering it approved resolves the flow.
 # Guardrails are the single tool-call gating mechanism.
@@ -3337,13 +3337,13 @@ GATED_TOOL_RESP=$($NATURALI_ENGINE_CLI create-tool \
 GATED_TOOL_ID=$(printf '%s\n' "$GATED_TOOL_RESP" | jq -r '.id')
 echo "Guardrail-gated tool id: $GATED_TOOL_ID"
 
-echo "--- Creating class-C guardrail ---"
+echo "--- Creating require_decision guardrail ---"
 GATED_GUARDRAIL_RESP=$($NATURALI_ENGINE_CLI create-guardrail \
   --project-id "$PROJECT_PUBLIC_ID" \
   --name smoke-gated-guardrail \
-  --document '{"class":"C"}')
+  --document '{"class":"require_decision"}')
 GATED_GUARDRAIL_ID=$(printf '%s\n' "$GATED_GUARDRAIL_RESP" | jq -r '.id')
-echo "Class-C guardrail id: $GATED_GUARDRAIL_ID"
+echo "require_decision guardrail id: $GATED_GUARDRAIL_ID"
 
 echo "--- Creating guardrail-gated agent (agent-scope guardrail_ids) ---"
 GATED_AGENT_RESP=$($NATURALI_ENGINE_CLI create-agent \
@@ -3368,7 +3368,7 @@ fi
 echo "guardrail attach: OK"
 
 # Force the gated tool call; tool_choice=required makes the model call it, so the
-# class-C guardrail opens a pending decision and the turn completes normally
+# require_decision guardrail opens a pending decision and the turn completes normally
 # (return-pending).
 echo "--- Running generation against the guardrail-gated tool ---"
 set +e
@@ -3421,7 +3421,7 @@ echo "Decision recurrences: OK"
 echo "--- Guardrail version archive ---"
 GUARD_V1=$($NATURALI_ENGINE_CLI get-guardrail-version \
   --guardrail-id "$GATED_GUARDRAIL_ID" --version 1)
-if [ "$(printf '%s\n' "$GUARD_V1" | jq -r '.config.document.class')" != "C" ]; then
+if [ "$(printf '%s\n' "$GUARD_V1" | jq -r '.config.document.class')" != "require_decision" ]; then
   echo "ERROR: guardrail version 1 did not archive the created document" >&2
   echo "$GUARD_V1" >&2
   exit 1
@@ -3444,11 +3444,11 @@ echo "Guardrail metadata-only edit archives nothing: OK"
 # A document change archives version 2.
 $NATURALI_ENGINE_CLI update-guardrail \
   --guardrail-id "$GATED_GUARDRAIL_ID" \
-  --document '{"class":"D"}' \
+  --document '{"class":"block"}' \
   --version_label smoke-tightened >/dev/null
 GUARD_V2=$($NATURALI_ENGINE_CLI get-guardrail-version \
   --guardrail-id "$GATED_GUARDRAIL_ID" --version 2)
-if [ "$(printf '%s\n' "$GUARD_V2" | jq -r '.config.document.class')" != "D" ] ||
+if [ "$(printf '%s\n' "$GUARD_V2" | jq -r '.config.document.class')" != "block" ] ||
   [ "$(printf '%s\n' "$GUARD_V2" | jq -r '.label')" != "smoke-tightened" ]; then
   echo "ERROR: guardrail version 2 was not archived as expected" >&2
   echo "$GUARD_V2" >&2
@@ -3460,7 +3460,7 @@ echo "Guardrail document change archives version 2: OK"
 GUARD_RESTORED=$($NATURALI_ENGINE_CLI restore-guardrail-version \
   --guardrail-id "$GATED_GUARDRAIL_ID" --version 1)
 if [ "$(printf '%s\n' "$GUARD_RESTORED" | jq -r '.version')" != "3" ] ||
-  [ "$(printf '%s\n' "$GUARD_RESTORED" | jq -r '.document.class')" != "C" ]; then
+  [ "$(printf '%s\n' "$GUARD_RESTORED" | jq -r '.document.class')" != "require_decision" ]; then
   echo "ERROR: guardrail restore did not append a new version" >&2
   echo "$GUARD_RESTORED" >&2
   exit 1
@@ -3474,7 +3474,7 @@ $NATURALI_ENGINE_CLI delete-tool --tool-id "$GATED_TOOL_ID" >/dev/null 2>&1 || t
 $NATURALI_ENGINE_CLI delete-guardrail --guardrail-id "$GATED_GUARDRAIL_ID" >/dev/null 2>&1 || true
 echo "Guardrail-gated flow cleanup: OK"
 
-# 22h. A class-B guardrail reading `runtime.tools.tool_calls.24h` against a very
+# 22h. A guard-class guardrail reading `runtime.tools.tool_calls.24h` against a very
 # high ceiling must pass, which happens only if the key resolves off the meter —
 # an unresolvable `runtime.*` var fails closed. So a tool call executing here is
 # itself proof the provider is wired.
@@ -3492,7 +3492,7 @@ echo "Activity-recorded tool id: $ACT_TOOL_ID"
 ACT_GUARDRAIL_RESP=$($NATURALI_ENGINE_CLI create-guardrail \
   --project-id "$PROJECT_PUBLIC_ID" \
   --name smoke-activity-rate-guardrail \
-  --document '{"class":"B","guard":{"<":[{"var":"runtime.tools.tool_calls.24h"},{"var":"context.action_rate_ceiling"}]}}')
+  --document '{"class":"guard","guard":{"<":[{"var":"runtime.tools.tool_calls.24h"},{"var":"context.action_rate_ceiling"}]}}')
 ACT_GUARDRAIL_ID=$(printf '%s\n' "$ACT_GUARDRAIL_RESP" | jq -r '.id')
 echo "Activity-rate guardrail id: $ACT_GUARDRAIL_ID"
 
@@ -5564,7 +5564,7 @@ FORMATION_SCOPED_KEY_RAW=$($NATURALI_ENGINE_CLI create-api-key \
   --policy_ids "[\"$FORMATION_SCOPED_POLICY_ID\"]" \
   | jq -r '.key')
 
-FORMATION_DENIED_TEMPLATE='{"resources":{"myMemoryStore":{"type":"memory_store","properties":{"name":"Smoke Authorized MemoryStore"}},"myGuardrail":{"type":"guardrail","properties":{"name":"smoke-denied-guardrail","class":"A"}}}}'
+FORMATION_DENIED_TEMPLATE='{"resources":{"myMemoryStore":{"type":"memory_store","properties":{"name":"Smoke Authorized MemoryStore"}},"myGuardrail":{"type":"guardrail","properties":{"name":"smoke-denied-guardrail","class":"execute"}}}}'
 
 PLAN_DENIED_RESP=$(NATURALI_ENGINE_TOKEN="$FORMATION_SCOPED_KEY_RAW" $NATURALI_ENGINE_CLI plan-formation \
   --project_id "$PROJECT_PUBLIC_ID" \
@@ -5768,7 +5768,7 @@ echo "--- Creating formation with a guardrail resource ---"
 GUARDRAIL_FORMATION_RESP=$($NATURALI_ENGINE_CLI create-formation \
   --project_id "$PROJECT_PUBLIC_ID" \
   --name "smoke-guardrail-formation" \
-  --template '{"resources":{"budgetGuardrail":{"type":"guardrail","properties":{"name":"smoke-formation-guardrail","class":"B","default_class":"C","guard":{"<":[{"var":"runtime.projects.cost_usd.24h"},1000]}}}}}')
+  --template '{"resources":{"budgetGuardrail":{"type":"guardrail","properties":{"name":"smoke-formation-guardrail","class":"guard","default_class":"require_decision","guard":{"<":[{"var":"runtime.projects.cost_usd.24h"},1000]}}}}}')
 GUARDRAIL_FORMATION_ID=$(printf '%s\n' "$GUARDRAIL_FORMATION_RESP" | jq -r '.id')
 GUARDRAIL_PHYS_ID=$(printf '%s\n' "$GUARDRAIL_FORMATION_RESP" | jq -r '.resources[0].physical_resource_id')
 if ! printf '%s\n' "$GUARDRAIL_PHYS_ID" | grep -q '^guard_'; then
@@ -5776,8 +5776,8 @@ if ! printf '%s\n' "$GUARDRAIL_PHYS_ID" | grep -q '^guard_'; then
   echo "$GUARDRAIL_FORMATION_RESP" >&2
   exit 1
 fi
-if [ "$($NATURALI_ENGINE_CLI get-guardrail --guardrail-id "$GUARDRAIL_PHYS_ID" | jq -r '.document.class')" != "B" ]; then
-  echo "ERROR: formation-created guardrail not queryable with class B" >&2
+if [ "$($NATURALI_ENGINE_CLI get-guardrail --guardrail-id "$GUARDRAIL_PHYS_ID" | jq -r '.document.class')" != "guard" ]; then
+  echo "ERROR: formation-created guardrail not queryable with class guard" >&2
   exit 1
 fi
 $NATURALI_ENGINE_CLI delete-formation --formation_id "$GUARDRAIL_FORMATION_ID"
@@ -6086,7 +6086,7 @@ DEL_TRIGGER_ID=$(printf '%s\n' "$($NATURALI_ENGINE_CLI create-trigger \
 DEL_GUARDRAIL_ID=$(printf '%s\n' "$($NATURALI_ENGINE_CLI create-guardrail \
   --project-id "$DEL_PROJECT_ID" \
   --name smoke-delete-guardrail \
-  --document '{"class":"C"}')" | jq -r '.id')
+  --document '{"class":"require_decision"}')" | jq -r '.id')
 
 DEL_QUOTA_ID=$(printf '%s\n' "$($NATURALI_ENGINE_CLI create-quota \
   --project-id "$DEL_PROJECT_ID" --scope project --metric requests \
@@ -6855,7 +6855,7 @@ echo "--- Guardrails module ---"
 GUARDRAIL_RESP=$($NATURALI_ENGINE_CLI create-guardrail \
   --project-id "$PROJECT_PUBLIC_ID" \
   --name smoke-budget-guardrail \
-  --document '{"default_class":"C","class":{"if":[{"<":[{"var":"args.amount"},500]},"B","C"]},"guard":{"<":[{"var":"runtime.projects.tokens.24h"},1000000]}}')
+  --document '{"default_class":"require_decision","class":{"if":[{"<":[{"var":"args.amount"},500]},"guard","require_decision"]},"guard":{"<":[{"var":"runtime.projects.tokens.24h"},1000000]}}')
 GUARDRAIL_ID=$(printf '%s\n' "$GUARDRAIL_RESP" | jq -r '.id')
 if [ -z "$GUARDRAIL_ID" ] || [ "$GUARDRAIL_ID" = "null" ]; then
   echo "ERROR: Failed to create guardrail" >&2
@@ -6868,24 +6868,24 @@ if [ "$GUARDRAIL_VERSION" != "1" ]; then
   exit 1
 fi
 
-# Dry-run: below the threshold classifies B and the spend guard passes → execute.
+# Dry-run: below the threshold classifies guard and the spend guard passes → execute.
 # The guard reads `runtime.projects.tokens.24h`, which has no pricing dependency: every
 # immediately-effective price row on this stack is for a model nothing generates
 # with, so a `cost_usd.24h` guard here would resolve to null and fail closed —
 # which is what the next case asserts on purpose.
 DRYRUN_LOW=$($NATURALI_ENGINE_CLI evaluate-guardrail --guardrail-id "$GUARDRAIL_ID" --args '{"amount":100}')
-if [ "$(printf '%s\n' "$DRYRUN_LOW" | jq -r '.class')" != "B" ] || \
-   [ "$(printf '%s\n' "$DRYRUN_LOW" | jq -r '.decision')" != "execute" ]; then
-  echo "ERROR: dry-run (amount 100) expected class B / execute" >&2
+if [ "$(printf '%s\n' "$DRYRUN_LOW" | jq -r '.class')" != "guard" ] || \
+   [ "$(printf '%s\n' "$DRYRUN_LOW" | jq -r '.outcome')" != "execute" ]; then
+  echo "ERROR: dry-run (amount 100) expected class guard / execute" >&2
   echo "$DRYRUN_LOW" >&2
   exit 1
 fi
 
-# Dry-run: at/above the threshold classifies C → route_to_approval. Nothing runs.
+# Dry-run: at/above the threshold classifies require_decision. Nothing runs.
 DRYRUN_HIGH=$($NATURALI_ENGINE_CLI evaluate-guardrail --guardrail-id "$GUARDRAIL_ID" --args '{"amount":999}')
-if [ "$(printf '%s\n' "$DRYRUN_HIGH" | jq -r '.class')" != "C" ] || \
-   [ "$(printf '%s\n' "$DRYRUN_HIGH" | jq -r '.decision')" != "route_to_approval" ]; then
-  echo "ERROR: dry-run (amount 999) expected class C / route_to_approval" >&2
+if [ "$(printf '%s\n' "$DRYRUN_HIGH" | jq -r '.class')" != "require_decision" ] || \
+   [ "$(printf '%s\n' "$DRYRUN_HIGH" | jq -r '.outcome')" != "require_decision" ]; then
+  echo "ERROR: dry-run (amount 999) expected class require_decision / require_decision" >&2
   echo "$DRYRUN_HIGH" >&2
   exit 1
 fi
@@ -6900,7 +6900,7 @@ $NATURALI_ENGINE_CLI delete-guardrail --guardrail-id "$GUARDRAIL_ID" >/dev/null
 UNPRICED_CEILING_RESP=$($NATURALI_ENGINE_CLI create-guardrail \
   --project-id "$PROJECT_PUBLIC_ID" \
   --name smoke-unpriced-ceiling-guardrail \
-  --document '{"class":"B","guard":{"<":[{"var":"runtime.projects.cost_usd.24h"},1000000]}}')
+  --document '{"class":"guard","guard":{"<":[{"var":"runtime.projects.cost_usd.24h"},1000000]}}')
 UNPRICED_CEILING_ID=$(printf '%s\n' "$UNPRICED_CEILING_RESP" | jq -r '.id')
 if [ -z "$UNPRICED_CEILING_ID" ] || [ "$UNPRICED_CEILING_ID" = "null" ]; then
   echo "ERROR: Failed to create the unpriced-ceiling guardrail" >&2
@@ -6910,7 +6910,7 @@ fi
 DRYRUN_UNPRICED=$($NATURALI_ENGINE_CLI evaluate-guardrail \
   --guardrail-id "$UNPRICED_CEILING_ID" --args '{}')
 if [ "$(printf '%s\n' "$DRYRUN_UNPRICED" | jq -r '.context_snapshot["runtime.projects.cost_usd.24h"]')" != "null" ] || \
-   [ "$(printf '%s\n' "$DRYRUN_UNPRICED" | jq -r '.decision')" != "tripwire" ]; then
+   [ "$(printf '%s\n' "$DRYRUN_UNPRICED" | jq -r '.outcome')" != "trip" ]; then
   echo "ERROR: a cost ceiling over an unpriced window did not fail closed" >&2
   echo "$DRYRUN_UNPRICED" >&2
   exit 1
@@ -6921,11 +6921,11 @@ echo "Cost ceiling over an unpriced window (fail-closed): OK"
 # Per-run cumulative ceiling: the run-scoped usage keys must be in the
 # runtime.* catalog (an uncatalogued key is rejected at write time with 400), and
 # must fail closed outside a run — the dry-run has no run in scope, so the guard
-# fails and class B trips rather than reading the counter as 0 and passing.
+# fails and the guardrail trips rather than reading the counter as 0 and passing.
 RUN_CEILING_RESP=$($NATURALI_ENGINE_CLI create-guardrail \
   --project-id "$PROJECT_PUBLIC_ID" \
   --name smoke-run-ceiling-guardrail \
-  --document '{"class":"B","guard":{"<":[{"var":"runtime.orchestrations.tokens.total"},{"var":"context.action_token_ceiling"}]}}')
+  --document '{"class":"guard","guard":{"<":[{"var":"runtime.orchestrations.tokens.total"},{"var":"context.action_token_ceiling"}]}}')
 RUN_CEILING_ID=$(printf '%s\n' "$RUN_CEILING_RESP" | jq -r '.id')
 if [ -z "$RUN_CEILING_ID" ] || [ "$RUN_CEILING_ID" = "null" ]; then
   echo "ERROR: runtime.orchestrations.tokens.total was rejected by the guardrail catalog" >&2
@@ -6936,7 +6936,7 @@ fi
 DRYRUN_RUN_CEILING=$($NATURALI_ENGINE_CLI evaluate-guardrail \
   --guardrail-id "$RUN_CEILING_ID" \
   --guardrail-context '{"action_token_ceiling":1000000}')
-if [ "$(printf '%s\n' "$DRYRUN_RUN_CEILING" | jq -r '.decision')" != "tripwire" ]; then
+if [ "$(printf '%s\n' "$DRYRUN_RUN_CEILING" | jq -r '.outcome')" != "trip" ]; then
   echo "ERROR: run-scoped ceiling did not fail closed outside a run" >&2
   echo "$DRYRUN_RUN_CEILING" >&2
   exit 1

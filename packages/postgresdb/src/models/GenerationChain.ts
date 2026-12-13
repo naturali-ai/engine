@@ -97,7 +97,7 @@ export class GenerationChain extends Model {
   /**
    * `active` while hops are still being spawned; `concluded` when a member
    * finished on its own with nothing left pending; `expired` when a held
-   * approval lapsed and the agent does not react to expiry (`on_approval_expiry`
+   * approval lapsed and the agent does not react to expiry (`on_decision_expiry`
    * = `terminate`), which is the chain's terminal case rather than a hop's;
    * `budget_exhausted` when the guard refused a hop.
    */

@@ -4183,8 +4183,8 @@ resources:
           type: 'guardrail',
           properties: {
             name: 'formation-guardrail',
-            class: 'B',
-            default_class: 'C',
+            class: 'guard',
+            default_class: 'require_decision',
             guard: { '<': [{ var: 'runtime.projects.cost_usd.24h' }, 1000] },
             context_tool_id: { ref: 'ContextTool' },
             context_mode: 'merge',
@@ -4262,7 +4262,7 @@ resources:
             type: 'guardrail',
             properties: {
               name: 'formation-guardrail',
-              class: 'C',
+              class: 'require_decision',
             },
           },
         },

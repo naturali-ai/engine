@@ -18,7 +18,7 @@ import { offeredProperties } from '../../fixtures/scriptedModel';
 
 const BLOCKED = {
   status: 'blocked',
-  reason: 'Blocked by a guardrail (class D).',
+  reason: 'Blocked by a guardrail.',
 };
 
 describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () => {
@@ -74,8 +74,8 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
       expect(turn.target.bodiesAt(`/${tool.name}`)).toEqual([{ amount: 10 }]);
     });
 
-    test('class A executes and records its evaluation against the turn', async () => {
-      const tool = await turn.gatedTool({ documents: [{ class: 'A' }] });
+    test('execute executes and records its evaluation against the turn', async () => {
+      const tool = await turn.gatedTool({ documents: [{ class: 'execute' }] });
 
       const { id, results } = await turn.generate({
         agentId: tool.agentId,
@@ -97,11 +97,11 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
         },
       });
       expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ decision: 'execute', generationId: id });
+      expect(rows[0]).toMatchObject({ outcome: 'execute', generationId: id });
     });
 
-    test('class D blocks the call and audits the decision', async () => {
-      const tool = await turn.gatedTool({ documents: [{ class: 'D' }] });
+    test('block blocks the call and audits the decision', async () => {
+      const tool = await turn.gatedTool({ documents: [{ class: 'block' }] });
 
       const { id, results } = await turn.generate({
         agentId: tool.agentId,
@@ -120,15 +120,17 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
       );
       assertGuardrailEvaluationDetail(entry.detail, 'snake');
       expect(entry.detail).toMatchObject({
-        decision: 'blocked',
+        outcome: 'block',
         guardrail_id: tool.guardrailIds[0],
         agent_id: tool.agentId,
         generation_id: id,
       });
     });
 
-    test('class C files a tool_call approval and returns pending_approval', async () => {
-      const tool = await turn.gatedTool({ documents: [{ class: 'C' }] });
+    test('require_decision files a tool_call approval and returns pending_decision', async () => {
+      const tool = await turn.gatedTool({
+        documents: [{ class: 'require_decision' }],
+      });
 
       const { id, results } = await turn.generate({
         agentId: tool.agentId,
@@ -142,7 +144,7 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
 
       expect(results).toEqual([
         {
-          status: 'pending_approval',
+          status: 'pending_decision',
           decision_id: expect.stringMatching(/^dec_/),
           expires_at: expect.any(String),
         },
@@ -165,15 +167,15 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
 
       const [entry] = await auditEntriesFor(tool.guardrailIds[0]);
       expect(entry.detail).toMatchObject({
-        decision: 'route_to_approval',
+        outcome: 'require_decision',
         decision_id: approvalId,
       });
     });
 
-    test('a class-B guard that passes executes', async () => {
+    test('a guard guard that passes executes', async () => {
       const tool = await turn.gatedTool({
         documents: [
-          { class: 'B', guard: { '<': [{ var: 'args.amount' }, 100] } },
+          { class: 'guard', guard: { '<': [{ var: 'args.amount' }, 100] } },
         ],
       });
 
@@ -185,10 +187,10 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
       expect(results).toEqual([{ ok: true }]);
     });
 
-    test('a failing class-B guard trips, files an exception and audits it', async () => {
+    test('a failing guard guard trips, files an exception and audits it', async () => {
       const tool = await turn.gatedTool({
         documents: [
-          { class: 'B', guard: { '<': [{ var: 'args.amount' }, 100] } },
+          { class: 'guard', guard: { '<': [{ var: 'args.amount' }, 100] } },
         ],
       });
 
@@ -228,7 +230,7 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
       expect(turn.target.bodiesAt(`/${tool.name}`)).toEqual([]);
 
       const [entry] = await auditEntriesFor(tool.guardrailIds[0]);
-      expect(entry.detail).toMatchObject({ decision: 'tripwire' });
+      expect(entry.detail).toMatchObject({ outcome: 'trip' });
 
       const version = `${tool.guardrailIds[0]}@1`;
       const exceptions = await pollUntil({
@@ -257,13 +259,17 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
       });
     });
 
-    test('a failing class-B guard with escalate routes to approval', async () => {
+    test('a class conditional on a failing check requires a decision', async () => {
       const tool = await turn.gatedTool({
         documents: [
           {
-            class: 'B',
-            guard: { '<': [{ var: 'args.amount' }, 100] },
-            escalate: true,
+            class: {
+              if: [
+                { '<': [{ var: 'args.amount' }, 100] },
+                'execute',
+                'require_decision',
+              ],
+            },
           },
         ],
       });
@@ -276,14 +282,16 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
       expect(
         offeredProperties({ model: turn.model, toolName: tool.name })
       ).toHaveProperty('approval_reasoning');
-      expect(results[0].status).toBe('pending_approval');
+      expect(results[0].status).toBe('pending_decision');
       expect(turn.target.bodiesAt(`/${tool.name}`)).toEqual([]);
     });
 
-    test('scopes compose stricter-wins: an agent class C beats a tool class A', async () => {
-      const agentGuardrail = await turn.createGuardrail({ class: 'C' });
+    test('scopes compose stricter-wins: an agent require_decision beats a tool execute', async () => {
+      const agentGuardrail = await turn.createGuardrail({
+        class: 'require_decision',
+      });
       const tool = await turn.createTool({
-        guardrail_ids: [await turn.createGuardrail({ class: 'A' })],
+        guardrail_ids: [await turn.createGuardrail({ class: 'execute' })],
       });
       const agentId = await turn.createAgent({
         tool_bindings: [{ tool_id: tool.id }],
@@ -295,13 +303,15 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
         calls: [{ name: tool.name, args: { amount: 1 } }],
       });
 
-      expect(results[0].status).toBe('pending_approval');
+      expect(results[0].status).toBe('pending_decision');
       const approval = await getApproval(results[0].decision_id as string);
       expect(approval.policy_version).toBe(`${agentGuardrail}@1`);
     });
 
-    test('two identical class-C proposals share one pending approval', async () => {
-      const tool = await turn.gatedTool({ documents: [{ class: 'C' }] });
+    test('two identical require_decision proposals share one pending approval', async () => {
+      const tool = await turn.gatedTool({
+        documents: [{ class: 'require_decision' }],
+      });
       const call = { name: tool.name, args: { amount: 5 } };
 
       const first = await turn.generate({
@@ -354,7 +364,9 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
       };
 
       test('each actor gets its own approval, held for its own turn', async () => {
-        const tool = await turn.gatedTool({ documents: [{ class: 'C' }] });
+        const tool = await turn.gatedTool({
+          documents: [{ class: 'require_decision' }],
+        });
         const call = { name: tool.name, args: { amount: 5 } };
 
         const a = await proposeAs({
@@ -378,7 +390,9 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
       });
 
       test('approving each runs each call', async () => {
-        const tool = await turn.gatedTool({ documents: [{ class: 'C' }] });
+        const tool = await turn.gatedTool({
+          documents: [{ class: 'require_decision' }],
+        });
         const call = { name: tool.name, args: { amount: 5 } };
         const proposals = [
           await proposeAs({
@@ -413,7 +427,9 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
       });
 
       test('one actor proposing twice still shares one approval', async () => {
-        const tool = await turn.gatedTool({ documents: [{ class: 'C' }] });
+        const tool = await turn.gatedTool({
+          documents: [{ class: 'require_decision' }],
+        });
         const call = { name: tool.name, args: { amount: 5 } };
         const actorId = await createActor('actor-a');
 
@@ -432,7 +448,7 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
       const tool = await turn.gatedTool({
         documents: [
           {
-            class: 'B',
+            class: 'guard',
             guard: { '<': [{ var: 'runtime.projects.tool_calls.24h' }, 1000] },
           },
         ],
@@ -448,9 +464,9 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
   });
 
   describe('pinned preset parameters', () => {
-    test('a class-C tool offers justification fields but never a pinned key', async () => {
+    test('a require_decision tool offers justification fields but never a pinned key', async () => {
       const tool = await turn.gatedTool({
-        documents: [{ class: 'C' }],
+        documents: [{ class: 'require_decision' }],
         tool: { preset_parameters: { amount: 10 } },
       });
 
@@ -470,7 +486,7 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
     test('the guard classifies the pinned value the call carries', async () => {
       const tool = await turn.gatedTool({
         documents: [
-          { class: 'B', guard: { '<': [{ var: 'args.amount' }, 100] } },
+          { class: 'guard', guard: { '<': [{ var: 'args.amount' }, 100] } },
         ],
         tool: { preset_parameters: { amount: 10 } },
       });
@@ -486,7 +502,7 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
 
     test('an approval freezes the pinned arguments the call would carry', async () => {
       const tool = await turn.gatedTool({
-        documents: [{ class: 'C' }],
+        documents: [{ class: 'require_decision' }],
         tool: { preset_parameters: { amount: 500 } },
       });
 
@@ -505,7 +521,7 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
     // archived agent version still can, and a release serves that version's
     // `guardrail_ids` verbatim.
     test('the dangling reference fails closed to approval', async () => {
-      const guardrailId = await turn.createGuardrail({ class: 'A' });
+      const guardrailId = await turn.createGuardrail({ class: 'execute' });
       const tool = await turn.createTool();
       const agentId = await turn.createAgent({
         tool_bindings: [{ tool_id: tool.id }],
@@ -531,11 +547,11 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
         calls: [{ name: tool.name, args: { amount: 1 } }],
       });
 
-      expect(results[0].status).toBe('pending_approval');
+      expect(results[0].status).toBe('pending_decision');
       expect(turn.target.bodiesAt(`/${tool.name}`)).toEqual([]);
       const [entry] = await auditEntriesFor(guardrailId);
       expect(entry.detail).toMatchObject({
-        decision: 'route_to_approval',
+        outcome: 'require_decision',
         guardrail_version: null,
         scope: 'agent',
       });
@@ -546,7 +562,9 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
     test('an agent-scope guardrail gates an inline tool, filing under a synthetic id', async () => {
       const name = turn.unique('inline');
       const agentId = await turn.createAgent({
-        guardrail_ids: [await turn.createGuardrail({ class: 'C' })],
+        guardrail_ids: [
+          await turn.createGuardrail({ class: 'require_decision' }),
+        ],
         tool_bindings: [
           {
             tool: {
@@ -567,7 +585,7 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
         calls: [{ name, args: { amount: 3 } }],
       });
 
-      expect(results[0].status).toBe('pending_approval');
+      expect(results[0].status).toBe('pending_decision');
       expect(turn.target.bodiesAt(`/${name}`)).toEqual([]);
       const approval = await getApproval(results[0].decision_id as string);
       expect(approval.proposed_action).toEqual({
@@ -602,7 +620,7 @@ describe('POST /api/v1/agents/:agent_id/generate — tool guardrail gate', () =>
     test('only the call that executed records an action_executed entry', async () => {
       const executed = await turn.createTool();
       const blocked = await turn.createTool({
-        guardrail_ids: [await turn.createGuardrail({ class: 'D' })],
+        guardrail_ids: [await turn.createGuardrail({ class: 'block' })],
       });
       const failing = await turn.createTool();
       turn.target.reply(`/${failing.name}`, {

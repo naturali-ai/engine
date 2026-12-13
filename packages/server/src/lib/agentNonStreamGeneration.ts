@@ -109,7 +109,7 @@ const buildToolResultMessage = (result: ClientToolResult) => {
 };
 
 // Tool-result messages for client calls the guardrail gate did NOT release
-// (class D / tripwire / pending_approval). They share the assistant turn with
+// (blocked / tripwire / pending_decision). They share the assistant turn with
 // the released calls, so they must be present before the loop resumes.
 const buildSyntheticToolResultMessages = (
   synthesizedResults: ClientToolResult[]
