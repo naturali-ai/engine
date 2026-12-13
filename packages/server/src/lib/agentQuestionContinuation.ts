@@ -29,7 +29,7 @@ const outcomeOf = (row: DecisionRow): Record<string, unknown> => {
       };
 };
 
-const continueAskingAgent = async (args: {
+const fireQuestionContinuation = async (args: {
   row: DecisionRow;
   work: ContinuedWork;
   sessionId: string | null;
@@ -44,11 +44,11 @@ const continueAskingAgent = async (args: {
       projectInternalId: row.projectId,
     }))
   ) {
-    log('continueAskingAgent: expiry is terminal id=%s', row.publicId);
+    log('fireQuestionContinuation: expiry is terminal id=%s', row.publicId);
     await recordChainExpiry(work);
     return;
   }
-  log('continueAskingAgent: id=%s status=%s', row.publicId, row.status);
+  log('fireQuestionContinuation: id=%s status=%s', row.publicId, row.status);
   await fireAgentContinuation({
     agentPublicId: work.agentId,
     projectInternalId: row.projectId,
@@ -58,6 +58,24 @@ const continueAskingAgent = async (args: {
     authority: await resolveContinuationAuthority({ item: work }),
     toolContext: args.toolContext,
   });
+};
+
+/**
+ * The continuation runs after the answer has settled, so it never rejects: a
+ * failure (the agent since deleted) is logged, never thrown into the answer.
+ */
+const continueAskingAgent = async (
+  args: Parameters<typeof fireQuestionContinuation>[0]
+): Promise<void> => {
+  try {
+    await fireQuestionContinuation(args);
+  } catch (error) {
+    log(
+      'continueAskingAgent failed id=%s %o',
+      args.row.publicId,
+      loggableError(error)
+    );
+  }
 };
 
 /**
@@ -79,12 +97,6 @@ registerDecisionSettledHandler(async ({ row, toolContext }) => {
       work,
       sessionId: row.sourceSessionId,
       toolContext,
-    }).catch((error: unknown) => {
-      log(
-        'continueAskingAgent failed id=%s %o',
-        row.publicId,
-        loggableError(error)
-      );
     });
   });
 });
