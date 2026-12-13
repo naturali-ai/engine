@@ -42,30 +42,40 @@ const projectInclude = () => {
 };
 
 /**
- * A project policy grants only on its own project's resources, and a project
- * organization policy only on its organization's and its projects', so attaching
- * either anywhere reaches no further.
+ * Every refusal of a policy document where it is attached. A project policy
+ * grants only on its own project's resources, and a project organization
+ * policy only on its organization's and its projects', so attaching either
+ * anywhere reaches no further. A project whose `publicId` is not known yet
+ * (`null`) is checked against every project.
  */
-const validatePolicy = async (args: {
-  document: PolicyDocument;
-  project: PolicyProject;
-  organization: PolicyGroupRef | null;
-}): Promise<{ valid: boolean; errors: string[] }> => {
+export const policyDocumentErrors = (args: {
+  document: unknown;
+  project: { publicId: string | null } | null;
+  organization: { publicId: string } | null;
+}): string[] => {
   if (args.organization) {
-    const errors = validateOrganizationPolicyDocument({
+    return validateOrganizationPolicyDocument({
       document: args.document,
       organizationPublicId: args.organization.publicId,
     });
-    return { valid: errors.length === 0, errors };
   }
   if (args.project) {
-    const errors = validateProjectPolicyDocument({
+    return validateProjectPolicyDocument({
       document: args.document,
       projectPublicId: args.project.publicId,
     });
-    return { valid: errors.length === 0, errors };
   }
-  return validatePolicyDocument(args.document);
+  const validation = validatePolicyDocument(args.document);
+  return validation.valid ? [] : validation.errors;
+};
+
+const validatePolicy = (args: {
+  document: PolicyDocument;
+  project: PolicyProject;
+  organization: PolicyGroupRef | null;
+}): { valid: boolean; errors: string[] } => {
+  const errors = policyDocumentErrors(args);
+  return { valid: errors.length === 0, errors };
 };
 
 /** The project or organization a stored policy belongs to. */
@@ -270,7 +280,7 @@ export const createPolicy = async (args: {
     current: false,
     owner,
   });
-  const validation = await validatePolicy({
+  const validation = validatePolicy({
     document: args.document,
     ...owner,
   });
@@ -307,7 +317,7 @@ export const updatePolicy = async (args: {
   ReturnType<typeof mapPolicy> | { invalid: true; errors: string[] }
 > => {
   assertMayWriteDenial(args);
-  const structural = await validatePolicy({
+  const structural = validatePolicy({
     document: args.document,
     project: null,
     organization: null,
@@ -329,7 +339,7 @@ export const updatePolicy = async (args: {
     current: policy.published,
     owner,
   });
-  const validation = await validatePolicy({
+  const validation = validatePolicy({
     document: args.document,
     ...owner,
   });

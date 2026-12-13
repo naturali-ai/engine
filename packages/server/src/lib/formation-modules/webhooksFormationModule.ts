@@ -1,9 +1,11 @@
+import { validateEventFilter } from '../eventMatching';
 import {
   toNullableArray,
   toNullableRecord,
   toNullableString,
   toOptionalString,
 } from '../resource-inputs/normalizers';
+import { assertTenantHttpUrl } from '../tenantUrl';
 import {
   createWebhook,
   deleteWebhook,
@@ -11,6 +13,7 @@ import {
   updateWebhook,
 } from '../webhooks';
 import { defineFormationModule } from './defineFormationModule';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 export const webhooksFormationModule = defineFormationModule({
   resourceType: 'webhook',
@@ -19,6 +22,32 @@ export const webhooksFormationModule = defineFormationModule({
     create: 'webhooks:CreateWebhook',
     update: 'webhooks:UpdateWebhook',
     delete: 'webhooks:DeleteWebhook',
+  },
+
+  extraChecks: (args) => {
+    const { properties } = args;
+    const url = properties.url;
+    if (typeof url === 'string') {
+      pushWriteCheckErrors({
+        ...args,
+        fields: ['url'],
+        check: () => {
+          assertTenantHttpUrl({ url, field: 'url' });
+        },
+      });
+    }
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['events', 'event_resources', 'event_data'],
+      check: () => {
+        validateEventFilter({
+          events: properties.events,
+          eventResources:
+            toNullableArray<string>(properties.event_resources) ?? undefined,
+          eventData: toNullableRecord(properties.event_data) ?? undefined,
+        });
+      },
+    });
   },
 
   create: ({ properties, projectId, actor }) => {

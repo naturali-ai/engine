@@ -6,11 +6,16 @@ import {
   updateDatasetItem,
 } from '../evaluationDatasets';
 import {
+  validateDatasetItemInput,
+  validateItemMetadata,
+} from '../evaluationValidation';
+import {
   toNullableString,
   toOptionalString,
 } from '../resource-inputs/normalizers';
 import { defineFormationModule } from './defineFormationModule';
 import { isObjectRecord } from './formationSpecLoader';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 const toDeclaredMetadata = (value: unknown): object | null | undefined => {
   if (value === undefined) return undefined;
@@ -69,6 +74,26 @@ export const datasetItemsFormationModule = defineFormationModule({
     delete: 'evaluations:DeleteDatasetItem',
   },
   propertiesLabel: 'DatasetItem',
+
+  extraChecks: (args) => {
+    const { properties } = args;
+    if (properties.input !== undefined) {
+      pushWriteCheckErrors({
+        ...args,
+        fields: ['input'],
+        check: () => {
+          return validateDatasetItemInput(properties.input);
+        },
+      });
+    }
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['metadata'],
+      check: () => {
+        return validateItemMetadata(toDeclaredMetadata(properties.metadata));
+      },
+    });
+  },
 
   create: ({ properties }) => {
     return createDatasetItem({

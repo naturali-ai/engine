@@ -6,6 +6,7 @@ import {
   findOrchestration,
   updateOrchestration,
 } from '../orchestrations';
+import { assertOrchestrationValid } from '../orchestrationValidation';
 import {
   camelToSnakeKey,
   convertKeys,
@@ -16,6 +17,7 @@ import {
 } from '../resource-inputs/normalizers';
 import { defineFormationModule } from './defineFormationModule';
 import { isObjectRecord } from './formationSpecLoader';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 // ── Key normalization ────────────────────────────────────────────────────
 
@@ -45,6 +47,36 @@ export const orchestrationsFormationModule = defineFormationModule({
     create: 'orchestrations:CreateOrchestration',
     update: 'orchestrations:UpdateOrchestration',
     delete: 'orchestrations:DeleteOrchestration',
+  },
+
+  // The graph's shape, as its create checks it; the agents and tools its
+  // nodes name are read from the project at apply.
+  extraChecks: (args) => {
+    const { properties } = args;
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['nodes', 'edges', 'input_schema'],
+      check: () => {
+        assertOrchestrationValid({
+          nodes: convertCollectionKeys(
+            properties.nodes,
+            snakeToCamelKey
+          ) as OrchestrationNode[],
+          edges: convertCollectionKeys(
+            properties.edges,
+            snakeToCamelKey
+          ) as OrchestrationEdge[],
+          inputSchema: toNullableObject(properties.input_schema),
+        });
+      },
+    });
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['output_mapping'],
+      check: () => {
+        parseOutputMapping(properties.output_mapping);
+      },
+    });
   },
 
   create: ({ properties, projectId, actor }) => {

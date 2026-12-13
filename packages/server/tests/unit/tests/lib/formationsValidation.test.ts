@@ -1343,6 +1343,9 @@ describe('validateFormationTemplate', () => {
     ).toBe(true);
   });
 
+  // A forcing choice declares a turn exit, as the agent's create requires.
+  const canStop = [{ type: 'has_tool_call', tool_name: 'my_tool' }];
+
   test('accepts string values for agent tool_choice', () => {
     for (const value of ['auto', 'required', 'none']) {
       const result = validateFormationTemplate({
@@ -1352,6 +1355,7 @@ describe('validateFormationTemplate', () => {
             properties: {
               ai_provider_id: 'aip_1',
               tool_choice: value,
+              stop_conditions: canStop,
             },
           },
         },
@@ -1367,12 +1371,30 @@ describe('validateFormationTemplate', () => {
           type: 'agent',
           properties: {
             ai_provider_id: 'aip_1',
-            tool_choice: { type: 'tool', name: 'my_tool' },
+            tool_choice: { type: 'tool', tool_name: 'my_tool' },
+            stop_conditions: canStop,
           },
         },
       },
     });
     expect(result.valid).toBe(true);
+  });
+
+  test('refuses a forcing tool_choice with no turn exit, as the create does', () => {
+    const result = validateFormationTemplate({
+      resources: {
+        MyAgent: {
+          type: 'agent',
+          properties: { ai_provider_id: 'aip_1', tool_choice: 'required' },
+        },
+      },
+    });
+    expect(result.errors).toEqual([
+      {
+        path: 'resources.MyAgent.properties.tool_choice',
+        message: expect.stringContaining('has_tool_call stop condition'),
+      },
+    ]);
   });
 
   test('accepts null for agent tool_choice', () => {

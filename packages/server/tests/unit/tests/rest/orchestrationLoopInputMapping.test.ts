@@ -170,7 +170,7 @@ describe('A loop node’s input_mapping', () => {
     expectRefused(res);
   });
 
-  test('a formation applying a colliding key is refused the same way', async () => {
+  test('a formation declaring a colliding key is refused before it applies', async () => {
     const res = await client()
       .post('/api/v1/formations')
       .send({
@@ -190,10 +190,14 @@ describe('A loop node’s input_mapping', () => {
         },
       });
 
-    // A deploy answers 2xx; the refusal is the formation's failure.
-    expect(res.status).toBe(201);
-    expect(res.body.status).toBe('failed');
-    expect(res.body.error.code).toBe('ORCHESTRATION_VALIDATION_FAILED');
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    expect(res.body.error.meta.details).toEqual([
+      {
+        path: 'resources.Fan.properties.nodes',
+        message: expect.stringContaining('Orchestration validation failed'),
+      },
+    ]);
   });
 
   describe('reachability', () => {

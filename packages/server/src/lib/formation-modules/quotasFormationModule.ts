@@ -1,10 +1,12 @@
 import { createQuota, deleteQuota, getQuota, updateQuota } from '../quotas';
+import { validateQuotaShape } from '../quotaShape';
 import {
   toNullableNumber,
   toNullableString,
   toOptionalString,
 } from '../resource-inputs/normalizers';
 import { defineFormationModule } from './defineFormationModule';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 export const quotasFormationModule = defineFormationModule({
   resourceType: 'quota',
@@ -13,6 +15,40 @@ export const quotasFormationModule = defineFormationModule({
     create: 'quotas:CreateQuota',
     update: 'quotas:UpdateQuota',
     delete: 'quotas:DeleteQuota',
+  },
+
+  extraChecks: (args) => {
+    const { properties } = args;
+    const required = [
+      properties.scope,
+      properties.metric,
+      properties.window,
+      properties.limit,
+    ];
+    if (required.includes(undefined)) return;
+    pushWriteCheckErrors({
+      ...args,
+      fields: [
+        'scope',
+        'metric',
+        'window',
+        'mode',
+        'limit',
+        'on_unpriced',
+        'meter_type',
+      ],
+      check: () => {
+        return validateQuotaShape({
+          scope: properties.scope,
+          metric: properties.metric,
+          window: properties.window,
+          mode: toOptionalString(properties.mode) ?? 'enforce',
+          limit: properties.limit,
+          onUnpriced: toOptionalString(properties.on_unpriced),
+          meterType: toOptionalString(properties.meter_type),
+        });
+      },
+    });
   },
 
   create: ({ properties, projectId }) => {

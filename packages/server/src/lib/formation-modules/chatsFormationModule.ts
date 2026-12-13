@@ -1,9 +1,11 @@
 import { createChat, deleteChat, getChat } from '../chats';
+import { validateModelRouteExclusivity } from '../modelRoutes';
 import {
   toNullableString,
   toOptionalString,
 } from '../resource-inputs/normalizers';
 import { defineFormationModule } from './defineFormationModule';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 // Chats do not support updates: declaring no `update` makes an apply validate
 // the properties and then no-op, rather than reporting a change it never made.
@@ -15,6 +17,20 @@ export const chatsFormationModule = defineFormationModule({
     srnResourceType: 'chat',
     create: 'chats:CreateChat',
     delete: 'chats:DeleteChat',
+  },
+
+  extraChecks: (args) => {
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['model', 'ai_provider_id'],
+      check: () => {
+        return validateModelRouteExclusivity({
+          modelRouteId: null,
+          aiProviderId: toOptionalString(args.properties.ai_provider_id),
+          model: toNullableString(args.properties.model),
+        });
+      },
+    });
   },
 
   create: ({ properties, projectId }) => {

@@ -1,15 +1,18 @@
 import {
+  CONVERSATION_STATUSES,
   createConversation,
   deleteConversation,
   getConversation,
   updateConversation,
 } from '../conversations';
+import { assertEnumField } from '../enumField';
 import { lookupActorInternalId } from '../formationLookups';
 import {
   toNullableString,
   toOptionalString,
 } from '../resource-inputs/normalizers';
 import { defineFormationModule } from './defineFormationModule';
+import { pushWriteCheckErrors } from './formationWriteCheck';
 
 export const conversationsFormationModule = defineFormationModule({
   resourceType: 'conversation',
@@ -18,6 +21,20 @@ export const conversationsFormationModule = defineFormationModule({
     create: 'conversations:CreateConversation',
     update: 'conversations:UpdateConversation',
     delete: 'conversations:DeleteConversation',
+  },
+
+  extraChecks: (args) => {
+    pushWriteCheckErrors({
+      ...args,
+      fields: ['status'],
+      check: () => {
+        assertEnumField({
+          field: 'status',
+          value: toOptionalString(args.properties.status),
+          allowed: CONVERSATION_STATUSES,
+        });
+      },
+    });
   },
 
   create: async ({ properties, projectId }) => {
