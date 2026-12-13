@@ -81,6 +81,7 @@ export const guardrailsFormationModule = defineFormationModule({
       document: buildGuardrailDocument(properties)!,
       contextToolId: toNullableString(properties.context_tool_id),
       contextMode: toNullableString(properties.context_mode),
+      deciderId: toNullableString(properties.decider_id),
     });
   },
 
@@ -94,6 +95,7 @@ export const guardrailsFormationModule = defineFormationModule({
       document: buildGuardrailDocument(properties),
       contextToolId: toNullableString(properties.context_tool_id),
       contextMode: toNullableString(properties.context_mode),
+      deciderId: toNullableString(properties.decider_id),
     });
   },
 
@@ -119,6 +121,7 @@ export const guardrailsFormationModule = defineFormationModule({
       ),
       context_tool_id: guardrail.context_tool_id,
       context_mode: guardrail.context_mode,
+      decider_id: guardrail.decider_id,
     };
   },
 });

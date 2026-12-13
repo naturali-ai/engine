@@ -7,6 +7,7 @@ import {
   approvalAnswerOf,
   approvalQuestionOf,
 } from './approvalQuestion';
+import type { DecisionChain } from './decisionChain';
 import {
   announceDecision,
   type DecisionRow,
@@ -14,12 +15,13 @@ import {
   registerDecisionSettledHandler,
 } from './decisionRecord';
 import { loggableError } from './loggableError';
+import { isPlainObject } from './plainObject';
 import { isUniqueViolation } from './uniqueViolation';
 
 const log = createDebug('naturali-engine:decisions');
 
 /**
- * The decisions the engine opens to wait on a person's approval: a held tool
+ * The decisions the engine opens to wait on an approval: a held tool
  * call (`generation`), a parked `approval` node (`orchestration_run`), a
  * parked `requires_approval` transition (`task`) or a playbook `decision`
  * node (`playbook_case`). Each holds one `approval` question about a frozen
@@ -135,10 +137,20 @@ const outcomeOf = (
   return answer.approved ? 'approved' : 'rejected';
 };
 
+// A chained machine decision that failed refuses the call: nothing approved it.
+const failureReasonOf = (row: DecisionRow): string | null => {
+  if (row.status !== 'failed') return null;
+  const error: unknown = row.error;
+  return isPlainObject(error) && typeof error.message === 'string'
+    ? error.message
+    : 'The decision failed.';
+};
+
 const decisionOutputOf = (row: DecisionRow): DecisionOutput => {
   const answer = approvalAnswerOf(row.answers);
   const answeredBy = (row.answeredBy ?? {}) as { type?: string; id?: string };
-  return {
+  const failure = failureReasonOf(row);
+  const output: DecisionOutput = {
     decision: row.status === 'expired' ? 'expired' : outcomeOf(answer),
     decisionId: row.publicId,
     resolvedByPrincipalType: answeredBy.type ?? null,
@@ -147,6 +159,9 @@ const decisionOutputOf = (row: DecisionRow): DecisionOutput => {
     reason: answer?.reason ?? null,
     result: null,
   };
+  return failure === null
+    ? output
+    : { ...output, decision: 'rejected', editedArgs: null, reason: failure };
 };
 
 /**
@@ -196,6 +211,8 @@ export type OpenApprovalArgs = {
   policyVersion?: string | null;
   /** The approval question's instructions, over the default ones. */
   instructions?: string | null;
+  /** The guardrail decisions the held call still needs after this one. */
+  chain?: DecisionChain | null;
 };
 
 const findPendingByDedupKey = (args: {
@@ -264,6 +281,7 @@ export const approvalDecisionRow = (args: OpenApprovalArgs) => {
     idempotencyKey: args.idempotencyKey,
     idempotencyDigest: args.idempotencyDigest,
     taskPayload: args.taskPayload,
+    chain: args.chain,
   };
 };
 

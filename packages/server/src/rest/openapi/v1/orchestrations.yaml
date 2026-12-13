@@ -1944,7 +1944,8 @@ components:
           type: string
           description: >-
             Label to match: a condition node's output, a decision's
-            `approved`, `rejected` or `expired`,
+            `approved`, `rejected` or `expired` (`rejected` also for a tool
+            node a guardrail's decider refused),
             `blocked` / `tripwire` for a tool node a guardrail blocked or tripped, `unknown`
             for an interrupted `on_interrupted: unknown` tool node, or, for a
             node that failed once its retries are spent, `error:<CODE>` (that

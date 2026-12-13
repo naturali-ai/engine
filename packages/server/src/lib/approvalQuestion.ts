@@ -2,10 +2,9 @@ import { DomainError } from '../errors';
 import { isPlainObject } from './plainObject';
 
 /**
- * The `approval` question: whether a person lets the action a decision
- * proposes run. Only a decision the engine opens holds one, and it holds
- * nothing else, so a decision is an approval exactly when its question set is
- * this one.
+ * The `approval` question: whether the action a decision proposes runs. A
+ * decision holding one holds nothing else, so a decision is an approval
+ * exactly when its question set is this one.
  */
 
 export const APPROVAL_QUESTION_NAME = 'approval';

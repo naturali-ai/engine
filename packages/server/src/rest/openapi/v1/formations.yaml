@@ -2392,6 +2392,14 @@ components:
           enum: [merge, replace, null]
           description: >-
             How tool-fetched context combines with the caller-supplied context.
+        decider_id:
+          x-naturali-engine-ref: deciders
+          type: string
+          nullable: true
+          description: >-
+            The decider that approves a call this guardrail holds for a
+            decision. It asks one `approval` question and no other. Null: a
+            person answers.
 
     DeciderResourceProperties:
       description: >-

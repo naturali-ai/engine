@@ -1,5 +1,7 @@
 import { DomainError } from '../errors';
+import type { WireAnswerer } from './deciderAnswerer';
 import { answersByName, type DecisionAnswer } from './deciderQuestions';
+import type { DecisionOutcome } from './decisionBackends';
 import { evaluateLogic, isLogic, logicProblem } from './jsonLogicMapping';
 import { isPlainObject } from './plainObject';
 import { type StoredError, toStoredError } from './storedError';
@@ -127,4 +129,47 @@ export const escalationVerdict = (args: {
       }),
     };
   }
+};
+
+export type Escalation = {
+  when: object;
+  expiresIn: number;
+  answerer: WireAnswerer;
+};
+
+/** The machine's answer, or the hand-over to a person it escalates to. */
+export const escalatedOutcome = (args: {
+  outcome: DecisionOutcome;
+  escalation: Escalation;
+}) => {
+  const { outcome, escalation } = args;
+  if (outcome.status === 'completed') {
+    const verdict = escalationVerdict({
+      when: escalation.when,
+      answers: outcome.answers,
+    });
+    if (!verdict.escalate) {
+      return { status: 'completed' as const, outcome };
+    }
+    return {
+      status: 'pending' as const,
+      expiresInSeconds: escalation.expiresIn,
+      escalatedFrom: {
+        answerer: escalation.answerer,
+        answers: outcome.answers,
+        error: verdict.error,
+        generation_id: outcome.generationId,
+      },
+    };
+  }
+  return {
+    status: 'pending' as const,
+    expiresInSeconds: escalation.expiresIn,
+    escalatedFrom: {
+      answerer: escalation.answerer,
+      answers: null,
+      error: outcome.error,
+      generation_id: null,
+    },
+  };
 };

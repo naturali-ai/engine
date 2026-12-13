@@ -213,6 +213,13 @@ export class Decision extends Model {
   @Column({ type: DataType.JSON, allowNull: true })
   declare taskPayload: Record<string, unknown> | null;
 
+  /**
+   * The guardrail decisions a held call still needs after this one, and
+   * whether the gate or this decision's settlement asks them. Never on the wire.
+   */
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare chain: object | null;
+
   /** Until when the evaluating process owns an unsettled decision. */
   @Column({ type: DataType.DATE, allowNull: true })
   declare leaseExpiresAt: Date | null;

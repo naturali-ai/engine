@@ -136,7 +136,7 @@ describe('Approval decisions', () => {
   });
 
   describe('POST /api/v1/decisions with an approval question', () => {
-    test('is refused: only the engine opens an approval', async () => {
+    test('is refused: inline questions hold no approval', async () => {
       const res = await authenticatedTestClient(adminToken)
         .post('/api/v1/decisions')
         .send({
@@ -146,22 +146,6 @@ describe('Approval decisions', () => {
             { type: 'approval', name: 'approval', instructions: 'Approve?' },
           ],
           input: 'x',
-        });
-
-      expect(res.status).toBe(400);
-      expect(res.body.error.code).toBe('VALIDATION_FAILED');
-    });
-
-    test('a decider declaring one is refused', async () => {
-      const res = await authenticatedTestClient(adminToken)
-        .post('/api/v1/deciders')
-        .send({
-          project_id: projectId,
-          name: 'approver',
-          answerer: { type: 'person' },
-          questions: [
-            { type: 'approval', name: 'approval', instructions: 'Approve?' },
-          ],
         });
 
       expect(res.status).toBe(400);
