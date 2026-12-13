@@ -58,7 +58,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `max_context_messages`     | number           | Maximum number of recent messages sent to the model per generation — see [Context Window Limiting](#context-window-limiting)                                                   |
 | `single_session_per_actor` | boolean          | When `true`, only one open session per `actor_id` is allowed — see [Single Session Per Actor](#single-session-per-actor)                                                       |
 | `trace_content_mode`       | string \| null   | `null` (default) inherits the project's setting; `none` opts this agent into [zero-retention](#zero-retention) — its trace and generation content is never written             |
-| `on_decision_expiry`       | string \| null   | What happens when a held tool call expires un-approved — `null`/`terminate` (default) ends the chain, `react` reports it to the agent. See [Decision Expiry](#decision-expiry) |
+| `on_decision_expiry`       | string \| null   | What happens when a held tool call or a question asked of a person expires unanswered — `null`/`terminate` (default) ends the chain, `react` reports it to the agent. See [Decision Expiry](#decision-expiry) |
 | `timezone`                 | string           | IANA timezone the [instruction tokens](#instruction-tokens) render in (default: `UTC`)                                                                                         |
 | `version`                  | number           | Current config version, starting at `1` — see [Versioning and Staged Rollout](#versioning-and-staged-rollout)                                                                  |
 | `active_release`           | object/null      | Staged rollout in progress, or `null` when all traffic serves this config — see [Staged Rollout](#staged-rollout)                                                              |
@@ -1368,7 +1368,7 @@ A generation event names the generation (`resource_type: generation`, `resource_
 
 ### Decision Expiry
 
-A [held tool call](./deciders.md#approvals) nobody decides expires after its TTL; `on_decision_expiry` decides what follows:
+A [held tool call](./deciders.md#approvals) or a [question the agent asked a person](./deciders.md#asked-from-an-agents-turn) nobody answers expires after its TTL; `on_decision_expiry` decides what follows:
 
 | Value                            | Behavior                                                                                                          |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |

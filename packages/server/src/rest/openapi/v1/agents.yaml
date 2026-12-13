@@ -1965,7 +1965,8 @@ components:
           # in the enum — otherwise the generated SDK type omits it.
           enum: [terminate, react, null]
           description: >-
-            What happens when one of this agent's held tool calls expires
+            What happens when one of this agent's held tool calls, or a decision
+            it asked a person, expires
             unanswered. `null` (the default) and `terminate` end the chain
             there — the expired decision, its `decisions.expired` event and the
             auto-filed `decision_expired` exception are the whole record.
@@ -2559,7 +2560,8 @@ components:
           # in the enum — otherwise the generated SDK type omits it.
           enum: [terminate, react, null]
           description: >-
-            What happens when one of this agent's held tool calls expires
+            What happens when one of this agent's held tool calls, or a decision
+            it asked a person, expires
             unanswered. `null` (the default) and `terminate` end the chain
             there — the expired decision, its `decisions.expired` event and the
             auto-filed `decision_expired` exception are the whole record.
@@ -2840,7 +2842,8 @@ components:
           # in the enum — otherwise the generated SDK type omits it.
           enum: [terminate, react, null]
           description: >-
-            What happens when one of this agent's held tool calls expires
+            What happens when one of this agent's held tool calls, or a decision
+            it asked a person, expires
             unanswered. `null` (the default) and `terminate` end the chain
             there — the expired decision, its `decisions.expired` event and the
             auto-filed `decision_expired` exception are the whole record.

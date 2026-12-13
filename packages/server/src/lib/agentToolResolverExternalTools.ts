@@ -10,6 +10,7 @@ import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import type { AgentAuthority } from './agentAuthority';
+import { askedDecisionAnswer } from './agentQuestion';
 import { buildNaturaliEngineRequestBody } from './agentToolResolverNaturaliEngineBody';
 import {
   builtinActionToolName,
@@ -125,7 +126,7 @@ export const executeNaturaliEngineTool = async (
     // The non-2xx rule is `dispatchApiRequestOrThrow`'s, shared with the MCP
     // surface; the error is relayed as REST answers it, so `isRetriableError`
     // reads its own status.
-    return await meterToolExecution({
+    const answer = await meterToolExecution({
       meter: args.meter,
       send: (markSent) => {
         markSent({ input: args.rawArgs, action: args.def.name });
@@ -160,6 +161,7 @@ export const executeNaturaliEngineTool = async (
         );
       },
     });
+    return askedDecisionAnswer({ action: args.def.name, answer });
   } catch (error) {
     log('builtin tool error: %s', toolId);
     args.logToolCallingError({

@@ -34,6 +34,11 @@ import {
   type HeldCallColumns,
 } from './decisionHeldCall';
 import {
+  type DecisionOrigin,
+  personDecisionOrigin,
+  sourceColumnsOf,
+} from './decisionOrigin';
+import {
   announceDecision,
   DECISION_LEASE_MS,
   decisions,
@@ -120,13 +125,6 @@ const evaluateDecision = async (args: {
   if (written) await announceDecision(args);
 };
 
-/** The work a decision holds, resumed on its answer or expiry. */
-export type DecisionOrigin = {
-  type: 'orchestration_run';
-  id: string;
-  node: string;
-};
-
 type DecisionRecord = {
   projectId: number;
   deciderId: string | null;
@@ -148,9 +146,7 @@ const rowOf = (args: DecisionRecord) => {
     answererType: args.answerer.type,
     answererId: args.answerer.id ?? null,
     metadata: args.metadata ?? null,
-    sourceType: args.origin?.type ?? null,
-    sourceId: args.origin?.id ?? null,
-    sourceNode: args.origin?.node ?? null,
+    ...sourceColumnsOf(args.origin),
     ...args.held,
   };
 };
@@ -254,6 +250,8 @@ type CreateDecisionArgs = {
   personAnswers: PersonAnswers;
   /** The work that waits on the decision. */
   origin?: DecisionOrigin;
+  /** The generation whose turn asks it, continued when a person answers. */
+  askedBy?: string | null;
   /** The guardrail-held call an approval decider decides; only it asks one. */
   held?: HeldCallColumns;
 };
@@ -302,6 +300,7 @@ export const createDecision = async (
     parseDecisionInput(args.input);
     return recordForPerson({
       ...record,
+      origin: await personDecisionOrigin(args),
       expiresIn: parseExpiresIn({ value: args.expiresIn, path: 'expires_in' }),
     });
   }
@@ -356,6 +355,8 @@ export const createInlineDecision = async (args: {
   source: string;
   /** The work that waits on the decision. */
   origin?: DecisionOrigin;
+  /** The generation whose turn asks it, continued when a person answers. */
+  askedBy?: string | null;
   /** The guardrail-held call an approval decider decides; only it asks one. */
   held?: HeldCallColumns;
 }): Promise<MappedDecision> => {
@@ -382,6 +383,7 @@ export const createInlineDecision = async (args: {
     parseDecisionInput(args.input);
     return recordForPerson({
       ...record,
+      origin: await personDecisionOrigin(args),
       expiresIn: parseExpiresIn({ value: args.expiresIn, path: 'expires_in' }),
     });
   }

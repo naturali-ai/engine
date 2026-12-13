@@ -400,7 +400,7 @@ A tool call's `status` says what answered it:
 | `executed`            | the tool ran and returned                                          |
 | `failed`              | the tool ran and threw, or answered an error relayed as its result |
 | `blocked`, `tripwire` | a [guardrail](./guardrails.md) stopped it; the tool did not run    |
-| `pending_decision`    | a guardrail required a decision; the tool did not run              |
+| `pending_decision`    | a guardrail required a decision and the tool did not run, or the call asked a person a decision |
 | `denied`              | the agent's authority refused it; the tool did not run             |
 
 Rows hold ids, indexes, statuses and durations, never a tool's name, arguments, result or
