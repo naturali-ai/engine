@@ -8,7 +8,6 @@ import {
   Table,
 } from '@ttoss/postgresdb';
 
-import { withDecisionNodes } from '../utils/playbookDecisionNodes';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { PlaybookCase } from './PlaybookCase';
 import { PlaybookVersion } from './PlaybookVersion';
@@ -76,14 +75,7 @@ export class Playbook extends Model {
    * reorders object keys, so a node would read back in another field order
    * than it was written.
    */
-  @Column({
-    type: DataType.JSON,
-    allowNull: false,
-    get(this: Playbook) {
-      // expand-contract: 2026-12-12-playbook-decision-nodes
-      return withDecisionNodes(this.getDataValue('definition'));
-    },
-  })
+  @Column({ type: DataType.JSON, allowNull: false })
   declare definition: object;
 
   // Public ids of the policies its work runs under; queried by policy.

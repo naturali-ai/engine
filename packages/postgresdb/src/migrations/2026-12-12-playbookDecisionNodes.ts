@@ -10,9 +10,7 @@ import { AUTHORITY_TABLES } from './srnRewriteRows';
  * A playbook node waiting on a person's confirmation is a `decision` node,
  * answered through its decision. Every stored statement granting
  * `playbooks:ConfirmPlaybookCaseNode` grants `deciders:AnswerDecision` on
- * `playbook_case` decisions instead. Stored `confirm` nodes are read as
- * `decision` nodes until the contract rewrites them, since the previous
- * release refuses a `decision` node it reads.
+ * `playbook_case` decisions instead.
  */
 const GRANT_COLUMNS = [
   { table: 'policies', column: 'document' },
@@ -25,7 +23,9 @@ const GRANT_COLUMNS = [
 
 type Pending = { table: string; id: unknown; value: unknown };
 
-const pendingGrants = async (context: MigrationContext): Promise<Pending[]> => {
+export const pendingConfirmGrants = async (
+  context: MigrationContext
+): Promise<Pending[]> => {
   const pending: Pending[] = [];
   const marker = CONFIRM.split(':')[0];
   for (const { table, column } of GRANT_COLUMNS) {
@@ -51,8 +51,10 @@ const pendingGrants = async (context: MigrationContext): Promise<Pending[]> => {
   return pending;
 };
 
-const rewriteGrants = async (context: MigrationContext): Promise<void> => {
-  const pending = await pendingGrants(context);
+export const rewriteConfirmGrants = async (
+  context: MigrationContext
+): Promise<void> => {
+  const pending = await pendingConfirmGrants(context);
   context.say(
     `rewriting playbook confirmation grants in ${pending.length} rows`
   );
@@ -86,9 +88,9 @@ export const playbookDecisionNodes = defineMigration({
   description:
     'Grants of playbooks:ConfirmPlaybookCaseNode become grants of deciders:AnswerDecision on playbook_case decisions.',
   isApplied: async (context) => {
-    return (await pendingGrants(context)).length === 0;
+    return (await pendingConfirmGrants(context)).length === 0;
   },
   up: async (context) => {
-    await rewriteGrants(context);
+    await rewriteConfirmGrants(context);
   },
 });

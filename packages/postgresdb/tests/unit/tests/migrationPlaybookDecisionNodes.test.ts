@@ -4,7 +4,6 @@ import { createMigrationRunner } from '@ttoss/postgresdb';
 // The built output, not `src`: Babel rejects a decorated `declare` field.
 import { MIGRATIONS } from '../../../dist/index.cjs';
 import { rewritePlaybookConfirmGrants } from '../../../src/migrations/playbookConfirmGrantRewrite';
-import { withDecisionNodes } from '../../../src/utils/playbookDecisionNodes';
 import { createDatabase, dropDatabase, selectRows } from './migrationFixtures';
 
 jest.setTimeout(180_000);
@@ -182,31 +181,6 @@ describe('rewritePlaybookConfirmGrants', () => {
     };
     expect(rewritePlaybookConfirmGrants(all)).toEqual(all);
     expect(rewritePlaybookConfirmGrants(other)).toEqual(other);
-  });
-});
-
-describe('withDecisionNodes', () => {
-  // expand-contract: 2026-12-12-playbook-decision-nodes
-  test('reads a stored confirm node as a decision node', () => {
-    expect(
-      withDecisionNodes({
-        nodes: [
-          { id: 'a', kind: 'collect' },
-          { id: 'b', kind: 'confirm' },
-        ],
-      })
-    ).toEqual({
-      nodes: [
-        { id: 'a', kind: 'collect' },
-        { id: 'b', kind: 'decision' },
-      ],
-    });
-  });
-
-  test('returns any other value as it is', () => {
-    const definition = { nodes: [{ id: 'a', kind: 'decision' }] };
-    expect(withDecisionNodes(definition)).toBe(definition);
-    expect(withDecisionNodes(null)).toBeNull();
   });
 });
 
