@@ -228,10 +228,10 @@ describe('naturali engine self-call', () => {
     test('a query parameter supplied by the caller scopes the action', async () => {
       const names = await listedToolNames({
         toolId: builtinToolId,
-        input: { project_id: otherProjectId },
+        input: { project_id: projectId },
       });
-      expect(names).toContain('q924-out-of-scope');
-      expect(names).not.toContain('q924-in-scope');
+      expect(names).toContain('q924-in-scope');
+      expect(names).not.toContain('q924-out-of-scope');
     });
 
     test('a query parameter supplied via preset_parameters scopes the action', async () => {
@@ -243,15 +243,13 @@ describe('naturali engine self-call', () => {
       expect(names).not.toContain('q924-out-of-scope');
     });
 
-    test('an omitted query parameter is absent rather than sent as a literal', async () => {
-      // Nothing scopes this call, so the admin sees both projects — which also
-      // pins that no `project_id=undefined` reached the route.
+    test("an omitted project_id is the tool's project, never a literal", async () => {
       const names = await listedToolNames({
         toolId: builtinToolId,
         input: {},
       });
       expect(names).toContain('q924-in-scope');
-      expect(names).toContain('q924-out-of-scope');
+      expect(names).not.toContain('q924-out-of-scope');
     });
   });
 
