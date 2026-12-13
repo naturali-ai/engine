@@ -1663,8 +1663,11 @@ components:
         prompt:
           type: string
           description: >-
-            Read by no node type; an `agent` node's message is its
-            `input_mapping`.
+            For agent nodes — a literal instruction, never a template or JSON
+            Logic, sent first in the node's user message; the `input_mapping`
+            result follows it as `key: value` lines. Any other node type
+            declaring it is refused with `400 ORCHESTRATION_VALIDATION_FAILED`.
+            Distinct from `required_action.prompt` on a parked run.
         decider_id:
           x-naturali-engine-ref: deciders
           type: string
@@ -1752,6 +1755,8 @@ components:
             is a literal. Any other object or array is evaluated key by key
             (item by item for an array) at any depth; keys are copied as
             written, so a dotted key such as `post.fields` stays one key.
+            On an `agent` node each key becomes a `key: value` line of its
+            user message, after `prompt` when the node sets one.
             On a `sub_orchestration` node the result is the child run's input.
             On a `loop` node it is added to each child's input beside
             `{ <item_variable>: <item> }`, evaluated against the run state with

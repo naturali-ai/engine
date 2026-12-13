@@ -118,6 +118,7 @@ import { approvalsAreDecisions } from './2026-12-12-approvalsAreDecisions';
 import { decisionNodes } from './2026-12-12-decisionNodes';
 import { playbookDecisionNodes } from './2026-12-12-playbookDecisionNodes';
 import { guardrailOutcomes } from './2026-12-13-guardrailOutcomes';
+import { orchestrationNodePromptAgentOnly } from './2026-12-13-orchestrationNodePromptAgentOnly';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -256,5 +257,6 @@ export const MIGRATIONS: Migration[] = [
   approvalsAreDecisions,
   playbookDecisionNodes,
   decisionNodes,
+  orchestrationNodePromptAgentOnly,
   guardrailOutcomes,
 ];

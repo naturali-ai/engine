@@ -187,8 +187,14 @@ export const executeAgentNode = async (args: {
       return `${k}: ${JSON.stringify(v)}`;
     })
     .join('\n');
+  // The prompt is a literal instruction; everything dynamic is input_mapping.
+  const content = [node.prompt, contextLines]
+    .filter((part) => {
+      return typeof part === 'string' && part !== '';
+    })
+    .join('\n\n');
   const messages: Array<{ role: string; content: string }> = [
-    { role: 'user', content: contextLines || '(no input)' },
+    { role: 'user', content: content || '(no input)' },
   ];
 
   const result = await createGeneration({

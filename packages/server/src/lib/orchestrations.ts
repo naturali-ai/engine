@@ -90,7 +90,8 @@ export type OrchestrationNode = {
   // transform/condition node — JSON Logic rule (https://jsonlogic.com)
   expression?: unknown;
   // knowledge node fields are provided via input_mapping
-  // Read by no node type; kept so a stored graph round-trips.
+  // agent node — a literal instruction leading its message; refused on other
+  // types (`TYPE_SCOPED_NODE_FIELDS`).
   prompt?: string;
   // decision node — opens a decision on exactly one of `deciderId`, inline
   // `questions` with an `answerer`, or a `proposedAction` a person approves.
