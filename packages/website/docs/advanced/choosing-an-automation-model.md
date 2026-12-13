@@ -44,7 +44,7 @@ Escalate to a graph only when the work needs something an agent loop cannot expr
 | --- | --- |
 | **Steps run in parallel and rejoin** | [Parallel execution rounds](/docs/modules/orchestrations#parallel-execution) and [`activation_group` fan-in](/docs/modules/orchestrations#activation-groups-fan-in). An agent loop is sequential |
 | **The branch must be auditable, not inferred** | A [`condition` node](/docs/modules/orchestrations#node-types) emits a label an edge selects on, and every attempt lands in a [node execution](/docs/modules/orchestrations#node-executions) record. A model choosing its own next step leaves no such record |
-| **A human signs off mid-run** | [`human`](/docs/modules/orchestrations#human-nodes) and [`approval`](/docs/modules/orchestrations#approval-nodes) nodes park the run and resume it later |
+| **A human signs off mid-run** | A [`decision`](/docs/modules/orchestrations#decision-nodes) node parks the run on a decision a person answers and resumes it later |
 | **The wait outlives the request** | [Durable background execution](/docs/modules/orchestrations#durable-background-execution) — `delay`, `poll`, and the `sleeping` status let a run span hours or days holding no connection open |
 | **The entity revisits states over days** | A [workflow](/docs/modules/workflows) — see the rest of this page |
 
@@ -75,7 +75,7 @@ Both are started by a client, or by a [trigger](/docs/modules/triggers):
 | **A board query** — [`GET /tasks?workflow_id=…&state=…`](/docs/api/tasks/list-tasks) is one column, with zero app-side state | —                                                                         |
 | **Append-only transition history** with `principal_type` (`user`/`api_key`/`automation`/`approval`) | Node executions record execution, not who moved what                     |
 | **Caller-owned mutable `payload`** (shallow-merged on `PATCH`, validated by `payload_schema`)   | A run's `state` is engine-owned                                           |
-| **Approval-gated _transitions_** (`requires_approval` parks the move itself)                    | An `approval` node gates a tool call, not a state change                   |
+| **Approval-gated _transitions_** (`requires_approval` parks the move itself)                    | A `decision` node gates a tool call, not a state change                   |
 | **Stall detection** — `stalled_after` emits `tasks.stalled`, re-armed on the next transition    | A run has no "sat here too long" concept                                  |
 | **Alternate entry points** — create a task directly in a named state                            | —                                                                         |
 

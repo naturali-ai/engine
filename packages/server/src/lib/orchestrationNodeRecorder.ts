@@ -71,11 +71,15 @@ const summarizeNodeResult = (
   if (execResult.kind === 'requires_action') {
     return {
       status: 'requires_action',
-      output: {
-        prompt: execResult.prompt,
-        context: execResult.context,
-        ...(execResult.options ? { options: execResult.options } : {}),
-      },
+      output: Object.fromEntries(
+        Object.entries({
+          prompt: execResult.prompt,
+          context: execResult.context,
+          decision_id: execResult.decisionId,
+        }).filter(([, value]) => {
+          return value !== undefined;
+        })
+      ),
     };
   }
   if (execResult.kind === 'condition') {

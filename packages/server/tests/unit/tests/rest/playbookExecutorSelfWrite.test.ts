@@ -9,6 +9,7 @@ import {
 } from '../../fixtures/agentToolTurn';
 import { approvalAnswer } from '../../fixtures/approvalDecisions';
 import { testGrant } from '../../fixtures/bootstrap';
+import { answerPark, parkNode } from '../../fixtures/decisionPark';
 import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { authenticatedTestClient } from '../../testClient';
 
@@ -240,7 +241,7 @@ describe("Playbook writes from a case's own tool and orchestration executors", (
         project_id: turn.projectId,
         name: turn.unique('child'),
         nodes: [
-          { id: 'ask', type: 'human', prompt: 'Write back?' },
+          parkNode({ id: 'ask', instructions: 'Write back?' }),
           {
             id: 'call',
             type: 'tool',
@@ -264,7 +265,7 @@ describe("Playbook writes from a case's own tool and orchestration executors", (
             orchestration_id: child.body.id,
             input_mapping: { case_id: { var: 'input.case_id' } },
           },
-          { id: 'hold', type: 'human', prompt: 'Hold' },
+          parkNode({ id: 'hold', instructions: 'Hold' }),
         ],
         edges: [{ from: 'sub', to: 'hold' }],
       });
@@ -431,9 +432,14 @@ describe("Playbook writes from a case's own tool and orchestration executors", (
     };
 
     const resume = async (runId: string) => {
-      const res = await admin()
-        .post(`/api/v1/orchestration-runs/${runId}/human-input`)
-        .send({ node_id: 'ask', output: { ok: true } });
+      const run = await db.OrchestrationRun.findOne({
+        where: { publicId: runId },
+      });
+      const res = await answerPark({
+        token: turn.adminToken,
+        decisionId: (run!.requiredAction as { decisionId: string }).decisionId,
+        value: { ok: true },
+      });
       expect(res.status).toBe(200);
       expect(writeBacks).toHaveLength(1);
       return writeBacks[0];

@@ -8,11 +8,12 @@ import type {
   LevelProbability,
   ScoreQuestion,
 } from './deciderQuestions';
+import { machineValueAnswer } from './deciderQuestions';
 import { isPlainObject } from './plainObject';
 
 /**
  * The contract a decider's tool answers in, OpenAI's Decisions API response:
- * `{ answers: [{ type?, name, probability | choice | score, probabilities?, confidence? }] }`.
+ * `{ answers: [{ type?, name, probability | choice | score | value, probabilities?, confidence? }] }`.
  *
  * Strict on `answers`, since it is what the decision stores: every question
  * answered once, no other name, no field the contract does not define, so it
@@ -27,6 +28,7 @@ const ANSWER_FIELDS: Record<DeciderQuestion['type'], ReadonlySet<string>> = {
   predicate: new Set(['type', 'name', 'probability']),
   choice: new Set(['type', 'name', 'choice', 'probabilities', 'confidence']),
   score: new Set(['type', 'name', 'score', 'probabilities', 'confidence']),
+  value: new Set(['type', 'name', 'value']),
 };
 
 /** An object parsed from the tool's result: as returned, or from its text. */
@@ -219,6 +221,12 @@ const readAnswer = (args: {
       return readChoice({ path, question, answer });
     case 'score':
       return readScore({ path, question, answer });
+    case 'value':
+      return machineValueAnswer({
+        path: `${path}.value`,
+        question,
+        value: answer.value,
+      });
   }
 };
 

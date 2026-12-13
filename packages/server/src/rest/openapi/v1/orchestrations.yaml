@@ -167,6 +167,7 @@ paths:
       operationId: validateOrchestration
       x-raises:
         - UNAUTHORIZED
+        - VALIDATION_FAILED
       x-iam-action: orchestrations:ValidateOrchestration
       x-iam-resource-type: orchestration
       requestBody:
@@ -800,6 +801,10 @@ paths:
         - AUDIT_UNAVAILABLE
         - BUILTIN_ACTION_FAILED
         - CONVERSION_TIMEOUT
+        - DECIDER_AGENT_NOT_TOOL_LESS
+        - DECIDER_TOOL_NOT_CALLABLE
+        - DECIDER_WAITS_ON_PERSON
+        - DECISION_ANSWER_INVALID
         - EMBEDDING_NOT_CONFIGURED
         - EXPRESSION_FAILED
         - FILE_CONSUMED
@@ -1151,10 +1156,10 @@ paths:
         the wake it was due, and resuming hands it back to the scheduler at that
         instant). A `running` run keeps running until the round in flight
         reaches its checkpoint, so the response may still read `running` while
-        `pause_requested_at` is set. A run already parked on a human, webhook or
-        approval node keeps that node's `required_action`; the pause is still
-        recorded, which is what makes submit-human-input refuse until the run is
-        resumed.
+        `pause_requested_at` is set. A run already parked on a `decision` node
+        keeps that node's `required_action`; the pause is still recorded, so an
+        answer to the decision is kept and the run continues from it only once
+        it is resumed.
 
         The pause fans out to the run's `loop` / `sub_orchestration` descendants
         — each parks at its own next checkpoint — because otherwise a parent's
@@ -1232,156 +1237,6 @@ paths:
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
 
-  /api/v1/orchestration-runs/{orchestration_run_id}/human-input:
-    post:
-      tags:
-        - Orchestrations
-      summary: Submit human input
-      description: Provides human input to a run that is awaiting_input at a human node.
-      operationId: submitHumanInput
-      x-raises:
-        - ACTION_NOT_HELD
-        - ACTOR_ISSUER_NOT_CONFIGURED
-        - ACTOR_NOT_FOUND
-        - ADMISSION_REFUSED
-        - ADMISSION_UNAVAILABLE
-        - AGENT_NOT_FOUND
-        - AGENT_TOOL_NOT_OFFERED
-        - AI_PROVIDER_ERROR
-        - AI_PROVIDER_FUNCTIONALITY_UNSUPPORTED
-        - AI_PROVIDER_MISCONFIGURED
-        - AI_PROVIDER_NOT_FOUND
-        - API_KEY_PROJECT_SCOPE
-        - AUDIT_UNAVAILABLE
-        - BUILTIN_ACTION_FAILED
-        - CONVERSION_TIMEOUT
-        - EMBEDDING_NOT_CONFIGURED
-        - EXPRESSION_FAILED
-        - FILE_CONSUMED
-        - FILE_NOT_FOUND
-        - FILE_PARSE_FAILED
-        - FILE_STORAGE_MISCONFIGURED
-        - FORBIDDEN
-        - GENERATION_ABORTED
-        - GENERATION_DEADLINE_EXCEEDED
-        - GENERATION_FAILED
-        - GENERATION_INTERRUPTED
-        - INGESTION_TIMEOUT
-        - INPUT_LIMIT_EXCEEDED
-        - INPUT_MODALITY_UNSUPPORTED
-        - INTERNAL_ERROR
-        - INVALID_TOOL_CONTEXT_KEY
-        - LOOP_ITEM_TOOL_CONTEXT_INVALID
-        - MAX_STEPS_REACHED
-        - MCP_TOOL_ERROR
-        - MEDIA_PARSE_FAILED
-        - MISSING_TOOL_CONTEXT_KEY
-        - MODEL_NOT_OFFERED
-        - MODEL_NOT_PRICED
-        - MODEL_ROUTE_NOT_FOUND
-        - NO_MESSAGE_TO_ANSWER
-        - OAUTH_CONNECTION_REFRESH_FAILED
-        - OAUTH_CONNECTION_REQUIRED
-        - ORCHESTRATION_CYCLE_DETECTED
-        - ORCHESTRATION_HUMAN_NODE_MISMATCH
-        - ORCHESTRATION_MAX_ITERATIONS_EXCEEDED
-        - ORCHESTRATION_NODE_FAILED
-        - ORCHESTRATION_NODE_OUTCOME_UNKNOWN
-        - ORCHESTRATION_NOT_FOUND
-        - ORCHESTRATION_POLL_EXHAUSTED
-        - ORCHESTRATION_RUN_NOT_AWAITING_INPUT
-        - ORCHESTRATION_RUN_NOT_FOUND
-        - ORCHESTRATION_RUN_PAUSED
-        - OUTPUT_SCHEMA_STREAMING_UNSUPPORTED
-        - OUTPUT_SCHEMA_VALIDATION_FAILED
-        - PDF_PARSE_FAILED
-        - PIPELINE_DEPTH_EXCEEDED
-        - PIPELINE_INVALID_STEP
-        - PIPELINE_STEP_FAILED
-        - PROJECT_PAUSED
-        - QUERY_TIMEOUT
-        - QUOTA_EXCEEDED
-        - QUOTA_STORAGE_EXCEEDED
-        - QUOTA_UNENFORCEABLE
-        - REPLAY_REFUSED
-        - RESOURCE_NOT_FOUND
-        - SECRET_NOT_FOUND
-        - SHARED_AI_PROVIDER_ERROR
-        - SHARE_CAP_EXCEEDED
-        - TEXT_ENCODED_TOOL_CALL
-        - TOOL_AUTH_FAILED
-        - TOOL_CALL_NOT_SUPPORTED
-        - TOOL_DISPATCH_FAILED
-        - TOOL_EGRESS_BLOCKED
-        - TOOL_HTTP_ERROR
-        - TOOL_NOT_FOUND
-        - TOOL_RESPONSE_TOO_LARGE
-        - TOOL_UNREACHABLE
-        - UNAUTHORIZED
-        - VALIDATION_FAILED
-        - VERSION_CONFLICT
-        - WORK_AUTHORITY_MISSING
-      x-iam-action: orchestrations:SubmitHumanInput
-      x-iam-resource-type: orchestration_run
-      parameters:
-        - $ref: '#/components/parameters/orchestration_run_id'
-        - $ref: '#/components/parameters/RunOrchestrationId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/HumanInputRequest'
-      responses:
-        '200':
-          description: Run after processing human input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OrchestrationRun'
-        '400':
-          description: Invalid input
-          content:
-            application/json:
-              schema:
-                $ref: './errors.yaml#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: './errors.yaml#/components/schemas/ErrorResponse'
-        '403':
-          description: Forbidden
-          content:
-            application/json:
-              schema:
-                $ref: './errors.yaml#/components/schemas/ErrorResponse'
-        '404':
-          description: Not found
-          content:
-            application/json:
-              schema:
-                $ref: './errors.yaml#/components/schemas/ErrorResponse'
-        '409':
-          description: Run is not awaiting input, or an operator pause is in force
-          content:
-            application/json:
-              schema:
-                $ref: './errors.yaml#/components/schemas/ErrorResponse'
-        '413':
-          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
-        '429':
-          $ref: './errors.yaml#/components/responses/TooManyRequests'
-        '500':
-          $ref: './errors.yaml#/components/responses/InternalError'
-        '4XX':
-          $ref: './errors.yaml#/components/responses/AdmissionRefused'
-        '502':
-          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
-        '503':
-          $ref: './errors.yaml#/components/responses/AuditUnavailable'
-
   /api/v1/orchestration-runs/{orchestration_run_id}/resume:
     post:
       tags:
@@ -1389,10 +1244,10 @@ paths:
       summary: Resume an orchestration run
       description: >-
         Re-drives an awaiting_input orchestration run from its last checkpoint.
-        This does not satisfy the pause itself — it carries no node_id or
-        payload, so a run parked on a human or webhook-receive node re-parks on
-        the same node. Use submit-human-input to supply the awaited payload and
-        advance the run.
+        This does not answer what the run waits on: a run parked on a pending
+        decision stays parked on it, and one whose decision settled continues
+        from the answer. Answer the decision in `required_action.decision_id`
+        to advance a run parked on a `decision` node.
 
         It is also the only thing that lifts an operator pause
         (pause-orchestration-run): a run parked with `required_action.type` of
@@ -1415,6 +1270,10 @@ paths:
         - AUDIT_UNAVAILABLE
         - BUILTIN_ACTION_FAILED
         - CONVERSION_TIMEOUT
+        - DECIDER_AGENT_NOT_TOOL_LESS
+        - DECIDER_TOOL_NOT_CALLABLE
+        - DECIDER_WAITS_ON_PERSON
+        - DECISION_ANSWER_INVALID
         - EMBEDDING_NOT_CONFIGURED
         - EXPRESSION_FAILED
         - FILE_CONSUMED
@@ -1448,8 +1307,8 @@ paths:
         - ORCHESTRATION_NODE_OUTCOME_UNKNOWN
         - ORCHESTRATION_NOT_FOUND
         - ORCHESTRATION_POLL_EXHAUSTED
-        - ORCHESTRATION_RUN_NOT_AWAITING_INPUT
         - ORCHESTRATION_RUN_NOT_FOUND
+        - ORCHESTRATION_RUN_NOT_RESUMABLE
         - OUTPUT_SCHEMA_STREAMING_UNSUPPORTED
         - OUTPUT_SCHEMA_VALIDATION_FAILED
         - PDF_PARSE_FAILED
@@ -1771,11 +1630,13 @@ components:
           type: string
           description: >-
             Node execution type. Known types: agent, tool, transform,
-            knowledge, condition, human, approval, loop, poll, delay, webhook,
-            emit_event, sub_orchestration. Open set — new types
+            knowledge, condition, decision, loop, poll, delay, emit_event,
+            sub_orchestration. Open set — new types
             may be added in minor releases, and an unrecognized type is
             accepted at create time (the run fails when the node dispatches),
-            so clients must tolerate unknown values.
+            so clients must tolerate unknown values. `human`, `approval` and
+            `webhook` are refused with `400 ORCHESTRATION_VALIDATION_FAILED`:
+            a `decision` node waits on an answer.
         agent_id:
           x-naturali-engine-ref: agents
           type: string
@@ -1801,34 +1662,84 @@ components:
             polling.
         prompt:
           type: string
-          description: For human nodes — prompt shown to the human reviewer.
-        options:
-          type: array
-          items:
-            type: string
-          description: For human nodes — constrained choices.
-        arguments:
+          description: >-
+            Read by no node type; an `agent` node's message is its
+            `input_mapping`.
+        decider_id:
+          x-naturali-engine-ref: deciders
+          type: string
+          description: >-
+            For decision nodes — the decider whose questions and answerer the
+            decision is opened under. Exactly one of `decider_id`, `questions`
+            or `proposed_action`.
+        questions:
+          description: >-
+            For decision nodes — the questions the decision asks, in the
+            shape `POST /decisions` takes, answered by `answerer`. A `value`
+            question carries a free-form payload its `schema` accepts.
+          allOf:
+            - $ref: './deciders.yaml#/components/schemas/DeciderQuestions'
+        answerer:
           type: object
-          additionalProperties: true
-          description: >
-            For approval nodes — input-mapping-style object (JSON Logic values)
-            resolved against run state into the proposed tool call's arguments,
-            frozen onto the approval decision it opens.
+          additionalProperties: false
+          required: [type]
+          description: >-
+            For decision nodes with `questions` — who answers: a tool-less
+            agent, a tool, or a person through
+            `POST /decisions/{decision_id}/answer`.
+          properties:
+            type:
+              type: string
+              enum: [agent, tool, person]
+            id:
+              type: string
+              description: The agent or tool; never set for a person
+        proposed_action:
+          type: object
+          additionalProperties: false
+          required: [tool_id]
+          description: >-
+            For decision nodes — the tool call a person approves: the decision
+            holds one `approval` question, and the node's `approved`,
+            `rejected` and `expired` edges route its outcome. The node only
+            decides; a `tool` node after it makes the call.
+          properties:
+            tool_id:
+              x-naturali-engine-ref: tools
+              type: string
+              description: The tool the proposal names
+            action:
+              type: string
+              description: The tool's action, for a tool with several
+            arguments:
+              type: object
+              additionalProperties: true
+              description: >-
+                Input-mapping-style object (JSON Logic values) resolved
+                against run state into the proposal's arguments, frozen on
+                the decision.
+        input:
+          description: >-
+            For decision nodes with `decider_id` or `questions` — the
+            decision's input, JSON Logic (any JSON value) resolved against run
+            state. Omitted, `{}`.
         expires_in:
           type: integer
           description: >
-            For approval nodes — seconds until the approval decision expires.
-            Defaults to 86400 (24h) when omitted. An expired decision can never
-            execute; the run routes down its `on_expired` edge.
+            For decision nodes answered by a person — seconds until the
+            decision expires, from 60 to 2592000; defaults to 86400 (24h).
+            Refused beside an agent or tool answerer. An expired decision
+            routes down the node's `expired` edge, and with none fails the run
+            with `ORCHESTRATION_DECISION_EXPIRED`.
         instructions:
           type: string
-          description: For approval nodes — optional guidance shown to the approver.
+          description: For decision nodes with `proposed_action` — the approval question's instructions.
         reasoning:
-          description: For approval nodes — JSON Logic (any JSON value) resolved into the decision's reasoning.
+          description: For decision nodes with `proposed_action` — JSON Logic (any JSON value) resolved into the decision's reasoning.
         evidence:
-          description: For approval nodes — JSON Logic (any JSON value) resolved into the decision's evidence.
+          description: For decision nodes with `proposed_action` — JSON Logic (any JSON value) resolved into the decision's evidence.
         predicted_impact:
-          description: For approval nodes — JSON Logic (any JSON value) resolved into the decision's predicted impact.
+          description: For decision nodes with `proposed_action` — JSON Logic (any JSON value) resolved into the decision's predicted impact.
         input_mapping:
           type: object
           additionalProperties: true
@@ -1947,13 +1858,6 @@ components:
           description: >
             For delay nodes — how long to wait. Accepts a friendly suffix form
             (`5s`, `30s`, `5m`, `2h`, `500ms`) or ISO 8601 (e.g. PT5S).
-        mode:
-          type: string
-          enum: [receive]
-          description: >
-            For webhook nodes — parks the run awaiting an inbound callback.
-            `receive` is the only mode; to send a notification out of a graph,
-            use an `emit_event` node instead.
         event_type:
           type: string
           description: >
@@ -2034,7 +1938,8 @@ components:
         condition:
           type: string
           description: >-
-            Label to match: a condition node's output, an approval decision,
+            Label to match: a condition node's output, a decision's
+            `approved`, `rejected` or `expired`,
             `blocked`/`tripwire` for a guardrail-blocked tool node, `unknown`
             for an interrupted `on_interrupted: unknown` tool node, or, for a
             node that failed once its retries are spent, `error:<CODE>` (that
@@ -2345,7 +2250,7 @@ components:
           description: >
             The orchestration version this run executes, fixed when the run
             started. Every later step of the run — the first drive, a wake from
-            `sleeping`, a human or approval resume, a redrive after a crash —
+            `sleeping`, a decision's resume, a redrive after a crash —
             resolves the graph from this version, so editing the orchestration
             never re-shapes a run already in flight. Fetch the graph it names at
             `GET /api/v1/orchestrations/{orchestration_id}/versions/{version}`.
@@ -2359,7 +2264,8 @@ components:
           description: >-
             Run lifecycle state. `queued` awaits a worker; `running` is actively
             executing; `sleeping` is parked on a delay/poll wait (no worker);
-            `awaiting_input` is parked on a human node; `completed`/`failed`/
+            `awaiting_input` is parked on a decision, child runs or a pause;
+            `completed`/`failed`/
             `cancelled` are terminal; `expired` is a wait that passed its
             deadline.
           enum:
@@ -2582,9 +2488,9 @@ components:
     RequiredAction:
       type: object
       description: >-
-        Why an awaiting_input run is parked. `node_id`, `prompt` and `context`
-        describe a node's own pause and are present for every kind but `paused`,
-        which is an operator pause with no node of its own and carries `reason`
+        Why an awaiting_input run is parked. `node_id` names the node of a
+        node's own pause and is present for every kind but `paused`, which is
+        an operator pause with no node of its own and carries `reason`
         instead.
       required:
         - type
@@ -2592,18 +2498,19 @@ components:
         type:
           type: string
           enum:
-            - human_input
-            - webhook_receive
-            - approval
+            - decision
             - paused
             - child_run
           description: >-
             Discriminator identifying the kind of pause. Open enum — new pause
             kinds may be added in minor releases; clients must tolerate unknown
-            values. `child_run` is a `loop` or `sub_orchestration` node whose
-            child runs, listed in `context.orchestration_run_ids`, have not
-            settled; their settle resumes it, and it accepts no human input.
-            A `loop` collecting item errors also lists, in
+            values. `decision` is a `decision` node, or a `tool` node a
+            guardrail held, waiting on the decision in `decision_id`;
+            answering it through `POST /decisions/{decision_id}/answer`, or
+            its expiry, resumes the run. `child_run` is a `loop` or
+            `sub_orchestration` node whose child runs, listed in
+            `context.orchestration_run_ids`, have not settled; their settle
+            resumes it. A `loop` collecting item errors also lists, in
             `context.item_errors` (`[{ index, code, message }]`), the items
             whose `item_tool_context` failed and started no child.
         node_id:
@@ -2613,36 +2520,25 @@ components:
             no node produced.
         prompt:
           type: string
+          description: Present for `child_run`.
         context:
           type: object
+          description: Present for `child_run`.
         reason:
           type: string
           nullable: true
           description: >-
             Present for `paused` — the reason the operator gave, or null when
             they gave none.
-        options:
-          type: array
-          items:
-            type: string
-          nullable: true
-        approval_spec:
-          type: object
-          description: >-
-            Present only for `approval` pauses — the frozen tool proposal a
-            decision is opened on when the run parks. Copied as a value; inner
-            keys stay exactly as authored.
         decision_id:
           x-naturali-engine-ref: deciders
           type: string
-          description: >-
-            Present for `approval` pauses once the decision is opened: the
-            decision whose `approval` answer resumes the run.
+          description: Present for `decision` — the decision whose answer or expiry resumes the run.
           example: dec_V1StGXR8Z5jdHi6B
         expires_at:
           type: string
           format: date-time
-          description: Present for `approval` pauses — when the decision expires.
+          description: Present for `decision` — when the decision expires.
 
     PauseOrchestrationRunRequest:
       type: object
@@ -2654,19 +2550,6 @@ components:
             Why the run is being paused, surfaced on the parked run's
             `required_action.reason` and on `pause_reason`.
       additionalProperties: false
-
-    HumanInputRequest:
-      type: object
-      required:
-        - node_id
-      additionalProperties: false
-      properties:
-        node_id:
-          type: string
-          description: ID of the human node to satisfy.
-        output:
-          type: object
-          description: Output/response provided by the human reviewer.
 
     StartOrchestrationRunRequest:
       type: object

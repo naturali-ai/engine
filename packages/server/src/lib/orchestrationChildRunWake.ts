@@ -6,9 +6,8 @@
  * (`nestedNodeArtifact`) and the parent drives on, or fails with the child's
  * error.
  *
- * Nothing else satisfies that node: `submit-human-input` refuses it, and an
- * operator `resume` re-checks the children instead of re-driving the node,
- * which would start them again.
+ * Nothing else satisfies that node: an operator `resume` re-checks the
+ * children instead of re-driving the node, which would start them again.
  */
 import createDebug from 'debug';
 
@@ -44,7 +43,7 @@ export const isParkedOnChildRuns = (run: {
 };
 
 const readChildRunIds = (action: RequiredAction): string[] => {
-  const ids = action.context.orchestration_run_ids;
+  const ids = action.context?.orchestration_run_ids;
   return Array.isArray(ids)
     ? ids.filter((id): id is string => {
         return typeof id === 'string';
@@ -84,7 +83,7 @@ const readSettledChildRuns = async (
   return {
     nodeId: action.nodeId,
     runs,
-    itemErrors: readLoopItemErrors(action.context.item_errors),
+    itemErrors: readLoopItemErrors(action.context?.item_errors),
   };
 };
 

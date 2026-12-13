@@ -19,7 +19,6 @@ import {
   pauseOrchestrationRun,
   resumeOrchestrationRun,
   startOrchestrationRun,
-  submitHumanInput,
   updateOrchestration,
   validateOrchestrationGraph,
 } from 'src/lib/orchestrations';
@@ -456,43 +455,6 @@ orchestrationsRouter.post(
       reason: typeof body.reason === 'string' ? body.reason : null,
       origin: 'operator',
     });
-  }
-);
-/**
- * @openapi
- * /api/v1/orchestration-runs/{orchestration_run_id}/human-input:
- *   post:
- *     $ref: 'openapi/v1/orchestrations.yaml#/paths/~1api~1v1~1orchestration-runs~1{orchestration_run_id}~1human-input/post'
- */
-orchestrationsRouter.post(
-  '/orchestration-runs/:orchestration_run_id/human-input',
-  async (ctx: Context) => {
-    const orchestrationRunId = ctx.params['orchestration_run_id'] as string;
-    const auth = await authorizeRunWrite({
-      ctx,
-      action: 'orchestrations:SubmitHumanInput',
-    });
-
-    const body = ctx.request.body as {
-      node_id?: unknown;
-      output?: unknown;
-    };
-
-    const nodeId = typeof body.node_id === 'string' ? body.node_id : undefined;
-    const output = (body.output ?? {}) as Record<string, unknown>;
-
-    if (!nodeId) {
-      throw new DomainError('VALIDATION_FAILED', 'nodeId is required');
-    }
-
-    const result = await submitHumanInput({
-      runPublicId: orchestrationRunId,
-      projectIds: auth.projectIds,
-      nodeId,
-      output,
-    });
-
-    ctx.body = result;
   }
 );
 /**

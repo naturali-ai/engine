@@ -12,6 +12,7 @@ import {
   textCompletion,
   toolCallCompletion,
 } from '../../fixtures/chatCompletionsStub';
+import { answerPark, parkNode } from '../../fixtures/decisionPark';
 import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { pollUntil } from '../../fixtures/poll';
 import { authenticatedTestClient, testClient } from '../../testClient';
@@ -312,7 +313,7 @@ describe('Playbook executions', () => {
     });
     humanOrchestrationId = await create('/api/v1/orchestrations', {
       name: 'exec-human-orchestration',
-      nodes: [{ id: 'ask', type: 'human', prompt: 'Approve?' }],
+      nodes: [parkNode({ id: 'ask', instructions: 'Approve?' })],
       edges: [],
     });
     misdeciderId = await create('/api/v1/deciders', {
@@ -502,9 +503,14 @@ describe('Playbook executions', () => {
       const [parked] = await executionsOf(caseId);
       expect(parked.status).toBe('running');
 
-      const answered = await asAdmin()
-        .post(`/api/v1/orchestration-runs/${parked.run_id}/human-input`)
-        .send({ node_id: 'ask', output: { approved: true } });
+      const run = await asAdmin().get(
+        `/api/v1/orchestration-runs/${parked.run_id}`
+      );
+      const answered = await answerPark({
+        token: adminToken,
+        decisionId: run.body.required_action.decision_id,
+        value: { approved: true },
+      });
       expect(answered.body.status).toBe('completed');
 
       expect((await settled(caseId, parked.id)).status).toBe('completed');

@@ -45,14 +45,19 @@ export type OrchestratorNodeType =
   | 'transform'
   | 'knowledge'
   | 'condition'
-  | 'human'
-  | 'approval'
+  | 'decision'
   | 'loop'
   | 'poll'
   | 'delay'
-  | 'webhook'
   | 'emit_event'
   | 'sub_orchestration';
+
+/** The tool call a decision node's `approval` question asks about. */
+export type NodeProposedAction = {
+  toolId: string;
+  action?: string;
+  arguments?: Record<string, unknown>;
+};
 
 export type RetryBackoffStrategy = 'fixed' | 'exponential';
 
@@ -85,13 +90,17 @@ export type OrchestrationNode = {
   // transform/condition node — JSON Logic rule (https://jsonlogic.com)
   expression?: unknown;
   // knowledge node fields are provided via input_mapping
-  // human node
+  // Read by no node type; kept so a stored graph round-trips.
   prompt?: string;
-  options?: string[];
-  // approval node — parks the run as `awaiting_input` until a human resolves
-  // the proposed call or it expires. `arguments` and the evidence fields are
-  // JSON Logic resolved against run state at emit time.
-  arguments?: Record<string, unknown>;
+  // decision node — opens a decision on exactly one of `deciderId`, inline
+  // `questions` with an `answerer`, or a `proposedAction` a person approves.
+  // `input`, the proposal's `arguments` and the evidence fields are JSON Logic
+  // resolved against run state when the node runs.
+  deciderId?: string;
+  questions?: unknown;
+  answerer?: unknown;
+  proposedAction?: NodeProposedAction;
+  input?: unknown;
   expiresIn?: number;
   instructions?: string;
   reasoning?: unknown;
@@ -121,10 +130,6 @@ export type OrchestrationNode = {
   // delay node / poll node — duration string: a friendly suffix form
   // (`5s`, `30s`, `5m`, `2h`, `500ms`) or ISO 8601 (e.g. PT5S).
   duration?: string;
-  // webhook node — parks the run awaiting an inbound callback (`mode: receive`).
-  // Outbound notification is not a webhook node concern: emit an `emit_event`
-  // node instead and let a Webhook subscription deliver it (see eventType).
-  mode?: 'receive';
   // emit_event node — emits an internal domain event that subscribed Webhooks
   // deliver, so a graph never holds a URL or secret of its own. Fire-and-forget:
   // the run neither blocks on nor fails from the delivery outcome.
@@ -272,9 +277,8 @@ const mapOrchestration = (
 /**
  * The wire projection of a `RequiredAction`, used for both the freshly-built
  * action and the one persisted on the run row (stored camelCase, so it is read
- * loosely here). `context` is the input-mapped payload the graph author shaped
- * and `approval_spec` is the frozen tool proposal — both copied as values, so
- * their inner keys stay exactly as authored.
+ * loosely here). `context` is the input-mapped payload the graph author shaped,
+ * copied as a value, so its inner keys stay exactly as authored.
  */
 export const mapRequiredAction = (raw: unknown): object | null => {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
@@ -295,9 +299,7 @@ export const mapRequiredAction = (raw: unknown): object | null => {
     prompt: action.prompt,
     context: action.context,
     reason: action.reason,
-    options: action.options,
-    approval_spec: field('approvalSpec', 'approval_spec'),
-    decision_id: field('approvalId', 'approval_id'),
+    decision_id: field('decisionId', 'decision_id'),
     expires_at: field('expiresAt', 'expires_at'),
   }).filter(([, value]) => {
     return value !== undefined;
@@ -749,6 +751,5 @@ export {
   cancelOrchestrationRun,
   pauseOrchestrationRun,
   resumeOrchestrationRun,
-  submitHumanInput,
 } from './orchestrationRunActions';
 export { validateOrchestrationGraph } from './orchestrationValidation';

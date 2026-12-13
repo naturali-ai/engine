@@ -154,6 +154,13 @@ const evaluateDecision = async (args: {
   if (written) await announceDecision(args);
 };
 
+/** The work a decision holds, resumed on its answer or expiry. */
+export type DecisionOrigin = {
+  type: 'orchestration_run';
+  id: string;
+  node: string;
+};
+
 type DecisionRecord = {
   projectId: number;
   deciderId: string | null;
@@ -162,6 +169,7 @@ type DecisionRecord = {
   answerer: WireAnswerer;
   input: unknown;
   metadata?: Record<string, unknown>;
+  origin?: DecisionOrigin;
 };
 
 const rowOf = (args: DecisionRecord) => {
@@ -173,6 +181,9 @@ const rowOf = (args: DecisionRecord) => {
     answererType: args.answerer.type,
     answererId: args.answerer.id ?? null,
     metadata: args.metadata ?? null,
+    sourceType: args.origin?.type ?? null,
+    sourceId: args.origin?.id ?? null,
+    sourceNode: args.origin?.node ?? null,
   };
 };
 
@@ -273,6 +284,8 @@ export const createDecision = async (args: {
    */
   source: string;
   personAnswers: PersonAnswers;
+  /** The work that waits on the decision. */
+  origin?: DecisionOrigin;
 }): Promise<MappedDecision> => {
   log('createDecision: deciderId=%s wait=%s', args.deciderId, args.wait);
 
@@ -299,6 +312,7 @@ export const createDecision = async (args: {
     answerer,
     input: args.input,
     metadata: args.metadata,
+    origin: args.origin,
   };
 
   if (answerer.type === 'person') {
@@ -359,6 +373,8 @@ export const createInlineDecision = async (args: {
    * (`admitDecisionBackend`).
    */
   source: string;
+  /** The work that waits on the decision. */
+  origin?: DecisionOrigin;
 }): Promise<MappedDecision> => {
   log('createInlineDecision: projectId=%d wait=%s', args.projectId, args.wait);
 
@@ -375,6 +391,7 @@ export const createInlineDecision = async (args: {
     answerer: answererOf(answerer),
     input: args.input,
     metadata: args.metadata,
+    origin: args.origin,
   };
   if (answerer.type === 'person') {
     parseDecisionInput(args.input);

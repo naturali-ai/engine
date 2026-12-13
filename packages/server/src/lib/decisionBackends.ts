@@ -97,6 +97,17 @@ const outcomeOf = (args: {
   };
 };
 
+/** A structured output outside the answer schema is an invalid answer. */
+const asAnswerError = (error: unknown): unknown => {
+  if (
+    error instanceof DomainError &&
+    error.code === 'OUTPUT_SCHEMA_VALIDATION_FAILED'
+  ) {
+    return new DomainError('DECISION_ANSWER_INVALID', error.message);
+  }
+  return error;
+};
+
 /** Runs the agent over the frame; the generation carries the answer. */
 const answerWithAgent = async (args: {
   projectIds?: number[];
@@ -112,7 +123,7 @@ const answerWithAgent = async (args: {
     questions: args.questions,
     inputText: text,
   });
-  const result = await createGeneration({
+  const generate = createGeneration({
     projectIds: args.projectIds,
     agentId: args.agentPublicId,
     authority: args.authority,
@@ -136,6 +147,9 @@ const answerWithAgent = async (args: {
     pinnedAgentVersion: args.agentVersion,
     source: args.source,
     outputSchemaOverride: compileAnswerSchema(args.questions),
+  });
+  const result = await generate.catch((error: unknown) => {
+    throw asAnswerError(error);
   });
   return outcomeOf({
     result,

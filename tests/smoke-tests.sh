@@ -1807,13 +1807,13 @@ echo "Memory rule correctly returns 404 after its store was deleted."
 
 echo "Memory stores coverage: OK"
 
-# 13c. Orchestrations — CRUD + runs + human input
+# 13c. Orchestrations — CRUD + runs + decision nodes
 echo "=== Orchestrations ==="
 
 echo "--- Creating orchestration-scoped auth ---"
 ORCH_POLICY_RESP=$($NATURALI_ENGINE_CLI create-policy \
   --name smoke-orchestration-policy \
-  --document '{"statement":[{"effect":"Allow","action":["orchestrations:CreateOrchestration","orchestrations:ValidateOrchestration","orchestrations:ListOrchestrations","orchestrations:GetOrchestration","orchestrations:UpdateOrchestration","orchestrations:DeleteOrchestration","orchestrations:ListOrchestrationVersions","orchestrations:GetOrchestrationVersion","orchestrations:RestoreOrchestrationVersion","orchestrations:StartRun","orchestrations:ListRuns","orchestrations:GetRun","orchestrations:CancelRun","orchestrations:PauseRun","orchestrations:SubmitHumanInput","orchestrations:ResumeRun"]}]}' )
+  --document '{"statement":[{"effect":"Allow","action":["orchestrations:CreateOrchestration","orchestrations:ValidateOrchestration","orchestrations:ListOrchestrations","orchestrations:GetOrchestration","orchestrations:UpdateOrchestration","orchestrations:DeleteOrchestration","orchestrations:ListOrchestrationVersions","orchestrations:GetOrchestrationVersion","orchestrations:RestoreOrchestrationVersion","orchestrations:StartRun","orchestrations:ListRuns","orchestrations:GetRun","orchestrations:CancelRun","orchestrations:PauseRun","orchestrations:ResumeRun","deciders:GetDecision","deciders:AnswerDecision"]}]}' )
 ORCH_POLICY_ID=$(printf '%s\n' "$ORCH_POLICY_RESP" | jq -r '.id')
 if [ -z "$ORCH_POLICY_ID" ] || [ "$ORCH_POLICY_ID" = "null" ]; then
   echo "Failed to create orchestration policy"
@@ -2359,7 +2359,7 @@ echo "--- Creating human-review orchestration ---"
 HUMAN_ORCH_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI create-orchestration \
   --project-id "$PROJECT_PUBLIC_ID" \
   --name "smoke-human-orchestration" \
-  --nodes '[{"id":"approval","type":"human","prompt":"Approve the poem?","options":["approve","reject"],"input_mapping":{"language":"pt-BR","documentId":{"var":"input.temaDocumentId"},"label":{"cat":["Tema: ",{"var":"input.titulo"}]}},"state_mapping":{"state.review":{"var":"output.choice"}}},{"id":"finalize","type":"transform","expression":{"var":"review"},"state_mapping":{"state.finalReview":{"var":"output.result"}}}]' \
+  --nodes '[{"id":"approval","type":"decision","questions":[{"type":"value","name":"choice","instructions":"Approve the poem?","schema":{"enum":["approve","reject"]}}],"answerer":{"type":"person"},"input":{"language":"pt-BR","documentId":{"var":"input.temaDocumentId"},"label":{"cat":["Tema: ",{"var":"input.titulo"}]}},"state_mapping":{"state.review":{"var":"output.choice.value"}}},{"id":"finalize","type":"transform","expression":{"var":"review"},"state_mapping":{"state.finalReview":{"var":"output.result"}}}]' \
   --edges '[{"from":"approval","to":"finalize"}]')
 HUMAN_ORCH_ID=$(printf '%s\n' "$HUMAN_ORCH_RESP" | jq -r '.id')
 if [ -z "$HUMAN_ORCH_ID" ] || [ "$HUMAN_ORCH_ID" = "null" ]; then
@@ -2377,32 +2377,36 @@ HUMAN_RUN_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI 
 HUMAN_RUN_ID=$(printf '%s\n' "$HUMAN_RUN_RESP" | jq -r '.id')
 HUMAN_RUN_STATUS=$(printf '%s\n' "$HUMAN_RUN_RESP" | jq -r '.status')
 HUMAN_NODE_ID=$(printf '%s\n' "$HUMAN_RUN_RESP" | jq -r '.required_action.node_id')
+HUMAN_DECISION_ID=$(printf '%s\n' "$HUMAN_RUN_RESP" | jq -r '.required_action.decision_id')
 if [ "$HUMAN_RUN_STATUS" != "awaiting_input" ] || [ "$HUMAN_NODE_ID" != "approval" ]; then
   echo "Human orchestration did not pause as expected"
   printf '%s\n' "$HUMAN_RUN_RESP"
   exit 1
 fi
-# JSON Logic input_mapping: literal passthrough, {var} from run input, computed
-# expression. The mapping keys are the author's own (`documentId`), so they come
-# back exactly as written — nothing rewrites them.
-if ! printf '%s\n' "$HUMAN_RUN_RESP" | jq -e '.required_action.context.language == "pt-BR" and .required_action.context.documentId == "ood_123" and .required_action.context.label == "Tema: Verao"' >/dev/null 2>&1; then
-  echo "Human node input_mapping did not resolve JSON Logic as expected"
-  printf '%s\n' "$HUMAN_RUN_RESP"
+# JSON Logic input: literal passthrough, {var} from run input, computed
+# expression. The keys are the author's own (`documentId`), so they come back
+# exactly as written — nothing rewrites them.
+HUMAN_DECISION_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI get-decision \
+  --decision-id "$HUMAN_DECISION_ID")
+if ! printf '%s\n' "$HUMAN_DECISION_RESP" | jq -e '.status == "pending" and .input.language == "pt-BR" and .input.documentId == "ood_123" and .input.label == "Tema: Verao"' >/dev/null 2>&1; then
+  echo "Decision node input did not resolve JSON Logic as expected"
+  printf '%s\n' "$HUMAN_DECISION_RESP"
   exit 1
 fi
 echo "Paused run: OK"
 
-echo "--- Submitting human input ---"
-HUMAN_INPUT_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI submit-human-input \
-  --orchestration-run-id "$HUMAN_RUN_ID" \
-  --node-id "$HUMAN_NODE_ID" \
-  --output '{"choice":"approve"}')
+echo "--- Answering the decision ---"
+NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI answer-decision \
+  --decision-id "$HUMAN_DECISION_ID" \
+  --answers '[{"name":"choice","value":"approve"}]' >/dev/null
+HUMAN_INPUT_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI get-orchestration-run \
+  --orchestration-run-id "$HUMAN_RUN_ID")
 if ! printf '%s\n' "$HUMAN_INPUT_RESP" | jq -e '.status == "completed" and .output.finalize.result == "approve"' >/dev/null 2>&1; then
-  echo "submit-human-input returned unexpected response"
+  echo "answering the decision did not complete the run"
   printf '%s\n' "$HUMAN_INPUT_RESP"
   exit 1
 fi
-echo "Submit human input: OK"
+echo "Answer decision: OK"
 
 echo "--- Resuming a paused run without input ---"
 RESUME_CANDIDATE_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI start-orchestration-run \
@@ -2418,7 +2422,7 @@ fi
 HUMAN_RESUME_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI resume-orchestration-run \
   --orchestration-run-id "$RESUME_RUN_ID")
 if ! printf '%s\n' "$HUMAN_RESUME_RESP" | jq -e '.status == "awaiting_input" and .required_action.node_id == "approval"' >/dev/null 2>&1; then
-  echo "resume-orchestration-run did not complete human orchestration as expected"
+  echo "resume-orchestration-run did not keep the run parked on its decision"
   printf '%s\n' "$HUMAN_RESUME_RESP"
   exit 1
 fi
@@ -2430,8 +2434,9 @@ PAUSE_CANDIDATE_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGIN
   --input '{}' \
   --wait true)
 PAUSE_RUN_ID=$(printf '%s\n' "$PAUSE_CANDIDATE_RESP" | jq -r '.id')
+PAUSE_DECISION_ID=$(printf '%s\n' "$PAUSE_CANDIDATE_RESP" | jq -r '.required_action.decision_id')
 if ! printf '%s\n' "$PAUSE_CANDIDATE_RESP" | jq -e '.status == "awaiting_input"' >/dev/null 2>&1; then
-  echo "Expected pause candidate run to be parked on its human node"
+  echo "Expected pause candidate run to be parked on its decision"
   printf '%s\n' "$PAUSE_CANDIDATE_RESP"
   exit 1
 fi
@@ -2439,39 +2444,27 @@ PAUSE_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI paus
   --orchestration-run-id "$PAUSE_RUN_ID" \
   --reason "smoke: operator stop")
 # The node's own required_action stands; the pause is recorded beside it.
-if ! printf '%s\n' "$PAUSE_RESP" | jq -e '.required_action.type == "human_input" and .pause_reason == "smoke: operator stop" and .pause_requested_at != null' >/dev/null 2>&1; then
+if ! printf '%s\n' "$PAUSE_RESP" | jq -e '.required_action.type == "decision" and .pause_reason == "smoke: operator stop" and .pause_requested_at != null' >/dev/null 2>&1; then
   echo "pause-orchestration-run did not record the pause as expected"
   printf '%s\n' "$PAUSE_RESP"
   exit 1
 fi
-# A tenant cannot lift the operator's stop by satisfying the node behind it.
-set +e
-PAUSED_INPUT_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI submit-human-input \
-  --orchestration-run-id "$PAUSE_RUN_ID" \
-  --node-id approval \
-  --output '{"choice":"approve"}' 2>&1)
-PAUSED_INPUT_EXIT=$?
-set -e
-if [ "$PAUSED_INPUT_EXIT" -eq 0 ] || ! printf '%s\n' "$PAUSED_INPUT_RESP" \
-  | jq -e '.status == 409 and .error.code == "ORCHESTRATION_RUN_PAUSED"' >/dev/null 2>&1; then
-  echo "submit-human-input was not refused while the run was paused"
+# Answering the decision behind the pause keeps the answer; the run waits.
+NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI answer-decision \
+  --decision-id "$PAUSE_DECISION_ID" \
+  --answers '[{"name":"choice","value":"approve"}]' >/dev/null
+PAUSED_INPUT_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI get-orchestration-run \
+  --orchestration-run-id "$PAUSE_RUN_ID")
+if ! printf '%s\n' "$PAUSED_INPUT_RESP" | jq -e '.status == "awaiting_input"' >/dev/null 2>&1; then
+  echo "an answer drove the run while it was paused"
   printf '%s\n' "$PAUSED_INPUT_RESP"
   exit 1
 fi
 PAUSE_RESUME_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI resume-orchestration-run \
   --orchestration-run-id "$PAUSE_RUN_ID")
-if ! printf '%s\n' "$PAUSE_RESUME_RESP" | jq -e '.pause_requested_at == null' >/dev/null 2>&1; then
-  echo "resume-orchestration-run did not lift the pause"
+if ! printf '%s\n' "$PAUSE_RESUME_RESP" | jq -e '.pause_requested_at == null and .status == "completed"' >/dev/null 2>&1; then
+  echo "resume-orchestration-run did not continue from the kept answer"
   printf '%s\n' "$PAUSE_RESUME_RESP"
-  exit 1
-fi
-PAUSE_INPUT_RESP=$(NATURALI_ENGINE_TOKEN="$ORCH_API_KEY_RAW" $NATURALI_ENGINE_CLI submit-human-input \
-  --orchestration-run-id "$PAUSE_RUN_ID" \
-  --node-id approval \
-  --output '{"choice":"approve"}')
-if ! printf '%s\n' "$PAUSE_INPUT_RESP" | jq -e '.status == "completed"' >/dev/null 2>&1; then
-  echo "submit-human-input did not succeed after the pause was lifted"
-  printf '%s\n' "$PAUSE_INPUT_RESP"
   exit 1
 fi
 echo "Pause and resume run: OK"

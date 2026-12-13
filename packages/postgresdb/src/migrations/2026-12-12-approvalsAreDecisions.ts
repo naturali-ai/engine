@@ -1,7 +1,11 @@
 import { defineMigration, type MigrationContext } from '@ttoss/postgresdb';
 
 import { rewriteApprovalGrants } from './approvalGrantRewrite';
-import { AUTHORITY_TABLES } from './srnRewriteRows';
+import {
+  type PendingGrant,
+  pendingGrantRewrites,
+  writeGrantRewrites,
+} from './grantColumns';
 
 /**
  * A wait on a person's approval is a decision holding one `approval` question.
@@ -71,15 +75,6 @@ const COPY_SQL = `
   LEFT JOIN orchestration_runs r ON r.id = a.orchestration_run_id
   WHERE ${PENDING_WHERE}`;
 
-const GRANT_COLUMNS = [
-  { table: 'policies', column: 'document' },
-  { table: 'formations', column: 'template' },
-  { table: 'formation_resources', column: 'last_applied_properties' },
-  ...AUTHORITY_TABLES.map((table) => {
-    return { table, column: 'authority' };
-  }),
-];
-
 const pendingCopies = async (context: MigrationContext): Promise<number> => {
   if (!(await context.tableExists({ table: 'approval_items' }))) return 0;
   if (
@@ -94,30 +89,12 @@ const pendingCopies = async (context: MigrationContext): Promise<number> => {
   });
 };
 
-type Pending = { table: string; id: unknown; value: unknown };
-
-const pendingGrants = async (context: MigrationContext): Promise<Pending[]> => {
-  const pending: Pending[] = [];
-  for (const { table, column } of GRANT_COLUMNS) {
-    if (
-      !(await context.tableExists({ table })) ||
-      !(await context.columnExists({ table, column }))
-    ) {
-      continue;
-    }
-    const rows = await context.select<{ id: unknown; text: string }>({
-      sql: `SELECT id, ${column}::text AS text FROM ${table}
-            WHERE strpos(${column}::text, '"approvals:') > 0 ORDER BY id`,
-    });
-    for (const row of rows) {
-      const before: unknown = JSON.parse(row.text);
-      const value = rewriteApprovalGrants(before);
-      if (JSON.stringify(value) !== JSON.stringify(before)) {
-        pending.push({ table, id: row.id, value });
-      }
-    }
-  }
-  return pending;
+const pendingGrants = (context: MigrationContext): Promise<PendingGrant[]> => {
+  return pendingGrantRewrites({
+    context,
+    needle: '"approvals:',
+    rewrite: rewriteApprovalGrants,
+  });
 };
 
 const missingColumns = async (context: MigrationContext) => {
@@ -138,29 +115,8 @@ const missingColumns = async (context: MigrationContext) => {
 const rewriteGrants = async (context: MigrationContext): Promise<void> => {
   const pending = await pendingGrants(context);
   context.say(`rewriting approvals grants in ${pending.length} rows`);
-  if (pending.length === 0) return;
-  const touched = GRANT_COLUMNS.filter(({ table }) => {
-    return pending.some((row) => {
-      return row.table === table;
-    });
-  });
-  const updates = touched.map(({ table, column }, index) => {
-    return `u${index} AS (UPDATE ${table} t SET ${column} = i.value::json
-      FROM input i WHERE i.tbl = '${table}' AND t.id::text = i.id RETURNING 1)`;
-  });
   // One statement, so no row keeps an action no route checks any more.
-  await context.run({
-    sql: `WITH input AS (
-        SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(tbl text, id text, value text)
-      ), ${updates.join(', ')} SELECT 1`,
-    values: [
-      JSON.stringify(
-        pending.map(({ table, id, value }) => {
-          return { tbl: table, id: String(id), value: JSON.stringify(value) };
-        })
-      ),
-    ],
-  });
+  await writeGrantRewrites({ context, pending });
 };
 
 export const approvalsAreDecisions = defineMigration({

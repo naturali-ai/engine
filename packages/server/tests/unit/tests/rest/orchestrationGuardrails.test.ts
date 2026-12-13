@@ -296,7 +296,7 @@ describe('Orchestration tool-node guardrails', () => {
 
       expect(runRes.status).toBe(201);
       expect(runRes.body.status).toBe('awaiting_input');
-      expect(runRes.body.required_action.type).toBe('approval');
+      expect(runRes.body.required_action.type).toBe('decision');
       expect(runRes.body.required_action.node_id).toBe('act');
       expect(runRes.body.required_action.decision_id).toMatch(/^dec_/);
       // The tool has not run — it is held pending approval.
@@ -515,7 +515,7 @@ describe('Orchestration tool-node guardrails', () => {
         `/api/v1/orchestration-runs/${runRes.body.id}`
       );
       expect(getRes.body.status).toBe('failed');
-      expect(getRes.body.error.code).toBe('ORCHESTRATION_APPROVAL_REJECTED');
+      expect(getRes.body.error.code).toBe('ORCHESTRATION_DECISION_REJECTED');
       expect(getRes.body.error.meta).toMatchObject({
         decision_id: approvalId,
         node_id: 'act',

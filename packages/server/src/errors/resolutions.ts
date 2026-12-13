@@ -32,12 +32,12 @@ export const errorCodesDocsUrl = (): string => {
  * `{{openapi_document}}`, never a literal path (`hintRoutes.ts`).
  */
 export const ERROR_RESOLUTIONS: Record<string, string> = {
-  ORCHESTRATION_APPROVAL_REJECTED:
+  ORCHESTRATION_DECISION_REJECTED:
     'Add a `condition: "rejected"` edge from the node named in `error.meta.node_id` to handle the refusal, or start a new run once the proposal can be approved.',
   ORCHESTRATION_NODE_OUTCOME_UNKNOWN:
     'Check with the service the tool calls whether the request under `error.meta.idempotency_key` took effect; add a `condition: "unknown"` edge from the node in `error.meta.node_id` to route this case in the graph.',
-  ORCHESTRATION_APPROVAL_EXPIRED:
-    'Add a `condition: "expired"` edge from the node named in `error.meta.node_id` to handle the expiry, or resolve the next approval before it expires (a guardrail or node `expires_in` sets the window).',
+  ORCHESTRATION_DECISION_EXPIRED:
+    'Add a `condition: "expired"` edge from the node named in `error.meta.node_id` to handle the expiry, or answer the next decision before it expires (a guardrail or node `expires_in` sets the window).',
   OAUTH_CALLBACK_FAILED:
     'Start the connection again with {{POST /oauth-connections}} and send the person to the new authorize_url; each state is single-use and expires in 10 minutes.',
   OAUTH_IDENTITY_FAILED:
@@ -337,8 +337,6 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Re-process the existing document with `{{POST /documents/{document_id}/ingest}}` (`meta.document_id`), or upload a new copy of the file to ingest it separately.',
   CONVERTER_FAILED:
     'The message names the converter and how it failed. A tool converter that defers with `{ status: "pending" }` runs only without `wait=true`; otherwise fix the converter\'s tool or agent and ingest again.',
-  ORCHESTRATION_RUN_PAUSED:
-    'Resume the run with `{{POST /orchestration-runs/{orchestration_run_id}/resume}}`, then retry.',
   OUTPUT_SCHEMA_STREAMING_UNSUPPORTED:
     'Set `stream` to false, or remove `output_schema` from the agent or the request.',
   SECRET_NOT_DECRYPTABLE:

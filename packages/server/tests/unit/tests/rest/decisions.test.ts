@@ -554,7 +554,7 @@ describe('Decisions', () => {
       expect(res.status).toBe(201);
       expect(res.body.status).toBe('failed');
       expect(res.body.answers).toBeNull();
-      expect(res.body.error.code).toBe('OUTPUT_SCHEMA_VALIDATION_FAILED');
+      expect(res.body.error.code).toBe('DECISION_ANSWER_INVALID');
     });
 
     test('an agent the decider grant may not start is never run', async () => {

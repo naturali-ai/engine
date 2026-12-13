@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { db } from 'src/db';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { answerPark, parkNode } from '../../fixtures/decisionPark';
 import { authenticatedTestClient } from '../../testClient';
 
 // A local HTTP server stands in for the tool's target: the network hop is the
@@ -24,7 +25,7 @@ describe('orchestration tool node: on_interrupted', () => {
         'orchestrations:CreateOrchestration',
         'orchestrations:StartRun',
         'orchestrations:GetRun',
-        'orchestrations:SubmitHumanInput',
+        'deciders:AnswerDecision',
       ],
     });
     adminToken = setup.adminToken;
@@ -79,7 +80,7 @@ describe('orchestration tool node: on_interrupted', () => {
         project_id: projectId,
         name: `charge-${Math.random().toString(36).slice(2)}`,
         nodes: [
-          { id: 'gate', type: 'human', prompt: 'Charge?', options: ['yes'] },
+          parkNode({ id: 'gate', instructions: 'Charge?' }),
           { id: 'charge', type: 'tool', tool_id: toolId, ...args.charge },
           { id: 'after', type: 'transform', expression: {} },
           ...(args.unknownEdge
@@ -122,9 +123,11 @@ describe('orchestration tool node: on_interrupted', () => {
       completedAt: null,
       idempotencyKey: `${run.body.id}:charge:1`,
     });
-    await authenticatedTestClient(userToken)
-      .post(`/api/v1/orchestration-runs/${run.body.id}/human-input`)
-      .send({ node_id: 'gate', output: { decision: 'yes' } });
+    await answerPark({
+      token: userToken,
+      decisionId: run.body.required_action.decision_id,
+      value: { decision: 'yes' },
+    });
     return run.body.id as string;
   };
 

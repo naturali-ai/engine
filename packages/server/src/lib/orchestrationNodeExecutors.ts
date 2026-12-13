@@ -343,22 +343,6 @@ export const executeConditionNode = (args: {
   return { kind: 'condition', label };
 };
 
-export const executeHumanNode = (args: {
-  node: OrchestrationNode;
-  state: Record<string, unknown>;
-}): NodeExecutionResult => {
-  const { node, state } = args;
-  const context = applyInputMapping(node.inputMapping, state);
-  return {
-    kind: 'requires_action',
-    type: 'human_input',
-    nodeId: node.id,
-    prompt: node.prompt ?? 'Human input required.',
-    context,
-    options: node.options,
-  };
-};
-
 export const executeDelayNode = (args: {
   node: OrchestrationNode;
 }): NodeExecutionResult => {

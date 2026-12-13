@@ -20,7 +20,7 @@ When a run acts on behalf of a user, its tools must authenticate as that user. [
 You will:
 
 1. Create an `http` tool whose `Authorization` header is a [`{{context:userToken}}`](/docs/advanced/expressions-and-templating#context-references-context) token, confined with [`context_keys`](/docs/modules/tools#scoping-which-context-keys-reach-a-tool).
-2. Start an [orchestration run](/docs/modules/orchestrations#run-tool-context) with a `tool_context`, pause at a human node, and resume.
+2. Start an [orchestration run](/docs/modules/orchestrations#run-tool-context) with a `tool_context`, pause on a decision, and resume.
 3. Inspect the headers that reached the endpoint, and the fail-closed `MISSING_TOOL_CONTEXT_KEY` path.
 
 The tool endpoint is a local header-echo listener; only Ollama is needed.
@@ -428,7 +428,7 @@ echo "AGENT_ID: $AGENT_ID"
 
 ## Step 7 — Create the orchestration: a pause before the tool call
 
-A [`human` node](/docs/modules/orchestrations#human-nodes) parks the run, then an `agent` node makes the tool call. Resuming with the bag intact proves `tool_context` is stored on the run ([Run Tool Context](/docs/modules/orchestrations#run-tool-context)). The token appears nowhere in the graph; the credential arrives per run.
+A [`decision` node](/docs/modules/orchestrations#decision-nodes) a person answers parks the run, then an `agent` node makes the tool call. Resuming with the bag intact proves `tool_context` is stored on the run ([Run Tool Context](/docs/modules/orchestrations#run-tool-context)). The token appears nowhere in the graph; the credential arrives per run.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -438,7 +438,7 @@ ORCHESTRATION_ID=$(naturali-engine create-orchestration \
   --project-id "$PROJECT_ID" \
   --name "Record Order For User" \
   --nodes '[
-    {"id":"confirm","type":"human","prompt":"Proceed with recording the order?","options":["proceed","cancel"]},
+    {"id":"confirm","type":"decision","questions":[{"type":"value","name":"choice","instructions":"Proceed with recording the order?","schema":{"enum":["proceed","cancel"]}}],"answerer":{"type":"person"}},
     {"id":"record","type":"agent","agent_id":"'"$AGENT_ID"'","prompt":"Record order #1234 for the signed-in user."}
   ]' \
   --edges '[{"from":"confirm","to":"record"}]' | jq -r '.id')
@@ -456,9 +456,16 @@ const { data: orchestration } = await adminNaturaliEngine.orchestrations.createO
     nodes: [
       {
         id: 'confirm',
-        type: 'human',
-        prompt: 'Proceed with recording the order?',
-        options: ['proceed', 'cancel'],
+        type: 'decision',
+        questions: [
+          {
+            type: 'value',
+            name: 'choice',
+            instructions: 'Proceed with recording the order?',
+            schema: { enum: ['proceed', 'cancel'] },
+          },
+        ],
+        answerer: { type: 'person' },
       },
       {
         id: 'record',
@@ -480,7 +487,7 @@ const ORCHESTRATION_ID = orchestration.id;
 ORCHESTRATION_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestrations" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Record Order For User\",\"nodes\":[{\"id\":\"confirm\",\"type\":\"human\",\"prompt\":\"Proceed with recording the order?\",\"options\":[\"proceed\",\"cancel\"]},{\"id\":\"record\",\"type\":\"agent\",\"agent_id\":\"$AGENT_ID\",\"prompt\":\"Record order #1234 for the signed-in user.\"}],\"edges\":[{\"from\":\"confirm\",\"to\":\"record\"}]}" \
+  -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Record Order For User\",\"nodes\":[{\"id\":\"confirm\",\"type\":\"decision\",\"questions\":[{\"type\":\"value\",\"name\":\"choice\",\"instructions\":\"Proceed with recording the order?\",\"schema\":{\"enum\":[\"proceed\",\"cancel\"]}}],\"answerer\":{\"type\":\"person\"}},{\"id\":\"record\",\"type\":\"agent\",\"agent_id\":\"$AGENT_ID\",\"prompt\":\"Record order #1234 for the signed-in user.\"}],\"edges\":[{\"from\":\"confirm\",\"to\":\"record\"}]}" \
   | jq -r '.id')
 echo "ORCHESTRATION_ID: $ORCHESTRATION_ID"
 ```
@@ -505,6 +512,7 @@ RUN=$(naturali-engine start-orchestration-run \
   --wait)
 
 RUN_ID=$(printf '%s' "$RUN" | jq -r '.id')
+DECISION_ID=$(printf '%s' "$RUN" | jq -r '.required_action.decision_id')
 printf '%s\n' "$RUN" | jq '{status, required_action}'
 printf '%s' "$RUN" | jq -e '.status == "awaiting_input"'
 ```
@@ -522,6 +530,7 @@ const { data: run } = await adminNaturaliEngine.orchestrations.startOrchestratio
   },
 });
 const RUN_ID = run.id;
+const DECISION_ID = run.required_action.decision_id;
 console.log(run.status); // "awaiting_input"
 ```
 
@@ -535,6 +544,7 @@ RUN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs" \
   -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{},\"tool_context\":{\"userToken\":\"alice-token-123\",\"tenant\":\"acme\"},\"wait\":true}")
 
 RUN_ID=$(printf '%s' "$RUN" | jq -r '.id')
+DECISION_ID=$(printf '%s' "$RUN" | jq -r '.required_action.decision_id')
 printf '%s\n' "$RUN" | jq '{status, required_action}'
 ```
 
@@ -547,10 +557,10 @@ Expected output (parked, holding the bag, no generation yet):
 {
   "status": "awaiting_input",
   "required_action": {
-    "type": "human_input",
+    "type": "decision",
     "node_id": "confirm",
-    "prompt": "Proceed with recording the order?",
-    "options": ["proceed", "cancel"]
+    "decision_id": "dec_...",
+    "expires_at": "..."
   }
 }
 ```
@@ -559,16 +569,14 @@ Expected output (parked, holding the bag, no generation yet):
 
 ## Step 9 — Resume, and let the tool call happen
 
-[`submit-human-input`](/docs/modules/orchestrations#human-nodes) carries **no `tool_context` of its own**; the run re-reads the bag stored at start. The `record` node then calls `record_order`, substituting `{{context:userToken}}` into `Authorization` and forwarding the allowlisted `tenant` key as a context header.
+[Answering the decision](/docs/modules/orchestrations#decision-nodes) carries **no `tool_context` of its own** for the run; the run re-reads the bag stored at start. The `record` node then calls `record_order`, substituting `{{context:userToken}}` into `Authorization` and forwarding the allowlisted `tenant` key as a context header.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine submit-human-input \
-  --orchestration-run-id "$RUN_ID" \
-  --node-id "confirm" \
-  --output '{"choice":"proceed"}' | jq '{status}'
+naturali-engine answer-decision --decision-id "$DECISION_ID" \
+  --answers '[{"name":"choice","value":"proceed"}]' | jq '{status}'
 
 # → retry 120
 naturali-engine get-orchestration-run --orchestration-run-id "$RUN_ID" | jq -e '.status == "completed"'
@@ -581,9 +589,9 @@ naturali-engine list-orchestration-run-node-executions --orchestration-run-id "$
 <TabItem value="sdk" label="SDK">
 
 ```ts
-await adminNaturaliEngine.orchestrations.submitHumanInput({
-  path: { orchestration_run_id: RUN_ID },
-  body: { node_id: 'confirm', output: { choice: 'proceed' } },
+await adminNaturaliEngine.deciders.answerDecision({
+  path: { decision_id: DECISION_ID },
+  body: { answers: [{ name: 'choice', value: 'proceed' }] },
 });
 
 // Poll until the run settles
@@ -607,10 +615,10 @@ console.log(executions.data.map((n) => ({ node_id: n.node_id, node_type: n.node_
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs/$RUN_ID/human-input" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/decisions/$DECISION_ID/answer" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"node_id":"confirm","output":{"choice":"proceed"}}' | jq '{status}'
+  -d '{"answers":[{"name":"choice","value":"proceed"}]}' | jq '{status}'
 
 curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs/$RUN_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '{status}'

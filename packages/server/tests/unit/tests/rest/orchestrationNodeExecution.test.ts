@@ -238,9 +238,6 @@ describe('a stored node missing its required field', () => {
     condition: () => {
       return { expression: 'yes' };
     },
-    approval: () => {
-      return { tool_id: echoToolId };
-    },
     delay: () => {
       return { duration: '1s' };
     },
@@ -608,19 +605,6 @@ describe('a transform node whose expression throws', () => {
       code: 'EXPRESSION_FAILED',
       message: '[object Object]',
     });
-  });
-});
-
-describe('a human node', () => {
-  test('parks with the default prompt when the node names none', async () => {
-    const orchestrationId = await createOrchestration({
-      nodes: [{ id: 'ask', type: 'human' }],
-    });
-
-    const run = await runToRest(orchestrationId);
-
-    expect(run.status).toBe('awaiting_input');
-    expect(run.required_action?.prompt).toBe('Human input required.');
   });
 });
 

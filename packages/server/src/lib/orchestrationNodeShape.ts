@@ -4,6 +4,10 @@
  * `orchestrationValidation.ts`.
  */
 import { onInterruptedProblems } from './dispatchInterruption';
+import {
+  decisionNodeShapeIssues,
+  REFUSED_NODE_TYPES,
+} from './orchestrationDecisionNode';
 import { loopItemVariable } from './orchestrationLoopItemContext';
 import { REQUIRED_NODE_FIELDS } from './orchestrationNodeFields';
 import {
@@ -130,6 +134,35 @@ const interruptionIssues = (args: {
   });
 };
 
+type ShapeCheck = (args: {
+  node: OrchestrationNode;
+  basePath: string;
+}) => OrchestrationValidationIssue[];
+
+/** The checks a node type adds beyond its required field. */
+const TYPE_SHAPE_ISSUES: Partial<
+  Record<OrchestrationNode['type'], ShapeCheck>
+> = {
+  tool: toolNodeShapeIssues,
+  poll: pollNodeShapeIssues,
+  loop: loopNodeShapeIssues,
+  decision: decisionNodeShapeIssues,
+};
+
+const refusedTypeIssue = (args: {
+  node: OrchestrationNode;
+  basePath: string;
+}): OrchestrationValidationIssue | null => {
+  const { node } = args;
+  const replacement = REFUSED_NODE_TYPES[node.type];
+  if (!replacement) return null;
+  return {
+    code: 'REFUSED_NODE_TYPE',
+    path: `${args.basePath}.type`,
+    message: `node '${node.id}' has type '${node.type}', which is not a node type; use ${replacement}.`,
+  };
+};
+
 const validateNodeShape = (args: {
   node: OrchestrationNode;
   index: number;
@@ -154,6 +187,9 @@ const validateNodeShape = (args: {
     return issues;
   }
 
+  const refused = refusedTypeIssue({ node, basePath });
+  if (refused) return [...issues, refused];
+
   const requiredField = REQUIRED_NODE_FIELDS[node.type];
   if (requiredField) {
     const value = node[requiredField];
@@ -167,17 +203,7 @@ const validateNodeShape = (args: {
     }
   }
 
-  if (node.type === 'tool') {
-    issues.push(...toolNodeShapeIssues({ node, basePath }));
-  }
-
-  if (node.type === 'poll') {
-    issues.push(...pollNodeShapeIssues({ node, basePath }));
-  }
-
-  if (node.type === 'loop') {
-    issues.push(...loopNodeShapeIssues({ node, basePath }));
-  }
+  issues.push(...(TYPE_SHAPE_ISSUES[node.type]?.({ node, basePath }) ?? []));
 
   issues.push(...interruptionIssues({ node, basePath }));
 

@@ -73,8 +73,8 @@ const writeRunCheckpoint = async (args: {
  *
  * A node's own park and a scheduled wait take precedence — the node has already
  * said what the run waits for, and the pause stays in force behind it
- * (`submitHumanInput` refuses while it does, and the caller parks a scheduled
- * wait on the pause). So does a settled frontier: pausing a run with nothing
+ * (an answered decision keeps its answer until the pause lifts, and the caller
+ * parks a scheduled wait on the pause). So does a settled frontier: pausing a run with nothing
  * left to activate would strand one that has finished.
  */
 const readPauseAtCheckpoint = async (args: {

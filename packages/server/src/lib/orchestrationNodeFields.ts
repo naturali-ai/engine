@@ -15,7 +15,6 @@ export const REQUIRED_NODE_FIELDS: Partial<
   tool: 'toolId',
   transform: 'expression',
   condition: 'expression',
-  approval: 'toolId',
   delay: 'duration',
   loop: 'orchestrationId',
   poll: 'toolId',

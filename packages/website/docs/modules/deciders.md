@@ -15,9 +15,10 @@ Getting a machine-readable judgment out of an agent otherwise means configuring 
 
 - **The questions come from the decider**, never from the request, so no call site can widen what is judged. A one-off judgment sends its own questions instead; see [Inline questions](#inline-questions).
 - **Every answer is confined** to its question's answer space: naturali engine compiles the questions to the schema the answer must satisfy and refuses anything outside it.
+- **An orchestration waits on a decision**: its [`decision` node](./orchestrations.md#decision-nodes) opens one on a decider, on inline questions or on a proposed action, sourced on the run, and the answer or expiry resumes the run.
 - **A decision is append-only**: its `answers` are written once, when it settles, and never rewritten.
 - **Three answerers**: a tool-less agent, which naturali engine prompts; a tool, which receives the questions and answers them — a classifier, a calibrated model or any endpoint of your own; or a person, who answers a `pending` decision. A machine's decider can [escalate](#escalation) a decision to a person.
-- **An approval is a decision**: a guardrail that routes a tool call to approval, an orchestration `approval` node and a `requires_approval` task transition each open one holding a single `approval` question, and resume on its answer or expiry; see [Approvals](#approvals).
+- **An approval is a decision**: a guardrail that routes a tool call to approval, an orchestration `decision` node's `proposed_action` and a `requires_approval` task transition each open one holding a single `approval` question, and resume on its answer or expiry; see [Approvals](#approvals).
 - **The shapes are OpenAI's Decisions API**: questions, input and answers are those of its request and response, so a tool that forwards to `https://api.openai.com/v1/decisions`, with `model` as a preset parameter, answers a decider unchanged.
 
 How authority is formed, stored and narrowed: [The Permission Model](../advanced/permission-model.md).
@@ -27,7 +28,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 - [Route Work with a Decider](/docs/tutorials/route-work-with-a-decider) — a tool-backed decider applies rules to a customer's actor tags, and an orchestration branches on its answer
 - [Grade an Eval with a Decider](/docs/tutorials/grade-an-eval-with-a-decider) — a decider backed by TypeSafe Jev reviews a live reply, then grades every item of an eval
 - [Answer a Decider with OpenAI's Decisions API](/docs/tutorials/answer-a-decider-with-openai) — an `http` tool forwards a decider's questions to OpenAI
-- [Approval Gates - Step 7 (Approve it — the run resumes)](/docs/tutorials/approval-gate#step-7--approve-it--the-run-resumes) — an orchestration `approval` node waits on a decision
+- [Approval Gates - Step 7 (Approve it — the run resumes)](/docs/tutorials/approval-gate#step-7--approve-it--the-run-resumes) — an orchestration `decision` node waits on a decision
 - [Gate a Dangerous Tool with Guardrails - Step 9 (A class-C call parks for sign-off)](/docs/tutorials/gate-a-tool-with-guardrails#step-9--class-c-the-run-parks-for-sign-off)
 - [Close the Monthly Books - Step 11 (Sign off: the human decides, the guard has the last word)](/docs/tutorials/close-the-monthly-books#step-11--sign-off-the-human-decides-the-guard-has-the-last-word) — a `requires_approval` transition's decision
 
@@ -95,6 +96,7 @@ The question and answer shapes are those of OpenAI's Decisions API. `questions` 
 | `predicate` | Whether a condition holds | —                                                                                             |
 | `choice`    | Which option applies      | `choices`: 2 to 20 `{ value, description }`; each `value` unique within the question          |
 | `score`     | Where it sits on a scale  | `levels`: 2 to 20 `{ label, description }`, ordered; a level is named by its zero-based index |
+| `value`     | A free-form answer        | `schema`: a JSON Schema object the answer must satisfy; one that does not compile is refused  |
 
 An `approval` question asks a person whether the decision's `proposed_action` runs. Only a decision naturali engine opens holds one, and then nothing else; a decider or a request declaring it is `400 VALIDATION_FAILED`. See [Approvals](#approvals).
 
@@ -109,6 +111,7 @@ A `name` is unique within the set, starts with a letter or underscore and holds 
 | `predicate` | `{ "type": "predicate", "name", "probability" }` — the probability, 0 to 1, the condition holds         |
 | `choice`    | `{ "type": "choice", "name", "choice", "probabilities"?, "confidence"? }` — `choice` is a `value`       |
 | `score`     | `{ "type": "score", "name", "score", "probabilities"?, "confidence"? }` — `score` is in 0 to levels − 1 |
+| `value`     | `{ "type": "value", "name", "value" }` — `value` satisfies the question's `schema`                      |
 | `approval`  | `{ "type": "approval", "name", "approved", "reason", "arguments" }` — `reason` and `arguments` null when none were given |
 
 `probabilities` is a distribution over the answer space: `[{ "value": "billing", "probability": 0.8 }]` for a choice, `[{ "value": 1, "label": "Workaround exists", "probability": 0.7 }]` for a score, `value` being the level index and `label` the decider's. `probabilities` and `confidence` come only from a [tool answerer](#the-tool-backend); naturali engine carries them as supplied and does not vouch for their meaning. An agent answers a predicate `true` or `false`, recorded as `probability` 1 or 0, and a score with a level index.
@@ -266,8 +269,8 @@ The agent stays thin: a model, a provider and, optionally, domain `instructions`
 
 For each decision naturali engine builds two things from the questions:
 
-- **The output schema**: an object with one property per question name, all required — a boolean for a `predicate`, one of the `value`s for a `choice`, an integer from 0 to levels − 1 for a `score`. It replaces the agent's own `output_schema` for that generation.
-- **The frame**: the input message, holding the questions with their instructions, choices and levels, then the input. The agent's `instructions` remain the system prompt.
+- **The output schema**: an object with one property per question name, all required — a boolean for a `predicate`, one of the `value`s for a `choice`, an integer from 0 to levels − 1 for a `score`, the question's own `schema` for a `value`. It replaces the agent's own `output_schema` for that generation.
+- **The frame**: the input message, holding the questions with their instructions, choices, levels and value schemas, then the input. The agent's `instructions` remain the system prompt.
 
 For the decider above and the input `I was charged twice.`, the frame reads:
 
@@ -367,7 +370,7 @@ It answers, after its own output mapping, with that API's response:
 - The answer is a JSON object, or text that parses to one. Keys beside `answers` are ignored.
 - `answers` answers every question exactly once, in any order; the decision stores them in question order. A `name` that names no question is refused.
 - `type` is optional and must match the question's.
-- A `predicate` carries `probability` (0 to 1). A `choice` carries `choice`, one of its values. A `score` carries `score`, a number from 0 to levels − 1: a tool may weigh levels into a value between two.
+- A `predicate` carries `probability` (0 to 1). A `choice` carries `choice`, one of its values. A `score` carries `score`, a number from 0 to levels − 1: a tool may weigh levels into a value between two. A `value` carries `value`, which must satisfy the question's `schema`.
 - A `choice` or `score` may carry `probabilities`, each entry a `value` (a choice value, or a level index) and a `probability`, no value twice, and `confidence` (0 to 1). A score entry's `label` is accepted and replaced by the decider's.
 - Any other field is refused.
 
@@ -516,7 +519,7 @@ A settled agent decision on the decider above reads:
 
 Everything that can refuse the request runs before the decision is written, so a refusal is never a polled failure: invalid `input` or questions, the agent's tool surface or a tool that cannot answer (`400`), a [paused project](./projects.md) (`409 PROJECT_PAUSED`) and, for an agent, quota admission (`429 QUOTA_EXCEEDED`).
 
-A decision that settles `failed` carries the reason in `error.code` — for example `OUTPUT_SCHEMA_VALIDATION_FAILED` when the model answered outside the answer space, or `DECISION_ANSWER_INVALID` when a tool did. Failure is terminal: request a new decision.
+A decision that settles `failed` carries the reason in `error.code` — for example `DECISION_ANSWER_INVALID` when the agent or tool answered outside the answer space. Failure is terminal: request a new decision.
 
 [`GET /api/v1/decisions`](/docs/api/deciders/list-decisions) lists a project's decisions, filtered by `decider_id`, `status`, `answerer_type`, `source_type` and `expires_from` / `expires_to` (both inclusive); `status=pending` answers everything waiting on a person. Deleting a decider leaves its decisions in place; its `pending` ones settle `expired`, since their questions go with it.
 
@@ -531,6 +534,7 @@ A decision whose answerer is a person is written `pending` and runs nothing: `20
 | `predicate` | `{ "name", "probability" }`, 0 or 1         |
 | `choice`    | `{ "name", "choice" }`, one of its `value`s |
 | `score`     | `{ "name", "score" }`, a level index        |
+| `value`     | `{ "name", "value" }`, satisfying `schema`  |
 | `approval`  | `{ "name", "approved", "reason"?, "arguments"? }`; `reason` required when `approved` is false, `arguments` on an approval only |
 
 The answers are stored in `answers` and `answers_by_name` in the shape a machine's have, `answered_by` names the principal that answered (`user`, `api_key`, …) and whom it acted for, and the decision is `200` `completed`. Holding `deciders:AnswerDecision` on the decision is what lets a caller answer, whatever kind of principal it is.
@@ -603,7 +607,7 @@ A wait on a person's approval is a decision the engine opens, answered by a pers
 | Producer                                                                                          | `source`                                         | On approval                                              |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------- |
 | A [guardrail](./guardrails.md) routing an agent's tool call to approval                           | `{ "type": "generation", "id": "gen_…" }`        | The tool runs; a continuation reports the result         |
-| An orchestration [`approval` node](./orchestrations.md#approval-nodes), or a guarded `tool` node  | `{ "type": "orchestration_run", "id", "node" }`  | The run follows the node's `approved` edge               |
+| An orchestration [`decision` node](./orchestrations.md#decision-nodes) with `proposed_action`, or a guarded `tool` node  | `{ "type": "orchestration_run", "id", "node" }`  | The run follows the node's `approved` edge               |
 | A [`requires_approval`](./workflows.md#approval-gated-transitions) task transition                 | `{ "type": "task", "id", "transition" }`         | The transition fires as the `approval` principal         |
 | A playbook [`decision` node](./playbooks.md#decision-nodes) whose inputs are complete               | `{ "type": "playbook_case", "id", "node" }`      | The node is confirmed, and the nodes reading it run      |
 
@@ -699,12 +703,12 @@ An edit failing any check is `403 FORBIDDEN`; approving as proposed is unaffecte
 
 #### How the work resumes
 
-- **An `approval` node: the run parks** as `awaiting_input` with `required_action.decision_id`. The answer resumes it with the decision output as the node result, routing `approved` / `rejected` / `expired` edges; a rejection or expiry no edge handles fails the run ([Approval nodes](./orchestrations.md#approval-nodes)).
+- **A `decision` node: the run parks** as `awaiting_input` with `required_action.decision_id`. The answer resumes it with the decision's `answers_by_name` as the node output, routing `approved` / `rejected` / `expired` edges; a rejection or expiry no edge handles fails the run ([Decision nodes](./orchestrations.md#decision-nodes)).
 - **A playbook `decision` node: the node waits** with the decision in `decision_id`. An approval writes the node's `confirmation` entry, its output, and the nodes reading it run; a rejection writes its `rejection` entry with the `reason` and holds the node `rejected` until its inputs change; an expiry leaves it waiting until they do ([Decision nodes](./playbooks.md#decision-nodes)).
 - **A task transition: the gate parks.** The task shows `pending_transition` and `pending_decision_id`, and no other transition fires until the decision settles. An approval fires the transition (its guard re-evaluated then); a rejection or expiry clears the gate and appends a note to the task's history. See [Workflows](./workflows.md#approval-gated-transitions).
 - **A tool call: return-pending.** The held call returns `{ "status": "pending_approval", "decision_id": "dec_…", "expires_at": "…" }` as the **tool result**, and the generation completes its turn. The answer starts a **continuation generation** (linked by `initiator_generation_id`) that feeds the outcome back to the agent: on approval the frozen (or edited) arguments execute first and the tool's output becomes the outcome's `result`; on rejection nothing executes. **Expiry ends the chain** unless the agent sets `on_approval_expiry: "react"` ([Agents → Approval Expiry](./agents.md#approval-expiry)); the `expired` decision, its `decisions.expired` event and the auto-filed `approval_expired` exception are the record. When the original generation ran in a session or conversation, the continuation's messages append there. The continuation runs the agent's own config, [`tool_choice`](./agents.md#tool-choice) included.
 
-The outcome a node or a continuation receives:
+The outcome a continuation receives (a `decision` node's output is the decision's `answers_by_name` instead):
 
 ```json
 {
@@ -718,7 +722,7 @@ The outcome a node or a continuation receives:
 }
 ```
 
-`decision` is `approved`, `rejected` or `expired`; `result` is the executed tool output of an approved tool call, `null` for a node, whose execution belongs to its downstream `tool` node.
+`decision` is `approved`, `rejected` or `expired`; `result` is the executed tool output of an approved tool call.
 
 #### Continuation identity
 
@@ -730,7 +734,7 @@ An approved `builtin` action is held to the proposing agent's [`policy_ids`](./a
 
 #### Duplicate proposals
 
-A held tool call's decision carries a `dedup_key` derived from the agent, tool, action, resolved arguments and the identity the call runs as, so two end users proposing the same call get a decision each. While a decision with the key is `pending`, the same proposal gets that decision (its `decision_id` in the tool result). Once it settles, the proposal opens a fresh one; after a **rejection**, the fresh decision's `previous_decision_id` links back to it. A node's decision is not deduplicated; each run pauses once per `approval` node.
+A held tool call's decision carries a `dedup_key` derived from the agent, tool, action, resolved arguments and the identity the call runs as, so two end users proposing the same call get a decision each. While a decision with the key is `pending`, the same proposal gets that decision (its `decision_id` in the tool result). Once it settles, the proposal opens a fresh one; after a **rejection**, the fresh decision's `previous_decision_id` links back to it. A node's decision is not deduplicated; each run pauses once per `decision` node.
 
 #### Recurrences
 

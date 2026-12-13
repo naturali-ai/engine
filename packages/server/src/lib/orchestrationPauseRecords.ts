@@ -5,9 +5,8 @@ import { db } from '../db';
 const log = createDebug('naturali-engine:orchestrations');
 
 /**
- * The `node_executions` lifecycle of a paused node — a `human`,
- * `webhook (mode: "receive")`, or `approval` node that parks the run as
- * `awaiting_input`.
+ * The `node_executions` lifecycle of a paused node — a `decision` node that
+ * parks the run as `awaiting_input`.
  *
  * A pause writes one `requires_action` record per attempt when it first parks
  * (see `summarizeNodeResult`). That record is then either **re-entered** (the
@@ -26,7 +25,7 @@ const log = createDebug('naturali-engine:orchestrations');
  * redrive and a queue redelivery all re-drive the frontier, which is the parked
  * node. Pause nodes are pure and therefore unkeyed
  * (`SIDE_EFFECTING_NODE_TYPES`), so nothing else dedupes the replay and every
- * resume would append another row for `recordHumanInputResumption` to flip.
+ * resume would append another row for `recordResumedNodeOutput` to flip.
  *
  * `startedAt`/`completedAt` are preserved: re-entering a pause is not new work,
  * so it must not be metered again.
@@ -58,24 +57,24 @@ export const reuseRequiresActionRow = async (args: {
 };
 
 /**
- * Finalizes a human/webhook-receive node's own `node_executions` entry once
- * its pause is satisfied. Without this, that record is never revisited and the
+ * Finalizes a parked node's own `node_executions` entry once its pause is
+ * satisfied. Without this, that record is never revisited and the
  * finished run's history keeps claiming the node is still waiting on an action,
- * even though the submitted payload was already applied to `state`/`artifacts`
- * by `applyHumanInputToState`.
+ * even though the answer was already applied to `state`/`artifacts`
+ * by `applyResumedOutputToState`.
  */
-export const recordHumanInputResumption = async (args: {
+export const recordResumedNodeOutput = async (args: {
   runRecord: InstanceType<typeof db.OrchestrationRun>;
-  humanNodeId: string;
-  humanOutput: Record<string, unknown>;
+  resumedNodeId: string;
+  nodeOutput: Record<string, unknown>;
 }): Promise<void> => {
-  const { runRecord, humanNodeId, humanOutput } = args;
+  const { runRecord, resumedNodeId, nodeOutput } = args;
   await db.OrchestrationNodeExecution.update(
-    { status: 'completed', output: humanOutput, completedAt: new Date() },
+    { status: 'completed', output: nodeOutput, completedAt: new Date() },
     {
       where: {
         orchestrationRunId: runRecord.id as number,
-        nodeId: humanNodeId,
+        nodeId: resumedNodeId,
         status: 'requires_action',
       },
     }

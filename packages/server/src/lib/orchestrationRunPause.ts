@@ -13,7 +13,7 @@ const log = createDebug('naturali-engine:orchestrations');
  * Cancelling discards a run's work, so a long run stopped at its 40th of 50
  * nodes for a reason that clears minutes later has to start over. A pause parks
  * it as `awaiting_input` at its next checkpoint and the existing `resume`
- * re-drives it from there — the same deferral a `human` node already gives.
+ * re-drives it from there, as a `decision` node's park does.
  *
  * `pauseRequestedAt` is the whole mechanism: the run loop reads it after each
  * checkpoint, the queued/wake/redrive drivers read it before driving, and it
@@ -38,7 +38,7 @@ export const PAUSABLE_RUN_STATUSES: ReadonlySet<string> = new Set([
 
 /**
  * Whether an operator pause is in force. One predicate, so the loop, the three
- * background drivers, `submit-human-input` and the pause action itself cannot
+ * background drivers, a decision's resume and the pause action itself cannot
  * disagree about what "paused" means.
  */
 export const isRunPaused = (run: {

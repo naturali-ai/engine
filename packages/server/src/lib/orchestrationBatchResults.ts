@@ -179,8 +179,9 @@ export const processNodeResultBatch = (args: {
           nodeId: execResult.nodeId,
           prompt: execResult.prompt,
           context: execResult.context,
-          options: execResult.options,
           approvalSpec: execResult.approvalSpec,
+          decisionId: execResult.decisionId,
+          expiresAt: execResult.expiresAt,
         };
       }
       continue;

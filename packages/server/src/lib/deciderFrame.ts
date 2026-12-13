@@ -35,6 +35,11 @@ const answerLines = (question: DeciderQuestion): string[] => {
           return `- ${index}: ${level.label}. ${level.description}`;
         }),
       ];
+    case 'value':
+      return [
+        'Answer with a value this JSON Schema accepts:',
+        JSON.stringify(question.schema),
+      ];
   }
 };
 

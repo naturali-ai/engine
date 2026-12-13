@@ -35,4 +35,10 @@ export const PENDING_CONTRACTIONS: PendingContraction[] = [
       'packages/server/src/server.ts',
     ],
   },
+  {
+    expand: '2026-12-12-decision-nodes',
+    oldShape:
+      '`human` and `approval` nodes in stored orchestrations and versions; `human_input` and `approval` required actions on parked runs; orchestrations:SubmitHumanInput in stored statements',
+    shims: [],
+  },
 ];

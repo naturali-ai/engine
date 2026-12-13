@@ -3,6 +3,7 @@ import { reapOrphanedRuns, wakeDueRuns } from 'src/lib/orchestrationScheduler';
 import { drainQueueOnce } from 'src/lib/orchestrationWorker';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { answerPark, parkNode } from '../../fixtures/decisionPark';
 import { authenticatedTestClient } from '../../testClient';
 
 /**
@@ -16,7 +17,7 @@ import { authenticatedTestClient } from '../../testClient';
  * | first drive | the worker draining a queued run |
  * | wake | the scheduler's `wakeDueRuns` |
  * | redrive | the reaper's `reapOrphanedRuns` |
- * | resume | `POST /orchestration-runs/:id/human-input` and `/resume` |
+ * | resume | `POST /decisions/:id/answer` and `/resume` |
  *
  * Every graph's last node writes a marker into state, so the assertion names
  * *which topology ran* rather than merely that the run finished. The in-process
@@ -28,6 +29,7 @@ type RunBody = {
   status: string;
   state: Record<string, unknown>;
   orchestration_version: number;
+  required_action?: { decision_id: string };
 };
 
 let userToken: string;
@@ -125,7 +127,7 @@ beforeAll(async () => {
       'orchestrations:GetRun',
       'orchestrations:PauseRun',
       'orchestrations:ResumeRun',
-      'orchestrations:SubmitHumanInput',
+      'deciders:AnswerDecision',
     ],
     createNoPermUser: false,
   });
@@ -259,8 +261,8 @@ describe('a run redriven after its lease expired', () => {
 });
 
 describe('a run resumed from `awaiting_input`', () => {
-  test('human input finishes it on the graph it parked on', async () => {
-    const humanNode = { id: 'human', type: 'human', prompt: 'Approve?' };
+  test('an answer finishes it on the graph it parked on', async () => {
+    const humanNode = parkNode({ id: 'human' });
     const edges = [{ from: 'human', to: 'answer' }];
     const orchestrationId = await createOrchestration(
       [humanNode, markerNode('v1')],
@@ -274,14 +276,17 @@ describe('a run resumed from `awaiting_input`', () => {
       edges,
     });
 
-    const res = await authenticatedTestClient(userToken)
-      .post(`/api/v1/orchestration-runs/${run.id}/human-input`)
-      .send({ node_id: 'human', output: { answer: 'yes' } });
+    const res = await answerPark({
+      token: userToken,
+      decisionId: run.required_action!.decision_id,
+      value: { answer: 'yes' },
+    });
 
     expect(res.status).toBe(200);
-    expect(res.body.status).toBe('completed');
-    expect(res.body.state.answer).toBe('v1');
-    expect(res.body.orchestration_version).toBe(1);
+    const settled = await getRun(run.id);
+    expect(settled.status).toBe('completed');
+    expect(settled.state.answer).toBe('v1');
+    expect(settled.orchestration_version).toBe(1);
   });
 
   test('a paused run resumed through POST /resume finishes on the graph it paused on', async () => {

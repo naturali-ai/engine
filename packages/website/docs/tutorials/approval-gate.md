@@ -1,5 +1,5 @@
 ---
-description: "Pause an orchestration for a human decision with an approval node, then approve or reject the decision it opens."
+description: "Pause an orchestration for a human decision with a decision node, then approve or reject the decision it opens."
 keywords:
   - human in the loop
   - approval workflow
@@ -12,9 +12,9 @@ sidebar_position: 18
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 
-# Approval Gates with the `approval` Node
+# Approval Gates with a `decision` Node
 
-An [`approval` node](/docs/modules/orchestrations#approval-nodes) pauses a run and opens a [decision](/docs/modules/deciders#approvals) holding one `approval` question; a person approves, rejects, or lets it expire, and the run resumes down the matching edge.
+A [`decision` node](/docs/modules/orchestrations#decision-nodes) with a `proposed_action` pauses a run and opens a [decision](/docs/modules/deciders#approvals) holding one `approval` question; a person approves, rejects, or lets it expire, and the run resumes down the matching edge.
 
 You define an [orchestration](/docs/modules/orchestrations) with `approved` / `rejected` / `expired` edges, start runs that pause, then approve one and reject another. No AI provider is required.
 
@@ -131,7 +131,7 @@ echo "PROJECT_ID: $PROJECT_ID"
 
 ## Step 3 — Create the tool the approval gates
 
-The `approval` node names the [Tool](/docs/modules/tools#examples) under review and freezes the proposed arguments onto the item; it does not run the tool (a downstream node does, once approved). A read-only [builtin tool](/docs/modules/tools) stands in for a refund, payment or deployment tool.
+The `decision` node's `proposed_action` names the [Tool](/docs/modules/tools#examples) under review and freezes the proposed arguments onto the item; it does not run the tool (a downstream node does, once approved). A read-only [builtin tool](/docs/modules/tools) stands in for a refund, payment or deployment tool.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -183,14 +183,14 @@ echo "REFUND_TOOL_ID: $REFUND_TOOL_ID"
 
 ## Step 4 — Create the orchestration with an approval gate
 
-The [`approval` node](/docs/modules/orchestrations#approval-nodes) resolves `arguments` against run state, freezes them onto the item, and pauses. The decision becomes the branch label: edges with `condition: "approved"` / `"rejected"` / `"expired"` route accordingly; an unlabeled edge follows only on approval. Each branch ends in a `transform` recording the outcome.
+The [`decision` node](/docs/modules/orchestrations#decision-nodes) resolves its `proposed_action` `arguments` against run state, freezes them onto the item, and pauses. The decision becomes the branch label: edges with `condition: "approved"` / `"rejected"` / `"expired"` route accordingly; an unlabeled edge follows only on approval. Each branch ends in a `transform` recording the outcome.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
 
 ```bash
 ORCH_NODES='[
-  {"id":"gate","type":"approval","tool_id":"'"$REFUND_TOOL_ID"'","arguments":{"amount":{"var":"input.amount"}},"reasoning":"Refund exceeds the auto-approve threshold.","expires_in":3600,"instructions":"Approve or reject this refund."},
+  {"id":"gate","type":"decision","proposed_action":{"tool_id":"'"$REFUND_TOOL_ID"'","arguments":{"amount":{"var":"input.amount"}}},"reasoning":"Refund exceeds the auto-approve threshold.","expires_in":3600,"instructions":"Approve or reject this refund."},
   {"id":"issue","type":"transform","expression":"Refund issued.","state_mapping":{"state.outcome":{"var":"output.result"}}},
   {"id":"declined","type":"transform","expression":"Refund declined.","state_mapping":{"state.outcome":{"var":"output.result"}}},
   {"id":"stale","type":"transform","expression":"Approval expired.","state_mapping":{"state.outcome":{"var":"output.result"}}}
@@ -224,9 +224,11 @@ const { data: orchestration } =
       nodes: [
         {
           id: 'gate',
-          type: 'approval',
-          tool_id: REFUND_TOOL_ID,
-          arguments: { amount: { var: 'input.amount' } },
+          type: 'decision',
+          proposed_action: {
+            tool_id: REFUND_TOOL_ID,
+            arguments: { amount: { var: 'input.amount' } },
+          },
           reasoning: 'Refund exceeds the auto-approve threshold.',
           expires_in: 3600,
           instructions: 'Approve or reject this refund.',
@@ -267,7 +269,7 @@ const ORCHESTRATION_ID = orchestration.id;
 ORCHESTRATION_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestrations" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Refund Approval Gate\",\"description\":\"Human approves or rejects a refund\",\"nodes\":[{\"id\":\"gate\",\"type\":\"approval\",\"tool_id\":\"$REFUND_TOOL_ID\",\"arguments\":{\"amount\":{\"var\":\"input.amount\"}},\"reasoning\":\"Refund exceeds the auto-approve threshold.\",\"expires_in\":3600,\"instructions\":\"Approve or reject this refund.\"},{\"id\":\"issue\",\"type\":\"transform\",\"expression\":\"Refund issued.\",\"state_mapping\":{\"state.outcome\":{\"var\":\"output.result\"}}},{\"id\":\"declined\",\"type\":\"transform\",\"expression\":\"Refund declined.\",\"state_mapping\":{\"state.outcome\":{\"var\":\"output.result\"}}},{\"id\":\"stale\",\"type\":\"transform\",\"expression\":\"Approval expired.\",\"state_mapping\":{\"state.outcome\":{\"var\":\"output.result\"}}}],\"edges\":[{\"from\":\"gate\",\"to\":\"issue\",\"condition\":\"approved\"},{\"from\":\"gate\",\"to\":\"declined\",\"condition\":\"rejected\"},{\"from\":\"gate\",\"to\":\"stale\",\"condition\":\"expired\"}]}" \
+  -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Refund Approval Gate\",\"description\":\"Human approves or rejects a refund\",\"nodes\":[{\"id\":\"gate\",\"type\":\"decision\",\"proposed_action\":{\"tool_id\":\"$REFUND_TOOL_ID\",\"arguments\":{\"amount\":{\"var\":\"input.amount\"}}},\"reasoning\":\"Refund exceeds the auto-approve threshold.\",\"expires_in\":3600,\"instructions\":\"Approve or reject this refund.\"},{\"id\":\"issue\",\"type\":\"transform\",\"expression\":\"Refund issued.\",\"state_mapping\":{\"state.outcome\":{\"var\":\"output.result\"}}},{\"id\":\"declined\",\"type\":\"transform\",\"expression\":\"Refund declined.\",\"state_mapping\":{\"state.outcome\":{\"var\":\"output.result\"}}},{\"id\":\"stale\",\"type\":\"transform\",\"expression\":\"Approval expired.\",\"state_mapping\":{\"state.outcome\":{\"var\":\"output.result\"}}}],\"edges\":[{\"from\":\"gate\",\"to\":\"issue\",\"condition\":\"approved\"},{\"from\":\"gate\",\"to\":\"declined\",\"condition\":\"rejected\"},{\"from\":\"gate\",\"to\":\"stale\",\"condition\":\"expired\"}]}" \
   | jq -r '.id')
 echo "ORCHESTRATION_ID: $ORCHESTRATION_ID"
 ```
@@ -302,7 +304,7 @@ Expected output:
 {
   "status": "awaiting_input",
   "required_action": {
-    "type": "approval",
+    "type": "decision",
     "node_id": "gate",
     "decision_id": "dec_...",
     "expires_at": "..."
@@ -530,7 +532,7 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs/$RUN2_ID" \
 
 ## How It Works
 
-The decision's proposal is [frozen when it opens](/docs/modules/deciders#approvals); [expiry is a hard gate](/docs/modules/deciders#answering-an-approval) enforced by a sweep; `source` names the run and node it holds. An unlabeled edge from an approval node follows only on approval, so model rejection and expiry with labeled edges.
+The decision's proposal is [frozen when it opens](/docs/modules/deciders#approvals); [expiry is a hard gate](/docs/modules/deciders#answering-an-approval) enforced by a sweep; `source` names the run and node it holds. An unlabeled edge from a `proposed_action` decision node follows only on approval, so model rejection and expiry with labeled edges.
 
 ## Next Steps
 

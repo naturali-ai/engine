@@ -979,9 +979,9 @@ paths:
           in: query
           required: false
           description: >-
-            Only approval decisions the engine opened for this kind of work: a
-            held tool call (`generation`), a parked `approval` node
-            (`orchestration_run`) or a parked transition (`task`). Repeat the
+            Only decisions the engine opened for this kind of work: a held
+            tool call (`generation`), a parked `decision` or guarded `tool`
+            node (`orchestration_run`) or a parked transition (`task`). Repeat the
             parameter to OR values. A value outside the enum is a `400`.
           schema:
             type: array
@@ -1375,14 +1375,15 @@ components:
         is answered with the probability it holds. A `choice` selects one of
         `choices` (2 to 20, in the order the model is shown them). A `score`
         rates against ordered `levels` (2 to 20); its answer is a level index,
-        or a value between two when a tool weighs them. An `approval` asks a
-        person whether the decision's `proposed_action` runs; only a decision
-        the engine opens holds one, and a request declaring it is
+        or a value between two when a tool weighs them. A `value` is answered
+        with any JSON value its `schema` accepts. An `approval` asks a person
+        whether the decision's `proposed_action` runs; only a decision the
+        engine opens holds one, and a request declaring it is
         `400 VALIDATION_FAILED`.
       properties:
         type:
           type: string
-          enum: [predicate, choice, score, approval]
+          enum: [predicate, choice, score, value, approval]
           example: choice
         name:
           type: string
@@ -1405,6 +1406,18 @@ components:
           description: A `score` question's ordered levels; required for `score` only
           items:
             $ref: '#/components/schemas/DeciderLevel'
+        schema:
+          type: object
+          additionalProperties: true
+          description: >-
+            A `value` question's JSON Schema; required for `value` only. A
+            person's, an agent's and a tool's answer must satisfy it.
+          example:
+            type: object
+            properties:
+              city:
+                type: string
+            required: [city]
     DeciderQuestions:
       type: array
       minItems: 1
@@ -1815,7 +1828,10 @@ components:
       description: >-
         One question's answer, named after it, carrying the field of its type:
         `probability` (0 or 1) for a `predicate`, `choice` for a `choice`,
-        `score` (a level index) for a `score`, `approved` for an `approval`.
+        `score` (a level index) for a `score`, `value` for a `value` (it must
+        satisfy the question's `schema`, or the answer is
+        `400 VALIDATION_FAILED` naming the path), `approved` for an
+        `approval`.
       properties:
         name:
           type: string
@@ -1830,6 +1846,10 @@ components:
           type: integer
           minimum: 0
           example: 1
+        value:
+          description: A `value` answer; any JSON value the question's `schema` accepts
+          example:
+            city: Lisbon
         approved:
           type: boolean
           description: Whether the proposed action runs; an `approval` answer only
@@ -1872,16 +1892,21 @@ components:
         `score` carries the level index, or from a tool a probability-weighted
         value between levels. `probabilities` and `confidence` are present only
         when a tool backend supplied them, carried as supplied; naturali engine does not
-        vouch for their meaning. An `approval` carries `approved`, the
+        vouch for their meaning. A `value` carries the `value` its question's
+        `schema` accepts. An `approval` carries `approved`, the
         `reason` (null when none was given) and the edited `arguments` (null
         when the action runs as proposed).
       properties:
         type:
           type: string
-          enum: [predicate, choice, score, approval]
+          enum: [predicate, choice, score, value, approval]
         name:
           type: string
           example: department
+        value:
+          description: The answer to a `value` question
+          example:
+            city: Lisbon
         probability:
           type: number
           minimum: 0
@@ -1925,8 +1950,8 @@ components:
           type: string
           description: >-
             The resolved action of a held tool call — always present there.
-            Omitted for an `approval` node, whose execution is a `tool` node
-            in its graph.
+            Omitted for a `decision` node's proposal unless the node names
+            one; its execution is a `tool` node in its graph.
         arguments:
           type: object
           example:
@@ -1941,7 +1966,7 @@ components:
           enum: [generation, orchestration_run, task, playbook_case]
           description: >-
             `generation` for a tool call a guardrail routed to approval,
-            `orchestration_run` for an `approval` node (or a guarded `tool`
+            `orchestration_run` for a `decision` node (or a guarded `tool`
             node), `task` for a `requires_approval` transition,
             `playbook_case` for a playbook `decision` node.
         id:

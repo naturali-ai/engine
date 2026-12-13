@@ -139,7 +139,7 @@ The squad has three [agents](/docs/modules/agents) plus a human checkpoint, wire
 | `research`  | agent   | Gathers 3 short bullet facts about the topic                                   |
 | `write`     | agent   | Drafts a two-sentence marketing blurb from the research (runs in parallel with `review`) |
 | `review`    | agent   | Writes one sentence of style guidance from the same research (runs in parallel with `write`) |
-| `approve`   | human   | Pauses the run so a person can approve the draft before it "publishes"          |
+| `approve`   | decision | Pauses the run on a decision a person answers, approving the draft before it "publishes" |
 | `publish`   | transform | Combines the approved draft into the final artifact                          |
 
 `research` fans out to `write` and `review`, which fan back in at `approve` through an [activation group](/docs/modules/orchestrations#activation-groups-fan-in): `approve` activates once both finish. An orchestration is a formation resource type, so agents and orchestration deploy together in the next step.
@@ -227,11 +227,18 @@ cat > squad.json << 'EOF'
           },
           {
             "id": "approve",
-            "type": "human",
-            "prompt": "Approve the draft for publishing?",
-            "options": ["approve", "reject"],
-            "input_mapping": { "draft": { "var": "draft" }, "notes": { "var": "notes" } },
-            "state_mapping":{"state.approved":{"var":"output.approved"}}
+            "type": "decision",
+            "questions": [
+              {
+                "type": "value",
+                "name": "approved",
+                "instructions": "Approve the draft for publishing?",
+                "schema": { "type": "boolean" }
+              }
+            ],
+            "answerer": { "type": "person" },
+            "input": { "draft": { "var": "draft" }, "notes": { "var": "notes" } },
+            "state_mapping":{"state.approved":{"var":"output.approved.value"}}
           },
           {
             "id": "publish",
@@ -331,11 +338,18 @@ const template = {
           },
           {
             id: 'approve',
-            type: 'human',
-            prompt: 'Approve the draft for publishing?',
-            options: ['approve', 'reject'],
-            input_mapping: { draft: { var: 'draft' }, notes: { var: 'notes' } },
-            state_mapping: { 'state.approved': { var: 'output.approved' } },
+            type: 'decision',
+            questions: [
+              {
+                type: 'value',
+                name: 'approved',
+                instructions: 'Approve the draft for publishing?',
+                schema: { type: 'boolean' },
+              },
+            ],
+            answerer: { type: 'person' },
+            input: { draft: { var: 'draft' }, notes: { var: 'notes' } },
+            state_mapping: { 'state.approved': { var: 'output.approved.value' } },
           },
           {
             id: 'publish',
@@ -429,11 +443,18 @@ cat > squad.json << 'EOF'
           },
           {
             "id": "approve",
-            "type": "human",
-            "prompt": "Approve the draft for publishing?",
-            "options": ["approve", "reject"],
-            "input_mapping": { "draft": { "var": "draft" }, "notes": { "var": "notes" } },
-            "state_mapping":{"state.approved":{"var":"output.approved"}}
+            "type": "decision",
+            "questions": [
+              {
+                "type": "value",
+                "name": "approved",
+                "instructions": "Approve the draft for publishing?",
+                "schema": { "type": "boolean" }
+              }
+            ],
+            "answerer": { "type": "person" },
+            "input": { "draft": { "var": "draft" }, "notes": { "var": "notes" } },
+            "state_mapping":{"state.approved":{"var":"output.approved.value"}}
           },
           {
             "id": "publish",
@@ -586,7 +607,7 @@ SQUAD_ID=$(printf '%s' "$FORMATION" | jq -r '.outputs.squad_id')
 
 ## Step 7 — Run the squad
 
-Start a run against the `squad_id` output, passing `{ "topic": "..." }` as [`input`](/docs/modules/orchestrations#state-and-mappings). `research` runs first, then `write` and `review` run in parallel, then the run pauses at the `approve` [human node](/docs/modules/orchestrations#human-nodes).
+Start a run against the `squad_id` output, passing `{ "topic": "..." }` as [`input`](/docs/modules/orchestrations#state-and-mappings). `research` runs first, then `write` and `review` run in parallel, then the run pauses at the `approve` [decision node](/docs/modules/orchestrations#decision-nodes).
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -598,6 +619,7 @@ RUN=$(naturali-engine start-orchestration-run \
   --wait)
 
 RUN_ID=$(printf '%s' "$RUN" | jq -r '.id')
+DECISION_ID=$(printf '%s' "$RUN" | jq -r '.required_action.decision_id')
 printf '%s\n' "$RUN" | jq '{status, required_action}'
 ```
 
@@ -607,11 +629,10 @@ Expected output — the run pauses at `approve`:
 {
   "status": "awaiting_input",
   "required_action": {
-    "type": "human_input",
+    "type": "decision",
     "node_id": "approve",
-    "prompt": "Approve the draft for publishing?",
-    "options": ["approve", "reject"],
-    "context": { "draft": "...", "notes": "..." }
+    "decision_id": "dec_...",
+    "expires_at": "..."
   }
 }
 ```
@@ -628,6 +649,7 @@ const { data: run } = await authClient.orchestrations.startOrchestrationRun({
   },
 });
 const RUN_ID = run.id;
+const DECISION_ID = run.required_action.decision_id;
 console.log('Status:', run.status);
 console.log('Required action:', run.required_action);
 ```
@@ -642,6 +664,7 @@ RUN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/orchestration-runs" \
   -d '{"orchestration_id": "'"$SQUAD_ID"'", "input": {"topic": "the launch of a new project management app"}, "wait": true}')
 
 RUN_ID=$(printf '%s' "$RUN" | jq -r '.id')
+DECISION_ID=$(printf '%s' "$RUN" | jq -r '.required_action.decision_id')
 printf '%s\n' "$RUN" | jq '{status, required_action}'
 ```
 
@@ -650,20 +673,19 @@ printf '%s\n' "$RUN" | jq '{status, required_action}'
 
 ---
 
-## Step 8 — Resume the human approval node
+## Step 8 — Answer the approval decision
 
-Submit the human reviewer's decision with [`submit-human-input`](/docs/modules/orchestrations#human-nodes), naming the paused `node_id`. The run resumes and runs `publish`.
+Answer the decision in `required_action.decision_id` with [`answer-decision`](/docs/modules/orchestrations#decision-nodes). The run resumes and runs `publish`.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-RESULT=$(naturali-engine submit-human-input \
-  --orchestration-run-id "$RUN_ID" \
-  --node-id "approve" \
-  --output '{"approved": true}')
+naturali-engine answer-decision --decision-id "$DECISION_ID" \
+  --answers '[{"name":"approved","value":true}]' | jq '{status}'
 
-printf '%s\n' "$RESULT" | jq '{status, state}'
+naturali-engine get-orchestration-run \
+  --orchestration-run-id "$RUN_ID" | jq '{status, state}'
 ```
 
 Expected output:
@@ -685,9 +707,12 @@ Expected output:
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const { data: resumed } = await authClient.orchestrations.submitHumanInput({
+await authClient.deciders.answerDecision({
+  path: { decision_id: DECISION_ID },
+  body: { answers: [{ name: 'approved', value: true }] },
+});
+const { data: resumed } = await authClient.orchestrations.getOrchestrationRun({
   path: { orchestration_run_id: RUN_ID },
-  body: { node_id: 'approve', output: { approved: true } },
 });
 console.log('Status:', resumed.status);
 console.log('Published:', resumed.state.published);
@@ -697,10 +722,13 @@ console.log('Published:', resumed.state.published);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/orchestration-runs/$RUN_ID/human-input" \
+curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/decisions/$DECISION_ID/answer" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"node_id": "approve", "output": {"approved": true}}' | jq '{status, state}'
+  -d '{"answers": [{"name": "approved", "value": true}]}' | jq '{status}'
+
+curl -s "$NATURALI_ENGINE_URL/api/v1/orchestration-runs/$RUN_ID" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" | jq '{status, state}'
 ```
 
 </TabItem>

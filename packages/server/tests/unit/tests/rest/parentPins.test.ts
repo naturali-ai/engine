@@ -206,7 +206,6 @@ const OWNERS: Record<string, Owner> = {
     itemPath: (id) => {
       return `/api/v1/orchestration-runs/${id}`;
     },
-    bodies: { 'submit-human-input': { node_id: 'answer', output: {} } },
   },
   listTriggerFirings: {
     create: async () => {
