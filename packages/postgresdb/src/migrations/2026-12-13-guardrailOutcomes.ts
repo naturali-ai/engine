@@ -4,7 +4,7 @@ import {
   withDecisionExpiry,
   withGuardrailClasses,
   withGuardrailConfigClasses,
-} from '../utils/guardrailVocabulary';
+} from './guardrailVocabularyRewrite';
 
 /**
  * Guardrail classes are `execute | guard | require_decision | block`, a
@@ -12,7 +12,8 @@ import {
  * require_decision | block | trip`:
  *
  * - every stored guardrail document and archived version is rewritten from the
- *   letter form, `escalate` into a class expression (`guardrailVocabulary.ts`);
+ *   letter form, `escalate` into a class expression
+ *   (`guardrailVocabularyRewrite.ts`);
  * - every recorded evaluation's class and outcome take the new names;
  * - every archived agent version's `on_approval_expiry` is `on_decision_expiry`.
  */
@@ -70,7 +71,17 @@ const oldEvaluationCount = async (
   return Number(row?.count ?? 0);
 };
 
-const rewrite = async (context: MigrationContext): Promise<void> => {
+export const pendingGuardrailOutcomes = async (
+  context: MigrationContext
+): Promise<number> => {
+  return (
+    (await pendingRows(context)).length + (await oldEvaluationCount(context))
+  );
+};
+
+export const rewriteGuardrailOutcomes = async (
+  context: MigrationContext
+): Promise<void> => {
   const pending = await pendingRows(context);
   const evaluations = await oldEvaluationCount(context);
   context.say(
@@ -110,12 +121,9 @@ export const guardrailOutcomes = defineMigration({
   description:
     'Guardrail documents, versions and evaluations take the execute / guard / require_decision / block classes and the trip outcome; agent versions take on_decision_expiry.',
   isApplied: async (context) => {
-    return (
-      (await pendingRows(context)).length === 0 &&
-      (await oldEvaluationCount(context)) === 0
-    );
+    return (await pendingGuardrailOutcomes(context)) === 0;
   },
   up: async (context) => {
-    await rewrite(context);
+    await rewriteGuardrailOutcomes(context);
   },
 });

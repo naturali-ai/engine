@@ -341,13 +341,7 @@ export const listExceptions = async (args: {
   });
   if (args.statuses?.length) where.status = args.statuses;
   if (args.severity) where.severity = args.severity;
-  if (args.kind) {
-    // expand-contract: 2026-12-13-guardrail-outcomes
-    where.kind =
-      args.kind === 'decision_expired'
-        ? ['decision_expired', 'approval_expired']
-        : args.kind;
-  }
+  if (args.kind) where.kind = args.kind;
   // The column holds the public id verbatim: an unknown actor matches nothing.
   if (args.actorId !== undefined) where.actorId = args.actorId;
 

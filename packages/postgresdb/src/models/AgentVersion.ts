@@ -7,7 +7,6 @@ import {
   Table,
 } from '@ttoss/postgresdb';
 
-import { withDecisionExpiry } from '../utils/guardrailVocabulary';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { Agent } from './Agent';
 import { EvalRun } from './EvalRun';
@@ -76,14 +75,7 @@ export class AgentVersion extends Model {
    * agent response, so a new API field lands in new snapshots automatically and
    * the two can never drift.
    */
-  @Column({
-    type: DataType.JSON,
-    allowNull: false,
-    get(this: AgentVersion) {
-      // expand-contract: 2026-12-13-guardrail-outcomes
-      return withDecisionExpiry(this.getDataValue('config'));
-    },
-  })
+  @Column({ type: DataType.JSON, allowNull: false })
   declare config: object;
 
   /** Optional human tag for this version, e.g. `tone-change`. */

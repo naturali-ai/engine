@@ -106,25 +106,37 @@ const rewriteVersions = async (context: MigrationContext): Promise<void> => {
   });
 };
 
+export const strayPromptCount = async (
+  context: MigrationContext
+): Promise<number> => {
+  const graphs = await tableRows({
+    context,
+    table: 'orchestrations',
+    read: graphRows,
+  });
+  const versions = await tableRows({
+    context,
+    table: 'orchestration_versions',
+    read: versionRows,
+  });
+  return graphs.length + versions.length;
+};
+
+export const dropStrayPrompts = async (
+  context: MigrationContext
+): Promise<void> => {
+  await rewriteGraphs(context);
+  await rewriteVersions(context);
+};
+
 export const orchestrationNodePromptAgentOnly = defineMigration({
   name: '2026-12-13-orchestration-node-prompt-agent-only',
   description:
     'Stored orchestration graphs and versions drop `prompt` from every node that is not an agent node.',
   isApplied: async (context) => {
-    const graphs = await tableRows({
-      context,
-      table: 'orchestrations',
-      read: graphRows,
-    });
-    const versions = await tableRows({
-      context,
-      table: 'orchestration_versions',
-      read: versionRows,
-    });
-    return graphs.length + versions.length === 0;
+    return (await strayPromptCount(context)) === 0;
   },
   up: async (context) => {
-    await rewriteGraphs(context);
-    await rewriteVersions(context);
+    await dropStrayPrompts(context);
   },
 });

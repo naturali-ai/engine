@@ -233,7 +233,9 @@ const carryRuns = async (context: MigrationContext): Promise<void> => {
   });
 };
 
-const pendingCount = async (context: MigrationContext): Promise<number> => {
+export const pendingDecisionNodes = async (
+  context: MigrationContext
+): Promise<number> => {
   const graphs = await ifTable(context, 'orchestrations', async () => {
     return (await graphRows(context)).length;
   });
@@ -252,25 +254,31 @@ const pendingCount = async (context: MigrationContext): Promise<number> => {
   return graphs + versions + runs + (await pendingGrants(context)).length;
 };
 
+export const rewriteDecisionNodes = async (
+  context: MigrationContext
+): Promise<void> => {
+  if (await context.tableExists({ table: 'orchestrations' })) {
+    await rewriteGraphs(context);
+  }
+  if (await context.tableExists({ table: 'orchestration_versions' })) {
+    await rewriteVersions(context);
+  }
+  if (await context.tableExists({ table: 'orchestration_runs' })) {
+    await carryRuns(context);
+  }
+  const grants = await pendingGrants(context);
+  context.say(`rewriting SubmitHumanInput grants in ${grants.length} rows`);
+  await writeGrantRewrites({ context, pending: grants });
+};
+
 export const decisionNodes = defineMigration({
   name: '2026-12-12-decision-nodes',
   description:
     'Orchestration human, webhook and approval nodes become decision nodes; runs parked on them wait on decisions, and SubmitHumanInput grants become AnswerDecision grants.',
   isApplied: async (context) => {
-    return (await pendingCount(context)) === 0;
+    return (await pendingDecisionNodes(context)) === 0;
   },
   up: async (context) => {
-    if (await context.tableExists({ table: 'orchestrations' })) {
-      await rewriteGraphs(context);
-    }
-    if (await context.tableExists({ table: 'orchestration_versions' })) {
-      await rewriteVersions(context);
-    }
-    if (await context.tableExists({ table: 'orchestration_runs' })) {
-      await carryRuns(context);
-    }
-    const grants = await pendingGrants(context);
-    context.say(`rewriting SubmitHumanInput grants in ${grants.length} rows`);
-    await writeGrantRewrites({ context, pending: grants });
+    await rewriteDecisionNodes(context);
   },
 });
