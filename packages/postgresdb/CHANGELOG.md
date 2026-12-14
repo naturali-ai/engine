@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.172.0](https://github.com/naturali-ai/engine/compare/v0.171.1...v0.172.0) (2026-12-14)
+
+### Features
+
+* **deciders:** task dependencies on decisions, no-deadline decisions and cancel ([#2521](https://github.com/naturali-ai/engine/issues/2521)) ([4c91f01](https://github.com/naturali-ai/engine/commit/4c91f013f41085d16a96cb6d3cd630457d3d886d))
+
 ## [0.171.1](https://github.com/naturali-ai/engine/compare/v0.171.0...v0.171.1) (2026-12-13)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
