@@ -4,11 +4,11 @@
  * expressions resource properties and the `outputs` block may carry.
  */
 
+import { intrinsicKind } from './formationIntrinsics';
 import {
   collectParamRefs,
   collectRefAttrs,
   collectRefs,
-  intrinsicKind,
   parseRefAttr,
 } from './formationsHelpers';
 import { getFormationModule } from './formationsRegistry';

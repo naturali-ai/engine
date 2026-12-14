@@ -5,7 +5,7 @@ import * as url from 'node:url';
 import createDebug from 'debug';
 import { load } from 'js-yaml';
 
-import { intrinsicKind } from '../formationsHelpers';
+import { isFormationExpression } from '../formationIntrinsics';
 import type { ValidationError } from '../formationsTypes';
 import type {
   FieldSpec,
@@ -154,11 +154,6 @@ export const pickSpecFields = (args: {
 };
 
 // ── Guard helpers ────────────────────────────────────────────────────────
-
-/** An intrinsic a property may hold, resolved before the write. */
-export const isFormationExpression = (value: unknown): boolean => {
-  return intrinsicKind(value) !== null;
-};
 
 /** Whether an expression sits anywhere in the value, itself included. */
 export const holdsFormationExpression = (value: unknown): boolean => {

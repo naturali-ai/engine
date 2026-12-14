@@ -17,8 +17,8 @@ const MERGED_SPEC_FILE = path.resolve(__dirname, '../merged-spec.json');
 const SDK_ROOT = path.resolve(__dirname, '..');
 const ERROR_CODES_FILE = path.resolve(SDK_ROOT, 'src/generated/errorCodes.ts');
 const SRN_TYPES_FILE = path.resolve(SDK_ROOT, 'src/generated/srnTypes.ts');
-/** The server's SRN grammar, shipped verbatim so clients build and match names as the server does. */
-const SRN_MODULES = ['srn.ts'];
+/** Server grammars shipped verbatim, so clients build, match and recognise values as the server does. */
+const SERVER_MODULES = ['srn.ts', 'formationIntrinsics.ts'];
 
 /**
  * The prefix every REST operation shares. `oauth.yaml` also describes the
@@ -77,7 +77,7 @@ const main = async () => {
     types: BUILT_IN_SRN_TYPES,
     outputFile: SRN_TYPES_FILE,
   });
-  for (const file of SRN_MODULES) {
+  for (const file of SERVER_MODULES) {
     const source = path.resolve(__dirname, '../../server/src/lib', file);
     fs.writeFileSync(
       path.resolve(SDK_ROOT, 'src/generated', file),

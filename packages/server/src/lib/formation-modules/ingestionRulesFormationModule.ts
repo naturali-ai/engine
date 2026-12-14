@@ -1,4 +1,5 @@
 import { DomainError } from '../../errors';
+import { isFormationExpression } from '../formationIntrinsics';
 import {
   lookupAgentInternalId,
   lookupToolInternalId,
@@ -19,7 +20,6 @@ import {
   toOptionalString,
 } from '../resource-inputs/normalizers';
 import { defineFormationModule } from './defineFormationModule';
-import { isFormationExpression } from './formationSpecLoader';
 
 // Two of `validateIngestionRule`'s rules need the converter's tool, which
 // is only knowable after a DB lookup — so this pure stage passes

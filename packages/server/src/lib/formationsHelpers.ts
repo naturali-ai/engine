@@ -1,38 +1,27 @@
 import { type Dag, topologicalWaves } from './dag';
+import {
+  intrinsicKind,
+  type ParamExpression,
+  type RefAttrExpression,
+  type RefExpression,
+  type SrnExpression,
+  type SubExpression,
+} from './formationIntrinsics';
 import { parameterText, resolveParameterValues } from './formationsParameters';
 import type {
   FormationTemplate,
   ParameterDeclaration,
-  ParamExpression,
-  RefAttrExpression,
-  RefExpression,
-  SrnExpression,
-  SubExpression,
 } from './formationsTypes';
 import { projectSrn } from './srnNames';
 
 // ── Ref Utilities ─────────────────────────────────────────────────────────
 
 export const isRef = (value: unknown): value is RefExpression => {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.keys(value).length === 1 &&
-    'ref' in value &&
-    typeof (value as Record<string, unknown>).ref === 'string'
-  );
+  return intrinsicKind(value) === 'ref';
 };
 
 export const isSrnExpression = (value: unknown): value is SrnExpression => {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.keys(value).length === 1 &&
-    'srn' in value &&
-    typeof (value as Record<string, unknown>).srn === 'string'
-  );
+  return intrinsicKind(value) === 'srn';
 };
 
 /** The logical ids a value refers to: every `ref` and `srn` target. */
@@ -47,14 +36,7 @@ export const collectRefs = (value: unknown): string[] => {
 };
 
 export const isSub = (value: unknown): value is SubExpression => {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.keys(value).length === 1 &&
-    'sub' in value &&
-    typeof (value as Record<string, unknown>).sub === 'string'
-  );
+  return intrinsicKind(value) === 'sub';
 };
 
 const SUB_PARAM_RE = /\$\{([^}]+)\}/g;
@@ -134,14 +116,7 @@ export const resolveRefs = (
 };
 
 export const isRefAttr = (value: unknown): value is RefAttrExpression => {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.keys(value).length === 1 &&
-    'ref_attr' in value &&
-    typeof (value as Record<string, unknown>).ref_attr === 'string'
-  );
+  return intrinsicKind(value) === 'ref_attr';
 };
 
 export const collectRefAttrs = (value: unknown): string[] => {
@@ -170,41 +145,10 @@ export const parseRefAttr = (
   return { logicalId, attrName };
 };
 
-/** Each intrinsic, keyed by its one key; a value is one when it is `{ <key>: string }`. */
-export type IntrinsicKind = 'ref' | 'srn' | 'param' | 'sub' | 'ref_attr';
-
-const INTRINSIC_KINDS: ReadonlySet<string> = new Set<IntrinsicKind>([
-  'ref',
-  'srn',
-  'param',
-  'sub',
-  'ref_attr',
-]);
-
-/** The intrinsic `value` is written as, or `null` for a literal. */
-export const intrinsicKind = (value: unknown): IntrinsicKind | null => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return null;
-  }
-  const keys = Object.keys(value);
-  if (keys.length !== 1 || !INTRINSIC_KINDS.has(keys[0])) return null;
-  if (typeof (value as Record<string, unknown>)[keys[0]] !== 'string') {
-    return null;
-  }
-  return keys[0] as IntrinsicKind;
-};
-
 // ── Param Utilities ───────────────────────────────────────────────────────
 
 export const isParam = (value: unknown): value is ParamExpression => {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.keys(value).length === 1 &&
-    'param' in value &&
-    typeof (value as Record<string, unknown>).param === 'string'
-  );
+  return intrinsicKind(value) === 'param';
 };
 
 /**

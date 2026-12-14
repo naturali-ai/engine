@@ -1,4 +1,5 @@
 import { DomainError } from '../../errors';
+import { isFormationExpression } from '../formationIntrinsics';
 import type { GuardrailDocument } from '../guardrailDocument';
 import {
   GUARDRAIL_DOCUMENT_KEYS,
@@ -15,7 +16,6 @@ import {
   toOptionalString,
 } from '../resource-inputs/normalizers';
 import { defineFormationModule } from './defineFormationModule';
-import { isFormationExpression } from './formationSpecLoader';
 
 // The formation resource flattens the REST `document` object to top-level
 // properties. Rebuilt from scratch on every create/update rather than merged:

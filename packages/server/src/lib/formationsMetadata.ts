@@ -1,4 +1,4 @@
-import { intrinsicKind } from './formationsHelpers';
+import { intrinsicKind } from './formationIntrinsics';
 import type { ValidationError } from './formationsTypes';
 
 // Unlike `template.metadata`, this is not a substitution site — an expression
