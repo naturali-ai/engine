@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.172.3](https://github.com/naturali-ai/engine/compare/v0.172.2...v0.172.3) (2026-12-14)
+
+### Bug Fixes
+
+* **deciders:** an agent approval with empty arguments runs the proposed call ([#2529](https://github.com/naturali-ai/engine/issues/2529)) ([4656710](https://github.com/naturali-ai/engine/commit/4656710d3958f3e7056316367709465139e293ab))
+
 ## [0.172.2](https://github.com/naturali-ai/engine/compare/v0.172.1...v0.172.2) (2026-12-14)
 
 ### Bug Fixes
