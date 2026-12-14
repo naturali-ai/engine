@@ -403,6 +403,14 @@ export const machineValueAnswer = (args: {
   return { type: 'value', name: args.question.name, value: args.value };
 };
 
+/**
+ * An edit a machine gave: an object holding a key. A model fills an optional
+ * object field with `{}`, which edits nothing, so the proposal runs as frozen.
+ */
+const machineEditOf = (value: unknown): Record<string, unknown> | null => {
+  return isPlainObject(value) && Object.keys(value).length > 0 ? value : null;
+};
+
 /** An approval answer a machine gave, in the shape a person's has. */
 export const machineApprovalAnswer = (args: {
   name: string;
@@ -420,7 +428,7 @@ export const machineApprovalAnswer = (args: {
     name: args.name,
     approved: value.approved,
     reason: typeof value.reason === 'string' ? value.reason : null,
-    arguments: isPlainObject(value.arguments) ? value.arguments : null,
+    arguments: machineEditOf(value.arguments),
   };
 };
 

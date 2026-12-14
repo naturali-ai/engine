@@ -38,14 +38,17 @@ export type AnsweredBy = {
   acts_for: { type: string; id: string } | null;
 };
 
-export type DecisionOutcome =
+export type FailedOutcome = { status: 'failed'; error: StoredError };
+
+/** `A` is `CheckedAnswers` once the answers' edits are checked for the write. */
+export type DecisionOutcome<A extends DecisionAnswer[] = DecisionAnswer[]> =
   | {
       status: 'completed';
-      answers: DecisionAnswer[];
+      answers: A;
       generationId: string | null;
       answeredBy: AnsweredBy;
     }
-  | { status: 'failed'; error: StoredError };
+  | FailedOutcome;
 
 const GENERATION_FAILURE: StoredError = {
   code: 'GENERATION_FAILED',
@@ -61,7 +64,7 @@ const TOOL_FAILURE: StoredError = {
 export const failedOutcome = (args: {
   error: unknown;
   opaque: StoredError;
-}): DecisionOutcome => {
+}): FailedOutcome => {
   return {
     status: 'failed',
     error: toStoredError({ ...args, label: 'decision' }),

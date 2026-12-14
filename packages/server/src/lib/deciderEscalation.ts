@@ -1,4 +1,5 @@
 import { DomainError } from '../errors';
+import type { CheckedAnswers } from './approvalEdit';
 import type { WireAnswerer } from './deciderAnswerer';
 import { answersByName, type DecisionAnswer } from './deciderQuestions';
 import type { DecisionOutcome } from './decisionBackends';
@@ -151,7 +152,7 @@ export type Escalation = {
 
 /** The machine's answer, or the hand-over to a person it escalates to. */
 export const escalatedOutcome = (args: {
-  outcome: DecisionOutcome;
+  outcome: DecisionOutcome<CheckedAnswers>;
   escalation: Escalation;
 }) => {
   const { outcome, escalation } = args;

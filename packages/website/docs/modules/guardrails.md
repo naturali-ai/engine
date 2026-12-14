@@ -107,7 +107,7 @@ When the composed outcome is `require_decision`, every guardrail that required i
 
 A call every machine approves, with no person left to ask, runs in the same turn with no pending decision; its evaluation still reads `outcome: require_decision`. A machine's refusal answers the call `{ "status": "rejected", "decision_id": …, "reason": … }`. A machine decider whose [escalation](./deciders.md#escalation) hands the decision to a person holds the call on it like a person's decision.
 
-A decider's decision carries the held call's `proposed_action` and `source`; a machine answerer receives `{ proposed_action, reasoning, evidence, predicted_impact }` as its input and answers `{ approved, reason?, arguments? }`.
+A decider's decision carries the held call's `proposed_action` and `source`; a machine answerer receives `{ proposed_action, reasoning, evidence, predicted_impact }` as its input and answers `{ approved, reason?, arguments? }`. An edit the tool's `parameters` refuse fails the decision (`DECISION_INVALID_EDIT`) and the call never runs; empty `arguments` run the proposed ones.
 
 ### Classification
 

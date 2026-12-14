@@ -122,7 +122,7 @@ const readArguments = (args: {
 
 /**
  * Reads a person's answer to an approval question. Edited `arguments` are
- * checked against the proposed action by the caller (`assertValidEdit`).
+ * checked against the proposed action by `checkAnswerEdits`.
  */
 export const readApprovalAnswer = (args: {
   path: string;

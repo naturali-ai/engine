@@ -1,10 +1,6 @@
 import type { AuthUser, Context } from 'src/Context';
-import { DomainError } from 'src/errors';
 import { isNativeProposal } from 'src/lib/agentToolApproval';
-import {
-  nativeProposalEditChecks,
-  nativeProposalEditError,
-} from 'src/lib/agentToolApprovalContinuation';
+import { nativeProposalEditChecks } from 'src/lib/agentToolApprovalContinuation';
 import { APPROVAL_QUESTION_NAME } from 'src/lib/approvalQuestion';
 import { callerDenied } from 'src/lib/authorizationDenial';
 import { findBuiltinAction } from 'src/lib/builtinActionCatalog';
@@ -112,24 +108,6 @@ const assertMayEdit = async (args: {
   }
 };
 
-/** A native tool has no `parameters` schema; its registry entry checks the edit. */
-const assertValidNativeEdit = (args: {
-  proposed: WireProposedAction;
-  editedArguments: Record<string, unknown>;
-}): void => {
-  const toolId = args.proposed?.tool_id;
-  if (!toolId || !isNativeProposal(toolId)) return;
-  const error = nativeProposalEditError({
-    toolId,
-    input: args.editedArguments,
-  });
-  if (!error) return;
-  throw new DomainError(
-    'DECISION_INVALID_EDIT',
-    `edited arguments are not a valid call: ${error}`
-  );
-};
-
 const approvalEntryOf = (answers: unknown): Record<string, unknown> | null => {
   if (!Array.isArray(answers)) return null;
   const entry: unknown = answers.find((answer: unknown) => {
@@ -169,9 +147,5 @@ export const assertMayAnswerApproval = async (args: {
     projectPublicId: decision.project_id,
     agentId: (await approvalOriginOf({ decisionId: decision.id })).agentId,
     proposed: decision.proposed_action,
-  });
-  assertValidNativeEdit({
-    proposed: decision.proposed_action,
-    editedArguments: entry.arguments,
   });
 };

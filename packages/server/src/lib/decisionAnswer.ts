@@ -2,7 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { assertValidEdit } from './approvalEdit';
+import { checkAnswerEdits } from './approvalEdit';
 import {
   type ApprovalAnswer,
   type ApprovalQuestion,
@@ -232,18 +232,14 @@ export const answerDecision = async (args: {
   if (row.expiresAt && row.expiresAt <= now) throw await expiredError(row);
 
   const toolContext = sanitizeCallerToolContext(args.toolContext);
-  const answers = parsePersonAnswers({
-    questions: await questionsOf(row),
-    answers: args.answers,
+  const answers = await checkAnswerEdits({
+    answers: parsePersonAnswers({
+      questions: await questionsOf(row),
+      answers: args.answers,
+    }),
+    proposedAction: row.proposedAction ?? null,
+    projectId: row.projectId,
   });
-  for (const answer of answers) {
-    if (answer.type !== 'approval') continue;
-    await assertValidEdit({
-      editedArguments: answer.arguments,
-      proposedAction: row.proposedAction ?? null,
-      projectId: row.projectId,
-    });
-  }
   const answeredBy: AnsweredBy = {
     type: args.principal.principalType,
     id: args.principal.principalId,
