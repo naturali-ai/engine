@@ -3,6 +3,23 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.172.0](https://github.com/naturali-ai/engine/compare/v0.171.1...v0.172.0) (2026-12-14)
+
+### Bug Fixes
+
+* **deciders:** policies decide who answers a decision; only the work it holds is refused ([#2517](https://github.com/naturali-ai/engine/issues/2517)) ([771f64c](https://github.com/naturali-ai/engine/commit/771f64c47570b43ec4632b54f0d02506e3c6768f))
+* **policies:** type a policy statement's condition values as strings ([#2516](https://github.com/naturali-ai/engine/issues/2516)) ([31a18d3](https://github.com/naturali-ai/engine/commit/31a18d350a80c609b47adbf820dc60e2f6de1bcb))
+
+### Features
+
+* **deciders:** task dependencies on decisions, no-deadline decisions and cancel ([#2521](https://github.com/naturali-ai/engine/issues/2521)) ([4c91f01](https://github.com/naturali-ai/engine/commit/4c91f013f41085d16a96cb6d3cd630457d3d886d))
+
+### BREAKING CHANGES
+
+* **deciders:** `DECISION_ANSWERED_BY_PERSON` is removed; a self-answer is
+  `403 DECISION_SELF_ANSWER`, which also replaces `PLAYBOOK_SELF_WRITE` on
+  `POST /decisions/{decision_id}/answer`.
+
 ## [0.171.1](https://github.com/naturali-ai/engine/compare/v0.171.0...v0.171.1) (2026-12-13)
 
 * fix(tools)!: every builtin action runs in its tool's own project (#2512) ([e1e8c39](https://github.com/naturali-ai/engine/commit/e1e8c395d684aba35de23bfb4157aacb16c3ee8b)), closes [#2512](https://github.com/naturali-ai/engine/issues/2512)
