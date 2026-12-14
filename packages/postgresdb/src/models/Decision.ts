@@ -116,7 +116,7 @@ export class Decision extends Model {
   @Column({ type: DataType.STRING(32), allowNull: true })
   declare generationId: string | null;
 
-  @Column({ type: DataType.JSON, allowNull: true, defaultValue: null })
+  @Column({ type: DataType.JSONB, allowNull: true, defaultValue: null })
   declare metadata: Record<string, unknown> | null;
 
   /** `agent` | `tool` | `person`: whom the decision was opened for. */

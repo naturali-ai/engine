@@ -122,6 +122,7 @@ import { guardrailOutcomes } from './2026-12-13-guardrailOutcomes';
 import { orchestrationNodePromptAgentOnly } from './2026-12-13-orchestrationNodePromptAgentOnly';
 import { playbookDecisionNodesContracted } from './2026-12-13-playbookDecisionNodesContracted';
 import { approvalItemsDropped } from './2026-12-14-approvalItemsDropped';
+import { decisionMetadataJsonb } from './2026-12-14-decisionMetadataJsonb';
 import { decisionNodesContracted } from './2026-12-14-decisionNodesContracted';
 import { guardrailOutcomesContracted } from './2026-12-14-guardrailOutcomesContracted';
 import { orchestrationNodePromptAgentOnlyContracted } from './2026-12-14-orchestrationNodePromptAgentOnlyContracted';
@@ -273,4 +274,5 @@ export const MIGRATIONS: Migration[] = [
   guardrailOutcomesContracted,
   taskDependencyDecisionEnd,
   approvalItemsDropped,
+  decisionMetadataJsonb,
 ];

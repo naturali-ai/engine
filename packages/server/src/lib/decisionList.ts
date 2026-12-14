@@ -56,7 +56,6 @@ export const listDecisions = async (args: {
       filter: args.metadata,
       attribute: 'metadata',
       column: DECISION_METADATA_COLUMN,
-      storage: 'json',
     }),
   });
 

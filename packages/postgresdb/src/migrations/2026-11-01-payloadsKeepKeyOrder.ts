@@ -32,7 +32,7 @@ const PAYLOAD_COLUMNS: Record<string, string[]> = {
   audit_entries: ['detail', 'on_behalf_of'],
   conversation_messages: ['metadata', 'response_messages'],
   dataset_items: ['input', 'metadata'],
-  decisions: ['answers', 'error', 'metadata'],
+  decisions: ['answers', 'error'],
   document_versions: ['config'],
   documents: ['error'],
   eval_results: ['error', 'input', 'scores'],
