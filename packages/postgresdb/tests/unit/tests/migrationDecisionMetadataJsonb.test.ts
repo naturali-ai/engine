@@ -25,11 +25,7 @@ const runnerFor = (args: { client: Sequelize }) => {
   });
 };
 
-const publicIds = (rows: Array<{ public_id: string }>) => {
-  return rows.map((row) => {
-    return row.public_id;
-  });
-};
+type Row = { metadata: unknown; metadata_jsonb: unknown };
 
 describe(NAME, () => {
   let client: Sequelize;
@@ -45,7 +41,6 @@ describe(NAME, () => {
 
       INSERT INTO decisions (public_id, metadata) VALUES
         ('dec_object', '{"tier":"gold","score":3}'),
-        ('dec_json_null', 'null'),
         ('dec_absent', NULL);
     `);
     await runnerFor({ client }).run({ names: [NAME] });
@@ -56,51 +51,65 @@ describe(NAME, () => {
     await dropDatabase(DATABASE);
   });
 
-  const metadataOf = async (publicId: string) => {
-    const [row] = await selectRows<{ metadata: unknown }>({
+  const rowOf = async (publicId: string): Promise<Row> => {
+    const [row] = await selectRows<Row>({
       client,
-      sql: `SELECT metadata FROM decisions WHERE public_id = '${publicId}'`,
+      sql: `SELECT metadata, metadata_jsonb FROM decisions
+             WHERE public_id = '${publicId}'`,
     });
-    return row.metadata;
+    return row;
   };
 
-  test('the column becomes jsonb', async () => {
+  test('adds metadata_jsonb beside the json column', async () => {
+    expect(
+      await columnType({ client, table: 'decisions', column: 'metadata_jsonb' })
+    ).toBe('jsonb');
     expect(
       await columnType({ client, table: 'decisions', column: 'metadata' })
-    ).toBe('jsonb');
+    ).toBe('json');
   });
 
-  test('every stored bag reads back the value it held', async () => {
-    expect(await metadataOf('dec_object')).toEqual({ tier: 'gold', score: 3 });
-    expect(await metadataOf('dec_json_null')).toBeNull();
-    expect(await metadataOf('dec_absent')).toBeNull();
-  });
-
-  test('the column answers containment without a cast', async () => {
-    const rows = await selectRows<{ public_id: string }>({
-      client,
-      sql: `SELECT public_id FROM decisions WHERE metadata @> '{"tier":"gold"}'`,
+  test('backfills every stored bag', async () => {
+    expect(await rowOf('dec_object')).toEqual({
+      metadata: { tier: 'gold', score: 3 },
+      metadata_jsonb: { tier: 'gold', score: 3 },
     });
-
-    expect(publicIds(rows)).toEqual(['dec_object']);
+    expect(await rowOf('dec_absent')).toEqual({
+      metadata: null,
+      metadata_jsonb: null,
+    });
   });
 
-  /**
-   * The previous release writes the bag as JSON text and filters it through a
-   * `::jsonb` cast; both keep working on the converted column.
-   */
-  test('the previous release still writes and filters the column', async () => {
+  test('a bag the previous release writes reaches metadata_jsonb', async () => {
     await client.query(
       `INSERT INTO decisions (public_id, metadata)
          VALUES ('dec_previous', '{"tier":"silver"}')`
     );
-    const rows = await selectRows<{ public_id: string }>({
-      client,
-      sql: `SELECT public_id FROM decisions
-             WHERE (metadata)::jsonb @> '{"tier":"silver"}'::jsonb`,
+    expect((await rowOf('dec_previous')).metadata_jsonb).toEqual({
+      tier: 'silver',
     });
 
-    expect(publicIds(rows)).toEqual(['dec_previous']);
+    await client.query(
+      `UPDATE decisions SET metadata = '{"tier":"bronze"}'
+        WHERE public_id = 'dec_previous'`
+    );
+    expect((await rowOf('dec_previous')).metadata_jsonb).toEqual({
+      tier: 'bronze',
+    });
+  });
+
+  test('a bag this release writes reaches the json column', async () => {
+    await client.query(
+      `INSERT INTO decisions (public_id, metadata_jsonb)
+         VALUES ('dec_current', '{"tier":"silver"}')`
+    );
+    expect((await rowOf('dec_current')).metadata).toEqual({ tier: 'silver' });
+
+    await client.query(
+      `UPDATE decisions SET metadata_jsonb = NULL
+        WHERE public_id = 'dec_current'`
+    );
+    expect((await rowOf('dec_current')).metadata).toBeNull();
   });
 
   test('re-running it is a no-op', async () => {

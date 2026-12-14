@@ -116,7 +116,13 @@ export class Decision extends Model {
   @Column({ type: DataType.STRING(32), allowNull: true })
   declare generationId: string | null;
 
-  @Column({ type: DataType.JSONB, allowNull: true, defaultValue: null })
+  /** Stored in `metadata_jsonb`: a column is never renamed (`postgresdb.md`). */
+  @Column({
+    type: DataType.JSONB,
+    allowNull: true,
+    defaultValue: null,
+    field: 'metadata_jsonb',
+  })
   declare metadata: Record<string, unknown> | null;
 
   /** `agent` | `tool` | `person`: whom the decision was opened for. */
