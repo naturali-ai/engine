@@ -71,18 +71,43 @@ const streamedProviderErrorMessage = (error: unknown): string | null => {
 export class SharedProviderFailure extends APICallError {}
 
 /**
+ * The `SharedProviderFailure` a failure carries, at any depth of its `cause`
+ * chain or a `RetryError`'s attempts: whatever wraps it on the way out (a
+ * forwarding facade's fault, a retry), the failure is still the shared
+ * provider's.
+ */
+const sharedFailureIn = (error: unknown): SharedProviderFailure | null => {
+  const seen = new Set<unknown>();
+  const pending: unknown[] = [error];
+  while (pending.length > 0) {
+    const current = pending.shift();
+    if (current instanceof SharedProviderFailure) return current;
+    // A `DomainError` is already mapped, and keeps its own code.
+    if (!(current instanceof Error) || current instanceof DomainError) continue;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    if (RetryError.isInstance(current)) pending.push(...current.errors);
+    pending.push(current.cause);
+  }
+  return null;
+};
+
+/**
+ * A shared provider's failure is `SHARED_AI_PROVIDER_ERROR`, with none of the
+ * vendor's detail: the grantee holds neither its credential nor its account.
+ */
+const sharedDomainError = (failure: SharedProviderFailure): DomainError => {
+  const shared = new DomainError('SHARED_AI_PROVIDER_ERROR', failure.message);
+  shared.cause = failure;
+  return shared;
+};
+
+/**
  * The `AI_PROVIDER_ERROR` for a failed provider *request*, naming the
  * provider's own status so an unavailable model is distinguishable from a fault
- * in the runtime, and carrying its response body for post-mortem reading. A
- * shared provider's is `SHARED_AI_PROVIDER_ERROR`: the grantee holds neither
- * its credential nor its account.
+ * in the runtime, and carrying its response body for post-mortem reading.
  */
 const apiCallDomainError = (error: APICallError): DomainError => {
-  if (error instanceof SharedProviderFailure) {
-    const shared = new DomainError('SHARED_AI_PROVIDER_ERROR', error.message);
-    shared.cause = error;
-    return shared;
-  }
   const statusCode = error.statusCode;
   const message = statusCode
     ? `Provider returned ${statusCode}: ${error.message}`
@@ -170,12 +195,35 @@ export const usageFromFailure = (
 };
 
 /**
+ * The `AI_PROVIDER_ERROR` for a request that failed with no `APICallError` to
+ * read: retries spent on another error, a network fault, or a streamed frame.
+ */
+const failedRequestDomainError = (args: {
+  error: unknown;
+  unwrapped: unknown;
+}): DomainError | null => {
+  const { error, unwrapped } = args;
+  const reason = RetryError.isInstance(error)
+    ? error.message
+    : isFetchFailure(unwrapped)
+      ? unwrapped.message
+      : streamedProviderErrorMessage(unwrapped);
+  if (reason === null) return null;
+  return new DomainError(
+    'AI_PROVIDER_ERROR',
+    `Provider request failed: ${reason}`
+  );
+};
+
+/**
  * Maps an upstream AI provider failure — an `APICallError` thrown by the AI
  * SDK (possibly wrapped in a `RetryError`), a network fault, or an error frame
  * a provider streamed mid-run — to a `AI_PROVIDER_ERROR` `DomainError`
- * (HTTP 502), and a request the provider adapter cannot send to
- * `AI_PROVIDER_FUNCTIONALITY_UNSUPPORTED` (HTTP 400). Returns `null` for errors that did not originate from the
- * provider call, so callers can rethrow them unchanged.
+ * (HTTP 502), one carrying a shared provider's failure to
+ * `SHARED_AI_PROVIDER_ERROR` (HTTP 502), and a request the provider adapter
+ * cannot send to `AI_PROVIDER_FUNCTIONALITY_UNSUPPORTED` (HTTP 400). Returns
+ * `null` for errors that did not originate from the provider call, so callers
+ * can rethrow them unchanged.
  */
 export const toProviderDomainError = (error: unknown): DomainError | null => {
   const unwrapped = unwrapProviderError(error);
@@ -199,6 +247,13 @@ export const toProviderDomainError = (error: unknown): DomainError | null => {
     return mapped;
   }
 
+  // Before every `AI_PROVIDER_ERROR` branch, so none relays a shared
+  // provider's failure under the grantee's own provider's code.
+  const sharedFailure = sharedFailureIn(error);
+  if (sharedFailure) {
+    return sharedDomainError(sharedFailure);
+  }
+
   if (APICallError.isInstance(unwrapped)) {
     return apiCallDomainError(unwrapped);
   }
@@ -218,29 +273,7 @@ export const toProviderDomainError = (error: unknown): DomainError | null => {
     return modelFault;
   }
 
-  if (RetryError.isInstance(error)) {
-    return new DomainError(
-      'AI_PROVIDER_ERROR',
-      `Provider request failed: ${error.message}`
-    );
-  }
-
-  if (isFetchFailure(unwrapped)) {
-    return new DomainError(
-      'AI_PROVIDER_ERROR',
-      `Provider request failed: ${unwrapped.message}`
-    );
-  }
-
-  const streamedMessage = streamedProviderErrorMessage(unwrapped);
-  if (streamedMessage !== null) {
-    return new DomainError(
-      'AI_PROVIDER_ERROR',
-      `Provider request failed: ${streamedMessage}`
-    );
-  }
-
-  return null;
+  return failedRequestDomainError({ error, unwrapped });
 };
 
 /**

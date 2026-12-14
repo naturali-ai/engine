@@ -147,7 +147,11 @@ describe('Shared AI providers', () => {
     return created.body.id as string;
   };
 
-  const pinAgent = (args: { providerId: string; model?: string }) => {
+  const pinAgent = (args: {
+    providerId: string;
+    model?: string;
+    withTools?: boolean;
+  }) => {
     return grantee()
       .post('/api/v1/agents')
       .send({
@@ -155,6 +159,9 @@ describe('Shared AI providers', () => {
         ai_provider_id: args.providerId,
         model: args.model ?? 'claude-shared-test',
         instructions: 'Answer.',
+        ...(args.withTools && {
+          tool_bindings: [{ tool: { name: 'lookup', type: 'client' } }],
+        }),
       });
   };
 
@@ -550,6 +557,21 @@ describe('Shared AI providers', () => {
     test('POST /api/v1/agents/:agent_id/generate answers SHARED_AI_PROVIDER_ERROR', async () => {
       const response = await failingWith(424, () => {
         return generate(agentId);
+      });
+
+      expectWithheld(response);
+    });
+
+    test('POST /api/v1/agents/:agent_id/generate with tool bindings answers SHARED_AI_PROVIDER_ERROR', async () => {
+      const agent = await pinAgent({
+        providerId: facadeId,
+        model: 'served',
+        withTools: true,
+      });
+      expect(agent.status).toBe(201);
+
+      const response = await failingWith(424, () => {
+        return generate(agent.body.id);
       });
 
       expectWithheld(response);

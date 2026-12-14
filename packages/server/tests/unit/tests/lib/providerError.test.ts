@@ -6,7 +6,10 @@ import {
   UnsupportedFunctionalityError,
 } from 'ai';
 import { DomainError } from 'src/errors';
-import { toProviderDomainError } from 'src/lib/providerError';
+import {
+  SharedProviderFailure,
+  toProviderDomainError,
+} from 'src/lib/providerError';
 
 describe('toProviderDomainError', () => {
   const buildApiCallError = () => {
@@ -145,6 +148,105 @@ describe('toProviderDomainError', () => {
     expect(error?.message).toContain('file part media type audio/wav');
     expect(error?.meta).toEqual({
       functionality: 'file part media type audio/wav',
+    });
+  });
+
+  /**
+   * A shared provider's failure keeps its code through whatever wraps it, so a
+   * grantee never reads it as a fault in its own provider. One row per
+   * `AI_PROVIDER_ERROR` branch a wrapper would otherwise reach.
+   */
+  describe('a SharedProviderFailure inside any provider failure', () => {
+    const shared = () => {
+      return new SharedProviderFailure({
+        message: 'The shared AI provider failed to answer.',
+        url: '',
+        requestBodyValues: {},
+        isRetryable: false,
+      });
+    };
+
+    // The fault a forwarding facade reports: no status, the failure as cause.
+    const forwarded = (cause: unknown) => {
+      return new APICallError({
+        message: "AI provider 'aip_facade' could not serve 'served'.",
+        url: '',
+        requestBodyValues: {},
+        isRetryable: false,
+        cause,
+      });
+    };
+
+    const retried = (errors: unknown[]) => {
+      return new RetryError({
+        message: 'Failed after attempts',
+        reason: 'maxRetriesExceeded',
+        errors,
+      });
+    };
+
+    const wrappers: [string, () => unknown][] = [
+      ['itself', shared],
+      [
+        'a forwarded APICallError',
+        () => {
+          return forwarded(shared());
+        },
+      ],
+      [
+        'a RetryError of a forwarded fault',
+        () => {
+          return retried([forwarded(shared())]);
+        },
+      ],
+      [
+        'a RetryError whose last attempt failed to fetch',
+        () => {
+          return retried([shared(), new TypeError('fetch failed')]);
+        },
+      ],
+      [
+        'a fetch failure',
+        () => {
+          return new TypeError('fetch failed', { cause: shared() });
+        },
+      ],
+      [
+        'a StreamProviderError',
+        () => {
+          return new StreamProviderError({
+            message: 'stream failed',
+            statusCode: 424,
+            cause: shared(),
+          });
+        },
+      ],
+    ];
+
+    test.each(wrappers)(
+      'in %s answers SHARED_AI_PROVIDER_ERROR',
+      (_, build) => {
+        const error = toProviderDomainError(build());
+
+        expect(error?.code).toBe('SHARED_AI_PROVIDER_ERROR');
+        expect(error?.httpStatus).toBe(502);
+        expect(error?.meta ?? {}).not.toHaveProperty('provider_status_code');
+        expect(error?.meta ?? {}).not.toHaveProperty('provider_response_body');
+      }
+    );
+
+    test('a cyclic cause chain without one is not a shared failure', () => {
+      const looped = new TypeError('fetch failed');
+      looped.cause = new Error('wrapper', { cause: looped });
+
+      expect(toProviderDomainError(looped)?.code).toBe('AI_PROVIDER_ERROR');
+    });
+
+    test('an already mapped DomainError keeps its own code', () => {
+      const mapped = new DomainError('REPLAY_REFUSED', 'refused');
+      mapped.cause = shared();
+
+      expect(toProviderDomainError(mapped)).toBeNull();
     });
   });
 
