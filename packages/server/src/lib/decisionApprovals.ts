@@ -346,11 +346,11 @@ export const DECISION_SOURCE_TYPE_KEY = 'deciders:SourceType';
 export const DECISION_SOURCE_KEY = 'deciders:Source';
 
 /**
- * What a check to answer a decision carries: the type and SRN of the work it
+ * What a check to answer or cancel a decision carries: the type and SRN of the work it
  * holds. A decision opened through the API carries both empty, which matches
  * as an absent key would yet keeps a `Deny` conditioned on either from holding.
  */
-export const answerActionContext = async (args: {
+export const decisionActionContext = async (args: {
   id: string;
 }): Promise<Record<string, string>> => {
   const row = await db.Decision.findOne({

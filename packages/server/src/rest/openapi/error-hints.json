@@ -255,6 +255,16 @@
         }
       ]
     },
+    "DECISION_PRODUCER_OWNED": {
+      "http_status": 409,
+      "hint": "Settle the work named in the decision's `source` instead, or answer the decision with POST /api/v1/decisions/{decision_id}/answer.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/decisions/{decision_id}/answer"
+        }
+      ]
+    },
     "DECISION_SELF_ANSWER": {
       "http_status": 403,
       "hint": "Leave the decision to another caller: a person, or an agent outside the work it holds, granted `deciders:AnswerDecision` on it.",
@@ -1327,6 +1337,16 @@
       "hint": "Remove one dependency along `meta.path`, or add the dependency the other way round.",
       "routes": []
     },
+    "TASK_DEPENDENCY_DECISION_SETTLED": {
+      "http_status": 409,
+      "hint": "Name a decision that is still `queued`, `running` or `pending`; read its outcome with GET /api/v1/decisions/{decision_id}.",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/decisions/{decision_id}"
+        }
+      ]
+    },
     "TASK_DEPENDENCY_SELF": {
       "http_status": 400,
       "hint": "Name a different task in `depends_on_task_id`.",
@@ -1334,7 +1354,7 @@
     },
     "TASK_DEPENDENCY_TARGET_NOT_FOUND": {
       "http_status": 400,
-      "hint": "Name a task of the same project in `depends_on_task_id`.",
+      "hint": "Name a task of the same project in `depends_on_task_id`, or a decision of the same project in `depends_on_decision_id`.",
       "routes": []
     },
     "TASK_GRAPH_TOO_LARGE": {

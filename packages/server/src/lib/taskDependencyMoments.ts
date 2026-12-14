@@ -15,8 +15,12 @@ import type { FireOnMoment } from './workflowsTypes';
 
 const log = createDebug('naturali-engine:tasks');
 
-/** The dependency end whose close, removal or deletion made the moment. */
-export type DependencyMomentCause = { task_id: string; state: string };
+/**
+ * The dependency end whose close, removal or deletion made the moment: a task
+ * with its state, or a decision with its status.
+ */
+export type DependencyMomentCause =
+  { task_id: string; state: string } | { decision_id: string; status: string };
 
 /** What a `fire_on` move records as its cause and how far its chain ran. */
 export type DependencyFiring = {

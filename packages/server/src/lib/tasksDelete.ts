@@ -1,3 +1,4 @@
+import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 import { db } from 'src/db';
 
@@ -24,7 +25,7 @@ export const deleteTask = async (args: { id: string }) => {
       transaction: t,
     });
     const dependencies = await db.TaskDependency.findAll({
-      where: { taskId: task.id as number },
+      where: { taskId: task.id as number, dependsOnTaskId: { [Op.ne]: null } },
       attributes: ['dependsOnTaskId'],
       transaction: t,
     });
@@ -37,8 +38,8 @@ export const deleteTask = async (args: { id: string }) => {
       transaction: t,
     });
     const unheld = await unheldAmong({
-      candidateIds: dependencies.map((edge) => {
-        return edge.dependsOnTaskId;
+      candidateIds: dependencies.flatMap((edge) => {
+        return edge.dependsOnTaskId === null ? [] : [edge.dependsOnTaskId];
       }),
       transaction: t,
     });

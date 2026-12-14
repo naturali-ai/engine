@@ -67,8 +67,9 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `answers`         | array   | One [answer](#answers) per question, in question order. Null until the decision completes                        |
 | `answers_by_name` | object  | The same answers keyed by question name. Null until the decision completes                                       |
 | `answered_by`     | object  | `{ type, id, acts_for }`: the agent or tool, or the principal a person answered as. Null until completed         |
+| `cancel_reason`   | string  | Why the caller that [cancelled](#cancelling-a-decision) the decision did; null when none said                    |
 | `escalated_from`  | object  | `{ answerer, answers, error, generation_id }` when the decider [escalated](#escalation); null otherwise          |
-| `expires_at`      | string  | Until when a person can answer; null on a decision that never waited on one                                      |
+| `expires_at`      | string  | Until when a person can answer; null on a decision that never waited on one, or asked with `expires_in: null`    |
 | `error`           | object  | `{ code, message, meta? }` on a `failed` decision ([recorded failure](/docs/api#recorded-failures))              |
 | `generation_id`   | string  | The generation that answered; its receipt carries what the decision cost. Null for a tool                        |
 | `metadata`        | object  | Caller-owned annotations, written once with the decision                                                         |
@@ -521,11 +522,88 @@ Everything that can refuse the request runs before the decision is written, so a
 
 A decision that settles `failed` carries the reason in `error.code` — for example `DECISION_ANSWER_INVALID` when the agent or tool answered outside the answer space. Failure is terminal: request a new decision.
 
-[`GET /api/v1/decisions`](/docs/api/deciders/list-decisions) lists a project's decisions, filtered by `decider_id`, `status`, `answerer_type`, `source_type` and `expires_from` / `expires_to` (both inclusive); `status=pending` answers everything waiting on a person. Deleting a decider leaves its decisions in place; its `pending` ones settle `expired`, since their questions go with it.
+[`GET /api/v1/decisions`](/docs/api/deciders/list-decisions) lists a project's decisions, filtered by `decider_id`, `status`, `answerer_type`, `source_type`, `expires_from` / `expires_to` (both inclusive) and `metadata`; `status=pending` answers everything waiting on a person. `metadata` is a [structured filter](./documents.md#metadata-filters) over the decision's `metadata`, as JSON: `{"product":"track"}` keeps only the decisions whose `metadata` holds `product: "track"`, so a product that tags the decisions it opens lists its own.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine list-decisions --project-id proj_… --metadata '{"product":"track"}'
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.deciders.listDecisions({
+  query: { project_id: 'proj_…', metadata: JSON.stringify({ product: 'track' }) },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -G https://api.example.com/api/v1/decisions \
+  -H "Authorization: Bearer <token>" \
+  --data-urlencode 'project_id=proj_…' \
+  --data-urlencode 'metadata={"product":"track"}'
+```
+
+</TabItem>
+</Tabs> Deleting a decider leaves its decisions in place; its `pending` ones settle `expired`, since their questions go with it.
 
 ### A person answers
 
-A decision whose answerer is a person is written `pending` and runs nothing: `201` answers it whatever `wait` says, with `input` stored and `expires_at` `expires_in` seconds ahead (default 86400, from 60 to 2592000). `expires_in` on an agent or tool answerer is `400 VALIDATION_FAILED`.
+A decision whose answerer is a person is written `pending` and runs nothing: `201` answers it whatever `wait` says, with `input` stored and `expires_at` `expires_in` seconds ahead (default 86400, from 60 to 2592000). `expires_in: null` sets no deadline: `expires_at` is null and the decision never expires, so it waits until it is answered or [cancelled](#cancelling-a-decision). `expires_in` on an agent or tool answerer, `null` included, is `400 VALIDATION_FAILED`.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine create-inline-decision \
+  --project-id proj_… \
+  --answerer '{ "type": "person" }' \
+  --questions '[{ "type": "predicate", "name": "approve", "instructions": "Ship the release?" }]' \
+  --input 'Release 1.4.0' \
+  --expires-in null
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.deciders.createInlineDecision({
+  body: {
+    project_id: 'proj_…',
+    answerer: { type: 'person' },
+    questions: [{ type: 'predicate', name: 'approve', instructions: 'Ship the release?' }],
+    input: 'Release 1.4.0',
+    expires_in: null,
+  },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/decisions \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "project_id": "proj_…",
+    "answerer": { "type": "person" },
+    "questions": [{ "type": "predicate", "name": "approve", "instructions": "Ship the release?" }],
+    "input": "Release 1.4.0",
+    "expires_in": null
+  }'
+```
+
+</TabItem>
+</Tabs>
 
 [`POST /api/v1/decisions/{decision_id}/answer`](/docs/api/deciders/answer-decision) takes exactly one answer per question, in any order:
 
@@ -817,11 +895,48 @@ curl "https://api.example.com/api/v1/decisions/recurrences?project_id=proj_…" 
 
 ### Cancelled decisions
 
-A `pending` decision whose work no longer asks its question is settled `cancelled`, and `decisions.cancelled` fires: the inputs of the playbook [`decision` node](./playbooks.md#decision-nodes) it confirms changed, or its case was deleted. No answer leaves `cancelled`: answering is `409 DECISION_NOT_PENDING`, `meta.status: cancelled`. A changed input opens a new decision on the new inputs, named by the node's `decision_id`. No route cancels a decision.
+A `pending` decision whose work no longer asks its question is settled `cancelled`, and `decisions.cancelled` fires: the inputs of the playbook [`decision` node](./playbooks.md#decision-nodes) it confirms changed, or its case was deleted. No answer leaves `cancelled`: answering is `409 DECISION_NOT_PENDING`, `meta.status: cancelled`. A changed input opens a new decision on the new inputs, named by the node's `decision_id`.
+
+#### Cancelling a decision
+
+[`POST /api/v1/decisions/{decision_id}/cancel`](/docs/api/deciders/cancel-decision) `{ reason? }` settles a decision opened through the API that is not yet settled (`queued`, `running` or `pending`) as `cancelled`, with `reason` in `cancel_reason`. `decisions.cancelled` fires, and a [task waiting on it](./workflows.md#task-dependencies) is freed. An evaluation still running finds the decision settled and records nothing.
+
+Holding `deciders:CancelDecision` on the decision is what lets a caller cancel it, whatever kind of principal it is; the check carries `deciders:SourceType` and `deciders:Source`, as answering does, both empty on a decision opened through the API. A decision the engine opened for work that waits on it (it has a `source`) is settled only by that work: cancelling it is `409 DECISION_PRODUCER_OWNED`. A settled decision is `409 DECISION_NOT_PENDING`, and so is a `pending` one past `expires_at`, which settles `expired`.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine cancel-decision --decision-id dec_… --reason 'Nothing waits on it any more.'
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.deciders.cancelDecision({
+  path: { decision_id: 'dec_…' },
+  body: { reason: 'Nothing waits on it any more.' },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/decisions/dec_…/cancel \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{ "reason": "Nothing waits on it any more." }'
+```
+
+</TabItem>
+</Tabs>
 
 ### Escalation
 
-A decider answered by an agent or a tool may declare `escalation: { when, expires_in }`, versioned with its questions. `when` is a JSON Logic expression over the machine's `answers` and `answers_by_name`, validated when written; `expires_in` defaults to 86400 seconds. It is refused with a person answerer and on [`POST /api/v1/decisions`](/docs/api/deciders/create-inline-decision) (`400 VALIDATION_FAILED`).
+A decider answered by an agent or a tool may declare `escalation: { when, expires_in }`, versioned with its questions. `when` is a JSON Logic expression over the machine's `answers` and `answers_by_name`, validated when written; `expires_in` defaults to 86400 seconds, and `null` sets no deadline, so an escalated decision never expires. It is refused with a person answerer and on [`POST /api/v1/decisions`](/docs/api/deciders/create-inline-decision) (`400 VALIDATION_FAILED`).
 
 ```json
 {
@@ -842,7 +957,7 @@ Such a decider's decisions store their `input`. Once the machine answers:
 | `when` holds, or cannot be evaluated                           | `pending` for a person; `escalated_from` keeps the machine's `answers` (and the evaluation's `error`) |
 | The machine fails, or is [interrupted](#interrupted-decisions) | `pending` for a person; `escalated_from.error` says why; no `decisions.failed` fires                  |
 
-A `pending` decision has `answers` null and `expires_at` `escalation.expires_in` ahead; a person answers it as in [A person answers](#a-person-answers), and `escalated_from` stays. `wait: true` answers once the decision is settled or `pending`.
+A `pending` decision has `answers` null and `expires_at` `escalation.expires_in` ahead, or null under `expires_in: null`; a person answers it as in [A person answers](#a-person-answers), and `escalated_from` stays. `wait: true` answers once the decision is settled or `pending`.
 
 ### Stored input
 
@@ -973,7 +1088,7 @@ A [`decider` scorer](./evaluations.md#decider-scorers-decider) grades each item 
 | `decisions.failed`    | A decision settled without answers; the payload carries `error`    |
 | `decisions.pending`   | A decision started waiting on a person: asked of one, or escalated |
 | `decisions.expired`   | A pending decision passed `expires_at`, or its decider was deleted |
-| `decisions.cancelled` | A pending decision's work stopped asking it ([Cancelled decisions](#cancelled-decisions)) |
+| `decisions.cancelled` | A caller cancelled the decision, or a pending decision's work stopped asking it ([Cancelled decisions](#cancelled-decisions)) |
 
 Each carries the decision, inline or not; an [approval](#approvals)'s answer is `answers_by_name.approval`. See [Webhooks](./webhooks.md).
 
@@ -1041,7 +1156,8 @@ A `decider` [formation](./formations.md) resource (`DeciderResourceProperties`) 
 | `ACTION_NOT_HELD`             | 403    | The writer may not start the decider's answerer                               |
 | `DECIDER_HAS_DEPENDENTS`      | 409    | A delete names a decider a guardrail's `decider_id` names (`meta.guardrail_ids`) |
 | `DECISION_SELF_ANSWER`        | 403    | The work a decision holds answers it                                          |
-| `DECISION_NOT_PENDING`        | 409    | An answer to a decision that is not `pending`, `cancelled` included           |
+| `DECISION_NOT_PENDING`        | 409    | An answer to a decision that is not `pending`, `cancelled` included, or a cancel of one already settled |
+| `DECISION_PRODUCER_OWNED`     | 409    | A cancel of a decision the engine opened for its work (it has a `source`)     |
 | `DECISION_EXPIRED`            | 409    | An answer to a decision past `expires_at`                                     |
 | `NAME_CONFLICT`               | 409    | Another decider in the project has the name                                   |
 | `VERSION_CONFLICT`            | 409    | `expected_version` is stale                                                   |

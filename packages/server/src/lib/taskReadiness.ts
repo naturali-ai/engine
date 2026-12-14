@@ -1,7 +1,9 @@
+import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
 
 import { lockForTransaction } from './advisoryLocks';
 import type { Transaction } from './dbTransaction';
+import { OPEN_DECISION_STATUSES } from './decisionRecord';
 
 export const BLOCKED_BY_LIMIT = 20;
 
@@ -12,6 +14,12 @@ export type TaskBlocker =
       task_id: string;
       title: string;
       state: string;
+      dependency_kind: string;
+    }
+  | {
+      kind: 'decision';
+      decision_id: string;
+      status: string;
       dependency_kind: string;
     };
 
@@ -36,12 +44,52 @@ const HOLD_ACTIVE_SQL = (alias: string) => {
   return `COALESCE(${alias}.hold_until > NOW(), FALSE)`;
 };
 
+/**
+ * Whether a dependency row `d` still blocks: its task is open, or its decision
+ * is not yet settled. The one answer every readiness query reads.
+ */
+const OPEN_END_SQL = `(b.status = 'open' OR x.status IN (${OPEN_DECISION_STATUSES.map(
+  (status) => {
+    return `'${status}'`;
+  }
+).join(', ')}))`;
+
+/** `d`'s ends, as {@link OPEN_END_SQL} reads them. */
+const DEPENDENCY_ENDS_SQL = `LEFT JOIN tasks b ON b.id = d.depends_on_task_id
+  LEFT JOIN decisions x ON x.id = d.depends_on_decision_id`;
+
+/** Whether the task `taskSql` names has an open dependency. */
+const openDependencyExistsSql = (taskSql: string): string => {
+  return `EXISTS (SELECT 1 FROM task_dependencies d ${DEPENDENCY_ENDS_SQL}
+     WHERE d.task_id = ${taskSql} AND ${OPEN_END_SQL})`;
+};
+
 type BlockerRow = {
   task_id: number;
-  public_id: string;
-  title: string;
-  state: string;
   kind: string;
+  public_id: string | null;
+  title: string | null;
+  state: string | null;
+  decision_public_id: string | null;
+  decision_status: string | null;
+};
+
+const blockerOf = (row: BlockerRow): TaskBlocker => {
+  if (row.decision_public_id !== null) {
+    return {
+      kind: 'decision',
+      decision_id: row.decision_public_id,
+      status: row.decision_status!,
+      dependency_kind: row.kind,
+    };
+  }
+  return {
+    kind: 'task',
+    task_id: row.public_id!,
+    title: row.title!,
+    state: row.state!,
+    dependency_kind: row.kind,
+  };
 };
 
 type DependentRow = { id: number; kind: string; state: string; count: string };
@@ -86,10 +134,10 @@ export const readinessOf = async (args: {
   }
 
   const [blockers] = await db.sequelize.query(
-    `SELECT d.task_id, d.kind, b.public_id, b.title, b.state
-       FROM task_dependencies d
-       JOIN tasks b ON b.id = d.depends_on_task_id
-      WHERE d.task_id IN (:ids) AND b.status = 'open'
+    `SELECT d.task_id, d.kind, b.public_id, b.title, b.state,
+            x.public_id AS decision_public_id, x.status AS decision_status
+       FROM task_dependencies d ${DEPENDENCY_ENDS_SQL}
+      WHERE d.task_id IN (:ids) AND ${OPEN_END_SQL}
       ORDER BY d.created_at ASC, d.id ASC`,
     { replacements: { ids: args.taskIds }, transaction: args.transaction }
   );
@@ -101,13 +149,7 @@ export const readinessOf = async (args: {
       readiness.blocked_by_kinds.push(row.kind);
     }
     if (readiness.blocked_by.length < BLOCKED_BY_LIMIT) {
-      readiness.blocked_by.push({
-        kind: 'task',
-        task_id: row.public_id,
-        title: row.title,
-        state: row.state,
-        dependency_kind: row.kind,
-      });
+      readiness.blocked_by.push(blockerOf(row));
     }
   }
 
@@ -142,10 +184,7 @@ export const readinessOfTask = async (args: {
 
 /** The `listTasks` `blocked` filter's SQL, over the list's `Task` alias. */
 export const blockedWhereSql = (blocked: boolean): string => {
-  return `${blocked ? '' : 'NOT '}(${HOLD_ACTIVE_SQL('"Task"')} OR EXISTS (
-    SELECT 1 FROM task_dependencies d
-      JOIN tasks b ON b.id = d.depends_on_task_id
-     WHERE d.task_id = "Task"."id" AND b.status = 'open'))`;
+  return `${blocked ? '' : 'NOT '}(${HOLD_ACTIVE_SQL('"Task"')} OR ${openDependencyExistsSql('"Task"."id"')})`;
 };
 
 /**
@@ -170,6 +209,16 @@ export const unblocksSql = (): string => {
      WHERE d.depends_on_task_id = "Task"."id" AND t.status = 'open')`;
 };
 
+/** The end a freeing went through: a task's or a decision's internal id. */
+export type DependencyEnd = { task: number } | { decision: number };
+
+const viaSql = (via: DependencyEnd): string => {
+  const column =
+    'task' in via ? 'depends_on_task_id' : 'depends_on_decision_id';
+  return `AND EXISTS (SELECT 1 FROM task_dependencies v
+    WHERE v.task_id = t.id AND v.${column} = :via)`;
+};
+
 /**
  * Of `candidateIds`, the open tasks left with no open dependency. Locks each
  * candidate first, in id order, so two writers freeing one task serialize and
@@ -179,7 +228,7 @@ export const unblocksSql = (): string => {
  */
 export const freedAmong = async (args: {
   candidateIds: number[];
-  via?: number;
+  via?: DependencyEnd;
   transaction: Transaction;
 }): Promise<number[]> => {
   if (args.candidateIds.length === 0) return [];
@@ -190,18 +239,18 @@ export const freedAmong = async (args: {
   const [rows] = await db.sequelize.query(
     `SELECT t.id FROM tasks t
       WHERE t.id IN (:ids) AND t.status = 'open'
-        AND NOT EXISTS (
-          SELECT 1 FROM task_dependencies d
-            JOIN tasks b ON b.id = d.depends_on_task_id
-           WHERE d.task_id = t.id AND b.status = 'open')
-        ${
-          args.via === undefined
-            ? ''
-            : `AND EXISTS (SELECT 1 FROM task_dependencies v
-                WHERE v.task_id = t.id AND v.depends_on_task_id = :via)`
-        }`,
+        AND NOT ${openDependencyExistsSql('t.id')}
+        ${args.via === undefined ? '' : viaSql(args.via)}`,
     {
-      replacements: { ids: args.candidateIds, via: args.via ?? null },
+      replacements: {
+        ids: args.candidateIds,
+        via:
+          args.via === undefined
+            ? null
+            : 'task' in args.via
+              ? args.via.task
+              : args.via.decision,
+      },
       transaction: args.transaction,
     }
   );
@@ -224,7 +273,26 @@ export const freedByClose = async (args: {
     candidateIds: rows.map((row) => {
       return row.taskId;
     }),
-    via: args.taskId,
+    via: { task: args.taskId },
+    transaction: args.transaction,
+  });
+};
+
+/** What settling `decisionId` frees, read after the settling write. */
+export const freedBySettle = async (args: {
+  decisionId: number;
+  transaction: Transaction;
+}): Promise<number[]> => {
+  const rows = await db.TaskDependency.findAll({
+    where: { dependsOnDecisionId: args.decisionId },
+    attributes: ['taskId'],
+    transaction: args.transaction,
+  });
+  return freedAmong({
+    candidateIds: rows.map((row) => {
+      return row.taskId;
+    }),
+    via: { decision: args.decisionId },
     transaction: args.transaction,
   });
 };
@@ -272,13 +340,13 @@ export const unheldByClose = async (args: {
   transaction: Transaction;
 }): Promise<number[]> => {
   const rows = await db.TaskDependency.findAll({
-    where: { taskId: args.taskId },
+    where: { taskId: args.taskId, dependsOnTaskId: { [Op.ne]: null } },
     attributes: ['dependsOnTaskId'],
     transaction: args.transaction,
   });
   return unheldAmong({
-    candidateIds: rows.map((row) => {
-      return row.dependsOnTaskId;
+    candidateIds: rows.flatMap((row) => {
+      return row.dependsOnTaskId === null ? [] : [row.dependsOnTaskId];
     }),
     transaction: args.transaction,
   });

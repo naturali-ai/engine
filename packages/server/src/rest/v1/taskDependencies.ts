@@ -2,6 +2,11 @@ import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { emptyPage } from 'src/lib/pagination';
 import {
+  type DependencyTarget,
+  dependencyTargetOf,
+  dependencyTargetOfId,
+} from 'src/lib/taskDecisionDependencies';
+import {
   addTaskDependency,
   DEPENDENCY_OTHER_END,
   type DependencyDirection,
@@ -16,6 +21,15 @@ import { principalFromCtx } from './tasks';
 
 const taskDependenciesRouter = new Router<Context>();
 
+/** A task end is confined by the call's pins; a decision end has none. */
+const assertTargetWithinPins = async (args: {
+  ctx: Context;
+  dependsOn: DependencyTarget;
+}): Promise<void> => {
+  if (!('taskId' in args.dependsOn)) return;
+  await assertTaskWithinPins({ ctx: args.ctx, id: args.dependsOn.taskId });
+};
+
 /**
  * @openapi
  * Managed via packages/server/src/rest/openapi/v1/tasks.yaml
@@ -29,14 +43,19 @@ taskDependenciesRouter.post(
       id: ctx.params.task_id,
     });
     const body = ctx.request.body as {
-      depends_on_task_id: string;
+      depends_on_task_id?: unknown;
+      depends_on_decision_id?: unknown;
       kind?: string;
       note?: string | null;
     };
-    await assertTaskWithinPins({ ctx, id: body.depends_on_task_id });
+    const dependsOn = dependencyTargetOf({
+      dependsOnTaskId: body.depends_on_task_id,
+      dependsOnDecisionId: body.depends_on_decision_id,
+    });
+    await assertTargetWithinPins({ ctx, dependsOn });
     const { dependency, created } = await addTaskDependency({
       taskId: ctx.params.task_id,
-      dependsOnTaskId: body.depends_on_task_id,
+      dependsOn,
       kind: body.kind,
       note: body.note ?? null,
       principal: principalFromCtx(ctx),
@@ -100,11 +119,9 @@ taskDependenciesRouter.delete(
       action: 'tasks:UpdateTaskDependencies',
       id: ctx.params.task_id,
     });
-    await assertTaskWithinPins({ ctx, id: ctx.params.depends_on_task_id });
-    await removeTaskDependency({
-      taskId: ctx.params.task_id,
-      dependsOnTaskId: ctx.params.depends_on_task_id,
-    });
+    const dependsOn = dependencyTargetOfId(ctx.params.depends_on_task_id);
+    await assertTargetWithinPins({ ctx, dependsOn });
+    await removeTaskDependency({ taskId: ctx.params.task_id, dependsOn });
     ctx.status = 204;
   }
 );

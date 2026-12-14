@@ -605,7 +605,8 @@ paths:
         `input` stored and `expires_at` `expires_in` seconds ahead, and runs
         nothing; `201` answers it whatever `wait` says. A person answers it with
         `POST /api/v1/decisions/{decision_id}/answer`, or it settles `expired`.
-        `expires_in` is refused for an agent or tool answerer.
+        `expires_in: null` stores no `expires_at`, and the decision never
+        expires. `expires_in` is refused for an agent or tool answerer.
 
 
         Everything that can refuse the request is checked before the decision
@@ -939,7 +940,10 @@ paths:
       tags:
         - Deciders
       summary: List decisions
-      description: Returns the decisions in a project, newest first.
+      description: >-
+        Returns the decisions in a project, newest first. `metadata` keeps only
+        the decisions whose `metadata` matches it, so a caller tagging its
+        decisions lists its own.
       operationId: listDecisions
       x-raises:
         - API_KEY_PROJECT_SCOPE
@@ -1027,6 +1031,7 @@ paths:
           schema:
             type: string
             format: date-time
+        - $ref: './structured-filters.yaml#/components/parameters/MetadataQuery'
         - $ref: './pagination.yaml#/components/parameters/Limit'
         - $ref: './pagination.yaml#/components/parameters/Cursor'
       responses:
@@ -1336,6 +1341,96 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/decisions/{decision_id}/cancel:
+    post:
+      tags:
+        - Deciders
+      summary: Cancel a decision
+      description: >-
+        Settles a decision opened through the API that is not yet settled
+        (`queued`, `running` or `pending`) as `cancelled`, with the optional
+        `reason` in `cancel_reason`; `decisions.cancelled` fires, and a task
+        waiting on it is freed. An evaluation still running finds the decision
+        settled and records nothing.
+
+
+        Holding `deciders:CancelDecision` on the decision is what lets a caller
+        cancel it; the check carries `deciders:SourceType` and
+        `deciders:Source`, empty on a decision opened through the API. A
+        decision the engine opened for work that waits on it (it has a
+        `source`) is settled only by that work: `409 DECISION_PRODUCER_OWNED`.
+        A settled decision, or a `pending` one past `expires_at`, which settles
+        `expired`, is `409 DECISION_NOT_PENDING`.
+      operationId: cancelDecision
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - DECISION_NOT_PENDING
+        - DECISION_PRODUCER_OWNED
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: deciders:CancelDecision
+      x-iam-resource-type: decision
+      parameters:
+        - name: decision_id
+          in: path
+          required: true
+          description: The decision ID
+          schema:
+            type: string
+            example: dec_V1StGXR8Z5jdHi6B
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelDecisionRequest'
+      responses:
+        '200':
+          description: The decision, cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Decision'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          description: Decision not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            The decision already settled (`DECISION_NOT_PENDING`), or the
+            engine opened it for its work (`DECISION_PRODUCER_OWNED`)
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
 components:
   securitySchemes:
     bearerAuth:
@@ -1490,10 +1585,13 @@ components:
           example: agent_V1StGXR8Z5jdHi6B
     ExpiresIn:
       type: integer
+      nullable: true
       minimum: 60
       maximum: 2592000
       default: 86400
-      description: Seconds a person has to answer before the decision expires
+      description: >-
+        Seconds a person has to answer before the decision expires; `null`
+        sets no deadline, so the decision never expires.
       example: 86400
     DeciderEscalation:
       type: object
@@ -1503,7 +1601,8 @@ components:
       description: >-
         Hands a machine's decision to a person: when `when` holds over the
         machine's `answers` and `answers_by_name`, cannot be evaluated, or the
-        machine fails, the decision becomes `pending` for `expires_in` seconds.
+        machine fails, the decision becomes `pending` for `expires_in` seconds,
+        or with no deadline when `expires_in` is null.
       properties:
         when:
           type: object
@@ -1773,7 +1872,8 @@ components:
         expires_in:
           description: >-
             For a decider answered by a person: seconds until the decision
-            expires unanswered. Refused for an agent or tool answerer.
+            expires unanswered; `null` sets no deadline. Refused, `null`
+            included, for an agent or tool answerer.
           allOf:
             - $ref: '#/components/schemas/ExpiresIn'
     CreateInlineDecisionRequest:
@@ -1817,9 +1917,19 @@ components:
         expires_in:
           description: >-
             For a person answerer: seconds until the decision expires
-            unanswered. Refused for an agent or tool answerer.
+            unanswered; `null` sets no deadline. Refused, `null` included, for
+            an agent or tool answerer.
           allOf:
             - $ref: '#/components/schemas/ExpiresIn'
+    CancelDecisionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 2000
+          description: Why the decision is cancelled, stored as `cancel_reason`.
+          example: Nothing waits on it any more.
     AnswerDecisionRequest:
       type: object
       additionalProperties: false
@@ -2118,9 +2228,9 @@ components:
           description: >-
             `queued` and `running` while an agent or tool evaluates; `pending`
             while it waits on a person; `completed`, `failed` and `expired` are
-            settled; `cancelled` when the work it held stopped asking it (the
-            inputs of the playbook node it confirms changed, or its case was
-            deleted), which no answer leaves.
+            settled; `cancelled` when a caller cancelled it, or the work it
+            held stopped asking it (the inputs of the playbook node it confirms
+            changed, or its case was deleted), which no answer leaves.
         input:
           nullable: true
           description: >-
@@ -2150,6 +2260,12 @@ components:
           description: Who answered; null until the decision completes.
           allOf:
             - $ref: '#/components/schemas/AnsweredBy'
+        cancel_reason:
+          type: string
+          nullable: true
+          description: >-
+            Why the caller that cancelled the decision did; null when none
+            said, and on a decision not cancelled through the API.
         escalated_from:
           nullable: true
           description: >-
@@ -2163,7 +2279,8 @@ components:
           nullable: true
           description: >-
             Until when a person can answer; null on a decision that never
-            waited on one.
+            waited on one, and on one asked with `expires_in: null`, which
+            never expires.
         error:
           allOf:
             - $ref: './errors.yaml#/components/schemas/StoredError'

@@ -102,6 +102,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     "Make the tool answer `{ answers: [{ name, probability | choice | score, probabilities?, confidence? }] }`, one per question, as OpenAI's Decisions API does; map an engine's own fields with the tool's `output_mapping` or a `pipeline` tool's `output`. Then request a new decision.",
   DECISION_NOT_PENDING:
     'Read the decision with {{GET /decisions/{decision_id}}}: a `queued` or `running` one is still with its agent or tool, and a settled one carries its `answers` or `error`, and a `cancelled` one was replaced: a playbook node whose inputs changed names its new decision in `decision_id`. Only a `pending` decision takes an answer.',
+  DECISION_PRODUCER_OWNED:
+    "Settle the work named in the decision's `source` instead, or answer the decision with {{POST /decisions/{decision_id}/answer}}.",
   DECISION_EXPIRED:
     'Request a new decision; pass a longer `expires_in`, or a longer `escalation.expires_in` on the decider, to give a person more time.',
   DECIDER_WAITS_ON_PERSON:
@@ -244,9 +246,11 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Remove one dependency along `meta.path`, or add the dependency the other way round.',
   TASK_DEPENDENCY_SELF: 'Name a different task in `depends_on_task_id`.',
   TASK_DEPENDENCY_TARGET_NOT_FOUND:
-    'Name a task of the same project in `depends_on_task_id`.',
+    'Name a task of the same project in `depends_on_task_id`, or a decision of the same project in `depends_on_decision_id`.',
   TASK_DEPENDENCY_CLOSED:
     'Add the dependency to an open task; a closed task waits on nothing.',
+  TASK_DEPENDENCY_DECISION_SETTLED:
+    'Name a decision that is still `queued`, `running` or `pending`; read its outcome with {{GET /decisions/{decision_id}}}.',
   TASK_LINK_SELF: 'Name a different task in `to_task_id`.',
   TASK_LINK_TARGET_NOT_FOUND:
     'Name a task of the same project in `to_task_id`.',

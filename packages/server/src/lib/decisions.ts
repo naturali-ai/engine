@@ -14,7 +14,7 @@ import {
   type DeciderEscalation,
   escalatedOutcome,
   type Escalation,
-  parseExpiresIn,
+  parsePersonExpiresIn,
 } from './deciderEscalation';
 import { parseDecisionInput } from './deciderInput';
 import {
@@ -23,7 +23,6 @@ import {
 } from './deciderQuestions';
 import { deciderQuestionSetAt } from './deciderQuestionSet';
 import { deciders } from './deciders';
-import type { ActorDecisionsWhere } from './decisionActors';
 import {
   admitDecisionBackend,
   type DecisionEvaluation,
@@ -43,18 +42,13 @@ import {
   announceDecision,
   DECISION_LEASE_MS,
   decisions,
-  type DecisionStatus,
-  findDecisionRows,
   mapDecision,
   type MappedDecision,
   settleUnsettled,
 } from './decisionRecord';
 import { loggableError } from './loggableError';
-import { type Page, paginatedList } from './pagination';
-import { projectScopeWhere } from './projectScope';
 import { resourceWorkAuthority } from './resourceWork';
 import { gateStart } from './startGate';
-import { timeRangeWhere } from './timeRange';
 import type { WorkAuthority } from './workAuthority';
 
 export {
@@ -152,15 +146,21 @@ const rowOf = (args: DecisionRecord) => {
   };
 };
 
-/** Writes a person's decision `pending`; nothing evaluates it. */
+/**
+ * Writes a person's decision `pending`; nothing evaluates it. A null
+ * `expiresIn` sets no deadline, so it never expires.
+ */
 const recordForPerson = async (
-  args: DecisionRecord & { expiresIn: number }
+  args: DecisionRecord & { expiresIn: number | null }
 ): Promise<MappedDecision> => {
   const decision = await db.Decision.create({
     ...rowOf(args),
     status: 'pending',
     input: args.input,
-    expiresAt: new Date(Date.now() + args.expiresIn * 1000),
+    expiresAt:
+      args.expiresIn === null
+        ? null
+        : new Date(Date.now() + args.expiresIn * 1000),
   });
   log('recordForPerson: created id=%s', decision.publicId);
   await announceDecision({ decisionDbId: decision.id as number });
@@ -302,7 +302,10 @@ export const createDecision = async (
     return recordForPerson({
       ...record,
       origin: await personDecisionOrigin(args),
-      expiresIn: parseExpiresIn({ value: args.expiresIn, path: 'expires_in' }),
+      expiresIn: parsePersonExpiresIn({
+        value: args.expiresIn,
+        path: 'expires_in',
+      }),
     });
   }
   refuseMachineExpiry(args.expiresIn);
@@ -385,7 +388,10 @@ export const createInlineDecision = async (args: {
     return recordForPerson({
       ...record,
       origin: await personDecisionOrigin(args),
-      expiresIn: parseExpiresIn({ value: args.expiresIn, path: 'expires_in' }),
+      expiresIn: parsePersonExpiresIn({
+        value: args.expiresIn,
+        path: 'expires_in',
+      }),
     });
   }
   refuseMachineExpiry(args.expiresIn);
@@ -405,55 +411,6 @@ export const createInlineDecision = async (args: {
     wait: args.wait,
     evaluation,
     escalation: null,
-  });
-};
-
-export const listDecisions = async (args: {
-  projectIds?: number[];
-  deciderId?: string;
-  statuses?: readonly DecisionStatus[];
-  answererTypes?: readonly string[];
-  sourceTypes?: readonly string[];
-  /** The served actor's decisions only (`rest/v1/decisionServedActor.ts`). */
-  actorWhere?: ActorDecisionsWhere;
-  expiresFrom?: Date;
-  expiresTo?: Date;
-  limit?: number;
-  cursor?: string;
-}): Promise<Page<MappedDecision>> => {
-  log('listDecisions: projectIds=%o', args.projectIds);
-  const where: Record<string | symbol, unknown> = {
-    ...args.actorWhere,
-    ...projectScopeWhere({ projectIds: args.projectIds }),
-  };
-  if (args.deciderId !== undefined) where.deciderId = args.deciderId;
-  if (args.statuses?.length) where.status = args.statuses;
-  if (args.answererTypes?.length) where.answererType = args.answererTypes;
-  if (args.sourceTypes?.length) where.sourceType = args.sourceTypes;
-  const expiresAt = timeRangeWhere({
-    from: args.expiresFrom,
-    to: args.expiresTo,
-  });
-  if (expiresAt) where.expiresAt = expiresAt;
-
-  return paginatedList({
-    limit: args.limit,
-    cursor: args.cursor,
-    filters: {
-      projectIds: args.projectIds,
-      deciderId: args.deciderId,
-      statuses: args.statuses,
-      answererTypes: args.answererTypes,
-      sourceTypes: args.sourceTypes,
-      expiresFrom: args.expiresFrom,
-      expiresTo: args.expiresTo,
-    },
-    where,
-    order: [['createdAt', 'DESC']],
-    query: ({ where: pageWhere, limit, order }) => {
-      return findDecisionRows({ where: pageWhere, limit, order });
-    },
-    map: mapDecision,
   });
 };
 

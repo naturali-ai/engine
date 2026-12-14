@@ -7,12 +7,14 @@ import {
   Table,
 } from '@ttoss/postgresdb';
 
+import { Decision } from './Decision';
 import { Task } from './Task';
 
 /**
- * `dependsOnTask` blocks `task` until it closes. The pair is the edge's
- * identity; `id` never leaves the server. Both ends cascade: deleting either
- * task removes the edge, which frees the dependent.
+ * Exactly one of `dependsOnTask` and `dependsOnDecision` blocks `task`: the
+ * task until it closes, the decision until it settles. The pair is the edge's
+ * identity; `id` never leaves the server. Every end cascades: deleting it
+ * removes the edge, which frees the dependent.
  */
 @Table({
   tableName: 'task_dependencies',
@@ -23,10 +25,20 @@ import { Task } from './Task';
       unique: true,
       fields: ['task_id', 'depends_on_task_id'],
     },
+    {
+      name: 'task_dependencies_decision_edge_unique',
+      unique: true,
+      fields: ['task_id', 'depends_on_decision_id'],
+    },
     // The reverse lookup: what a task holds.
     {
       name: 'task_dependencies_depends_on_task_id_idx',
       fields: ['depends_on_task_id'],
+    },
+    // What a settling decision frees.
+    {
+      name: 'task_dependencies_depends_on_decision_id_idx',
+      fields: ['depends_on_decision_id'],
     },
   ],
 })
@@ -48,8 +60,8 @@ export class TaskDependency extends Model {
   @ForeignKey(() => {
     return Task;
   })
-  @Column({ type: DataType.INTEGER, allowNull: false })
-  declare dependsOnTaskId: number;
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare dependsOnTaskId: number | null;
 
   @BelongsTo(
     () => {
@@ -57,7 +69,21 @@ export class TaskDependency extends Model {
     },
     { foreignKey: 'dependsOnTaskId', onDelete: 'CASCADE' }
   )
-  declare dependsOnTask: Task;
+  declare dependsOnTask: Task | null;
+
+  @ForeignKey(() => {
+    return Decision;
+  })
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare dependsOnDecisionId: number | null;
+
+  @BelongsTo(
+    () => {
+      return Decision;
+    },
+    { foreignKey: 'dependsOnDecisionId', onDelete: 'CASCADE' }
+  )
+  declare dependsOnDecision: Decision | null;
 
   /** Caller-named; the tasks module attaches no meaning to it. */
   @Column({

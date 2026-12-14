@@ -294,6 +294,11 @@ export const ERROR_CODES = {
     description:
       'The decision is not waiting on a person: it is still being evaluated by its agent or tool, it already settled, or it was `cancelled` because the work it held no longer asks it. Only a `pending` decision takes an answer. `meta.status` names its status.',
   },
+  DECISION_PRODUCER_OWNED: {
+    httpStatus: 409,
+    description:
+      'The engine opened the decision for work that waits on it (`source`), so only that work settles it; a caller cancels only a decision opened through the API.',
+  },
   DECISION_EXPIRED: {
     httpStatus: 409,
     description:
@@ -1113,11 +1118,16 @@ export const ERROR_CODES = {
   TASK_DEPENDENCY_TARGET_NOT_FOUND: {
     httpStatus: 400,
     description:
-      'The task named by `depends_on_task_id` does not exist in the project of the task it would block.',
+      'The task named by `depends_on_task_id`, or the decision named by `depends_on_decision_id`, does not exist in the project of the task it would block.',
   },
   TASK_DEPENDENCY_CLOSED: {
     httpStatus: 409,
     description: 'A closed task cannot gain a dependency.',
+  },
+  TASK_DEPENDENCY_DECISION_SETTLED: {
+    httpStatus: 409,
+    description:
+      'The decision named by `depends_on_decision_id` already settled, so it holds nothing. `meta.status` names its status.',
   },
   TASK_LINK_SELF: {
     httpStatus: 400,

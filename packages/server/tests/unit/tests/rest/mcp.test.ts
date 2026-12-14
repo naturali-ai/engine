@@ -689,6 +689,58 @@ describe('MCP tools - happy path', () => {
     expect(listed.data).toEqual([]);
   });
 
+  test('add-task-dependency makes a task wait on a decision via MCP', async () => {
+    const workflow = parseResult(
+      await mcpCall('create-workflow', {
+        project_id: projectId,
+        name: 'mcp-decision-dependencies',
+        states: [
+          { name: 'todo', initial: true },
+          { name: 'done', terminal: true },
+        ],
+        transitions: [{ name: 'finish', from: ['todo'], to: 'done' }],
+      })
+    );
+    const task = parseResult(
+      await mcpCall('create-task', {
+        project_id: projectId,
+        workflow_id: workflow.id,
+        title: 'waits on a person',
+      })
+    );
+    const decision = parseResult(
+      await mcpCall('create-inline-decision', {
+        project_id: projectId,
+        answerer: { type: 'person' },
+        questions: [
+          { type: 'predicate', name: 'ship', instructions: 'Ship it?' },
+        ],
+        input: 'Release 1.4.0',
+      })
+    );
+
+    const dependency = parseResult(
+      await mcpCall('add-task-dependency', {
+        task_id: task.id,
+        depends_on_decision_id: decision.id,
+      })
+    );
+
+    expect(dependency.depends_on_decision).toEqual({
+      id: decision.id,
+      status: 'pending',
+    });
+    const read = parseResult(await mcpCall('get-task', { task_id: task.id }));
+    expect(read.readiness.blocked_by).toEqual([
+      {
+        kind: 'decision',
+        decision_id: decision.id,
+        status: 'pending',
+        dependency_kind: 'default',
+      },
+    ]);
+  });
+
   test('create-workflow-migration moves every open task and get-workflow-migration reads the run', async () => {
     const workflow = parseResult(
       await mcpCall('create-workflow', {
@@ -3857,6 +3909,41 @@ describe('MCP tools - happy path', () => {
       const text = JSON.stringify(res.body.result);
       expect(text).toContain('VALIDATION_FAILED');
       expect(text).toContain('answerer');
+    });
+
+    test('cancel-decision cancels a person decision, which list-decisions finds by metadata', async () => {
+      const asked = await mcpCall('create-inline-decision', {
+        project_id: projectId,
+        answerer: { type: 'person' },
+        questions,
+        input: 'A customer threatens legal action.',
+        metadata: { ticket_id: 'mcp-cancel-1' },
+        expires_in: null,
+      });
+      expect(asked.status).toBe(200);
+      const decision = parseResult(asked);
+      expect(decision.expires_at).toBeNull();
+
+      const res = await mcpCall('cancel-decision', {
+        decision_id: decision.id,
+        reason: 'Nothing waits on it.',
+      });
+
+      expect(res.status).toBe(200);
+      expect(parseResult(res)).toMatchObject({
+        id: decision.id,
+        status: 'cancelled',
+        cancel_reason: 'Nothing waits on it.',
+      });
+      const listed = await mcpCall('list-decisions', {
+        project_id: projectId,
+        metadata: JSON.stringify({ ticket_id: 'mcp-cancel-1' }),
+      });
+      expect(
+        parseResult(listed).data.map((row: { id: string }) => {
+          return row.id;
+        })
+      ).toEqual([decision.id]);
     });
 
     test('delete-decider removes it', async () => {

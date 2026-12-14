@@ -23,6 +23,12 @@ export type TaskTransitionDependencyCause = {
   state: string;
 };
 
+/** The decision whose settling or removal freed the task. */
+export type TaskTransitionDecisionCause = {
+  decision_id: string;
+  status: string;
+};
+
 /**
  * Append-only history of a task's state changes. Every move — human, API,
  * automation outcome, approval resolution — writes exactly one row through
@@ -120,6 +126,9 @@ export class TaskTransition extends Model {
   // freed the task (`unblocked`) or released the last dependent (`unheld`).
   @Column({ type: DataType.JSON, allowNull: true })
   declare unblockingTask: TaskTransitionDependencyCause | null;
+
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare unblockingDecision: TaskTransitionDecisionCause | null;
 
   @Column({ type: DataType.JSON, allowNull: true })
   declare unholdingTask: TaskTransitionDependencyCause | null;

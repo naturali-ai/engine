@@ -72,6 +72,7 @@ export const getTaskHistory = async (args: {
         orchestration_run_id: row.orchestrationRunId,
         tool_id: row.toolId,
         unblocking_task: row.unblockingTask ?? null,
+        unblocking_decision: row.unblockingDecision ?? null,
         unholding_task: row.unholdingTask ?? null,
         note: row.note,
         from_workflow_version: row.fromWorkflowVersion ?? null,
