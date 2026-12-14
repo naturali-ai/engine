@@ -7,7 +7,6 @@ import {
   Table,
 } from '@ttoss/postgresdb';
 
-import { withGuardrailConfigClasses } from '../utils/guardrailVocabulary';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { Guardrail } from './Guardrail';
 
@@ -80,14 +79,7 @@ export class GuardrailVersion extends Model {
    * make two version numbers denote the same policy, and the version number is
    * exactly what an evaluation record cites to say which policy governed it.
    */
-  @Column({
-    type: DataType.JSON,
-    allowNull: false,
-    get(this: GuardrailVersion) {
-      // expand-contract: 2026-12-13-guardrail-outcomes
-      return withGuardrailConfigClasses(this.getDataValue('config'));
-    },
-  })
+  @Column({ type: DataType.JSON, allowNull: false })
   declare config: object;
 
   /** Optional human tag for this version, e.g. `tightened`. */

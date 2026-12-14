@@ -1,9 +1,8 @@
 /**
- * A guardrail document in the class vocabulary `execute | guard |
- * require_decision | block`, read from the letter form `A | B | C | D` with
- * `escalate`. A failing guard always trips, so `escalate: true` becomes a class
- * that requires a decision when the guard fails.
- * expand-contract: 2026-12-13-guardrail-outcomes
+ * Rewrites a stored guardrail document from the letter form `A | B | C | D`
+ * with `escalate` into the class vocabulary `execute | guard |
+ * require_decision | block`. A failing guard always trips, so `escalate: true`
+ * becomes a class that requires a decision when the guard fails.
  */
 const CLASS_BY_LETTER: Record<string, string> = {
   A: 'execute',
@@ -110,14 +109,14 @@ export const withGuardrailClasses = <T>(document: T): T | object => {
   return next;
 };
 
-/** A guardrail version's `{ document }` with the document read as above. */
+/** A guardrail version's `{ document }` with the document rewritten as above. */
 export const withGuardrailConfigClasses = <T>(config: T): T | object => {
   if (!isRecord(config) || !isRecord(config.document)) return config;
   const document = withGuardrailClasses(config.document);
   return document === config.document ? config : { ...config, document };
 };
 
-/** An agent version's config with `on_approval_expiry` read as `on_decision_expiry`. */
+/** An agent version's config with `on_approval_expiry` as `on_decision_expiry`. */
 export const withDecisionExpiry = <T>(config: T): T | object => {
   if (!isRecord(config) || !('on_approval_expiry' in config)) return config;
   const { on_approval_expiry: value, ...rest } = config;

@@ -14,36 +14,9 @@ export type PendingContraction = {
 
 export const PENDING_CONTRACTIONS: PendingContraction[] = [
   {
-    expand: '2026-12-13-guardrail-outcomes',
-    oldShape:
-      'letter classes and `escalate` in guardrails.document and guardrail_versions.config; route_to_approval / blocked / tripwire in guardrail_evaluations.decision; on_approval_expiry in agent_versions.config; approval_expired in exception_items.kind',
-    shims: [
-      'packages/postgresdb/src/models/AgentVersion.ts',
-      'packages/postgresdb/src/models/ExceptionItem.ts',
-      'packages/postgresdb/src/models/Guardrail.ts',
-      'packages/postgresdb/src/models/GuardrailVersion.ts',
-      'packages/postgresdb/src/utils/guardrailVocabulary.ts',
-      'packages/postgresdb/tests/unit/tests/migrationGuardrailOutcomes.test.ts',
-      'packages/server/src/lib/claimLiveEvidenceReads.ts',
-      'packages/server/src/lib/exceptions.ts',
-    ],
-  },
-  {
-    expand: '2026-12-12-decision-nodes',
-    oldShape:
-      '`human` and `approval` nodes in stored orchestrations and versions; `human_input` and `approval` required actions on parked runs; orchestrations:SubmitHumanInput in stored statements',
-    shims: [],
-  },
-  {
     expand: '2026-12-13-approvals-are-decisions-contracted',
     oldShape:
       'the emptied approval_items table and its enum types, which the release counting it on project delete still reads',
-    shims: [],
-  },
-  {
-    expand: '2026-12-13-orchestration-node-prompt-agent-only',
-    oldShape:
-      '`prompt` on non-agent nodes in stored orchestrations and versions',
     shims: [],
   },
 ];

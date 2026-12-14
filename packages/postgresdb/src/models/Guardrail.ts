@@ -8,7 +8,6 @@ import {
   Table,
 } from '@ttoss/postgresdb';
 
-import { withGuardrailClasses } from '../utils/guardrailVocabulary';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { GuardrailVersion } from './GuardrailVersion';
 import { Project } from './Project';
@@ -58,14 +57,7 @@ export class Guardrail extends Model {
   @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 1 })
   declare version: number;
 
-  @Column({
-    type: DataType.JSON,
-    allowNull: false,
-    get(this: Guardrail) {
-      // expand-contract: 2026-12-13-guardrail-outcomes
-      return withGuardrailClasses(this.getDataValue('document'));
-    },
-  })
+  @Column({ type: DataType.JSON, allowNull: false })
   declare document: object;
 
   @Column({ type: DataType.STRING, allowNull: true })

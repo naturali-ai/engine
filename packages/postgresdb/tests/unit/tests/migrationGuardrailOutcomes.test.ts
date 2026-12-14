@@ -7,7 +7,7 @@ import {
   withDecisionExpiry,
   withGuardrailClasses,
   withGuardrailConfigClasses,
-} from '../../../src/utils/guardrailVocabulary';
+} from '../../../src/migrations/guardrailVocabularyRewrite';
 import { createDatabase, dropDatabase, selectRows } from './migrationFixtures';
 
 jest.setTimeout(180_000);
@@ -27,7 +27,6 @@ const runnerFor = (args: { client: Sequelize }) => {
 
 const GUARD = { '<': [{ var: 'args.amount' }, 500] };
 
-// expand-contract: 2026-12-13-guardrail-outcomes
 describe('withGuardrailClasses', () => {
   test('a letter class takes its name', () => {
     expect(withGuardrailClasses({ class: 'D', default_class: 'A' })).toEqual({

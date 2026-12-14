@@ -87,8 +87,6 @@ export class ExceptionItem extends Model {
       'run_failed',
       'guardrail_tripwire',
       'decision_expired',
-      // expand-contract: 2026-12-13-guardrail-outcomes
-      'approval_expired',
       'quota_unpriced',
       'event_trigger_loop',
       'chain_limit',
@@ -96,17 +94,11 @@ export class ExceptionItem extends Model {
       'manual'
     ),
     allowNull: false,
-    get(this: ExceptionItem) {
-      const kind = this.getDataValue('kind');
-      // expand-contract: 2026-12-13-guardrail-outcomes
-      return kind === 'approval_expired' ? 'decision_expired' : kind;
-    },
   })
   declare kind:
     | 'run_failed'
     | 'guardrail_tripwire'
     | 'decision_expired'
-    | 'approval_expired'
     | 'quota_unpriced'
     | 'event_trigger_loop'
     | 'chain_limit'
