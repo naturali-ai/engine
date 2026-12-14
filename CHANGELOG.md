@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.172.2](https://github.com/naturali-ai/engine/compare/v0.172.1...v0.172.2) (2026-12-14)
+
+### Bug Fixes
+
+* **guardrails:** name action classes by their enum values in the spec ([#2525](https://github.com/naturali-ai/engine/issues/2525)) ([0de4af4](https://github.com/naturali-ai/engine/commit/0de4af490b273f9e179b4b4aa3b1afbc8f19baf5))
+* **server:** a shared provider's failure answers SHARED_AI_PROVIDER_ERROR through any wrapper ([#2526](https://github.com/naturali-ai/engine/issues/2526)) ([30aa252](https://github.com/naturali-ai/engine/commit/30aa252fe14172251eda2258f53122b079c79198))
+
 ## [0.172.1](https://github.com/naturali-ai/engine/compare/v0.172.0...v0.172.1) (2026-12-14)
 
 ### Bug Fixes
