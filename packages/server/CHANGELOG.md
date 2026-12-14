@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.172.1](https://github.com/naturali-ai/engine/compare/v0.172.0...v0.172.1) (2026-12-14)
+
+### Bug Fixes
+
+* **playbooks:** report knowledge the playbook's policy_ids cannot read ([#2523](https://github.com/naturali-ai/engine/issues/2523)) ([84f1b0f](https://github.com/naturali-ai/engine/commit/84f1b0f4dc6cef01b658e665bdbfcf18ca32b3b4))
+
 # [0.172.0](https://github.com/naturali-ai/engine/compare/v0.171.1...v0.172.0) (2026-12-14)
 
 ### Bug Fixes
