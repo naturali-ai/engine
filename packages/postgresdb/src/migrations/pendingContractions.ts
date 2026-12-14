@@ -12,11 +12,4 @@ export type PendingContraction = {
   shims: string[];
 };
 
-export const PENDING_CONTRACTIONS: PendingContraction[] = [
-  {
-    expand: '2026-12-13-approvals-are-decisions-contracted',
-    oldShape:
-      'the emptied approval_items table and its enum types, which the release counting it on project delete still reads',
-    shims: [],
-  },
-];
+export const PENDING_CONTRACTIONS: PendingContraction[] = [];
