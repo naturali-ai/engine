@@ -52,6 +52,13 @@ describe('decision answer edits are checked at one chokepoint', () => {
     );
   });
 
+  test('the chokepoint reaches the native registry only lazily', () => {
+    assert.doesNotMatch(
+      code('lib/approvalEdit.ts'),
+      /^import[^;]*from '\.\/agentToolApprovalContinuation';/m
+    );
+  });
+
   test('every answer path crosses the chokepoint', () => {
     assert.deepEqual(filesMatching(/\bcheckAnswerEdits\(/), [
       'lib/decisionAnswer.ts',

@@ -1,6 +1,5 @@
 import { DomainError } from '../errors';
 import { isNativeProposal } from './agentToolApproval';
-import { nativeProposalEditError } from './agentToolApprovalContinuation';
 import type { DecisionAnswer } from './deciderQuestions';
 import type { ProposedAction } from './decisionApprovals';
 import { compileJsonSchema, describeSchemaErrors } from './jsonSchemaValidator';
@@ -21,10 +20,14 @@ const invalidEdit = (message: string): DomainError => {
 };
 
 /** A native tool has no `parameters` schema; its registry entry checks the edit. */
-const assertValidNativeEdit = (args: {
+const assertValidNativeEdit = async (args: {
   toolId: string;
   editedArguments: Record<string, unknown>;
-}): void => {
+}): Promise<void> => {
+  // Imported lazily: a static import puts the native registry on the
+  // decisions↔agentKnowledge cycle, building it before its tool ids exist.
+  const { nativeProposalEditError } =
+    await import('./agentToolApprovalContinuation');
   const error = nativeProposalEditError({
     toolId: args.toolId,
     input: args.editedArguments,
@@ -53,7 +56,10 @@ const assertValidEdit = async (args: {
     );
   }
   if (isNativeProposal(toolId)) {
-    assertValidNativeEdit({ toolId, editedArguments: args.editedArguments });
+    await assertValidNativeEdit({
+      toolId,
+      editedArguments: args.editedArguments,
+    });
     return;
   }
   const tool = await toolReferences.find({
