@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.172.4](https://github.com/naturali-ai/engine/compare/v0.172.3...v0.172.4) (2026-12-14)
+
+### Bug Fixes
+
+* **server:** name no guardrail class in the action_id description ([#2533](https://github.com/naturali-ai/engine/issues/2533)) ([810a92a](https://github.com/naturali-ai/engine/commit/810a92ab096816a9102deb04b77a003abe4955cb))
+
 ## [0.172.3](https://github.com/naturali-ai/engine/compare/v0.172.2...v0.172.3) (2026-12-14)
 
 ### Bug Fixes
