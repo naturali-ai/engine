@@ -18,9 +18,11 @@ import {
 } from 'src/lib/deciderVersions';
 import { answerDecision } from 'src/lib/decisionAnswer';
 import {
-  answerActionContext,
   APPROVAL_SOURCE_TYPES,
+  decisionActionContext,
 } from 'src/lib/decisionApprovals';
+import { cancelDecision } from 'src/lib/decisionCancel';
+import { listDecisions } from 'src/lib/decisionList';
 import { listDecisionRecurrences } from 'src/lib/decisionRecurrences';
 import {
   createDecision,
@@ -28,11 +30,11 @@ import {
   DECISION_STATUSES,
   decisions,
   getDecision,
-  listDecisions,
 } from 'src/lib/decisions';
 import { parseMetadataBag } from 'src/lib/metadataBag';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import { projectSrn } from 'src/lib/srnNames';
+import { readStructuredQuery } from 'src/lib/structuredFilter';
 import { captureAuthority } from 'src/lib/workAuthority';
 import { setAuditResourceHint } from 'src/middleware/audit';
 
@@ -380,6 +382,7 @@ decidersRouter.get('/decisions', async (ctx: Context) => {
     }),
     expiresFrom: parseDateQuery({ ctx, name: 'expires_from' }),
     expiresTo: parseDateQuery({ ctx, name: 'expires_to' }),
+    metadata: readStructuredQuery({ name: 'metadata', query: ctx.query }),
     ...parsePagination(ctx),
   });
 });
@@ -439,7 +442,7 @@ decidersRouter.post('/decisions/:decision_id/answer', async (ctx: Context) => {
   const { projectIds } = await decisionAccess.authorizeWrite({
     ctx,
     action: 'deciders:AnswerDecision',
-    actionContext: await answerActionContext({ id }),
+    actionContext: await decisionActionContext({ id }),
   });
   requireAuth(ctx);
   const body = ctx.request.body as Record<string, unknown>;
@@ -460,6 +463,28 @@ decidersRouter.post('/decisions/:decision_id/answer', async (ctx: Context) => {
       raw: body.tool_context,
       reservedPrefix: 'refuse',
     }),
+  });
+});
+
+/**
+ * @openapi
+ * /api/v1/decisions/{decision_id}/cancel:
+ *   post:
+ *     $ref: 'openapi/v1/deciders.yaml#/paths/~1api~1v1~1decisions~1{decision_id}~1cancel/post'
+ */
+decidersRouter.post('/decisions/:decision_id/cancel', async (ctx: Context) => {
+  const id = ctx.params.decision_id;
+  const { projectIds } = await decisionAccess.authorizeWrite({
+    ctx,
+    action: 'deciders:CancelDecision',
+    actionContext: await decisionActionContext({ id }),
+  });
+  const body = ctx.request.body as Record<string, unknown>;
+
+  ctx.body = await cancelDecision({
+    projectIds,
+    id,
+    reason: parseString(body.reason) ?? null,
   });
 });
 

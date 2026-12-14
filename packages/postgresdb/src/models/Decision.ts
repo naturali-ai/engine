@@ -102,7 +102,7 @@ export class Decision extends Model {
   @Column({ type: DataType.JSON, allowNull: true })
   declare questions: object | null;
 
-  /** `queued` | `running` | `pending` | `completed` | `failed` | `expired`. */
+  /** `queued` | `running` | `pending` | `completed` | `failed` | `expired` | `cancelled`. */
   @Column({ type: DataType.STRING, allowNull: false })
   declare status: string;
 
@@ -130,6 +130,10 @@ export class Decision extends Model {
   /** What is judged, kept while a person may answer. */
   @Column({ type: DataType.JSON, allowNull: true })
   declare input: unknown;
+
+  /** Why the caller that cancelled the decision did; null when none said. */
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare cancelReason: string | null;
 
   /** `{ type, id, acts_for }`, in the wire shape, once answered. */
   @Column({ type: DataType.JSON, allowNull: true })

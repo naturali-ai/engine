@@ -176,6 +176,7 @@ const ROLES = {
     'Task.authority',
     'Task.toolContext',
     'TaskTransition.link',
+    'TaskTransition.unblockingDecision',
     'TaskTransition.unblockingTask',
     'TaskTransition.unholdingTask',
     'Tool.actions',

@@ -112,7 +112,6 @@ const NOT_NULL_FOREIGN_KEYS = [
   'share_acceptances.share_id',
   'share_cap_counters.acceptance_id',
   'shares.project_id',
-  'task_dependencies.depends_on_task_id',
   'task_dependencies.task_id',
   'task_embeddings.task_id',
   'task_links.from_task_id',

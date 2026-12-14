@@ -37,6 +37,15 @@ export type DecisionStatus = (typeof DECISION_STATUSES)[number];
 export const UNSETTLED_STATUSES: DecisionStatus[] = ['queued', 'running'];
 
 /**
+ * Not yet answered, failed, expired or cancelled: what a task waiting on the
+ * decision stays blocked by, and what a caller may cancel.
+ */
+export const OPEN_DECISION_STATUSES = [
+  ...UNSETTLED_STATUSES,
+  'pending',
+] as const satisfies readonly DecisionStatus[];
+
+/**
  * How long the evaluating process owns an unsettled decision. Past it, the
  * sweep in `decisionsScheduler.ts` settles the decision as interrupted.
  */
@@ -122,6 +131,7 @@ export const mapDecision = async (row: DecisionRow) => {
     answers: row.answers,
     answers_by_name: answersByName(row.answers),
     answered_by: row.answeredBy,
+    cancel_reason: row.cancelReason ?? null,
     escalated_from: row.escalatedFrom,
     expires_at: row.expiresAt,
     error: row.error,
@@ -172,6 +182,26 @@ export const registerDecisionSettledHandler = (
   handler: DecisionSettledHandler
 ): void => {
   settledHandlers.push(handler);
+};
+
+/**
+ * Called once any write settles a decision — answered, failed, expired or
+ * cancelled — so what waits on its settling, whatever the outcome, moves on.
+ */
+export type DecisionClosedHandler = (args: {
+  row: DecisionRow;
+}) => Promise<void>;
+
+const closedHandlers: DecisionClosedHandler[] = [];
+
+export const registerDecisionClosedHandler = (
+  handler: DecisionClosedHandler
+): void => {
+  closedHandlers.push(handler);
+};
+
+const isOpenStatus = (status: string): boolean => {
+  return (OPEN_DECISION_STATUSES as readonly string[]).includes(status);
 };
 
 type ChainAdvancer = DecisionSettledHandler;
@@ -234,6 +264,11 @@ export const announceDecision = async (args: {
     resourceId: row.publicId,
     data: await mapDecision(row),
   });
+  if (!isOpenStatus(row.status)) {
+    for (const handler of closedHandlers) {
+      await handler({ row });
+    }
+  }
   await settleHeldWork({ row, toolContext: args.toolContext });
 };
 
@@ -254,7 +289,8 @@ type SettledWrite =
   | {
       status: 'pending';
       escalatedFrom: EscalatedFrom;
-      expiresInSeconds: number;
+      /** Null sets no deadline. */
+      expiresInSeconds: number | null;
     };
 
 const columnsOf = (write: SettledWrite, now: Date) => {
@@ -273,7 +309,10 @@ const columnsOf = (write: SettledWrite, now: Date) => {
       return {
         status: 'pending',
         escalatedFrom: write.escalatedFrom,
-        expiresAt: new Date(now.getTime() + write.expiresInSeconds * 1000),
+        expiresAt:
+          write.expiresInSeconds === null
+            ? null
+            : new Date(now.getTime() + write.expiresInSeconds * 1000),
         leaseExpiresAt: null,
       };
   }
@@ -370,6 +409,38 @@ export const cancelPending = async (args: {
   return rows.map((row) => {
     return row.id as number;
   });
+};
+
+/**
+ * Settles an open decision as `cancelled` at a caller's request, unless it
+ * settled first or a `pending` one is past `expires_at`, which leaves it for
+ * the expiry.
+ */
+export const cancelOpen = async (args: {
+  decisionDbId: number;
+  reason: string | null;
+  now: Date;
+}): Promise<boolean> => {
+  const [updated] = await db.Decision.update(
+    { status: 'cancelled', cancelReason: args.reason, leaseExpiresAt: null },
+    {
+      where: {
+        id: args.decisionDbId,
+        [Op.or]: [
+          { status: UNSETTLED_STATUSES },
+          {
+            status: 'pending',
+            [Op.or]: [
+              { expiresAt: null },
+              { expiresAt: { [Op.gt]: args.now } },
+            ],
+          },
+        ],
+      },
+    }
+  );
+  log('cancelOpen: id=%d written=%s', args.decisionDbId, updated > 0);
+  return updated > 0;
 };
 
 /**

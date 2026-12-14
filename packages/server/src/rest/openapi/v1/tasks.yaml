@@ -1162,11 +1162,14 @@ paths:
     post:
       description: >-
         Makes the task depend on `depends_on_task_id`, a task in the same
-        project: the path's task is blocked until that one closes, in any
-        terminal state. `kind` names what the dependency means; a workflow's
-        guards read it through `readiness`. The pair is the dependency's
-        identity: adding it again answers `200` with the existing one, its
-        kind unchanged. An edge that would close a cycle is refused.
+        project, or on `depends_on_decision_id`, a decision in the same
+        project; exactly one is named. The path's task is blocked until the
+        task closes, in any terminal state, or the decision settles:
+        `completed`, `failed`, `expired` or `cancelled`. `kind` names what the
+        dependency means; a workflow's guards read it through `readiness`. The
+        pair is the dependency's identity: adding it again answers `200` with
+        the existing one, its kind unchanged. An edge that would close a cycle
+        is refused, as is a decision already settled.
       tags:
         - Tasks
       summary: Add a task dependency
@@ -1175,6 +1178,7 @@ paths:
         - FORBIDDEN
         - TASK_DEPENDENCY_CLOSED
         - TASK_DEPENDENCY_CYCLE
+        - TASK_DEPENDENCY_DECISION_SETTLED
         - TASK_DEPENDENCY_SELF
         - TASK_DEPENDENCY_TARGET_NOT_FOUND
         - TASK_NOT_FOUND
@@ -1211,9 +1215,10 @@ paths:
                 $ref: '#/components/schemas/TaskDependency'
         '400':
           description: >-
-            The task names itself (`TASK_DEPENDENCY_SELF`), `depends_on_task_id`
-            is missing or in another project
-            (`TASK_DEPENDENCY_TARGET_NOT_FOUND`), or the body is invalid
+            The task names itself (`TASK_DEPENDENCY_SELF`), the task or
+            decision named is missing or in another project
+            (`TASK_DEPENDENCY_TARGET_NOT_FOUND`), or the body names neither or
+            both ends or is otherwise invalid
           content:
             application/json:
               schema:
@@ -1238,8 +1243,9 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
           description: >-
-            The task is closed (`TASK_DEPENDENCY_CLOSED`) or the dependency
-            would close a cycle (`TASK_DEPENDENCY_CYCLE`, `meta.path`)
+            The task is closed (`TASK_DEPENDENCY_CLOSED`), the dependency
+            would close a cycle (`TASK_DEPENDENCY_CYCLE`, `meta.path`), or the
+            decision already settled (`TASK_DEPENDENCY_DECISION_SETTLED`)
           content:
             application/json:
               schema:
@@ -1258,7 +1264,9 @@ paths:
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
     get:
       description: >-
-        Lists the tasks this task depends on, open and closed, oldest first. Only the open ones block it.
+        Lists the tasks and decisions this task depends on, open and closed,
+        oldest first. Only an open task or a decision not yet settled blocks
+        it.
       tags:
         - Tasks
       summary: List a task's dependencies
@@ -1390,9 +1398,9 @@ paths:
   /api/v1/tasks/{task_id}/dependencies/{depends_on_task_id}:
     delete:
       description: >-
-        Removes the task's dependency on `depends_on_task_id`; answers `204`
-        also when there is none. When it was the task's last open
-        dependency, `tasks.unblocked` fires.
+        Removes the task's dependency on `depends_on_task_id`, a task id or a
+        decision id; answers `204` also when there is none. When it was the
+        task's last open dependency, `tasks.unblocked` fires.
       tags:
         - Tasks
       summary: Remove a task dependency
@@ -1415,7 +1423,7 @@ paths:
         - name: depends_on_task_id
           in: path
           required: true
-          description: The task it no longer waits on.
+          description: The task or decision it no longer waits on.
           schema:
             type: string
       responses:
@@ -2117,8 +2125,8 @@ components:
             distinguishing which key acted. Null for `automation`, which has no
             principal: the cause is carried by `generation_id` /
             `orchestration_run_id` / `tool_id`, one per dispatch kind, or by
-            `unblocking_task` / `unholding_task` for a `fire_on` move — exactly one of
-            which is set on an automation move.
+            `unblocking_task` / `unblocking_decision` / `unholding_task` for a
+            `fire_on` move — exactly one of which is set on an automation move.
         acts_for:
           nullable: true
           description: >-
@@ -2148,10 +2156,17 @@ components:
         unblocking_task:
           nullable: true
           description: >-
-            Set on a move a `fire_on: unblocked` transition made: the
+            Set on a move a `fire_on: unblocked` transition made: the task
             dependency whose close, removal or deletion freed the task.
           allOf:
             - $ref: '#/components/schemas/TaskDependencyMomentCause'
+        unblocking_decision:
+          nullable: true
+          description: >-
+            Set on a move a `fire_on: unblocked` transition made: the decision
+            whose settling or removal freed the task.
+          allOf:
+            - $ref: '#/components/schemas/TaskDecisionMomentCause'
         unholding_task:
           nullable: true
           description: >-
@@ -2191,6 +2206,15 @@ components:
         state:
           type: string
           description: Its state after the write that caused the moment.
+    TaskDecisionMomentCause:
+      type: object
+      required: [decision_id, status]
+      properties:
+        decision_id:
+          type: string
+        status:
+          type: string
+          description: Its status after the write that caused the moment.
     TaskTransitionLink:
       type: object
       required: [action, kind, from_task_id, to_task_id]
@@ -2273,9 +2297,9 @@ components:
     TaskReadiness:
       type: object
       description: >-
-        Computed on every read. A hold whose date is ahead and each open
-        dependency block; any close, `cancelled` included, frees what the task
-        held. Guards read it as `task.readiness`: `blocked_by_kinds` and
+        Computed on every read. A hold whose date is ahead, each open task
+        dependency and each decision dependency not yet settled block; any
+        close, `cancelled` included, frees what the task held. Guards read it as `task.readiness`: `blocked_by_kinds` and
         `dependent_states` let a guard gate a transition on dependencies of
         one kind only.
       required:
@@ -2293,16 +2317,18 @@ components:
           type: array
           description: >-
             What blocks the task: its hold first, then the open dependencies,
-            oldest first, at most 20.
+            tasks and decisions, oldest first, at most 20.
           items:
             oneOf:
               - $ref: '#/components/schemas/TaskScheduledBlocker'
               - $ref: '#/components/schemas/TaskDependencyBlocker'
+              - $ref: '#/components/schemas/TaskDecisionBlocker'
             discriminator:
               propertyName: kind
               mapping:
                 scheduled: '#/components/schemas/TaskScheduledBlocker'
                 task: '#/components/schemas/TaskDependencyBlocker'
+                decision: '#/components/schemas/TaskDecisionBlocker'
         blocked_by_count:
           type: integer
           description: >-
@@ -2373,6 +2399,44 @@ components:
         dependency_kind:
           type: string
           description: The dependency's `kind`.
+    TaskDecisionBlocker:
+      type: object
+      description: A decision dependency not yet settled.
+      required:
+        - kind
+        - decision_id
+        - status
+        - dependency_kind
+      properties:
+        kind:
+          type: string
+          enum:
+            - decision
+        decision_id:
+          type: string
+          example: dec_V1StGXR8Z5jdHi6B
+        status:
+          type: string
+          description: >-
+            The decision's status while it blocks: `queued`, `running` or
+            `pending`.
+        dependency_kind:
+          type: string
+          description: The dependency's `kind`.
+    TaskDecisionDependencyEnd:
+      type: object
+      required:
+        - id
+        - status
+      properties:
+        id:
+          type: string
+          example: dec_V1StGXR8Z5jdHi6B
+        status:
+          type: string
+          description: >-
+            The decision's status; it blocks while `queued`, `running` or
+            `pending`.
     TaskDependencyEnd:
       type: object
       required:
@@ -2395,13 +2459,16 @@ components:
     TaskDependency:
       type: object
       description: >-
-        `depends_on_task` blocks `task` until it closes. The pair is its
-        identity.
+        `depends_on_task` blocks `task` until it closes, or
+        `depends_on_decision` until it settles; exactly one is present. The
+        pair is its identity.
       properties:
         task:
           $ref: '#/components/schemas/TaskDependencyEnd'
         depends_on_task:
           $ref: '#/components/schemas/TaskDependencyEnd'
+        depends_on_decision:
+          $ref: '#/components/schemas/TaskDecisionDependencyEnd'
         kind:
           type: string
           description: What the dependency means, as the caller named it.
@@ -2426,12 +2493,19 @@ components:
     AddTaskDependencyRequest:
       type: object
       additionalProperties: false
-      required:
-        - depends_on_task_id
+      description: >-
+        Names exactly one of `depends_on_task_id` and
+        `depends_on_decision_id`; neither or both is `400 VALIDATION_FAILED`.
       properties:
         depends_on_task_id:
           type: string
           description: The task that blocks this one, in the same project.
+        depends_on_decision_id:
+          type: string
+          example: dec_V1StGXR8Z5jdHi6B
+          description: >-
+            The decision that blocks this one until it settles, in the same
+            project.
         kind:
           type: string
           pattern: '^[a-z_]{1,32}$'

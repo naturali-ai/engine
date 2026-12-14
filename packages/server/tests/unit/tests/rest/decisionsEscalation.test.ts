@@ -201,6 +201,22 @@ describe('Decider escalation', () => {
       expect(res.body.error.code).toBe('VALIDATION_FAILED');
     });
 
+    test('escalation.expires_in: null is stored as no deadline, and archived', async () => {
+      const res = await createDecider({
+        escalation: { when: NEEDS_HUMAN_SAYS_YES, expires_in: null },
+      });
+
+      expect(res.status).toBe(201);
+      expect(res.body.escalation).toEqual({
+        when: NEEDS_HUMAN_SAYS_YES,
+        expires_in: null,
+      });
+      const version = await authenticatedTestClient(userToken).get(
+        `/api/v1/deciders/${res.body.id}/versions/1`
+      );
+      expect(version.body.config.escalation).toEqual(res.body.escalation);
+    });
+
     test('a changed escalation bumps the version, and restoring an earlier one brings it back', async () => {
       const decider = await escalatingDecider();
 
@@ -392,6 +408,28 @@ describe('Decider escalation', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    });
+
+    test('expires_in: null is refused for a machine answerer', async () => {
+      const decider = await escalatingDecider();
+
+      const res = await decide(decider, { expires_in: null });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    });
+
+    test('under an escalation with no deadline, the escalated decision has no expires_at', async () => {
+      const decider = await escalatingDecider({
+        escalation: { when: NEEDS_HUMAN_SAYS_YES, expires_in: null },
+      });
+      answerWith({ route: 'billing', needs_human: true });
+
+      const res = await decide(decider);
+
+      expect(res.status).toBe(201);
+      expect(res.body.status).toBe('pending');
+      expect(res.body.expires_at).toBeNull();
     });
   });
 });

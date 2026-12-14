@@ -33,14 +33,30 @@ export const assertAutomationHasProvenance = (args: {
  * — exactly one of which an automation move carries
  * (`assertAutomationHasProvenance` above rejects a move with none).
  */
+const NO_DEPENDENCY_CAUSE = {
+  unblockingTask: null,
+  unblockingDecision: null,
+  unholdingTask: null,
+};
+
+/** The column a `fire_on` move's cause is recorded in, by moment and end. */
+const dependencyCauseColumns = (firing: DependencyFiring | undefined) => {
+  if (!firing) return NO_DEPENDENCY_CAUSE;
+  const { cause } = firing;
+  if ('decision_id' in cause) {
+    return { ...NO_DEPENDENCY_CAUSE, unblockingDecision: cause };
+  }
+  return firing.moment === 'unblocked'
+    ? { ...NO_DEPENDENCY_CAUSE, unblockingTask: cause }
+    : { ...NO_DEPENDENCY_CAUSE, unholdingTask: cause };
+};
+
 export const dispatchProvenance = (a: TransitionArgs) => {
-  const firing = a.dependencyFiring;
   return {
     generationId: a.generationId ?? null,
     orchestrationRunId: a.orchestrationRunId ?? null,
     toolId: a.toolId ?? null,
-    unblockingTask: firing?.moment === 'unblocked' ? firing.cause : null,
-    unholdingTask: firing?.moment === 'unheld' ? firing.cause : null,
+    ...dependencyCauseColumns(a.dependencyFiring),
   };
 };
 

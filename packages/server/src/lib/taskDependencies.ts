@@ -1,3 +1,4 @@
+import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 import { db } from 'src/db';
 
@@ -6,6 +7,12 @@ import { lockForTransaction } from './advisoryLocks';
 import type { Transaction } from './dbTransaction';
 import { paginatedList } from './pagination';
 import { createdByColumns, servedPrincipal } from './principals';
+import {
+  type DependencyTarget,
+  isOpenDecision,
+  lockDecisionEnd,
+  refuseSettledDecision,
+} from './taskDecisionDependencies';
 import { emitDependencyMoment } from './taskDependencyMoments';
 import { freedAmong, unheldAmong } from './taskReadiness';
 import {
@@ -18,9 +25,11 @@ import {
 const log = createDebug('naturali-engine:tasks');
 
 type TaskRow = InstanceType<(typeof db)['Task']>;
+type DecisionRow = InstanceType<(typeof db)['Decision']>;
 type DependencyRow = InstanceType<(typeof db)['TaskDependency']> & {
   task?: TaskRow;
-  dependsOnTask?: TaskRow;
+  dependsOnTask?: TaskRow | null;
+  dependsOnDecision?: DecisionRow | null;
 };
 
 const taskRef = (task: TaskRow) => {
@@ -32,10 +41,23 @@ const taskRef = (task: TaskRow) => {
   };
 };
 
+/** The end that is not set is absent, never null. */
+const otherEndOf = (row: DependencyRow) => {
+  if (row.dependsOnDecision) {
+    return {
+      depends_on_decision: {
+        id: row.dependsOnDecision.publicId,
+        status: row.dependsOnDecision.status,
+      },
+    };
+  }
+  return { depends_on_task: taskRef(row.dependsOnTask!) };
+};
+
 const mapDependency = (row: DependencyRow) => {
   return {
     task: taskRef(row.task!),
-    depends_on_task: taskRef(row.dependsOnTask!),
+    ...otherEndOf(row),
     kind: row.kind,
     note: row.note,
     ...servedPrincipal({
@@ -51,6 +73,11 @@ const dependencyIncludes = () => {
   return [
     { model: db.Task, as: 'task' },
     { model: db.Task, as: 'dependsOnTask' },
+    {
+      model: db.Decision,
+      as: 'dependsOnDecision',
+      attributes: ['id', 'publicId', 'status'],
+    },
   ];
 };
 
@@ -111,40 +138,128 @@ const cyclePath = async (args: {
 
 export const DEFAULT_DEPENDENCY_KIND = 'default';
 
+type OtherEnd =
+  { kind: 'task'; row: TaskRow } | { kind: 'decision'; decisionId: string };
+
+/** The task end, checked before the transaction: it cannot change under it. */
+const resolveOtherEnd = async (args: {
+  task: TaskInstance;
+  taskId: string;
+  dependsOn: DependencyTarget;
+}): Promise<OtherEnd> => {
+  if ('decisionId' in args.dependsOn) {
+    return { kind: 'decision', decisionId: args.dependsOn.decisionId };
+  }
+  const { taskId: dependsOnTaskId } = args.dependsOn;
+  if (dependsOnTaskId === args.taskId) {
+    throw new DomainError(
+      'TASK_DEPENDENCY_SELF',
+      `Task '${args.taskId}' cannot depend on itself.`
+    );
+  }
+  const row = await db.Task.findOne({
+    where: { publicId: dependsOnTaskId, projectId: args.task.projectId },
+  });
+  if (!row) {
+    throw new DomainError(
+      'TASK_DEPENDENCY_TARGET_NOT_FOUND',
+      `Task '${dependsOnTaskId}' not found in the project of '${args.taskId}'.`,
+      { depends_on_task_id: dependsOnTaskId }
+    );
+  }
+  return { kind: 'task', row };
+};
+
+const refuseClosedTask = (args: { task: TaskRow; taskId: string }) => {
+  if (args.task.status === 'open') return;
+  throw new DomainError(
+    'TASK_DEPENDENCY_CLOSED',
+    `Task '${args.taskId}' is closed.`
+  );
+};
+
+/**
+ * Writes the edge in the open transaction, or answers the one the pair
+ * already holds. A task end is refused when it would close a cycle; a
+ * decision end when it already settled.
+ */
+const writeEdge = async (args: {
+  task: TaskInstance;
+  taskId: string;
+  otherEnd: OtherEnd;
+  kind?: string;
+  note?: string | null;
+  principal: TaskPrincipal;
+  transaction: Transaction;
+}): Promise<{ id: number; created: boolean }> => {
+  const { task, otherEnd, transaction } = args;
+  const decision =
+    otherEnd.kind === 'decision'
+      ? await lockDecisionEnd({
+          decisionId: otherEnd.decisionId,
+          projectId: task.projectId as number,
+          transaction,
+        })
+      : null;
+  const column = decision
+    ? { dependsOnDecisionId: decision.id as number }
+    : { dependsOnTaskId: otherEnd.kind === 'task' ? otherEnd.row.id : null };
+  const existing = await db.TaskDependency.findOne({
+    where: { taskId: task.id as number, ...column },
+    transaction,
+  });
+  if (existing) {
+    log('addTaskDependency: edge exists');
+    return { id: existing.id as number, created: false };
+  }
+  refuseClosedTask({ task, taskId: args.taskId });
+  if (decision) refuseSettledDecision(decision);
+  if (otherEnd.kind === 'task') {
+    const path = await cyclePath({
+      task,
+      dependsOn: otherEnd.row,
+      transaction,
+    });
+    if (path) {
+      throw new DomainError(
+        'TASK_DEPENDENCY_CYCLE',
+        `Task '${otherEnd.row.publicId}' already depends on '${args.taskId}'.`,
+        { path }
+      );
+    }
+  }
+  const row = await db.TaskDependency.create(
+    {
+      taskId: task.id as number,
+      ...column,
+      kind: args.kind ?? DEFAULT_DEPENDENCY_KIND,
+      note: args.note ?? null,
+      ...createdByColumns(recordedTaskPrincipal(args.principal)),
+    },
+    { transaction }
+  );
+  return { id: row.id as number, created: true };
+};
+
 /**
  * `created` is false when the pair already held: the existing edge answers,
  * unchanged, its kind included.
  */
 export const addTaskDependency = async (args: {
   taskId: string;
-  dependsOnTaskId: string;
+  dependsOn: DependencyTarget;
   kind?: string;
   note?: string | null;
   principal: TaskPrincipal;
 }) => {
   log(
-    'addTaskDependency: task=%s dependsOn=%s kind=%s',
+    'addTaskDependency: task=%s dependsOn=%o kind=%s',
     args.taskId,
-    args.dependsOnTaskId,
+    args.dependsOn,
     args.kind
   );
   const task = await requireTask({ id: args.taskId });
-  if (args.dependsOnTaskId === args.taskId) {
-    throw new DomainError(
-      'TASK_DEPENDENCY_SELF',
-      `Task '${args.taskId}' cannot depend on itself.`
-    );
-  }
-  const dependsOn = await db.Task.findOne({
-    where: { publicId: args.dependsOnTaskId, projectId: task.projectId },
-  });
-  if (!dependsOn) {
-    throw new DomainError(
-      'TASK_DEPENDENCY_TARGET_NOT_FOUND',
-      `Task '${args.dependsOnTaskId}' not found in the project of '${args.taskId}'.`,
-      { depends_on_task_id: args.dependsOnTaskId }
-    );
-  }
+  const otherEnd = await resolveOtherEnd({ ...args, task });
 
   const { id, created } = await db.sequelize.transaction(async (t) => {
     // One writer per project's graph at a time, so two edges added at once
@@ -155,39 +270,7 @@ export const addTaskDependency = async (args: {
       namespace: 'taskDependencyGraph',
       id: task.projectId as number,
     });
-    const existing = await db.TaskDependency.findOne({
-      where: { taskId: task.id as number, dependsOnTaskId: dependsOn.id },
-      transaction: t,
-    });
-    if (existing) {
-      log('addTaskDependency: edge exists');
-      return { id: existing.id as number, created: false };
-    }
-    if (task.status !== 'open') {
-      throw new DomainError(
-        'TASK_DEPENDENCY_CLOSED',
-        `Task '${args.taskId}' is closed.`
-      );
-    }
-    const path = await cyclePath({ task, dependsOn, transaction: t });
-    if (path) {
-      throw new DomainError(
-        'TASK_DEPENDENCY_CYCLE',
-        `Task '${args.dependsOnTaskId}' already depends on '${args.taskId}'.`,
-        { path }
-      );
-    }
-    const row = await db.TaskDependency.create(
-      {
-        taskId: task.id as number,
-        dependsOnTaskId: dependsOn.id as number,
-        kind: args.kind ?? DEFAULT_DEPENDENCY_KIND,
-        note: args.note ?? null,
-        ...createdByColumns(recordedTaskPrincipal(args.principal)),
-      },
-      { transaction: t }
-    );
-    return { id: row.id as number, created: true };
+    return writeEdge({ ...args, task, otherEnd, transaction: t });
   });
 
   const row = await db.TaskDependency.findByPk(id, {
@@ -203,6 +286,19 @@ export const DEPENDENCY_OTHER_END = {
 } as const;
 
 export type DependencyDirection = keyof typeof DEPENDENCY_OTHER_END;
+
+/**
+ * The read policy holds over a task end only: a decision end is shown as its
+ * id and status, which reading the waiting task already shows in `readiness`.
+ */
+const otherEndReadWhere = (
+  policyWhere: Record<string, unknown> | undefined
+): Record<string | symbol, unknown> => {
+  if (!policyWhere || Reflect.ownKeys(policyWhere).length === 0) return {};
+  return {
+    [Op.or]: [policyWhere, { dependsOnDecisionId: { [Op.ne]: null } }],
+  };
+};
 
 export const listTaskDependencies = async (args: {
   taskId: string;
@@ -223,7 +319,7 @@ export const listTaskDependencies = async (args: {
     filters: { id: args.taskId, direction: args.direction },
     where: {
       [column]: task.id as number,
-      ...args.policyWhere,
+      ...otherEndReadWhere(args.policyWhere),
     },
     order: [['createdAt', 'ASC']],
     // An edge's identity is its pair; the internal id only orders the page.
@@ -251,50 +347,75 @@ export const listTaskDependencies = async (args: {
   });
 };
 
-/** Idempotent: an edge already gone, or a task it named, removes nothing. */
+/** The edge a removal names, with what it held up, inside its transaction. */
+const findEdge = async (args: {
+  task: TaskInstance;
+  dependsOn: DependencyTarget;
+  transaction: Transaction;
+}): Promise<DependencyRow | null> => {
+  const include =
+    'decisionId' in args.dependsOn
+      ? {
+          model: db.Decision,
+          as: 'dependsOnDecision',
+          where: { publicId: args.dependsOn.decisionId },
+        }
+      : {
+          model: db.Task,
+          as: 'dependsOnTask',
+          where: { publicId: args.dependsOn.taskId },
+        };
+  return (await db.TaskDependency.findOne({
+    where: { taskId: args.task.id as number },
+    include: [include],
+    transaction: args.transaction,
+  })) as DependencyRow | null;
+};
+
+/** Idempotent: an edge already gone, or an end it named, removes nothing. */
 export const removeTaskDependency = async (args: {
   taskId: string;
-  dependsOnTaskId: string;
+  dependsOn: DependencyTarget;
 }): Promise<void> => {
   log(
-    'removeTaskDependency: task=%s dependsOn=%s',
+    'removeTaskDependency: task=%s dependsOn=%o',
     args.taskId,
-    args.dependsOnTaskId
+    args.dependsOn
   );
   const task = await requireTask({ id: args.taskId });
   const removed = await db.sequelize.transaction(async (t) => {
-    const row = (await db.TaskDependency.findOne({
-      where: { taskId: task.id as number },
-      include: [
-        {
-          model: db.Task,
-          as: 'dependsOnTask',
-          where: { publicId: args.dependsOnTaskId },
-        },
-      ],
+    const row = await findEdge({
+      task,
+      dependsOn: args.dependsOn,
       transaction: t,
-    })) as DependencyRow | null;
+    });
     if (!row) {
       log('removeTaskDependency: no edge');
       return null;
     }
-    const dependsOn = row.dependsOnTask!;
     await row.destroy({ transaction: t });
-    // A closed dependency held nothing, and a closed dependent held nothing
-    // up: removing either end frees and releases nothing.
-    if (dependsOn.status !== 'open') return null;
+    const decision = row.dependsOnDecision;
+    const dependsOn = row.dependsOnTask;
+    // A closed or settled end held nothing, and a closed dependent held
+    // nothing up: removing either frees and releases nothing.
+    if (decision ? !isOpenDecision(decision) : dependsOn?.status !== 'open') {
+      return null;
+    }
     const freed = await freedAmong({
       candidateIds: [task.id as number],
       transaction: t,
     });
     const unheld =
-      task.status === 'open'
+      dependsOn && task.status === 'open'
         ? await unheldAmong({
             candidateIds: [dependsOn.id as number],
             transaction: t,
           })
         : [];
-    return { freed, unheld, dependsOn };
+    const cause = decision
+      ? { decision_id: decision.publicId, status: decision.status }
+      : { task_id: dependsOn!.publicId, state: dependsOn!.state };
+    return { freed, unheld, cause };
   });
   if (!removed) return;
   const projectId = task.projectId as number;
@@ -302,10 +423,7 @@ export const removeTaskDependency = async (args: {
     moment: 'unblocked',
     taskIds: removed.freed,
     projectId,
-    cause: {
-      task_id: removed.dependsOn.publicId,
-      state: removed.dependsOn.state,
-    },
+    cause: removed.cause,
     chainDepth: 0,
   });
   await emitDependencyMoment({

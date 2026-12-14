@@ -2,6 +2,9 @@
 description: "naturali engine's AWS-inspired IAM engine for authentication and fine-grained authorization with Effect, Action, Resource, and Condition policy statements."
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # IAM
 
 Authentication, identity, and fine-grained authorization: an AWS IAM-inspired policy engine with `Effect`, `Action`, `Resource`, and `Condition` statements.
@@ -472,8 +475,8 @@ An action key, `<module>:<Key>`, holds a value only the actions declaring it sup
 | ------------------ | ---------------------- | -------------------------------------------------------------------------------- |
 | `tasks:Transition` | `tasks:TransitionTask` | The transition fired                                                             |
 | `tasks:State`      | `tasks:CreateTask`     | The state the task is created in: the named `state`, else the workflow's initial |
-| `deciders:SourceType` | `deciders:AnswerDecision` | The work an engine-opened decision holds: `generation`, `orchestration_run`, `task` or `playbook_case`; empty on a decision opened through the API |
-| `deciders:Source` | `deciders:AnswerDecision` | The SRN of the work an engine-opened decision holds, its [`source.resource`](./deciders.md#who-may-answer-an-approval); empty on a decision opened through the API |
+| `deciders:SourceType` | `deciders:AnswerDecision`, `deciders:CancelDecision` | The work an engine-opened decision holds: `generation`, `orchestration_run`, `task` or `playbook_case`; empty on a decision opened through the API |
+| `deciders:Source` | `deciders:AnswerDecision`, `deciders:CancelDecision` | The SRN of the work an engine-opened decision holds, its [`source.resource`](./deciders.md#who-may-answer-an-approval); empty on a decision opened through the API |
 
 - A statement naming an action key must name only actions that declare it: a wildcard (`tasks:*`, `*`) or any other action is `400 VALIDATION_FAILED` when the policy is written.
 - A check that does not carry the key, such as a [playbook](./playbooks.md) executor starting a workflow or the [writer rule](#the-writer-rule) of a carrier that would, treats it as absent: a `Deny` conditioned on it applies and an `Allow` conditioned on it grants nothing.
@@ -507,6 +510,64 @@ Allow a credential to start and deliver tasks, never to close them, and to creat
 Prefer this allow-list to a `Deny` naming the forbidden transition: anyone holding `workflows:UpdateWorkflow` can add a transition of another name to the same state.
 
 Approving an [approval-gated transition](./workflows.md#approval-gated-transitions) needs what firing it needs. The keys do not govern [`tasks:MigrateTask` and `workflows:MigrateWorkflowTasks`](./workflows.md#migrating-a-task-to-a-newer-version) with a `state_map`, or a state's `on_enter` automation. [`PATCH /tasks/{task_id}`](/docs/api/tasks/update-task) writes any `payload` key, including those a guard reads.
+
+`deciders:CancelDecision` lets a caller [cancel a decision](./deciders.md#cancelling-a-decision) opened through the API; a decision the engine opened is settled only by its work, whatever the policy grants. Allow a credential to open, read, answer and cancel decisions; it cancels only those opened through the API:
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine create-policy \
+  --name "Decision owner" \
+  --document '{"statement":[{"effect":"Allow","action":["deciders:CreateInlineDecision","deciders:GetDecision","deciders:ListDecisions","deciders:AnswerDecision","deciders:CancelDecision"]}]}'
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.policies.createPolicy({
+  body: {
+    name: 'Decision owner',
+    document: {
+      statement: [
+        {
+          effect: 'Allow',
+          action: [
+            'deciders:CreateInlineDecision',
+            'deciders:GetDecision',
+            'deciders:ListDecisions',
+            'deciders:AnswerDecision',
+            'deciders:CancelDecision',
+          ],
+        },
+      ],
+    },
+  },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/policies \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Decision owner",
+    "document": {
+      "statement": [{
+        "effect": "Allow",
+        "action": ["deciders:CreateInlineDecision", "deciders:GetDecision", "deciders:ListDecisions", "deciders:AnswerDecision", "deciders:CancelDecision"]
+      }]
+    }
+  }'
+```
+
+</TabItem>
+</Tabs>
 
 ### Request tags
 

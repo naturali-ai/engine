@@ -140,6 +140,7 @@ Every move appends one `TaskTransition` record; [`GET /tasks/{id}/history`](/doc
 | `orchestration_run_id`  | string \| null  | The orchestration run that caused the move, when automation-driven                                                                                                                                                                                                                                                     |
 | `tool_id`               | string \| null  | The tool a `tool` dispatch called, when that dispatch caused the move. A tool call produces no record of its own, so the tool is the cause                                                                                                                                                                             |
 | `unblocking_task`       | object \| null  | `{ task_id, state }` on a [`fire_on: unblocked`](#dependency-fired-transitions) move: the dependency whose close, removal or deletion freed the task                                                                                                                                                                   |
+| `unblocking_decision`   | object \| null  | `{ decision_id, status }` on a `fire_on: unblocked` move: the decision whose settling or removal freed the task                                                                                                                                                                                                       |
 | `unholding_task`        | object \| null  | `{ task_id, state }` on a `fire_on: unheld` move: the last open dependent whose close, removal or deletion released the task                                                                                                                                                                                           |
 | `note`                  | string \| null  | Optional reason supplied by the caller                                                                                                                                                                                                                                                                                 |
 | `from_workflow_version` | integer \| null | On a [migration](#migrating-a-task-to-a-newer-version) row, the version the task left; `null` on every other row                                                                                                                                                                                                       |
@@ -423,16 +424,16 @@ curl -s -X PUT "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID/hold" \
 
 ### Task dependencies
 
-A task can depend on other tasks in its project: it is **blocked** while any of them is open. Needs `tasks:UpdateTaskDependencies` to add or remove, `tasks:GetTask` to list; a listed edge shows only when the caller may also read (`tasks:GetTask`) the task at its other end.
+A task can depend on other tasks in its project, and on [decisions](./deciders.md) in its project: it is **blocked** while any of those tasks is open or any of those decisions is not yet settled (`queued`, `running` or `pending`). Needs `tasks:UpdateTaskDependencies` to add or remove, `tasks:GetTask` to list; a listed task edge shows only when the caller may also read (`tasks:GetTask`) the task at its other end, and a decision edge shows with the task.
 
-The pair of tasks is a dependency's identity; it has no id of its own. Edges cross workflows within a project.
+The pair of ends is a dependency's identity; it has no id of its own. Edges cross workflows within a project.
 
-- [`POST /tasks/{task_id}/dependencies`](/docs/api/tasks/add-task-dependency) `{ depends_on_task_id, kind?, note? }` makes the path's task wait on the body's: `201`, or `200` with the existing dependency, its kind unchanged, when the pair already holds. An edge that would close a cycle is `409 TASK_DEPENDENCY_CYCLE` with `meta.path`, the task ids around it; the task itself is `400 TASK_DEPENDENCY_SELF`; a body task that is missing or in another project is `400 TASK_DEPENDENCY_TARGET_NOT_FOUND`; a closed path task is `409 TASK_DEPENDENCY_CLOSED`. A closed task may be depended on; that edge blocks nothing.
-- [`GET /tasks/{task_id}/dependencies`](/docs/api/tasks/list-task-dependencies) lists what it waits on, [`GET /tasks/{task_id}/dependents`](/docs/api/tasks/list-task-dependents) what it holds, open and closed alike. Each row is `{ task, depends_on_task, kind, note, created_by_principal_type, created_by_principal_id, created_at }`, both ends as `{ id, title, state, status }`.
-- [`DELETE /tasks/{task_id}/dependencies/{depends_on_task_id}`](/docs/api/tasks/remove-task-dependency) removes one; `204` also when it is already gone.
-- Every task read carries `readiness`: `blocked`, `blocked_by` (a [hold](#holding-a-task-until-a-date) whose date is ahead as `{ kind: "scheduled", until, reason }`, then the open dependencies, oldest first, at most 20, each `{ kind: "task", task_id, title, state, dependency_kind }`), `blocked_by_count` (all of them), `blocked_by_kinds` (the kinds of the open dependencies), `unblocks` (open dependents) and `dependent_states` (per kind, the states the open dependents are in). A list page computes it in a fixed number of queries, whatever its size.
-- Any close frees what the task held, `cancelled` included; deleting a task removes its edges and frees its dependents.
-- `tasks.unblocked` fires once, when a task's last open dependency closes, is removed or is deleted; `tasks.unheld` fires once, when the last open task depending on a task closes, is removed or is deleted. A task never depended on is never unheld.
+- [`POST /tasks/{task_id}/dependencies`](/docs/api/tasks/add-task-dependency) `{ depends_on_task_id | depends_on_decision_id, kind?, note? }` makes the path's task wait on the body's task or decision; naming neither or both is `400 VALIDATION_FAILED`. It answers `201`, or `200` with the existing dependency, its kind unchanged, when the pair already holds. An edge that would close a cycle is `409 TASK_DEPENDENCY_CYCLE` with `meta.path`, the task ids around it; the task itself is `400 TASK_DEPENDENCY_SELF`; a body task or decision that is missing or in another project is `400 TASK_DEPENDENCY_TARGET_NOT_FOUND`; a closed path task is `409 TASK_DEPENDENCY_CLOSED`; a decision already settled is `409 TASK_DEPENDENCY_DECISION_SETTLED`. A closed task may be depended on; that edge blocks nothing.
+- [`GET /tasks/{task_id}/dependencies`](/docs/api/tasks/list-task-dependencies) lists what it waits on, [`GET /tasks/{task_id}/dependents`](/docs/api/tasks/list-task-dependents) what it holds, open and closed alike. Each row is `{ task, depends_on_task | depends_on_decision, kind, note, created_by_principal_type, created_by_principal_id, created_at }`, a task end as `{ id, title, state, status }`, a decision end as `{ id, status }`.
+- [`DELETE /tasks/{task_id}/dependencies/{depends_on_task_id}`](/docs/api/tasks/remove-task-dependency) removes one, the last segment a task id or a decision id; `204` also when it is already gone.
+- Every task read carries `readiness`: `blocked`, `blocked_by` (a [hold](#holding-a-task-until-a-date) whose date is ahead as `{ kind: "scheduled", until, reason }`, then the open dependencies, oldest first, at most 20, each `{ kind: "task", task_id, title, state, dependency_kind }` or `{ kind: "decision", decision_id, status, dependency_kind }`), `blocked_by_count` (all of them), `blocked_by_kinds` (the kinds of the open dependencies), `unblocks` (open dependents) and `dependent_states` (per kind, the states the open dependents are in). A list page computes it in a fixed number of queries, whatever its size.
+- Any close frees what the task held, `cancelled` included; deleting a task removes its edges and frees its dependents. A decision frees what waits on it once it settles: answered (`completed`), `failed`, `expired` or [cancelled](./deciders.md#cancelling-a-decision).
+- `tasks.unblocked` fires once, when a task's last open dependency closes, settles, is removed or is deleted; `tasks.unheld` fires once, when the last open task depending on a task closes, is removed or is deleted. A task never depended on is never unheld.
 - History records no dependency; the [audit log](./audit-log.md) records each add and remove.
 - Readiness gates nothing on its own. A guard reads it as `task.readiness`, so `{ "!": { "var": "task.readiness.blocked" } }` holds a transition until the task is free; [`GET /tasks?blocked=true`](/docs/api/tasks/list-tasks) (or `false`) filters a board by it.
 
@@ -476,7 +477,7 @@ A transition with `fire_on` fires itself at a dependency moment, as the `automat
 
 | `fire_on`   | The moment                                                                           |
 | ----------- | ------------------------------------------------------------------------------------ |
-| `unblocked` | the task's last open dependency closes, is removed or is deleted (`tasks.unblocked`) |
+| `unblocked` | the task's last open dependency closes, settles, is removed or is deleted (`tasks.unblocked`) |
 | `unheld`    | the last open task depending on it closes, is removed or is deleted (`tasks.unheld`) |
 
 ```json
@@ -851,8 +852,9 @@ When the depth would exceed `TASK_AUTOMATION_CHAIN_LIMIT` (default `50`), the tr
 | `TASK_GRAPH_TOO_LARGE`               | 422    | The task graph the filters select holds more than `TASK_GRAPH_LIMIT` tasks; `meta.count`, `meta.limit`. See [Reading a task graph](#reading-a-task-graph)                                                                       |
 | `TASK_DEPENDENCY_CYCLE`              | 409    | The dependency would close a cycle; `meta.path` lists it. See [Task dependencies](#task-dependencies)                                                                                                                           |
 | `TASK_DEPENDENCY_SELF`               | 400    | A task cannot depend on itself                                                                                                                                                                                                  |
-| `TASK_DEPENDENCY_TARGET_NOT_FOUND`   | 400    | `depends_on_task_id` names no task in the project of the task it would block                                                                                                                                                    |
+| `TASK_DEPENDENCY_TARGET_NOT_FOUND`   | 400    | `depends_on_task_id` names no task, or `depends_on_decision_id` no decision, in the project of the task it would block                                                                                                          |
 | `TASK_DEPENDENCY_CLOSED`             | 409    | A closed task cannot gain a dependency                                                                                                                                                                                          |
+| `TASK_DEPENDENCY_DECISION_SETTLED`   | 409    | `depends_on_decision_id` names a decision already settled; `meta.status` names its status                                                                                                                                      |
 | `TASK_LINK_SELF`                     | 400    | A task cannot link to itself. See [Task links](#task-links)                                                                                                                                                                     |
 | `TASK_LINK_TARGET_NOT_FOUND`         | 400    | `to_task_id` names no task in the project of the task the link starts from                                                                                                                                                      |
 | `TASK_NOT_PAUSED`                    | 409    | The task carries no operator pause to lift; advance an idle task by firing a transition instead. See [Pausing a task](#pausing-a-task)                                                                                          |
@@ -866,7 +868,7 @@ Every event's `data` is the task as [`GET /api/v1/tasks/{task_id}`](/docs/api/ta
 | `tasks.created`             | A task is created and placed in its initial state                                                                          |                                                                                                          |
 | `tasks.transitioned`        | A task moves between states                                                                                                | `transition`, `from_state`                                                                               |
 | `tasks.closed`              | A task enters a terminal state                                                                                             |                                                                                                          |
-| `tasks.unblocked`           | A task's last open [dependency](#task-dependencies) closes, is removed or is deleted                                       | `unblocked_by: { task_id, state }`                                                                       |
+| `tasks.unblocked`           | A task's last open [dependency](#task-dependencies) closes, settles, is removed or is deleted                              | `unblocked_by: { task_id, state }`, or `{ decision_id, status }` for a decision                          |
 | `tasks.unheld`              | The last open task depending on a task closes, is removed or is deleted                                                    | `unheld_by: { task_id, state }`                                                                          |
 | `tasks.hold_cleared`        | An open task's [hold](#holding-a-task-until-a-date) date passed (once per hold)                                            | `cleared_hold: { until, reason }`                                                                        |
 | `tasks.migrated`            | A task moves onto a newer workflow version                                                                                 | `from_state`, `from_workflow_version`                                                                    |
@@ -1072,6 +1074,48 @@ const { data: task } = await naturaliEngine.tasks.getTask({ path: { task_id: TAS
 curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID/dependencies" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d "{\"depends_on_task_id\":\"$BLOCKER_ID\"}"
+
+curl -s "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID" -H "Authorization: Bearer $TOKEN"
+```
+
+</TabItem>
+</Tabs>
+
+### Make a task wait on a decision
+
+See [Task dependencies](#task-dependencies). The task is blocked until the decision is answered, fails, expires or is [cancelled](./deciders.md#cancelling-a-decision).
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine add-task-dependency --task-id "$TASK_ID" --depends-on-decision-id "$DECISION_ID"
+
+# readiness.blocked_by lists { kind: "decision", decision_id, status } until it settles.
+naturali-engine get-task --task-id "$TASK_ID"
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data: dependency, error } = await naturaliEngine.tasks.addTaskDependency({
+  path: { task_id: TASK_ID },
+  body: { depends_on_decision_id: DECISION_ID },
+});
+if (error) throw new Error(JSON.stringify(error));
+
+const { data: task } = await naturaliEngine.tasks.getTask({ path: { task_id: TASK_ID } });
+// task.readiness.blocked_by lists the decision until it settles.
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID/dependencies" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d "{\"depends_on_decision_id\":\"$DECISION_ID\"}"
 
 curl -s "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID" -H "Authorization: Bearer $TOKEN"
 ```

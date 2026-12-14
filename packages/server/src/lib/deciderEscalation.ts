@@ -9,10 +9,10 @@ import { type StoredError, toStoredError } from './storedError';
 /**
  * A machine-answered decider's hand-over to a person: `when` reads the
  * machine's answers, and a decision it holds for waits `expires_in` seconds
- * for a person's answer.
+ * for a person's answer, or with no deadline when `expires_in` is null.
  */
 
-export type DeciderEscalation = { when: object; expires_in: number };
+export type DeciderEscalation = { when: object; expires_in: number | null };
 
 /** Bounds of every `expires_in`, a decision's or an escalation's. */
 export const EXPIRES_IN_MIN = 60;
@@ -38,6 +38,17 @@ export const parseExpiresIn = (args: {
     );
   }
   return value;
+};
+
+/**
+ * Reads how long a person has to answer: `null` sets no deadline, so the
+ * decision never expires; otherwise as {@link parseExpiresIn}.
+ */
+export const parsePersonExpiresIn = (args: {
+  value: unknown;
+  path: string;
+}): number | null => {
+  return args.value === null ? null : parseExpiresIn(args);
 };
 
 /**
@@ -78,7 +89,7 @@ export const parseDeciderEscalation = (args: {
   }
   return {
     when: when as object,
-    expires_in: parseExpiresIn({
+    expires_in: parsePersonExpiresIn({
       value: escalation.expires_in,
       path: 'escalation.expires_in',
     }),
@@ -88,11 +99,12 @@ export const parseDeciderEscalation = (args: {
 /** An escalation as stored, or null; written only through the parser above. */
 export const storedEscalation = (value: unknown): DeciderEscalation | null => {
   if (!isPlainObject(value) || !isPlainObject(value.when)) return null;
+  const expiresIn = value.expires_in;
   return {
     when: value.when,
     expires_in:
-      typeof value.expires_in === 'number'
-        ? value.expires_in
+      typeof expiresIn === 'number' || expiresIn === null
+        ? expiresIn
         : EXPIRES_IN_DEFAULT,
   };
 };
@@ -133,7 +145,7 @@ export const escalationVerdict = (args: {
 
 export type Escalation = {
   when: object;
-  expiresIn: number;
+  expiresIn: number | null;
   answerer: WireAnswerer;
 };
 

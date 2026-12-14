@@ -52,11 +52,11 @@ export const NATURALI_ENGINE_EVENTS = {
     'decisions.failed':
       'A decision settled without answers; the payload carries the decision and its `error`.',
     'decisions.pending':
-      'A decision started waiting on a person: it was asked of one, or its decider escalated the machine answer; the payload carries the decision, `expires_at` and `escalated_from` included.',
+      'A decision started waiting on a person: it was asked of one, or its decider escalated the machine answer; the payload carries the decision, `expires_at` (null when it never expires) and `escalated_from` included.',
     'decisions.expired':
       'A pending decision passed its `expires_at` unanswered, or its decider was deleted; the payload carries the decision.',
     'decisions.cancelled':
-      'A pending decision stopped waiting because the work it held no longer asks it: the inputs of the playbook node it confirms changed, or its case was deleted; the payload carries the decision.',
+      'A decision stopped waiting: a caller cancelled it, or the work it held no longer asks it (the inputs of the playbook node it confirms changed, or its case was deleted); the payload carries the decision, `cancel_reason` included.',
   },
   document: {
     'documents.created': 'A document was created.',
@@ -145,7 +145,7 @@ export const NATURALI_ENGINE_EVENTS = {
       'A task moved onto a newer workflow version; the payload carries the task plus `from_state` and `from_workflow_version`.',
     'tasks.closed': 'A task reached a terminal state.',
     'tasks.unblocked':
-      "A task's last open dependency closed, was removed or was deleted, so no dependency holds it; the payload carries the task plus `unblocked_by: { task_id, state }`.",
+      "A task's last open dependency closed, settled, was removed or was deleted, so no dependency holds it; the payload carries the task plus `unblocked_by`: `{ task_id, state }` for a task, `{ decision_id, status }` for a decision.",
     'tasks.unheld':
       'The last open task depending on a task closed, was removed or was deleted, so it holds nothing; the payload carries the task plus `unheld_by: { task_id, state }`.',
     'tasks.hold_cleared':
