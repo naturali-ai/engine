@@ -384,21 +384,8 @@ export const compileStructuredWhere = (args: {
   filter: StructuredFilter | undefined;
   attribute: string;
   column: string;
-  /**
-   * `json` for a `JSON` column, which has no `@>`: containment then casts the
-   * qualified `column` to `jsonb`, as every other comparison here does.
-   */
-  storage?: 'json';
 }): unknown[] => {
   if (!hasStructuredFilter(args.filter)) return [];
-  const contains = (bag: Record<string, Scalar>) => {
-    if (args.storage !== 'json') {
-      return containment({ attribute: args.attribute, bag });
-    }
-    return db.sequelize.literal(
-      `(${args.column})::jsonb @> ${db.sequelize.escape(JSON.stringify(bag))}::jsonb`
-    );
-  };
 
   const equality: Record<string, Scalar> = {};
   const fragments: unknown[] = [];
@@ -411,7 +398,10 @@ export const compileStructuredWhere = (args: {
       case 'in':
         fragments.push({
           [Op.or]: filter.values.map((value) => {
-            return contains({ [field]: value });
+            return containment({
+              attribute: args.attribute,
+              bag: { [field]: value },
+            });
           }),
         });
         break;
@@ -426,7 +416,7 @@ export const compileStructuredWhere = (args: {
   }
 
   if (Object.keys(equality).length > 0) {
-    fragments.push(contains(equality));
+    fragments.push(containment({ attribute: args.attribute, bag: equality }));
   }
 
   return fragments;
