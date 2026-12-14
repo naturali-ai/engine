@@ -2,6 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import type { CheckedAnswers } from './approvalEdit';
 import type { Transaction } from './dbTransaction';
 import { answersByName } from './deciderQuestions';
 import type { DecisionOutcome } from './decisionBackends';
@@ -283,7 +284,10 @@ export type EscalatedFrom = {
 type SettledWrite =
   | {
       status: 'completed';
-      outcome: Extract<DecisionOutcome, { status: 'completed' }>;
+      outcome: Extract<
+        DecisionOutcome<CheckedAnswers>,
+        { status: 'completed' }
+      >;
     }
   | { status: 'failed'; error: StoredError }
   | {
@@ -351,7 +355,7 @@ export const settleUnsettled = async (args: {
 /** Answers a `pending` decision not yet past `expires_at`, or holding none. */
 export const answerPending = async (args: {
   decisionDbId: number;
-  answers: unknown[];
+  answers: CheckedAnswers;
   answeredBy: object;
   now: Date;
 }): Promise<boolean> => {

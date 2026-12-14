@@ -717,6 +717,7 @@ A wait on an approval is a decision the engine opens, answered by a person or by
 
 A decider whose `questions` hold one `approval` question and no other approves the calls a [guardrail](./guardrails.md#who-decides) that names it in `decider_id` holds. Its decision carries the held call's `proposed_action` and `source`, and its answerer is the decider's: a person, or an agent or tool that receives `{ proposed_action, reasoning, evidence, predicted_impact }` as `input` and answers `{ "name", "approved", "reason"?, "arguments"? }`. Its [escalation](#escalation) hands the decision to a person as for any decider.
 
+- A machine's `arguments` are held to the same rules as a person's edit ([Answering an approval](#answering-an-approval)): an edit the tool refuses fails the decision with `DECISION_INVALID_EDIT` and the call never runs. Empty `arguments` (`{}`) edit nothing, so the proposed arguments run.
 - It decides only a held call: requesting a decision of it ([`POST /api/v1/deciders/{decider_id}/decisions`](/docs/api/deciders/create-decision), a playbook or orchestration node, an eval scorer) is `400 VALIDATION_FAILED` with `meta.decider_id`.
 - While a guardrail names it, an update replacing its `questions` with anything but one `approval` question is `400 VALIDATION_FAILED` (`meta.field: questions`, `meta.guardrail_ids`), and deleting it is `409 DECIDER_HAS_DEPENDENTS`.
 

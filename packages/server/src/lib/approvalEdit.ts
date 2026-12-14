@@ -1,8 +1,37 @@
 import { DomainError } from '../errors';
+import { isNativeProposal } from './agentToolApproval';
+import { nativeProposalEditError } from './agentToolApprovalContinuation';
+import type { DecisionAnswer } from './deciderQuestions';
 import type { ProposedAction } from './decisionApprovals';
 import { compileJsonSchema, describeSchemaErrors } from './jsonSchemaValidator';
 import { isPlainObject } from './plainObject';
 import { toolReferences } from './resourceReferences';
+
+declare const checked: unique symbol;
+
+/**
+ * Answers whose approval edit, when they carry one, the proposed action
+ * accepts. Only {@link checkAnswerEdits} makes one, and every write of a
+ * decision's answers takes one, so no answer path skips the check.
+ */
+export type CheckedAnswers = DecisionAnswer[] & { readonly [checked]: true };
+
+const invalidEdit = (message: string): DomainError => {
+  return new DomainError('DECISION_INVALID_EDIT', message);
+};
+
+/** A native tool has no `parameters` schema; its registry entry checks the edit. */
+const assertValidNativeEdit = (args: {
+  toolId: string;
+  editedArguments: Record<string, unknown>;
+}): void => {
+  const error = nativeProposalEditError({
+    toolId: args.toolId,
+    input: args.editedArguments,
+  });
+  if (error)
+    throw invalidEdit(`edited arguments are not a valid call: ${error}`);
+};
 
 /**
  * Checks the `arguments` an approval is answered with against the action it
@@ -10,21 +39,22 @@ import { toolReferences } from './resourceReferences';
  * must accept the edit, since nothing downstream re-reads it.
  *
  * Silent where there is nothing to check against: a tool that no longer
- * exists, declares no schema, or declares one ajv cannot compile. A native
- * tool has no row; the route checks its edit (`nativeProposalEditError`).
+ * exists, declares no schema, or declares one ajv cannot compile.
  */
-export const assertValidEdit = async (args: {
-  editedArguments: Record<string, unknown> | null;
+const assertValidEdit = async (args: {
+  editedArguments: Record<string, unknown>;
   proposedAction: ProposedAction;
   projectId: number;
 }): Promise<void> => {
-  if (args.editedArguments === null) return;
   const toolId = args.proposedAction?.toolId;
   if (!toolId) {
-    throw new DomainError(
-      'DECISION_INVALID_EDIT',
+    throw invalidEdit(
       'This decision proposes no action, so it takes no edited arguments.'
     );
+  }
+  if (isNativeProposal(toolId)) {
+    assertValidNativeEdit({ toolId, editedArguments: args.editedArguments });
+    return;
   }
   const tool = await toolReferences.find({
     id: toolId,
@@ -34,8 +64,28 @@ export const assertValidEdit = async (args: {
   if (!isPlainObject(tool?.parameters)) return;
   const validate = compileJsonSchema(tool.parameters);
   if (!validate || validate(args.editedArguments)) return;
-  throw new DomainError(
-    'DECISION_INVALID_EDIT',
+  throw invalidEdit(
     `edited arguments do not satisfy the tool's parameters schema: ${describeSchemaErrors(validate.errors)}`
   );
+};
+
+/**
+ * Holds every approval answer's edited `arguments` to the proposed action,
+ * whoever answered: a person, an agent or a tool. Throws
+ * `DECISION_INVALID_EDIT` on the first edit the action refuses.
+ */
+export const checkAnswerEdits = async (args: {
+  answers: DecisionAnswer[];
+  proposedAction: ProposedAction;
+  projectId: number;
+}): Promise<CheckedAnswers> => {
+  for (const answer of args.answers) {
+    if (answer.type !== 'approval' || answer.arguments === null) continue;
+    await assertValidEdit({
+      editedArguments: answer.arguments,
+      proposedAction: args.proposedAction,
+      projectId: args.projectId,
+    });
+  }
+  return args.answers as CheckedAnswers;
 };

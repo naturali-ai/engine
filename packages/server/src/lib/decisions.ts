@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { checkAnswerEdits, type CheckedAnswers } from './approvalEdit';
 import { outliveCaller } from './callerSignal';
 import {
   answererOf,
@@ -23,6 +24,7 @@ import {
 } from './deciderQuestions';
 import { deciderQuestionSetAt } from './deciderQuestionSet';
 import { deciders } from './deciders';
+import type { ProposedAction } from './decisionApprovals';
 import {
   admitDecisionBackend,
   type DecisionEvaluation,
@@ -91,6 +93,8 @@ const waitsOnPersonError = (deciderId: string): DomainError => {
  */
 const evaluateDecision = async (args: {
   decisionDbId: number;
+  projectId: number;
+  proposedAction: ProposedAction;
   evaluation: DecisionEvaluation;
   escalation: Escalation | null;
 }): Promise<void> => {
@@ -99,9 +103,20 @@ const evaluateDecision = async (args: {
     { where: { id: args.decisionDbId, status: 'queued' } }
   );
 
-  let outcome: DecisionOutcome;
+  let outcome: DecisionOutcome<CheckedAnswers>;
   try {
-    outcome = await args.evaluation.answer();
+    const answered = await args.evaluation.answer();
+    outcome =
+      answered.status === 'completed'
+        ? {
+            ...answered,
+            answers: await checkAnswerEdits({
+              answers: answered.answers,
+              proposedAction: args.proposedAction,
+              projectId: args.projectId,
+            }),
+          }
+        : answered;
   } catch (error) {
     outcome = failedOutcome({
       error,
@@ -189,6 +204,8 @@ const recordAndEvaluate = async (
   const evaluate = () => {
     return evaluateDecision({
       decisionDbId: decision.id as number,
+      projectId: args.projectId,
+      proposedAction: args.held?.proposedAction ?? null,
       evaluation: args.evaluation,
       escalation: escalation
         ? {
