@@ -4,8 +4,8 @@ info:
   version: 1.0.0
   description: >
     First-class, versioned action-class policies. A guardrail classifies each
-    agent tool call into an action class (A/B/C/D) with a non-LLM JSON Logic
-    guard, and is attached to projects, agents, or tools. This API manages the
+    agent tool call into an action class (`execute`, `guard`,
+    `require_decision`, `block`) with a non-LLM JSON Logic guard, and is attached to projects, agents, or tools. This API manages the
     guardrail resource and its archived document versions.
   contact:
     name: naturali engine API Support
@@ -39,7 +39,7 @@ paths:
       description: >
         Creates a new guardrail in the project, archiving its document as
         version 1. The `document` is validated on write: `class` must be a
-        literal (A/B/C/D) or a JSON Logic expression, and every variable it (and
+        literal (`execute`, `guard`, `require_decision`, `block`) or a JSON Logic expression, and every variable it (and
         `guard`) reference must resolve to the `args.*` / `context.*` / `runtime.*`
         namespaces — an out-of-catalog `runtime.*` key is rejected with 400.
       operationId: createGuardrail
@@ -891,7 +891,7 @@ components:
         guardrail_version:
           type: integer
           nullable: true
-          description: The governing version; null for a dangling reference (fail-closed C).
+          description: The governing version; null for a dangling reference (fail-closed `require_decision`).
         scope:
           type: string
           enum:

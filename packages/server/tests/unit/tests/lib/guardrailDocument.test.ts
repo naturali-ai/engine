@@ -25,7 +25,7 @@ describe('validateGuardrailDocument', () => {
       }).not.toThrow();
     });
 
-    test('accepts each of A/B/C/D as a literal', () => {
+    test('accepts each action class as a literal', () => {
       for (const klass of ['execute', 'guard', 'require_decision', 'block']) {
         expect(() => {
           return validateGuardrailDocument({ class: klass });
