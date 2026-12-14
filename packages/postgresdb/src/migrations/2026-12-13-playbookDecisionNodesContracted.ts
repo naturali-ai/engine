@@ -108,7 +108,7 @@ const pendingNodes = async (context: MigrationContext): Promise<Pending[]> => {
 };
 
 export const playbookDecisionNodesContracted = defineMigration({
-  name: '2026-12-12-playbook-decision-nodes-contracted',
+  name: '2026-12-13-playbook-decision-nodes-contracted',
   description:
     'Rewrites stored playbook confirm nodes into decision nodes and reruns the confirmation grant rewrite.',
   isApplied: async (context) => {

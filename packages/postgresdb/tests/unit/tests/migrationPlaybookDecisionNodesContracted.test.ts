@@ -9,7 +9,7 @@ jest.setTimeout(180_000);
 
 const DATABASE = `naturali_engine_migration_playbook_decision_nodes_contracted_${process.pid}`;
 const EXPAND = '2026-12-12-playbook-decision-nodes';
-const NAME = '2026-12-12-playbook-decision-nodes-contracted';
+const NAME = '2026-12-13-playbook-decision-nodes-contracted';
 
 const runnerFor = (args: { client: Sequelize }) => {
   return createMigrationRunner({
