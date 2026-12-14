@@ -6,10 +6,7 @@ import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-const specPath = path.join(
-  repoRoot,
-  'packages/server/src/rest/openapi/v1/guardrails.yaml'
-);
+const specDir = path.join(repoRoot, 'packages/server/src/rest/openapi/v1');
 const { load } = createRequire(
   path.join(repoRoot, 'packages/server/package.json')
 )('js-yaml');
@@ -57,9 +54,23 @@ const unknownClasses = ({ spec, classes }) => {
   return offenders;
 };
 
-describe('guardrails spec class names', () => {
-  const spec = load(fs.readFileSync(specPath, 'utf-8'));
-  const classes = spec.components.schemas.GuardrailActionClass.enum;
+const readSpec = (file) => {
+  return load(fs.readFileSync(path.join(specDir, file), 'utf-8'));
+};
+
+/** `<file> <path>: <name>` for each class a spec file names outside `classes`. */
+const unknownClassesIn = ({ file, classes }) => {
+  return unknownClasses({ spec: readSpec(file), classes }).map((entry) => {
+    return `${file} ${entry}`;
+  });
+};
+
+describe('spec class names', () => {
+  const classes =
+    readSpec('guardrails.yaml').components.schemas.GuardrailActionClass.enum;
+  const specFiles = fs.readdirSync(specDir).filter((file) => {
+    return file.endsWith('.yaml');
+  });
 
   test('a letter list, a lettered class or a fail-closed class is read', () => {
     assert.deepEqual(namedClasses('an action class (A/B/C/D)'), [
@@ -76,6 +87,9 @@ describe('guardrails spec class names', () => {
   });
 
   test('every class a description names is a `default_class` value', () => {
-    assert.deepEqual(unknownClasses({ spec, classes }), []);
+    const offenders = specFiles.flatMap((file) => {
+      return unknownClassesIn({ file, classes });
+    });
+    assert.deepEqual(offenders, []);
   });
 });

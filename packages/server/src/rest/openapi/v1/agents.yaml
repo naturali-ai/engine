@@ -2979,7 +2979,7 @@ components:
             name is refused with `400 VALIDATION_FAILED`.
         action_id:
           type: string
-          description: Logical action label recorded on the generation's usage meter, so spend can be rolled up per action (e.g. an A/B/C/D operating action).
+          description: Logical action label recorded on the generation's usage meter, so spend can be rolled up per action (e.g. `triage` or `draft-reply`).
         guardrail_context:
           type: object
           additionalProperties: true
