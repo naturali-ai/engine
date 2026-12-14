@@ -1,4 +1,4 @@
-import { isFormationExpression } from './formation-modules/formationSpecLoader';
+import { isFormationExpression } from './formationIntrinsics';
 import type { ValidationError } from './formationsTypes';
 import { isPlainObject } from './plainObject';
 import {

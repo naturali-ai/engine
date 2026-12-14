@@ -1,5 +1,8 @@
 import { db } from 'src/db';
-import { intrinsicKind } from 'src/lib/formationIntrinsics';
+import {
+  intrinsicKind,
+  isFormationExpression,
+} from 'src/lib/formationIntrinsics';
 import {
   lookupActorInternalId,
   lookupAgentInternalId,
@@ -168,6 +171,12 @@ describe('formationsHelpers', () => {
     test('is an intrinsic', () => {
       expect(intrinsicKind({ srn: 'MyAgent' })).toBe('srn');
       expect(intrinsicKind({ srn: 'MyAgent', extra: 1 })).toBeNull();
+    });
+
+    test('is a formation expression; a literal is not', () => {
+      expect(isFormationExpression({ srn: 'MyAgent' })).toBe(true);
+      expect(isFormationExpression({ srn: 1 })).toBe(false);
+      expect(isFormationExpression('MyAgent')).toBe(false);
     });
   });
 
