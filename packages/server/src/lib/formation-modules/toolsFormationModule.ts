@@ -1,6 +1,7 @@
 import { DomainError } from '../../errors';
 import { builtinPresetProblems } from '../builtinPresetValidation';
-import { intrinsicKind, isRef } from '../formationsHelpers';
+import { intrinsicKind } from '../formationIntrinsics';
+import { isRef } from '../formationsHelpers';
 import type { ValidationError } from '../formationsTypes';
 import { validateHttpExecute } from '../httpToolResponse';
 import { validateNaturaliEngineActions } from '../naturaliEngineActionValidation';

@@ -68,7 +68,7 @@ const exportsFrom = (from) => {
 describe('SDK SRN export', () => {
   test('the SDK generate step copies the server source verbatim', () => {
     const generate = read('packages/sdk/scripts/generate.ts');
-    assert.match(generate, /SRN_MODULES = \['srn\.ts'\]/);
+    assert.match(generate, /SERVER_MODULES = \['srn\.ts'[,\]]/);
     assert.match(generate, /readFileSync\(source/);
   });
 

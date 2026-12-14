@@ -233,3 +233,20 @@ const channel = buildSrn({
   ],
 });
 ```
+
+## Formation expressions
+
+`isFormationExpression` recognises a template value a deploy substitutes: an object of one key from `INTRINSIC_KINDS` (`ref`, `srn`, `param`, `sub`, `ref_attr`) whose value is a string ([expressions](/docs/modules/formations)). `intrinsicKind` names which one, or `null` for a literal; `FormationExpression` is the type of such a value. Both are the server's own grammar, shipped with the SDK at build, so a client skips exactly the values the deploy resolves.
+
+```ts
+import {
+  type FormationExpression,
+  intrinsicKind,
+  isFormationExpression,
+} from '@naturali/engine-sdk';
+
+const agentId: string | FormationExpression = { ref: 'MyAgent' };
+
+intrinsicKind(agentId); // 'ref'
+isFormationExpression({ ref: 'MyAgent', extra: 1 }); // false
+```

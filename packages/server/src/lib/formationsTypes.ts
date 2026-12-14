@@ -2,6 +2,7 @@ import type { AuthUser } from '../Context';
 import type { IsAllowedFn } from '../middleware/authProjectResolvers';
 import type { SenderCredential } from './assertionSender';
 import type { Refusal } from './authorizationDenial';
+import type { RefExpression } from './formationIntrinsics';
 import type { RequestPrincipal } from './principals';
 import type { SrnParent } from './srnNames';
 import {
@@ -11,17 +12,6 @@ import {
 } from './storedError';
 
 // ── Template Types ────────────────────────────────────────────────────────
-
-export type RefExpression = { ref: string };
-
-export type RefAttrExpression = { ref_attr: string };
-
-/** The SRN of a resource the template declares. */
-export type SrnExpression = { srn: string };
-
-export type ParamExpression = { param: string };
-
-export type SubExpression = { sub: string };
 
 export type ParameterDeclaration = {
   type?: string;

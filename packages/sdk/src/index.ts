@@ -1,5 +1,13 @@
 export { createClient, createConfig } from './generated/client/index.js';
 export { ERROR_CODES, type ErrorCode } from './generated/errorCodes.js';
+export {
+  type FormationExpression,
+  INTRINSIC_KINDS,
+  type IntrinsicExpression,
+  type IntrinsicKind,
+  intrinsicKind,
+  isFormationExpression,
+} from './generated/formationIntrinsics.js';
 export * from './generated/index.js';
 export {
   buildPathAlias,

@@ -5,7 +5,7 @@ import * as url from 'node:url';
 import createDebug from 'debug';
 import { load } from 'js-yaml';
 
-import { intrinsicKind } from '../formationsHelpers';
+import { intrinsicKind } from '../formationIntrinsics';
 import type { ValidationError } from '../formationsTypes';
 import type {
   FieldSpec,

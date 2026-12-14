@@ -1,4 +1,5 @@
 import { db } from 'src/db';
+import { intrinsicKind } from 'src/lib/formationIntrinsics';
 import {
   lookupActorInternalId,
   lookupAgentInternalId,
@@ -12,7 +13,6 @@ import {
   collectRefs,
   formationSrnOf,
   getMissingParams,
-  intrinsicKind,
   isParam,
   isRef,
   isRefAttr,
