@@ -267,9 +267,18 @@ describe('Playbook case knowledge search under the playbook authority', () => {
 
     test('reads nothing, and bills nothing, when the playbook may read no knowledge', async () => {
       const noKnowledge = await policy(project.publicId, [
-        { effect: 'Allow', action: ['playbooks:GetPlaybook'] },
+        { effect: 'Allow', action: ['*'] },
       ]);
       const caseId = await caseOf({ policyIds: [noKnowledge] });
+      // A write refuses knowledge its grant cannot read; a later edit can.
+      const revoked = await admin()
+        .put(`/api/v1/policies/${noKnowledge}`)
+        .send({
+          document: {
+            statement: [{ effect: 'Allow', action: ['playbooks:GetPlaybook'] }],
+          },
+        });
+      expect(revoked.status).toBe(200);
       const before = await embeddingMeters(project.internalId);
 
       const res = await search({

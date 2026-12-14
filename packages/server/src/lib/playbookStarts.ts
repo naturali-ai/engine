@@ -10,6 +10,7 @@ import {
   toolCallProblem,
   type ToolStart,
 } from './playbookExecutorReferences';
+import { knowledgeGrantProblems } from './playbookKnowledgeGrant';
 import { throwPlaybookDefinitionProblems } from './playbookWire';
 import { policiesAllow } from './policiesAllow';
 import { mayStart, startCheck } from './startActions';
@@ -120,11 +121,12 @@ const runProblems = async (args: {
 /**
  * Every executor `isAllowed` may start that names nothing a run in the project
  * could start, a tool or tool action a run could not call, a decider that can
- * wait on a person, or a start `policyIds` do not grant. One it may not start is left to the permission
- * check, so the answer never tells a caller whether a resource it cannot
- * start exists.
+ * wait on a person, or a start `policyIds` do not grant; and knowledge
+ * `policyIds` do not let a run read. An executor it may not start is left to
+ * the permission check, so the answer never tells a caller whether a resource
+ * it cannot start exists.
  */
-export const executorReferenceProblems = async (args: {
+export const definitionRunProblems = async (args: {
   definition: PlaybookDefinition;
   policyIds: string[] | null | undefined;
   projectId: number;
@@ -169,13 +171,14 @@ export const executorReferenceProblems = async (args: {
       );
     }
   }
+  problems.push(...(await knowledgeGrantProblems(args)));
   return problems;
 };
 
 /**
  * Refuses a definition whose writer does not hold what it starts or the
  * `policy_ids` it runs under, one naming an executor that does not exist, or
- * one whose `policy_ids` do not grant a start.
+ * one whose `policy_ids` do not grant a start or let it read its knowledge.
  */
 export const assertWriterCanRun = async (args: {
   definition: PlaybookDefinition;
@@ -197,7 +200,7 @@ export const assertWriterCanRun = async (args: {
     },
   });
   throwPlaybookDefinitionProblems(
-    await executorReferenceProblems({
+    await definitionRunProblems({
       definition,
       policyIds: args.policyIds ?? null,
       projectId: args.projectId,

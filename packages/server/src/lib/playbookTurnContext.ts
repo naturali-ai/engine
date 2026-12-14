@@ -26,6 +26,7 @@ import { playbookCaseFrontier } from './playbookCaseReads';
 import type { PlaybookCaseRow } from './playbookCaseStore';
 import type { PlaybookDefinition } from './playbookDefinition';
 import { nodeKnowledgeConfig } from './playbookKnowledge';
+import { deniedKnowledgeNote } from './playbookKnowledgeGrant';
 import { missingInstructions } from './playbookMissingInstructions';
 import { DEFAULT_KNOWLEDGE_SEARCH_TOP_K } from './requestBounds';
 import { resourceWorkAuthority } from './resourceWork';
@@ -177,6 +178,20 @@ const instructionsText = (frontiers: CaseFrontier[]): string | null => {
     : text;
 };
 
+/** The cases' instructions, then the knowledge their grants deny. */
+const systemText = (args: {
+  frontiers: CaseFrontier[];
+  denied: Parameters<typeof deniedKnowledgeNote>[0];
+}): string | null => {
+  const parts = [
+    instructionsText(args.frontiers),
+    deniedKnowledgeNote(args.denied),
+  ].filter((text): text is string => {
+    return text !== null;
+  });
+  return parts.length === 0 ? null : parts.join('\n\n');
+};
+
 /** Each frontier node's knowledge, the node's merged over its playbook's. */
 const frontierConfigs = (frontier: CaseFrontier): KnowledgeConfig[] => {
   return frontier.nodes.flatMap((node) => {
@@ -194,18 +209,21 @@ const frontierConfigs = (frontier: CaseFrontier): KnowledgeConfig[] => {
   });
 };
 
-/** One case's scopes, under the policies its playbook version runs under. */
+/**
+ * One case's scopes, under the policies its playbook version runs under;
+ * `denied` when those policies let it read nothing it declares.
+ */
 const caseScopes = async (args: {
   /** The case's actor: only the session actor's cases are read. */
   actorId: string;
   frontier: CaseFrontier;
   configs: KnowledgeConfig[];
   query?: string;
-}): Promise<KnowledgeScope[]> => {
+}): Promise<{ scopes: KnowledgeScope[]; denied: boolean }> => {
   const searched = args.configs.filter((config) => {
     return args.query !== undefined || hasKnowledgeFilters(config);
   });
-  if (searched.length === 0) return [];
+  if (searched.length === 0) return { scopes: [], denied: false };
   const { row } = args.frontier;
   // The grant the case's executors run under: its pinned version's.
   const version = await db.PlaybookVersion.findOne({
@@ -231,13 +249,48 @@ const caseScopes = async (args: {
     projectIds: [row.projectId],
     knowledgeProjectPublicId: row.project.publicId,
   });
-  return searched.flatMap((config) => {
+  if (policy.forbidden) {
+    log('caseScopes: case=%s knowledge denied', row.publicId);
+    return { scopes: [], denied: true };
+  }
+  const scopes = searched.flatMap((config) => {
     return knowledgeScopes({
       merged: config,
       stored: config,
       storedPolicy: policy,
     });
   });
+  return { scopes, denied: false };
+};
+
+/** Every case's scopes, and the cases whose grant denies their knowledge. */
+const frontierScopes = async (args: {
+  actorId: string;
+  frontiers: CaseFrontier[];
+  configs: KnowledgeConfig[][];
+  query?: string;
+}) => {
+  const read = await Promise.all(
+    args.frontiers.map((frontier, index) => {
+      return caseScopes({ ...args, frontier, configs: args.configs[index] });
+    })
+  );
+  return {
+    scopes: read.flatMap(({ scopes }) => {
+      return scopes;
+    }),
+    denied: args.frontiers.flatMap(({ row }, index) => {
+      return read[index].denied
+        ? [
+            {
+              caseId: row.publicId,
+              playbook: row.playbook.name,
+              version: row.playbookVersion,
+            },
+          ]
+        : [];
+    }),
+  };
 };
 
 const turnLimit = (configs: KnowledgeConfig[]): number => {
@@ -312,18 +365,12 @@ export const buildPlaybookCaseContext = async (args: {
 
   const query = lastUserQuery(args.messages);
   const configs = frontiers.map(frontierConfigs);
-  const scopes = (
-    await Promise.all(
-      frontiers.map((frontier, index) => {
-        return caseScopes({
-          frontier,
-          configs: configs[index],
-          query,
-          actorId,
-        });
-      })
-    )
-  ).flat();
+  const { scopes, denied } = await frontierScopes({
+    frontiers,
+    configs,
+    query,
+    actorId,
+  });
   const allConfigs = configs.flat();
   const [scope, ...alsoScopes] = scopes;
   const results = scope
@@ -346,7 +393,7 @@ export const buildPlaybookCaseContext = async (args: {
     : [];
 
   return {
-    system: instructionsText(frontiers),
+    system: systemText({ frontiers, denied }),
     messages:
       results.length === 0
         ? []
