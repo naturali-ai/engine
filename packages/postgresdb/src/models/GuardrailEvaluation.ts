@@ -67,7 +67,7 @@ export class GuardrailEvaluation extends Model {
   @Column({ type: DataType.STRING, allowNull: false })
   declare guardrailId: string;
 
-  // The governing document version; null for a dangling reference (fail-closed C).
+  // The governing document version; null for a dangling reference (fail-closed `require_decision`).
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare guardrailVersion: number | null;
 
