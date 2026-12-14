@@ -2,6 +2,9 @@
 description: "naturali engine's AWS-inspired IAM engine for authentication and fine-grained authorization with Effect, Action, Resource, and Condition policy statements."
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 # IAM
 
 Authentication, identity, and fine-grained authorization: an AWS IAM-inspired policy engine with `Effect`, `Action`, `Resource`, and `Condition` statements.

@@ -552,7 +552,9 @@ curl -G https://api.example.com/api/v1/decisions \
 ```
 
 </TabItem>
-</Tabs> Deleting a decider leaves its decisions in place; its `pending` ones settle `expired`, since their questions go with it.
+</Tabs>
+
+Deleting a decider leaves its decisions in place; its `pending` ones settle `expired`, since their questions go with it.
 
 ### A person answers
 
