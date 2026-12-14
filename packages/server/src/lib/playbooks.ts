@@ -6,10 +6,7 @@ import type { IsAllowedFn } from '../middleware/authProjectResolvers';
 import { type Page, paginatedList } from './pagination';
 import { autoUpgradePlaybookCases } from './playbookAutoUpgrade';
 import type { PlaybookDefinition } from './playbookDefinition';
-import {
-  assertWriterCanRun,
-  executorReferenceProblems,
-} from './playbookStarts';
+import { assertWriterCanRun, definitionRunProblems } from './playbookStarts';
 import {
   playbookDependents,
   playbookUpstreamProblems,
@@ -152,7 +149,7 @@ export const validatePlaybook = async (args: {
         projectId: project.id,
         playbookId: args.playbookId,
       })),
-      ...(await executorReferenceProblems({
+      ...(await definitionRunProblems({
         definition,
         policyIds,
         projectId: project.id,

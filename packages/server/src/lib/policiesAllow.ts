@@ -1,8 +1,10 @@
 import { db } from '../db';
 import { buildAuthority } from '../middleware/authority';
 import { ownPoliciesGrant } from '../middleware/authScopedBoundary';
+import { compileKnowledgeSearchPolicy } from './knowledgeSearchPolicy';
 import type { GrantCarrier } from './policyCarrierRoles';
 import { policySetsCoverPattern } from './policyGrantCoverage';
+import { readScopePolicySets } from './scopePolicySets';
 
 const policiesAuthority = (args: {
   carrier: GrantCarrier;
@@ -70,4 +72,23 @@ export const policiesCoverPattern = async (args: {
     action: args.action,
     resource: args.pattern,
   });
+};
+
+/**
+ * Whether `policyIds` let a knowledge search read anything inside one
+ * project, compiled as a search under the grant compiles it.
+ */
+export const policiesSearchKnowledge = async (args: {
+  carrier: GrantCarrier;
+  policyIds: readonly string[] | null;
+  projectPublicId: string;
+}): Promise<boolean> => {
+  const { getPolicies, getSrnLinks } = policiesAuthority(args);
+  const policySets = await readScopePolicySets({
+    getPolicies,
+    getSrnLinks,
+    projectPublicId: args.projectPublicId,
+    projectIds: undefined,
+  });
+  return !compileKnowledgeSearchPolicy({ policySets }).forbidden;
 };
