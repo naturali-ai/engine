@@ -15,7 +15,7 @@ Every authenticated mutating (`POST`/`PUT`/`PATCH`/`DELETE`) request under `/api
 
 The recorded `action` **is** the permission-action string that authorized the request (e.g. `secrets:DeleteSecret`); `resource_srn` is the identity SRN of the resource it was authorized against. [Traces](./traces.md) record what an agent did *inside a run*; the [Activity](./activity.md) feed records what agents did autonomously with no principal; the audit log records what a principal did *to the platform*. Comparison: [Activity vs. the audit log vs. traces](./activity.md#activity-vs-the-audit-log-vs-traces).
 
-The API is read-only. No entry is dropped: a request whose intent cannot be stored answers `503 AUDIT_UNAVAILABLE` and does nothing. Reads are recorded only when the project opts in; see [Read auditing](#read-auditing).
+A service writes the entries it records into the same log; see [Entries a service writes](#entries-a-service-writes). No entry is dropped: a request whose intent cannot be stored answers `503 AUDIT_UNAVAILABLE` and does nothing. Reads are recorded only when the project opts in; see [Read auditing](#read-auditing).
 
 > See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 
@@ -38,13 +38,14 @@ The API is read-only. No entry is dropped: a request whose intent cannot be stor
 | `resource_srn`       | string  | Identity SRN of the resource the action targeted; `null` when it names none (see [Resource SRN precision](#resource-srn-precision)) |
 | `resource_path_srn`  | string  | Path SRN a file or document was checked on, as it stood then; `null` otherwise |
 | `resource_public_id` | string  | Target resource id — from the SRN, or the response body `id` on creates                           |
-| `status`             | integer | HTTP status of the response; `null` on an intent                                                  |
+| `status`             | integer | HTTP status of the response; `null` on an intent and on an entry a service wrote                  |
 | `outcome`            | string  | `pending` on an intent; `success`, `failure` or `denied` (`401`/`403`) on a result                |
 | `intent_id`          | string  | On a result, the `id` of the intent it completes; `null` otherwise                                |
 | `request_id`         | string  | Per-request correlation id (also returned in the `X-Request-Id` response header)                  |
 | `ip`                 | string  | Client IP                                                                                         |
 | `user_agent`         | string  | Request `User-Agent`                                                                              |
-| `detail`             | object  | Kind-specific payload; see [Multiple checks per request](#multiple-checks-per-request)            |
+| `source`             | object \| null | `{ type: service, name }` of the service that wrote the entry; `null` on an entry naturali engine recorded ([Entries a service writes](#entries-a-service-writes)) |
+| `detail`             | object  | Kind-specific payload; see [Multiple checks per request](#multiple-checks-per-request). On an entry a service wrote, the `detail` it sent, verbatim |
 | `created_at`         | string  | ISO 8601 creation timestamp (rows are immutable — there is no `updated_at`)                        |
 
 ## Key Concepts
@@ -123,6 +124,76 @@ Events no principal authorized leave `principal_type` and `principal_id` **null*
 - **Quota monitoring** — a [monitor-mode quota](./quotas.md#monitor-mode) breach writes `action: quotas:MonitorBreach`, the quota as resource, `detail.kind: quota_monitor_breach` (metric, window, limit, observed value); once per window, mirroring the `quotas.exceeded` webhook. Its intent is stored before the window is marked fired; when it cannot be, the breach fires again on the next breaching request.
 - **Guardrail evaluations** — an [evaluation](./guardrails.md#evaluation-audit-record) that **changed the outcome** (`require_decision`, `block`, `trip`) writes `action: guardrails:Evaluate`, the guardrail as resource, `detail.kind: guardrail_evaluation` with the full record (governing version, resolved class, `outcome`, guard result, context snapshot, provenance). Plain `execute` evaluations are not audited; they stay in the guardrails' own evaluation records. A `require_decision` outcome also carries `decision_id` in `detail`. The intent is stored before the outcome takes effect (the approval decision opened, the call refused); when it cannot be, the tool call fails with `AUDIT_UNAVAILABLE` and the outcome is not enacted.
 
+### Entries a service writes
+
+Another service stores the entries it records with [`POST /api/v1/audit-log`](/docs/api/audit-log/create-audit-entries), so its `@ttoss/audit` sink targets this log. Authorized by `audit:WriteAuditEntries` in the project; grant it only to the service's own key, since whoever holds it can name any actor of the project.
+
+- **The batch is stored whole or not at all.** An invalid entry, an `id` the batch repeats or a `detail` carrying the reserved key `columns` is `400 VALIDATION_FAILED`; an `id` the log already stores is `409 AUDIT_ENTRY_EXISTS`. Either way nothing of the batch is stored, so a retry never duplicates. A batch holds at most 1000 entries.
+- **The service chooses each `id`** (at most 64 characters) and `occurred_at`, served as `created_at`.
+- **Who wrote it and whom it names stay apart.** `principal_type`/`principal_id` name the credential that wrote the entry; the entry's `actor` is served as `acts_for`; `source` (required on every entry) marks it as asserted. `resource` is served as `resource_type`/`resource_public_id`; `resource_srn` and `status` are `null`.
+- `source_name` filters the list and the [export](#ndjson-export).
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine create-audit-entries --project-id proj_ABC --entries '[{
+  "id": "0b9f6c1e-3f1d-4c4e-9d8a-2f1f3b8e7a10",
+  "occurred_at": "2026-12-15T12:00:00Z",
+  "action": "documents.update",
+  "outcome": "success",
+  "actor": { "type": "customer", "id": "customer-42" },
+  "source": { "type": "service", "name": "naturali-api" }
+}]'
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.audit.createAuditEntries({
+  body: {
+    project_id: 'proj_ABC',
+    entries: [
+      {
+        id: '0b9f6c1e-3f1d-4c4e-9d8a-2f1f3b8e7a10',
+        occurred_at: '2026-12-15T12:00:00Z',
+        action: 'documents.update',
+        outcome: 'success',
+        actor: { type: 'customer', id: 'customer-42' },
+        source: { type: 'service', name: 'naturali-api' },
+      },
+    ],
+  },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/audit-log \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "project_id": "proj_ABC",
+    "entries": [{
+      "id": "0b9f6c1e-3f1d-4c4e-9d8a-2f1f3b8e7a10",
+      "occurred_at": "2026-12-15T12:00:00Z",
+      "action": "documents.update",
+      "outcome": "success",
+      "actor": { "type": "customer", "id": "customer-42" },
+      "source": { "type": "service", "name": "naturali-api" }
+    }]
+  }'
+```
+
+</TabItem>
+</Tabs>
+
+The write request is itself audited like any mutation: its intent and result name `audit:WriteAuditEntries`.
+
 ### Read auditing
 
 By default only mutations are recorded. A project opts into read auditing with `audit_reads_enabled` on the [project](./projects.md):
@@ -176,7 +247,7 @@ Entries are never updated or deleted through the API; the model layer rejects up
 [`GET /api/v1/audit-log/export`](/docs/api/audit-log/export-audit-entries) streams a project's entries as newline-delimited JSON, oldest first, same fields as the read API, for archival and shipping to a SIEM, data lake, or an LGPD/GDPR subject-access request.
 
 - `project_id` names the project, or a [project-bound credential](./projects.md#project-selection) implies its own.
-- Every list filter (`action`, `outcome`, `principal_id`, `resource_public_id`, `resource_srn`, `from`, `to`) applies identically.
+- Every list filter (`action`, `outcome`, `principal_id`, `resource_public_id`, `resource_srn`, `source_name`, `from`, `to`) applies identically.
 - The response streams and pages internally.
 - Authorized by `audit:ExportAuditEntries`, separate from `audit:ListAuditEntries`.
 

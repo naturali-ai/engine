@@ -3,6 +3,7 @@ import {
   PUBLIC_ID_PREFIXES,
 } from '@naturali/engine-postgresdb';
 import {
+  type AuditEntry,
   type AuditEntryInput,
   type AuditFinalOutcome,
   type AuditIntent,
@@ -19,12 +20,18 @@ import {
 } from './auditSink';
 import { loggableError } from './loggableError';
 import { projectSrn } from './srnNames';
+import { isUniqueViolationOf } from './uniqueViolation';
 
 const log = createDebug('naturali-engine:audit');
 
-/** Every audit entry is stored through this one auditor. */
+const AUDIT_ENTRY_ID_INDEX = 'audit_entries_public_id_unique';
+
+/** The one sink every audit entry is stored through. */
+const auditEntrySink = createAuditEntrySink({ insert: insertAuditEntries });
+
+/** Every audit entry the engine records itself is stored through this auditor. */
 export const auditor = createAuditor({
-  sink: createAuditEntrySink({ insert: insertAuditEntries }),
+  sink: auditEntrySink,
   generateId: () => {
     return generatePublicId(PUBLIC_ID_PREFIXES.auditEntry);
   },
@@ -70,6 +77,25 @@ export const recordAudited = async (input: AuditEntryInput): Promise<void> => {
 };
 
 /**
+ * Stores entries another service asserted, the batch whole or not at all,
+ * through the auditor's sink. Throws `AUDIT_ENTRY_EXISTS` when an id is
+ * already stored and `AUDIT_UNAVAILABLE` when the store fails.
+ */
+export const writeAudited = async (entries: AuditEntry[]): Promise<void> => {
+  try {
+    await auditEntrySink.write({ entries });
+  } catch (error) {
+    if (isUniqueViolationOf({ error, index: AUDIT_ENTRY_ID_INDEX })) {
+      throw new DomainError(
+        'AUDIT_ENTRY_EXISTS',
+        'An entry of this batch is already stored, so none of it was.'
+      );
+    }
+    throw auditUnavailable(error);
+  }
+};
+
+/**
  * An entry no principal authorized (a guardrail decision, a monitor-mode
  * breach): its principal columns stay null and its `action` names it.
  */
@@ -101,6 +127,7 @@ const systemMetadata = (args: {
       resourcePathSrn: null,
       resourcePublicId: null,
       status: args.status,
+      source: null,
     },
     detail: entry.detail,
   });

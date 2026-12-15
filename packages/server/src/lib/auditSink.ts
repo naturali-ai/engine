@@ -11,6 +11,9 @@ const log = createDebug('naturali-engine:audit');
 
 type AuditEntryRow = InstanceType<(typeof db)['AuditEntry']>;
 
+/** The writer that asserted an entry; null on an entry the engine recorded. */
+export type AuditSource = { type: 'service'; name: string };
+
 /**
  * The `audit_entries` columns `@ttoss/audit`'s entry has no field for. They
  * travel in its `metadata` under {@link AUDIT_COLUMNS_KEY}; every other
@@ -26,6 +29,7 @@ export type AuditColumns = {
   /** The resource's id when no `resource` names its type. */
   resourcePublicId: string | null;
   status: number | null;
+  source: AuditSource | null;
 };
 
 export const AUDIT_COLUMNS_KEY = 'columns';
@@ -52,6 +56,10 @@ const splitMetadata = (
   };
 };
 
+const sourceColumns = (source: AuditSource | null) => {
+  return { sourceType: source?.type ?? null, sourceName: source?.name ?? null };
+};
+
 const columnRow = (columns: Partial<AuditColumns>) => {
   return {
     ...actsForColumns(columns.actsFor ?? null),
@@ -60,6 +68,7 @@ const columnRow = (columns: Partial<AuditColumns>) => {
     resourceSrn: columns.resourceSrn ?? null,
     resourcePathSrn: columns.resourcePathSrn ?? null,
     status: columns.status ?? null,
+    ...sourceColumns(columns.source ?? null),
   };
 };
 

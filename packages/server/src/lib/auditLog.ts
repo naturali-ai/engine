@@ -45,6 +45,26 @@ export const auditEntries = makeResourceAccessor<AuditEntryRow>({
   label: 'Audit entry',
 });
 
+const servedSource = (instance: AuditEntryRow) => {
+  return instance.sourceType && instance.sourceName
+    ? { type: instance.sourceType, name: instance.sourceName }
+    : null;
+};
+
+/**
+ * The engine's producers write `detail` camelCase; the conversion is shallow
+ * because a nested `contextSnapshot` is a bag the engine does not own. A
+ * service-asserted entry's `detail` is its writer's bag, served verbatim.
+ */
+const servedDetail = (
+  instance: AuditEntryRow
+): Record<string, unknown> | null => {
+  const detail = instance.detail ?? null;
+  return isPlainObject(detail) && !instance.sourceType
+    ? convertKeys(detail, camelToSnakeKey)
+    : detail;
+};
+
 const mapAuditEntry = (
   instance: AuditEntryRow,
   // Overrides the eager-loaded association when the caller already knows the
@@ -78,14 +98,8 @@ const mapAuditEntry = (
     request_id: instance.requestId,
     ip: instance.ip,
     user_agent: instance.userAgent,
-    // `detail` is written camelCase by its producers, and every surface that
-    // reads an entry documents the same snake_case contract — so the
-    // conversion belongs here rather than in each of them. Shallow only: a
-    // nested `contextSnapshot` is a runtime-owned bag, and a deep transform
-    // would rename keys naturali engine does not own.
-    detail: isPlainObject(instance.detail)
-      ? convertKeys(instance.detail, camelToSnakeKey)
-      : ((instance.detail as null) ?? null),
+    source: servedSource(instance),
+    detail: servedDetail(instance),
     created_at: instance.createdAt,
   };
 };
@@ -181,6 +195,7 @@ const toSnakeAuditEntry = (
     request_id: entry.request_id,
     ip: entry.ip,
     user_agent: entry.user_agent,
+    source: entry.source,
     detail: entry.detail,
     created_at:
       entry.created_at instanceof Date
@@ -247,6 +262,7 @@ type AuditListFilters = {
   principalId?: string;
   resourcePublicId?: string;
   resourceSrn?: string;
+  sourceName?: string;
   from?: Date;
   to?: Date;
 };
@@ -261,6 +277,7 @@ const buildListWhere = (args: AuditListFilters): Record<string, any> => {
   if (args.outcomes) where.outcome = { [Op.in]: args.outcomes };
   if (args.principalId) where.principalId = args.principalId;
   if (args.resourcePublicId) where.resourcePublicId = args.resourcePublicId;
+  if (args.sourceName) where.sourceName = args.sourceName;
   if (args.resourceSrn) {
     Object.assign(where, resourcePatternWhere(args.resourceSrn));
   }
@@ -294,6 +311,7 @@ export const listAuditEntries = async (
       principalId: args.principalId,
       resourcePublicId: args.resourcePublicId,
       resourceSrn: args.resourceSrn,
+      sourceName: args.sourceName,
       from: args.from,
       to: args.to,
     },
@@ -352,6 +370,25 @@ export const getAuditEntry = async (args: {
       projectIds: args.projectIds,
     })
   );
+};
+
+/** The entries `ids` name in one project, in the order of `ids`. */
+export const findProjectAuditEntries = async (args: {
+  ids: string[];
+  project: { id: number; publicId: string };
+}): Promise<ReturnType<typeof mapAuditEntry>[]> => {
+  const rows = await db.AuditEntry.findAll({
+    where: { publicId: args.ids, projectId: args.project.id },
+  });
+  const byId = new Map(
+    rows.map((row) => {
+      return [row.publicId, row];
+    })
+  );
+  return args.ids.flatMap((id) => {
+    const row = byId.get(id);
+    return row ? [mapAuditEntry(row, args.project.publicId)] : [];
+  });
 };
 
 const DEFAULT_RETENTION_DAYS = 365;

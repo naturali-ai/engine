@@ -3,10 +3,11 @@ info:
   title: naturali engine Audit Log API
   version: 1.0.0
   description: >-
-    Read-only access to the append-only audit log — one entry per mutating
-    administrative or resource action, attributed to the principal that made the
-    request. The action string is the permission-action that authorized the
-    request; the resource SRN is the target it was authorized against.
+    The append-only audit log — one entry per mutating administrative or
+    resource action, attributed to the principal that made the request. The
+    action string is the permission-action that authorized the request; the
+    resource SRN is the target it was authorized against. A service writes the
+    entries it records into the same log, each marked by its `source`.
   contact:
     name: naturali engine Team
     url: https://github.com/naturali-ai/engine
@@ -19,7 +20,7 @@ servers:
         default: http://localhost:5047
 tags:
   - name: Audit Log
-    description: Query the append-only audit log
+    description: Query and write the append-only audit log
 security:
   - bearerAuth: []
 paths:
@@ -90,6 +91,12 @@ paths:
           schema:
             type: string
             example: srn:project/proj_V1StGXR8Z5jdHi6B/secret/*
+        - name: source_name
+          in: query
+          description: Only entries a service asserted under this `source.name`
+          schema:
+            type: string
+            example: naturali-api
         - name: from
           in: query
           description: Only entries created at or after this timestamp (ISO 8601)
@@ -154,6 +161,103 @@ paths:
             application/json:
               schema:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    post:
+      tags:
+        - Audit Log
+      summary: Write audit entries
+      description: >-
+        Stores a batch of entries a service recorded, whole or not at all: a
+        batch with an invalid entry, an `id` it repeats, or an `id` the log
+        already stores stores none of it, so a retry never duplicates. Each
+        entry's principal is the credential that wrote it; the actor the
+        service asserts is its `acts_for`, and `source` marks it as asserted.
+      operationId: createAuditEntries
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - AUDIT_ENTRY_EXISTS
+        - AUDIT_UNAVAILABLE
+        - FORBIDDEN
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: audit:WriteAuditEntries
+      x-iam-resource-type: audit
+      x-naturali-engine-agent-exclude: true
+      # A service's audit sink writes over REST; no agent or MCP client records
+      # entries on another service's behalf.
+      x-naturali-engine-mcp-exclude: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - entries
+              additionalProperties: false
+              properties:
+                project_id:
+                  x-naturali-engine-ref: projects
+                  type: string
+                  description: Project the entries belong to (required if not using project key auth)
+                  example: proj_V1StGXR8Z5jdHi6B
+                entries:
+                  type: array
+                  maxItems: 1000
+                  description: The entries to store, at most 1000; stored whole or not at all
+                  items:
+                    $ref: '#/components/schemas/AuditEntryWrite'
+      responses:
+        '201':
+          description: The stored entries, in the order sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEntry'
+        '400':
+          description: >-
+            An entry is invalid, repeats an `id` of the batch, or its `detail`
+            carries the reserved key `columns`; nothing was stored
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: An entry's `id` is already stored; nothing of the batch was stored
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
   /api/v1/audit-log/export:
@@ -231,6 +335,12 @@ paths:
           schema:
             type: string
             example: srn:project/proj_V1StGXR8Z5jdHi6B/secret/*
+        - name: source_name
+          in: query
+          description: Only entries a service asserted under this `source.name`
+          schema:
+            type: string
+            example: naturali-api
         - name: from
           in: query
           description: Only entries created at or after this timestamp (ISO 8601)
@@ -399,7 +509,9 @@ components:
         status:
           type: integer
           nullable: true
-          description: HTTP status of the response; `null` on an intent
+          description: >-
+            HTTP status of the response; `null` on an intent and on an entry a
+            service asserted
           example: 200
         outcome:
           type: string
@@ -423,6 +535,14 @@ components:
         user_agent:
           type: string
           nullable: true
+        source:
+          nullable: true
+          description: >-
+            The service that asserted the entry; `null` on an entry naturali
+            engine recorded itself. On an asserted entry, `acts_for` is the
+            actor the service names and `principal_*` the credential that wrote it.
+          allOf:
+            - $ref: '#/components/schemas/AuditSource'
         detail:
           type: object
           nullable: true
@@ -430,11 +550,86 @@ components:
             Kind-specific payload. Multi-check routes record the remaining checks
             under `additional_checks`. Platform-originated entries set a
             `detail.kind` discriminator, e.g. `quota_monitor_breach` or
-            `guardrail_evaluation`.
+            `guardrail_evaluation`. On an asserted entry, the service's
+            `detail` as it sent it.
           additionalProperties: true
         created_at:
           type: string
           format: date-time
+    AuditSource:
+      type: object
+      required: [type, name]
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum: [service]
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: naturali-api
+    AuditEntryWrite:
+      type: object
+      description: One entry a service recorded, as its audit sink holds it.
+      required: [id, occurred_at, action, outcome, source]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: The entry's id, chosen by the service; stored once
+          example: 0b9f6c1e-3f1d-4c4e-9d8a-2f1f3b8e7a10
+        occurred_at:
+          type: string
+          format: date-time
+        action:
+          type: string
+          minLength: 1
+          example: documents.update
+        outcome:
+          type: string
+          enum: [pending, success, failure, denied]
+        actor:
+          nullable: true
+          description: Whom the service says acted; served as `acts_for`
+          allOf:
+            - $ref: './principals.yaml#/components/schemas/ActsFor'
+        resource:
+          type: object
+          nullable: true
+          required: [type, id]
+          additionalProperties: false
+          properties:
+            type:
+              type: string
+              maxLength: 255
+            id:
+              type: string
+        request_id:
+          type: string
+          nullable: true
+        ip:
+          type: string
+          nullable: true
+        user_agent:
+          type: string
+          nullable: true
+        detail:
+          type: object
+          nullable: true
+          description: >-
+            The entry's payload (an `@ttoss/audit` entry's `metadata`), served
+            verbatim; the key `columns` is reserved
+          additionalProperties: true
+        intent_id:
+          type: string
+          nullable: true
+          maxLength: 64
+          description: On a result, the `id` of the intent it completes
+        source:
+          $ref: '#/components/schemas/AuditSource'
   securitySchemes:
     bearerAuth:
       type: http
