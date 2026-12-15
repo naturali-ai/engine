@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.173.0](https://github.com/naturali-ai/engine/compare/v0.172.4...v0.173.0) (2026-12-15)
+
+### Features
+
+* **server:** an external service writes audit entries to the audit log ([#2536](https://github.com/naturali-ai/engine/issues/2536)) ([dde7e27](https://github.com/naturali-ai/engine/commit/dde7e27a0e581585fcb3123cb720ebf8a8ea2b76))
+
 ## [0.172.4](https://github.com/naturali-ai/engine/compare/v0.172.3...v0.172.4) (2026-12-14)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
