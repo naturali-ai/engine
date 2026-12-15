@@ -6,6 +6,7 @@ import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { PENDING_CONTRACTIONS } from '../../packages/postgresdb/src/migrations/pendingContractions.ts';
+import { newestTaggedVersion } from './releaseTags.mjs';
 
 /**
  * `.claude/rules/postgresdb.md` § Every migration keeps the previous release
@@ -258,19 +259,18 @@ describe('pending contractions', () => {
   });
 });
 
-/**
- * The newest version whose tag is pushed. `main.yml` tags a release only after
- * its checks pass, so a merged release can lack its tag; its migrations then
- * count as unreleased, which checks more of them, never fewer.
- */
-const newestTaggedVersion = () => {
-  const [latest, previous] = publishedVersions();
-  const remote = git(['ls-remote', '--tags', 'origin', `refs/tags/v${latest}`]);
-  return remote.trim() ? latest : previous;
+const isTagPushed = (version) => {
+  return (
+    git(['ls-remote', '--tags', 'origin', `refs/tags/v${version}`]).trim() !==
+    ''
+  );
 };
 
 test('an unreleased migration writing stored rows has a contract to come', () => {
-  const latest = newestTaggedVersion();
+  const latest = newestTaggedVersion({
+    versions: publishedVersions(),
+    isTagged: isTagPushed,
+  });
   assert.deepEqual(
     unregisteredRewrites({
       migrations: migrationSources(),
