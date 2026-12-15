@@ -205,6 +205,7 @@ paths:
                 entries:
                   type: array
                   maxItems: 1000
+                  description: The entries to store, at most 1000; stored whole or not at all
                   items:
                     $ref: '#/components/schemas/AuditEntryWrite'
       responses:
@@ -223,7 +224,7 @@ paths:
                       $ref: '#/components/schemas/AuditEntry'
         '400':
           description: >-
-            An entry is invalid, repeats an `id` of the batch, or its `metadata`
+            An entry is invalid, repeats an `id` of the batch, or its `detail`
             carries the reserved key `columns`; nothing was stored
           content:
             application/json:
@@ -550,7 +551,7 @@ components:
             under `additional_checks`. Platform-originated entries set a
             `detail.kind` discriminator, e.g. `quota_monitor_breach` or
             `guardrail_evaluation`. On an asserted entry, the service's
-            `metadata` as it sent it.
+            `detail` as it sent it.
           additionalProperties: true
         created_at:
           type: string
@@ -615,10 +616,12 @@ components:
         user_agent:
           type: string
           nullable: true
-        metadata:
+        detail:
           type: object
           nullable: true
-          description: The service's payload, served verbatim as `detail`
+          description: >-
+            The entry's payload (an `@ttoss/audit` entry's `metadata`), served
+            verbatim; the key `columns` is reserved
           additionalProperties: true
         intent_id:
           type: string

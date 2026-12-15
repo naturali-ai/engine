@@ -39,7 +39,7 @@ const toWire = (entry: AuditEntry) => {
     request_id: entry.requestId,
     ip: entry.ip,
     user_agent: entry.userAgent,
-    metadata: entry.metadata,
+    detail: entry.metadata,
     intent_id: entry.intentId,
     source: SOURCE,
   };
@@ -242,7 +242,7 @@ describe('POST /api/v1/audit-log', () => {
     );
   });
 
-  test('metadata carrying the reserved columns key is 400', async () => {
+  test('detail carrying the reserved columns key is 400', async () => {
     const entry = makeAuditEntry({ metadata: { columns: { status: 200 } } });
 
     const res = await postEntries({

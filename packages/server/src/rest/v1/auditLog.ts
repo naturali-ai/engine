@@ -78,7 +78,7 @@ type WireAuditEntry = {
   request_id?: string | null;
   ip?: string | null;
   user_agent?: string | null;
-  metadata?: Record<string, unknown> | null;
+  detail?: Record<string, unknown> | null;
   intent_id?: string | null;
   source: AssertedAuditEntry['source'];
 };
@@ -94,7 +94,7 @@ const assertedEntry = (entry: WireAuditEntry): AssertedAuditEntry => {
     requestId: entry.request_id ?? null,
     ip: entry.ip ?? null,
     userAgent: entry.user_agent ?? null,
-    metadata: entry.metadata ?? null,
+    metadata: entry.detail ?? null,
     intentId: entry.intent_id ?? null,
     source: { type: entry.source.type, name: entry.source.name },
   };

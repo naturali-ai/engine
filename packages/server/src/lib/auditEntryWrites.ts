@@ -50,8 +50,8 @@ const assertMetadataKeys = (entries: AssertedAuditEntry[]): void => {
     if (entry.metadata && AUDIT_COLUMNS_KEY in entry.metadata) {
       throw new DomainError(
         'VALIDATION_FAILED',
-        `entries[${index}].metadata may not carry the key '${AUDIT_COLUMNS_KEY}'.`,
-        { field: `entries[${index}].metadata.${AUDIT_COLUMNS_KEY}` }
+        `entries[${index}].detail may not carry the key '${AUDIT_COLUMNS_KEY}'.`,
+        { field: `entries[${index}].detail.${AUDIT_COLUMNS_KEY}` }
       );
     }
   }

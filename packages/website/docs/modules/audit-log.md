@@ -45,7 +45,7 @@ A service writes the entries it records into the same log; see [Entries a servic
 | `ip`                 | string  | Client IP                                                                                         |
 | `user_agent`         | string  | Request `User-Agent`                                                                              |
 | `source`             | object \| null | `{ type: service, name }` of the service that wrote the entry; `null` on an entry naturali engine recorded ([Entries a service writes](#entries-a-service-writes)) |
-| `detail`             | object  | Kind-specific payload; see [Multiple checks per request](#multiple-checks-per-request). On an entry a service wrote, its `metadata` verbatim |
+| `detail`             | object  | Kind-specific payload; see [Multiple checks per request](#multiple-checks-per-request). On an entry a service wrote, the `detail` it sent, verbatim |
 | `created_at`         | string  | ISO 8601 creation timestamp (rows are immutable — there is no `updated_at`)                        |
 
 ## Key Concepts
@@ -128,7 +128,7 @@ Events no principal authorized leave `principal_type` and `principal_id` **null*
 
 Another service stores the entries it records with [`POST /api/v1/audit-log`](/docs/api/audit-log/create-audit-entries), so its `@ttoss/audit` sink targets this log. Authorized by `audit:WriteAuditEntries` in the project; grant it only to the service's own key, since whoever holds it can name any actor of the project.
 
-- **The batch is stored whole or not at all.** An invalid entry, an `id` the batch repeats or a `metadata` carrying the reserved key `columns` is `400 VALIDATION_FAILED`; an `id` the log already stores is `409 AUDIT_ENTRY_EXISTS`. Either way nothing of the batch is stored, so a retry never duplicates. A batch holds at most 1000 entries.
+- **The batch is stored whole or not at all.** An invalid entry, an `id` the batch repeats or a `detail` carrying the reserved key `columns` is `400 VALIDATION_FAILED`; an `id` the log already stores is `409 AUDIT_ENTRY_EXISTS`. Either way nothing of the batch is stored, so a retry never duplicates. A batch holds at most 1000 entries.
 - **The service chooses each `id`** (at most 64 characters) and `occurred_at`, served as `created_at`.
 - **Who wrote it and whom it names stay apart.** `principal_type`/`principal_id` name the credential that wrote the entry; the entry's `actor` is served as `acts_for`; `source` (required on every entry) marks it as asserted. `resource` is served as `resource_type`/`resource_public_id`; `resource_srn` and `status` are `null`.
 - `source_name` filters the list and the [export](#ndjson-export).
