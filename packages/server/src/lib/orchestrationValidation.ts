@@ -197,6 +197,7 @@ const classifyRef = (args: {
   // satisfiable regardless of the declared schema. A flat `<name>` never is,
   // even when the schema declares it — only an upstream `state_mapping` write
   // can satisfy that, handled by the writers-map lookup below.
+  // Stryker disable next-line StringLiteral: callers act only on 'unwritten' and 'conditional', so 'ok' is any other value.
   if (key === 'input' || ctx.localKeys.has(key)) return 'ok';
   if (key === NODE_ARTIFACTS_STATE_KEY)
     return classifyNodesRef({ refPath, ctx });
@@ -208,7 +209,9 @@ const classifyRef = (args: {
   const guaranteed = upstreamWriters.some((w) => {
     return ctx.ancestorDominators.has(w);
   });
-  return guaranteed ? 'ok' : 'conditional';
+  // Stryker disable next-line StringLiteral: callers act only on 'unwritten' and 'conditional', so 'ok' is any other value.
+  if (guaranteed) return 'ok';
+  return 'conditional';
 };
 
 const checkNodeReachability = (args: {
@@ -255,6 +258,7 @@ const checkNodeReachability = (args: {
       }
     }
   }
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: the caller reads problems, never valid.
   return { valid: errors.length === 0, problems: errors, warnings };
 };
 
@@ -278,6 +282,7 @@ const checkReachability = (args: {
   const allNodeIds = new Set(nodeIds);
 
   for (const [index, node] of nodes.entries()) {
+    // Stryker disable next-line ConditionalExpression: a node with no inputMapping yields no reference either way.
     if (!node.inputMapping) continue;
     const ctx: RefContext = {
       inputKeys,
@@ -291,6 +296,7 @@ const checkReachability = (args: {
     errors.push(...res.problems);
     warnings.push(...res.warnings);
   }
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: the caller reads problems, never valid.
   return { valid: errors.length === 0, problems: errors, warnings };
 };
 
