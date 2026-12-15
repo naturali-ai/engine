@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { AuditEntry, AuditSink } from '@ttoss/audit';
 import { makeAuditEntry, runAuditSinkConformance } from '@ttoss/audit/testing';
 import { db } from 'src/db';
@@ -28,7 +30,10 @@ beforeAll(async () => {
   projectId = setup.projectId;
 });
 
-const toWire = (entry: AuditEntry) => {
+const toWire = (
+  entry: AuditEntry,
+  source: { type: string; name: string } = SOURCE
+) => {
   return {
     id: entry.id,
     occurred_at: entry.occurredAt.toISOString(),
@@ -41,7 +46,7 @@ const toWire = (entry: AuditEntry) => {
     user_agent: entry.userAgent,
     detail: entry.metadata,
     intent_id: entry.intentId,
-    source: SOURCE,
+    source,
   };
 };
 
@@ -57,7 +62,9 @@ const routeSink = (): AuditSink => {
     write: async ({ entries }) => {
       const res = await postEntries({
         token: userToken,
-        entries: entries.map(toWire),
+        entries: entries.map((entry) => {
+          return toWire(entry);
+        }),
       });
       if (res.status !== 201) {
         throw new Error(`audit write answered ${res.status}`);
@@ -148,21 +155,19 @@ describe('POST /api/v1/audit-log', () => {
   });
 
   test('list filters by source_name', async () => {
+    // A name only this entry carries: the conformance suite fills SOURCE past one page.
+    const source = { type: 'service', name: `audit-list-${randomUUID()}` };
     const entry = makeAuditEntry();
-    await postEntries({ token: userToken, entries: [toWire(entry)] });
+    await postEntries({ token: userToken, entries: [toWire(entry, source)] });
 
     const res = await authenticatedTestClient(userToken)
       .get('/api/v1/audit-log')
-      .query({ project_id: projectId, source_name: SOURCE.name });
+      .query({ project_id: projectId, source_name: source.name });
 
     expect(res.status).toBe(200);
-    const ids = (res.body.data as Array<{ id: string; source: unknown }>).map(
-      (row) => {
-        expect(row.source).toEqual(SOURCE);
-        return row.id;
-      }
-    );
-    expect(ids).toContain(entry.id);
+    expect(res.body.data).toEqual([
+      expect.objectContaining({ id: entry.id, source }),
+    ]);
   });
 
   test('401 without a credential', async () => {
