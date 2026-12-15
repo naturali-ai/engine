@@ -448,6 +448,32 @@ describe('compilePolicy', () => {
     });
   });
 
+  test.each([
+    ['test_resource', '$document.public_id$'],
+    ['aliased_resource', '$document.file.public_id$'],
+  ])('columnRoot prefixes the %s columns: %s', (resourceType, column) => {
+    const result = compilePolicy({
+      policies: [
+        [
+          {
+            statement: [
+              {
+                effect: 'Allow',
+                action: ['test:Do'],
+                resource: [`srn:project/prj_1/${resourceType}/res_abc`],
+              },
+            ],
+          },
+        ],
+      ],
+      action: 'test:Do',
+      resourceType,
+      projectPublicId: 'prj_1',
+      columnRoot: 'document',
+    });
+    expect(result.where).toEqual({ [Op.and]: [{ [column]: 'res_abc' }] });
+  });
+
   test('aliased tags column compiles a StringLike condition', () => {
     const result = compilePolicy({
       policies: [

@@ -175,6 +175,26 @@ describe('validateOrchestrationGraph', () => {
       );
     });
 
+    test('flags an edge condition naming an unknown error code', () => {
+      const result = validate({
+        nodes: [
+          { id: 'a', type: 'transform', expression: 1 },
+          { id: 'b', type: 'transform', expression: 2 },
+        ],
+        edges: [
+          { from: 'a', to: 'b', condition: 'error:INTERNAL_ERROR' },
+          { from: 'a', to: 'b', condition: 'error:NOT_A_CODE' },
+        ],
+      });
+      expect(result.problems).toEqual([
+        {
+          code: 'UNKNOWN_ERROR_CODE',
+          path: 'edges[1].condition',
+          message: "Edge condition names unknown error code 'NOT_A_CODE'.",
+        },
+      ]);
+    });
+
     test('flags a cycle when no loop node is present', () => {
       const result = validate({
         nodes: [
@@ -389,6 +409,29 @@ describe('validateOrchestrationGraph', () => {
         inputSchema: {
           type: 'object',
           seed: { type: 'string' },
+        },
+      });
+      expect(result.valid).toBe(true);
+    });
+
+    test('keeps the input contract open when the schema has only keywords', () => {
+      const result = validate({
+        nodes: [
+          {
+            id: 'a',
+            type: 'transform',
+            expression: 1,
+            inputMapping: { val: { var: 'fromRunInput' } },
+          },
+        ],
+        edges: [],
+        inputSchema: {
+          type: 'object',
+          required: [],
+          $schema: 'https://json-schema.org/draft/2020-12/schema',
+          additionalProperties: true,
+          title: 'Run input',
+          description: 'Anything.',
         },
       });
       expect(result.valid).toBe(true);
