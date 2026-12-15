@@ -12,11 +12,4 @@ export type PendingContraction = {
   shims: string[];
 };
 
-export const PENDING_CONTRACTIONS: PendingContraction[] = [
-  {
-    expand: '2026-12-14-decision-metadata-jsonb',
-    oldShape:
-      'decisions.metadata (json) and the decisions_metadata_keep_equal trigger and function',
-    shims: [],
-  },
-];
+export const PENDING_CONTRACTIONS: PendingContraction[] = [];
