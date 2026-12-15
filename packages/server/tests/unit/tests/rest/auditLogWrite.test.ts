@@ -254,6 +254,34 @@ describe('POST /api/v1/audit-log', () => {
     expect(res.body.error.code).toBe('VALIDATION_FAILED');
   });
 
+  test('a store that refuses the batch is 503 AUDIT_UNAVAILABLE and stores none', async () => {
+    // Refuses only asserted rows, so the request's own audit intent still stores.
+    await db.sequelize.query(`
+      CREATE OR REPLACE FUNCTION audit_write_test_refuse() RETURNS trigger AS $$
+      BEGIN RAISE EXCEPTION 'audit store unavailable'; END;
+      $$ LANGUAGE plpgsql;
+      CREATE TRIGGER audit_write_test_refuse BEFORE INSERT ON audit_entries
+        FOR EACH ROW WHEN (NEW.source_name IS NOT NULL)
+        EXECUTE FUNCTION audit_write_test_refuse();`);
+    const entry = makeAuditEntry();
+    try {
+      const res = await postEntries({
+        token: userToken,
+        entries: [toWire(entry)],
+      });
+
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe('AUDIT_UNAVAILABLE');
+    } finally {
+      await db.sequelize.query(
+        'DROP TRIGGER IF EXISTS audit_write_test_refuse ON audit_entries'
+      );
+    }
+    expect(await db.AuditEntry.count({ where: { publicId: entry.id } })).toBe(
+      0
+    );
+  });
+
   test('an entry without source is 400', async () => {
     const { source: _source, ...entry } = toWire(makeAuditEntry());
 
