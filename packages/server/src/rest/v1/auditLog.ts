@@ -1,6 +1,10 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import {
+  type AssertedAuditEntry,
+  writeAssertedAuditEntries,
+} from 'src/lib/auditEntryWrites';
+import {
   AUDIT_OUTCOMES,
   auditEntries,
   getAuditEntry,
@@ -8,12 +12,15 @@ import {
   streamAuditEntriesNdjson,
 } from 'src/lib/auditLog';
 import { readsShowing } from 'src/lib/permissionCatalog';
+import { principalFromAuthUser } from 'src/lib/principals';
 
 import {
   parseDateQuery,
   parseEnumListQuery,
   parsePagination,
   requireAuth,
+  resolveWriteProjectId,
+  resolveWriteProjectPublicId,
 } from './helpers';
 import { resolveListScope } from './listScope';
 import { sendNdjson } from './ndjsonResponse';
@@ -54,10 +61,73 @@ auditLogRouter.get('/audit-log', async (ctx: Context) => {
     principalId: ctx.query.principal_id as string | undefined,
     resourcePublicId: ctx.query.resource_public_id as string | undefined,
     resourceSrn: ctx.query.resource_srn as string | undefined,
+    sourceName: ctx.query.source_name as string | undefined,
     from: parseDateQuery({ ctx, name: 'from' }),
     to: parseDateQuery({ ctx, name: 'to' }),
     ...parsePagination(ctx),
   });
+});
+
+type WireAuditEntry = {
+  id: string;
+  occurred_at: string;
+  action: string;
+  outcome: AssertedAuditEntry['outcome'];
+  actor?: AssertedAuditEntry['actor'];
+  resource?: AssertedAuditEntry['resource'];
+  request_id?: string | null;
+  ip?: string | null;
+  user_agent?: string | null;
+  metadata?: Record<string, unknown> | null;
+  intent_id?: string | null;
+  source: AssertedAuditEntry['source'];
+};
+
+const assertedEntry = (entry: WireAuditEntry): AssertedAuditEntry => {
+  return {
+    id: entry.id,
+    occurredAt: new Date(entry.occurred_at),
+    action: entry.action,
+    outcome: entry.outcome,
+    actor: entry.actor ?? null,
+    resource: entry.resource ?? null,
+    requestId: entry.request_id ?? null,
+    ip: entry.ip ?? null,
+    userAgent: entry.user_agent ?? null,
+    metadata: entry.metadata ?? null,
+    intentId: entry.intent_id ?? null,
+    source: { type: entry.source.type, name: entry.source.name },
+  };
+};
+
+auditLogRouter.post('/audit-log', async (ctx: Context) => {
+  requireAuth(ctx);
+  const { project_id: requestedProjectId, entries } = ctx.request.body as {
+    project_id?: string;
+    entries: WireAuditEntry[];
+  };
+  const projectPublicId = resolveWriteProjectPublicId({
+    ctx,
+    projectPublicId: requestedProjectId,
+  });
+  const projectId = await resolveWriteProjectId({
+    ctx,
+    projectPublicId,
+    action: 'audit:WriteAuditEntries',
+    resourceType: 'audit',
+  });
+  const { principalType, principalId } = principalFromAuthUser(ctx.authUser);
+  const data = await writeAssertedAuditEntries({
+    project: { id: projectId, publicId: projectPublicId },
+    writer: {
+      principalType,
+      principalId,
+      onBehalfOf: ctx.authUser.onBehalfOf ?? null,
+    },
+    entries: entries.map(assertedEntry),
+  });
+  ctx.status = 201;
+  ctx.body = { data };
 });
 
 // Registered before `/audit-log/:entry_id` so `export` is matched as a literal
@@ -89,6 +159,7 @@ auditLogRouter.get('/audit-log/export', async (ctx: Context) => {
       principalId: ctx.query.principal_id as string | undefined,
       resourcePublicId: ctx.query.resource_public_id as string | undefined,
       resourceSrn: ctx.query.resource_srn as string | undefined,
+      sourceName: ctx.query.source_name as string | undefined,
       from: parseDateQuery({ ctx, name: 'from' }),
       to: parseDateQuery({ ctx, name: 'to' }),
     }),

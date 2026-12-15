@@ -92,6 +92,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Retry after the `Retry-After` seconds with backoff. The deployment could not reach its database; the request is not at fault.',
   AUDIT_UNAVAILABLE:
     'Retry the same request after the `Retry-After` seconds. Nothing was applied, so a retry cannot apply it twice.',
+  AUDIT_ENTRY_EXISTS:
+    'A retry of a batch that was stored answers this: drop the stored entries and send the rest. An `id` is stored once; give a new entry a new one.',
   FORMATION_HANDLER_FAILED:
     'A resource type this deployment registered delegates to an external handler, and that handler did not answer. The template is not at fault, so re-deploying it unchanged will fail identically — the deployment operator has to fix the handler (`meta.resource_type` names the type, `meta.request_type` the operation it failed on).',
   DECIDER_AGENT_NOT_TOOL_LESS:

@@ -176,6 +176,17 @@ export class AuditEntry extends Model {
   @Column({ type: DataType.STRING(255), allowNull: true })
   declare resourceType: string | null;
 
+  /**
+   * The kind of writer that asserted the entry (`service`); null for an entry
+   * the engine recorded itself. Its actor is then asserted, held in `actsFor*`.
+   */
+  @Column({ type: DataType.STRING(32), allowNull: true })
+  declare sourceType: string | null;
+
+  /** The asserting writer's name, e.g. `naturali-api`. */
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare sourceName: string | null;
+
   /** Per-request correlation id (echoed in the `X-Request-Id` header). */
   @Column({ type: DataType.STRING, allowNull: true })
   declare requestId: string | null;

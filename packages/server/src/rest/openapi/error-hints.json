@@ -116,6 +116,11 @@
       "hint": "This API key is scoped to a single project and the request targets another one (or none). Omit `project_id` to use the key's own project, or use a credential scoped to the target project, or an unscoped one.",
       "routes": []
     },
+    "AUDIT_ENTRY_EXISTS": {
+      "http_status": 409,
+      "hint": "A retry of a batch that was stored answers this: drop the stored entries and send the rest. An `id` is stored once; give a new entry a new one.",
+      "routes": []
+    },
     "AUDIT_UNAVAILABLE": {
       "http_status": 503,
       "hint": "Retry the same request after the `Retry-After` seconds. Nothing was applied, so a retry cannot apply it twice.",

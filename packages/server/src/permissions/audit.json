@@ -15,6 +15,11 @@
       "operationId": "exportAuditEntries",
       "action": "audit:ExportAuditEntries",
       "description": "Export a project's audit-log entries as NDJSON"
+    },
+    {
+      "operationId": "createAuditEntries",
+      "action": "audit:WriteAuditEntries",
+      "description": "Write a batch of audit-log entries a service asserts into a project"
     }
   ]
 }

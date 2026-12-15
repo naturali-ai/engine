@@ -552,6 +552,11 @@ export const ERROR_CODES = {
     description:
       'The audit log could not store the entry this request needs before it acts, so the request did nothing. A `Retry-After` header says when to retry; retrying is safe.',
   },
+  AUDIT_ENTRY_EXISTS: {
+    httpStatus: 409,
+    description:
+      'An entry of the batch names an `id` the audit log already stores. A stored entry is never rewritten, so nothing of the batch was stored.',
+  },
   FORMATION_HANDLER_FAILED: {
     httpStatus: 502,
     description:

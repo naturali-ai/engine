@@ -270,6 +270,7 @@ const intentInput = async (ctx: Context): Promise<AuditIntentInput> => {
         resourcePathSrn: null,
         resourcePublicId: null,
         status: null,
+        source: null,
       },
       detail: buildDetail({ additional: [], iamToken: authUser.iamToken }),
     }),
@@ -316,6 +317,7 @@ const resultEntry = async (args: {
           resourcePathSrn: target.resourcePathSrn,
           resourcePublicId: target.resourcePublicId,
           status,
+          source: null,
         },
         detail: buildDetail({
           additional: checks.filter((_, i) => {
