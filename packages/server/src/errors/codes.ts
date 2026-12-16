@@ -445,7 +445,7 @@ export const ERROR_CODES = {
   IAM_TOKEN_POLICY_INVALID: {
     httpStatus: 400,
     description:
-      "An IAM token request names a bound that cannot be held: `policy` is not a valid policy document or names an unknown action (its `meta.errors` say why), or `policy_ids` names a policy that is neither one of the issuing key's project nor a global one.",
+      "An IAM token request names a bound that cannot be held: `policy` has the shape of a policy document but the policy write would refuse it, such as for an unknown action or a `denial` (its `meta.errors` say why), or `policy_ids` names a policy that is neither one of the issuing key's project nor a global one.",
   },
   IAM_TOKEN_ISSUER_NOT_ALLOWED: {
     httpStatus: 403,
