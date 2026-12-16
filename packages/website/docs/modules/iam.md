@@ -64,7 +64,7 @@ An API key scoped to a project issues a short-lived token that acts as the key, 
 
 It answers `201 { "token", "jti", "expires_at" }`; `jti` is the id the audit log records. A denial by the bound names `principal` in `meta.denied_by` and the message (`denied_by: { "type": "service", "id": "billing-sync" }`), or the token, `iam_token` with its `jti`, when it was minted with none.
 
-- The bound is `policy`, an inline document, or `policy_ids`, policies of the key's project or global ones; at most one. An invalid document or an unknown id is `400 IAM_TOKEN_POLICY_INVALID`.
+- The bound is `policy`, an inline document, or `policy_ids`, policies of the key's project or global ones; at most one. A statement of the wrong shape is `400 VALIDATION_FAILED`, as in any typed body; a document the policy write refuses otherwise, or an unknown id, is `400 IAM_TOKEN_POLICY_INVALID`.
 - A bound is optional when the token names a `principal`: such a token holds the key's grant uncapped and only names its caller. A token with neither a bound nor a `principal` is `400 VALIDATION_FAILED`.
 - `ttl_seconds` runs from 30 to 900 (default 300). An expired token is `401`.
 - Every request is checked against the key's grant **as it stands at that request** ∩ the bound: an `Allow` beyond the key grants nothing, and a permission removed from the key, or the key deleted, leaves every live token too.
@@ -140,7 +140,7 @@ A policy document is a JSON object of statements:
 | `condition` | `object`   | No       | [Operators](#condition-operators) to context keys and their string values, all of which must hold |
 | `denial`    | `object`   | No       | On a `Deny`: the code and message a refusal it decides answers ([Denial codes](#denial-codes))    |
 
-A policy write refuses a document with `400 VALIDATION_FAILED` (an IAM token's inline `policy`, with `400 IAM_TOKEN_POLICY_INVALID`) when it carries a key other than `statement`, a statement field of the wrong shape, an action the deployment does not enforce, a pattern naming a type no registration declares, a condition key nothing supplies, a non-string condition value, or a `denial.code` the deployment does not declare. An IAM token's inline bound and an `On-Behalf-Of` assertion's policy sets are held to the same rules each time they are read: one naming what the deployment no longer declares is refused.
+A policy write refuses a document with `400 VALIDATION_FAILED` (an IAM token's inline `policy` too, except that an action, pattern, condition key or `denial` it refuses is `400 IAM_TOKEN_POLICY_INVALID`) when it carries a key other than `statement`, a statement field of the wrong shape, an action the deployment does not enforce, a pattern naming a type no registration declares, a condition key nothing supplies, a non-string condition value, or a `denial.code` the deployment does not declare. An IAM token's inline bound and an `On-Behalf-Of` assertion's policy sets are held to the same rules each time they are read: one naming what the deployment no longer declares is refused.
 
 Documents are managed globally via [Policies](./policies.md) and attached to users or API keys. Worked example: [Permissions in Practice - Step 4 (Create policies)](/docs/tutorials/permissions#step-4--create-policies).
 

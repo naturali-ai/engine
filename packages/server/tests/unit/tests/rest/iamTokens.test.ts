@@ -261,9 +261,31 @@ describe('IAM tokens', () => {
       });
     });
 
-    test('400 IAM_TOKEN_POLICY_INVALID for a malformed policy', async () => {
+    test.each([
+      ['an unknown effect', { effect: 'Maybe', action: ['agents:*'] }],
+      [
+        'a non-string condition value',
+        {
+          effect: 'Allow',
+          action: ['agents:*'],
+          condition: { StringEquals: { 'iam:ResourceTag/tier': 1 } },
+        },
+      ],
+      ['an unknown statement key', { effect: 'Allow', action: [], extra: 1 }],
+    ])(
+      '400 VALIDATION_FAILED for a statement with %s',
+      async (_, statement) => {
+        const res = await mint(key, { policy: { statement: [statement] } });
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      }
+    );
+
+    test('400 IAM_TOKEN_POLICY_INVALID for an unknown action', async () => {
       const res = await mint(key, {
-        policy: { statement: [{ effect: 'Maybe', action: ['agents:*'] }] },
+        policy: {
+          statement: [{ effect: 'Allow', action: ['nothing:DoesNotExist'] }],
+        },
       });
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('IAM_TOKEN_POLICY_INVALID');

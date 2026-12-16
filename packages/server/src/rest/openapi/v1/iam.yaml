@@ -281,9 +281,11 @@ components:
         policy:
           type: object
           description: >-
-            An inline policy document, validated as `POST /api/v1/policies`
-            validates one (`400 IAM_TOKEN_POLICY_INVALID` otherwise). Work the
-            token starts holds this snapshot.
+            An inline policy document: a statement of the wrong shape is `400
+            VALIDATION_FAILED`; a document `POST /api/v1/policies` would refuse
+            otherwise (an unknown action, a `denial`) is `400
+            IAM_TOKEN_POLICY_INVALID`. Work the token starts holds this
+            snapshot.
           additionalProperties: false
           required:
             - statement
@@ -292,8 +294,7 @@ components:
               type: array
               description: The policy statements.
               items:
-                type: object
-                description: A statement, as a policy document's.
+                $ref: './policies.yaml#/components/schemas/PolicyStatement'
           example:
             statement:
               - effect: Allow
