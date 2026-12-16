@@ -6,4 +6,5 @@ export const DOCS_PRODUCTS = [
   { name: 'Platform', path: '/docs/introduction' },
   { name: 'Engine', path: '/engine/docs/' },
   { name: 'Devanity', path: '/devanity/docs/' },
+  { name: 'Experts', path: '/experts/docs/' },
 ] as const;
