@@ -88,6 +88,7 @@ describe('OAuth clients', () => {
         userinfo_url: 'https://api.x.com/2/users/me',
         id_path: 'data.id',
         username_path: 'data.username',
+        email_verified_path: 'data.email_verified',
       };
       const res = await authenticatedTestClient(userToken)
         .post('/api/v1/oauth-clients')
@@ -113,6 +114,11 @@ describe('OAuth clients', () => {
         'a name_path with a bracket',
         { name_path: 'data[0]' },
         'identity.name_path',
+      ],
+      [
+        'an email_verified_path with a space',
+        { email_verified_path: 'email verified' },
+        'identity.email_verified_path',
       ],
     ])('400 naming the field for %s', async (_label, override, field) => {
       const res = await authenticatedTestClient(userToken)

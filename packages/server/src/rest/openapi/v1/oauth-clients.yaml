@@ -424,6 +424,12 @@ components:
           type: string
           description: Where the email address is.
           example: email
+        email_verified_path:
+          type: string
+          description: >-
+            Where the provider states, as a boolean, whether it verified the
+            email address.
+          example: email_verified
         avatar_url_path:
           type: string
           description: Where the picture URL is.

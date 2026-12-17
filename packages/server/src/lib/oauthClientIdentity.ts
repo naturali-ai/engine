@@ -18,6 +18,7 @@ export type OauthClientIdentity = {
   namePath?: string;
   usernamePath?: string;
   emailPath?: string;
+  emailVerifiedPath?: string;
   avatarUrlPath?: string;
 };
 
@@ -29,6 +30,7 @@ export type OauthClientIdentityBody = {
   name_path?: unknown;
   username_path?: unknown;
   email_path?: unknown;
+  email_verified_path?: unknown;
   avatar_url_path?: unknown;
 };
 
@@ -38,6 +40,7 @@ export type OauthSignInProfile = {
   name?: string;
   username?: string;
   email?: string;
+  emailVerified?: boolean;
   avatarUrl?: string;
 };
 
@@ -51,6 +54,7 @@ const OPTIONAL_PATHS = [
   ['namePath', 'name_path'],
   ['usernamePath', 'username_path'],
   ['emailPath', 'email_path'],
+  ['emailVerifiedPath', 'email_verified_path'],
   ['avatarUrlPath', 'avatar_url_path'],
 ] as const;
 
@@ -150,6 +154,7 @@ export const mapOauthClientIdentity = (identity: OauthClientIdentity) => {
     name_path: identity.namePath,
     username_path: identity.usernamePath,
     email_path: identity.emailPath,
+    email_verified_path: identity.emailVerifiedPath,
     avatar_url_path: identity.avatarUrlPath,
   };
 };
@@ -160,6 +165,7 @@ export const mapOauthSignInProfile = (profile: OauthSignInProfile) => {
     name: profile.name,
     username: profile.username,
     email: profile.email,
+    email_verified: profile.emailVerified,
     avatar_url: profile.avatarUrl,
   };
 };
@@ -215,6 +221,25 @@ const fetchIdentityDocument = async (args: {
   return JSON.parse(new TextDecoder().decode(body));
 };
 
+const readProfile = (args: {
+  document: unknown;
+  identity: OauthClientIdentity;
+  id: string;
+}): OauthSignInProfile => {
+  const { document, identity } = args;
+  const profile: OauthSignInProfile = { id: args.id };
+  for (const [pathKey, field] of PROFILE_FIELDS) {
+    const path = identity[pathKey];
+    const value = path ? at(document, path) : undefined;
+    if (typeof value === 'string' && value) profile[field] = value;
+  }
+  const verified = identity.emailVerifiedPath
+    ? at(document, identity.emailVerifiedPath)
+    : undefined;
+  if (typeof verified === 'boolean') profile.emailVerified = verified;
+  return profile;
+};
+
 /**
  * The account `identity` describes, read with the sign-in's new access
  * token, and the actor `external_id` it signs in as; a failure of any kind is
@@ -255,11 +280,6 @@ export const readOauthIdentity = async (args: {
       ),
     };
   }
-  const profile: OauthSignInProfile = { id };
-  for (const [pathKey, field] of PROFILE_FIELDS) {
-    const path = identity[pathKey];
-    const value = path ? at(document, path) : undefined;
-    if (typeof value === 'string' && value) profile[field] = value;
-  }
+  const profile = readProfile({ document, identity, id });
   return { externalId: `${identity.provider}:${id}`, profile };
 };
