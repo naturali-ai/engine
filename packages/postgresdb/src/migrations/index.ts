@@ -129,6 +129,7 @@ import { orchestrationNodePromptAgentOnlyContracted } from './2026-12-14-orchest
 import { taskDependencyDecisionEnd } from './2026-12-14-taskDependencyDecisionEnd';
 import { decisionMetadataJsonbContracted } from './2026-12-15-decisionMetadataJsonbContracted';
 import { formationMetadataJsonb } from './2026-12-17-formationMetadataJsonb';
+import { organizationQuotas } from './2026-12-17-organizationQuotas';
 import { systemTags } from './2026-12-17-systemTags';
 import { systemTagsContracted } from './2026-12-17-systemTagsContracted';
 
@@ -283,4 +284,5 @@ export const MIGRATIONS: Migration[] = [
   systemTags,
   formationMetadataJsonb,
   systemTagsContracted,
+  organizationQuotas,
 ];

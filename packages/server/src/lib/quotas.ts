@@ -12,15 +12,16 @@ import {
   type QuotaMetric,
   type QuotaScope,
   validateQuotaLimit,
+  validateQuotaMode,
   validateQuotaShape,
 } from './quotaShape';
+import { quotaSrn } from './quotaSrn';
 import { type QuotaWindow, windowKeyFor, windowResetsAt } from './quotaWindows';
 import {
   makeResourceAccessor,
   type ResourceAccessor,
 } from './resourceAccessor';
 import { agentReferences } from './resourceReferences';
-import { rowSrn } from './srnNames';
 
 const log = createDebug('naturali-engine:quotas');
 
@@ -75,21 +76,22 @@ export type CurrentUsage = {
   resetsAt: Date;
 } | null;
 
-const mapQuota = (quota: QuotaInstance, currentUsage: CurrentUsage) => {
+export const mapQuota = (quota: QuotaInstance, currentUsage: CurrentUsage) => {
   return {
     id: quota.publicId,
-    srn: rowSrn({ type: 'quota', row: quota }),
-    project_id: quota.project.publicId,
+    srn: quotaSrn({ quota }),
+    // An organization's quota names its organization in `scope_ref`.
+    project_id: quota.project?.publicId ?? null,
     scope: quota.scope,
     scope_ref: quota.scopeRef,
     metric: quota.metric,
     window: quota.window,
     limit: Number(quota.limit),
     mode: quota.mode,
-    // Null is every meter, which is also what a pre-column row carries.
+    // Null is every meter.
     meter_type: quota.meterType,
-    // Resolved for display so a pre-column row reads as the posture it is
-    // actually held to; metrics with no pricing dependency stay null.
+    // Resolved for display so a null column reads as the posture it is held
+    // to; metrics with no pricing dependency stay null.
     on_unpriced:
       quota.metric === 'cost_usd' ? resolveOnUnpriced(quota.onUnpriced) : null,
     current_usage: currentUsage
@@ -105,17 +107,17 @@ const mapQuota = (quota: QuotaInstance, currentUsage: CurrentUsage) => {
 };
 
 const getQuotaIncludes = () => {
-  return [{ model: db.Project, as: 'project' }];
+  return [{ model: db.Project, as: 'project', required: false }];
 };
 
 /**
  * What a `scope_ref` must name, per entity scope. Keyed by scope so a new entry
  * in `QUOTA_SCOPES` is a type error here until its lookup is declared — a scope
- * can never silently skip the existence check. `project` is absent because it
- * takes no ref at all.
+ * can never silently skip the existence check. `project` takes no ref, and
+ * `organization` is no project's (`createOrganizationQuota`).
  */
 const SCOPE_REF_TARGETS: Record<
-  Exclude<QuotaScope, 'project'>,
+  Exclude<QuotaScope, 'project' | 'organization'>,
   { label: string; find: (where: Record<string, unknown>) => Promise<unknown> }
 > = {
   api_key: {
@@ -153,6 +155,13 @@ const assertScopeRefValid = async (args: {
   scope: QuotaScope;
   scopeRef: string | null;
 }): Promise<void> => {
+  if (args.scope === 'organization') {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      'scope "organization" is held by no project.'
+    );
+  }
+
   if (args.scopeRef == null) return;
 
   if (args.scope === 'project') {
@@ -181,8 +190,8 @@ const loadCurrentUsage = async (args: {
   quota: QuotaInstance;
   now: Date;
 }): Promise<CurrentUsage> => {
-  // Only the `requests` metric has a counter table in Phase 1; token/cost
-  // windows aggregate UsageMeter at check time (Phase 2).
+  // Only `requests` keeps a counter; token/cost windows aggregate the usage
+  // meter at check time.
   if (args.quota.metric !== 'requests') return null;
 
   const windowKey = windowKeyFor({
@@ -435,6 +444,11 @@ export const updateQuota = async (args: {
         `mode must be one of ${QUOTA_MODES.join(' / ')}.`
       );
     }
+    const modeError = validateQuotaMode({
+      scope: quota.scope,
+      mode: args.mode,
+    });
+    if (modeError) throw new DomainError('VALIDATION_FAILED', modeError);
     updates.mode = args.mode;
   }
 

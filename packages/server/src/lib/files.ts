@@ -147,6 +147,7 @@ export const uploadFile = async (args: {
 }) => {
   await assertStorageQuota({
     projectId: args.projectId,
+    organizationCap: 'refuses',
     addedBytes: args.body.size,
   });
 
@@ -391,6 +392,7 @@ export const createFile = async (args: {
   // this row, so the cap has to see it like any other byte.
   await assertStorageQuota({
     projectId: args.projectId,
+    organizationCap: 'refuses',
     addedBytes: args.size ?? 0,
   });
 
