@@ -101,7 +101,7 @@ A policy created with `organization_id` belongs to that [organization](./organiz
 
 ### System tags
 
-A policy carries `system_tags` ([IAM — System tags](./iam.md#system-tags)): `{}` until an unrestricted credential writes keys under the deployment's prefix through [`PUT`](/docs/api/policies/replace-policy-system-tags) or [`PATCH /api/v1/policies/{policy_id}/system-tags`](/docs/api/policies/merge-policy-system-tags). A create, an update or a formation template naming `system_tags` is `400 VALIDATION_FAILED`. Reading, updating and deleting a project or organization policy, and a formation's apply of one, read the bag as `iam:SystemTag/<key>`; an organization policy's refusal answers `FORBIDDEN`, not a statement's `denial`. An organization's control policies do not cap the unrestricted credential, which still writes a stamped policy.
+A policy carries `system_tags` ([IAM — System tags](./iam.md#system-tags)): `{}` until an unrestricted credential writes keys under the deployment's prefix through [`PUT`](/docs/api/policies/replace-policy-system-tags) or [`PATCH /api/v1/policies/{policy_id}/system-tags`](/docs/api/policies/merge-policy-system-tags). A create, an update or a formation template naming `system_tags` is `400 VALIDATION_FAILED`. Reading, updating and deleting a project or organization policy, and a formation's apply of one, read the bag as `iam:SystemTag/<key>`, and a refusal answers the statement's [denial code](./iam.md#denial-codes). An organization's control policies do not cap the unrestricted credential, which still writes a stamped policy.
 
 ### Attaching Policies to Users
 

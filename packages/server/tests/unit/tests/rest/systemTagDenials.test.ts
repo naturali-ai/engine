@@ -235,7 +235,7 @@ describe('a system-tag condition on formations, ingestion rules and policies', (
       expectDenial(await tenant().delete(`/api/v1/policies/${policyId}`));
     });
 
-    test('PUT /api/v1/policies/{id} on an organization policy is refused', async () => {
+    test('PUT /api/v1/policies/{id} on an organization policy', async () => {
       const policyId = await createPolicy({ organization_id: organizationId });
       await stamp(`/api/v1/policies/${policyId}`);
 
@@ -243,8 +243,7 @@ describe('a system-tag condition on formations, ingestion rules and policies', (
         .put(`/api/v1/policies/${policyId}`)
         .send({ document: DENY_OTHER });
 
-      // An organization check answers FORBIDDEN, not a statement's denial.
-      expect(res.status).toBe(403);
+      expectDenial(res);
       expect(res.body.error.meta.action).toBe('organizations:UpdatePolicy');
     });
 

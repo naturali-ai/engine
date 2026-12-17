@@ -904,7 +904,7 @@ Every tagged resource, and every [formation](formations.md), [ingestion rule](in
 }
 ```
 
-A listing does not compile a `system_tags` condition of a formation, an ingestion rule or a policy, and a check on an organization's own resources answers `FORBIDDEN`, not a statement's `denial`.
+A listing does not compile a `system_tags` condition of a formation, an ingestion rule or a policy.
 
 ### Tag keys are stored verbatim
 
