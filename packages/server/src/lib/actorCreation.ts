@@ -135,3 +135,22 @@ export const findOrCreateActor = async (
   );
   return { actor: mapActor(actor), created: outcome.created };
 };
+
+/**
+ * The public id of the actor holding the identity `identity`, or `null`: a
+ * sign-in that may not create an actor only finds one.
+ */
+export const findActorHolding = async (args: {
+  projectId: number;
+  identity: string;
+}): Promise<string | null> => {
+  const held = await db.sequelize.transaction((transaction: Transaction) => {
+    return findActorIdentity({ ...args, transaction });
+  });
+  if (!held) return null;
+  const actor = await db.Actor.findByPk(held.actorId, {
+    attributes: ['publicId'],
+    rejectOnEmpty: true,
+  });
+  return actor.publicId;
+};

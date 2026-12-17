@@ -50,6 +50,11 @@ export const ERROR_CODES = {
     description:
       'A sign-in started with `create_actor: false` read an account whose identity no actor of the project holds. The callback redirects with `status=failed`, creates no actor and keeps no connection.',
   },
+  ACTOR_SIGN_IN_IDENTITY_UNKNOWN: {
+    httpStatus: 400,
+    description:
+      'An emailed sign-in code was verified or redeemed with `create_actor: false` for an address whose identity `email:<address>` no actor of the project holds. No actor is created and the code stays unspent.',
+  },
   INVALID_TOKEN: {
     httpStatus: 401,
     description:

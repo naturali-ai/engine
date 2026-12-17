@@ -9,6 +9,7 @@ import {
   findActiveStaticCode,
   recordStaticCodeUse,
 } from './actorAuthStaticCodes';
+import { findActorHolding } from './actorCreation';
 import { deliverSignInCode } from './actorSignInCodeDelivery';
 import {
   readActorSignInCodesPerProjectPerDay,
@@ -113,6 +114,33 @@ const issueCode = (args: {
 };
 
 /**
+ * Whether a code goes out to `email`: with `requireActor`, only to an
+ * address an actor holds. Asked after the limits, and an address that gets
+ * nothing is still recorded, so the answer never says which addresses are
+ * actors.
+ */
+const reachesActor = async (args: {
+  projectId: number;
+  email: string;
+  requireActor: boolean;
+  now: Date;
+}): Promise<boolean> => {
+  if (!args.requireActor) return true;
+  const held = await findActorHolding({
+    projectId: args.projectId,
+    identity: `email:${args.email}`,
+  });
+  if (held !== null) return true;
+  await db.ActorSignInRequest.create({
+    projectId: args.projectId,
+    email: args.email,
+    requestedAt: args.now,
+    deliveryError: null,
+  });
+  return false;
+};
+
+/**
  * Issues a code of `purpose` for `email`, replacing the one of that purpose it
  * held: for sign-in, its unexpired static code, delivered nowhere; else a
  * fresh one handed to the operator's delivery URL. A failed delivery is
@@ -124,9 +152,10 @@ export const sendActorSignInCode = async (args: {
   projectPublicId: string;
   email: unknown;
   purpose: ActorCodePurpose;
+  requireActor: boolean;
 }): Promise<void> => {
   const email = normalizeSignInEmail(args.email);
-  const { projectId, purpose } = args;
+  const { projectId, purpose, requireActor } = args;
   log('sendActorSignInCode: projectId=%d purpose=%s', projectId, purpose);
   const now = new Date();
   const staticCode =
@@ -135,6 +164,7 @@ export const sendActorSignInCode = async (args: {
       : null;
   if (staticCode) {
     await assertBudgets({ projectId, email, now });
+    if (!(await reachesActor({ projectId, email, requireActor, now }))) return;
     await issueCode({
       projectId,
       email,
@@ -147,6 +177,7 @@ export const sendActorSignInCode = async (args: {
   }
   const delivery = requireActorSignInCodeDelivery();
   await assertBudgets({ projectId, email, now });
+  if (!(await reachesActor({ projectId, email, requireActor, now }))) return;
   const code = crypto
     .randomInt(0, 10 ** SIGN_IN_CODE_DIGITS)
     .toString()

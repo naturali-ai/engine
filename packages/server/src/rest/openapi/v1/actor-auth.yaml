@@ -36,7 +36,10 @@ paths:
         deployment's delivery URL. The answer is `204` whether or not the
         delivery URL accepted it. An address may ask once a minute and ten
         times a day; a project, as many times a day as the deployment
-        allows.
+        allows. With `create_actor: false`, an address no actor holds
+        (identity `email:<address>`) gets no code and no delivery; the
+        answer is still `204` and the request still counts against the
+        limits, so it never says which addresses are actors.
       operationId: sendActorSignInCode
       x-raises:
         - ACTOR_SIGN_IN_CODE_ADDRESS_LIMIT
@@ -68,6 +71,14 @@ paths:
                   maxLength: 320
                   description: The address to send the code to; compared lowercased.
                   example: ada@example.com
+                create_actor:
+                  type: boolean
+                  default: true
+                  description: >-
+                    `false` sends a code only to an address an actor holds:
+                    for a sign-in verified or redeemed with `create_actor:
+                    false`.
+                  example: false
       responses:
         '204':
           description: The code was issued and handed to the delivery URL
@@ -113,13 +124,17 @@ paths:
         actor whose identity is `email:<address>`, creating it when none
         holds it, exactly as `POST /api/v1/actor-tokens` mints one: the
         caller needs `actors:CreateActor` and `actors:CreateActorToken` and
-        must hold what `policy_ids` grant. A refusal leaves the code
-        unspent; the fifth wrong code spends it.
+        must hold what `policy_ids` grant. With `create_actor: false` it
+        only finds the actor: an address no actor holds is `400
+        ACTOR_SIGN_IN_IDENTITY_UNKNOWN`, and `actors:CreateActor` is not
+        needed. A refusal leaves the code unspent; the fifth wrong code
+        spends it.
       operationId: verifyActorSignInCode
       x-raises:
         - ACTION_NOT_HELD
         - ACTOR_ISSUER_NOT_CONFIGURED
         - ACTOR_NOT_FOUND
+        - ACTOR_SIGN_IN_IDENTITY_UNKNOWN
         - ACTOR_TOKEN_INVALID
         - API_KEY_PROJECT_SCOPE
         - EXPIRED_TOKEN
@@ -176,6 +191,8 @@ paths:
                     policy_ids`); the caller must hold what they grant
                     (`403 POLICY_GRANT_NOT_HELD`).
                   example: ['pol_V1StGXR8Z5jdHi6B']
+                create_actor:
+                  $ref: '#/components/schemas/SignInCreatesActor'
       responses:
         '201':
           description: The actor token and its actor
@@ -183,6 +200,96 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VerifiedActorSignInCode'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: >-
+            `INVALID_TOKEN` — no live code matches; `EXPIRED_TOKEN` — the
+            code expired; or `UNAUTHORIZED`
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          description: >-
+            `TOO_MANY_ATTEMPTS` — the fifth wrong code, which spends the
+            code; or `QUOTA_EXCEEDED`
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/actor-auth/code/redeem:
+    post:
+      tags:
+        - Actor Auth
+      summary: Redeem a sign-in code
+      description: >-
+        Spends the code `email` holds and answers the actor whose identity
+        is `email:<address>`, and whether this redeem created it, with no
+        actor token: for a caller that keeps its own session or grant for
+        the person. Creating the actor needs `actors:CreateActor`; with
+        `create_actor: false` it only finds it, and an address no actor
+        holds is `400 ACTOR_SIGN_IN_IDENTITY_UNKNOWN`. A code is spent once,
+        here or at `POST /api/v1/actor-auth/code/verify`; a refusal leaves
+        it unspent, and the fifth wrong code spends it.
+      operationId: redeemActorSignInCode
+      x-raises:
+        - ACTOR_SIGN_IN_IDENTITY_UNKNOWN
+        - API_KEY_PROJECT_SCOPE
+        - EXPIRED_TOKEN
+        - FORBIDDEN
+        - IDENTITY_ALREADY_LINKED
+        - INVALID_TOKEN
+        - TOO_MANY_ATTEMPTS
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: actor-auth:RedeemActorSignInCode
+      x-iam-resource-type: actor_sign_in_code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, code]
+              properties:
+                project_id:
+                  x-naturali-engine-ref: projects
+                  type: string
+                  description: The caller's project (required if not using project key auth)
+                  example: proj_V1StGXR8Z5jdHi6B
+                email:
+                  type: string
+                  maxLength: 320
+                  description: The address the code was sent to.
+                  example: ada@example.com
+                code:
+                  type: string
+                  maxLength: 16
+                  description: The six-digit code the email carried.
+                  example: '042917'
+                create_actor:
+                  $ref: '#/components/schemas/SignInCreatesActor'
+      responses:
+        '200':
+          description: The actor the code signs in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedeemedActorSignInCode'
         '400':
           $ref: './errors.yaml#/components/responses/BadRequest'
         '401':
@@ -783,3 +890,24 @@ components:
             created:
               type: boolean
               description: Whether this sign-in created the actor.
+    SignInCreatesActor:
+      type: boolean
+      default: true
+      description: >-
+        Whether the sign-in creates an actor for an address no actor holds.
+        `false` only finds the actor, refusing an unknown address with `400
+        ACTOR_SIGN_IN_IDENTITY_UNKNOWN`, and needs no `actors:CreateActor`.
+      example: false
+    RedeemedActorSignInCode:
+      type: object
+      required: [actor_id, created]
+      properties:
+        actor_id:
+          x-naturali-engine-ref: actors
+          type: string
+          description: The actor the code signs in.
+          example: actor_V1StGXR8Z5jdHi6B
+        created:
+          type: boolean
+          description: Whether this redeem created the actor.
+          example: false
