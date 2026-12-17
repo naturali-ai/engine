@@ -42,6 +42,20 @@ describe('effective authority chokepoint', () => {
     ]);
   });
 
+  test('one authorizer records the refusal of every check', () => {
+    assert.deepEqual(filesMatching(/\bcreateAuthorizer\b/), [
+      'lib/permissions.ts',
+    ]);
+  });
+
+  // `policyGroupsAllow` records no refusal: an organization or project check
+  // asked through it would answer FORBIDDEN over a Deny's denial code.
+  test('only a follow-up question to a refused check skips the record', () => {
+    assert.deepEqual(filesMatching(/\bpolicyGroupsAllow\(/), [
+      'rest/v1/resourceAccess.ts',
+    ]);
+  });
+
   test('only the chokepoint builds a project resolver', () => {
     assert.deepEqual(filesMatching(/\bresolveReachableProjectIds\(/), [
       CHOKEPOINT,
