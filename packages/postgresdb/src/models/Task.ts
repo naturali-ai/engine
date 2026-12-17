@@ -30,6 +30,16 @@ import { Workflow } from './Workflow';
       unique: true,
       fields: ['public_id'],
     },
+    {
+      name: 'tasks_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'tags', operator: 'jsonb_path_ops' }],
+    },
+    {
+      name: 'tasks_system_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'system_tags', operator: 'jsonb_path_ops' }],
+    },
     // Board queries: columns of a workflow filtered by state/status.
     {
       name: 'tasks_project_id_workflow_id_state_status_idx',

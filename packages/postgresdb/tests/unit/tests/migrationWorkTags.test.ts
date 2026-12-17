@@ -73,6 +73,26 @@ describe(NAME, () => {
   });
 
   test.each(CASES)(
+    'indexes %s.%s USING gin with jsonb_path_ops',
+    async (table, column) => {
+      const rows = await selectRows<{ indexdef: string }>({
+        client,
+        sql: `SELECT indexdef FROM pg_indexes
+               WHERE schemaname = current_schema()
+                 AND indexname = '${table}_${column}_gin_idx'`,
+      });
+
+      expect(
+        rows.map((row) => {
+          return row.indexdef;
+        })
+      ).toEqual([
+        expect.stringContaining(`USING gin (${column} jsonb_path_ops)`),
+      ]);
+    }
+  );
+
+  test.each(CASES)(
     'a stored %s row reads an empty %s bag',
     async (table, column) => {
       expect(await bagOf({ table, column, publicId: 'stored' })).toEqual({});

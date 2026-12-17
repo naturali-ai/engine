@@ -13,19 +13,35 @@ const presentTables = async (context: MigrationContext) => {
   return present;
 };
 
+const indexNameFor = (args: { table: string; column: string }) => {
+  return `${args.table}_${args.column}_gin_idx`;
+};
+
 /**
  * `tags` and `system_tags` (`jsonb NOT NULL DEFAULT '{}'`) on workflows and
- * tasks. The default fills existing rows and every row the previous release
- * inserts without naming the columns, so no row is rewritten.
+ * tasks, each GIN-indexed with `jsonb_path_ops` for containment. The default
+ * fills existing rows and every row the previous release inserts without
+ * naming the columns, so no row is rewritten.
  */
 export const workTags = defineMigration({
   name: '2026-12-17-work-tags',
   description:
-    "tags and system_tags (jsonb NOT NULL DEFAULT '{}') on workflows and tasks.",
+    "tags and system_tags (jsonb NOT NULL DEFAULT '{}', GIN jsonb_path_ops) on workflows and tasks.",
   isApplied: async (context) => {
+    const built = await context.select<{ indexname: string }>({
+      sql: `SELECT indexname FROM pg_indexes
+              WHERE schemaname = current_schema()
+                AND indexname LIKE '%_tags_gin_idx'`,
+    });
+    const names = new Set(
+      built.map((index) => {
+        return index.indexname;
+      })
+    );
     for (const table of await presentTables(context)) {
       for (const column of WORK_TAG_COLUMNS) {
         if (!(await context.columnExists({ table, column }))) return false;
+        if (!names.has(indexNameFor({ table, column }))) return false;
       }
     }
     return true;
@@ -38,7 +54,8 @@ export const workTags = defineMigration({
       sql: tables
         .flatMap((table) => {
           return WORK_TAG_COLUMNS.map((column) => {
-            return `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} jsonb NOT NULL DEFAULT '{}'::jsonb;`;
+            return `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} jsonb NOT NULL DEFAULT '{}'::jsonb;
+CREATE INDEX IF NOT EXISTS ${indexNameFor({ table, column })} ON ${table} USING gin (${column} jsonb_path_ops);`;
           });
         })
         .join('\n'),

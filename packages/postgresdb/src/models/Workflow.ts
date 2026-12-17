@@ -27,6 +27,16 @@ import { WorkflowVersion } from './WorkflowVersion';
       unique: true,
       fields: ['public_id'],
     },
+    {
+      name: 'workflows_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'tags', operator: 'jsonb_path_ops' }],
+    },
+    {
+      name: 'workflows_system_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'system_tags', operator: 'jsonb_path_ops' }],
+    },
   ],
   hooks: {
     beforeValidate: (instance: Workflow) => {
