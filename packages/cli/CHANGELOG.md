@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.177.0](https://github.com/naturali-ai/engine/compare/v0.176.0...v0.177.0) (2026-12-17)
+
+### Features
+
+* **server:** formations, ingestion rules and policies carry system_tags ([#2567](https://github.com/naturali-ai/engine/issues/2567)) ([80521a9](https://github.com/naturali-ai/engine/commit/80521a9fccc08df513dd873bf5b4b9a034d492ff))
+
 # [0.176.0](https://github.com/naturali-ai/engine/compare/v0.175.0...v0.176.0) (2026-12-17)
 
 ### Features
