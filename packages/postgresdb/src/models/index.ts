@@ -1,7 +1,7 @@
 export { ActivityEntry } from './ActivityEntry';
 export { Actor } from './Actor';
-export { ActorIdentity } from './ActorIdentity';
 export { ActorAuthStaticCode } from './ActorAuthStaticCode';
+export { ActorIdentity } from './ActorIdentity';
 export { ActorSignInCode } from './ActorSignInCode';
 export { ActorSignInRequest } from './ActorSignInRequest';
 export { ActorToken } from './ActorToken';
