@@ -46,6 +46,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Sign in with the identity to reach the actor holding it, or unlink it there with {{DELETE /actors/{actor_id}/identities/{identity}}} first.',
   IDENTITY_LAST:
     'Link another identity with {{POST /actors/{actor_id}/identities}} first, or delete the actor.',
+  OAUTH_SIGN_IN_IDENTITY_UNKNOWN:
+    'Sign the person up another way first, or link the provider account to their actor with {{POST /oauth-connections}} and `link: true`; a sign-in with `create_actor: false` only finds an actor.',
   OAUTH_SIGN_IN_CODE_INVALID:
     'Sign the person in again with {{POST /oauth-connections}} and `sign_in: true`; a code works once, for 5 minutes, with a credential of its project.',
   ACTOR_ISSUER_NOT_CONFIGURED:

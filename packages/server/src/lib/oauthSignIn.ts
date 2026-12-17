@@ -6,10 +6,12 @@ import { db } from 'src/db';
 
 import { DomainError } from '../errors';
 import { findOrCreateActor } from './actorCreation';
+import { findActorIdentity } from './actorIdentityStore';
 import { actors } from './actors';
 import type { Transaction } from './dbTransaction';
 import {
   mapOauthSignInProfile,
+  type OauthSignInProfile,
   readOauthIdentity,
 } from './oauthClientIdentity';
 import type { OauthClientRow } from './oauthClients';
@@ -88,6 +90,41 @@ const settleConnection = async (args: {
 };
 
 /**
+ * The actor holding the identity read; created when none does, unless the
+ * sign-in was started with `create_actor: false`, which answers `null`.
+ */
+const resolveSignInActor = async (args: {
+  row: OauthConnectionRow;
+  client: OauthClientRow;
+  read: { externalId: string; profile: OauthSignInProfile };
+}): Promise<{ actorId: string; created: boolean } | null> => {
+  const { row, read } = args;
+  if (row.signInCreatesActor) {
+    const found = await findOrCreateActor({
+      projectId: row.projectId,
+      externalId: read.externalId,
+      name: read.profile.name ?? read.profile.username ?? read.externalId,
+      source: { type: 'oauth_client', oauthClientId: args.client.publicId },
+    });
+    return { actorId: found.actor.id, created: found.created };
+  }
+  const held = await db.sequelize.transaction((transaction: Transaction) => {
+    return findActorIdentity({
+      projectId: row.projectId,
+      identity: read.externalId,
+      transaction,
+    });
+  });
+  log('resolveSignInActor: existing only, held=%s', !!held);
+  if (!held) return null;
+  const actor = await db.Actor.findByPk(held.actorId, {
+    attributes: ['publicId'],
+    rejectOnEmpty: true,
+  });
+  return { actorId: actor.publicId, created: false };
+};
+
+/**
  * The callback of a sign-in: reads the person's account with the new access
  * token, finds or creates the actor `<provider>:<account id>`, connects it,
  * and issues the single-use code the app trades for an actor token.
@@ -107,13 +144,17 @@ export const completeOauthSignIn = async (args: {
   });
   if ('failure' in read) return failSignIn({ ...args, ...read });
 
-  const found = await findOrCreateActor({
-    projectId: row.projectId,
-    externalId: read.externalId,
-    name: read.profile.name ?? read.profile.username ?? read.externalId,
-    source: { type: 'oauth_client', oauthClientId: client.publicId },
-  });
-  const actor = await actors.getByPublicId({ id: found.actor.id });
+  const found = await resolveSignInActor({ row, client, read });
+  if (!found) {
+    return failSignIn({
+      ...args,
+      failure: new DomainError(
+        'OAUTH_SIGN_IN_IDENTITY_UNKNOWN',
+        'No actor of the project holds the identity the sign-in read, and the sign-in may not create one.'
+      ),
+    });
+  }
+  const actor = await actors.getByPublicId({ id: found.actorId });
   const target = await settleConnection({ row, actorRowId: actor.id });
   await markOauthConnectionConnected({
     row: target,
@@ -194,4 +235,25 @@ export const spendOauthSignInCode = async (args: {
   });
   log('spendOauthSignInCode: spent=%d', spent);
   if (spent !== 1) throw invalidCode();
+};
+
+/**
+ * Spends an unspent code of the caller's project and answers the actor it
+ * signed in, minting no token.
+ */
+export const redeemOauthSignInCode = async (args: {
+  code: unknown;
+  projectPublicId: string;
+}) => {
+  const now = new Date();
+  const found = await findOauthSignInCode({ ...args, now });
+  await db.sequelize.transaction((transaction: Transaction) => {
+    return spendOauthSignInCode({ code: args.code, transaction, now });
+  });
+  log('redeemOauthSignInCode: actor=%s', found.actorId);
+  return {
+    actor_id: found.actorId,
+    created: found.created,
+    profile: found.profile,
+  };
 };

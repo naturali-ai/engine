@@ -45,6 +45,11 @@ export const ERROR_CODES = {
     description:
       "A sign-in could not read the person's account: the OAuth client declares no `identity`, its `userinfo_url` refused the new access token or did not answer JSON, or the answer holds no account id at `id_path`. The callback redirects with `status=failed` and no `sign_in_code`.",
   },
+  OAUTH_SIGN_IN_IDENTITY_UNKNOWN: {
+    httpStatus: 400,
+    description:
+      'A sign-in started with `create_actor: false` read an account whose identity no actor of the project holds. The callback redirects with `status=failed`, creates no actor and keeps no connection.',
+  },
   OAUTH_SIGN_IN_CODE_INVALID: {
     httpStatus: 400,
     description:
