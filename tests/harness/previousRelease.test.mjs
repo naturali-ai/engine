@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 import {
   previousRelease,
   publishedImageOf,
-  RELEASE_REPOSITORIES,
+  RELEASE_REPOSITORY,
 } from '../../scripts/previousRelease.mjs';
 
 const changelog = [
@@ -132,31 +132,25 @@ describe('previousRelease fails closed', () => {
 });
 
 describe('publishedImageOf', () => {
-  test('asks each release repository in order and answers the first that has the tag', async () => {
+  test('answers the naturali/engine image when it has the tag', async () => {
     const asked = [];
     const imageOf = publishedImageOf({
       hasTag: async (args) => {
         asked.push(args.repository);
-        return args.repository === RELEASE_REPOSITORIES.at(-1);
+        return true;
       },
     });
-    assert.equal(
-      await imageOf('0.116.0'),
-      `${RELEASE_REPOSITORIES.at(-1)}:0.116.0`
-    );
-    assert.deepEqual(asked, RELEASE_REPOSITORIES);
+    assert.equal(await imageOf('0.116.0'), 'naturali/engine:0.116.0');
+    assert.deepEqual(asked, ['naturali/engine']);
+    assert.equal(RELEASE_REPOSITORY, 'naturali/engine');
   });
 
-  test('is null when no release repository has the tag', async () => {
+  test('is null when naturali/engine lacks the tag', async () => {
     const imageOf = publishedImageOf({
       hasTag: async () => {
         return false;
       },
     });
     assert.equal(await imageOf('0.116.0'), null);
-  });
-
-  test('releases publish to naturali/engine first', () => {
-    assert.equal(RELEASE_REPOSITORIES[0], 'naturali/engine');
   });
 });

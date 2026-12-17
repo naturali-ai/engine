@@ -23,9 +23,6 @@ const EXEMPT_FILES = [
   /^packages\/postgresdb\/src\/migrations\//,
   // Their tests seed those stored values.
   /^packages\/postgresdb\/tests\/unit\/tests\/(migrationHierarchicalSrns|migrationIamConditionKeys|migrationPlatformPriceRows(Contracted)?|srnRewrite)\.test\.ts$/,
-  // Releases cut before the rename are published only under the earlier
-  // Docker Hub repository, until a release is published as naturali/engine.
-  /^scripts\/previousRelease\.mjs$/,
 ];
 
 /** The directories whose files the site and the console serve as they are. */
