@@ -1,0 +1,15 @@
+{
+  "module": "actor-auth",
+  "operations": [
+    {
+      "operationId": "sendActorSignInCode",
+      "action": "actor-auth:SendActorSignInCode",
+      "description": "Email a person a sign-in code through the deployment's delivery URL"
+    },
+    {
+      "operationId": "verifyActorSignInCode",
+      "action": "actor-auth:VerifyActorSignInCode",
+      "description": "Trade an emailed sign-in code for an actor token"
+    }
+  ]
+}

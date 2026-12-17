@@ -99,6 +99,7 @@ const sidebars: SidebarsConfig = {
             'modules/chats',
             'modules/actors',
             'modules/actor-issuer',
+            'modules/actor-auth',
             'modules/actor-tokens',
             'modules/generations',
             'modules/chains',

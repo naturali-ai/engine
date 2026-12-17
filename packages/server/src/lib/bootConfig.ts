@@ -1,4 +1,8 @@
 import { readActorIssuerUrlTemplate } from './actorIssuer';
+import {
+  readActorSignInCodeDelivery,
+  readActorSignInCodesPerProjectPerDay,
+} from './actorSignInCodeSettings';
 import { readBcryptRounds } from './bcryptRounds';
 import { initDeploymentRegistrations } from './deploymentRegistrations';
 import {
@@ -28,6 +32,8 @@ export const loadBootConfig = (): void => {
   readUploadUrlTemplate();
   readActorIssuerUrlTemplate();
   readBcryptRounds();
+  readActorSignInCodeDelivery();
+  readActorSignInCodesPerProjectPerDay();
 };
 
 /**

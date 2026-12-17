@@ -90,6 +90,8 @@ export const PROJECT_CASCADE_ORDER = [
 
   'Conversation',
   'Session',
+  'ActorSignInCode',
+  'ActorSignInRequest',
   // Must precede OauthConnection and Actor, which its FKs point at.
   'OauthSignInCode',
   // Must precede Actor and OauthProviderClient, which its FKs point at.
