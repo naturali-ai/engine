@@ -130,6 +130,7 @@ import { taskDependencyDecisionEnd } from './2026-12-14-taskDependencyDecisionEn
 import { decisionMetadataJsonbContracted } from './2026-12-15-decisionMetadataJsonbContracted';
 import { formationMetadataJsonb } from './2026-12-17-formationMetadataJsonb';
 import { systemTags } from './2026-12-17-systemTags';
+import { systemTagsContracted } from './2026-12-17-systemTagsContracted';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -281,4 +282,5 @@ export const MIGRATIONS: Migration[] = [
   decisionMetadataJsonbContracted,
   systemTags,
   formationMetadataJsonb,
+  systemTagsContracted,
 ];

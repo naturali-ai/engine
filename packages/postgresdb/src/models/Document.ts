@@ -8,7 +8,6 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
-import { stateSystemTags } from '../utils/systemTags';
 import { File } from './File';
 
 @Table({
@@ -41,7 +40,6 @@ import { File } from './File';
   ],
   hooks: {
     beforeValidate: (instance: Document) => {
-      stateSystemTags(instance);
       if (!instance.publicId) {
         instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.document);
       }
@@ -99,8 +97,8 @@ export class Document extends Model {
    * The platform's own keys (`conversation`, `actor`, `agent`, `role`): no
    * tenant credential writes them; `iam:SystemTag/<key>` reads them.
    */
-  @Column({ type: DataType.JSONB, allowNull: true })
-  declare systemTags: Record<string, string> | null;
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare systemTags: Record<string, string>;
 
   /**
    * The chunking configuration the document was last (re-)ingested with.

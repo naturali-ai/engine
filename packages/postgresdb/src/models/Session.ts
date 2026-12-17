@@ -9,7 +9,6 @@ import {
 
 import { fillAgentPublicId } from '../utils/agentPublicId';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
-import { stateSystemTags } from '../utils/systemTags';
 import { Actor } from './Actor';
 import { Agent } from './Agent';
 import { Conversation } from './Conversation';
@@ -40,7 +39,6 @@ import { Project } from './Project';
   ],
   hooks: {
     beforeValidate: async (instance: Session, options) => {
-      stateSystemTags(instance);
       if (!instance.publicId) {
         instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.session);
       }
@@ -168,8 +166,8 @@ export class Session extends Model {
    * The platform's own keys (`conversation`, `actor`, `agent`, `role`): no
    * tenant credential writes them; `iam:SystemTag/<key>` reads them.
    */
-  @Column({ type: DataType.JSONB, allowNull: true })
-  declare systemTags: Record<string, string> | null;
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare systemTags: Record<string, string>;
 
   @Column({ type: DataType.DATE, allowNull: true, field: 'generating_at' })
   declare generatingAt: Date | null;

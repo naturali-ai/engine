@@ -17,13 +17,13 @@ export const SYSTEM_TAGGED_TABLES = [
 const PREFIX = 'system.';
 
 /** The `system.*` pairs of `bag`, unprefixed; `{}` when it holds none. */
-const systemPairs = (bag: string) => {
+export const systemPairs = (bag: string) => {
   return `COALESCE((SELECT jsonb_object_agg(substr(key, ${PREFIX.length + 1}), value)
     FROM jsonb_each(${bag}::jsonb) WHERE key LIKE '${PREFIX}%'), '{}'::jsonb)`;
 };
 
 /** `bag` without its `system.*` pairs; `NULL` stays `NULL`. */
-const tenantPairs = (bag: string) => {
+export const tenantPairs = (bag: string) => {
   return `CASE WHEN ${bag} IS NULL THEN NULL ELSE COALESCE((SELECT jsonb_object_agg(key, value)
     FROM jsonb_each(${bag}::jsonb) WHERE key NOT LIKE '${PREFIX}%'), '{}'::jsonb) END`;
 };
@@ -44,14 +44,14 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;`;
 
-const triggerName = (table: string) => {
+export const triggerName = (table: string) => {
   return `${table}_system_tags_from_previous_release`;
 };
 
 const OLD_CONDITION = '"iam:ResourceTag/system.';
 const NEW_CONDITION = '"iam:SystemTag/';
 
-const presentTables = async (context: MigrationContext) => {
+export const presentTables = async (context: MigrationContext) => {
   const present: string[] = [];
   for (const table of SYSTEM_TAGGED_TABLES) {
     if (
@@ -82,7 +82,7 @@ const presentGrantColumns = async (context: MigrationContext) => {
  * `.agent`, `.role`) move from `tags` into a `system_tags` bag beside it,
  * unprefixed, and stored policy conditions on them read `iam:SystemTag/<x>`.
  * A trigger moves the keys of a row the previous release inserts. The
- * contract drops the trigger, reruns both moves and makes `system_tags`
+ * contract drops the trigger, reruns the row move and makes `system_tags`
  * `NOT NULL`.
  */
 export const systemTags = defineMigration({

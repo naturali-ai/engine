@@ -8,7 +8,6 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
-import { stateSystemTags } from '../utils/systemTags';
 import { Actor } from './Actor';
 import { MemoryContent } from './MemoryContent';
 import { MemoryStore } from './MemoryStore';
@@ -50,7 +49,6 @@ export type MemorySource = (typeof MEMORY_SOURCES)[number];
   ],
   hooks: {
     beforeValidate: (instance: Memory) => {
-      stateSystemTags(instance);
       if (!instance.publicId) {
         instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.memory);
       }
@@ -148,8 +146,8 @@ export class Memory extends Model {
    * The platform's own keys (`conversation`, `actor`, `agent`, `role`): no
    * tenant credential writes them; `iam:SystemTag/<key>` reads them.
    */
-  @Column({ type: DataType.JSONB, allowNull: true })
-  declare systemTags: Record<string, string> | null;
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare systemTags: Record<string, string>;
 
   @Column({ type: DataType.JSON, allowNull: true })
   declare metadata: Record<string, unknown> | null;
