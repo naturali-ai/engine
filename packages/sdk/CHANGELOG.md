@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.176.0](https://github.com/naturali-ai/engine/compare/v0.175.0...v0.176.0) (2026-12-17)
+
+**Note:** Version bump only for package @naturali/engine-sdk
+
 # [0.175.0](https://github.com/naturali-ai/engine/compare/v0.174.0...v0.175.0) (2026-12-17)
 
 * feat(server)!: the engine's own tag keys move into system_tags (#2546) ([8add6f7](https://github.com/naturali-ai/engine/commit/8add6f78bc705be3083967613937d6e95a4166df)), closes [#2546](https://github.com/naturali-ai/engine/issues/2546)
