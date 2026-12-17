@@ -5,7 +5,7 @@
   "scripts": {
     "docusaurus": "docusaurus",
     "dev": "pnpm generate-all && docusaurus start",
-    "build": "pnpm generate-all && docusaurus build && pnpm advertise-markdown-twins && pnpm check-agent-surfaces && pnpm check-seo-metadata && pnpm check-directory-indexes",
+    "build": "pnpm generate-all && docusaurus build && pnpm advertise-markdown-twins && pnpm absolute-markdown-links && pnpm check-agent-surfaces && pnpm check-seo-metadata && pnpm check-directory-indexes",
     "swizzle": "docusaurus swizzle",
     "clear": "docusaurus clear",
     "serve": "docusaurus serve",
@@ -28,6 +28,7 @@
     "generate-page-twins": "tsx scripts/generatePageTwins.ts",
     "generate-error-codes-page": "tsx scripts/generateErrorCodesPage.ts",
     "advertise-markdown-twins": "tsx scripts/advertiseMarkdownTwins.ts",
+    "absolute-markdown-links": "tsx scripts/markdownLinks.ts",
     "check-agent-surfaces": "tsx scripts/checkAgentSurfaces.ts",
     "check-client-examples": "tsx scripts/checkClientExamples.ts",
     "check-seo-metadata": "tsx scripts/checkSeoMetadata.ts",

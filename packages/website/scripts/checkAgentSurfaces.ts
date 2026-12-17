@@ -15,6 +15,7 @@ import * as path from 'node:path';
 import * as url from 'node:url';
 
 import { BASE_URL } from '../src/data/site';
+import { linksOutsideBase, markdownSurfacesIn } from './markdownLinks';
 
 /** Machine-readable files that must exist in the build output. */
 export const REQUIRED_SURFACES = [
@@ -250,6 +251,23 @@ const alternateProblems = (raw: string | null): string[] => {
       ];
 };
 
+/**
+ * A Markdown surface is read outside the rendered site, so a root-relative
+ * link in it resolves against the naturali origin, not this site's base.
+ */
+export const markdownLinkProblems = (args: { outDir: string }): string[] => {
+  return markdownSurfacesIn({ outDir: args.outDir }).flatMap((relativePath) => {
+    const links = linksOutsideBase({
+      markdown: fs.readFileSync(path.join(args.outDir, relativePath), 'utf-8'),
+    });
+    return links.length > 0
+      ? [
+          `/${relativePath} links ${links.length} root-relative paths outside ${BASE_URL} (first: ${links[0]}; run markdownLinks.ts)`,
+        ]
+      : [];
+  });
+};
+
 export const checkBuild = (args: { outDir: string }): string[] => {
   const at = (relativePath: string) => {
     return readIfExists(path.join(args.outDir, relativePath));
@@ -268,27 +286,38 @@ export const checkBuild = (args: { outDir: string }): string[] => {
     ...llmsProblems(at('llms.txt')),
     ...agentInstructionProblems(at('agents.md')),
     ...alternateProblems(at('docs/introduction/index.html')),
+    ...markdownLinkProblems({ outDir: args.outDir }),
   ];
 };
 
-const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
+const __filename = url.fileURLToPath(import.meta.url);
 
-const outDir = path.resolve(__dirname, '..', process.argv[2] ?? 'build');
+// Importing this module, as its test does, must not read a build.
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(__filename)
+) {
+  const outDir = path.resolve(
+    path.dirname(__filename),
+    '..',
+    process.argv[2] ?? 'build'
+  );
 
-if (!fs.existsSync(outDir)) {
-  throw new Error(
-    `Build directory not found: ${outDir}. Run "docusaurus build" first.`
+  if (!fs.existsSync(outDir)) {
+    throw new Error(
+      `Build directory not found: ${outDir}. Run "docusaurus build" first.`
+    );
+  }
+
+  const problems = checkBuild({ outDir });
+
+  if (problems.length > 0) {
+    throw new Error(
+      `The build is missing agent-facing surfaces:\n  - ${problems.join('\n  - ')}`
+    );
+  }
+
+  process.stdout.write(
+    `[agent-surfaces] ${REQUIRED_SURFACES.length} surfaces present, page and 404 checks passed\n`
   );
 }
-
-const problems = checkBuild({ outDir });
-
-if (problems.length > 0) {
-  throw new Error(
-    `The build is missing agent-facing surfaces:\n  - ${problems.join('\n  - ')}`
-  );
-}
-
-process.stdout.write(
-  `[agent-surfaces] ${REQUIRED_SURFACES.length} surfaces present, page and 404 checks passed\n`
-);
