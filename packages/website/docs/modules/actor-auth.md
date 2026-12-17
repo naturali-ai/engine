@@ -1,5 +1,5 @@
 ---
-description: 'Actor auth signs a person in as an actor by a six-digit code emailed to them, delivered through the deployment URL you run, or by a static code fixed for one address.'
+description: 'Actor auth signs a person in as an actor by a six-digit code emailed through your delivery URL, or by a static code fixed for one address.'
 ---
 
 import Tabs from '@theme/Tabs';
