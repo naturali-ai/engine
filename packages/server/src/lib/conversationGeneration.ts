@@ -66,6 +66,7 @@ const runAgentGeneration = async (args: {
   toolContext?: Record<string, string>;
   abortSignal?: AbortSignal;
   sessionId?: string;
+  actorId?: string;
   authority: WorkAuthority | null;
   authUser: AuthUser | undefined;
   initiatorGenerationId?: string | null;
@@ -79,6 +80,7 @@ const runAgentGeneration = async (args: {
     toolContext: args.toolContext,
     abortSignal: args.abortSignal,
     sessionId: args.sessionId,
+    actorId: args.actorId,
     // Persisted on the generation: a `write_memory` call mid-turn records its
     // generation, which the id walks up to its conversation, and a turn resumed
     // from a client-tool pause is stored after the snapshot it read.
@@ -362,6 +364,9 @@ export const generateConversationMessage = async (args: {
   // caller that knows the session behind the turn (the actor is derived from
   // it). Plain conversation generations leave it unset.
   sessionId?: string;
+  // The author of the message the turn answers, when it is not the session's
+  // actor; validated by the session entry point.
+  actorId?: string;
   // The authority the turn's calls run under: the driving request's, or the
   // one a request-less continuation stores.
   authority: WorkAuthority | null;
@@ -398,6 +403,7 @@ export const generateConversationMessage = async (args: {
     toolContext: args.toolContext,
     abortSignal: args.abortSignal,
     sessionId: args.sessionId,
+    actorId: args.actorId,
     authority: args.authority,
     authUser: args.authUser,
     initiatorGenerationId: args.initiatorGenerationId,

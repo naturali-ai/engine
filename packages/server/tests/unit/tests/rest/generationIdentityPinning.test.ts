@@ -20,6 +20,7 @@ describe('tool context identity keys on a generation', () => {
   let agentId: string;
   let sessionId: string;
   let actorId: string;
+  let projectId: string;
   const actorExternalId = '+15559876543';
 
   const FORGED = {
@@ -74,7 +75,7 @@ describe('tool context identity keys on a generation', () => {
     const project = await asAdmin()
       .post('/api/v1/projects')
       .send({ name: 'Identity Pinning Project' });
-    const projectId = project.body.id;
+    projectId = project.body.id;
 
     const provider = await asAdmin().post('/api/v1/ai-providers').send({
       project_id: projectId,
@@ -171,6 +172,37 @@ describe('tool context identity keys on a generation', () => {
       expect(headers['x-naturali-engine-context-actor_external_id']).toBe(
         actorExternalId
       );
+    });
+  });
+
+  describe('POST /api/v1/sessions/:session_id/messages', () => {
+    test("the turn a message starts carries its author's identity, not the session actor's", async () => {
+      const author = await asAdmin().post('/api/v1/actors').send({
+        project_id: projectId,
+        name: 'Second Participant',
+        external_id: '+15550001111',
+      });
+      const autoSession = await asAdmin()
+        .post('/api/v1/sessions')
+        .send({ agent_id: agentId, actor_id: actorId, auto_generate: true });
+      expect(autoSession.status).toBe(201);
+
+      const request = await toolRequestOf(async () => {
+        const res = await asAdmin()
+          .post(`/api/v1/sessions/${autoSession.body.id}/messages`)
+          .send({ message: 'Where is my order?', actor_id: author.body.id });
+        return { status: res.status === 201 ? 200 : res.status };
+      });
+
+      expect(request.headers['x-naturali-engine-context-session_id']).toBe(
+        autoSession.body.id
+      );
+      expect(request.headers['x-naturali-engine-context-actor_id']).toBe(
+        author.body.id
+      );
+      expect(
+        request.headers['x-naturali-engine-context-actor_external_id']
+      ).toBe('+15550001111');
     });
   });
 });

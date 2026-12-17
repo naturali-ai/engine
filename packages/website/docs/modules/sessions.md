@@ -60,6 +60,8 @@ When creating a session message (`POST .../messages`), send one of:
 
 An optional `idempotency_key` string can accompany either variant — see [Idempotency](#idempotency).
 
+An optional `actor_id` names the message's author when it is not the session's actor — see [A message's author](#a-messages-author).
+
 ### Generated turn
 
 What [`POST /api/v1/sessions/{session_id}/generate`](/docs/api/sessions/generate-session-response) with `?wait=true`, an auto-generating [`POST /api/v1/sessions/{session_id}/messages`](/docs/api/sessions/add-session-message) and [`POST /api/v1/sessions/{session_id}/tool-outputs`](/docs/api/sessions/submit-session-tool-outputs) answer. It is the body [conversation generate](./conversations.md#generating-the-next-message) answers.
@@ -127,11 +129,17 @@ Key-value string pairs, set on [`POST /api/v1/sessions`](/docs/api/sessions/crea
 
 ### The Session's End User (Actor)
 
-A session has an end user only when `actor_id` is supplied on create; [Actors](./actors.md) are never auto-created here. End-user attribution on the resulting [usage](./usage.md#end-user-attribution) events is derived from the session's actor, so a session without one produces generations that match no `actor`-scoped [quota](./quotas.md#actor-scope). Attach an actor before relying on a per-user spend cap.
+A session has an end user only when `actor_id` is supplied on create; [Actors](./actors.md) are never auto-created here. End-user attribution on the resulting [usage](./usage.md#end-user-attribution) events is derived from the session's actor (or [a message's author](#a-messages-author)), so a session without one produces generations that match no `actor`-scoped [quota](./quotas.md#actor-scope). Attach an actor before relying on a per-user spend cap.
 
 The session's [conversation](./conversations.md) is its actor's: it carries the session's `actor_id` (none for a session without one), set when the session creates it and never changed. A request serving that actor reads the session's history through [`GET /api/v1/sessions/{session_id}/messages`](/docs/api/sessions/list-session-messages), and a [memory rule](./memories.md#memory-rules) firing on a session turn writes memories of that actor.
 
 A request that [serves an actor](./actors.md#work-an-actors-turn-starts) reaches that actor's sessions only: another actor's session, or one with no actor, is `404` on every `/sessions/{session_id}` route, a listing returns the actor's own, and a create or a listing whose `actor_id` names another actor (a create naming none included) is `400 ACTOR_MISMATCH`.
+
+### A message's author
+
+A session with several participants (a group thread) names who wrote each message: `actor_id` on [`POST /api/v1/sessions/{session_id}/messages`](/docs/api/sessions/add-session-message) stores the message with that [Actor](./actors.md) as its author, so the history the model reads labels it `[<that actor's name>]`. The turn that message starts runs for that actor: its [tool context](#tool-context) identity keys, the [playbook cases](./playbooks.md) and [memories](./memories.md) it reads, its [actor quotas](./quotas.md#actor-scope) and its usage attribution are the author's. The session keeps its own actor; a later turn the message did not start runs for it.
+
+The author is an actor of the session's project the caller may read (`actors:GetActor`); an actor elsewhere is `400 ACTOR_NOT_FOUND`, one the caller may not read `403 FORBIDDEN`. Omitted, the message is the session's actor's.
 
 ### Session cost
 
@@ -325,11 +333,11 @@ When a generation is triggered through a session, the server injects these keys 
 
 | Injected key        | Forwarded header                              | Value                                                  |
 | ------------------- | --------------------------------------------- | ------------------------------------------------------ |
-| `actor_id`          | `X-Naturali-Engine-Context-actor_id`          | Public ID of the session's actor; omitted if not set   |
-| `actor_external_id` | `X-Naturali-Engine-Context-actor_external_id` | External ID of the session's actor; omitted if not set |
+| `actor_id`          | `X-Naturali-Engine-Context-actor_id`          | Public ID of the turn's actor ([the message's author](#a-messages-author), else the session's); omitted if none   |
+| `actor_external_id` | `X-Naturali-Engine-Context-actor_external_id` | External ID of that actor; omitted if not set |
 | `session_id`        | `X-Naturali-Engine-Context-session_id`        | Public ID of the session; always present               |
 
-These three keys are always taken from the session and actor: a caller-provided `actor_id`, `actor_external_id` or `session_id`, in the session's stored `tool_context` or a per-request one, is ignored. Any other key still wins in the usual way (a per-request value overrides the session's stored value).
+These three keys are always taken from the session and the turn's actor: a caller-provided `actor_id`, `actor_external_id` or `session_id`, in the session's stored `tool_context` or a per-request one, is ignored. Any other key still wins in the usual way (a per-request value overrides the session's stored value).
 
 `actor_external_id` carries the actor's `external_id` to every `http` and `mcp` tool the agent calls; see [Actors](./actors.md#external_id-and-idempotent-creation) if that value holds PII.
 

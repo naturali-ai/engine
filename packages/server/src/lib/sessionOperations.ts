@@ -11,6 +11,7 @@ import {
   storeResumedConversationTurn,
 } from './conversationGeneration';
 import { mapGeneratedTurn } from './generatedTurn';
+import { requireCallerActor } from './generationAttribution';
 import { sessionIncludes } from './sessionAccessor';
 import { triggerOrScheduleGeneration } from './sessionDelayHelpers';
 import { emitGenerationStarted } from './sessionGenerationHelpers';
@@ -126,6 +127,8 @@ const requireSessionAgent = (
 export const generateSessionResponse = async (args: {
   agentId: number;
   sessionId: string;
+  // The author of the message the turn answers, when not the session's actor.
+  actorId?: string;
   model?: string;
   toolContext?: Record<string, string>;
   // The authority the turn's calls run under: the driving request's, or the
@@ -196,10 +199,11 @@ export const generateSessionResponse = async (args: {
       model: args.model,
       toolContext: mergedToolContext,
       abortSignal: controller.signal,
-      // The actor is derived from the session record, never read off
-      // `mergedToolContext` — that bag is caller-overridable, so trusting it
-      // would let a caller bill another actor.
+      // The actor is a typed argument or the session record's, never read
+      // off `mergedToolContext` — that bag is caller-overridable, so trusting
+      // it would let a caller bill another actor.
       sessionId: session.publicId,
+      actorId: args.actorId,
       authority: args.authority,
       authUser: args.authUser,
       initiatorGenerationId: args.initiatorGenerationId,
@@ -246,9 +250,23 @@ const findSessionAcceptingMessages = async (args: {
   return session;
 };
 
+/** The public id of the actor a session message names as its author, if any. */
+const messageAuthor = async (args: {
+  actorId: unknown;
+  projectId: number;
+  authority: WorkAuthority | null;
+  caller: AuthUser | undefined;
+}): Promise<string | undefined> => {
+  if (args.actorId === undefined) return undefined;
+  return (await requireCallerActor(args)).publicId;
+};
+
 export const addSessionMessage = async (args: {
   agentId: number;
   sessionId: string;
+  // The message's author, an actor of the session's project the caller may
+  // read; absent, the session's actor.
+  actorId?: unknown;
   message?: string;
   documentId?: string;
   fileIds?: string[];
@@ -271,22 +289,23 @@ export const addSessionMessage = async (args: {
   const conversation = session.conversation as InstanceType<
     (typeof db)['Conversation']
   >;
-  const actor = (
-    session as unknown as {
-      actor?: InstanceType<(typeof db)['Actor']> | null;
-    }
-  ).actor;
-
   assertSessionMessageInput({
     message: args.message,
     documentId: args.documentId,
     fileIds: args.fileIds,
   });
 
+  const author = await messageAuthor({
+    actorId: args.actorId,
+    projectId: session.projectId,
+    authority: args.authority,
+    caller: args.authUser,
+  });
+
   const { resolvedContent, userMsg } = await addResolvedSessionUserMessage({
     conversationId: conversation.publicId,
     projectId: conversation.projectId,
-    actorId: actor?.publicId ?? null,
+    actorId: author ?? session.actor?.publicId ?? null,
     message: args.message,
     documentId: args.documentId,
     fileIds: args.fileIds,
@@ -299,6 +318,7 @@ export const addSessionMessage = async (args: {
           documentId: args.documentId,
           fileIds: args.fileIds,
           toolContext: args.toolContext,
+          actorId: author,
         })
       : undefined,
   });
@@ -321,6 +341,7 @@ export const addSessionMessage = async (args: {
     session,
     agentId: args.agentId,
     sessionId: args.sessionId,
+    actorId: author,
     savedContent,
     savedDocumentId,
     toolContext: args.toolContext,

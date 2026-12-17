@@ -1546,6 +1546,14 @@ components:
                 Files the turn sends the model natively, in this order, with or
                 without `message`. Each is a file of the session's project the
                 caller may download (`files:DownloadFile`).
+            actor_id:
+              x-naturali-engine-ref: actors
+              type: string
+              description: >-
+                The message's author, an actor of the session's project the
+                caller may read (`actors:GetActor`). The message is stored with
+                it, and the turn it starts runs for it: its tool context,
+                cases, memories and actor quotas. Omitted, the session's actor.
             tool_context:
               type: object
               additionalProperties:
@@ -1578,6 +1586,14 @@ components:
               x-naturali-engine-ref: documents
               type: string
               description: Public ID of a document used as the user message content.
+            actor_id:
+              x-naturali-engine-ref: actors
+              type: string
+              description: >-
+                The message's author, an actor of the session's project the
+                caller may read (`actors:GetActor`). The message is stored with
+                it, and the turn it starts runs for it: its tool context,
+                cases, memories and actor quotas. Omitted, the session's actor.
             tool_context:
               type: object
               additionalProperties:

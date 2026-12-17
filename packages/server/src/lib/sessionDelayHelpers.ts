@@ -23,6 +23,7 @@ export const scheduleDelayedGeneration = (args: {
   sessionKey: string;
   agentId: number;
   sessionId: string;
+  actorId?: string;
   delayMs: number;
   toolContext?: Record<string, string>;
   authority: WorkAuthority | null;
@@ -40,6 +41,7 @@ export const scheduleDelayedGeneration = (args: {
       .generateFn({
         agentId: args.agentId,
         sessionId: args.sessionId,
+        actorId: args.actorId,
         toolContext: args.toolContext,
         authority: args.authority,
         authUser: args.authUser,
@@ -57,6 +59,7 @@ export const triggerOrScheduleGeneration = (args: {
   session: InstanceType<(typeof db)['Session']>;
   agentId: number;
   sessionId: string;
+  actorId?: string;
   savedContent: string | null;
   savedDocumentId: string | undefined;
   toolContext?: Record<string, string>;
@@ -76,6 +79,7 @@ export const triggerOrScheduleGeneration = (args: {
       sessionKey,
       agentId: args.agentId,
       sessionId: args.sessionId,
+      actorId: args.actorId,
       delayMs,
       toolContext: args.toolContext,
       authority: args.authority,
@@ -94,6 +98,7 @@ export const triggerOrScheduleGeneration = (args: {
     session: args.session,
     agentId: args.agentId,
     sessionId: args.sessionId,
+    actorId: args.actorId,
     toolContext: args.toolContext,
     authority: args.authority,
     authUser: args.authUser,

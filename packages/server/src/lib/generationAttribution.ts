@@ -37,52 +37,50 @@ type ResolvedEndUser = {
 
 const NO_END_USER: ResolvedEndUser = { actor: null, session: null };
 
+const endUserActor = (
+  actor: InstanceType<(typeof db)['Actor']> | null
+): ResolvedEndUser['actor'] => {
+  if (!actor) return null;
+  return {
+    id: actor.id as number,
+    publicId: actor.publicId,
+    externalId: actor.externalId ?? null,
+  };
+};
+
 /**
  * The one answer to who a generation runs for, read by its record, its actor
  * quotas, its rollout split and its pinned tool identity alike.
  *
- * A named session wins and supplies the actor, so "actor A billed under actor
- * B's session" stays unrepresentable; an actor stands alone only with no
- * session. Scoped to `projectId` when given. Unresolvable ids yield nulls
- * rather than throwing: entry points validate up front, and losing a
- * dimension later must not block the work being metered.
+ * The actor is the one named, else the session's: a session turn names the
+ * author of the message it answers, which its entry point validated in the
+ * session's project (`requireCallerActor`). Scoped to `projectId` when given.
+ * Unresolvable ids yield nulls rather than throwing: entry points validate up
+ * front, and losing a dimension later must not block the work being metered.
  */
 export const resolveGenerationEndUser = async (
   args: GenerationEndUser & { projectId?: number }
 ): Promise<ResolvedEndUser> => {
   const scope =
     args.projectId === undefined ? {} : { projectId: args.projectId };
-  if (args.sessionId) {
-    const session = await db.Session.findOne({
-      where: { publicId: args.sessionId, ...scope },
-      include: [{ model: db.Actor, as: 'actor' }],
-    });
-    if (!session) return NO_END_USER;
-    const actor = session.actor ?? null;
-    return {
-      session: { id: session.id as number },
-      actor: actor
-        ? {
-            id: actor.id as number,
-            publicId: actor.publicId,
-            externalId: actor.externalId ?? null,
-          }
-        : null,
-    };
-  }
-  if (!args.actorId) return NO_END_USER;
-  const actor = await db.Actor.findOne({
-    where: { publicId: args.actorId, ...scope },
-  });
+  const session = args.sessionId
+    ? await db.Session.findOne({
+        where: { publicId: args.sessionId, ...scope },
+        include: [{ model: db.Actor, as: 'actor' }],
+      })
+    : null;
+  if (args.sessionId && !session) return NO_END_USER;
+  const actor = args.actorId
+    ? await db.Actor.findOne({
+        where: {
+          publicId: args.actorId,
+          ...(session ? { projectId: session.projectId } : scope),
+        },
+      })
+    : (session?.actor ?? null);
   return {
-    session: null,
-    actor: actor
-      ? {
-          id: actor.id as number,
-          publicId: actor.publicId,
-          externalId: actor.externalId ?? null,
-        }
-      : null,
+    session: session ? { id: session.id as number } : null,
+    actor: endUserActor(actor),
   };
 };
 
@@ -215,19 +213,15 @@ export const resolveServerToolContextIdentity = async (
 };
 
 /**
- * The bag a direct call with no session forwards when its caller names an
- * actor: the actor must exist in the calling project, and its identity is
- * stamped as a session's would be, so the identity keys stay server-derived.
+ * An actor a caller names for work in `projectId`: it must exist there and the
+ * caller must be able to read it (`actors:GetActor`).
  */
-export const pinCallerActorToolContext = async (args: {
-  toolContext?: Record<string, string>;
+export const requireCallerActor = async (args: {
   actorId: unknown;
   projectId: number;
-  /** The caller, who must be able to read the actor it names. */
   authority: WorkAuthority | null;
   caller?: AuthUser;
-}): Promise<Record<string, string> | undefined> => {
-  if (args.actorId === undefined) return args.toolContext;
+}): Promise<{ publicId: string; externalId: string | null }> => {
   if (typeof args.actorId !== 'string') {
     throw new DomainError('VALIDATION_FAILED', 'actor_id must be a string.', {
       field: 'actor_id',
@@ -262,6 +256,23 @@ export const pinCallerActorToolContext = async (args: {
       },
     ],
   });
+  return { publicId: actor.publicId, externalId: actor.externalId };
+};
+
+/**
+ * The bag a direct call with no session forwards when its caller names an
+ * actor (`requireCallerActor`): its identity is stamped as a session's would
+ * be, so the identity keys stay server-derived.
+ */
+export const pinCallerActorToolContext = async (args: {
+  toolContext?: Record<string, string>;
+  actorId: unknown;
+  projectId: number;
+  authority: WorkAuthority | null;
+  caller?: AuthUser;
+}): Promise<Record<string, string> | undefined> => {
+  if (args.actorId === undefined) return args.toolContext;
+  const actor = await requireCallerActor(args);
   return pinServerIdentityToolContext({
     toolContext: args.toolContext,
     identity: {

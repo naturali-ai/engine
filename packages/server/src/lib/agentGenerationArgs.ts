@@ -38,8 +38,9 @@ export type CreateGenerationArgs = {
   // actor is derived. Set by the session path; absent for direct API
   // generations, triggers, and orchestration nodes — no end user behind them.
   sessionId?: string;
-  // An actor with no session, validated by the entry point that names it
-  // (`assertCallerEndUser`); ignored beside a session. Set by ingestion.
+  // The actor the turn runs for, validated by the entry point that names it:
+  // ingestion's (`assertCallerEndUser`), or a session message's author
+  // (`requireCallerActor`). Beside a session, it replaces the session's actor.
   actorId?: string;
   // The conversation this turn answers, set by the conversation path only.
   conversation?: GenerationConversation;
