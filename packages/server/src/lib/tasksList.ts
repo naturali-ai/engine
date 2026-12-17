@@ -40,9 +40,14 @@ registerResourceFieldMap({
   parentIdColumn: { column: 'publicId', alias: 'workflow' },
 });
 
+/** How many task ids one `ids` filter names at most. */
+export const TASK_LIST_IDS_MAX = 100;
+
 /** The filters `listTasks` and `getTaskGraph` share. */
 export type TaskListFilters = {
   projectIds: ProjectScope;
+  /** Only the tasks with these public ids; an unknown one matches nothing. */
+  ids?: readonly string[];
   workflowId?: string;
   state?: string;
   statuses?: readonly ('open' | 'closed')[];
@@ -97,15 +102,23 @@ const policyFragments = (where: Record<string, unknown> | undefined) => {
   return hasPolicyConstraints(where) ? [where] : [];
 };
 
-const listWhere = (
-  args: TaskListFilters & ResolvedIds
-): Record<string, unknown> => {
-  const where: Record<string, unknown> = projectScopeWhere({
-    projectIds: args.projectIds,
-  });
+/** The filters each comparing one column to the values given. */
+const columnWhere = (args: TaskListFilters): Record<string, unknown> => {
+  const where: Record<string, unknown> = {};
+  if (args.ids) where.publicId = [...args.ids];
   if (args.state) where.state = args.state;
   if (args.statuses?.length) where.status = args.statuses;
   if (args.assignee) where.assignee = args.assignee;
+  return where;
+};
+
+const listWhere = (
+  args: TaskListFilters & ResolvedIds
+): Record<string, unknown> => {
+  const where: Record<string, unknown> = {
+    ...projectScopeWhere({ projectIds: args.projectIds }),
+    ...columnWhere(args),
+  };
 
   const nullableFilters = {
     automationStatus: args.automationStatuses,
@@ -207,17 +220,33 @@ const pageReader = () => {
   return { read, map };
 };
 
-export const listTasks = async (
-  args: TaskListFilters & {
-    /** Absent: newest first, paged by cursor. `next`: pull order, one page. */
-    order?: TaskListOrder;
-    limit?: number;
-    cursor?: string;
-  }
-) => {
+type ListTasksArgs = TaskListFilters & {
+  /** Absent: newest first, paged by cursor. `next`: pull order, one page. */
+  order?: TaskListOrder;
+  limit?: number;
+  cursor?: string;
+};
+
+/**
+ * What a cursor is bound to: every filter, so a cursor from one listing is
+ * refused on another. Not the compiled policy, which the caller's grants decide.
+ */
+const cursorFilters = (args: ListTasksArgs): Record<string, unknown> => {
+  const {
+    policyWhere: _policyWhere,
+    order: _order,
+    limit: _limit,
+    cursor: _cursor,
+    ...filters
+  } = args;
+  return filters;
+};
+
+export const listTasks = async (args: ListTasksArgs) => {
   log(
-    'listTasks: projectIds=%o workflowId=%s state=%s statuses=%o upstreamOf=%s metadata=%o order=%s',
+    'listTasks: projectIds=%o ids=%o workflowId=%s state=%s statuses=%o upstreamOf=%s metadata=%o order=%s',
     args.projectIds,
+    args.ids,
     args.workflowId,
     args.state,
     args.statuses,
@@ -243,21 +272,7 @@ export const listTasks = async (
   return paginatedList({
     limit: args.limit,
     cursor: args.cursor,
-    filters: {
-      projectIds: args.projectIds,
-      workflowId: args.workflowId,
-      state: args.state,
-      statuses: args.statuses,
-      automationStatuses: args.automationStatuses,
-      priorities: args.priorities,
-      assignee: args.assignee,
-      blocked: args.blocked,
-      upstreamOf: args.upstreamOf,
-      linkedFrom: args.linkedFrom,
-      linkedTo: args.linkedTo,
-      linkKind: args.linkKind,
-      metadata: args.metadata,
-    },
+    filters: cursorFilters(args),
     where,
     order: [['createdAt', 'DESC']],
     query: ({ where: pageWhere, limit, order }) => {

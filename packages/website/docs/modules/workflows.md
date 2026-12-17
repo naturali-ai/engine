@@ -672,6 +672,41 @@ Firing a `requires_approval: true` transition (user, API key or automation outco
 - **Reject** → the gate clears; history gets a note (`principal_type: approval`, `transition: null`). The task never moved.
 - **Expire** → the decisions expiry sweep clears the gate and appends an expiry note.
 
+### Listing known tasks
+
+`ids` narrows [`GET /tasks`](/docs/api/tasks/list-tasks) to the tasks it names, repeated once per id as `status` is: `?ids=task_a&ids=task_b`. Every other filter narrows the same set, so one call answers which of a known set of tasks are in a state, blocked, or match a `metadata` question.
+
+- An unknown id, or a task the caller may not read, is absent; it is not an error.
+- At most 100 ids. More, or an empty value, is `400 VALIDATION_FAILED` with `meta.parameter` `ids`.
+- A cursor carries the set: the next page is asked with the same `ids`.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine list-tasks --ids "$TASK_A" --ids "$TASK_B" --state todo --blocked false
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data: ready } = await naturaliEngine.tasks.listTasks({
+  query: { ids: [TASK_A, TASK_B], state: 'todo', blocked: 'false' },
+});
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -s "$NATURALI_ENGINE_URL/api/v1/tasks?ids=$TASK_A&ids=$TASK_B&state=todo&blocked=false" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+</TabItem>
+</Tabs>
+
 ### Finding a task by its text
 
 [Knowledge search](./knowledge.md#tasks) reads a task's title and every string in its payload: a `query` naming a word of either returns the task as a `task` result, to a caller holding `tasks:GetTask` on it. Each write is what the next search reads, and a deleted task is gone from it. Full-text matching costs nothing; with the project's `task_retrieval` set to `embed`, each write that changes the title or payload also embeds the task, and `similar_to_task_id` finds the tasks closest to one.
