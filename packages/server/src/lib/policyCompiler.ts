@@ -56,16 +56,6 @@ const rooted = (
   };
 };
 
-/**
- * Every tagged model carries the platform's `systemTags` beside its `tags`,
- * so a registration naming one names both.
- */
-const systemTagsBeside = (
-  spec: ColumnSpec | undefined
-): ColumnSpec | undefined => {
-  return spec && { ...spec, column: 'systemTags' };
-};
-
 const columnsOf = (map: ResourceFieldMap, root?: string): RowColumns => {
   return {
     // Stryker disable next-line LogicalOperator: publicIdColumn is required, so rooted never answers undefined.
@@ -74,8 +64,6 @@ const columnsOf = (map: ResourceFieldMap, root?: string): RowColumns => {
     path: rooted(map.pathColumn, root),
     tags: rooted(map.tagsColumn, root),
     parentTags: rooted(map.parentTagsColumn, root),
-    systemTags: rooted(systemTagsBeside(map.tagsColumn), root),
-    parentSystemTags: rooted(systemTagsBeside(map.parentTagsColumn), root),
   };
 };
 
@@ -108,10 +96,11 @@ const assertListable = (map: ResourceFieldMap, parent?: ListParent): void => {
  */
 const taggedBags = (map: ResourceFieldMap) => {
   const rowTagged = map.tagsColumn !== undefined;
-  // Stryker disable next-line OptionalChaining,BooleanLiteral: parentType is a catalog SRN type; with no parent, parentTagged is unread.
+  // Stryker disable OptionalChaining,BooleanLiteral: parentType is a catalog SRN type; with no parent, parentTagged is unread.
   const parentTagged = map.parentType
     ? !!findSrnType(map.parentType)?.tagged
     : false;
+  // Stryker restore OptionalChaining,BooleanLiteral
   return {
     rowTagged,
     rowSystemTagged: rowTagged,

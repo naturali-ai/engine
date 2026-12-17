@@ -161,18 +161,22 @@ describe('validateOrchestrationGraph', () => {
   });
 
   describe('edges', () => {
-    test('flags an edge referencing an unknown node', () => {
+    test.each([
+      { edge: { from: 'a', to: 'ghost' }, end: 'to' },
+      { edge: { from: 'ghost', to: 'a' }, end: 'from' },
+    ])('flags an edge whose $end names an unknown node', ({ edge, end }) => {
       const result = validate({
         nodes: [{ id: 'a', type: 'transform', expression: 1 }],
-        edges: [{ from: 'a', to: 'ghost' }],
+        edges: [edge],
       });
       expect(result.valid).toBe(false);
-      expect(result.problems).toContainEqual(
-        expect.objectContaining({
-          path: 'edges[0].to',
-          message: expect.stringContaining("unknown node 'ghost'"),
-        })
-      );
+      expect(result.problems).toEqual([
+        {
+          code: 'UNKNOWN_NODE',
+          path: `edges[0].${end}`,
+          message: "Edge references unknown node 'ghost'.",
+        },
+      ]);
     });
 
     test('flags an edge condition naming an unknown error code', () => {
@@ -271,14 +275,14 @@ describe('validateOrchestrationGraph', () => {
         },
       });
       expect(result.valid).toBe(false);
-      expect(result.problems).toContainEqual(
-        expect.objectContaining({
+      expect(result.problems).toEqual([
+        {
+          code: 'UNWRITTEN_STATE_KEY',
           path: 'nodes[1].input_mapping.val',
-          message: expect.stringContaining(
-            "no upstream node writes 'state.missing'"
-          ),
-        })
-      );
+          message:
+            "references state.missing but no upstream node writes 'state.missing'; it is not declared in input_schema either.",
+        },
+      ]);
     });
 
     test('does not error on an unwritten ref when no input_schema is declared (open contract)', () => {
@@ -414,6 +418,27 @@ describe('validateOrchestrationGraph', () => {
       expect(result.valid).toBe(true);
     });
 
+    test('closes the input contract on the own keys of a schema with no `properties` key', () => {
+      const result = validate({
+        nodes: [
+          {
+            id: 'a',
+            type: 'transform',
+            expression: 1,
+            inputMapping: { val: { var: 'fromRunInput' } },
+          },
+        ],
+        edges: [],
+        inputSchema: { type: 'object', seed: { type: 'string' } },
+      });
+      expect(result.problems).toEqual([
+        expect.objectContaining({
+          code: 'UNWRITTEN_STATE_KEY',
+          path: 'nodes[0].input_mapping.val',
+        }),
+      ]);
+    });
+
     test('keeps the input contract open when the schema has only keywords', () => {
       const result = validate({
         nodes: [
@@ -519,12 +544,47 @@ describe('validateOrchestrationGraph', () => {
         ],
       });
       expect(result.valid).toBe(true);
-      expect(result.warnings).toContainEqual(
-        expect.objectContaining({
+      expect(result.warnings).toEqual([
+        {
+          code: 'CONDITIONAL_STATE_KEY',
           path: 'nodes[3].input_mapping.val',
-          message: expect.stringContaining('conditional branch'),
-        })
-      );
+          message:
+            'state.branch is only written on a conditional branch and may be undefined when this node runs.',
+        },
+      ]);
+    });
+
+    test('a writer that dominates the reader guarantees the key, beside a conditional writer', () => {
+      const result = validate({
+        nodes: [
+          {
+            id: 'cond',
+            type: 'condition',
+            expression: 'yes',
+            stateMapping: { 'state.branch': { var: 'output.result' } },
+          },
+          {
+            id: 'yes_node',
+            type: 'transform',
+            expression: 1,
+            stateMapping: { 'state.branch': { var: 'output.result' } },
+          },
+          { id: 'no_node', type: 'transform', expression: 2 },
+          {
+            id: 'join',
+            type: 'transform',
+            expression: 1,
+            inputMapping: { val: { var: 'branch' } },
+          },
+        ],
+        edges: [
+          { from: 'cond', to: 'yes_node', condition: 'yes' },
+          { from: 'cond', to: 'no_node', condition: 'no' },
+          { from: 'yes_node', to: 'join' },
+          { from: 'no_node', to: 'join' },
+        ],
+      });
+      expect(result).toEqual({ valid: true, problems: [], warnings: [] });
     });
 
     test('does not produce a false error when both branches write the key', () => {
@@ -574,6 +634,10 @@ describe('validateOrchestrationGraph', () => {
           },
         ],
         edges: [{ from: 'ghost', to: 'b' }],
+        inputSchema: {
+          type: 'object',
+          properties: { other: { type: 'string' } },
+        },
       });
       // The dangling-edge error is reported; reachability is not analysed.
       expect(
@@ -586,6 +650,131 @@ describe('validateOrchestrationGraph', () => {
           return e.path === 'nodes[0].input_mapping.val';
         })
       ).toBe(false);
+    });
+  });
+
+  describe('node artifact references', () => {
+    const CLOSED = {
+      type: 'object',
+      properties: { other: { type: 'string' } },
+    };
+    const reading = (ref: string): OrchestrationNode => {
+      return {
+        id: 'reader',
+        type: 'transform',
+        expression: 1,
+        inputMapping: { val: { var: ref } },
+      };
+    };
+
+    test('accepts a reference to an upstream node', () => {
+      const result = validate({
+        nodes: [
+          { id: 'a', type: 'transform', expression: 1 },
+          reading('nodes.a.output'),
+        ],
+        edges: [{ from: 'a', to: 'reader' }],
+      });
+      expect(result).toEqual({ valid: true, problems: [], warnings: [] });
+    });
+
+    test.each([
+      { ref: 'nodes.a.output', what: 'a parallel node' },
+      { ref: 'nodes.ghost.output', what: 'an unknown node' },
+    ])('errors on a reference to $what', ({ ref }) => {
+      const nodeId = ref.split('.')[1];
+      for (const inputSchema of [undefined, CLOSED]) {
+        const result = validate({
+          nodes: [{ id: 'a', type: 'transform', expression: 1 }, reading(ref)],
+          edges: [],
+          inputSchema,
+        });
+        expect(result.problems).toEqual([
+          {
+            code: 'NODE_NOT_UPSTREAM',
+            path: 'nodes[1].input_mapping.val',
+            message: `references ${ref} but '${nodeId}' is not an earlier (upstream) node in this graph.`,
+          },
+        ]);
+      }
+    });
+
+    test('warns on a reference to a node on a conditional branch', () => {
+      const result = validate({
+        nodes: [
+          { id: 'cond', type: 'condition', expression: 'yes' },
+          { id: 'yes_node', type: 'transform', expression: 1 },
+          { id: 'no_node', type: 'transform', expression: 2 },
+          reading('nodes.yes_node.output'),
+        ],
+        edges: [
+          { from: 'cond', to: 'yes_node', condition: 'yes' },
+          { from: 'cond', to: 'no_node', condition: 'no' },
+          { from: 'yes_node', to: 'reader' },
+          { from: 'no_node', to: 'reader' },
+        ],
+      });
+      expect(result.problems).toEqual([]);
+      expect(result.warnings).toEqual([
+        {
+          code: 'CONDITIONAL_STATE_KEY',
+          path: 'nodes[3].input_mapping.val',
+          message:
+            'state.nodes is only written on a conditional branch and may be undefined when this node runs.',
+        },
+      ]);
+    });
+  });
+
+  describe('loop item variable', () => {
+    const CLOSED = {
+      type: 'object',
+      properties: { other: { type: 'string' } },
+    };
+
+    test.each([
+      { itemVariable: undefined, ref: 'item.name' },
+      { itemVariable: 'row', ref: 'row.name' },
+    ])(
+      'a loop node reads its item variable $ref under a closed input contract',
+      ({ itemVariable, ref }) => {
+        const result = validate({
+          nodes: [
+            {
+              id: 'each',
+              type: 'loop',
+              orchestrationId: 'orch_child',
+              itemVariable,
+              inputMapping: { name: { var: ref } },
+            },
+          ],
+          edges: [],
+          inputSchema: CLOSED,
+        });
+        expect(result).toEqual({ valid: true, problems: [], warnings: [] });
+      }
+    );
+
+    test('a node other than a loop has no item variable', () => {
+      const result = validate({
+        nodes: [
+          {
+            id: 'step',
+            type: 'transform',
+            expression: 1,
+            itemVariable: 'item',
+            inputMapping: { name: { var: 'item.name' } },
+          },
+        ],
+        edges: [],
+        inputSchema: CLOSED,
+      });
+      expect(result.problems).toEqual([
+        expect.objectContaining({
+          code: 'UNWRITTEN_STATE_KEY',
+          path: 'nodes[0].input_mapping.name',
+        }),
+      ]);
     });
   });
 });

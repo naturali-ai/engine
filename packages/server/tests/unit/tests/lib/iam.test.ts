@@ -112,6 +112,8 @@ describe('IAM', () => {
       'iam:ResourceTag/env',
       'iam:ResourceTag/cost_center',
       'iam:ResourceTag/costCenter',
+      'iam:SystemTag/actor',
+      'iam:CallerContext/tenant',
     ])('the supplied condition key %s passes', (key) => {
       expect(validatePolicyDocument(conditionDoc(key)).valid).toBe(true);
     });
