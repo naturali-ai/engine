@@ -5027,9 +5027,14 @@ fi
 echo "GET /conversations/:id/actors count: $CONVO_ACTORS_COUNT (OK)"
 
 # 50. Verify delete-block: user actor with messages cannot be deleted (409)
-echo "--- Verifying actor delete-block (409 when actor has messages) ---"
-expect_cli_error_status 409 delete-actor --actor-id "$USER_ACTOR_ID"
-echo "Actor delete-block: OK (409 as expected)"
+echo "--- Verifying actor delete removes its messages ---"
+USER_ACTOR_DELETE=$($NATURALI_ENGINE_CLI delete-actor --actor-id "$USER_ACTOR_ID")
+USER_ACTOR_MESSAGES=$(printf '%s\n' "$USER_ACTOR_DELETE" | jq -r '.removed.messages')
+if [ "$USER_ACTOR_MESSAGES" -lt 1 ]; then
+  echo "ERROR: Expected the actor delete to remove its message, got: $USER_ACTOR_DELETE"
+  exit 1
+fi
+echo "Actor delete: OK ($USER_ACTOR_MESSAGES message(s) removed)"
 
 # 51. Cleanup — delete the conversation (cascades messages)
 echo "--- Deleting named conversation ---"
@@ -5040,11 +5045,6 @@ echo "Named conversation deleted."
 echo "--- Deleting agent-backed actor ---"
 $NATURALI_ENGINE_CLI delete-actor --actor-id "$AGENT_ACTOR_ID"
 echo "Agent-backed actor deleted."
-
-# 53. Cleanup — delete user actor
-echo "--- Deleting user actor ---"
-$NATURALI_ENGINE_CLI delete-actor --actor-id "$USER_ACTOR_ID"
-echo "User actor deleted."
 
 # 54b. force=true deletes the agent along with its dependent generations/traces
 echo "--- Verifying agent force-delete ---"
