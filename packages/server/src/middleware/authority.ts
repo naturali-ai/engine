@@ -17,7 +17,6 @@ import {
   createPolicySetsIsAllowed,
   type LabeledPolicySets,
   type LoadSrnLinks,
-  policyGroupsAllow,
   unlabelPolicySets,
   wrapIsAllowed,
 } from '../lib/permissions';
@@ -251,29 +250,26 @@ const createLinkLoaders = (): {
 
 /**
  * What a caller holds on an organization's own resources: the sets every check
- * there reads, none for a credential pinned to a project.
+ * there reads, none for a credential pinned to a project. A check records its
+ * refusal where every project check does.
  */
 const buildOrganizationChecks = (args: {
   pinned: string | null;
   getSets: (scope: CheckScope) => Promise<LabeledPolicySets>;
+  checkPolicies: ReturnType<typeof createPolicySetsIsAllowed>;
   requestTagContext: Record<string, string>;
   callerContext: CallerContext;
 }): Pick<Authority, 'getOrganizationPolicies' | 'isAllowedOnOrganization'> => {
-  const groupSets = async (organization: string) => {
-    return args.pinned === null ? args.getSets({ organization }) : null;
-  };
   return {
     getOrganizationPolicies: async (organizationPublicId) => {
-      const sets = await groupSets(organizationPublicId);
-      return sets ? unlabelPolicySets(sets) : NOTHING_SETS;
+      if (args.pinned !== null) return NOTHING_SETS;
+      return unlabelPolicySets(
+        await args.getSets({ organization: organizationPublicId })
+      );
     },
-    isAllowedOnOrganization: async (check) => {
-      const groups = await groupSets(check.organizationPublicId);
-      if (!groups) return false;
-      return policyGroupsAllow({
-        groups,
-        chain: { name: check.resource, links: [], tagBags: [] },
-        action: check.action,
+    isAllowedOnOrganization: (check) => {
+      return args.checkPolicies.onOrganization({
+        ...check,
         context: { ...args.requestTagContext, ...args.callerContext },
       });
     },
@@ -331,9 +327,7 @@ export const buildAuthority = (args: {
   const checkPolicies = createPolicySetsIsAllowed({
     principal: terms.credential,
     projectPublicId: terms.pinned ?? undefined,
-    getSets: (project) => {
-      return getSets({ project });
-    },
+    getSets,
     loadLinks: checkLinks,
   });
   // The tags this request writes, as `iam:RequestTag/<key>`: one request per
@@ -377,6 +371,7 @@ export const buildAuthority = (args: {
     ...buildOrganizationChecks({
       pinned: terms.pinned,
       getSets,
+      checkPolicies,
       requestTagContext,
       callerContext,
     }),

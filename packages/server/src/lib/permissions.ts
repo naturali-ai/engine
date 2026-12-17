@@ -9,6 +9,7 @@ import createDebug from 'debug';
 import type { DeniedPrincipal, RefusedBy } from './authorizationDenial';
 import type { PolicyOwner } from './iam';
 import { IAM_EVALUATOR } from './iamEngine';
+import type { CheckScope } from './organizationAuthority';
 import { buildSrn } from './srn';
 import type { SrnChain, SrnLink } from './srnEvaluation';
 
@@ -64,6 +65,18 @@ type PolicySetsCheck = AuthorizationCheck & {
   via?: string;
 };
 
+/** An organization action on a name of the organization's own resources. */
+type OrganizationCheck = AuthorizationCheck & {
+  organizationPublicId: string;
+  resource: string;
+};
+
+const isOrganizationCheck = (
+  check: PolicySetsCheck | OrganizationCheck
+): check is OrganizationCheck => {
+  return 'organizationPublicId' in check;
+};
+
 /**
  * Loads the live ancestor links of a name for the project a check acts in:
  * its project's current group, and the acting project when it accepted a
@@ -95,25 +108,36 @@ export const policyGroupsAllow = (args: {
 
 /**
  * Authorizer over policy sets that must each allow the request, confined to
- * one project. `getSets` is read per check of its project, so a revoked policy
- * takes effect on the next one. `refusedBy` names the first group whose set
- * refused a check and its denial; a refusal by the project guards names none.
+ * one project. `getSets` is read per check of its scope, so a revoked policy
+ * takes effect on the next one. `onOrganization` checks an organization
+ * action through the same authorizer, so `refusedBy` names the first group
+ * whose set refused either kind of check and its denial; a refusal by the
+ * project guards names none.
  */
 export const createPolicySetsIsAllowed = (args: {
   /** Whose refusal a check no set recorded is: a project guard's. */
   principal: DeniedPrincipal;
   projectPublicId?: string;
-  getSets: (projectPublicId: string) => Promise<LabeledPolicySets>;
+  getSets: (scope: CheckScope) => Promise<LabeledPolicySets>;
   loadLinks: LoadSrnLinks;
 }): ((reqArgs: PolicySetsCheck) => Promise<boolean>) & {
   refusedBy: RefusedBy;
+  onOrganization: (check: OrganizationCheck) => Promise<boolean>;
 } => {
-  const authorizer = createAuthorizer<DeniedPrincipal, PolicySetsCheck>({
+  const authorizer = createAuthorizer<
+    DeniedPrincipal,
+    PolicySetsCheck | OrganizationCheck
+  >({
     evaluator: IAM_EVALUATOR,
     getSets: (check) => {
-      return args.getSets(check.projectPublicId);
+      return args.getSets(
+        isOrganizationCheck(check)
+          ? { organization: check.organizationPublicId }
+          : { project: check.projectPublicId }
+      );
     },
-    loadLinks: ({ name, check }) => {
+    loadLinks: async ({ name, check }) => {
+      if (isOrganizationCheck(check)) return [];
       return args.loadLinks({
         name,
         actingProjectPublicId: check.projectPublicId,
@@ -121,6 +145,7 @@ export const createPolicySetsIsAllowed = (args: {
       });
     },
     defaultResource: (check) => {
+      if (isOrganizationCheck(check)) return undefined;
       return buildSrn({
         steps: [{ type: 'project', id: check.projectPublicId }],
       });
@@ -146,12 +171,19 @@ export const createPolicySetsIsAllowed = (args: {
 
     return authorizer.isAllowed(reqArgs);
   };
+  // A credential pinned to a project acts on no organization.
+  const onOrganization = async (
+    reqArgs: OrganizationCheck
+  ): Promise<boolean> => {
+    if (args.projectPublicId) return false;
+    return authorizer.isAllowed(reqArgs);
+  };
   const refusedBy: RefusedBy = (query) => {
     return (
       authorizer.refusedBy(query) ?? { principal: args.principal, denial: null }
     );
   };
-  return Object.assign(check, { refusedBy });
+  return Object.assign(check, { refusedBy, onOrganization });
 };
 
 /**
