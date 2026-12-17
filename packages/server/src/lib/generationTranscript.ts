@@ -9,8 +9,8 @@
  * `contentRetention` erase.
  *
  * The halves live in several places, which is why this module exists: the
- * input is `generationInput.ts`'s, the system prompt the agent's archived
- * version plus the turn's `system.json`, the steps Files on the trace, the
+ * input is `generationInput.ts`'s, the system prompt and injected knowledge
+ * the agent's archived version plus the turn's `system.json`, the steps Files on the trace, the
  * outcome the generation row.
  */
 import createDebug from 'debug';
@@ -32,11 +32,10 @@ import {
   DEFAULT_TIMEZONE,
   resolveInstructionTokens,
 } from './instructionTemplates';
-import { withoutSystemMessages } from './modelMessages';
 import { isPlainObject } from './plainObject';
 import { servedPrincipal } from './principals';
 import { isErrorCode, type StoredError } from './storedError';
-import { composeSystemPrompt, loadTurnSystem } from './turnSystemPrompt';
+import { composeTurnInput, loadTurnSystem } from './turnSystemPrompt';
 import type { UsageTotals } from './usageTotals';
 import { readReportedUsage, usageTotalsFromReported } from './usageTotals';
 
@@ -315,10 +314,11 @@ const renderedInstructions = async (
 };
 
 /**
- * The system prompt the model received, then the caller's messages. A caller
- * message with role `system` (a conversation's persona) is part of that
- * prompt, so it is not repeated. Null when a conversation turn's messages can
- * no longer be rebuilt (`generationInput.ts`).
+ * The system prompt the model received, the messages the turn injected
+ * (retrieved knowledge), then the caller's messages. A caller message with
+ * role `system` (a conversation's persona) is part of that prompt, so it is
+ * not repeated. Null when a conversation turn's messages can no longer be
+ * rebuilt (`generationInput.ts`).
  */
 const transcriptInput = async (
   generation: GenerationWithTrace
@@ -336,10 +336,11 @@ const transcriptInput = async (
         })
       : null,
   ]);
-  const input = [
-    ...composeSystemPrompt({ instructions, additions, input: inputMessages }),
-    ...withoutSystemMessages(inputMessages),
-  ];
+  const input = composeTurnInput({
+    instructions,
+    additions,
+    input: inputMessages,
+  });
   return input.length > 0 ? input : null;
 };
 

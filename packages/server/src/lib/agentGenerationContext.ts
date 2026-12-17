@@ -230,7 +230,8 @@ const assembleContextMessages = async (args: {
   // instead of re-deriving one from an agent that may since have been edited.
   const composed = composeTurnMessages({
     ...args,
-    messages: [...knowledge.messages, ...attached.messages],
+    context: knowledge.messages,
+    input: attached.messages,
   });
 
   log('assembleContextMessages: allMessages=%o', composed.allMessages);

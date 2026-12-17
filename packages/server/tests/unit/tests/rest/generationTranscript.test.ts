@@ -31,6 +31,7 @@ describe('GET /api/v1/generations/:generation_id/transcript', () => {
   let instructedAgentId: string;
   let tokenAgentId: string;
   let citingAgentId: string;
+  let knowledgeAgentId: string;
   let toolAgentId: string;
   let zeroRetentionAgentId: string;
   let structuredToolAgentId: string;
@@ -51,6 +52,16 @@ describe('GET /api/v1/generations/:generation_id/transcript', () => {
       return message.role === 'system';
     });
   };
+
+  /** The last request's messages as role and content. */
+  const messagesReceived = () => {
+    const last = receivedBodies[receivedBodies.length - 1];
+    return last.messages.map(({ role, content }) => {
+      return { role, content };
+    });
+  };
+
+  const KNOWLEDGE_FACT = 'Paris forecasts are issued at 06:00 local time.';
 
   const turnSystemFiles = (generationId: string) => {
     return db.File.findAll({
@@ -253,6 +264,27 @@ describe('GET /api/v1/generations/:generation_id/transcript', () => {
     expect(citingRes.status).toBe(201);
     citingAgentId = citingRes.body.id;
 
+    const asAdmin = authenticatedTestClient(adminToken);
+    const storeRes = await asAdmin.post('/api/v1/memory-stores').send({
+      project_id: projectId,
+      name: 'Transcript Forecasts',
+    });
+    expect(storeRes.status).toBe(201);
+    const memoryRes = await asAdmin.post('/api/v1/memories').send({
+      memory_store_id: storeRes.body.id,
+      content: KNOWLEDGE_FACT,
+    });
+    expect(memoryRes.status).toBe(201);
+    const knowledgeRes = await asAdmin.post('/api/v1/agents').send({
+      project_id: projectId,
+      ai_provider_id: providerRes.body.id,
+      name: 'Transcript Knowledge Agent',
+      instructions: INSTRUCTIONS,
+      knowledge_config: { memory_store_ids: [storeRes.body.id] },
+    });
+    expect(knowledgeRes.status).toBe(201);
+    knowledgeAgentId = knowledgeRes.body.id;
+
     const zeroRes = await asUser().post('/api/v1/agents').send({
       project_id: projectId,
       ai_provider_id: providerRes.body.id,
@@ -453,6 +485,54 @@ describe('GET /api/v1/generations/:generation_id/transcript', () => {
       ...received,
       { role: 'user', content: USER_QUESTION },
     ]);
+  });
+
+  describe('a turn that injects knowledge', () => {
+    const generateAsAdmin = async (agent: string) => {
+      const res = await authenticatedTestClient(adminToken)
+        .post(`/api/v1/agents/${agent}/generate?wait=true`)
+        .send({ messages: [{ role: 'user', content: USER_QUESTION }] });
+      expect(res.status).toBe(200);
+      return res.body as { id: string; trace_id: string };
+    };
+
+    test('input shows the knowledge message where the model received it', async () => {
+      const generation = await generateAsAdmin(knowledgeAgentId);
+      const received = messagesReceived();
+
+      const res = await transcript(generation.id, adminToken);
+
+      expect(res.status).toBe(200);
+      expect(received).toHaveLength(3);
+      expect(received[0].role).toBe('system');
+      expect(received[1].role).toBe('user');
+      expect(String(received[1].content)).toContain('<knowledge>');
+      expect(String(received[1].content)).toContain(KNOWLEDGE_FACT);
+      expect(res.body.input).toEqual(received);
+    });
+
+    test('a generation purge still answers null input', async () => {
+      const generation = await generateAsAdmin(knowledgeAgentId);
+
+      const purge = await authenticatedTestClient(adminToken).delete(
+        `/api/v1/generations/${generation.id}/content`
+      );
+      expect(purge.status).toBe(200);
+
+      const res = await transcript(generation.id, adminToken);
+      expect(res.status).toBe(200);
+      expect(res.body.input).toBeNull();
+    });
+
+    test('a turn with no retrieval shows no knowledge message', async () => {
+      const generation = await runGeneration({ agentId: instructedAgentId });
+
+      const res = await transcript(generation.id);
+
+      expect(res.status).toBe(200);
+      expect(JSON.stringify(res.body.input)).not.toContain('<knowledge>');
+      expect(res.body.input).toEqual(messagesReceived());
+    });
   });
 
   test("the agent's instruction tokens render at the turn's clock", async () => {
