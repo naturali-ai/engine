@@ -17,7 +17,7 @@ import { TASK_AUTOMATION_STATUSES } from 'src/lib/tasksAutomationStatus';
 import { createTaskRequestDigest } from 'src/lib/tasksCreateIdempotency';
 import { createTaskProbe } from 'src/lib/tasksCreateProbe';
 import { getTaskGraph } from 'src/lib/tasksGraph';
-import { listTasks } from 'src/lib/tasksList';
+import { listTasks, TASK_LIST_IDS_MAX } from 'src/lib/tasksList';
 import { pauseTask, resumeTask } from 'src/lib/tasksPauseActions';
 import { TASK_PRIORITIES } from 'src/lib/tasksPriority';
 import { TASK_LIST_ORDERS } from 'src/lib/tasksPullOrder';
@@ -36,6 +36,7 @@ import {
   resolveWriteProjectId,
 } from './helpers';
 import { idempotencyKeyOf } from './idempotencyKey';
+import { parseIdListQuery } from './idListQuery';
 import { resolveListScope } from './listScope';
 import { compileReadPolicy, namedListParent } from './readPolicy';
 import { authorizeTask, mayFireTransition, taskPins } from './taskAccess';
@@ -127,6 +128,7 @@ const listFiltersQuery = async (ctx: Context) => {
 tasksRouter.get('/tasks', async (ctx: Context) => {
   ctx.body = await listTasks({
     ...(await listFiltersQuery(ctx)),
+    ids: parseIdListQuery({ ctx, name: 'ids', max: TASK_LIST_IDS_MAX }),
     order: parseEnumQuery({ ctx, name: 'order', allowed: TASK_LIST_ORDERS }),
     ...parsePagination(ctx),
   });

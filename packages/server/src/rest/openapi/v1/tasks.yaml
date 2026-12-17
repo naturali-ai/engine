@@ -25,7 +25,7 @@ paths:
   /api/v1/tasks:
     get:
       description: >-
-        Lists tasks (the board query). Filter by workflow, state, status,
+        Lists tasks (the board query). Filter by task ids, workflow, state, status,
         automation status, priority, assignee, `upstream_of`, links or
         `metadata` —
         `GET /tasks?workflow_id=...&state=...` is one board column.
@@ -52,6 +52,7 @@ paths:
             another workflow.
           schema:
             type: string
+        - $ref: '#/components/parameters/TaskIdsFilter'
         - $ref: '#/components/parameters/TaskStateFilter'
         - $ref: '#/components/parameters/TaskStatusFilter'
         - $ref: '#/components/parameters/TaskAutomationStatusFilter'
@@ -1782,6 +1783,24 @@ components:
       description: Only the tasks in this workflow state.
       schema:
         type: string
+    TaskIdsFilter:
+      name: ids
+      in: query
+      required: false
+      description: >-
+        Only the tasks with these ids. Repeat the parameter to name each id,
+        at most 100; more, or an empty value, is a `400`. An unknown id, or
+        one the caller may not read, is absent. Every other filter narrows
+        the same set.
+      schema:
+        type: array
+        maxItems: 100
+        items:
+          type: string
+      style: form
+      explode: true
+      example:
+        - task_V1StGXR8Z5jdHi6B
     TaskStatusFilter:
       name: status
       in: query
