@@ -1294,7 +1294,7 @@ export const ERROR_CODES = {
   QUOTA_EXCEEDED: {
     httpStatus: 429,
     description:
-      'An enforced quota has been exceeded for the request scope. The response carries a `Retry-After` header (seconds until the window resets) and a `meta` block naming the breached quota, metric, limit, window, and reset time.',
+      'An enforced quota has been exceeded for the request scope. The response carries a `Retry-After` header (seconds until the window resets) and a `meta` block naming the breached quota, metric, limit, window, and reset time; a `runs` breach adds `used`, and an organization breach names no quota.',
   },
   QUOTA_UNENFORCEABLE: {
     httpStatus: 409,

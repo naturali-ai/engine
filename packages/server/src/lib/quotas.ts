@@ -6,6 +6,7 @@ import { type Page, paginatedList } from './pagination';
 import { projectScopeWhere } from './projectScope';
 import { validateQuotaImmutableFields } from './quotaImmutability';
 import { resolveOnUnpriced, validateOnUnpriced } from './quotaPricingPosture';
+import { RUNS_METRIC, usedRuns } from './quotaRunCount';
 import {
   isOneOf,
   QUOTA_MODES,
@@ -106,6 +107,10 @@ export const mapQuota = (quota: QuotaInstance, currentUsage: CurrentUsage) => {
   };
 };
 
+const quotaKind = (quota: QuotaInstance) => {
+  return { scope: quota.scope, metric: quota.metric };
+};
+
 const getQuotaIncludes = () => {
   return [{ model: db.Project, as: 'project', required: false }];
 };
@@ -190,6 +195,15 @@ const loadCurrentUsage = async (args: {
   quota: QuotaInstance;
   now: Date;
 }): Promise<CurrentUsage> => {
+  if (args.quota.metric === RUNS_METRIC) {
+    const { windowKey, used } = await usedRuns(args);
+    const window = args.quota.window as QuotaWindow;
+    return {
+      windowKey,
+      count: used,
+      resetsAt: windowResetsAt({ ...args, window }),
+    };
+  }
   // Only `requests` keeps a counter; token/cost windows aggregate the usage
   // meter at check time.
   if (args.quota.metric !== 'requests') return null;
@@ -438,16 +452,9 @@ export const updateQuota = async (args: {
   }
 
   if (args.mode !== undefined) {
-    if (!isOneOf(QUOTA_MODES, args.mode)) {
-      throw new DomainError(
-        'VALIDATION_FAILED',
-        `mode must be one of ${QUOTA_MODES.join(' / ')}.`
-      );
-    }
-    const modeError = validateQuotaMode({
-      scope: quota.scope,
-      mode: args.mode,
-    });
+    const modeError = isOneOf(QUOTA_MODES, args.mode)
+      ? validateQuotaMode({ ...quotaKind(quota), mode: args.mode })
+      : `mode must be one of ${QUOTA_MODES.join(' / ')}.`;
     if (modeError) throw new DomainError('VALIDATION_FAILED', modeError);
     updates.mode = args.mode;
   }

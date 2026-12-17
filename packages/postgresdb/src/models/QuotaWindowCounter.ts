@@ -10,11 +10,12 @@ import {
 import { Quota } from './Quota';
 
 /**
- * Per-window fixed counters for the `requests` metric. One row per
- * `(quotaId, windowKey)` — the composite primary key is the atomic
- * upsert/increment target. Internal table: never exposed through the API, no
- * `publicId`. Token/cost windows have no counter table (they aggregate
- * `UsageMeter` at check time).
+ * Per-window fixed counters: a `requests` quota's request count, and an
+ * organization `runs` quota's runs carried from projects deleted in the
+ * window. One row per `(quotaId, windowKey)` — the composite primary key is
+ * the atomic upsert/increment target. Internal table: never exposed through
+ * the API, no `publicId`. Token/cost windows have no counter table (they
+ * aggregate `UsageMeter` at check time).
  */
 @Table({
   tableName: 'quota_window_counters',

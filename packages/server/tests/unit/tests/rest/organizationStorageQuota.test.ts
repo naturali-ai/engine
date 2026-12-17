@@ -1,5 +1,5 @@
 import { db } from 'src/db';
-import { declareOrganizationStorageRefusal } from 'src/errors';
+import { declareOrganizationQuotaRefusals } from 'src/errors';
 import { snapshotProjectStorage } from 'src/lib/usageStorage';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
@@ -120,7 +120,7 @@ describe('Quotas — an organization storage_bytes quota', () => {
   });
 
   afterEach(async () => {
-    declareOrganizationStorageRefusal({ refusal: null });
+    declareOrganizationQuotaRefusals({ refusals: {} });
     await deleteOrganizationQuotas();
   });
 
@@ -321,12 +321,14 @@ describe('Quotas — an organization storage_bytes quota', () => {
     });
 
     test('the refusal is the code, status and hint the deployment registers', async () => {
-      declareOrganizationStorageRefusal({
-        refusal: {
-          code: 'PLAN_LIMIT_REACHED',
-          status: 403,
-          hint: 'Move to a plan with more storage.',
-          meta: { resource: 'storage' },
+      declareOrganizationQuotaRefusals({
+        refusals: {
+          storage_bytes: {
+            code: 'PLAN_LIMIT_REACHED',
+            status: 403,
+            hint: 'Move to a plan with more storage.',
+            meta: { resource: 'storage' },
+          },
         },
       });
       await createOrganizationQuota({});
@@ -345,12 +347,14 @@ describe('Quotas — an organization storage_bytes quota', () => {
     });
 
     test("a project's own cap answers first, with its own code", async () => {
-      declareOrganizationStorageRefusal({
-        refusal: {
-          code: 'PLAN_LIMIT_REACHED',
-          status: 403,
-          hint: 'Move to a plan with more storage.',
-          meta: {},
+      declareOrganizationQuotaRefusals({
+        refusals: {
+          storage_bytes: {
+            code: 'PLAN_LIMIT_REACHED',
+            status: 403,
+            hint: 'Move to a plan with more storage.',
+            meta: {},
+          },
         },
       });
       await createOrganizationQuota({});

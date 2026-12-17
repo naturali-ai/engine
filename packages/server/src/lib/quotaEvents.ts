@@ -22,10 +22,7 @@ export const QUOTA_EXCEEDED_EVENT = 'quotas.exceeded';
 
 type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
-/**
- * The project a quota event lands in. Only a project's quota reaches here: an
- * organization's has no project to deliver in and fires nothing.
- */
+/** The project a `cost_usd` quota's triage item is filed in: its own. */
 const eventProjectId = (quota: QuotaInstance): number => {
   if (quota.projectId === null) {
     throw new Error(`Quota ${quota.publicId} belongs to no project.`);
@@ -95,13 +92,14 @@ export const reportUnpricedCostQuota = async (args: {
 
 const monitorBreachEntry = (args: {
   quota: QuotaInstance;
+  projectId: number;
   windowKey: string;
   observedValue: number;
   projectPublicId: string;
 }): SystemAuditEntry => {
   const { quota } = args;
   return {
-    projectId: eventProjectId(quota),
+    projectId: args.projectId,
     projectPublicId: args.projectPublicId,
     action: 'quotas:MonitorBreach',
     resourceType: 'quota',
@@ -121,7 +119,9 @@ const monitorBreachEntry = (args: {
 };
 
 /**
- * Fires `quotas.exceeded` once per window. A `monitor` breach never blocks, so
+ * Fires `quotas.exceeded` once per window, in `projectId`: a project's quota
+ * fires in its own project, an organization's in the project whose work
+ * crossed it. A `monitor` breach never blocks, so
  * its audit entry is its only durable trace beyond the webhook: its intent is
  * stored before the window is marked fired. When it cannot be, nothing is
  * marked and the next breaching request fires again. `enforce` breaches
@@ -129,6 +129,7 @@ const monitorBreachEntry = (args: {
  */
 export const fireQuotaExceeded = async (args: {
   quota: QuotaInstance;
+  projectId: number;
   windowKey: string;
   observedValue: number;
   now: Date;
@@ -137,7 +138,7 @@ export const fireQuotaExceeded = async (args: {
   if (quota.firedWindowKey === args.windowKey) return;
 
   const projectPublicId = await resolveProjectPublicId({
-    projectId: eventProjectId(quota),
+    projectId: args.projectId,
   });
   const auditEntry =
     quota.mode === 'monitor'
@@ -167,7 +168,7 @@ export const fireQuotaExceeded = async (args: {
 
   await emitLoadedRecordEvent({
     type: QUOTA_EXCEEDED_EVENT,
-    projectId: eventProjectId(quota),
+    projectId: args.projectId,
     projectPublicId,
     resourceType: 'quota',
     resourceId: quota.publicId,

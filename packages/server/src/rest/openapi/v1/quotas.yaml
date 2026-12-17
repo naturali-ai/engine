@@ -87,8 +87,8 @@ paths:
       description: >-
         Creates a quota. `requests` is valid for `scope:
         project`/`api_key`; `tokens` and `cost_usd` are valid for `scope:
-        project`/`agent`/`actor`; `storage_bytes` is valid for `scope:
-        project`/`organization`. Any other scope/metric pair is rejected with
+        project`/`agent`/`actor`; `storage_bytes` and `runs` are valid for
+        `scope: project`/`organization`. Any other scope/metric pair is rejected with
         400 (no attribution exists to enforce it). An `actor` quota caps one end user's spend,
         matched from the generation's session; a null `scope_ref` means one
         budget *per* actor rather than a pooled project total. A `cost_usd`
@@ -108,16 +108,29 @@ paths:
 
         `scope: organization` caps the summed footprint of every project in
         the organization `scope_ref` names, takes no `project_id`, is always
-        `enforce`, and is created, read, updated and deleted by an
+        `enforce` for `storage_bytes`, and is created, read, updated and deleted by an
         unrestricted credential only (`403` otherwise). Its breach refuses
         every corpus write but dataset items with the deployment's registered
         refusal, else `409 QUOTA_STORAGE_EXCEEDED`, carrying `meta.used`,
         `meta.limit` and `meta.metric`.
+
+
+        `runs` counts one run per distinct generation plus one per tool
+        execution over the window, whatever their outcome. It is checked
+        before every generation and every tool execution, so work already
+        running is refused at its next step, with `429 QUOTA_EXCEEDED`
+        carrying `meta.used`. An organization's `runs` quota sums every
+        project of the organization, the runs of a project deleted in the
+        window included, and may be `monitor`: its breach fires
+        `quotas.exceeded` in the project whose run crossed it. Its `enforce`
+        breach is the deployment's registered refusal, else `429
+        QUOTA_EXCEEDED`, carrying `meta.used`, `meta.limit` and `meta.metric`.
       operationId: createQuota
       x-raises:
         - AGENT_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - QUOTA_CONFLICT
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -161,7 +174,7 @@ paths:
                   example: key_V1StGXR8Z5jdHi6B
                 metric:
                   type: string
-                  enum: [requests, tokens, cost_usd, storage_bytes]
+                  enum: [requests, tokens, cost_usd, storage_bytes, runs]
                   description: The metric being capped
                   example: requests
                 window:
@@ -183,7 +196,7 @@ paths:
                   type: number
                   description: >-
                     The cap. Must be a positive integer for
-                    requests/tokens/storage_bytes (bytes); fractional values
+                    requests/tokens/storage_bytes (bytes)/runs; fractional values
                     are allowed for cost_usd.
                   example: 600
                 mode:
@@ -192,7 +205,8 @@ paths:
                   default: enforce
                   description: >-
                     enforce blocks with 429 (requests at the middleware,
-                    tokens/cost_usd at the pre-generation check); monitor
+                    tokens/cost_usd at the pre-generation check, runs before
+                    every generation and tool execution); monitor
                     observes without blocking — a breach fires the
                     quotas.exceeded webhook and writes a quotas:MonitorBreach
                     audit entry, but the request is let through.
@@ -288,6 +302,7 @@ paths:
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
@@ -345,6 +360,7 @@ paths:
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
@@ -437,6 +453,7 @@ paths:
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
@@ -513,7 +530,7 @@ components:
             budget *per* actor rather than a pooled total across all actors.
         metric:
           type: string
-          enum: [requests, tokens, cost_usd, storage_bytes]
+          enum: [requests, tokens, cost_usd, storage_bytes, runs]
         window:
           type: string
           enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]
@@ -547,7 +564,9 @@ components:
           type: object
           nullable: true
           description: >-
-            Current fixed-window usage for the requests metric. Null for
+            Current fixed-window usage for the requests and runs metrics
+            (runs counts the window's runs, a deleted project's included,
+            from the usage meter). Null for
             token/cost quotas (which aggregate the usage meter at check time
             rather than keeping a counter), null for storage_bytes (a stored
             total has no window and no counter — read the footprint from the

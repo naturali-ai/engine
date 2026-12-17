@@ -16,9 +16,9 @@ import createDebug from 'debug';
 
 import {
   declareDenialCodes,
-  declareOrganizationStorageRefusal,
+  declareOrganizationQuotaRefusals,
   parseDenialCodes,
-  parseOrganizationStorageRefusal,
+  parseOrganizationQuotaRefusals,
 } from '../errors';
 import {
   type IamRegistrations,
@@ -217,7 +217,7 @@ export const loadIamRegistrationConfig = (args: {
 
 /**
  * Called once at boot: registers the file's types and modules and declares
- * its `denial_codes` and `organization_storage_refusal`. Any problem throws,
+ * its `denial_codes` and organization quota refusals. Any problem throws,
  * which fails the boot.
  */
 export const initIamRegistrations = (): void => {
@@ -226,7 +226,7 @@ export const initIamRegistrations = (): void => {
     registrations: file ? registrationsIn(file) : NO_REGISTRATIONS,
   });
   declareDenialCodes({ codes: file ? parseDenialCodes(file) : new Map() });
-  declareOrganizationStorageRefusal({
-    refusal: file ? parseOrganizationStorageRefusal(file) : null,
+  declareOrganizationQuotaRefusals({
+    refusals: file ? parseOrganizationQuotaRefusals(file) : {},
   });
 };

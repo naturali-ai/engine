@@ -2454,7 +2454,7 @@ components:
             actor rather than a pooled total across all actors.
         metric:
           type: string
-          enum: [requests, tokens, cost_usd, storage_bytes]
+          enum: [requests, tokens, cost_usd, storage_bytes, runs]
           description: The metric being capped
         window:
           type: string
@@ -2467,8 +2467,8 @@ components:
         limit:
           type: number
           description: >-
-            The cap. Positive integer for requests/tokens/storage_bytes (bytes);
-            fractional allowed for cost_usd.
+            The cap. Positive integer for requests/tokens/storage_bytes
+            (bytes)/runs; fractional allowed for cost_usd.
         mode:
           type: string
           default: enforce

@@ -4,11 +4,11 @@ import * as path from 'node:path';
 
 import {
   declareDenialCodes,
-  declareOrganizationStorageRefusal,
+  declareOrganizationQuotaRefusals,
   isDeclaredDenialCode,
-  organizationStorageRefusal,
+  organizationQuotaRefusal,
   parseDenialCodes,
-  parseOrganizationStorageRefusal,
+  parseOrganizationQuotaRefusals,
 } from 'src/errors';
 import { FORMATION_RESOURCE_TYPES_CONFIG_ENV } from 'src/lib/formationResourceTypeConfig';
 import { loadFormationResourceTypeConfig } from 'src/lib/formationResourceTypeConfigFile';
@@ -608,9 +608,12 @@ describe('parseDenialCodes', () => {
   });
 });
 
-describe('parseOrganizationStorageRefusal', () => {
+describe.each([
+  ['storage_bytes', 'organization_storage_refusal'],
+  ['runs', 'organization_runs_refusal'],
+] as const)('parseOrganizationQuotaRefusals: %s', (metric, key) => {
   const parseRefusal = (config: unknown) => {
-    return parseOrganizationStorageRefusal({ config, source: 'cfg' });
+    return parseOrganizationQuotaRefusals({ config, source: 'cfg' })[metric];
   };
   const REFUSAL = {
     code: 'PLAN_LIMIT_REACHED',
@@ -621,7 +624,7 @@ describe('parseOrganizationStorageRefusal', () => {
   test('returns the registered refusal with its meta', () => {
     expect(
       parseRefusal({
-        organization_storage_refusal: {
+        [key]: {
           ...REFUSAL,
           meta: { resource: 'storage' },
         },
@@ -634,7 +637,7 @@ describe('parseOrganizationStorageRefusal', () => {
   });
 
   test.each([
-    [[], 'organization_storage_refusal must be an object'],
+    [[], `${key} must be an object`],
     [{ ...REFUSAL, code: 'lower' }, '.code must match'],
     [{ ...REFUSAL, code: 'FORBIDDEN' }, "'FORBIDDEN' is already defined"],
     [{ ...REFUSAL, status: 500 }, '.status must be an integer from 400 to 499'],
@@ -646,7 +649,7 @@ describe('parseOrganizationStorageRefusal', () => {
     [{ ...REFUSAL, meta: { resource: 1 } }, '.meta.resource must be a string'],
   ])('rejects %j', (entry, message) => {
     expect(() => {
-      return parseRefusal({ organization_storage_refusal: entry });
+      return parseRefusal({ [key]: entry });
     }).toThrow(message);
   });
 });
@@ -659,7 +662,7 @@ describe('initIamRegistrations', () => {
       types: ['channel', 'top_up'],
     });
     declareDenialCodes({ codes: new Map() });
-    declareOrganizationStorageRefusal({ refusal: null });
+    declareOrganizationQuotaRefusals({ refusals: {} });
   });
 
   test('registers the modules and denial codes the configured file declares', () => {
@@ -676,6 +679,12 @@ describe('initIamRegistrations', () => {
           status: 403,
           hint: 'Upgrade the plan.',
         },
+        organization_runs_refusal: {
+          code: 'PLAN_LIMIT_REACHED',
+          status: 403,
+          hint: 'Upgrade for more runs.',
+          meta: { resource: 'runs' },
+        },
       })
     );
     process.env[IAM_REGISTRATIONS_CONFIG_ENV] = file;
@@ -684,7 +693,15 @@ describe('initIamRegistrations', () => {
 
     expect(IAM.catalog.isKnownAction('channels:*')).toBe(true);
     expect(isDeclaredDenialCode('PLAN_REQUIRED')).toBe(true);
-    expect(organizationStorageRefusal()?.code).toBe('PLAN_LIMIT_REACHED');
+    expect(organizationQuotaRefusal({ metric: 'storage_bytes' })?.code).toBe(
+      'PLAN_LIMIT_REACHED'
+    );
+    expect(organizationQuotaRefusal({ metric: 'runs' })).toEqual({
+      code: 'PLAN_LIMIT_REACHED',
+      status: 403,
+      hint: 'Upgrade for more runs.',
+      meta: { resource: 'runs' },
+    });
   });
 
   test('declares no denial code when no file is configured', () => {
@@ -693,6 +710,7 @@ describe('initIamRegistrations', () => {
     initIamRegistrations();
 
     expect(isDeclaredDenialCode('PLAN_REQUIRED')).toBe(false);
-    expect(organizationStorageRefusal()).toBeNull();
+    expect(organizationQuotaRefusal({ metric: 'storage_bytes' })).toBeNull();
+    expect(organizationQuotaRefusal({ metric: 'runs' })).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ import type { AssertionSender } from './assertionSender';
 import { resolveEndUserAttribution } from './generationAttribution';
 import { PLATFORM_PROVIDER } from './platformProvider';
 import { sumComponentCostUsd } from './priceCompute';
+import { assertRunWithinQuota } from './quotaRuns';
 import { isTimeoutError } from './timeoutError';
 import { insertUsageEvent, reportLostUsageEvent } from './usageEventWrite';
 import {
@@ -321,6 +322,7 @@ export const meterToolExecution = async <T>(args: {
       work: `The call to tool '${args.meter.toolId ?? 'inline'}'`,
     });
   }
+  await assertRunWithinQuota({ projectId: eventProjectId(args.meter) });
   const startedAt = Date.now();
   const sent: { call?: SentToolCall } = {};
   let outcome: ToolExecutionOutcome = 'ok';
@@ -376,6 +378,7 @@ export const meterNativeToolExecution = async <T>(args: {
   run: (markExecuted: () => void) => Promise<T>;
 }): Promise<T> => {
   log('meterNativeToolExecution: tool=%s', args.meter.toolId);
+  await assertRunWithinQuota({ projectId: eventProjectId(args.meter) });
   let executed = false;
   let outcome: ToolExecutionOutcome = 'ok';
   try {

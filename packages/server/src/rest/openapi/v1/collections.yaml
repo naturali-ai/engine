@@ -412,6 +412,7 @@ paths:
       x-raises:
         - AUDIT_UNAVAILABLE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - QUOTA_EXCEEDED
         - QUOTA_STORAGE_EXCEEDED
         - QUOTA_UNENFORCEABLE
@@ -503,6 +504,7 @@ paths:
       x-raises:
         - AUDIT_UNAVAILABLE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - QUOTA_EXCEEDED
         - QUOTA_STORAGE_EXCEEDED
         - QUOTA_UNENFORCEABLE

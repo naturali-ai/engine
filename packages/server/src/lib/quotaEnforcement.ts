@@ -12,6 +12,7 @@ import { loggableError } from './loggableError';
 import { projectScopeWhere } from './projectScope';
 import { quotaBreachError, type WindowedQuotaBreach } from './quotaBreach';
 import { fireQuotaExceeded, reportUnpricedCostQuota } from './quotaEvents';
+import { evaluateRunQuotas } from './quotaRuns';
 import type { QuotaWindow } from './quotas';
 import {
   resolveOnUnpriced,
@@ -145,6 +146,7 @@ const buildBreach = (args: {
 // an `enforce` quota (so a `monitor` breach fires the webhook but never blocks).
 const evaluateRequestQuota = async (args: {
   quota: QuotaInstance;
+  projectId: number;
   now: Date;
 }): Promise<WindowedQuotaBreach | null> => {
   const { quota, now } = args;
@@ -158,7 +160,13 @@ const evaluateRequestQuota = async (args: {
 
   if (count <= Number(quota.limit)) return null;
 
-  await fireQuotaExceeded({ quota, windowKey, observedValue: count, now });
+  await fireQuotaExceeded({
+    quota,
+    projectId: args.projectId,
+    windowKey,
+    observedValue: count,
+    now,
+  });
   return quota.mode === 'enforce'
     ? buildBreach({ quota, window, now, reason: 'limit_exceeded' })
     : null;
@@ -200,7 +208,11 @@ export const evaluateRequestQuotas = async (args: {
 
   const breaches: WindowedQuotaBreach[] = [];
   for (const quota of matching) {
-    const breach = await evaluateRequestQuota({ quota, now });
+    const breach = await evaluateRequestQuota({
+      quota,
+      projectId: args.projectId,
+      now,
+    });
     if (breach) breaches.push(breach);
   }
 
@@ -408,6 +420,7 @@ const evaluateGenerationQuota = async (args: {
 
   await fireQuotaExceeded({
     quota,
+    projectId: args.projectId,
     windowKey: windowKeyFor({ window, now }),
     observedValue: total,
     now,
@@ -463,7 +476,8 @@ const evaluateSpendQuotas = async (args: {
 };
 
 /**
- * The pre-generation token/cost check: the current window aggregate for every
+ * The pre-generation check: the project's and organization's `runs` quotas
+ * (`quotaRuns.ts`), then the current window aggregate for every
  * matching `tokens`/`cost_usd` quota against its limit. A breach fires the
  * `quotas.exceeded` webhook once per window regardless of mode, but only
  * `enforce` breaches block the new generation with `QUOTA_EXCEEDED`. In-flight
@@ -515,6 +529,9 @@ export const evaluateGenerationQuotas = async (args: {
     sessionId: args.sessionId,
     actorId: args.actorId,
   });
+
+  const runsBreach = await evaluateRunQuotas({ projectId });
+  if (runsBreach) return runsBreach;
 
   return evaluateSpendQuotas({
     projectId,

@@ -7,7 +7,11 @@
  * error body without one importing the other.
  */
 
-import { DomainError, organizationStorageRefusal } from '../errors';
+import {
+  DomainError,
+  type OrganizationQuotaRefusal,
+  organizationQuotaRefusal,
+} from '../errors';
 import type { UnpricedRow } from './costEnforceability';
 
 /**
@@ -49,6 +53,8 @@ export type WindowedQuotaBreach = BreachedQuota & {
   retryAfter: number;
   /** Populated only on an `unpriced_usage` breach — the rows to price. */
   unpricedRows?: UnpricedRow[];
+  /** The window's measured value, where the cap reports it (`runs`). */
+  used?: number;
 };
 
 /** A breach of a stock cap: no window, no retry, and a footprint to report. */
@@ -59,13 +65,26 @@ type StorageQuotaBreach = BreachedQuota & {
 
 export type QuotaBreach = WindowedQuotaBreach | StorageQuotaBreach;
 
+/** The registered refusal as a relayed wire code, when one is registered. */
+const relayedAs = (refusal: OrganizationQuotaRefusal | null) => {
+  return refusal
+    ? {
+        relayed: {
+          code: refusal.code,
+          httpStatus: refusal.status,
+          hint: refusal.hint,
+        },
+      }
+    : undefined;
+};
+
 /**
  * An organization's storage breach: the deployment's registered refusal when
  * it registers one, else `QUOTA_STORAGE_EXCEEDED`. It names no quota, which no
  * project's credential can read.
  */
 const organizationStorageError = (breach: StorageQuotaBreach): DomainError => {
-  const refusal = organizationStorageRefusal();
+  const refusal = organizationQuotaRefusal({ metric: 'storage_bytes' });
   return new DomainError(
     'QUOTA_STORAGE_EXCEEDED',
     `The organization stores more than its ${breach.limit}-byte limit.`,
@@ -75,15 +94,28 @@ const organizationStorageError = (breach: StorageQuotaBreach): DomainError => {
       limit: breach.limit,
       used: breach.currentBytes,
     },
-    refusal
-      ? {
-          relayed: {
-            code: refusal.code,
-            httpStatus: refusal.status,
-            hint: refusal.hint,
-          },
-        }
-      : undefined
+    relayedAs(refusal)
+  );
+};
+
+/**
+ * An organization's runs breach: the deployment's registered refusal when it
+ * registers one, else `QUOTA_EXCEEDED`. It names no quota either.
+ */
+const organizationRunsError = (breach: WindowedQuotaBreach): DomainError => {
+  const refusal = organizationQuotaRefusal({ metric: 'runs' });
+  return new DomainError(
+    'QUOTA_EXCEEDED',
+    `The organization has used its ${breach.limit} runs for this window.`,
+    {
+      ...refusal?.meta,
+      metric: breach.metric,
+      limit: breach.limit,
+      used: breach.used ?? breach.limit,
+      window: breach.window,
+      resets_at: breach.resetsAt.toISOString(),
+    },
+    relayedAs(refusal)
   );
 };
 
@@ -133,6 +165,8 @@ export const quotaBreachError = (breach: QuotaBreach): DomainError => {
     );
   }
 
+  if (breach.scope === 'organization') return organizationRunsError(breach);
+
   return new DomainError(
     'QUOTA_EXCEEDED',
     `Quota exceeded for ${breach.scope}${
@@ -144,6 +178,7 @@ export const quotaBreachError = (breach: QuotaBreach): DomainError => {
       limit: breach.limit,
       window: breach.window,
       resets_at: breach.resetsAt.toISOString(),
+      ...(breach.used === undefined ? {} : { used: breach.used }),
     }
   );
 };
