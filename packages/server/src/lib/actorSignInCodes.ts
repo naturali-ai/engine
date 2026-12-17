@@ -5,11 +5,20 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import {
+  findActiveStaticCode,
+  recordStaticCodeUse,
+} from './actorAuthStaticCodes';
 import { deliverSignInCode } from './actorSignInCodeDelivery';
 import {
   readActorSignInCodesPerProjectPerDay,
   requireActorSignInCodeDelivery,
 } from './actorSignInCodeSettings';
+import {
+  hashSignInCode,
+  normalizeSignInEmail,
+  SIGN_IN_CODE_DIGITS,
+} from './actorSignInCodeShape';
 import type { Transaction } from './dbTransaction';
 
 const log = createDebug('naturali-engine:actor-auth');
@@ -19,35 +28,6 @@ const ADDRESS_COOLDOWN_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CODES_PER_ADDRESS_PER_DAY = 10;
 const MAX_ATTEMPTS = 5;
-const EMAIL_MAX_LENGTH = 320;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** An address as codes are keyed and actors identified: trimmed, lowercased. */
-export const normalizeSignInEmail = (raw: unknown): string => {
-  const email = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  if (email.length > EMAIL_MAX_LENGTH || !EMAIL_PATTERN.test(email)) {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      'email must be an email address.',
-      {
-        field: 'email',
-      }
-    );
-  }
-  return email;
-};
-
-const hashCode = (args: {
-  projectId: number;
-  email: string;
-  code: string;
-}): string => {
-  return crypto
-    .createHash('sha256')
-    .update(`${args.projectId}:${args.email}:${args.code}`)
-    .digest('hex');
-};
-
 const assertProjectBudget = async (args: { projectId: number; now: Date }) => {
   const dayAgo = new Date(args.now.getTime() - DAY_MS);
   await db.ActorSignInRequest.destroy({
@@ -88,52 +68,95 @@ const assertAddressBudget = async (args: {
   }
 };
 
+const assertBudgets = async (args: {
+  projectId: number;
+  email: string;
+  now: Date;
+}) => {
+  await assertProjectBudget({ projectId: args.projectId, now: args.now });
+  await assertAddressBudget(args);
+};
+
+/** Records the request and makes `codeHash` the address's one live code. */
+const issueCode = (args: {
+  projectId: number;
+  email: string;
+  codeHash: string;
+  staticCodeId: number | null;
+  now: Date;
+}) => {
+  const { projectId, email, now } = args;
+  return db.sequelize.transaction(async (transaction: Transaction) => {
+    const recorded = await db.ActorSignInRequest.create(
+      { projectId, email, requestedAt: now, deliveryError: null },
+      { transaction }
+    );
+    await db.ActorSignInCode.destroy({
+      where: { projectId, email },
+      transaction,
+    });
+    await db.ActorSignInCode.create(
+      {
+        projectId,
+        email,
+        codeHash: args.codeHash,
+        expiresAt: new Date(now.getTime() + CODE_TTL_MS),
+        staticCodeId: args.staticCodeId,
+      },
+      { transaction }
+    );
+    return recorded;
+  });
+};
+
 /**
- * Issues a fresh code for `email`, replacing any it held, and hands it to the
- * operator's delivery URL. A failed delivery is recorded on the request,
- * never raised: the answer is the same whether the email went out.
+ * Issues a code for `email`, replacing any it held: its unexpired static
+ * code, delivered nowhere, else a fresh one handed to the operator's
+ * delivery URL. A failed delivery is recorded on the request, never raised:
+ * the answer is the same whether the email went out.
  */
 export const sendActorSignInCode = async (args: {
   projectId: number;
   projectPublicId: string;
   email: unknown;
 }): Promise<void> => {
-  const delivery = requireActorSignInCodeDelivery();
   const email = normalizeSignInEmail(args.email);
   const { projectId } = args;
   log('sendActorSignInCode: projectId=%d', projectId);
   const now = new Date();
-  await assertProjectBudget({ projectId, now });
-  await assertAddressBudget({ projectId, email, now });
-
-  const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
-  const expiresAt = new Date(now.getTime() + CODE_TTL_MS);
-  const request = await db.sequelize.transaction(
-    async (transaction: Transaction) => {
-      const recorded = await db.ActorSignInRequest.create(
-        { projectId, email, requestedAt: now, deliveryError: null },
-        { transaction }
-      );
-      await db.ActorSignInCode.destroy({
-        where: { projectId, email },
-        transaction,
-      });
-      await db.ActorSignInCode.create(
-        {
-          projectId,
-          email,
-          codeHash: hashCode({ projectId, email, code }),
-          expiresAt,
-        },
-        { transaction }
-      );
-      return recorded;
-    }
-  );
-
+  const staticCode = await findActiveStaticCode({ projectId, email });
+  if (staticCode) {
+    await assertBudgets({ projectId, email, now });
+    await issueCode({
+      projectId,
+      email,
+      codeHash: staticCode.codeHash,
+      staticCodeId: Number(staticCode.id),
+      now,
+    });
+    return;
+  }
+  const delivery = requireActorSignInCodeDelivery();
+  await assertBudgets({ projectId, email, now });
+  const code = crypto
+    .randomInt(0, 10 ** SIGN_IN_CODE_DIGITS)
+    .toString()
+    .padStart(SIGN_IN_CODE_DIGITS, '0');
+  const request = await issueCode({
+    projectId,
+    email,
+    codeHash: hashSignInCode({ projectId, code }),
+    staticCodeId: null,
+    now,
+  });
   const deliveryError = await deliverSignInCode({
     delivery,
-    letter: { email, code, projectPublicId: args.projectPublicId, expiresAt },
+    letter: {
+      email,
+      code,
+      projectPublicId: args.projectPublicId,
+      expiresAt: new Date(now.getTime() + CODE_TTL_MS),
+    },
   });
   if (deliveryError) await request.update({ deliveryError });
 };
@@ -147,7 +170,11 @@ export const checkActorSignInCode = async (args: {
   projectId: number;
   email: unknown;
   code: unknown;
-}): Promise<{ codeRowId: number; email: string }> => {
+}): Promise<{
+  codeRowId: number;
+  email: string;
+  staticCodeId: number | null;
+}> => {
   const email = normalizeSignInEmail(args.email);
   const { projectId } = args;
   log('checkActorSignInCode: projectId=%d', projectId);
@@ -159,12 +186,18 @@ export const checkActorSignInCode = async (args: {
     await row.destroy();
     throw new DomainError('EXPIRED_TOKEN', 'The sign-in code has expired.');
   }
-  const given = hashCode({ projectId, email, code: String(args.code ?? '') });
+  const given = hashSignInCode({ projectId, code: String(args.code ?? '') });
   const matches = crypto.timingSafeEqual(
     Buffer.from(given, 'hex'),
     Buffer.from(row.codeHash, 'hex')
   );
-  if (matches) return { codeRowId: row.id as number, email };
+  if (matches) {
+    return {
+      codeRowId: row.id as number,
+      email,
+      staticCodeId: row.staticCodeId,
+    };
+  }
 
   await row.increment('attempts');
   await row.reload();
@@ -178,9 +211,13 @@ export const checkActorSignInCode = async (args: {
   throw new DomainError('INVALID_TOKEN', 'The sign-in code is not valid.');
 };
 
-/** Spends a checked code inside the token's transaction; a code spent meanwhile refuses. */
+/**
+ * Spends a checked code inside the token's transaction, counting a use of
+ * the static code it was issued from; a code spent meanwhile refuses.
+ */
 export const spendActorSignInCode = async (args: {
   codeRowId: number;
+  staticCodeId: number | null;
   transaction: Transaction;
 }): Promise<void> => {
   const spent = await db.ActorSignInCode.destroy({
@@ -189,5 +226,11 @@ export const spendActorSignInCode = async (args: {
   });
   if (spent !== 1) {
     throw new DomainError('INVALID_TOKEN', 'The sign-in code is not valid.');
+  }
+  if (args.staticCodeId !== null) {
+    await recordStaticCodeUse({
+      id: args.staticCodeId,
+      transaction: args.transaction,
+    });
   }
 };

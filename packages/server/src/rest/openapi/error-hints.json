@@ -1372,6 +1372,16 @@
       "hint": "The agent allows one open session per actor. Reuse the session named in `meta.session_id`, or close it first.",
       "routes": []
     },
+    "STATIC_CODE_EXISTS": {
+      "http_status": 409,
+      "hint": "Change the existing static code with PATCH /api/v1/actor-auth/static-codes/{static_code_id}, or delete it first.",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/actor-auth/static-codes/{static_code_id}"
+        }
+      ]
+    },
     "SYSTEM_MESSAGE_NOT_ALLOWED": {
       "http_status": 400,
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",

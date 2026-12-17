@@ -52,6 +52,7 @@ const RESOURCE_OPERATIONS = {
   ingestion_rule: ['getIngestionRule', 'listIngestionRules'],
   metadata_schema: ['getMetadataSchema', 'listMetadataSchemas'],
   model_route: ['getModelRoute', 'listModelRoutes'],
+  actor_auth_static_code: ['getStaticCode', 'listStaticCodes'],
   oauth_client: ['getOauthClient', 'listOauthClients'],
   oauth_connection: ['getOauthConnection', 'listOauthConnections'],
   orchestration: ['getOrchestration', 'listOrchestrations'],

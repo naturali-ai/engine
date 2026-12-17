@@ -10,6 +10,31 @@
       "operationId": "verifyActorSignInCode",
       "action": "actor-auth:VerifyActorSignInCode",
       "description": "Trade an emailed sign-in code for an actor token"
+    },
+    {
+      "operationId": "listStaticCodes",
+      "action": "actor-auth:ListStaticCodes",
+      "description": "List a project's static sign-in codes (the code is never returned)"
+    },
+    {
+      "operationId": "createStaticCode",
+      "action": "actor-auth:CreateStaticCode",
+      "description": "Declare a fixed sign-in code for one address"
+    },
+    {
+      "operationId": "getStaticCode",
+      "action": "actor-auth:GetStaticCode",
+      "description": "Get a static sign-in code (the code is never returned)"
+    },
+    {
+      "operationId": "updateStaticCode",
+      "action": "actor-auth:UpdateStaticCode",
+      "description": "Change a static sign-in code's address, code or expiry"
+    },
+    {
+      "operationId": "deleteStaticCode",
+      "action": "actor-auth:DeleteStaticCode",
+      "description": "Delete a static sign-in code"
     }
   ]
 }

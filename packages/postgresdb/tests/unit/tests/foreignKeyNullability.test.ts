@@ -26,6 +26,7 @@ const NOT_NULL_FOREIGN_KEYS = [
   'activity_entries.project_id',
   'actor_identities.actor_id',
   'actor_identities.project_id',
+  'actor_auth_static_codes.project_id',
   'actor_sign_in_codes.project_id',
   'actor_sign_in_requests.project_id',
   'actor_token_refresh_tokens.actor_token_id',
