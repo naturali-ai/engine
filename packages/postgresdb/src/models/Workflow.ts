@@ -86,6 +86,14 @@ export class Workflow extends Model {
   @Column({ type: DataType.JSON, allowNull: true })
   declare payloadSchema: object | null;
 
+  /** Caller-owned labels. */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare tags: Record<string, string>;
+
+  /** Keys only the platform and an unrestricted credential write; `iam:SystemTag/<key>` reads them. */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare systemTags: Record<string, string>;
+
   @HasMany(() => {
     return Task;
   })

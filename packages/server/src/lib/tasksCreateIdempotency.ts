@@ -23,6 +23,7 @@ export const createTaskRequestDigest = (args: {
   state?: string | null;
   toolContext?: Record<string, string> | null;
   metadata?: Record<string, unknown>;
+  tags?: Record<string, string>;
 }): string => {
   return stableDigest({
     workflow: args.workflowId,
@@ -32,6 +33,9 @@ export const createTaskRequestDigest = (args: {
     state: args.state ?? null,
     context: args.toolContext ?? null,
     metadata: args.metadata ?? null,
+    // Absent from the digest when unsent, so a claim stored without tags
+    // still matches its retry.
+    ...(args.tags === undefined ? {} : { tags: args.tags }),
   });
 };
 

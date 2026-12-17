@@ -455,13 +455,13 @@ An **absent** key satisfies `StringNotEquals` and fails `StringEquals`: a resour
 
 ### Condition Keys
 
-| Key                     | Source        | Description                             |
-| ----------------------- | ------------- | --------------------------------------- |
-| `iam:ResourceTag/<key>` | Resource tags | Tag value on the target resource        |
-| `iam:SystemTag/<key>`   | System tags   | [System tag](#system-tags) value on the target resource |
-| `iam:RequestTag/<key>`  | Request tags  | Tag value the request writes            |
-| `iam:CallerContext/<key>` | Caller context | Value the operator asserts for the call |
-| `iam:ResourceType`      | Request       | The type of the resource being accessed |
+| Key                       | Source         | Description                                             |
+| ------------------------- | -------------- | ------------------------------------------------------- |
+| `iam:ResourceTag/<key>`   | Resource tags  | Tag value on the target resource                        |
+| `iam:SystemTag/<key>`     | System tags    | [System tag](#system-tags) value on the target resource |
+| `iam:RequestTag/<key>`    | Request tags   | Tag value the request writes                            |
+| `iam:CallerContext/<key>` | Caller context | Value the operator asserts for the call                 |
+| `iam:ResourceType`        | Request        | The type of the resource being accessed                 |
 
 With the [action keys](#action-keys), these are the only keys a `condition` may name. Any other key — a typo like `iam:ResourceTags/env`, a different case like `iam:resourcetype`, or a key for a source the platform does not supply — is rejected with `400 VALIDATION_FAILED` when the policy is written, and the error names the key.
 
@@ -473,12 +473,12 @@ The check exists because an unknown key is never present in the evaluation conte
 
 An action key, `<module>:<Key>`, holds a value only the actions declaring it supply; the [Permissions Reference](../permissions.md) lists each action's keys.
 
-| Key                | Action                 | Value                                                                            |
-| ------------------ | ---------------------- | -------------------------------------------------------------------------------- |
-| `tasks:Transition` | `tasks:TransitionTask` | The transition fired                                                             |
-| `tasks:State`      | `tasks:CreateTask`     | The state the task is created in: the named `state`, else the workflow's initial |
-| `deciders:SourceType` | `deciders:AnswerDecision`, `deciders:CancelDecision` | The work an engine-opened decision holds: `generation`, `orchestration_run`, `task` or `playbook_case`; empty on a decision opened through the API |
-| `deciders:Source` | `deciders:AnswerDecision`, `deciders:CancelDecision` | The SRN of the work an engine-opened decision holds, its [`source.resource`](./deciders.md#who-may-answer-an-approval); empty on a decision opened through the API |
+| Key                   | Action                                               | Value                                                                                                                                                              |
+| --------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tasks:Transition`    | `tasks:TransitionTask`                               | The transition fired                                                                                                                                               |
+| `tasks:State`         | `tasks:CreateTask`                                   | The state the task is created in: the named `state`, else the workflow's initial                                                                                   |
+| `deciders:SourceType` | `deciders:AnswerDecision`, `deciders:CancelDecision` | The work an engine-opened decision holds: `generation`, `orchestration_run`, `task` or `playbook_case`; empty on a decision opened through the API                 |
+| `deciders:Source`     | `deciders:AnswerDecision`, `deciders:CancelDecision` | The SRN of the work an engine-opened decision holds, its [`source.resource`](./deciders.md#who-may-answer-an-approval); empty on a decision opened through the API |
 
 - A statement naming an action key must name only actions that declare it: a wildcard (`tasks:*`, `*`) or any other action is `400 VALIDATION_FAILED` when the policy is written.
 - A check that does not carry the key, such as a [playbook](./playbooks.md) executor starting a workflow or the [writer rule](#the-writer-rule) of a carrier that would, treats it as absent: a `Deny` conditioned on it applies and an `Allow` conditioned on it grants nothing.
@@ -627,27 +627,27 @@ Authorization is **policy-only**: every decision is evaluated against the reques
 
 A request's authority is its **grant** ∩ every **cap**, inside the project its credential is pinned to. Every carrier of policies is one or the other, and its role alone says what holding no policy means: a grant naming none allows nothing, a cap naming none narrows nothing. Whether a write must name policies is each carrier's own rule (**Required**); a required list written empty is `400`. **Required to start** applies only to a write whose resource starts an agent or a tool.
 
-| Carrier                                                           | Role  | Field                                 | Required                               | Empty           |
-| ----------------------------------------------------------------- | ----- | ------------------------------------- | -------------------------------------- | --------------- |
-| [User](#jwt-users)                                                | grant | `policy_ids`                          | optional                               | allows nothing  |
-| [API key](./api-keys.md)                                          | cap   | `policy_ids`                          | optional                               | narrows nothing |
-| [OAuth scope](./oauth.md#permission-enforcement)                  | cap   | `scope`                               | required                               | allows nothing  |
-| [IAM token bound](#iam-tokens)                                    | cap   | `policy` or `policy_ids`              | optional                               | narrows nothing |
-| [On-Behalf-Of bound](./tools.md#writing-on-behalf-of-a-tool-call) | cap   | the assertion's authority             | required                               | allows nothing  |
-| [Trigger](./triggers.md#execution-identity)                       | grant | `policy_ids`                          | required                               | allows nothing  |
-| [Webhook](./webhooks.md#policy-ids-and-the-read-guard)            | grant | `policy_ids`                          | required                               | allows nothing  |
-| [Eval](./evaluations.md#run-authority)                            | grant | `policy_ids`                          | required                               | allows nothing  |
-| [Decider](./deciders.md#decision-authority)                       | grant | `policy_ids`                          | required to start                      | allows nothing  |
-| [Ingestion rule](./ingestion-rules.md#who-may-write-a-converter)  | grant | `policy_ids`                          | required                               | allows nothing  |
-| [Memory rule](./memories.md#memory-rules)                         | grant | `policy_ids`                          | required                               | allows nothing  |
-| [Playbook version](./playbooks.md#who-a-node-runs-as)             | grant | `policy_ids`                          | required                               | allows nothing  |
-| [Agent, `run_as: agent`](./agents.md#execution-identity)          | grant | `policy_ids`                          | required                               | allows nothing  |
-| [Agent, `run_as: caller`](./agents.md#execution-identity)         | cap   | `policy_ids`                          | optional                               | narrows nothing |
-| [Project agent cap](./projects.md#project-agent-cap)              | cap   | `agent_policy_ids`                    | optional                               | narrows nothing |
-| [Actor token](#actor-access-tokens)                               | grant | `policy_ids`                          | required                               | allows nothing  |
-| [Project actor cap](./projects.md#project-actor-cap)              | cap   | `actor_policy_ids`                    | optional                               | narrows nothing |
-| [Organization](./organizations.md#who-holds-what)                 | cap   | `policy_ids` and `control_policy_ids` | optional                               | narrows nothing |
-| Another holder's grant                                            | cap   | the holder's grant                    | per holder                             | allows nothing  |
+| Carrier                                                           | Role  | Field                                 | Required          | Empty           |
+| ----------------------------------------------------------------- | ----- | ------------------------------------- | ----------------- | --------------- |
+| [User](#jwt-users)                                                | grant | `policy_ids`                          | optional          | allows nothing  |
+| [API key](./api-keys.md)                                          | cap   | `policy_ids`                          | optional          | narrows nothing |
+| [OAuth scope](./oauth.md#permission-enforcement)                  | cap   | `scope`                               | required          | allows nothing  |
+| [IAM token bound](#iam-tokens)                                    | cap   | `policy` or `policy_ids`              | optional          | narrows nothing |
+| [On-Behalf-Of bound](./tools.md#writing-on-behalf-of-a-tool-call) | cap   | the assertion's authority             | required          | allows nothing  |
+| [Trigger](./triggers.md#execution-identity)                       | grant | `policy_ids`                          | required          | allows nothing  |
+| [Webhook](./webhooks.md#policy-ids-and-the-read-guard)            | grant | `policy_ids`                          | required          | allows nothing  |
+| [Eval](./evaluations.md#run-authority)                            | grant | `policy_ids`                          | required          | allows nothing  |
+| [Decider](./deciders.md#decision-authority)                       | grant | `policy_ids`                          | required to start | allows nothing  |
+| [Ingestion rule](./ingestion-rules.md#who-may-write-a-converter)  | grant | `policy_ids`                          | required          | allows nothing  |
+| [Memory rule](./memories.md#memory-rules)                         | grant | `policy_ids`                          | required          | allows nothing  |
+| [Playbook version](./playbooks.md#who-a-node-runs-as)             | grant | `policy_ids`                          | required          | allows nothing  |
+| [Agent, `run_as: agent`](./agents.md#execution-identity)          | grant | `policy_ids`                          | required          | allows nothing  |
+| [Agent, `run_as: caller`](./agents.md#execution-identity)         | cap   | `policy_ids`                          | optional          | narrows nothing |
+| [Project agent cap](./projects.md#project-agent-cap)              | cap   | `agent_policy_ids`                    | optional          | narrows nothing |
+| [Actor token](#actor-access-tokens)                               | grant | `policy_ids`                          | required          | allows nothing  |
+| [Project actor cap](./projects.md#project-actor-cap)              | cap   | `actor_policy_ids`                    | optional          | narrows nothing |
+| [Organization](./organizations.md#who-holds-what)                 | cap   | `policy_ids` and `control_policy_ids` | optional          | narrows nothing |
+| Another holder's grant                                            | cap   | the holder's grant                    | per holder        | allows nothing  |
 
 - A user's grant also holds the owner's actions on every organization it owns; an `admin` holds the unrestricted grant.
 - A policy that no longer resolves allows nothing, on every carrier.
@@ -817,13 +817,13 @@ A statement matches a request when **all** of the following are true:
 
 Tags are key-value pairs on resources, enabling ABAC via conditions. One mechanism serves every resource that carries `tags` ([which ones](#which-resources-carry-which-bag)), so a tag is written, filtered and matched the same way everywhere:
 
-| Surface                                               | Rule                                                                                                                                                                                                                                                               |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Write (`tags` on create/update, `PUT`/`PATCH …/tags`) | A flat object of string values; anything else (an array, a nested object, a number) is `400 VALIDATION_FAILED`, never coerced                                                                                                                                      |
+| Surface                                               | Rule                                                                                                                                                                                                          |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Write (`tags` on create/update, `PUT`/`PATCH …/tags`) | A flat object of string values; anything else (an array, a nested object, a number) is `400 VALIDATION_FAILED`, never coerced                                                                                 |
 | Bounds                                                | At most 50 keys, 128-character keys and 256-character values. A write past a bound is `400 VALIDATION_FAILED` with `meta.limit`, and so is a `PATCH` whose merge would grow the stored bag past the key count |
-| List filter (`?tags=key:value`, repeatable)           | JSONB containment: every pair present with exactly that value; split on the first colon; a pair without a colon is `400`                                                                                                                                           |
-| Knowledge search (`tags` in the body)                 | Same containment rule across documents and memory entries                                                                                                                                                                                                          |
-| Policy condition (`iam:ResourceTag/<key>`)            | Same pairs, read from the same column                                                                                                                                                                                                                              |
+| List filter (`?tags=key:value`, repeatable)           | JSONB containment: every pair present with exactly that value; split on the first colon; a pair without a colon is `400`                                                                                      |
+| Knowledge search (`tags` in the body)                 | Same containment rule across documents and memory entries                                                                                                                                                     |
+| Policy condition (`iam:ResourceTag/<key>`)            | Same pairs, read from the same column                                                                                                                                                                         |
 
 Every resource that carries `tags` honors `iam:ResourceTag/<key>` in a policy condition.
 
@@ -864,11 +864,13 @@ GET /api/v1/<resources>?tags=env:prod&tags=team:finance
 
 ### System tags
 
-Every tagged resource, and every [formation](formations.md), [ingestion rule](ingestion-rules.md) and [policy](policies.md), also returns `system_tags`: pairs only the platform writes, beside the tenant's `tags`. A [conversation](conversations.md#what-a-turn-is-stamped-with) turn and a fact a [memory rule](memories.md#memory-rules) learned from one carry `conversation`, `actor`, `agent` and `role`; a resource the platform stamped nothing on reads `{}`.
+Every tagged resource, and every [formation](formations.md), [ingestion rule](ingestion-rules.md), [policy](policies.md), [workflow](workflows.md) and [task](tasks.md), also returns `system_tags`: pairs only the platform writes, beside the tenant's `tags`. A [conversation](conversations.md#what-a-turn-is-stamped-with) turn and a fact a [memory rule](memories.md#memory-rules) learned from one carry `conversation`, `actor`, `agent` and `role`; a resource the platform stamped nothing on reads `{}`.
 
 - No create or update body accepts `system_tags`: a create, an update or a [formation](formations.md) template naming it is `400 VALIDATION_FAILED`.
 - A deployment names a key prefix of its own (`NATURALI_ENGINE_SYSTEM_TAG_PREFIX`, see [Configuration](#configuration)); an unrestricted credential writes keys under it on every tagged resource through `PUT` (replace) or `PATCH` (merge) on `/api/v1/<resource>/:id/system-tags`, which answers the resulting `system_tags`. A key outside the prefix, or any key when the deployment names none, is `400 VALIDATION_FAILED` (`meta.keys`); keys outside the prefix, the platform's own among them, are kept by both. Any other credential is `403 FORBIDDEN`.
 - Every check of an action on one such record reads its `system_tags`: [`GET`](/docs/api/formations/get-formation), [`PUT`](/docs/api/formations/update-formation) and [`DELETE /api/v1/formations/{formation_id}`](/docs/api/formations/delete-formation), and the same routes of an ingestion rule or a policy (an organization policy's as its `organizations:*` action; a global policy is written by the unrestricted credential only, and a read of one is not checked on the policy). A formation's create, update or delete asks each resource's action with that resource's `system_tags`, and its parent's for a child (a memory's store), so an update that changes a stamped resource, or a delete that removes it, is refused before anything is applied.
+- A resource inherits the operator's keys (those under the prefix) of what it is created under: every resource a formation's apply creates, a replacement included, takes its formation's, and every task takes its workflow's when it is created, over REST, by a builtin tool, a trigger, an orchestration or a playbook alike. A workflow a stamped formation declares therefore stamps every task created on it. The keys are copied once, on create; with no prefix configured nothing is inherited.
+- The checks on a workflow, and on a task by id (its read, update, delete and transitions, and a workflow migration moving it), read its `system_tags`.
 - A stamped record and a `Deny` on `iam:SystemTag/<key>` in an organization's `control_policy_ids` keep tenants from changing what a product manages; a `denial` on that statement answers its [code](#denial-codes). The unrestricted credential is capped by no organization's policies, `control_policy_ids` included, so it still writes the record.
 - `tags` has no reserved keys: a tenant's `actor` or `system.actor` tag is an ordinary tag, and never satisfies a system-tag condition.
 - `iam:SystemTag/<key>` reads `system_tags` only, and `iam:ResourceTag/<key>` reads `tags` only, on a check and in a listing alike. A [knowledge search](knowledge.md#platform-written-documents) filters on `system_tags` with the field of the same name.
@@ -904,7 +906,7 @@ Every tagged resource, and every [formation](formations.md), [ingestion rule](in
 }
 ```
 
-A listing does not compile a `system_tags` condition of a formation, an ingestion rule or a policy.
+A listing does not compile a `system_tags` condition of a formation, an ingestion rule, a policy, a workflow or a task.
 
 ### Tag keys are stored verbatim
 
@@ -964,7 +966,8 @@ The table assumes both bags. A resource that carries one takes every field there
 | Memory store         | ✓      |            |
 | Orchestration run    |        | ✓          |
 | Session              | ✓      |            |
-| Task                 |        | ✓          |
+| Task                 | ✓      | ✓          |
+| Workflow             | ✓      |            |
 
 ## Examples
 
@@ -1058,7 +1061,7 @@ For user identity management, roles, authentication, and bootstrap, see the [Use
 | ---------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `IAM_REGISTRATIONS_CONFIG`                     | No       | Path to a JSON file registering [deployment types and actions](#deployment-registered-actions) (`types`, `modules`), [MCP servers](#registered-mcp-servers) (`mcp_tools`), [the builtin catalog](#the-builtin-catalog) (`builtin_actions`), an [admission service](#admission) (`admission`), [denial codes](#denial-codes) (`denial_codes`) and [events](#registered-events) (`events`). Unset (the default) registers none and offers every native action. |
 | `NATURALI_ENGINE_RESERVED_TOOL_CONTEXT_PREFIX` | No       | A `tool_context` key prefix (e.g. `platform_`) only an [IAM token's layer](#pinning-a-tool_context-layer) carries: refused on every other carrier, dropped from a direct tool call's bag. It must fit the `tool_context` key grammar, or the server and the worker stop at startup, and matches in any casing. Unset reserves none.                                                                                                                          |
-| `NATURALI_ENGINE_SYSTEM_TAG_PREFIX`            | No       | The key prefix (e.g. `platform_`) an unrestricted credential writes into a resource's [`system_tags`](#system-tags): 1 to 64 letters, digits or `_.:-`, and neither a prefix of nor prefixed by a key the platform writes (`conversation`, `actor`, `agent`, `role`), or the server and the worker stop at startup; set but empty stops them too. Unset, no key is writable. |
+| `NATURALI_ENGINE_SYSTEM_TAG_PREFIX`            | No       | The key prefix (e.g. `platform_`) an unrestricted credential writes into a resource's [`system_tags`](#system-tags): 1 to 64 letters, digits or `_.:-`, and neither a prefix of nor prefixed by a key the platform writes (`conversation`, `actor`, `agent`, `role`), or the server and the worker stop at startup; set but empty stops them too. Unset, no key is writable.                                                                                 |
 
 ```json
 {

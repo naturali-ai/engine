@@ -189,6 +189,14 @@ export const resourceTagCheck = (args: {
   };
 };
 
+/** A row's two bags as the wire names them; an unset bag reads `{}`. */
+export const tagBagsOf = (row: {
+  tags: Record<string, string> | null;
+  systemTags: SystemTags | null;
+}) => {
+  return { tags: row.tags ?? {}, system_tags: row.systemTags ?? {} };
+};
+
 /**
  * Reads a `tags` value from a request body: a flat bag of string values
  * (`readStringBag`) within the tag bounds.

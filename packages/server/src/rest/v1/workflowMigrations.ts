@@ -1,43 +1,17 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
-import { notFound } from 'src/errors';
 import { callerDenied } from 'src/lib/authorizationDenial';
 import { projectSrn } from 'src/lib/srnNames';
 import {
   getWorkflowMigration,
   startWorkflowMigration,
 } from 'src/lib/workflowMigrations';
-import { getWorkflow } from 'src/lib/workflows';
 
 import { requestPrincipalFromCtx, requireAuth } from './helpers';
-import { requireAllowed } from './resourceAccess';
+import { authorizeWorkflow } from './workflowAccess';
 
 /** Mounted onto `workflowsRouter`, like `workflowVersions.ts`. */
 export const workflowMigrationsRouter = new Router<Context>();
-
-const authorizeWorkflow = async (args: { ctx: Context; action: string }) => {
-  const { ctx } = args;
-  requireAuth(ctx);
-  const workflow = await getWorkflow({ id: ctx.params['workflow_id'] });
-  await requireAllowed({
-    ctx,
-    check: {
-      projectPublicId: workflow.project_id!,
-      action: args.action,
-      resource: projectSrn({
-        projectId: workflow.project_id!,
-        type: 'workflow',
-        id: workflow.id,
-      }),
-    },
-    notFound: notFound({
-      noun: 'Workflow',
-      id: ctx.params.workflow_id,
-      code: 'WORKFLOW_NOT_FOUND',
-    }),
-  });
-  return workflow;
-};
 
 /**
  * @openapi
@@ -80,6 +54,7 @@ workflowMigrationsRouter.post(
         const allowed = await authUser.isAllowed({
           projectPublicId: workflow.project_id!,
           ...check,
+          systemTagBags: [task.systemTags],
         });
         return allowed ? null : callerDenied({ authUser, ...check });
       },

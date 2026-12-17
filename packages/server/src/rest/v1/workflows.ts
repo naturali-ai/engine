@@ -1,11 +1,9 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
-import { notFound } from 'src/errors';
-import { projectSrn } from 'src/lib/srnNames';
+import { readTagBag } from 'src/lib/tags';
 import {
   createWorkflow,
   deleteWorkflow,
-  getWorkflow,
   listWorkflows,
   updateWorkflow,
   type WorkflowState,
@@ -21,7 +19,8 @@ import {
   writePreconditionOf,
 } from './helpers';
 import { resolveListScope } from './listScope';
-import { requireAllowed } from './resourceAccess';
+import { declareBodyTags } from './tagRoutes';
+import { authorizeWorkflow } from './workflowAccess';
 import { workflowMigrationsRouter } from './workflowMigrations';
 import { workflowVersionsRouter } from './workflowVersions';
 
@@ -52,24 +51,9 @@ workflowsRouter.get('/workflows', async (ctx: Context) => {
 
 workflowsRouter.get('/workflows/:workflow_id', async (ctx: Context) => {
   requireAuth(ctx);
-  const workflow = await getWorkflow({ id: ctx.params.workflow_id });
-
-  await requireAllowed({
+  const workflow = await authorizeWorkflow({
     ctx,
-    check: {
-      projectPublicId: workflow.project_id!,
-      action: 'workflows:GetWorkflow',
-      resource: projectSrn({
-        projectId: workflow.project_id!,
-        type: 'workflow',
-        id: workflow.id,
-      }),
-    },
-    notFound: notFound({
-      noun: 'Workflow',
-      id: ctx.params.workflow_id,
-      code: 'WORKFLOW_NOT_FOUND',
-    }),
+    action: 'workflows:GetWorkflow',
   });
 
   ctx.body = workflow;
@@ -77,6 +61,7 @@ workflowsRouter.get('/workflows/:workflow_id', async (ctx: Context) => {
 
 workflowsRouter.post('/workflows', async (ctx: Context) => {
   requireAuth(ctx);
+  declareBodyTags(ctx);
   const body = ctx.request.body as {
     project_id?: string;
     name: string;
@@ -85,6 +70,7 @@ workflowsRouter.post('/workflows', async (ctx: Context) => {
     transitions: unknown;
     payload_schema?: object | null;
     version_label?: unknown;
+    tags?: unknown;
   };
 
   const projectId = await resolveWriteProjectId({
@@ -103,6 +89,7 @@ workflowsRouter.post('/workflows', async (ctx: Context) => {
       body.transitions
     )!,
     payloadSchema: body.payload_schema,
+    tags: readTagBag(body.tags),
     versionLabel: parseVersionLabel(body.version_label),
     createdBy: requestPrincipalFromCtx(ctx),
   });
@@ -113,24 +100,10 @@ workflowsRouter.post('/workflows', async (ctx: Context) => {
 
 workflowsRouter.patch('/workflows/:workflow_id', async (ctx: Context) => {
   requireAuth(ctx);
-  const workflow = await getWorkflow({ id: ctx.params.workflow_id });
-
-  await requireAllowed({
+  declareBodyTags(ctx);
+  await authorizeWorkflow({
     ctx,
-    check: {
-      projectPublicId: workflow.project_id!,
-      action: 'workflows:UpdateWorkflow',
-      resource: projectSrn({
-        projectId: workflow.project_id!,
-        type: 'workflow',
-        id: workflow.id,
-      }),
-    },
-    notFound: notFound({
-      noun: 'Workflow',
-      id: ctx.params.workflow_id,
-      code: 'WORKFLOW_NOT_FOUND',
-    }),
+    action: 'workflows:UpdateWorkflow',
   });
 
   const body = ctx.request.body as {
@@ -140,6 +113,7 @@ workflowsRouter.patch('/workflows/:workflow_id', async (ctx: Context) => {
     transitions?: unknown;
     payload_schema?: object | null;
     version_label?: unknown;
+    tags?: unknown;
   };
 
   ctx.body = await updateWorkflow({
@@ -151,6 +125,7 @@ workflowsRouter.patch('/workflows/:workflow_id', async (ctx: Context) => {
       body.transitions
     ),
     payloadSchema: body.payload_schema,
+    tags: readTagBag(body.tags),
     versionLabel: parseVersionLabel(body.version_label),
     expectedVersion: writePreconditionOf(ctx),
     createdBy: requestPrincipalFromCtx(ctx),
@@ -159,24 +134,9 @@ workflowsRouter.patch('/workflows/:workflow_id', async (ctx: Context) => {
 
 workflowsRouter.delete('/workflows/:workflow_id', async (ctx: Context) => {
   requireAuth(ctx);
-  const workflow = await getWorkflow({ id: ctx.params.workflow_id });
-
-  await requireAllowed({
+  await authorizeWorkflow({
     ctx,
-    check: {
-      projectPublicId: workflow.project_id!,
-      action: 'workflows:DeleteWorkflow',
-      resource: projectSrn({
-        projectId: workflow.project_id!,
-        type: 'workflow',
-        id: workflow.id,
-      }),
-    },
-    notFound: notFound({
-      noun: 'Workflow',
-      id: ctx.params.workflow_id,
-      code: 'WORKFLOW_NOT_FOUND',
-    }),
+    action: 'workflows:DeleteWorkflow',
   });
 
   await deleteWorkflow({ id: ctx.params.workflow_id });

@@ -1993,6 +1993,15 @@ components:
             source: zendesk
           allOf:
             - $ref: './metadata.yaml#/components/schemas/MetadataBag'
+        tags:
+          $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          description: >-
+            Read-only. The keys under the deployment's system tag prefix the
+            task's workflow carries, stamped when the task is created, however
+            it is created.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagBag'
         last_result:
           description: >-
             Server-owned. The result of the current state's last completed
@@ -2719,6 +2728,11 @@ components:
             source: zendesk
           allOf:
             - $ref: './metadata.yaml#/components/schemas/MetadataBag'
+        tags:
+          description: >-
+            Key-value labels on the task. `system_tags` is not writable here.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/TagBag'
     UpdateTaskRequest:
       type: object
       additionalProperties: false
@@ -2743,6 +2757,11 @@ components:
             stored bag is kept.
           allOf:
             - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
+        tags:
+          description: >-
+            Replaces the task's tags; omitting it keeps them.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/TagBag'
     SetTaskPriorityRequest:
       type: object
       required:

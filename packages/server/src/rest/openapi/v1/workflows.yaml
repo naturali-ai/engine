@@ -1019,6 +1019,15 @@ components:
         payload_schema:
           type: object
           nullable: true
+        tags:
+          $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          description: >-
+            Read-only. A workflow a formation creates carries the formation's
+            keys under the deployment's system tag prefix, and every task
+            created on it inherits them.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagBag'
         created_at:
           type: string
           format: date-time
@@ -1051,6 +1060,11 @@ components:
         payload_schema:
           type: object
           nullable: true
+        tags:
+          description: >-
+            Key-value labels on the workflow. `system_tags` is not writable here.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/TagBag'
         version_label:
           type: string
           description: >-
@@ -1076,6 +1090,11 @@ components:
         payload_schema:
           type: object
           nullable: true
+        tags:
+          description: >-
+            Replaces the workflow's tags; omitting it keeps them.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/TagBag'
         version_label:
           type: string
           description: >-

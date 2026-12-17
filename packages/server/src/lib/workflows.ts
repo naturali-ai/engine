@@ -8,6 +8,7 @@ import { DomainError, notFound } from '../errors';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
 import type { StoredError } from './storedError';
+import { tagBagsOf } from './tags';
 import {
   assertDispatchTargetsValid,
   assertWorkflowValid,
@@ -52,6 +53,7 @@ export const mapWorkflow = (instance: WorkflowInstance) => {
     states: workflowCollectionToSnake(instance.states),
     transitions: workflowCollectionToSnake(instance.transitions),
     payload_schema: instance.payloadSchema,
+    ...tagBagsOf(instance),
     created_at: instance.createdAt,
     updated_at: instance.updatedAt,
   };
@@ -138,6 +140,7 @@ type CreateWorkflowArgs = {
   states: WorkflowState[];
   transitions: WorkflowTransition[];
   payloadSchema?: object | null;
+  tags?: Record<string, string>;
 } & WorkflowVersionAuthorship;
 
 export const createWorkflow = async (args: CreateWorkflowArgs) => {
@@ -163,6 +166,7 @@ export const createWorkflow = async (args: CreateWorkflowArgs) => {
     states: args.states,
     transitions: args.transitions,
     payloadSchema: args.payloadSchema ?? null,
+    tags: args.tags ?? {},
   });
   log('createWorkflow: created id=%s', workflow.publicId);
 
@@ -189,6 +193,8 @@ type UpdateWorkflowArgs = {
   states?: WorkflowState[];
   transitions?: WorkflowTransition[];
   payloadSchema?: object | null;
+  /** Replaces the bag. */
+  tags?: Record<string, string>;
 } & WorkflowVersionAuthorship;
 
 const revalidateWorkflowUpdate = async (args: {
@@ -245,6 +251,7 @@ export const updateWorkflow = async (args: UpdateWorkflowArgs) => {
   if (args.payloadSchema !== undefined) {
     workflow.payloadSchema = args.payloadSchema;
   }
+  if (args.tags !== undefined) workflow.tags = args.tags;
 
   // A definition write bumps the version, so a task pinned to an earlier one
   // still resolves the machine it entered on. Metadata-only edits and

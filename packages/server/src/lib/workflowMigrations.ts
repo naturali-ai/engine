@@ -194,7 +194,10 @@ const runInBackground = async (args: { id: number }): Promise<void> => {
 };
 
 /** The refusal of migrating `task`, or `null` when the caller may. */
-type MayMigrate = (task: { publicId: string }) => Promise<DomainError | null>;
+type MayMigrate = (task: {
+  publicId: string;
+  systemTags: Record<string, string>;
+}) => Promise<DomainError | null>;
 
 /** The open tasks behind `toVersion`, each pending or refused by permission. */
 const selectItems = async (args: {
@@ -208,12 +211,15 @@ const selectItems = async (args: {
       status: 'open',
       workflowVersion: { [Op.lt]: args.toVersion },
     },
-    attributes: ['id', 'publicId'],
+    attributes: ['id', 'publicId', 'systemTags'],
     order: [['id', 'ASC']],
   });
   const items: MigrationItem[] = [];
   for (const task of tasks) {
-    const refusal = await args.mayMigrate({ publicId: task.publicId });
+    const refusal = await args.mayMigrate({
+      publicId: task.publicId,
+      systemTags: task.systemTags,
+    });
     items.push({
       taskId: task.id as number,
       taskPublicId: task.publicId,

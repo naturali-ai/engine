@@ -10,9 +10,11 @@ import type { ResourceIncludes } from './modelIncludes';
 import type { ActingPrincipalType, RecordedPrincipal } from './principals';
 import { rowSrn } from './srnNames';
 import { gateStart } from './startGate';
+import { inheritedSystemTags } from './systemTagInheritance';
+import { tagBagsOf } from './tags';
 import { createTaskContext } from './taskChecks';
 import { emitTaskEvent } from './taskEvents';
-import { appendTaskHistory } from './taskHistory';
+import { appendCreationHistory } from './taskHistory';
 import { readinessOfTask, type TaskReadiness } from './taskReadiness';
 import { runStateAutomation } from './tasksAutomation';
 import {
@@ -123,6 +125,7 @@ export const mapTask = (args: {
     status: instance.status,
     payload: instance.payload,
     metadata: instance.metadata ?? undefined,
+    ...tagBagsOf(instance),
     last_result: instance.lastResult ?? null,
     assignee: instance.assignee,
     priority: instance.priority ?? null,
@@ -359,6 +362,7 @@ export type CreateTaskArgs = {
    * it the place for an attribution label rather than `payload`.
    */
   metadata?: Record<string, unknown>;
+  tags?: Record<string, string>;
   /**
    * Claimed by the task this create writes, unique within the project. A
    * retry under it replays that task as it is now, flagged `idempotent`.
@@ -397,29 +401,6 @@ const startableWorkflow = async (args: CreateTaskArgs) => {
     context: createTaskContext({ state: entryState.name }),
   });
   return { workflow, entryState };
-};
-
-const appendCreationHistory = (args: {
-  taskId: number;
-  entryState: WorkflowState;
-  principal: TaskPrincipal;
-  transaction: Transaction;
-}) => {
-  return appendTaskHistory({
-    row: {
-      taskId: args.taskId,
-      fromState: null,
-      toState: args.entryState.name,
-      transition: null,
-      principalType: args.principal.kind,
-      principalId: args.principal.id,
-      generationId: null,
-      orchestrationRunId: null,
-      note: null,
-    },
-    actsFor: args.principal.actsFor,
-    transaction: args.transaction,
-  });
 };
 
 const insertTask = async (args: CreateTaskArgs) => {
@@ -470,6 +451,10 @@ const insertTask = async (args: CreateTaskArgs) => {
         status: closed ? 'closed' : 'open',
         payload,
         metadata: args.metadata ?? null,
+        tags: args.tags ?? {},
+        // Every create path reaches this insert, so a task under a formation's
+        // workflow always carries the operator's keys.
+        systemTags: inheritedSystemTags(workflow.systemTags),
         assignee: args.assignee ?? null,
         ...taskIdempotencyColumns(args.idempotency),
         // A task created straight into a terminal state dispatches nothing and can

@@ -160,6 +160,14 @@ export class Task extends Model {
   @Column({ type: DataType.JSONB, allowNull: true, defaultValue: null })
   declare metadata: Record<string, unknown> | null;
 
+  /** Caller-owned labels. */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare tags: Record<string, string>;
+
+  /** Keys only the platform and an unrestricted credential write; `iam:SystemTag/<key>` reads them. */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare systemTags: Record<string, string>;
+
   // Informational in v1: a user or actor public ID, not interpreted by the engine.
   @Column({ type: DataType.STRING, allowNull: true })
   declare assignee: string | null;

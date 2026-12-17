@@ -24,7 +24,8 @@ export type WorkflowConfigSnapshot = ConfigSnapshot;
 
 /**
  * The keys of a workflow response that are **not** configuration: its identity,
- * its version bookkeeping, its timestamps — and its name and description.
+ * its version bookkeeping, its timestamps, its tag bags — and its name and
+ * description.
  *
  * Name and description are metadata, as they are for an orchestration: bumping
  * the version when one of them changes would make two version numbers denote the
@@ -43,6 +44,8 @@ const NON_CONFIG_WORKFLOW_FIELDS: ReadonlySet<string> = new Set([
   'name',
   'description',
   'version',
+  'tags',
+  'system_tags',
   'created_at',
   'updated_at',
 ]);

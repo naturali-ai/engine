@@ -4,6 +4,7 @@ import { notFound } from '../errors';
 import { type ActsFor, actsForColumns, servedActsFor } from './actsFor';
 import type { Transaction } from './dbTransaction';
 import { paginatedList } from './pagination';
+import type { TaskPrincipal } from './tasks';
 
 type TaskHistoryRow = Omit<
   NonNullable<Parameters<typeof db.TaskTransition.create>[0]>,
@@ -81,5 +82,29 @@ export const getTaskHistory = async (args: {
         created_at: row.createdAt,
       };
     },
+  });
+};
+
+/** The first entry of a task: its entry state, from no state. */
+export const appendCreationHistory = (args: {
+  taskId: number;
+  entryState: { name: string };
+  principal: TaskPrincipal;
+  transaction: Transaction;
+}) => {
+  return appendTaskHistory({
+    row: {
+      taskId: args.taskId,
+      fromState: null,
+      toState: args.entryState.name,
+      transition: null,
+      principalType: args.principal.kind,
+      principalId: args.principal.id,
+      generationId: null,
+      orchestrationRunId: null,
+      note: null,
+    },
+    actsFor: args.principal.actsFor,
+    transaction: args.transaction,
   });
 };

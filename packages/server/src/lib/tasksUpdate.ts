@@ -34,6 +34,8 @@ export const updateTask = async (args: {
   assignee?: string | null;
   /** Replaces the stored bag; `null` clears it. */
   metadata?: Record<string, unknown> | null;
+  /** Replaces the bag. */
+  tags?: Record<string, string>;
 }) => {
   log('updateTask: id=%s', args.id);
 
@@ -56,6 +58,7 @@ export const updateTask = async (args: {
   if (args.title !== undefined) task.title = args.title;
   if (args.assignee !== undefined) task.assignee = args.assignee;
   if (args.metadata !== undefined) task.metadata = args.metadata;
+  if (args.tags !== undefined) task.tags = args.tags;
 
   await task.save();
 
