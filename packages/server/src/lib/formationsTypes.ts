@@ -639,6 +639,7 @@ export type MappedFormation = {
   status: string;
   metadata?: Record<string, unknown>;
   resolved_metadata: Record<string, unknown> | null;
+  system_tags: Record<string, string>;
   resolved_parameters: Record<string, string> | null;
   /**
    * Why the formation is `failed` / `delete_failed`, or — while the formation is

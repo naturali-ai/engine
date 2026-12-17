@@ -89,6 +89,10 @@ export class Formation extends Model {
   @Column({ type: DataType.JSON, allowNull: true })
   declare error: Record<string, unknown> | null;
 
+  /** Keys only an unrestricted credential writes; `iam:SystemTag/<key>` reads them. */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare systemTags: Record<string, string>;
+
   @Column({ type: DataType.DATE })
   declare createdAt: Date;
 

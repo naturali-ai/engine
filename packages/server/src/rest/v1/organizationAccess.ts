@@ -39,6 +39,8 @@ export const authorizeOrganization = async (args: {
   organizationType?: string;
   /** The one resource of that type; every one when absent. */
   resourceId?: string;
+  /** That resource's system tags, when it carries them. */
+  systemTags?: Record<string, string>;
 }): ReturnType<typeof findOrganization> => {
   const { ctx, action } = args;
   const group = await findOrganization({ publicId: args.organizationPublicId });
@@ -52,6 +54,7 @@ export const authorizeOrganization = async (args: {
     organizationPublicId,
     action,
     resource,
+    systemTagBags: args.systemTags && [args.systemTags],
   });
   recordAuthorizationDecision(ctx, { action, allowed });
   if (!allowed) {

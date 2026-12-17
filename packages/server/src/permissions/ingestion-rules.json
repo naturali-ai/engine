@@ -25,6 +25,16 @@
       "operationId": "deleteIngestionRule",
       "action": "ingestion-rules:DeleteIngestionRule",
       "description": "Delete an ingestion rule"
+    },
+    {
+      "operationId": "replaceIngestionRuleSystemTags",
+      "action": "ingestion-rules:UpdateIngestionRuleSystemTags",
+      "description": "Replace an ingestion rule's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeIngestionRuleSystemTags",
+      "action": "ingestion-rules:UpdateIngestionRuleSystemTags",
+      "description": "Merge an ingestion rule's system tags (unrestricted credential only)"
     }
   ]
 }

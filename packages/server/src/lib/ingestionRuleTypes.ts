@@ -18,6 +18,7 @@ export type MappedIngestionRule = {
   chunk_overlap: number | null;
   metadata?: object;
   policy_ids: string[];
+  system_tags: Record<string, string>;
   created_at: Date;
   updated_at: Date;
 };

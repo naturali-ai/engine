@@ -47,6 +47,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `chunk_overlap` | number \| null | Optional default for the `size` strategy |
 | `metadata` | object | Caller-owned annotations on the rule — see [Tags and metadata](iam.md#tags-and-metadata) |
 | `policy_ids` | string[] | Required on create. The policies every conversion acts under; see [Who may write a converter](#who-may-write-a-converter) |
+| `system_tags` | object | Keys only an unrestricted credential writes, read by `iam:SystemTag/<key>`; see [System tags](#system-tags) |
 | `created_at` | string | ISO 8601 creation timestamp |
 | `updated_at` | string | ISO 8601 last-updated timestamp |
 
@@ -184,6 +185,10 @@ policy may therefore name the ingestion rules it covers:
 Refusals keep the shapes [IAM](./iam.md#what-a-denial-looks-like) defines: a read the caller may not perform, and sees through no other read it holds, is `404` (an ingestion rule it may not see does not announce itself), a write is `403`. A resource outside a scoped credential's project is `404` to it on every route, and `403 API_KEY_PROJECT_SCOPE` only answers a request that names another project. A write on a resource in a project none of the caller's policies name is `404` too — the same answer their read would get, so a refusal never confirms existence across a tenant boundary.
 
 Listing ingestion rules stays project-scoped: [`GET /api/v1/ingestion-rules`](/docs/api/ingestion-rules/list-ingestion-rules) asks whether the caller may list ingestion rules in a project at all, so a policy that names individual ingestion rules grants no listing.
+
+### System tags
+
+An ingestion rule carries `system_tags` ([IAM — System tags](./iam.md#system-tags)): `{}` until an unrestricted credential writes keys under the deployment's prefix through [`PUT`](/docs/api/ingestion-rules/replace-ingestion-rule-system-tags) or [`PATCH /api/v1/ingestion-rules/{ingestion_rule_id}/system-tags`](/docs/api/ingestion-rules/merge-ingestion-rule-system-tags). A create, an update or a formation template naming `system_tags` is `400 VALIDATION_FAILED`. Every check on one rule, and a formation's apply of one, reads the bag as `iam:SystemTag/<key>`; an organization's control policies do not cap the unrestricted credential, which still writes a stamped rule.
 
 ## Configuration
 

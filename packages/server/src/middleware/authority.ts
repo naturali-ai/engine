@@ -272,7 +272,14 @@ const buildOrganizationChecks = (args: {
       if (!groups) return false;
       return policyGroupsAllow({
         groups,
-        chain: { name: check.resource, links: [], tagBags: [] },
+        chain: {
+          name: check.resource,
+          links: [],
+          tagBags: (check.systemTagBags ?? []).map(() => {
+            return {};
+          }),
+          systemTagBags: check.systemTagBags,
+        },
         action: check.action,
         context: { ...args.requestTagContext, ...args.callerContext },
       });

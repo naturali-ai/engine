@@ -124,6 +124,7 @@ const mapFormation = (
     status: instance.status,
     metadata: instance.metadata ?? undefined,
     resolved_metadata: instance.resolvedMetadata,
+    system_tags: instance.systemTags,
     resolved_parameters: instance.resolvedParameters,
     error: (instance.error as FormationError | null) ?? null,
     ...templateErrorsField({ template, projectPublicId: projectId }),

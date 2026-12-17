@@ -25,6 +25,16 @@
       "operationId": "deletePolicy",
       "action": "policies:DeletePolicy",
       "description": "Delete a project policy"
+    },
+    {
+      "operationId": "replacePolicySystemTags",
+      "action": "policies:UpdatePolicySystemTags",
+      "description": "Replace a policy's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergePolicySystemTags",
+      "action": "policies:UpdatePolicySystemTags",
+      "description": "Merge a policy's system tags (unrestricted credential only)"
     }
   ]
 }

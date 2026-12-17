@@ -863,10 +863,12 @@ GET /api/v1/<resources>?tags=env:prod&tags=team:finance
 
 ### System tags
 
-Every tagged resource also returns `system_tags`: pairs only the platform writes, beside the tenant's `tags`. A [conversation](conversations.md#what-a-turn-is-stamped-with) turn and a fact a [memory rule](memories.md#memory-rules) learned from one carry `conversation`, `actor`, `agent` and `role`; a resource the platform stamped nothing on reads `{}`.
+Every tagged resource, and every [formation](formations.md), [ingestion rule](ingestion-rules.md) and [policy](policies.md), also returns `system_tags`: pairs only the platform writes, beside the tenant's `tags`. A [conversation](conversations.md#what-a-turn-is-stamped-with) turn and a fact a [memory rule](memories.md#memory-rules) learned from one carry `conversation`, `actor`, `agent` and `role`; a resource the platform stamped nothing on reads `{}`.
 
 - No create or update body accepts `system_tags`: a create, an update or a [formation](formations.md) template naming it is `400 VALIDATION_FAILED`.
 - A deployment names a key prefix of its own (`NATURALI_ENGINE_SYSTEM_TAG_PREFIX`, see [Configuration](#configuration)); an unrestricted credential writes keys under it on every tagged resource through `PUT` (replace) or `PATCH` (merge) on `/api/v1/<resource>/:id/system-tags`, which answers the resulting `system_tags`. A key outside the prefix, or any key when the deployment names none, is `400 VALIDATION_FAILED` (`meta.keys`); keys outside the prefix, the platform's own among them, are kept by both. Any other credential is `403 FORBIDDEN`.
+- Every check of an action on one such record reads its `system_tags`: [`GET`](/docs/api/formations/get-formation), [`PUT`](/docs/api/formations/update-formation) and [`DELETE /api/v1/formations/{formation_id}`](/docs/api/formations/delete-formation), and the same routes of an ingestion rule or a policy (an organization policy's as its `organizations:*` action; a global policy is written by the unrestricted credential only, and a read of one is not checked on the policy). A formation's create, update or delete asks each resource's action with that resource's `system_tags`, and its parent's for a child (a memory's store), so an update that changes a stamped resource, or a delete that removes it, is refused before anything is applied.
+- A stamped record and a `Deny` on `iam:SystemTag/<key>` in an organization's `control_policy_ids` keep tenants from changing what a product manages; a `denial` on that statement answers its [code](#denial-codes). The unrestricted credential is capped by no organization's policies, `control_policy_ids` included, so it still writes the record.
 - `tags` has no reserved keys: a tenant's `actor` or `system.actor` tag is an ordinary tag, and never satisfies a system-tag condition.
 - `iam:SystemTag/<key>` reads `system_tags` only, and `iam:ResourceTag/<key>` reads `tags` only, on a check and in a listing alike. A [knowledge search](knowledge.md#platform-written-documents) filters on `system_tags` with the field of the same name.
 
@@ -880,6 +882,28 @@ Every tagged resource also returns `system_tags`: pairs only the platform writes
   }
 }
 ```
+
+```json
+{
+  "effect": "Deny",
+  "action": [
+    "formations:UpdateFormation",
+    "formations:DeleteFormation",
+    "policies:UpdatePolicy",
+    "policies:DeletePolicy"
+  ],
+  "resource": ["*"],
+  "condition": {
+    "StringEquals": { "iam:SystemTag/acme_managed": "true" }
+  },
+  "denial": {
+    "code": "MANAGED_RECORD_READ_ONLY",
+    "message": "This record is managed by Acme."
+  }
+}
+```
+
+A listing does not compile a `system_tags` condition of a formation, an ingestion rule or a policy, and a check on an organization's own resources answers `FORBIDDEN`, not a statement's `denial`.
 
 ### Tag keys are stored verbatim
 

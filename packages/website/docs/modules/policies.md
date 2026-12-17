@@ -34,6 +34,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `description`     | string  | Optional description                                                                                                   |
 | `document`        | object  | Policy document (see [IAM](./iam.md))                                                                                  |
 | `published`       | boolean | A global policy every tenant credential may read; always `false` on a project or organization policy (default `false`) |
+| `system_tags`     | object  | Keys only an unrestricted credential writes, read by `iam:SystemTag/<key>`; see [System tags](#system-tags)            |
 | `created_at`      | string  | ISO 8601 creation timestamp                                                                                            |
 | `updated_at`      | string  | ISO 8601 last-updated timestamp                                                                                        |
 
@@ -97,6 +98,10 @@ A policy created with `organization_id` belongs to that [organization](./organiz
 ### Pinning a policy to its organization
 
 [`GET`](/docs/api/policies/get-policy), [`PUT`](/docs/api/policies/update-policy) and [`DELETE /api/v1/policies/{policy_id}`](/docs/api/policies/delete-policy) take `organization_id`, the filter of [`GET /api/v1/policies`](/docs/api/policies/list-policies), as a query parameter: given, a project or global policy, or one of another organization, is `404` as if it did not exist, so a [builtin tool](./tools.md#builtin) presetting `organization_id` reaches only that organization's policies.
+
+### System tags
+
+A policy carries `system_tags` ([IAM — System tags](./iam.md#system-tags)): `{}` until an unrestricted credential writes keys under the deployment's prefix through [`PUT`](/docs/api/policies/replace-policy-system-tags) or [`PATCH /api/v1/policies/{policy_id}/system-tags`](/docs/api/policies/merge-policy-system-tags). A create, an update or a formation template naming `system_tags` is `400 VALIDATION_FAILED`. Reading, updating and deleting a project or organization policy, and a formation's apply of one, read the bag as `iam:SystemTag/<key>`; an organization policy's refusal answers `FORBIDDEN`, not a statement's `denial`. An organization's control policies do not cap the unrestricted credential, which still writes a stamped policy.
 
 ### Attaching Policies to Users
 

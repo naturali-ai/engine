@@ -70,6 +70,7 @@ const mapIngestionRule = (rule: IngestionRuleRow): MappedIngestionRule => {
     chunk_overlap: rule.chunkOverlap,
     metadata: rule.metadata ?? undefined,
     policy_ids: rule.policyIds ?? [],
+    system_tags: rule.systemTags,
     created_at: rule.createdAt,
     updated_at: rule.updatedAt,
   };

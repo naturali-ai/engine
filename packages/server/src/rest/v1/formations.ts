@@ -29,6 +29,7 @@ import { namesRequestTag } from 'src/lib/iamConditionKeys';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { projectPathSrn, projectSrn } from 'src/lib/srnNames';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
+import { readSystemTagBags } from 'src/lib/systemTaggedRecords';
 import { buildRequestTagContext } from 'src/lib/tags';
 import { admitAuthorized } from 'src/middleware/admission';
 import { recordAuthorizationDecision } from 'src/middleware/audit';
@@ -43,6 +44,7 @@ import {
 } from './helpers';
 import { resolveListScope } from './listScope';
 import { requireAllowed } from './resourceAccess';
+import { registerSystemTagRoutes } from './tagRoutes';
 
 export const formationsRouter = new Router<Context>();
 
@@ -99,6 +101,9 @@ const formationAuthorizer = (args: {
           resources: alias ? [alias] : [],
           resourceType: target.type,
           context: buildRequestTagContext(request.requestTags ?? {}),
+          systemTagBags: await readSystemTagBags({
+            steps: [...(target.parent ? [target.parent] : []), target],
+          }),
         }));
 
       recordAuthorizationDecision(args.ctx, {
@@ -116,6 +121,31 @@ const formationAuthorizer = (args: {
       };
     },
   };
+};
+
+/**
+ * The formation `formation_id` names, once the caller may take `action` on
+ * it: its system tags are the check's bag.
+ */
+const authorizeFormation = async (args: { ctx: Context; action: string }) => {
+  const { ctx } = args;
+  requireAuth(ctx);
+  const formation = await getFormation({ id: ctx.params.formation_id });
+  await requireAllowed({
+    ctx,
+    check: {
+      projectPublicId: formation.project_id,
+      action: args.action,
+      resource: projectSrn({
+        projectId: formation.project_id,
+        type: 'formation',
+        id: formation.id,
+      }),
+      systemTagBags: [formation.system_tags],
+    },
+    notFound: notFound({ noun: 'Formation', id: ctx.params.formation_id }),
+  });
+  return formation;
 };
 
 /** The deploying caller: the account it acts for and the credential itself. */
@@ -295,21 +325,9 @@ formationsRouter.get('/formations', async (ctx: Context) => {
 
 formationsRouter.get('/formations/:formation_id', async (ctx: Context) => {
   requireAuth(ctx);
-
-  const formation = await getFormation({ id: ctx.params.formation_id });
-
-  await requireAllowed({
+  const formation = await authorizeFormation({
     ctx,
-    check: {
-      projectPublicId: formation.project_id,
-      action: 'formations:GetFormation',
-      resource: projectSrn({
-        projectId: formation.project_id,
-        type: 'formation',
-        id: formation.id,
-      }),
-    },
-    notFound: notFound({ noun: 'Formation', id: ctx.params.formation_id }),
+    action: 'formations:GetFormation',
   });
 
   ctx.body = formation;
@@ -317,21 +335,9 @@ formationsRouter.get('/formations/:formation_id', async (ctx: Context) => {
 
 formationsRouter.put('/formations/:formation_id', async (ctx: Context) => {
   requireAuth(ctx);
-
-  const formation = await getFormation({ id: ctx.params.formation_id });
-
-  await requireAllowed({
+  const formation = await authorizeFormation({
     ctx,
-    check: {
-      projectPublicId: formation.project_id,
-      action: 'formations:UpdateFormation',
-      resource: projectSrn({
-        projectId: formation.project_id,
-        type: 'formation',
-        id: formation.id,
-      }),
-    },
-    notFound: notFound({ noun: 'Formation', id: ctx.params.formation_id }),
+    action: 'formations:UpdateFormation',
   });
 
   const body = ctx.request.body as {
@@ -367,21 +373,9 @@ formationsRouter.put('/formations/:formation_id', async (ctx: Context) => {
 
 formationsRouter.delete('/formations/:formation_id', async (ctx: Context) => {
   requireAuth(ctx);
-
-  const formation = await getFormation({ id: ctx.params.formation_id });
-
-  await requireAllowed({
+  const formation = await authorizeFormation({
     ctx,
-    check: {
-      projectPublicId: formation.project_id,
-      action: 'formations:DeleteFormation',
-      resource: projectSrn({
-        projectId: formation.project_id,
-        type: 'formation',
-        id: formation.id,
-      }),
-    },
-    notFound: notFound({ noun: 'Formation', id: ctx.params.formation_id }),
+    action: 'formations:DeleteFormation',
   });
 
   const result = await deleteFormation({
@@ -399,22 +393,9 @@ formationsRouter.delete('/formations/:formation_id', async (ctx: Context) => {
 formationsRouter.get(
   '/formations/:formation_id/events',
   async (ctx: Context) => {
-    requireAuth(ctx);
-
-    const formation = await getFormation({ id: ctx.params.formation_id });
-
-    await requireAllowed({
+    await authorizeFormation({
       ctx,
-      check: {
-        projectPublicId: formation.project_id,
-        action: 'formations:ListFormationEvents',
-        resource: projectSrn({
-          projectId: formation.project_id,
-          type: 'formation',
-          id: formation.id,
-        }),
-      },
-      notFound: notFound({ noun: 'Formation', id: ctx.params.formation_id }),
+      action: 'formations:ListFormationEvents',
     });
 
     ctx.body = await listFormationEvents({
@@ -423,3 +404,19 @@ formationsRouter.get(
     });
   }
 );
+
+registerSystemTagRoutes({
+  router: formationsRouter,
+  path: '/formations/:formation_id/system-tags',
+  resolve: async ({ ctx }) => {
+    const formation = await authorizeFormation({
+      ctx,
+      action: 'formations:UpdateFormation',
+    });
+    return formation.id;
+  },
+  action: 'formations:UpdateFormationSystemTags',
+  target: ({ resource }) => {
+    return { type: 'formation', publicId: resource };
+  },
+});

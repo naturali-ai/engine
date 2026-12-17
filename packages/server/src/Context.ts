@@ -80,6 +80,8 @@ export type AuthUser = {
     organizationPublicId: string;
     action: string;
     resource: string;
+    /** The system tags of the resource, when it carries them. */
+    systemTagBags?: readonly Record<string, string>[];
   }) => Promise<boolean>;
   /**
    * The caller's effective policy sets for an organization's own resources,
