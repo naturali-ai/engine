@@ -447,6 +447,80 @@ describe('OAuth sign-in', () => {
     });
   });
 
+  describe('identity.email_verified_path', () => {
+    let verifiedClientId: string;
+
+    beforeAll(async () => {
+      verifiedClientId = await createClient({
+        identity: {
+          provider: 'keycloak',
+          userinfo_url: `${provider.url}/google/userinfo`,
+          id_path: 'sub',
+          email_path: 'email',
+          email_verified_path: 'email_verified',
+        },
+      });
+    });
+
+    const profileFor = async (args: {
+      oauthClientId: string;
+      emailVerified?: unknown;
+    }) => {
+      const account = nextAccount();
+      provider.state.identityBody = JSON.stringify({
+        sub: account.id,
+        email: account.email,
+        ...('emailVerified' in args
+          ? { email_verified: args.emailVerified }
+          : {}),
+      });
+      const query = await signIn(args.oauthClientId);
+      const token = await verify({ sign_in_code: query.sign_in_code });
+      expect(token.status).toBe(201);
+      return token.body.profile;
+    };
+
+    test('a verified email gives email_verified true', async () => {
+      const profile = await profileFor({
+        oauthClientId: verifiedClientId,
+        emailVerified: true,
+      });
+
+      expect(profile.email_verified).toBe(true);
+      expect(profile.email).toEqual(expect.stringContaining('@example.com'));
+    });
+
+    test('an unverified email gives email_verified false', async () => {
+      const profile = await profileFor({
+        oauthClientId: verifiedClientId,
+        emailVerified: false,
+      });
+
+      expect(profile.email_verified).toBe(false);
+    });
+
+    test.each([
+      ['a string', 'true'],
+      ['a missing value', undefined],
+    ])('%s leaves email_verified absent', async (_label, value) => {
+      const profile = await profileFor({
+        oauthClientId: verifiedClientId,
+        ...(value === undefined ? {} : { emailVerified: value }),
+      });
+
+      expect(profile).not.toHaveProperty('email_verified');
+    });
+
+    test('a client naming no path leaves email_verified absent', async () => {
+      const profile = await profileFor({
+        oauthClientId: googleClientId,
+        emailVerified: true,
+      });
+
+      expect(profile).not.toHaveProperty('email_verified');
+    });
+  });
+
   describe('POST /api/v1/oauth-connections/sign-in/verify', () => {
     test("returns an actor token for the code's actor, honouring policy_ids", async () => {
       const account = nextAccount();
