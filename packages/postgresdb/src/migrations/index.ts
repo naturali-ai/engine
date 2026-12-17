@@ -134,6 +134,7 @@ import { formationMetadataJsonbContracted } from './2026-12-17-formationMetadata
 import { organizationQuotas } from './2026-12-17-organizationQuotas';
 import { systemTags } from './2026-12-17-systemTags';
 import { systemTagsContracted } from './2026-12-17-systemTagsContracted';
+import { workTags } from './2026-12-17-workTags';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -289,4 +290,5 @@ export const MIGRATIONS: Migration[] = [
   organizationQuotas,
   controlSystemTags,
   formationMetadataJsonbContracted,
+  workTags,
 ];

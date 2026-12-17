@@ -679,6 +679,10 @@ The check runs over the whole template **before anything is applied**: no format
 
 A formation carries `system_tags` ([IAM — System tags](./iam.md#system-tags)): `{}` until an unrestricted credential writes keys under the deployment's prefix through [`PUT`](/docs/api/formations/replace-formation-system-tags) or [`PATCH /api/v1/formations/{formation_id}/system-tags`](/docs/api/formations/merge-formation-system-tags). A create or update body naming `system_tags` is `400 VALIDATION_FAILED`, and so is a template declaring it on a resource. Reading, updating, deleting a formation and listing its events read the bag as `iam:SystemTag/<key>`; an organization's [control policies](./organizations.md) do not cap the unrestricted credential, which still writes a stamped formation.
 
+### System tags on what it creates
+
+Every resource a formation's apply creates that carries `system_tags` takes the formation's keys under the deployment's prefix, merged over its own, and so does a replacement; the keys are copied on create, never kept in sync. A [workflow](workflows.md#tags-and-system-tags) passes them on to every task created on it.
+
 ### Admission
 
 A resource whose create or update action the deployment's [admission service](./iam.md#admission) is asked about is asked once per write, after its authorization and with its properties resolved, so a `ref`, `sub` or parameter value is seen as applied. A refusal fails that resource like any other failure: the deploy answers `2xx` with `status: failed` and the service's `code` (as sent, lowercase included), `message` and `meta` as its `error` (`ADMISSION_UNAVAILABLE` when the service did not answer), and the [rollback](#rollback-on-a-failed-deploy) runs. An operator-registered type is not asked: its handler decides its writes.

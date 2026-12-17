@@ -245,10 +245,14 @@ const ROLES = {
     'Session.systemTags',
     'Session.tags',
     'Task.metadata',
+    'Task.systemTags',
+    'Task.tags',
     'Tool.mcpPins',
     'Trigger.policyIds',
     'UsageEvent.guardrailIds',
     'Webhook.policyIds',
+    'Workflow.systemTags',
+    'Workflow.tags',
   ],
 };
 

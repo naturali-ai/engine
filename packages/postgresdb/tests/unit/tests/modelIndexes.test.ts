@@ -446,6 +446,8 @@ describe('containment-matched bags carry a GIN index', () => {
       'memories.tags',
       'memory_stores.tags',
       'sessions.tags',
+      'tasks.tags',
+      'workflows.tags',
     ]);
   });
 

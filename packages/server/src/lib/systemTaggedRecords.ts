@@ -23,6 +23,8 @@ const SYSTEM_TAGGED_TYPES = [
   'memory_store',
   'policy',
   'session',
+  'task',
+  'workflow',
 ] as const;
 
 export type SystemTaggedType = (typeof SYSTEM_TAGGED_TYPES)[number];
@@ -47,10 +49,12 @@ const systemTaggedModels = (): Record<SystemTaggedType, SystemTaggedModel> => {
     memory_store: db.MemoryStore,
     policy: db.Policy,
     session: db.Session,
+    task: db.Task,
+    workflow: db.Workflow,
   };
 };
 
-const isSystemTaggedType = (type: string): type is SystemTaggedType => {
+export const isSystemTaggedType = (type: string): type is SystemTaggedType => {
   return SYSTEM_TAGGED_TYPES.some((tagged) => {
     return tagged === type;
   });

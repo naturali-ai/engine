@@ -7,6 +7,7 @@ import type {
   UpdateOutcome,
 } from './formationsTypes';
 import type { StoredError } from './storedError';
+import { stampFormationSystemTags } from './systemTagInheritance';
 
 // The write half of the module-dispatch seam. The pipelines already normalize
 // upstream; normalizing again here is idempotent and makes the guarantee hold
@@ -37,39 +38,46 @@ const requireFormationModule = (args: {
 
 // ── Public API ────────────────────────────────────────────────────────────
 
+/**
+ * `resourceKey` (the ledger row) is required: every resource a write creates
+ * takes its formation's operator system tags (`stampFormationSystemTags`).
+ */
 export type ApplyArgs = {
   resourceType: string;
   resolvedProperties: Record<string, unknown>;
-} & FormationResourceContext &
-  FormationActingPrincipal;
+} & FormationResourceContext & {
+    resourceKey: string;
+  } & FormationActingPrincipal;
 
 export const applyCreateResource = async (args: ApplyArgs): Promise<string> => {
   const formationModule = requireFormationModule({
     resourceType: args.resourceType,
     operation: 'create',
   });
-  return formationModule.create({
+  const physicalResourceId = await formationModule.create({
     properties: normalizeDeclaredProperties(args.resolvedProperties),
     projectId: args.projectId,
     actor: args.actor,
     logicalId: args.logicalId,
     resourceKey: args.resourceKey,
   });
+  await stampFormationSystemTags({
+    resourceKey: args.resourceKey,
+    resourceType: args.resourceType,
+    physicalResourceId,
+  });
+  return physicalResourceId;
 };
 
+/** A replacement is a create: it takes the formation's system tags too. */
 export const applyUpdateResource = async (
-  args: {
-    resourceType: string;
-    physicalResourceId: string;
-    resolvedProperties: Record<string, unknown>;
-  } & FormationResourceContext &
-    FormationActingPrincipal
+  args: ApplyArgs & { physicalResourceId: string }
 ): Promise<UpdateOutcome | void> => {
   const formationModule = requireFormationModule({
     resourceType: args.resourceType,
     operation: 'update',
   });
-  return formationModule.update({
+  const outcome = await formationModule.update({
     physicalResourceId: args.physicalResourceId,
     properties: normalizeDeclaredProperties(args.resolvedProperties),
     projectId: args.projectId,
@@ -77,6 +85,14 @@ export const applyUpdateResource = async (
     logicalId: args.logicalId,
     resourceKey: args.resourceKey,
   });
+  if (outcome) {
+    await stampFormationSystemTags({
+      resourceKey: args.resourceKey,
+      resourceType: args.resourceType,
+      physicalResourceId: outcome.replacedWithPhysicalResourceId,
+    });
+  }
+  return outcome;
 };
 
 /**

@@ -75,6 +75,7 @@ export const authorizeTask = async (
       projectPublicId: task.project_id!,
       ...checkOf(args),
       resource: taskSrn(task),
+      systemTagBags: [task.system_tags],
     },
     notFound: taskNotFound(args.id)(),
   });
@@ -91,7 +92,12 @@ export const authorizeTask = async (
  */
 export const mayFireTransition = (args: {
   ctx: Context;
-  task: { id: string; project_id?: string | null; workflow_id?: string | null };
+  task: {
+    id: string;
+    project_id?: string | null;
+    workflow_id?: string | null;
+    system_tags: Record<string, string>;
+  };
 }) => {
   return (transition: string): Promise<boolean> => {
     return args.ctx.authUser!.isAllowed({
@@ -99,6 +105,7 @@ export const mayFireTransition = (args: {
       action: TASK_TRANSITION_ACTION,
       context: transitionContext({ transition }),
       resource: taskSrn(args.task),
+      systemTagBags: [args.task.system_tags],
     });
   };
 };

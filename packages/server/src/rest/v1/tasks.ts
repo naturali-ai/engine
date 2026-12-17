@@ -3,6 +3,7 @@ import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 import { parseMetadataBag, readNullableMetadataBag } from 'src/lib/metadataBag';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
+import { readTagBag } from 'src/lib/tags';
 import {
   createTask,
   deleteTask,
@@ -39,6 +40,7 @@ import { idempotencyKeyOf } from './idempotencyKey';
 import { parseIdListQuery } from './idListQuery';
 import { resolveListScope } from './listScope';
 import { compileReadPolicy, namedListParent } from './readPolicy';
+import { declareBodyTags } from './tagRoutes';
 import { authorizeTask, mayFireTransition, taskPins } from './taskAccess';
 
 const tasksRouter = new Router<Context>();
@@ -204,6 +206,7 @@ tasksRouter.post(
 
 tasksRouter.post('/tasks', async (ctx: Context) => {
   requireAuth(ctx);
+  declareBodyTags(ctx);
   const body = ctx.request.body as {
     project_id?: string;
     workflow_id: string;
@@ -213,6 +216,7 @@ tasksRouter.post('/tasks', async (ctx: Context) => {
     state?: string | null;
     tool_context?: unknown;
     metadata?: unknown;
+    tags?: unknown;
   };
 
   const projectId = await resolveWriteProjectId({
@@ -237,6 +241,7 @@ tasksRouter.post('/tasks', async (ctx: Context) => {
     }),
     // Rejected before the task row exists, like every other metadata bag.
     metadata: parseMetadataBag(body.metadata),
+    tags: readTagBag(body.tags),
   };
   const idempotencyKey = idempotencyKeyOf(ctx);
   const { idempotent, ...task } = await createTask({
@@ -254,6 +259,7 @@ tasksRouter.post('/tasks', async (ctx: Context) => {
 });
 
 tasksRouter.patch('/tasks/:task_id', async (ctx: Context) => {
+  declareBodyTags(ctx);
   await authorizeTask({
     ctx,
     action: 'tasks:UpdateTask',
@@ -265,6 +271,7 @@ tasksRouter.patch('/tasks/:task_id', async (ctx: Context) => {
     payload?: Record<string, unknown>;
     assignee?: string | null;
     metadata?: unknown;
+    tags?: unknown;
   };
 
   ctx.body = await updateTask({
@@ -273,6 +280,7 @@ tasksRouter.patch('/tasks/:task_id', async (ctx: Context) => {
     payload: body.payload,
     assignee: body.assignee,
     metadata: readNullableMetadataBag(body.metadata),
+    tags: readTagBag(body.tags),
   });
 });
 

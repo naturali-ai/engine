@@ -1,8 +1,6 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
-import { DomainError, notFound } from 'src/errors';
-import { projectSrn } from 'src/lib/srnNames';
-import { getWorkflow } from 'src/lib/workflows';
+import { DomainError } from 'src/errors';
 import {
   getWorkflowVersion,
   listWorkflowVersions,
@@ -14,7 +12,7 @@ import {
   requestPrincipalFromCtx,
   requireAuth,
 } from './helpers';
-import { requireAllowed } from './resourceAccess';
+import { authorizeWorkflow } from './workflowAccess';
 
 /**
  * Workflow state-machine version history.
@@ -42,51 +40,16 @@ const parseVersionParam = (raw: string): number => {
 };
 
 /**
- * Authorizes against the workflow itself, the way every other workflow route
- * does: the workflow is fetched first (a missing one is a 404 before any
- * permission is consulted) and the action is checked against its SRN.
- */
-const authorizeWorkflow = async (
-  ctx: Context,
-  action: string
-): Promise<string | null> => {
-  requireAuth(ctx);
-
-  const workflowId = ctx.params['workflow_id'] as string;
-  const workflow = await getWorkflow({ id: workflowId });
-
-  await requireAllowed({
-    ctx,
-    check: {
-      projectPublicId: workflow.project_id!,
-      action,
-      resource: projectSrn({
-        projectId: workflow.project_id!,
-        type: 'workflow',
-        id: workflow.id,
-      }),
-    },
-    notFound: notFound({
-      noun: 'Workflow',
-      id: workflowId,
-      code: 'WORKFLOW_NOT_FOUND',
-    }),
-  });
-  return workflowId;
-};
-
-/**
  * @openapi
  * Managed via packages/server/src/rest/openapi/v1/workflows.yaml
  */
 workflowVersionsRouter.get(
   '/workflows/:workflow_id/versions',
   async (ctx: Context) => {
-    const workflowId = await authorizeWorkflow(
+    const { id: workflowId } = await authorizeWorkflow({
       ctx,
-      'workflows:ListWorkflowVersions'
-    );
-    if (workflowId === null) return;
+      action: 'workflows:ListWorkflowVersions',
+    });
 
     ctx.body = await listWorkflowVersions({
       workflowId,
@@ -98,11 +61,10 @@ workflowVersionsRouter.get(
 workflowVersionsRouter.get(
   '/workflows/:workflow_id/versions/:version',
   async (ctx: Context) => {
-    const workflowId = await authorizeWorkflow(
+    const { id: workflowId } = await authorizeWorkflow({
       ctx,
-      'workflows:GetWorkflowVersion'
-    );
-    if (workflowId === null) return;
+      action: 'workflows:GetWorkflowVersion',
+    });
 
     ctx.body = await getWorkflowVersion({
       workflowId,
@@ -114,12 +76,11 @@ workflowVersionsRouter.get(
 workflowVersionsRouter.post(
   '/workflows/:workflow_id/versions/:version/restore',
   async (ctx: Context) => {
-    requireAuth(ctx);
-    const workflowId = await authorizeWorkflow(
+    const { id: workflowId } = await authorizeWorkflow({
       ctx,
-      'workflows:RestoreWorkflowVersion'
-    );
-    if (workflowId === null) return;
+      action: 'workflows:RestoreWorkflowVersion',
+    });
+    requireAuth(ctx);
 
     const body = ctx.request.body as { label?: unknown };
 

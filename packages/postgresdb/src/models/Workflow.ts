@@ -27,6 +27,16 @@ import { WorkflowVersion } from './WorkflowVersion';
       unique: true,
       fields: ['public_id'],
     },
+    {
+      name: 'workflows_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'tags', operator: 'jsonb_path_ops' }],
+    },
+    {
+      name: 'workflows_system_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'system_tags', operator: 'jsonb_path_ops' }],
+    },
   ],
   hooks: {
     beforeValidate: (instance: Workflow) => {
@@ -85,6 +95,14 @@ export class Workflow extends Model {
   // Optional JSON Schema validated against a task's payload.
   @Column({ type: DataType.JSON, allowNull: true })
   declare payloadSchema: object | null;
+
+  /** Caller-owned labels. */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare tags: Record<string, string>;
+
+  /** Keys only the platform and an unrestricted credential write; `iam:SystemTag/<key>` reads them. */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare systemTags: Record<string, string>;
 
   @HasMany(() => {
     return Task;

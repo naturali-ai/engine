@@ -43,6 +43,8 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `states`         | array          | State definitions (see below)                                                                                          |
 | `transitions`    | array          | Allowed moves (see below)                                                                                              |
 | `payload_schema` | object \| null | Optional JSON Schema every task payload must satisfy, enforced as written                                              |
+| `tags`           | object         | Caller-owned labels, set on create and replaced by an update (see [Tags and system tags](#tags-and-system-tags))       |
+| `system_tags`    | object         | Read-only; a formation's operator keys on a workflow it creates (see [Tags and system tags](#tags-and-system-tags))    |
 | `created_at`     | string         | ISO 8601 creation timestamp                                                                                            |
 | `updated_at`     | string         | ISO 8601 last-updated timestamp                                                                                        |
 
@@ -60,47 +62,49 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 
 #### Transition
 
-| Field               | Type           | Description                                                                                                                                                        |
-| ------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`              | string         | Unique within the workflow; the name a caller fires                                                                                                                |
-| `from`              | string[]       | Source states this transition is valid from                                                                                                                        |
-| `to`                | string         | The single destination state                                                                                                                                       |
-| `guard`             | object \| null | [JSON Logic](../advanced/expressions-and-templating.md#json-logic) over `{task, transition, principal}`; a false result rejects the move with `TASK_GUARD_REJECTED`                               |
-| `requires_approval` | boolean        | Gate the move behind a human approval. Firing it parks a pending approval instead of transitioning. See [Approval-gated transitions](#approval-gated-transitions). |
-| `fire_on`           | string \| null | `unblocked` or `unheld`: the engine fires the transition itself at that dependency moment. See [Dependency-fired transitions](#dependency-fired-transitions).      |
+| Field               | Type           | Description                                                                                                                                                         |
+| ------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`              | string         | Unique within the workflow; the name a caller fires                                                                                                                 |
+| `from`              | string[]       | Source states this transition is valid from                                                                                                                         |
+| `to`                | string         | The single destination state                                                                                                                                        |
+| `guard`             | object \| null | [JSON Logic](../advanced/expressions-and-templating.md#json-logic) over `{task, transition, principal}`; a false result rejects the move with `TASK_GUARD_REJECTED` |
+| `requires_approval` | boolean        | Gate the move behind a human approval. Firing it parks a pending approval instead of transitioning. See [Approval-gated transitions](#approval-gated-transitions).  |
+| `fire_on`           | string \| null | `unblocked` or `unheld`: the engine fires the transition itself at that dependency moment. See [Dependency-fired transitions](#dependency-fired-transitions).       |
 
 Only defined transitions fire; an any-state transition lists every state in `from`.
 
 ### Task
 
-| Field                    | Type               | Description                                                                                                                                                                                                                                                                      |
-| ------------------------ | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                     | string             | Public identifier (`task_…`)                                                                                                                                                                                                                                                     |
-| `project_id`             | string             | Owning project (hard security boundary)                                                                                                                                                                                                                                          |
-| `workflow_id`            | string             | The workflow definition this task is bound to                                                                                                                                                                                                                                    |
-| `workflow_version`       | integer            | The workflow version this task runs on, fixed when the task was created and changed only by a [migration](#migrating-a-task-to-a-newer-version)                                                                                                                                  |
-| `title`                  | string             | Human-readable label                                                                                                                                                                                                                                                             |
-| `state`                  | string             | Current state name. Read-only — moved only via a transition                                                                                                                                                                                                                      |
-| `status`                 | `open` \| `closed` | `closed` once the task enters a `terminal` state                                                                                                                                                                                                                                 |
-| `payload`                | object             | Caller-owned task data; input to guards and dispatch `input_mapping`s. The engine never writes into it except declared `payload_writes`                                                                                                                                          |
-| `metadata`               | object             | Caller-owned annotations, set at creation and replaced by an update; invisible to guards and to `payload_writes` (see [Task metadata](#task-metadata) and [Tags and metadata](iam.md#tags-and-metadata))                                                                         |
-| `last_result`            | any \| null        | Server-owned, read-only: the result of the current state's last completed dispatch, overwritten on every dispatch. Guards read it as `task.last_result`                                                                                                                          |
-| `assignee`               | string \| null     | Informational in v1 (a user or actor public ID; not interpreted by the engine)                                                                                                                                                                                                   |
-| `priority`               | string \| null     | `very_high` \| `high` \| `medium` \| `low` \| `very_low`, or `null` when nobody prioritised the task. A person's assertion, never derived; guards read it as `task.priority` (see [Task priority](#task-priority))                                                               |
-| `hold_until`             | string \| null     | ISO 8601 instant the task is held until; it is blocked while the instant is ahead (see [Holding a task until a date](#holding-a-task-until-a-date))                                                                                                                              |
-| `hold_reason`            | string \| null     | Why the task is held; `null` without a hold                                                                                                                                                                                                                                      |
-| `active_dispatch`        | object \| null     | `{ kind, id, status }` of the current state's dispatch, if any — plus `attempt` while a `retry` policy is in effect, and `started_at` on a running `tool_call`. `kind` is `generation`, `orchestration_run` or `tool_call`; a `tool_call` always carries a null `id`, since a direct tool call leaves no addressable record |
-| `automation_status`      | string \| null     | `running` \| `completed` \| `failed` \| `unrouted` for the current state's dispatch, `paused` when an operator pause suppressed it before it ran (see [Pausing a task](#pausing-a-task)), or `unknown` when an interrupted tool call settled unknown with no `on_unknown` (see [Interrupted tool calls](#interrupted-tool-calls))                                                                                      |
-| `pause_requested_at`     | string \| null     | ISO 8601 instant an operator paused this task's automation, or `null` when no pause is in force (see [Pausing a task](#pausing-a-task))                                                                                                                                          |
-| `pause_reason`           | string \| null     | The reason supplied with the pause, when one was                                                                                                                                                                                                                                 |
-| `automation_chain_depth` | integer            | Server-owned, read-only: how many machine-driven transitions have run back-to-back with no outside intervention. Reset to `0` by any move a person, a plain API key, or an approval resolution makes. See [The automation chain budget](#the-automation-chain-budget)            |
-| `pending_transition`     | string \| null     | Name of a `requires_approval` transition parked awaiting a human decision; null otherwise                                                                                                                                                                                        |
-| `pending_decision_id`    | string \| null     | The [decision](./deciders.md#approvals) holding that transition's `approval` question; null otherwise |
-| `readiness`              | object             | Server-owned, computed on every read: `{ blocked, blocked_by, blocked_by_count, blocked_by_kinds, unblocks, dependent_states }`. See [Task dependencies](#task-dependencies)                                                                                                                                         |
-| `tool_context`           | object             | **Write-only.** Caller context for the task's automation dispatches, accepted on `create-task` and `transition-task` and never returned by a read. See [Dispatch tool context](#dispatch-tool-context)                                                                           |
-| `entered_state_at`       | string             | When the task entered its current state                                                                                                                                                                                                                                          |
-| `created_at`             | string             | ISO 8601 creation timestamp                                                                                                                                                                                                                                                      |
-| `updated_at`             | string             | ISO 8601 last-updated timestamp                                                                                                                                                                                                                                                  |
+| Field                    | Type               | Description                                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                     | string             | Public identifier (`task_…`)                                                                                                                                                                                                                                                                                                      |
+| `project_id`             | string             | Owning project (hard security boundary)                                                                                                                                                                                                                                                                                           |
+| `workflow_id`            | string             | The workflow definition this task is bound to                                                                                                                                                                                                                                                                                     |
+| `workflow_version`       | integer            | The workflow version this task runs on, fixed when the task was created and changed only by a [migration](#migrating-a-task-to-a-newer-version)                                                                                                                                                                                   |
+| `title`                  | string             | Human-readable label                                                                                                                                                                                                                                                                                                              |
+| `state`                  | string             | Current state name. Read-only — moved only via a transition                                                                                                                                                                                                                                                                       |
+| `status`                 | `open` \| `closed` | `closed` once the task enters a `terminal` state                                                                                                                                                                                                                                                                                  |
+| `payload`                | object             | Caller-owned task data; input to guards and dispatch `input_mapping`s. The engine never writes into it except declared `payload_writes`                                                                                                                                                                                           |
+| `metadata`               | object             | Caller-owned annotations, set at creation and replaced by an update; invisible to guards and to `payload_writes` (see [Task metadata](#task-metadata) and [Tags and metadata](iam.md#tags-and-metadata))                                                                                                                          |
+| `tags`                   | object             | Caller-owned labels, set at creation and replaced by an update (see [Tags and system tags](#tags-and-system-tags))                                                                                                                                                                                                                |
+| `system_tags`            | object             | Read-only; the operator keys of the task's workflow, stamped on create (see [Tags and system tags](#tags-and-system-tags))                                                                                                                                                                                                        |
+| `last_result`            | any \| null        | Server-owned, read-only: the result of the current state's last completed dispatch, overwritten on every dispatch. Guards read it as `task.last_result`                                                                                                                                                                           |
+| `assignee`               | string \| null     | Informational in v1 (a user or actor public ID; not interpreted by the engine)                                                                                                                                                                                                                                                    |
+| `priority`               | string \| null     | `very_high` \| `high` \| `medium` \| `low` \| `very_low`, or `null` when nobody prioritised the task. A person's assertion, never derived; guards read it as `task.priority` (see [Task priority](#task-priority))                                                                                                                |
+| `hold_until`             | string \| null     | ISO 8601 instant the task is held until; it is blocked while the instant is ahead (see [Holding a task until a date](#holding-a-task-until-a-date))                                                                                                                                                                               |
+| `hold_reason`            | string \| null     | Why the task is held; `null` without a hold                                                                                                                                                                                                                                                                                       |
+| `active_dispatch`        | object \| null     | `{ kind, id, status }` of the current state's dispatch, if any — plus `attempt` while a `retry` policy is in effect, and `started_at` on a running `tool_call`. `kind` is `generation`, `orchestration_run` or `tool_call`; a `tool_call` always carries a null `id`, since a direct tool call leaves no addressable record       |
+| `automation_status`      | string \| null     | `running` \| `completed` \| `failed` \| `unrouted` for the current state's dispatch, `paused` when an operator pause suppressed it before it ran (see [Pausing a task](#pausing-a-task)), or `unknown` when an interrupted tool call settled unknown with no `on_unknown` (see [Interrupted tool calls](#interrupted-tool-calls)) |
+| `pause_requested_at`     | string \| null     | ISO 8601 instant an operator paused this task's automation, or `null` when no pause is in force (see [Pausing a task](#pausing-a-task))                                                                                                                                                                                           |
+| `pause_reason`           | string \| null     | The reason supplied with the pause, when one was                                                                                                                                                                                                                                                                                  |
+| `automation_chain_depth` | integer            | Server-owned, read-only: how many machine-driven transitions have run back-to-back with no outside intervention. Reset to `0` by any move a person, a plain API key, or an approval resolution makes. See [The automation chain budget](#the-automation-chain-budget)                                                             |
+| `pending_transition`     | string \| null     | Name of a `requires_approval` transition parked awaiting a human decision; null otherwise                                                                                                                                                                                                                                         |
+| `pending_decision_id`    | string \| null     | The [decision](./deciders.md#approvals) holding that transition's `approval` question; null otherwise                                                                                                                                                                                                                             |
+| `readiness`              | object             | Server-owned, computed on every read: `{ blocked, blocked_by, blocked_by_count, blocked_by_kinds, unblocks, dependent_states }`. See [Task dependencies](#task-dependencies)                                                                                                                                                      |
+| `tool_context`           | object             | **Write-only.** Caller context for the task's automation dispatches, accepted on `create-task` and `transition-task` and never returned by a read. See [Dispatch tool context](#dispatch-tool-context)                                                                                                                            |
+| `entered_state_at`       | string             | When the task entered its current state                                                                                                                                                                                                                                                                                           |
+| `created_at`             | string             | ISO 8601 creation timestamp                                                                                                                                                                                                                                                                                                       |
+| `updated_at`             | string             | ISO 8601 last-updated timestamp                                                                                                                                                                                                                                                                                                   |
 
 ### Workflow migration
 
@@ -140,7 +144,7 @@ Every move appends one `TaskTransition` record; [`GET /tasks/{id}/history`](/doc
 | `orchestration_run_id`  | string \| null  | The orchestration run that caused the move, when automation-driven                                                                                                                                                                                                                                                     |
 | `tool_id`               | string \| null  | The tool a `tool` dispatch called, when that dispatch caused the move. A tool call produces no record of its own, so the tool is the cause                                                                                                                                                                             |
 | `unblocking_task`       | object \| null  | `{ task_id, state }` on a [`fire_on: unblocked`](#dependency-fired-transitions) move: the dependency whose close, removal or deletion freed the task                                                                                                                                                                   |
-| `unblocking_decision`   | object \| null  | `{ decision_id, status }` on a `fire_on: unblocked` move: the decision whose settling or removal freed the task                                                                                                                                                                                                       |
+| `unblocking_decision`   | object \| null  | `{ decision_id, status }` on a `fire_on: unblocked` move: the decision whose settling or removal freed the task                                                                                                                                                                                                        |
 | `unholding_task`        | object \| null  | `{ task_id, state }` on a `fire_on: unheld` move: the last open dependent whose close, removal or deletion released the task                                                                                                                                                                                           |
 | `note`                  | string \| null  | Optional reason supplied by the caller                                                                                                                                                                                                                                                                                 |
 | `from_workflow_version` | integer \| null | On a [migration](#migrating-a-task-to-a-newer-version) row, the version the task left; `null` on every other row                                                                                                                                                                                                       |
@@ -176,7 +180,7 @@ The check of `tasks:TransitionTask` carries the transition as `tasks:Transition`
 
 ### Retrying a create
 
-[`POST /tasks`](/docs/api/tasks/create-task) accepts an `Idempotency-Key` header or `idempotency_key` body field, unique within the project. The same key with the same body answers `200` with the task the first request created, as it is now, and creates nothing; a retry racing the original replays it too. The same key with a different body (any of `workflow_id`, `title`, `payload`, `assignee`, `state`, `tool_context`, `metadata`) is `IDEMPOTENCY_KEY_REUSED` (409). A create that fails claims no key. The key stays claimed for as long as the task exists, so deleting the task releases it.
+[`POST /tasks`](/docs/api/tasks/create-task) accepts an `Idempotency-Key` header or `idempotency_key` body field, unique within the project. The same key with the same body answers `200` with the task the first request created, as it is now, and creates nothing; a retry racing the original replays it too. The same key with a different body (any of `workflow_id`, `title`, `payload`, `assignee`, `state`, `tool_context`, `metadata`, `tags`) is `IDEMPOTENCY_KEY_REUSED` (409). A create that fails claims no key. The key stays claimed for as long as the task exists, so deleting the task releases it.
 
 ### Retrying a transition
 
@@ -263,10 +267,10 @@ An `http` tool receives an **`Idempotency-Key`** request header, `{task_id}:{ent
 
 The call's start is recorded before it is made: `active_dispatch.started_at` on the running `tool_call`. A server that stops mid-call leaves it there with no result. Once the call's timeout plus `TASKS_DISPATCH_RECONCILE_GRACE_MS` have passed since `started_at`, the [reconciler](#recovery-after-a-restart) settles it by `dispatch.on_interrupted`:
 
-| `on_interrupted` | The interrupted call |
-| --- | --- |
-| `redeliver` (default) | Is made again as the same attempt, under the same `Idempotency-Key`, then routes `on_complete` / `on_failure` like a live one. Safe only where the receiving service dedupes on the key. |
-| `unknown` | Is never made again: whether it took effect is not known. `tasks.automation_unknown` is emitted (`tool_id`, `attempt`, `idempotency_key`) and `on_unknown` fires as the `automation` principal, with the tool as cause; with no `on_unknown` the task parks with `automation_status: unknown`. |
+| `on_interrupted`      | The interrupted call                                                                                                                                                                                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `redeliver` (default) | Is made again as the same attempt, under the same `Idempotency-Key`, then routes `on_complete` / `on_failure` like a live one. Safe only where the receiving service dedupes on the key.                                                                                                       |
+| `unknown`             | Is never made again: whether it took effect is not known. `tasks.automation_unknown` is emitted (`tool_id`, `attempt`, `idempotency_key`) and `on_unknown` fires as the `automation` principal, with the tool as cause; with no `on_unknown` the task parks with `automation_status: unknown`. |
 
 ```json
 {
@@ -448,7 +452,9 @@ A dependency's `kind` (`^[a-z_]{1,32}$`, `default` when omitted) is the caller's
     "from": ["ready"],
     "to": "in_progress",
     "guard": {
-      "!": { "in": ["prerequisite", { "var": "task.readiness.blocked_by_kinds" }] }
+      "!": {
+        "in": ["prerequisite", { "var": "task.readiness.blocked_by_kinds" }]
+      }
     }
   },
   {
@@ -475,10 +481,10 @@ A release's `start` can wait until every task it ships by an `effect` dependency
 
 A transition with `fire_on` fires itself at a dependency moment, as the `automation` principal, when the task is in one of its `from` states:
 
-| `fire_on`   | The moment                                                                           |
-| ----------- | ------------------------------------------------------------------------------------ |
+| `fire_on`   | The moment                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------- |
 | `unblocked` | the task's last open dependency closes, settles, is removed or is deleted (`tasks.unblocked`) |
-| `unheld`    | the last open task depending on it closes, is removed or is deleted (`tasks.unheld`) |
+| `unheld`    | the last open task depending on it closes, is removed or is deleted (`tasks.unheld`)          |
 
 ```json
 {
@@ -620,7 +626,7 @@ A write may name the version it is changing (`expected_version`, or an `If-Match
 
 **A task runs on the version it entered on.** [`POST /tasks`](/docs/api/tasks/create-task) stamps `version` onto the task as `workflow_version`; validating a transition, parking an approval gate and validating a payload patch all read that version. Editing never re-shapes a task in flight; the live definition is a draft for tasks created from now on, and [a migration](#migrating-a-task-to-a-newer-version) moves an open task onto it.
 
-Archive nothing: a metadata-only edit (`name`, `description`); re-writing the definition already held (compared structurally); restoring the live version. `version_label` on a create or update tags the version that write creates and is never itself a change.
+Archive nothing: a metadata-only edit (`name`, `description`); re-writing the definition already held (compared structurally); restoring the live version. `version_label` on a create or update tags the version that write creates and is never itself a change; neither is `tags`.
 
 | Operation                   | Endpoint                                                                                                          |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -800,6 +806,12 @@ curl -G "$NATURALI_ENGINE_BASE_URL/api/v1/tasks" \
 
 The filter ANDs with the other list filters (`state`, `status`, `assignee`, …) and narrows what the caller may already see.
 
+### Tags and system tags
+
+A workflow and a task take a `tags` bag of string values on create, and an update replaces it; omitting it keeps it. Tags never version a workflow and are invisible to guards. No body accepts `system_tags`: naming it is `400 VALIDATION_FAILED`.
+
+`system_tags` carries the deployment operator's keys ([System tags](iam.md#system-tags)). A workflow a [formation](formations.md#system-tags-on-what-it-creates) creates takes the formation's, and every task takes its workflow's when it is created, over REST, by a builtin tool, a trigger, an orchestration or a playbook alike, so a product's tasks carry its stamp however they are made. The checks on a workflow and on a task by id read the bag.
+
 ### Dispatch tool context
 
 A task carries a [`tool_context`](../advanced/tool-context.md): a flat `Record<string, string>` forwarded as context headers on every `http`, `mcp` and `builtin` tool call its dispatches make: an `agent` dispatch's generation, a `tool` dispatch's call (also resolving the tool's `{{context:}}` [headers and pinned parameters](../advanced/tool-context.md#pinning-a-parameter-to-the-runs-value)), and an `orchestration` dispatch's run, on to every node and child run ([Run Tool Context](./orchestrations.md#run-tool-context)).
@@ -880,7 +892,7 @@ When the depth would exceed `TASK_AUTOMATION_CHAIN_LIMIT` (default `50`), the tr
 | `TASK_TRANSITION_CONFLICT`           | 409    | The transition is not valid from the current state, or the task is closed                                                                                                                                                       |
 | `TASK_STATE_FULL`                    | 409    | The state a create, transition or migration would enter already holds its `max_tasks` open tasks; `meta.state`, `meta.max_tasks`. See [State capacity](#state-capacity)                                                         |
 | `TASK_AUTOMATION_PROVENANCE_MISSING` | 500    | An `automation` transition would be persisted with `principal_id`, `generation_id`, `orchestration_run_id`, `tool_id`, `unblocking_task` and `unholding_task` all null — rejected as a writer bug rather than silently recorded |
-| `TOOL_DISPATCH_FAILED`               | 422    | A `tool` dispatch's call was settled before it ran — settled by a guardrail as `block` or `trip`, or as `require_decision`, which a task dispatch cannot park on                                                                                  |
+| `TOOL_DISPATCH_FAILED`               | 422    | A `tool` dispatch's call was settled before it ran — settled by a guardrail as `block` or `trip`, or as `require_decision`, which a task dispatch cannot park on                                                                |
 | `INVALID_TOOL_CONTEXT_KEY`           | 400    | A `tool_context` key on `create-task` / `transition-task` is not a valid header name, or two keys collide on one header. See [Dispatch tool context](#dispatch-tool-context)                                                    |
 | `TASK_AUTOMATION_CHAIN_LIMIT`        | 409    | The task has run `TASK_AUTOMATION_CHAIN_LIMIT` machine-driven transitions with no outside intervention; the next one is refused. See [The automation chain budget](#the-automation-chain-budget)                                |
 | `TASK_NOT_PAUSABLE`                  | 409    | The task is closed, so it has no automation left to pause. See [Pausing a task](#pausing-a-task)                                                                                                                                |
@@ -889,7 +901,7 @@ When the depth would exceed `TASK_AUTOMATION_CHAIN_LIMIT` (default `50`), the tr
 | `TASK_DEPENDENCY_SELF`               | 400    | A task cannot depend on itself                                                                                                                                                                                                  |
 | `TASK_DEPENDENCY_TARGET_NOT_FOUND`   | 400    | `depends_on_task_id` names no task, or `depends_on_decision_id` no decision, in the project of the task it would block                                                                                                          |
 | `TASK_DEPENDENCY_CLOSED`             | 409    | A closed task cannot gain a dependency                                                                                                                                                                                          |
-| `TASK_DEPENDENCY_DECISION_SETTLED`   | 409    | `depends_on_decision_id` names a decision already settled; `meta.status` names its status                                                                                                                                      |
+| `TASK_DEPENDENCY_DECISION_SETTLED`   | 409    | `depends_on_decision_id` names a decision already settled; `meta.status` names its status                                                                                                                                       |
 | `TASK_LINK_SELF`                     | 400    | A task cannot link to itself. See [Task links](#task-links)                                                                                                                                                                     |
 | `TASK_LINK_TARGET_NOT_FOUND`         | 400    | `to_task_id` names no task in the project of the task the link starts from                                                                                                                                                      |
 | `TASK_NOT_PAUSED`                    | 409    | The task carries no operator pause to lift; advance an idle task by firing a transition instead. See [Pausing a task](#pausing-a-task)                                                                                          |
@@ -898,23 +910,23 @@ When the depth would exceed `TASK_AUTOMATION_CHAIN_LIMIT` (default `50`), the tr
 
 Every event's `data` is the task as [`GET /api/v1/tasks/{task_id}`](/docs/api/tasks/get-task) answers it; the keys listed beside an event ride next to the task's own.
 
-| Event                       | When                                                                                                                       | Beside the task                                                                                          |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `tasks.created`             | A task is created and placed in its initial state                                                                          |                                                                                                          |
-| `tasks.transitioned`        | A task moves between states                                                                                                | `transition`, `from_state`                                                                               |
-| `tasks.closed`              | A task enters a terminal state                                                                                             |                                                                                                          |
-| `tasks.unblocked`           | A task's last open [dependency](#task-dependencies) closes, settles, is removed or is deleted                              | `unblocked_by: { task_id, state }`, or `{ decision_id, status }` for a decision                          |
-| `tasks.unheld`              | The last open task depending on a task closes, is removed or is deleted                                                    | `unheld_by: { task_id, state }`                                                                          |
-| `tasks.hold_cleared`        | An open task's [hold](#holding-a-task-until-a-date) date passed (once per hold)                                            | `cleared_hold: { until, reason }`                                                                        |
-| `tasks.migrated`            | A task moves onto a newer workflow version                                                                                 | `from_state`, `from_workflow_version`                                                                    |
-| `tasks.automation_unrouted` | A dispatch completed but no `on_complete` rule matched                                                                     | `result`                                                                                                 |
-| `tasks.automation_unknown`  | An `on_interrupted: unknown` tool call was found interrupted and is not made again ([Interrupted tool calls](#interrupted-tool-calls)) | `tool_id`, `attempt`, `idempotency_key` |
-| `tasks.automation_rejected` | A matched `on_complete` transition was rejected (guard, full state or conflict), or a `fire_on` move past the chain budget | `result` (`on_complete`) or `unblocked_by` / `unheld_by` (`fire_on`), `transition`, `error_code`         |
-| `tasks.automation_retrying` | A dispatch attempt failed and a `retry` attempt remains                                                                    | `attempt`, `max_attempts`, `error` (`{ code, message, meta? }`), `generation_id`, `orchestration_run_id` |
-| `tasks.stalled`             | An open task sat in a state past its `stalled_after` (once per episode)                                                    |                                                                                                          |
-| `tasks.approval_failed`     | An approved gated transition could no longer apply at resolution time (guard, full state or conflict)                      | `transition`, `error_code`                                                                               |
-| `tasks.paused`              | An operator paused a task's automation                                                                                     |                                                                                                          |
-| `tasks.resumed`             | An operator lifted a task's pause                                                                                          |                                                                                                          |
+| Event                       | When                                                                                                                                   | Beside the task                                                                                          |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `tasks.created`             | A task is created and placed in its initial state                                                                                      |                                                                                                          |
+| `tasks.transitioned`        | A task moves between states                                                                                                            | `transition`, `from_state`                                                                               |
+| `tasks.closed`              | A task enters a terminal state                                                                                                         |                                                                                                          |
+| `tasks.unblocked`           | A task's last open [dependency](#task-dependencies) closes, settles, is removed or is deleted                                          | `unblocked_by: { task_id, state }`, or `{ decision_id, status }` for a decision                          |
+| `tasks.unheld`              | The last open task depending on a task closes, is removed or is deleted                                                                | `unheld_by: { task_id, state }`                                                                          |
+| `tasks.hold_cleared`        | An open task's [hold](#holding-a-task-until-a-date) date passed (once per hold)                                                        | `cleared_hold: { until, reason }`                                                                        |
+| `tasks.migrated`            | A task moves onto a newer workflow version                                                                                             | `from_state`, `from_workflow_version`                                                                    |
+| `tasks.automation_unrouted` | A dispatch completed but no `on_complete` rule matched                                                                                 | `result`                                                                                                 |
+| `tasks.automation_unknown`  | An `on_interrupted: unknown` tool call was found interrupted and is not made again ([Interrupted tool calls](#interrupted-tool-calls)) | `tool_id`, `attempt`, `idempotency_key`                                                                  |
+| `tasks.automation_rejected` | A matched `on_complete` transition was rejected (guard, full state or conflict), or a `fire_on` move past the chain budget             | `result` (`on_complete`) or `unblocked_by` / `unheld_by` (`fire_on`), `transition`, `error_code`         |
+| `tasks.automation_retrying` | A dispatch attempt failed and a `retry` attempt remains                                                                                | `attempt`, `max_attempts`, `error` (`{ code, message, meta? }`), `generation_id`, `orchestration_run_id` |
+| `tasks.stalled`             | An open task sat in a state past its `stalled_after` (once per episode)                                                                |                                                                                                          |
+| `tasks.approval_failed`     | An approved gated transition could no longer apply at resolution time (guard, full state or conflict)                                  | `transition`, `error_code`                                                                               |
+| `tasks.paused`              | An operator paused a task's automation                                                                                                 |                                                                                                          |
+| `tasks.resumed`             | An operator lifted a task's pause                                                                                                      |                                                                                                          |
 
 ## Examples
 
@@ -1092,13 +1104,16 @@ naturali-engine get-task --task-id "$TASK_ID"
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const { data: dependency, error } = await naturaliEngine.tasks.addTaskDependency({
-  path: { task_id: TASK_ID },
-  body: { depends_on_task_id: BLOCKER_ID },
-});
+const { data: dependency, error } =
+  await naturaliEngine.tasks.addTaskDependency({
+    path: { task_id: TASK_ID },
+    body: { depends_on_task_id: BLOCKER_ID },
+  });
 if (error) throw new Error(JSON.stringify(error));
 
-const { data: task } = await naturaliEngine.tasks.getTask({ path: { task_id: TASK_ID } });
+const { data: task } = await naturaliEngine.tasks.getTask({
+  path: { task_id: TASK_ID },
+});
 // task.readiness.blocked is true until the blocker closes.
 ```
 
@@ -1134,13 +1149,16 @@ naturali-engine get-task --task-id "$TASK_ID"
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const { data: dependency, error } = await naturaliEngine.tasks.addTaskDependency({
-  path: { task_id: TASK_ID },
-  body: { depends_on_decision_id: DECISION_ID },
-});
+const { data: dependency, error } =
+  await naturaliEngine.tasks.addTaskDependency({
+    path: { task_id: TASK_ID },
+    body: { depends_on_decision_id: DECISION_ID },
+  });
 if (error) throw new Error(JSON.stringify(error));
 
-const { data: task } = await naturaliEngine.tasks.getTask({ path: { task_id: TASK_ID } });
+const { data: task } = await naturaliEngine.tasks.getTask({
+  path: { task_id: TASK_ID },
+});
 // task.readiness.blocked_by lists the decision until it settles.
 ```
 
@@ -1262,10 +1280,11 @@ naturali-engine create-workflow-migration --workflow-id "$WORKFLOW_ID" \
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const { data: run, error } = await naturaliEngine.workflows.createWorkflowMigration({
-  path: { workflow_id: WORKFLOW_ID },
-  body: { to_version: 3, state_map: { triage: 'intake' }, wait: true },
-});
+const { data: run, error } =
+  await naturaliEngine.workflows.createWorkflowMigration({
+    path: { workflow_id: WORKFLOW_ID },
+    body: { to_version: 3, state_map: { triage: 'intake' }, wait: true },
+  });
 if (error) throw new Error(JSON.stringify(error));
 
 // run.tasks lists each task as migrated or refused, with the refusal's error.
