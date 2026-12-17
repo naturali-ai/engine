@@ -16,10 +16,8 @@ import {
   srnPatternError,
   srnPatternsOverlap,
 } from './srn';
-import {
-  matchesStructuredFilter,
-  readStructuredFilter,
-} from './structuredFilter';
+import { readStructuredFilter } from './structuredFilter';
+import { matchesStructuredFilter } from './structuredFilterMatch';
 import { retryTransient } from './transientRetry';
 
 /**

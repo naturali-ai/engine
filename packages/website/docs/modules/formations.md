@@ -461,6 +461,51 @@ Deploying with `--parameter my_version=1.2.3` yields `resolved_metadata` of `{ "
 The formation-level `metadata` field supplied alongside `template` on `create-formation` / `update-formation` is a **static** annotation bag, never resolved. `sub`/`param`/`ref` expressions there are rejected with `400 FORMATION_INVALID_METADATA`.
 :::
 
+### Listing by Metadata
+
+[`GET /api/v1/formations`](/docs/api/formations/list-formations) narrows by the formation's stored `metadata` with `?metadata=`, the [structured filter](./documents.md#metadata-filters) grammar as one url-encoded JSON object. It reads the bag supplied on create and update, never `resolved_metadata`. The filter applies before the page is cut, so every page holds up to `limit` matching formations and `next_cursor` is `null` once none remain.
+
+- `{"kind": "expert"}` keeps the formations whose `kind` is exactly `"expert"`; `{"rank": 3}` and `{"rank": "3"}` are different filters.
+- `{"kind": {"exists": true}}` keeps those holding the key whatever its value; `{"kind": {"exists": false}}` those without it, including a formation with no `metadata`.
+- A filter narrows what the caller may already list: one that matches only formations in projects the caller cannot read is an empty page, not `403`. A filter that is not a JSON object, names an unknown operator or repeats the parameter is `400 VALIDATION_FAILED`.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine list-formations \
+  --project-id proj_V1StGXR8Z5jdHi6B \
+  --metadata '{"kind":"expert"}' \
+  --limit 20
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data } = await naturaliEngine.formations.listFormations({
+  query: {
+    project_id: 'proj_V1StGXR8Z5jdHi6B',
+    metadata: JSON.stringify({ kind: 'expert' }),
+    limit: 20,
+  },
+});
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -G "$NATURALI_ENGINE_BASE_URL/api/v1/formations" \
+  -H "Authorization: Bearer $NATURALI_ENGINE_TOKEN" \
+  --data-urlencode "project_id=proj_V1StGXR8Z5jdHi6B" \
+  --data-urlencode 'metadata={"kind":"expert"}' \
+  --data-urlencode "limit=20"
+```
+
+</TabItem>
+</Tabs>
+
 ### Topological Ordering
 
 The dependency graph is built from explicit `depends_on` entries, implicit `ref`, `srn` and `ref_attr` expressions, and resource logical IDs inside `sub` strings, then sorted so each resource is created after what it depends on, in declaration order among independent ones. A cycle fails validation with an error naming the resources in it.

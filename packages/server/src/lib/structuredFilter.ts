@@ -22,14 +22,16 @@ import { isPlainObject } from './plainObject';
  *
  * A prefix asks the same way: only a string field is compared, and the operand
  * is literal text, never a pattern.
+ *
+ * `exists` asks whether the bag holds the key at all, whatever its value.
  */
 
 type Scalar = string | number | boolean | null;
 
 /** Operands an ordering can be asked about: the JSON types that order. */
-type Orderable = string | number;
+export type Orderable = string | number;
 
-type RangeOperator = 'gt' | 'gte' | 'lt' | 'lte';
+export type RangeOperator = 'gt' | 'gte' | 'lt' | 'lte';
 
 const RANGE_OPERATORS: Record<RangeOperator, symbol> = {
   gt: Op.gt,
@@ -40,20 +42,24 @@ const RANGE_OPERATORS: Record<RangeOperator, symbol> = {
 
 const IN_OPERATOR = 'in';
 
-const PREFIX_OPERATOR = 'prefix';
+export const PREFIX_OPERATOR = 'prefix';
+
+export const EXISTS_OPERATOR = 'exists';
 
 const OPERATOR_NAMES = [
   ...Object.keys(RANGE_OPERATORS),
   PREFIX_OPERATOR,
+  EXISTS_OPERATOR,
   IN_OPERATOR,
 ];
 
 /** One condition on a field; every condition on a field must hold. */
-type Condition =
+export type Condition =
   | { operator: RangeOperator; value: Orderable }
-  | { operator: typeof PREFIX_OPERATOR; value: string };
+  | { operator: typeof PREFIX_OPERATOR; value: string }
+  | { operator: typeof EXISTS_OPERATOR; value: boolean };
 
-type FieldFilter =
+export type FieldFilter =
   | { kind: 'eq'; value: Scalar }
   | { kind: 'in'; values: Scalar[] }
   | { kind: 'conditions'; conditions: Condition[] };
@@ -107,6 +113,15 @@ const readCondition = (args: {
   operand: unknown;
 }): Condition => {
   const { name, field, key, operand } = args;
+  if (key === EXISTS_OPERATOR) {
+    if (typeof operand !== 'boolean') {
+      return refuse(
+        `${name} filter '${field}': exists takes true (the key is present) or false (it is absent).`,
+        field
+      );
+    }
+    return { operator: EXISTS_OPERATOR, value: operand };
+  }
   if (key === PREFIX_OPERATOR) {
     if (typeof operand !== 'string') {
       return refuse(
@@ -260,7 +275,7 @@ export const containment = (args: {
   return { [args.attribute]: { [Op.contains]: args.bag } };
 };
 
-const jsonTypeOf = (value: Orderable): 'string' | 'number' => {
+export const jsonTypeOf = (value: Orderable): 'string' | 'number' => {
   return typeof value === 'number' ? 'number' : 'string';
 };
 
@@ -328,12 +343,38 @@ const prefixWhere = (args: {
   };
 };
 
+/**
+ * Whether the bag holds the key. `IS NOT TRUE` rather than `= false` for an
+ * absent key, so a row whose bag is `NULL` counts as lacking it.
+ */
+const existsWhere = (args: {
+  column: string;
+  field: string;
+  value: boolean;
+}) => {
+  return db.sequelize.where(
+    jsonbFn({
+      fn: 'exists',
+      source: { sql: args.column },
+      params: [args.field],
+    }),
+    args.value ? true : { [Op.not]: true }
+  );
+};
+
 const conditionWhere = (args: {
   column: string;
   field: string;
   condition: Condition;
 }) => {
   const { condition } = args;
+  if (condition.operator === EXISTS_OPERATOR) {
+    return existsWhere({
+      column: args.column,
+      field: args.field,
+      value: condition.value,
+    });
+  }
   if (condition.operator === PREFIX_OPERATOR) {
     return prefixWhere({
       column: args.column,
@@ -420,65 +461,4 @@ export const compileStructuredWhere = (args: {
   }
 
   return fragments;
-};
-
-const boundHolds = (args: {
-  operator: RangeOperator;
-  actual: Orderable;
-  value: Orderable;
-}): boolean => {
-  const { operator, actual, value } = args;
-  if (operator === 'gt') return actual > value;
-  if (operator === 'gte') return actual >= value;
-  if (operator === 'lt') return actual < value;
-  return actual <= value;
-};
-
-const isOrderable = (value: unknown): value is Orderable => {
-  return typeof value === 'string' || typeof value === 'number';
-};
-
-const conditionHolds = (args: { condition: Condition; actual: unknown }) => {
-  const { condition, actual } = args;
-  if (condition.operator === PREFIX_OPERATOR) {
-    return typeof actual === 'string' && actual.startsWith(condition.value);
-  }
-  return (
-    isOrderable(actual) &&
-    typeof actual === jsonTypeOf(condition.value) &&
-    boundHolds({ operator: condition.operator, actual, value: condition.value })
-  );
-};
-
-const fieldMatches = (args: { filter: FieldFilter; actual: unknown }) => {
-  const { filter, actual } = args;
-  if (filter.kind === 'eq') return actual === filter.value;
-  if (filter.kind === 'in') {
-    return filter.values.some((value) => {
-      return value === actual;
-    });
-  }
-  return filter.conditions.every((condition) => {
-    return conditionHolds({ condition, actual });
-  });
-};
-
-/**
- * The filter asked of one in-memory object, with the meaning the compiled
- * query gives it: equality and `in` compare a top-level value exactly, an
- * ordering holds only on a value of its operand's type, and a prefix only on a
- * string. An absent field never matches.
- */
-export const matchesStructuredFilter = (args: {
-  filter: StructuredFilter | undefined;
-  data: unknown;
-}): boolean => {
-  if (!hasStructuredFilter(args.filter)) return true;
-  const data = isPlainObject(args.data) ? args.data : {};
-  return Object.entries(args.filter).every(([field, filter]) => {
-    return (
-      Object.hasOwn(data, field) &&
-      fieldMatches({ filter, actual: data[field] })
-    );
-  });
 };

@@ -28,6 +28,7 @@ import type { FormationAuthorizationRequest } from 'src/lib/formationsTypes';
 import { namesRequestTag } from 'src/lib/iamConditionKeys';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { projectPathSrn, projectSrn } from 'src/lib/srnNames';
+import { readStructuredQuery } from 'src/lib/structuredFilter';
 import { buildRequestTagContext } from 'src/lib/tags';
 import { admitAuthorized } from 'src/middleware/admission';
 import { recordAuthorizationDecision } from 'src/middleware/audit';
@@ -287,6 +288,7 @@ formationsRouter.get('/formations', async (ctx: Context) => {
 
   ctx.body = await listFormations({
     projectIds,
+    metadata: readStructuredQuery({ name: 'metadata', query: ctx.query }),
     ...parsePagination(ctx),
   });
 });

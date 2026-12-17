@@ -188,7 +188,11 @@ paths:
       tags:
         - Formations
       summary: List formations
-      description: Returns all formation stacks for a project
+      description: >-
+        Returns the formation stacks of a project. `metadata` narrows by the
+        formation's stored `metadata` bag, never by `resolved_metadata` of its
+        template, before the page is cut: each page holds up to `limit`
+        matching formations.
       operationId: listFormations
       x-raises:
         - API_KEY_PROJECT_SCOPE
@@ -205,6 +209,7 @@ paths:
           schema:
             type: string
             example: proj_V1StGXR8Z5jdHi6B
+        - $ref: './structured-filters.yaml#/components/parameters/MetadataQuery'
         - $ref: './pagination.yaml#/components/parameters/Limit'
         - $ref: './pagination.yaml#/components/parameters/Cursor'
       responses:

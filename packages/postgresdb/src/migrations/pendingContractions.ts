@@ -19,4 +19,10 @@ export const PENDING_CONTRACTIONS: PendingContraction[] = [
       'system.* keys in tags of a row the previous release inserts (the system_tags_from_previous_release trigger), iam:ResourceTag/system.<x> conditions it stores, and a nullable system_tags',
     shims: ['packages/postgresdb/src/utils/systemTags.ts'],
   },
+  {
+    expand: '2026-12-17-formation-metadata-jsonb',
+    oldShape:
+      'formations.metadata (json) and the formations_metadata_keep_equal trigger and function',
+    shims: [],
+  },
 ];
