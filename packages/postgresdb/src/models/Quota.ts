@@ -9,6 +9,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { Organization } from './Organization';
 import { Project } from './Project';
 import { QuotaWindowCounter } from './QuotaWindowCounter';
 
@@ -21,6 +22,7 @@ import { QuotaWindowCounter } from './QuotaWindowCounter';
       fields: ['public_id'],
     },
     { name: 'quotas_project_id_idx', fields: ['project_id'] },
+    { name: 'quotas_organization_id_idx', fields: ['organization_id'] },
     {
       name: 'quotas_project_id_scope_scope_ref_metric_idx',
       fields: ['project_id', 'scope', 'scope_ref', 'metric'],
@@ -44,15 +46,33 @@ export class Quota extends Model {
   @ForeignKey(() => {
     return Project;
   })
-  @Column({ type: DataType.INTEGER, allowNull: false })
-  declare projectId: number;
+  /** NULL on an organization's quota; exactly one of the two is set. */
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare projectId: number | null;
 
-  @BelongsTo(() => {
-    return Project;
+  @BelongsTo(
+    () => {
+      return Project;
+    },
+    { onDelete: 'CASCADE' }
+  )
+  declare project: Project | null;
+
+  @ForeignKey(() => {
+    return Organization;
   })
-  declare project: Project;
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare organizationId: number | null;
 
-  /** `project` | `api_key` | `agent` | `actor`. */
+  @BelongsTo(
+    () => {
+      return Organization;
+    },
+    { foreignKey: 'organizationId', as: 'organization', onDelete: 'CASCADE' }
+  )
+  declare organization: Organization | null;
+
+  /** `project` | `api_key` | `agent` | `actor` | `organization`. */
   @Column({ type: DataType.STRING, allowNull: false })
   declare scope: string;
 
@@ -60,18 +80,18 @@ export class Quota extends Model {
   @Column({ type: DataType.STRING, allowNull: true })
   declare scopeRef: string | null;
 
-  /** `requests` | `tokens` | `cost_usd`. */
+  /** `requests` | `tokens` | `cost_usd` | `storage_bytes`. */
   @Column({ type: DataType.STRING, allowNull: false })
   declare metric: string;
 
-  /** `rolling_1m` | `rolling_1h` | `rolling_24h` | `calendar_month`. */
+  /** `rolling_1m` | `rolling_1h` | `rolling_24h` | `calendar_month` | `current`. */
   @Column({ type: DataType.STRING, allowNull: false })
   declare window: string;
 
   @Column({ type: DataType.DECIMAL, allowNull: false })
   declare limit: string;
 
-  /** `enforce` (block with 429) | `monitor` (no-op in Phase 1). */
+  /** `enforce` (refuses) | `monitor` (fires and audits, never refuses). */
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: 'enforce' })
   declare mode: string;
 
@@ -79,22 +99,21 @@ export class Quota extends Model {
    * `block` | `allow` — whether an `enforce` cap refuses generations over an
    * unpriced blackout (a window whose metered events none are priced). Only
    * `cost_usd` has the pricing dependency, so other metrics keep NULL; a NULL
-   * on a `cost_usd` row (pre-column rows included) means `block`.
+   * on a `cost_usd` row means `block`.
    */
   @Column({ type: DataType.STRING, allowNull: true })
   declare onUnpriced: string | null;
 
   /**
    * Which meter a `cost_usd` cap answers for (`llm_tokens`, `storage`, …).
-   * NULL is every meter — what a pre-column row carries, and what an operator
-   * pricing a platform meter would otherwise silently add to every tenant's
-   * one project-wide cost slot. Part of the quota's identity, so it is
+   * NULL is every meter, which an operator pricing a platform meter would
+   * otherwise silently add to every tenant's one project-wide cost slot. Part of the quota's identity, so it is
    * immutable and disambiguates two caps over the same scope/metric/window.
    */
   @Column({ type: DataType.STRING, allowNull: true })
   declare meterType: string | null;
 
-  /** Webhook fire state (once per window) — Phase 3. */
+  /** Webhook fire state: `quotas.exceeded` fires once per window. */
   @Column({ type: DataType.STRING, allowNull: true })
   declare firedWindowKey: string | null;
 

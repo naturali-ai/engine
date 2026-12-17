@@ -85,11 +85,11 @@ paths:
         - Quotas
       summary: Create a quota
       description: >-
-        Creates a project-scoped quota. `requests` is valid for `scope:
+        Creates a quota. `requests` is valid for `scope:
         project`/`api_key`; `tokens` and `cost_usd` are valid for `scope:
-        project`/`agent`/`actor`; `storage_bytes` is valid for `scope: project`
-        only. Any other scope/metric pair is rejected with 400 (no attribution
-        exists to enforce it). An `actor` quota caps one end user's spend,
+        project`/`agent`/`actor`; `storage_bytes` is valid for `scope:
+        project`/`organization`. Any other scope/metric pair is rejected with
+        400 (no attribution exists to enforce it). An `actor` quota caps one end user's spend,
         matched from the generation's session; a null `scope_ref` means one
         budget *per* actor rather than a pooled project total. A `cost_usd`
         quota may name one `meter_type` to cap; omitting it caps every priced
@@ -101,8 +101,18 @@ paths:
         takes `window: current` and every other metric refuses that value (400
         either way). It is enforced at the corpus write paths — file upload and
         create, document create, document ingest and re-ingest, memory
-        create — with `409 QUOTA_STORAGE_EXCEEDED` and no `Retry-After`, since
+        create, collection item writes, dataset item writes and playbook
+        exports — with `409 QUOTA_STORAGE_EXCEEDED` and no `Retry-After`, since
         no window reset clears a footprint.
+
+
+        `scope: organization` caps the summed footprint of every project in
+        the organization `scope_ref` names, takes no `project_id`, is always
+        `enforce`, and is created, read, updated and deleted by an
+        unrestricted credential only (`403` otherwise). Its breach refuses
+        every corpus write but dataset items with the deployment's registered
+        refusal, else `409 QUOTA_STORAGE_EXCEEDED`, carrying `meta.used`,
+        `meta.limit` and `meta.metric`.
       operationId: createQuota
       x-raises:
         - AGENT_NOT_FOUND
@@ -130,21 +140,24 @@ paths:
                 project_id:
                   x-naturali-engine-ref: projects
                   type: string
-                  description: Project ID (required if not using project key auth)
+                  description: >-
+                    Project ID (required if not using project key auth). Absent
+                    for `scope: organization`.
                   example: proj_V1StGXR8Z5jdHi6B
                 scope:
                   type: string
-                  enum: [project, api_key, agent, actor]
+                  enum: [project, api_key, agent, actor, organization]
                   description: The scope the quota applies to
                 scope_ref:
                   type: string
                   nullable: true
                   description: >-
-                    Public id of the api key / agent / actor the quota applies
-                    to. For `api_key` and `agent` scope, NULL means all entities
-                    of that scope type in the project. For `actor` scope, NULL
-                    means one budget *per* actor — each end user gets their own
-                    allowance — rather than a pooled total across all actors.
+                    Public id of the api key / agent / actor / organization the
+                    quota applies to. For `api_key` and `agent` scope, NULL
+                    means all entities of that scope type in the project. For
+                    `actor` scope, NULL means one budget *per* actor — each end
+                    user gets their own allowance — rather than a pooled total
+                    across all actors. Required for `organization` scope.
                   example: key_V1StGXR8Z5jdHi6B
                 metric:
                   type: string
@@ -484,17 +497,20 @@ components:
         project_id:
           x-naturali-engine-ref: projects
           type: string
+          nullable: true
+          description: >-
+            The project the quota caps; null for `scope: organization`.
         scope:
           type: string
-          enum: [project, api_key, agent, actor]
+          enum: [project, api_key, agent, actor, organization]
         scope_ref:
           type: string
           nullable: true
           description: >-
-            Public id of the api key / agent / actor the quota applies to. For
-            `api_key` and `agent` scope, NULL means all entities of that scope
-            type in the project. For `actor` scope, NULL means one budget *per*
-            actor rather than a pooled total across all actors.
+            Public id of the api key / agent / actor / organization the quota
+            applies to. For `api_key` and `agent` scope, NULL means all entities
+            of that scope type in the project. For `actor` scope, NULL means one
+            budget *per* actor rather than a pooled total across all actors.
         metric:
           type: string
           enum: [requests, tokens, cost_usd, storage_bytes]

@@ -80,6 +80,10 @@ The owner writes policies owned by the organization, which name only its own res
 
 [`POST /api/v1/organizations/{organization_id}/projects`](/docs/api/organizations/create-organization-project) creates a project in the organization, checked on the organization itself. The unrestricted admin moves an existing project in with [`PUT /api/v1/organizations/{organization_id}/projects/{project_id}`](/docs/api/organizations/add-organization-project) and out with [`DELETE /api/v1/organizations/{organization_id}/projects/{project_id}`](/docs/api/organizations/remove-organization-project). A project is in one organization at most, and a move is one atomic write: no read sees the project in two organizations or, mid-move, in none. An organization holding projects is not deleted (`409 ORGANIZATION_HAS_PROJECTS`), and a project moved into one being deleted is `404`.
 
+### Storage cap
+
+A `storage_bytes` quota with `scope: organization` caps the stored footprint of every project in the organization together. Only the unrestricted admin writes, reads or lifts it; the organization's keys and its projects' keys cannot: [Quotas — Organization storage quota](./quotas.md#organization-storage-quota).
+
 ## Examples
 
 ### Create an organization

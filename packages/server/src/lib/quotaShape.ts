@@ -11,7 +11,13 @@ import { validateMeterType } from './quotaMeterScope';
 import { validateOnUnpriced } from './quotaPricingPosture';
 import { QUOTA_WINDOWS, STOCK_QUOTA_WINDOW } from './quotaWindows';
 
-export const QUOTA_SCOPES = ['project', 'api_key', 'agent', 'actor'] as const;
+export const QUOTA_SCOPES = [
+  'project',
+  'api_key',
+  'agent',
+  'actor',
+  'organization',
+] as const;
 export const QUOTA_METRICS = [
   'requests',
   'tokens',
@@ -80,10 +86,10 @@ export const validateQuotaLimit = (args: {
  * - `tokens` / `cost_usd` aggregate the usage meter, which carries project,
  *   agent, and end-user (actor) attribution — but no API-key attribution, so
  *   `api_key` is excluded.
- * - `storage_bytes` reads the storage snapshot, which measures files, document
- *   chunks and memories per **project** and nothing narrower: a stored
- *   byte carries no agent, actor or api-key attribution, so `project` is the
- *   only scope it can be aggregated by.
+ * - `storage_bytes` reads the storage snapshot, which measures each
+ *   **project** and nothing narrower: a stored byte carries no agent, actor or
+ *   api-key attribution. `organization` sums the snapshots of the
+ *   organization's projects.
  *
  * Widening a row here is backward-compatible; narrowing one is not.
  */
@@ -91,7 +97,20 @@ const SCOPES_BY_METRIC: Record<QuotaMetric, readonly QuotaScope[]> = {
   requests: ['project', 'api_key'],
   tokens: ['project', 'agent', 'actor'],
   cost_usd: ['project', 'agent', 'actor'],
-  storage_bytes: ['project'],
+  storage_bytes: ['project', 'organization'],
+};
+
+/**
+ * An organization's quota has no project to deliver a `quotas.exceeded` event
+ * or a monitor audit entry in, so a `monitor` one would record nothing.
+ */
+export const validateQuotaMode = (args: {
+  scope: string;
+  mode: QuotaMode;
+}): string | null => {
+  return args.scope === 'organization' && args.mode !== 'enforce'
+    ? 'mode must be "enforce" for scope "organization".'
+    : null;
 };
 
 /**
@@ -147,6 +166,8 @@ export const validateQuotaShape = (args: {
   if (!SCOPES_BY_METRIC[args.metric].includes(args.scope)) {
     return `scope "${args.scope}" is not valid for metric "${args.metric}".`;
   }
+  const modeError = validateQuotaMode({ scope: args.scope, mode: args.mode });
+  if (modeError) return modeError;
   const onUnpricedError = validateOnUnpriced({
     metric: args.metric,
     onUnpriced: args.onUnpriced,

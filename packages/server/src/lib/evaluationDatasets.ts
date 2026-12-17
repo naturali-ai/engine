@@ -261,6 +261,7 @@ export const createDatasetItem = async (args: {
 
   await assertStorageQuota({
     projectId: dataset.projectId,
+    organizationCap: 'exempt',
     addedBytes: datasetItemBytes({
       input: args.input,
       expectedOutput: args.expectedOutput,
@@ -353,6 +354,7 @@ export const createDatasetItemFromGeneration = async (args: {
 
   await assertStorageQuota({
     projectId: dataset.projectId,
+    organizationCap: 'exempt',
     addedBytes: datasetItemBytes({
       input: turn.inputMessages,
       expectedOutput:

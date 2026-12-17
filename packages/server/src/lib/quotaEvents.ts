@@ -23,6 +23,17 @@ export const QUOTA_EXCEEDED_EVENT = 'quotas.exceeded';
 type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
 /**
+ * The project a quota event lands in. Only a project's quota reaches here: an
+ * organization's has no project to deliver in and fires nothing.
+ */
+const eventProjectId = (quota: QuotaInstance): number => {
+  if (quota.projectId === null) {
+    throw new Error(`Quota ${quota.publicId} belongs to no project.`);
+  }
+  return quota.projectId;
+};
+
+/**
  * Files a `quota_unpriced` exception for a `cost_usd` quota whose window metered
  * usage no price row covered.
  *
@@ -61,7 +72,7 @@ export const reportUnpricedCostQuota = async (args: {
   );
 
   await fileException({
-    projectId: quota.projectId,
+    projectId: eventProjectId(quota),
     kind: 'quota_unpriced',
     title: `Cost quota ${quota.publicId} cannot be enforced: the window metered usage no price row covered`,
     dedupKey: `quota_unpriced:${quota.publicId}`,
@@ -90,7 +101,7 @@ const monitorBreachEntry = (args: {
 }): SystemAuditEntry => {
   const { quota } = args;
   return {
-    projectId: quota.projectId,
+    projectId: eventProjectId(quota),
     projectPublicId: args.projectPublicId,
     action: 'quotas:MonitorBreach',
     resourceType: 'quota',
@@ -126,7 +137,7 @@ export const fireQuotaExceeded = async (args: {
   if (quota.firedWindowKey === args.windowKey) return;
 
   const projectPublicId = await resolveProjectPublicId({
-    projectId: quota.projectId,
+    projectId: eventProjectId(quota),
   });
   const auditEntry =
     quota.mode === 'monitor'
@@ -156,7 +167,7 @@ export const fireQuotaExceeded = async (args: {
 
   await emitLoadedRecordEvent({
     type: QUOTA_EXCEEDED_EVENT,
-    projectId: quota.projectId,
+    projectId: eventProjectId(quota),
     projectPublicId,
     resourceType: 'quota',
     resourceId: quota.publicId,

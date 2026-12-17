@@ -14,7 +14,12 @@ import * as fs from 'node:fs';
 import type { CatalogAction, CatalogModule } from '@ttoss/iam';
 import createDebug from 'debug';
 
-import { declareDenialCodes, parseDenialCodes } from '../errors';
+import {
+  declareDenialCodes,
+  declareOrganizationStorageRefusal,
+  parseDenialCodes,
+  parseOrganizationStorageRefusal,
+} from '../errors';
 import {
   type IamRegistrations,
   parseIamRegistrationConfig,
@@ -212,7 +217,8 @@ export const loadIamRegistrationConfig = (args: {
 
 /**
  * Called once at boot: registers the file's types and modules and declares
- * its `denial_codes`. Any problem throws, which fails the boot.
+ * its `denial_codes` and `organization_storage_refusal`. Any problem throws,
+ * which fails the boot.
  */
 export const initIamRegistrations = (): void => {
   const file = readIamRegistrationFile({ env: process.env });
@@ -220,4 +226,7 @@ export const initIamRegistrations = (): void => {
     registrations: file ? registrationsIn(file) : NO_REGISTRATIONS,
   });
   declareDenialCodes({ codes: file ? parseDenialCodes(file) : new Map() });
+  declareOrganizationStorageRefusal({
+    refusal: file ? parseOrganizationStorageRefusal(file) : null,
+  });
 };

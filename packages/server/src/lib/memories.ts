@@ -92,6 +92,7 @@ export const assertMemoryStorageQuota = async (args: {
   await assertStorageQuota({
     projectId,
     addedBytes: contentBytes(args.content),
+    organizationCap: 'refuses',
   });
 };
 
