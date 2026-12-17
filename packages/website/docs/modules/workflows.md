@@ -810,7 +810,7 @@ The filter ANDs with the other list filters (`state`, `status`, `assignee`, …)
 
 A workflow and a task take a `tags` bag of string values on create, and an update replaces it; omitting it keeps it. Tags never version a workflow and are invisible to guards. No body accepts `system_tags`: naming it is `400 VALIDATION_FAILED`.
 
-`system_tags` carries the deployment operator's keys ([System tags](iam.md#system-tags)). A workflow a [formation](formations.md#system-tags-on-what-it-creates) creates takes the formation's, and every task takes its workflow's when it is created, over REST, by a builtin tool, a trigger, an orchestration or a playbook alike, so a product's tasks carry its stamp however they are made. The checks on a workflow and on a task by id read the bag.
+`system_tags` carries the deployment operator's keys ([System tags](iam.md#system-tags)). A workflow a [formation](formations.md#system-tags-on-what-it-creates) creates takes the formation's, and every task takes its workflow's when it is created, over REST, by a builtin tool, a trigger, an orchestration or a playbook alike, so a product's tasks carry its stamp however they are made. The checks on a workflow and on a task by id read the bag, so a `Deny` on `iam:SystemTag/<key>` in an organization's `control_policy_ids` refuses a tenant's update, transition or delete of a stamped task, answering its [denial code](iam.md#denial-codes).
 
 ### Dispatch tool context
 
