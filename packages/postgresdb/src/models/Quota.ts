@@ -50,9 +50,12 @@ export class Quota extends Model {
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare projectId: number | null;
 
-  @BelongsTo(() => {
-    return Project;
-  })
+  @BelongsTo(
+    () => {
+      return Project;
+    },
+    { onDelete: 'CASCADE' }
+  )
   declare project: Project | null;
 
   @ForeignKey(() => {
