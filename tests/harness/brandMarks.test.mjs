@@ -217,4 +217,30 @@ describe('brand imagery', () => {
     const card = fs.readFileSync(path.join(STATIC_DIR, 'img/social-card.jpg'));
     assert.equal(card.readUInt16BE(0), 0xffd8, 'social-card.jpg is not a JPEG');
   });
+
+  test('the architecture diagram paints only naturali tokens', () => {
+    const svg = read(path.join(STATIC_DIR, 'img/architecture.svg'));
+    const palette = [
+      '#000101',
+      '#020204',
+      '#24262a',
+      '#ecebe7',
+      '#a7a49e',
+      '#757168',
+      '#eca8d6',
+    ];
+    const colours = [
+      ...svg.matchAll(/(?:fill|stroke)="(#[0-9a-f]{3,8})"/gi),
+    ].map((match) => {
+      return match[1].toLowerCase();
+    });
+    assert.ok(colours.length > 0, 'architecture.svg paints no colour');
+    assert.deepEqual(
+      colours.filter((colour) => {
+        return !palette.includes(colour);
+      }),
+      []
+    );
+    assert.doesNotMatch(svg, /gradient|filter=/i);
+  });
 });
