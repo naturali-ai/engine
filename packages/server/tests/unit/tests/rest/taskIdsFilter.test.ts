@@ -135,7 +135,7 @@ describe('GET /tasks?ids=', () => {
     const dependency = await authenticatedTestClient(userToken)
       .post(`/api/v1/tasks/${ids.first}/dependencies`)
       .send({ depends_on_task_id: ids.blocker });
-    expect(dependency.status).toBe(200);
+    expect(dependency.status).toBe(201);
     const finished = await authenticatedTestClient(userToken)
       .post(`/api/v1/tasks/${ids.finished}/transitions`)
       .send({ transition: 'finish' });
