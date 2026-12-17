@@ -448,6 +448,68 @@ describe('OAuth sign-in', () => {
   });
 
   describe('POST /api/v1/oauth-connections/sign-in/verify', () => {
+    describe('profile.email_verified', () => {
+      let verifiedClientId: string;
+
+      beforeAll(async () => {
+        verifiedClientId = await createClient({
+          identity: {
+            provider: 'google',
+            userinfo_url: `${provider.url}/google/userinfo`,
+            id_path: 'sub',
+            email_path: 'email',
+            email_verified_path: 'email_verified',
+          },
+        });
+      });
+
+      const profileFor = async (args: {
+        clientId: string;
+        emailVerified: unknown;
+      }) => {
+        provider.state.identityBody = JSON.stringify({
+          sub: `${Date.now()}${(seq += 1)}`,
+          email: 'ada@example.com',
+          email_verified: args.emailVerified,
+        });
+        const query = await signIn(args.clientId);
+        const token = await verify({ sign_in_code: query.sign_in_code });
+        expect(token.status).toBe(201);
+        return token.body.profile as Record<string, unknown>;
+      };
+
+      test.each([true, false])(
+        'carries the provider boolean %s',
+        async (emailVerified) => {
+          const profile = await profileFor({
+            clientId: verifiedClientId,
+            emailVerified,
+          });
+
+          expect(profile.email_verified).toBe(emailVerified);
+        }
+      );
+
+      test('is absent for a value that is not a boolean', async () => {
+        const profile = await profileFor({
+          clientId: verifiedClientId,
+          emailVerified: 'true',
+        });
+
+        expect(profile).not.toHaveProperty('email_verified');
+        expect(profile.email).toBe('ada@example.com');
+      });
+
+      test('is absent for a client naming no email_verified_path', async () => {
+        const profile = await profileFor({
+          clientId: googleClientId,
+          emailVerified: true,
+        });
+
+        expect(profile).not.toHaveProperty('email_verified');
+      });
+    });
+
     test("returns an actor token for the code's actor, honouring policy_ids", async () => {
       const account = nextAccount();
       const query = await signIn(xClientId);

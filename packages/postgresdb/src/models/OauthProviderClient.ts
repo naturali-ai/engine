@@ -29,6 +29,7 @@ export type OauthClientIdentity = {
   namePath?: string;
   usernamePath?: string;
   emailPath?: string;
+  emailVerifiedPath?: string;
   avatarUrlPath?: string;
 };
 

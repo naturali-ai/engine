@@ -30,7 +30,7 @@ An OAuth client belongs to a project and holds what the provider issued you when
 | `scopes`                     | string[]       | Scopes requested at authorization                                                                                        |
 | `pkce`                       | boolean        | Whether authorization uses PKCE `S256` (default `true`)                                                                  |
 | `token_endpoint_auth_method` | string         | `client_secret_basic` (default) or `client_secret_post`                                                                  |
-| `redirect_uri`               | string \| null | The callback registered with the provider; `null` is `{NATURALI_ENGINE_BASE_URL}/api/v1/oauth-connections/callback`                 |
+| `redirect_uri`               | string \| null | The callback registered with the provider; `null` is `{NATURALI_ENGINE_BASE_URL}/api/v1/oauth-connections/callback`      |
 | `authorize_params`           | object \| null | Extra authorize URL parameters, such as Google's `{ "access_type": "offline", "prompt": "consent" }` for a refresh token |
 | `identity`                   | object \| null | Where a [sign-in](./oauth-connections.md#sign-in) reads the person's account; `null` refuses sign-in                     |
 | `created_at`                 | string         | ISO 8601 creation timestamp                                                                                              |
@@ -50,15 +50,16 @@ Register `redirect_uri` with the provider. A client created without one, or writ
 
 A client with `identity` can sign a person in ([OAuth connections › Sign-in](./oauth-connections.md#sign-in)): after the code exchange, the server reads `userinfo_url` with the new access token and signs the person in as the actor whose `external_id` is `<provider>:<account id>`.
 
-| Field             | Required | Description                                                                              |
-| ----------------- | -------- | ---------------------------------------------------------------------------------------- |
-| `provider`        | Yes      | Prefix of the actor's `external_id`: 1 to 32 lowercase letters, digits, `-` or `_`        |
-| `userinfo_url`    | Yes      | The provider's endpoint describing the signed-in account, an http(s) URL                 |
-| `id_path`         | Yes      | Dot path to the stable account id in its JSON answer (a string or an integer)            |
-| `name_path`       | No       | Dot path to the display name, which names an actor the sign-in creates                   |
-| `username_path`   | No       | Dot path to the username or handle                                                       |
-| `email_path`      | No       | Dot path to the email address                                                            |
-| `avatar_url_path` | No       | Dot path to the picture URL                                                              |
+| Field                 | Required | Description                                                                                                 |
+| --------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `provider`            | Yes      | Prefix of the actor's `external_id`: 1 to 32 lowercase letters, digits, `-` or `_`                          |
+| `userinfo_url`        | Yes      | The provider's endpoint describing the signed-in account, an http(s) URL                                    |
+| `id_path`             | Yes      | Dot path to the stable account id in its JSON answer (a string or an integer)                               |
+| `name_path`           | No       | Dot path to the display name, which names an actor the sign-in creates                                      |
+| `username_path`       | No       | Dot path to the username or handle                                                                          |
+| `email_path`          | No       | Dot path to the email address                                                                               |
+| `email_verified_path` | No       | Dot path to whether the provider verified the email; a JSON boolean there is the profile's `email_verified` |
+| `avatar_url_path`     | No       | Dot path to the picture URL                                                                                 |
 
 A path is JSON keys joined by `.`; an invalid field is `400 VALIDATION_FAILED` with `meta.field` naming it (`identity.id_path`). Two common providers:
 
@@ -78,6 +79,7 @@ A path is JSON keys joined by `.`; an invalid field is `400 VALIDATION_FAILED` w
     "id_path": "sub",
     "name_path": "name",
     "email_path": "email",
+    "email_verified_path": "email_verified",
     "avatar_url_path": "picture"
   }
 }

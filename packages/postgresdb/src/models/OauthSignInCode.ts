@@ -17,6 +17,7 @@ export type OauthSignInProfile = {
   name?: string;
   username?: string;
   email?: string;
+  emailVerified?: boolean;
   avatarUrl?: string;
 };
 

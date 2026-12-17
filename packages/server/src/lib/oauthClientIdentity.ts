@@ -18,6 +18,7 @@ export type OauthClientIdentity = {
   namePath?: string;
   usernamePath?: string;
   emailPath?: string;
+  emailVerifiedPath?: string;
   avatarUrlPath?: string;
 };
 
@@ -29,6 +30,7 @@ export type OauthClientIdentityBody = {
   name_path?: unknown;
   username_path?: unknown;
   email_path?: unknown;
+  email_verified_path?: unknown;
   avatar_url_path?: unknown;
 };
 
@@ -38,6 +40,7 @@ export type OauthSignInProfile = {
   name?: string;
   username?: string;
   email?: string;
+  emailVerified?: boolean;
   avatarUrl?: string;
 };
 
@@ -51,6 +54,7 @@ const OPTIONAL_PATHS = [
   ['namePath', 'name_path'],
   ['usernamePath', 'username_path'],
   ['emailPath', 'email_path'],
+  ['emailVerifiedPath', 'email_verified_path'],
   ['avatarUrlPath', 'avatar_url_path'],
 ] as const;
 
@@ -150,6 +154,7 @@ export const mapOauthClientIdentity = (identity: OauthClientIdentity) => {
     name_path: identity.namePath,
     username_path: identity.usernamePath,
     email_path: identity.emailPath,
+    email_verified_path: identity.emailVerifiedPath,
     avatar_url_path: identity.avatarUrlPath,
   };
 };
@@ -160,6 +165,7 @@ export const mapOauthSignInProfile = (profile: OauthSignInProfile) => {
     name: profile.name,
     username: profile.username,
     email: profile.email,
+    email_verified: profile.emailVerified,
     avatar_url: profile.avatarUrl,
   };
 };
@@ -179,6 +185,25 @@ const accountId = (value: unknown): string | null => {
     return String(value);
   }
   return null;
+};
+
+const readProfile = (args: {
+  identity: OauthClientIdentity;
+  document: unknown;
+  id: string;
+}): OauthSignInProfile => {
+  const profile: OauthSignInProfile = { id: args.id };
+  for (const [pathKey, field] of PROFILE_FIELDS) {
+    const path = args.identity[pathKey];
+    const value = path ? at(args.document, path) : undefined;
+    if (typeof value === 'string' && value) profile[field] = value;
+  }
+  const { emailVerifiedPath } = args.identity;
+  const verified = emailVerifiedPath
+    ? at(args.document, emailVerifiedPath)
+    : undefined;
+  if (typeof verified === 'boolean') profile.emailVerified = verified;
+  return profile;
 };
 
 const identityFailed = (message: string): DomainError => {
@@ -255,11 +280,8 @@ export const readOauthIdentity = async (args: {
       ),
     };
   }
-  const profile: OauthSignInProfile = { id };
-  for (const [pathKey, field] of PROFILE_FIELDS) {
-    const path = identity[pathKey];
-    const value = path ? at(document, path) : undefined;
-    if (typeof value === 'string' && value) profile[field] = value;
-  }
-  return { externalId: `${identity.provider}:${id}`, profile };
+  return {
+    externalId: `${identity.provider}:${id}`,
+    profile: readProfile({ identity, document, id }),
+  };
 };

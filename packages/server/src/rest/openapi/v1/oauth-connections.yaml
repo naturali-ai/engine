@@ -580,6 +580,12 @@ components:
                 email:
                   type: string
                   example: ada@example.com
+                email_verified:
+                  type: boolean
+                  description: >-
+                    Whether the provider verified `email`; present when the
+                    client's `identity.email_verified_path` holds a boolean.
+                  example: true
                 avatar_url:
                   type: string
                   example: https://pbs.twimg.com/profile_images/1/ada.png
