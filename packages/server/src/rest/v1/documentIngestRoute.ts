@@ -5,7 +5,7 @@ import {
   ingestedDocumentPath,
 } from 'src/lib/documentIngestPath';
 import { enqueueDocumentIngestion } from 'src/lib/documents';
-import { assertNoSystemTagKeys, readTagBag } from 'src/lib/tags';
+import { readTagBag } from 'src/lib/tags';
 import { captureAuthority } from 'src/lib/workAuthority';
 
 import { requireAuth, resolveWriteProjectPublicId } from './helpers';
@@ -65,7 +65,7 @@ export const registerDocumentIngestRoute = (args: {
       fileId: body.file_id,
       projectId: Number(targetProjectId),
       pathPrefix: body.path_prefix,
-      tags: assertNoSystemTagKeys(readTagBag(body.tags)),
+      tags: readTagBag(body.tags),
       chunkStrategy: body.chunk_strategy,
       chunkSize: body.chunk_size,
       chunkOverlap: body.chunk_overlap,

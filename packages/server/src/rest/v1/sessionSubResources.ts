@@ -11,7 +11,6 @@ import {
   updateSessionTags,
 } from 'src/lib/sessions';
 import { projectSrn } from 'src/lib/srnNames';
-import { assertNoSystemTagKeys } from 'src/lib/tags';
 import { captureAuthority } from 'src/lib/workAuthority';
 
 import { parseMessageOrder } from './conversationHelpers';
@@ -248,7 +247,7 @@ sessionSubResourcesRouter.post(
       forkAtPosition: body.fork_at_position,
       agentPublicId: body.target_agent_id,
       name: body.name,
-      tags: assertNoSystemTagKeys(body.tags),
+      tags: body.tags,
       toolContext: parseNullableToolContextBody({
         raw: body.tool_context,
         reservedPrefix: 'refuse',

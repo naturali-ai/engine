@@ -140,7 +140,6 @@ paths:
         - QUOTA_EXCEEDED
         - QUOTA_STORAGE_EXCEEDED
         - QUOTA_UNENFORCEABLE
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -390,7 +389,6 @@ paths:
         - QUOTA_EXCEEDED
         - QUOTA_STORAGE_EXCEEDED
         - QUOTA_UNENFORCEABLE
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -1013,6 +1011,8 @@ components:
             knowledge search.
           allOf:
             - $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          $ref: './tags.yaml#/components/schemas/SystemTagBag'
         metadata:
           description: Arbitrary structured metadata attached to the memory
           example: { evidence: high }

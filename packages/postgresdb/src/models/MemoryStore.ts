@@ -8,6 +8,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { stateSystemTags } from '../utils/systemTags';
 import { Project } from './Project';
 
 @Table({
@@ -27,9 +28,15 @@ import { Project } from './Project';
       using: 'gin',
       fields: [{ name: 'tags', operator: 'jsonb_path_ops' }],
     },
+    {
+      name: 'memory_stores_system_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'system_tags', operator: 'jsonb_path_ops' }],
+    },
   ],
   hooks: {
     beforeValidate: (instance: MemoryStore) => {
+      stateSystemTags(instance);
       if (!instance.publicId) {
         instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.memoryStore);
       }
@@ -62,6 +69,13 @@ export class MemoryStore extends Model {
 
   @Column({ type: DataType.JSONB, allowNull: true })
   declare tags: Record<string, string> | null;
+
+  /**
+   * The platform's own keys (`conversation`, `actor`, `agent`, `role`): no
+   * tenant credential writes them; `iam:SystemTag/<key>` reads them.
+   */
+  @Column({ type: DataType.JSONB, allowNull: true })
+  declare systemTags: Record<string, string> | null;
 
   /**
    * The corpus's dedup policy, tuned once. Null resolves to the algorithm

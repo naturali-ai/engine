@@ -18,13 +18,20 @@ import type {
 import { validMemoryWhere } from './memoryValidity';
 import { projectScopeWhere } from './projectScope';
 import { clampKnowledgeSearchLimit } from './requestBounds';
-import { hasTagFilter, tagContainment } from './tags';
+import {
+  hasTagFilter,
+  systemTagContainment,
+  type SystemTags,
+  tagContainment,
+} from './tags';
 import { withBoundedSearch, withIterativeVectorScan } from './vectorSearch';
 
 export type MemoryStoreQueryConfig = {
   memoryStoreIds?: string[];
   owner: MemoryOwner;
   tags?: Record<string, string>;
+  /** Pairs a memory's own `system_tags` must all contain. */
+  systemTags?: SystemTags;
   /** Memories that may not be a result: a probe's own source. */
   excludeMemoryIds?: string[];
   /** Cosine floor on the **vector** candidates only. */
@@ -42,6 +49,7 @@ export type MemoryKnowledgeResult = {
   memory_store_name: string;
   content: string;
   tags?: Record<string, string>;
+  system_tags?: SystemTags;
   /**
    * Fused relevance ranking — higher is better. The ordering it produces is the
    * contract; the absolute value is not, and the formula behind it may change.
@@ -108,6 +116,7 @@ const mapEntry = (
     memory_store_name: memoryStore.name,
     content: entry.content.content,
     tags: entry.tags ?? undefined,
+    system_tags: entry.systemTags ?? {},
     ...(similarityScore === undefined
       ? {}
       : { similarity_score: similarityScore }),
@@ -331,11 +340,10 @@ const findEntriesWithSearch = async (args: {
 };
 
 /**
- * Builds the entry-level WHERE clause selecting entries that either belong to a
- * matched memory store container or carry matching per-entry tags. Returns null when
- * no selection applies (so the caller returns an empty result set).
+ * The selection by container and `tags`: entries in a matched store, or
+ * carrying the pairs themselves.
  */
-const buildEntrySelection = async (args: {
+const buildTagSelection = async (args: {
   config: MemoryStoreQueryConfig;
   projectIds?: number[];
 }): Promise<Record<string, unknown> | null> => {
@@ -389,6 +397,24 @@ const buildEntrySelection = async (args: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const orWhere: any = { [Op.or]: selectionClauses };
   return orWhere;
+};
+
+/**
+ * Builds the entry-level WHERE clause selecting entries that either belong to a
+ * matched memory store container or carry matching per-entry tags. Returns null when
+ * no selection applies (so the caller returns an empty result set).
+ */
+const buildEntrySelection = async (args: {
+  config: MemoryStoreQueryConfig;
+  projectIds?: number[];
+}): Promise<Record<string, unknown> | null> => {
+  const selection = await buildTagSelection(args);
+  if (!selection || !hasTagFilter(args.config.systemTags)) return selection;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const andWhere: any = {
+    [Op.and]: [selection, systemTagContainment(args.config.systemTags)],
+  };
+  return andWhere;
 };
 
 /**

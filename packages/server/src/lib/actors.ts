@@ -61,6 +61,7 @@ export const mapActor = (actor: ActorRow) => {
       return row.identity;
     }),
     tags: actor.tags ?? undefined,
+    system_tags: actor.systemTags ?? {},
     created_at: actor.createdAt,
     updated_at: actor.updatedAt,
   };

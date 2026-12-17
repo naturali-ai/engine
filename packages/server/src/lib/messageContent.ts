@@ -8,7 +8,7 @@ import {
   resultProvenance,
 } from './generationProvenance';
 import { pathResourceSrns } from './srnNames';
-import { buildResourceTagContext } from './tags';
+import { resourceTagCheck } from './tags';
 import { type ToolOutputPart, toolOutputParts } from './toolResultFiles';
 import { callTool, tools } from './tools';
 import { assertAllowedUnder, callerNamedAuthority } from './turnAuthority';
@@ -85,12 +85,6 @@ const stringifyToolOutput = (value: unknown): string => {
   }
 };
 
-const buildDocumentPermissionContext = (args: {
-  tags?: Record<string, string> | null;
-}): Record<string, string> => {
-  return buildResourceTagContext({ resourceType: 'document', tags: args.tags });
-};
-
 const buildDocumentPermissionResources = (args: {
   documentId: string;
   projectPublicId: string;
@@ -156,7 +150,11 @@ const resolveDocumentContent = async (args: {
           projectPublicId: document.project_id,
           path: document.path,
         }),
-        context: buildDocumentPermissionContext({ tags: document.tags }),
+        ...resourceTagCheck({
+          resourceType: 'document',
+          tags: document.tags,
+          systemTags: document.system_tags,
+        }),
       },
     ],
   });

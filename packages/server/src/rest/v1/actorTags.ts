@@ -3,7 +3,7 @@ import type { Context } from 'src/Context';
 import { notFound } from 'src/errors';
 import { getActor, getActorTags, updateActorTags } from 'src/lib/actors';
 import { projectSrn } from 'src/lib/srnNames';
-import { buildResourceTagContext } from 'src/lib/tags';
+import { resourceTagCheck } from 'src/lib/tags';
 
 import type { AuthenticatedContext } from './helpers';
 import { requireAllowed } from './resourceAccess';
@@ -27,9 +27,10 @@ const resolveActor = async (args: {
         type: 'actor',
         id: actor.id,
       }),
-      context: buildResourceTagContext({
+      ...resourceTagCheck({
         resourceType: 'actor',
         tags: actor.tags,
+        systemTags: actor.system_tags,
       }),
     },
     notFound: notFound({ noun: 'Actor', id: args.ctx.params.actor_id }),

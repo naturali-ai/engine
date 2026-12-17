@@ -140,7 +140,7 @@ describe('compilePolicy agrees with evaluation on the shared pattern table', () 
           resourceType: listed.resourceType,
           projectPublicId: listed.projectPublicId,
           parent: listed.parentId
-            ? { id: listed.parentId, tags: null }
+            ? { id: listed.parentId, tags: null, systemTags: null }
             : undefined,
         });
         const shown =

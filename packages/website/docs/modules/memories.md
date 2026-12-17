@@ -41,6 +41,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `name`        | `string`          | Human-readable name                       |
 | `description` | `string \| null`  | Optional description                      |
 | `tags`        | `object`  | Optional key-value labels for filtering by category |
+| `system_tags` | `object` | Keys only the platform writes; never accepted on a write — see [IAM — System tags](iam.md#system-tags) |
 | `duplicate_threshold` | `number \| null` | The store's skip cutoff; `null` uses the algorithm constant — see [Where the thresholds come from](#where-the-thresholds-come-from) |
 | `supersede_threshold` | `number \| null` | The store's supersede cutoff; `null` uses the algorithm constant |
 | `created_at`  | `string`          | ISO 8601 creation timestamp               |
@@ -59,6 +60,7 @@ When a memory is created or updated, its `content` is embedded for semantic simi
 | `source_type` | `string` | Whether there is a source to point at: `manual` (default) or `conversation` — see [Provenance](#provenance) |
 | `source_id`  | `string \| null` | The [conversation](./conversations.md) this fact was learned in when `source_type` is `conversation`; `null` when `manual` |
 | `tags`       | `object`   | Per-memory key-value labels for memory-granularity tag filtering in [Knowledge search](./knowledge.md) |
+| `system_tags` | `object`  | Keys only the platform writes: a fact a rule learned in a conversation carries its `conversation` and `actor`; `{}` otherwise — see [IAM — System tags](iam.md#system-tags) |
 | `metadata`   | `object`   | Caller-owned annotations on the memory — see [Tags and metadata](iam.md#tags-and-metadata)    |
 | `invalidated_at` | `string \| null` | When the memory stopped holding, superseded or retracted; `null` means currently valid — see [Temporal invalidation](#temporal-invalidation) |
 | `superseded_by_memory_id` | `string \| null` | The memory that replaced this one, when superseded; `null` when a retraction withdrew it |
@@ -219,6 +221,11 @@ Validity — `invalidated_at` and `superseded_by_memory_id` — is on the memory
 It deliberately does **not** describe the write *mechanism*. A fact the `write_memory`
 tool wrote during a generation that belongs to no conversation reads `manual`, because
 there is nothing to name — not because a human typed it.
+
+A fact a rule learned in a conversation also carries the conversation and its owner in
+`system_tags` (`conversation`, `actor`), the keys its raw turns carry, so one
+[knowledge search](./knowledge.md#platform-written-documents) `system_tags` filter
+returns both. A handler's `tags` are tenant tags and never reach `system_tags`.
 
 Provenance is recorded when the memory is created and never rewritten. A turn that replaces
 the fact supersedes it with a new memory carrying its own provenance. Which door a write came

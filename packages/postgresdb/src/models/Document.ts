@@ -8,6 +8,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { stateSystemTags } from '../utils/systemTags';
 import { File } from './File';
 
 @Table({
@@ -28,6 +29,11 @@ import { File } from './File';
       fields: [{ name: 'tags', operator: 'jsonb_path_ops' }],
     },
     {
+      name: 'documents_system_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'system_tags', operator: 'jsonb_path_ops' }],
+    },
+    {
       name: 'documents_file_id_unique',
       unique: true,
       fields: ['file_id'],
@@ -35,6 +41,7 @@ import { File } from './File';
   ],
   hooks: {
     beforeValidate: (instance: Document) => {
+      stateSystemTags(instance);
       if (!instance.publicId) {
         instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.document);
       }
@@ -87,6 +94,13 @@ export class Document extends Model {
     allowNull: true,
   })
   declare tags: Record<string, string> | null;
+
+  /**
+   * The platform's own keys (`conversation`, `actor`, `agent`, `role`): no
+   * tenant credential writes them; `iam:SystemTag/<key>` reads them.
+   */
+  @Column({ type: DataType.JSONB, allowNull: true })
+  declare systemTags: Record<string, string> | null;
 
   /**
    * The chunking configuration the document was last (re-)ingested with.

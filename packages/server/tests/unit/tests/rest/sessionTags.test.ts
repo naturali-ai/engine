@@ -82,13 +82,13 @@ describe('SessionTags', () => {
       expect(response.body.error.code).toBe('VALIDATION_FAILED');
     });
 
-    test('rejects a reserved system key', async () => {
+    test('rejects a system_tags write', async () => {
       const response = await authenticatedTestClient(userToken)
         .post('/api/v1/sessions')
-        .send({ agent_id: agentId, tags: { 'system.channel': 'app' } });
+        .send({ agent_id: agentId, system_tags: { channel: 'app' } });
 
       expect(response.status).toBe(400);
-      expect(response.body.error.code).toBe('RESERVED_TAG_KEY');
+      expect(response.body.error.code).toBe('VALIDATION_FAILED');
     });
   });
 

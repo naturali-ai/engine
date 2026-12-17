@@ -10,6 +10,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { stateSystemTags } from '../utils/systemTags';
 import { Project } from './Project';
 
 /**
@@ -42,6 +43,11 @@ const UNEXPIRED_FILE_WHERE = {
       fields: [{ name: 'tags', operator: 'jsonb_path_ops' }],
     },
     {
+      name: 'files_system_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'system_tags', operator: 'jsonb_path_ops' }],
+    },
+    {
       name: 'files_expires_at_idx',
       fields: ['expires_at'],
     },
@@ -57,6 +63,7 @@ const UNEXPIRED_FILE_WHERE = {
   ],
   hooks: {
     beforeValidate: (instance: File) => {
+      stateSystemTags(instance);
       if (!instance.publicId) {
         instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.file);
       }
@@ -116,6 +123,13 @@ export class File extends Model {
     defaultValue: {},
   })
   declare tags: Record<string, string> | null;
+
+  /**
+   * The platform's own keys (`conversation`, `actor`, `agent`, `role`): no
+   * tenant credential writes them; `iam:SystemTag/<key>` reads them.
+   */
+  @Column({ type: DataType.JSONB, allowNull: true })
+  declare systemTags: Record<string, string> | null;
 
   /** When the file is deleted; null never. */
   @Column({ type: DataType.DATE, allowNull: true })

@@ -34,6 +34,7 @@ Each message references a [Document](./documents.md), has a `role`, and optional
 | `actor_id`   | string | Optional ID of the Actor who **owns** this conversation (nullable) |
 | `retrieval`  | string | `embed`, `none`, or `null` to inherit the project — see [Retrieval](#retrieval) |
 | `tags`       | object | Free-form string tags                                              |
+| `system_tags` | object | Keys only the platform writes; never accepted on a write — see [IAM — System tags](iam.md#system-tags) |
 | `created_at` | string | ISO 8601 creation timestamp                                        |
 | `updated_at` | string | ISO 8601 last-updated timestamp                                    |
 
@@ -116,38 +117,36 @@ it out unless the request names `/.system/conversations/`.
 ### What a turn is stamped with
 
 Every message [document](./documents.md) carries the provenance of the turn in
-its tags, written by the platform:
+its [`system_tags`](iam.md#system-tags), written by the platform:
 
 | Key | Value |
 | --- | --- |
-| `system.conversation` | This conversation's id |
-| `system.actor` | The conversation's **owner** (`actor_id`), absent when it has none |
-| `system.agent` | The [agent](./agents.md) that generated the message, absent on a user turn |
-| `system.role` | `user` or `assistant` |
+| `conversation` | This conversation's id |
+| `actor` | The conversation's **owner** (`actor_id`), absent when it has none |
+| `agent` | The [agent](./agents.md) that generated the message, absent on a user turn |
+| `role` | `user` or `assistant` |
 
-`system.actor` is the owner rather than the message's author, because the owner
-is stable for the whole conversation and is what an isolation rule names;
+`actor` is the owner rather than the message's author, because the owner is
+stable for the whole conversation and is what an isolation rule names;
 per-message authorship stays on the message's own `actor_id`.
 
-These keys are read-only. A write naming any key starting with `system.` — on a
-create, a tag sub-endpoint or a [formation](./formations.md) template — is
-refused with `400 RESERVED_TAG_KEY`: a caller who could set `system.actor`
-could make their own rows answer to another actor's filter.
+No caller writes `system_tags`: a request naming it is `400 VALIDATION_FAILED`,
+so a caller cannot make their own rows answer to another actor's filter. The
+`tags` bag stays the caller's, with no reserved keys.
 
-They are ordinary tags otherwise, so one filter selects an actor's turns:
+One knowledge search filter selects an actor's turns:
 
 ```json
-{ "query": "refund policy", "tags": { "system.actor": "actor_V1StGXR8Z5jdHi6B" } }
+{ "query": "refund policy", "system_tags": { "actor": "actor_V1StGXR8Z5jdHi6B" } }
 ```
 
-Naming a `system.*` key is also what reaches
-[the reserved root](./files.md#the-reserved-system-root), so the filter needs no
-`document_paths` beside it. A [memory](./memories.md) a
+The filter reaches [the reserved root](./files.md#the-reserved-system-root), so
+it needs no `document_paths` beside it. A [memory](./memories.md) a
 [memory rule](./memories.md#memory-rules) extracted from a conversation carries
-the same `system.conversation` and `system.actor`, so that one filter returns
+the same `conversation` and `actor` system tags, so that one filter returns
 the actor's raw turns and the facts distilled from them together. To fence one
-actor's turns from another, put the same key in an IAM condition — see
-[IAM — Tags](iam.md#tags).
+actor's turns from another, condition a policy on `iam:SystemTag/actor` — see
+[IAM — System tags](iam.md#system-tags).
 
 ### Tags
 

@@ -415,7 +415,6 @@ paths:
         - QUOTA_EXCEEDED
         - QUOTA_STORAGE_EXCEEDED
         - QUOTA_UNENFORCEABLE
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -507,7 +506,6 @@ paths:
         - QUOTA_EXCEEDED
         - QUOTA_STORAGE_EXCEEDED
         - QUOTA_UNENFORCEABLE
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -879,6 +877,8 @@ components:
           $ref: '#/components/schemas/ItemData'
         tags:
           $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          $ref: './tags.yaml#/components/schemas/SystemTagBag'
         version:
           type: integer
           minimum: 1

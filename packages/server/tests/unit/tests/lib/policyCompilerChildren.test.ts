@@ -184,7 +184,7 @@ describe.each(CHILD_TYPES)(
         statement,
         parent,
         type,
-        listParent: { id: 'a1', tags: null },
+        listParent: { id: 'a1', tags: null, systemTags: null },
       });
       const allowed = ROWS.filter((row) => {
         return (
@@ -254,7 +254,10 @@ describe('every pattern over a short alphabet lists exactly the rows evaluation 
     for (const pattern of all) {
       const statement =
         effect === 'Allow' ? [allow(pattern)] : [allow('*'), deny(pattern)];
-      for (const listParent of [undefined, { id: 'a1', tags: null }]) {
+      for (const listParent of [
+        undefined,
+        { id: 'a1', tags: null, systemTags: null },
+      ]) {
         const rows = listed({ statement, parent, type, listParent });
         const allowed = ROWS.filter((row) => {
           return (

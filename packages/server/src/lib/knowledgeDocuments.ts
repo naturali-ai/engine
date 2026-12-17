@@ -22,7 +22,12 @@ import type {
 import { clampKnowledgeSearchLimit } from './requestBounds';
 import { applyFilterWhere } from './structuredFilter';
 import { liveDocumentWhere } from './systemPathScope';
-import { applyTagFilter, hasSystemTagFilter } from './tags';
+import {
+  applySystemTagFilter,
+  applyTagFilter,
+  hasTagFilter,
+  type SystemTags,
+} from './tags';
 import { withBoundedSearch, withIterativeVectorScan } from './vectorSearch';
 
 /**
@@ -45,6 +50,7 @@ export type DocumentQueryConfig = {
   /** Documents none of whose chunks may be a result: a probe's own source. */
   excludeDocumentIds?: string[];
   tags?: Record<string, string>;
+  systemTags?: SystemTags;
   /**
    * Compiled by the caller, which is where the filter's project is known. `[]`
    * when the request carries no metadata filter.
@@ -69,6 +75,7 @@ export type QueryDocumentResult = {
   title?: string;
   metadata?: unknown;
   tags?: Record<string, string>;
+  system_tags?: SystemTags;
   /** The document's version, read in the same query as the chunk. */
   version: number;
   content: string | null;
@@ -135,6 +142,7 @@ const pickDocumentFields = (
   | 'title'
   | 'metadata'
   | 'tags'
+  | 'system_tags'
   | 'version'
 > => {
   return {
@@ -146,6 +154,7 @@ const pickDocumentFields = (
     title: base.title,
     metadata: base.metadata,
     tags: base.tags,
+    system_tags: base.system_tags,
     version: base.version,
   };
 };
@@ -422,6 +431,7 @@ const buildDocWhere = (args: {
   documentIds: string[] | undefined;
   excludeDocumentIds: string[] | undefined;
   tags: Record<string, string> | undefined;
+  systemTags: SystemTags | undefined;
   metadataWhere: unknown[];
 }): Record<string, unknown> => {
   const where: Record<string, unknown> = { ...liveDocumentWhere() };
@@ -435,6 +445,7 @@ const buildDocWhere = (args: {
   };
   if (Reflect.ownKeys(publicId).length > 0) where.publicId = publicId;
   applyTagFilter({ where, tags: args.tags });
+  applySystemTagFilter({ where, systemTags: args.systemTags });
   applyFilterWhere({ where, fragments: args.metadataWhere });
   return where;
 };
@@ -475,12 +486,13 @@ export const resolveDocumentSearchLists = async (args: {
     projectIds,
     paths: config.paths,
     namesDocuments: (config.documentIds?.length ?? 0) > 0,
-    namesSystemTags: hasSystemTagFilter(config.tags),
+    namesSystemTags: hasTagFilter(config.systemTags),
   });
   const docWhere = buildDocWhere({
     documentIds: config.documentIds,
     excludeDocumentIds: config.excludeDocumentIds,
     tags: config.tags,
+    systemTags: config.systemTags,
     metadataWhere: config.metadataWhere,
   });
 

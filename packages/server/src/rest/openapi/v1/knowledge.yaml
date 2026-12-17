@@ -24,7 +24,7 @@ paths:
       tags:
         - Knowledge
       summary: Search knowledge
-      description: Searches across documents, memories and tasks using hybrid retrieval — a vector query and a full-text query per source, fused by reciprocal rank — by the stored vector of an existing document, memory or task (`similar_to_document_id`, `similar_to_memory_id`, `similar_to_task_id`), or by file paths, document IDs, memory store IDs, or tags. A task is found by its title and the strings of its payload, only by `query` or a `similar_to_*` source, and only where the caller holds `tasks:GetTask` on it. At least one of `query`, `similar_to_document_id`, `similar_to_memory_id`, `similar_to_task_id`, `tags`, `document_paths`, `document_ids`, or `memory_store_ids` must be provided.
+      description: Searches across documents, memories and tasks using hybrid retrieval — a vector query and a full-text query per source, fused by reciprocal rank — by the stored vector of an existing document, memory or task (`similar_to_document_id`, `similar_to_memory_id`, `similar_to_task_id`), or by file paths, document IDs, memory store IDs, tags or system tags. A task is found by its title and the strings of its payload, only by `query` or a `similar_to_*` source, and only where the caller holds `tasks:GetTask` on it. At least one of `query`, `similar_to_document_id`, `similar_to_memory_id`, `similar_to_task_id`, `tags`, `system_tags`, `document_paths`, `document_ids`, or `memory_store_ids` must be provided.
       operationId: searchKnowledge
       x-raises:
         - ACTOR_MISMATCH
@@ -220,6 +220,17 @@ paths:
                     its parent memory store's tags match or its own do.
                   allOf:
                     - $ref: './tags.yaml#/components/schemas/TagBag'
+                system_tags:
+                  description: >-
+                    Filter results to documents and memories whose own
+                    `system_tags` contain every one of these key-value pairs
+                    (exact, case-sensitive match): `conversation`, `actor`,
+                    `agent` or `role` confine a search to a conversation's
+                    turns and the facts learned from them. Scopes both stores,
+                    reaches conversation turns, and leaves every task out.
+                  example: { actor: 'actor_V1StGXR8Z5jdHi6B' }
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/TagBag'
                 metadata:
                   description: >-
                     Filter document and task results by their `metadata` bag. A
@@ -401,6 +412,8 @@ components:
             - $ref: './metadata.yaml#/components/schemas/MetadataBag'
         tags:
           $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          $ref: './tags.yaml#/components/schemas/SystemTagBag'
         content:
           type: string
           nullable: true
@@ -495,6 +508,8 @@ components:
           description: The memory's tags; absent when it has none
           allOf:
             - $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          $ref: './tags.yaml#/components/schemas/SystemTagBag'
         score:
           type: number
           description: >-

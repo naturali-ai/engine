@@ -56,6 +56,16 @@ const rooted = (
   };
 };
 
+/**
+ * Every tagged model carries the platform's `systemTags` beside its `tags`,
+ * so a registration naming one names both.
+ */
+const systemTagsBeside = (
+  spec: ColumnSpec | undefined
+): ColumnSpec | undefined => {
+  return spec && { ...spec, column: 'systemTags' };
+};
+
 const columnsOf = (map: ResourceFieldMap, root?: string): RowColumns => {
   return {
     // Stryker disable next-line LogicalOperator: publicIdColumn is required, so rooted never answers undefined.
@@ -64,10 +74,16 @@ const columnsOf = (map: ResourceFieldMap, root?: string): RowColumns => {
     path: rooted(map.pathColumn, root),
     tags: rooted(map.tagsColumn, root),
     parentTags: rooted(map.parentTagsColumn, root),
+    systemTags: rooted(systemTagsBeside(map.tagsColumn), root),
+    parentSystemTags: rooted(systemTagsBeside(map.parentTagsColumn), root),
   };
 };
 
-export type ListParent = { id: string; tags: Record<string, string> | null };
+export type ListParent = {
+  id: string;
+  tags: Record<string, string> | null;
+  systemTags: Record<string, string> | null;
+};
 
 /** Fails at the first list a registration cannot answer. */
 const assertListable = (map: ResourceFieldMap, parent?: ListParent): void => {
@@ -84,6 +100,24 @@ const assertListable = (map: ResourceFieldMap, parent?: ListParent): void => {
       `ResourceFieldMap '${resourceType}' lists across tagged '${parentType}' parents with no parentTagsColumn`
     );
   }
+};
+
+/**
+ * Which bags rows and their parents carry: a tagged type carries `tags` and
+ * the platform's `system_tags` alike.
+ */
+const taggedBags = (map: ResourceFieldMap) => {
+  const rowTagged = map.tagsColumn !== undefined;
+  // Stryker disable next-line OptionalChaining,BooleanLiteral: parentType is a catalog SRN type; with no parent, parentTagged is unread.
+  const parentTagged = map.parentType
+    ? !!findSrnType(map.parentType)?.tagged
+    : false;
+  return {
+    rowTagged,
+    rowSystemTagged: rowTagged,
+    parentTagged,
+    parentSystemTagged: parentTagged,
+  };
 };
 
 /**
@@ -114,13 +148,9 @@ export const compilePolicy = (args: {
     list: {
       root: { type: 'project', id: args.projectPublicId },
       resourceType: map.resourceType,
-      parent: parentType
-        ? { type: parentType, id: args.parent?.id, tags: args.parent?.tags }
-        : undefined,
+      parent: parentType ? { type: parentType, ...args.parent } : undefined,
       hasPath: map.pathColumn !== undefined,
-      rowTagged: map.tagsColumn !== undefined,
-      // Stryker disable next-line OptionalChaining,BooleanLiteral: parentType is a catalog SRN type; with no parent, parentTagged is unread.
-      parentTagged: parentType ? !!findSrnType(parentType)?.tagged : false,
+      ...taggedBags(map),
       links: args.links,
     },
     columns: columnsOf(map, args.columnRoot),

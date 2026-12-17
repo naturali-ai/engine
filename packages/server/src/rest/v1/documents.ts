@@ -22,12 +22,7 @@ import { emptyPage } from 'src/lib/pagination';
 import { contentBytes } from 'src/lib/quotaStorage';
 import { pathResourceSrns } from 'src/lib/srnNames';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
-import {
-  assertNoSystemTagKeys,
-  buildResourceTagContext,
-  readTagBag,
-  readTagQuery,
-} from 'src/lib/tags';
+import { readTagBag, readTagQuery, resourceTagCheck } from 'src/lib/tags';
 import { captureAuthority } from 'src/lib/workAuthority';
 
 import { registerDocumentIngestRoute } from './documentIngestRoute';
@@ -58,24 +53,18 @@ const documentsRouter = new Router<Context>();
 /**
  * Build context object from document tags for permission evaluation
  */
-const buildDocumentContext = (doc: {
-  tags?: Record<string, string>;
-}): Record<string, string> => {
-  return buildResourceTagContext({ resourceType: 'document', tags: doc.tags });
-};
-
 export const assertDocumentPermission = async (
   ctx: Context,
   doc: {
     id: string;
     path?: string;
     tags?: Record<string, string>;
+    system_tags: Record<string, string> | undefined;
   } & ProjectOwned,
   action: string
 ): Promise<void> => {
   // Every by-id route passes here, so none can act outside the pin.
   assertDocumentReachable(ctx)(doc);
-  const context = buildDocumentContext(doc);
   const resources = pathResourceSrns({
     projectId: doc.project_id!,
     type: 'document',
@@ -86,7 +75,11 @@ export const assertDocumentPermission = async (
     projectPublicId: doc.project_id!,
     action,
     resources,
-    context,
+    ...resourceTagCheck({
+      resourceType: 'document',
+      tags: doc.tags,
+      systemTags: doc.system_tags,
+    }),
   });
   if (!allowed) {
     throw await resourceRefusal({
@@ -236,7 +229,7 @@ documentsRouter.post('/documents', async (ctx: Context) => {
     filename: body.filename,
     title: body.title,
     metadata: parseMetadataBag(body.metadata),
-    tags: assertNoSystemTagKeys(readTagBag(body.tags)),
+    tags: readTagBag(body.tags),
     chunkStrategy: body.chunk_strategy,
     chunkSize: body.chunk_size,
     chunkOverlap: body.chunk_overlap,
@@ -304,7 +297,7 @@ documentsRouter.patch('/documents/:document_id', async (ctx: Context) => {
     path: body.path,
     pathWrite: requestPathWrite(ctx, 'documents:UpdateDocument'),
     metadata: readNullableMetadataBag(body.metadata),
-    tags: assertNoSystemTagKeys(readTagBag(body.tags)),
+    tags: readTagBag(body.tags),
     expectedVersion: writePreconditionOf(ctx),
     createdBy: requestPrincipalFromCtx(ctx),
     embedAs: requestPrincipalFromCtx(ctx),

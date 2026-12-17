@@ -42,7 +42,9 @@ export const compileReadPolicy = async (args: {
  * hold names no row, so the list's own filter already answers it.
  */
 export const namedListParent = (id: unknown): ListParent | undefined => {
-  return typeof id === 'string' && isSrnId(id) ? { id, tags: null } : undefined;
+  return typeof id === 'string' && isSrnId(id)
+    ? { id, tags: null, systemTags: null }
+    : undefined;
 };
 
 /**
@@ -63,7 +65,7 @@ export const compileChildList = async (args: {
     projectIds: undefined,
     action: args.action,
     resourceType: args.resourceType,
-    parent: { id: args.parentId, tags: null },
+    parent: { id: args.parentId, tags: null, systemTags: null },
   });
   return hasAccess ? where : null;
 };

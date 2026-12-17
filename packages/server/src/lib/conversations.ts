@@ -65,6 +65,7 @@ const mapConversation = (conversation: ConversationRow) => {
     status: conversation.status,
     retrieval: conversation.retrieval ?? null,
     tags: conversation.tags ?? undefined,
+    system_tags: conversation.systemTags ?? {},
     created_at: conversation.createdAt,
     updated_at: conversation.updatedAt,
   };

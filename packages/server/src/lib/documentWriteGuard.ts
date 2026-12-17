@@ -40,7 +40,7 @@ export const assertDocumentUpdatable = async (args: {
       key: () => {
         return normalizeStatedPath(statedPath);
       },
-      tags: { resource: doc.tags },
+      tags: { resource: doc.tags, systemTags: doc.systemTags },
     });
   }
 

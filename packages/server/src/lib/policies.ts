@@ -230,6 +230,7 @@ export const findPolicyScope = async (args: {
     scope: {
       projectId: policy.projectId,
       projectPublicId: policy.project.publicId,
+      systemTags: null,
       tags: null,
     },
   };

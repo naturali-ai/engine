@@ -37,6 +37,7 @@ const extractSessionFlags = (session: SessionRow) => {
 const extractSessionOptional = (session: SessionRow) => {
   return {
     tags: session.tags ?? undefined,
+    system_tags: session.systemTags ?? {},
     generating_at: session.generatingAt ?? null,
     inactivity_ttl_seconds: session.inactivityTtlSeconds ?? 0,
     last_activity_at: session.lastActivityAt ?? null,

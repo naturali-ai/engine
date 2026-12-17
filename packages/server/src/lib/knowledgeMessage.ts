@@ -12,20 +12,20 @@ const conversationOfPath = (path: string | undefined): string | undefined => {
 
 /**
  * A chat turn injected under its file key tells the model nothing about where
- * the text came from. The stamped tags carry it; the path is the fallback for a
- * turn written before they existed.
+ * the text came from. Its system tags carry it; the path is the fallback for a
+ * turn that carries none.
  */
 const documentLabel = (r: {
   path?: string;
   filename?: string;
-  tags?: Record<string, string>;
+  system_tags?: Record<string, string>;
   created_at?: Date;
 }): string => {
   const conversationId =
-    r.tags?.['system.conversation'] ?? conversationOfPath(r.path);
+    r.system_tags?.conversation ?? conversationOfPath(r.path);
   if (!conversationId) return `Document: ${r.path ?? r.filename}`;
 
-  const said = [r.tags?.['system.role'], r.created_at?.toISOString()]
+  const said = [r.system_tags?.role, r.created_at?.toISOString()]
     .filter(Boolean)
     .join(', ');
   return said

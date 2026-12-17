@@ -65,6 +65,8 @@ export type MemoryRowArgs = {
   sourceType?: MemorySource;
   sourceConversationPublicId?: string | null;
   tags?: Record<string, string> | null;
+  /** The platform's provenance keys; never a caller's. */
+  systemTags?: Record<string, string>;
   metadata?: Record<string, unknown> | null;
 };
 
@@ -82,6 +84,7 @@ const createMemoryRow = async (
         : (args.sourceType ?? 'manual'),
       sourceId: conversationPublicId,
       tags: args.tags ?? null,
+      systemTags: args.systemTags ?? {},
       metadata: args.metadata ?? null,
     },
     { transaction: args.transaction }
@@ -106,6 +109,7 @@ const supersedeMemory = async (
     contentId: args.contentId,
     sourceType: args.sourceType,
     sourceConversationPublicId: args.sourceConversationPublicId,
+    systemTags: args.systemTags,
     transaction: args.transaction,
     ...inheritBags({
       retired: args.match,

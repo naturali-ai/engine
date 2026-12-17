@@ -48,6 +48,7 @@ const mapItem = (args: { row: ItemRow; collection: CollectionRow }) => {
     key: args.row.key,
     data: args.row.data,
     tags: args.row.tags ?? undefined,
+    system_tags: args.row.systemTags ?? {},
     version: args.row.version,
     created_at: args.row.createdAt,
     updated_at: args.row.updatedAt,

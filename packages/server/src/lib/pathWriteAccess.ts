@@ -1,6 +1,6 @@
 import { authorizationDenied, type RefusedBy } from './authorizationDenial';
 import { projectPathSrn, projectSrn } from './srnNames';
-import { buildRequestTagContext, buildResourceTagContext } from './tags';
+import { buildRequestTagContext, resourceTagCheck } from './tags';
 
 /** The credential a path write is checked against, as every caller holds it. */
 export type PathWriteIsAllowed = ((args: {
@@ -9,6 +9,7 @@ export type PathWriteIsAllowed = ((args: {
   resource?: string;
   resources?: string[];
   resourceType?: string;
+  systemTagBags?: readonly Record<string, string>[];
   context?: Record<string, string>;
 }) => Promise<boolean>) & { refusedBy: RefusedBy };
 
@@ -49,7 +50,10 @@ export const assertPathWriteAllowed = async (args: {
   resourceType: string;
   key: () => string | null;
   tags:
-    | { resource: Record<string, string> | null | undefined }
+    | {
+        resource: Record<string, string> | null | undefined;
+        systemTags: Record<string, string> | null | undefined;
+      }
     | { request: Record<string, string> };
 }): Promise<void> => {
   const key = readPathKey(args);
@@ -67,13 +71,13 @@ export const assertPathWriteAllowed = async (args: {
     resource,
     resources: alias ? [alias] : [],
     resourceType: args.resourceType,
-    context:
-      'resource' in args.tags
-        ? buildResourceTagContext({
-            resourceType: args.resourceType,
-            tags: args.tags.resource,
-          })
-        : buildRequestTagContext(args.tags.request),
+    ...('resource' in args.tags
+      ? resourceTagCheck({
+          resourceType: args.resourceType,
+          tags: args.tags.resource,
+          systemTags: args.tags.systemTags,
+        })
+      : { context: buildRequestTagContext(args.tags.request) }),
   });
   if (!allowed) {
     const denied = { action, resource: alias ?? resource };

@@ -28,7 +28,7 @@ export const buildFileInclude = (args: {
   /** A search naming documents by id reaches them wherever they are filed. */
   namesDocuments?: boolean;
   /**
-   * A `system.*` tag filter has said which conversation, actor or role it
+   * A `system_tags` filter has said which conversation, actor or role it
    * wants, so it reaches the reserved root a bare query is kept out of.
    */
   namesSystemTags?: boolean;

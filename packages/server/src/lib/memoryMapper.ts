@@ -68,6 +68,7 @@ export const mapMemory = (instance: MemoryRow) => {
     source_type: instance.sourceType,
     source_id: instance.sourceId ?? null,
     tags: instance.tags ?? undefined,
+    system_tags: instance.systemTags ?? {},
     metadata: instance.metadata ?? undefined,
     invalidated_at: instance.invalidatedAt ?? null,
     superseded_by_memory_id: linkedPublicId(instance.supersededByMemory),

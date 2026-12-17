@@ -52,7 +52,7 @@ import {
   type StructuredFilter,
 } from './structuredFilter';
 import { liveDocumentWhere, nonSystemPathWhere } from './systemPathScope';
-import { applyTagFilter, hasSystemTagFilter, mergeTags } from './tags';
+import { applyTagFilter, mergeTags, type SystemTags } from './tags';
 import type { VersionedWrite } from './writePrecondition';
 
 export {
@@ -113,7 +113,7 @@ export const buildDocumentQueryOptions = (args: {
   Object.assign(file, projectScopeWhere({ projectIds: args.projectIds }));
   if (args.pathPrefix !== undefined) {
     file.path = { [Op.like]: pathPrefixPattern(args.pathPrefix) };
-  } else if (!hasSystemTagFilter(args.tags)) {
+  } else {
     Object.assign(file, nonSystemPathWhere());
   }
   const fileWhere = Reflect.ownKeys(file).length > 0 ? file : undefined;
@@ -238,6 +238,8 @@ export const createDocument = async (
     title?: string;
     metadata?: Record<string, unknown>;
     tags?: Record<string, string>;
+    /** The platform's provenance keys; never a caller's. */
+    systemTags?: SystemTags;
     chunkStrategy?: ChunkStrategy;
     chunkSize?: number;
     chunkOverlap?: number;
@@ -285,6 +287,7 @@ export const createDocument = async (
     title: args.title ?? null,
     metadata: args.metadata ? args.metadata : null,
     tags: args.tags ?? null,
+    systemTags: args.systemTags ?? {},
     chunkStrategy: args.chunkStrategy ?? null,
     chunkSize: args.chunkSize ?? null,
     chunkOverlap: args.chunkOverlap ?? null,

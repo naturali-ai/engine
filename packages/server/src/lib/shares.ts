@@ -228,6 +228,7 @@ export const findGranteeScope = async (args: {
   return {
     projectId: project.id as number,
     projectPublicId: project.publicId,
+    systemTags: null,
     tags: null,
   };
 };

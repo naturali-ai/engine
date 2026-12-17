@@ -335,7 +335,7 @@ export const updateFileMetadata = async (args: {
           filename: args.filename,
         }).path;
       },
-      tags: { resource: file.tags },
+      tags: { resource: file.tags, systemTags: file.systemTags },
     });
   }
 

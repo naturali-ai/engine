@@ -458,6 +458,7 @@ An **absent** key satisfies `StringNotEquals` and fails `StringEquals`: a resour
 | Key                     | Source        | Description                             |
 | ----------------------- | ------------- | --------------------------------------- |
 | `iam:ResourceTag/<key>` | Resource tags | Tag value on the target resource        |
+| `iam:SystemTag/<key>`   | System tags   | [System tag](#system-tags) value on the target resource |
 | `iam:RequestTag/<key>`  | Request tags  | Tag value the request writes            |
 | `iam:ResourceType`      | Request       | The type of the resource being accessed |
 
@@ -465,7 +466,7 @@ With the [action keys](#action-keys), these are the only keys a `condition` may 
 
 The check exists because an unknown key is never present in the evaluation context, so the statement carrying it can never match: an `Allow` silently stops granting, and a `Deny` **silently stops denying**. The second is a fail-open, which is why a typo is refused at authoring time rather than discovered in production. The same rule already applies to [action strings](#actions).
 
-`<key>` after `iam:ResourceTag/` or `iam:RequestTag/` is an opaque tag name and is not checked beyond being non-empty — a condition may name a tag no resource carries yet.
+`<key>` after `iam:ResourceTag/`, `iam:SystemTag/` or `iam:RequestTag/` is an opaque tag name and is not checked beyond being non-empty — a condition may name a tag no resource carries yet.
 
 ### Action keys
 
@@ -797,7 +798,7 @@ Tags are key-value pairs on resources, enabling ABAC via conditions. One mechani
 | Surface                                               | Rule                                                                                                                                                                                                                                                               |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Write (`tags` on create/update, `PUT`/`PATCH …/tags`) | A flat object of string values; anything else (an array, a nested object, a number) is `400 VALIDATION_FAILED`, never coerced                                                                                                                                      |
-| Bounds                                                | At most 50 keys, 128-character keys and 256-character values. A write past a bound is `400 VALIDATION_FAILED` with `meta.limit`, and so is a `PATCH` whose merge would grow the stored bag past the key count. `system.*` keys are the platform's and do not count |
+| Bounds                                                | At most 50 keys, 128-character keys and 256-character values. A write past a bound is `400 VALIDATION_FAILED` with `meta.limit`, and so is a `PATCH` whose merge would grow the stored bag past the key count |
 | List filter (`?tags=key:value`, repeatable)           | JSONB containment: every pair present with exactly that value; split on the first colon; a pair without a colon is `400`                                                                                                                                           |
 | Knowledge search (`tags` in the body)                 | Same containment rule across documents and memory entries                                                                                                                                                                                                          |
 | Policy condition (`iam:ResourceTag/<key>`)            | Same pairs, read from the same column                                                                                                                                                                                                                              |
@@ -839,6 +840,25 @@ The response of all three is the tag map itself, not the resource. Every list en
 GET /api/v1/<resources>?tags=env:prod&tags=team:finance
 ```
 
+### System tags
+
+Every tagged resource also returns `system_tags`: pairs only the platform writes, beside the tenant's `tags`. A [conversation](conversations.md#what-a-turn-is-stamped-with) turn and a fact a [memory rule](memories.md#memory-rules) learned from one carry `conversation`, `actor`, `agent` and `role`; a resource the platform stamped nothing on reads `{}`.
+
+- No request body accepts `system_tags`: a create, an update or a [formation](formations.md) template naming it is `400 VALIDATION_FAILED`.
+- `tags` has no reserved keys: a tenant's `actor` or `system.actor` tag is an ordinary tag, and never satisfies a system-tag condition.
+- `iam:SystemTag/<key>` reads `system_tags` only, and `iam:ResourceTag/<key>` reads `tags` only, on a check and in a listing alike. A [knowledge search](knowledge.md#platform-written-documents) filters on `system_tags` with the field of the same name.
+
+```json
+{
+  "effect": "Deny",
+  "action": ["documents:GetDocument", "knowledge:SearchKnowledge"],
+  "resource": ["srn:project/proj_V1StGXR8Z5jdHi6B"],
+  "condition": {
+    "StringNotEquals": { "iam:SystemTag/actor": "${iam:ActorId}" }
+  }
+}
+```
+
 ### Tag keys are stored verbatim
 
 A tag key is an opaque label, **never case-converted**: stored, returned, and matched against `iam:ResourceTag/<key>` exactly as written, on REST, in formation templates, and over MCP.
@@ -854,9 +874,9 @@ A resource carries two annotation bags, and only one of them is an authorization
 | -------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Shape                | A flat object of string values, bounded (50 keys, 128-character keys, 256-character values) | Any JSON object, nested, with the types it was written with; bounded by the project's storage quota, not by a count      |
 | Governed by          | One mechanism for the write, `?tags=`, knowledge search and `iam:ResourceTag/<key>`         | A [metadata schema](metadata-schemas.md) per resource type and selector, which governs the write only                    |
-| Read by the platform | Yes: the IAM context of every access check, containment filters, `system.*` provenance      | Never: not in an IAM context, not in a policy condition, not in a prompt                                                 |
+| Read by the platform | Yes: the IAM context of every access check, containment filters                             | Never: not in an IAM context, not in a policy condition, not in a prompt                                                 |
 | Filtered by          | `?tags=key:value`, by containment                                                           | The [structured filter grammar](documents.md#metadata-filters) — equality, `in`, ordering — through the same containment |
-| Reserved keys        | `system.*`, refused on a caller write                                                       | None, and that is the point: nothing in the bag reaches platform state                                                   |
+| Reserved keys        | None; the platform's own keys are in [`system_tags`](#system-tags)                          | None, and that is the point: nothing in the bag reaches platform state                                                   |
 
 A label is a string, and a record's fields have types. A report's `revision` is an integer, its `published_at` a date, its `reviewers` a list; stored as strings, `3`, `03` and `3.0` are three values to containment and every consumer parses by convention. So `tags` carry the labels the platform matches on, and `metadata` carries the record, typed at rest.
 

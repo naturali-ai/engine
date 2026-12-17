@@ -1238,11 +1238,6 @@
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
       "routes": []
     },
-    "RESERVED_TAG_KEY": {
-      "http_status": 400,
-      "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
-      "routes": []
-    },
     "RESOURCE_NOT_FOUND": {
       "http_status": 404,
       "hint": "Check the id, and check that the credential can see the project that owns the resource — a resource in another project is indistinguishable from one that does not exist. List the collection to confirm.",

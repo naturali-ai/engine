@@ -9,6 +9,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { stateSystemTags } from '../utils/systemTags';
 import { Actor } from './Actor';
 import { ConversationMessage } from './ConversationMessage';
 import { Project } from './Project';
@@ -30,9 +31,15 @@ import { Project } from './Project';
       using: 'gin',
       fields: [{ name: 'tags', operator: 'jsonb_path_ops' }],
     },
+    {
+      name: 'conversations_system_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'system_tags', operator: 'jsonb_path_ops' }],
+    },
   ],
   hooks: {
     beforeValidate: (instance: Conversation) => {
+      stateSystemTags(instance);
       if (!instance.publicId) {
         instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.conversation);
       }
@@ -82,6 +89,13 @@ export class Conversation extends Model {
     defaultValue: {},
   })
   declare tags: Record<string, string> | null;
+
+  /**
+   * The platform's own keys (`conversation`, `actor`, `agent`, `role`): no
+   * tenant credential writes them; `iam:SystemTag/<key>` reads them.
+   */
+  @Column({ type: DataType.JSONB, allowNull: true })
+  declare systemTags: Record<string, string> | null;
 
   @ForeignKey(() => {
     return Actor;

@@ -34,6 +34,7 @@ An Actor belongs to a project and has a display name, an optional `external_id`,
 | `chat_id`      | string \| null | No       | Public ID of the linked [Chat](./chats.md) (`chat_` prefix). Mutually exclusive with `agent_id`                              |
 | `identities`   | string[]       | —        | The actor's sign-in [identities](#identities), oldest first; `external_id` is one of them                                    |
 | `tags`         | object         | No       | Key-value string pairs used for ABAC conditions (see [Tags](#tags))                                                          |
+| `system_tags` | object | No | Keys only the platform writes; never accepted on a write — see [IAM — System tags](iam.md#system-tags) |
 | `created_at`   | string         | —        | ISO 8601 creation timestamp                                                                                                  |
 | `updated_at`   | string         | —        | ISO 8601 last-updated timestamp                                                                                              |
 

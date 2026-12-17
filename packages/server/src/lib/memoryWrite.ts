@@ -259,6 +259,8 @@ export type WriteMemoryArgs = {
   content: string;
   sourceType?: MemorySource;
   tags?: Record<string, string> | null;
+  /** The platform's provenance keys; never a caller's. */
+  systemTags?: Record<string, string>;
   metadata?: Record<string, unknown> | null;
   /**
    * Per-call overrides. Only the `api` door passes them: a rule or an agent
@@ -443,6 +445,7 @@ export const writeMemory = async (
     sourceType: args.sourceType,
     sourceConversationPublicId: args.sourceConversationPublicId,
     tags: args.tags,
+    systemTags: args.systemTags,
     metadata: args.metadata,
   };
 

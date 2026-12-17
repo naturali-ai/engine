@@ -8,6 +8,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { stateSystemTags } from '../utils/systemTags';
 import { Actor } from './Actor';
 import { MemoryContent } from './MemoryContent';
 import { MemoryStore } from './MemoryStore';
@@ -33,6 +34,11 @@ export type MemorySource = (typeof MEMORY_SOURCES)[number];
       fields: [{ name: 'tags', operator: 'jsonb_path_ops' }],
     },
     {
+      name: 'memories_system_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'system_tags', operator: 'jsonb_path_ops' }],
+    },
+    {
       // Every read joins the shared content row for the text and the vector.
       name: 'memories_content_id_idx',
       fields: ['content_id'],
@@ -44,6 +50,7 @@ export type MemorySource = (typeof MEMORY_SOURCES)[number];
   ],
   hooks: {
     beforeValidate: (instance: Memory) => {
+      stateSystemTags(instance);
       if (!instance.publicId) {
         instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.memory);
       }
@@ -136,6 +143,13 @@ export class Memory extends Model {
 
   @Column({ type: DataType.JSONB, allowNull: true })
   declare tags: Record<string, string> | null;
+
+  /**
+   * The platform's own keys (`conversation`, `actor`, `agent`, `role`): no
+   * tenant credential writes them; `iam:SystemTag/<key>` reads them.
+   */
+  @Column({ type: DataType.JSONB, allowNull: true })
+  declare systemTags: Record<string, string> | null;
 
   @Column({ type: DataType.JSON, allowNull: true })
   declare metadata: Record<string, unknown> | null;

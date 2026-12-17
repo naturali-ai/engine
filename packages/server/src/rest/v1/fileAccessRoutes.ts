@@ -56,6 +56,7 @@ const ensureAllowed = async (args: {
     project_id?: string | null;
     path?: string | null;
     tags?: Record<string, string> | null;
+    system_tags: Record<string, string> | undefined;
   };
 }): Promise<void> => {
   const allowed = await canAccessFile({
@@ -66,6 +67,7 @@ const ensureAllowed = async (args: {
       projectId: args.file.project_id!,
       path: args.file.path,
       tags: args.file.tags,
+      systemTags: args.file.system_tags,
     },
   });
 
@@ -115,6 +117,7 @@ const registerDeleteFileRoute = (args: { filesRouter: Router<Context> }) => {
         project_id: file.project!.publicId,
         path: (file as { path?: string | null }).path,
         tags: file.tags,
+        system_tags: file.systemTags ?? undefined,
       },
     });
 

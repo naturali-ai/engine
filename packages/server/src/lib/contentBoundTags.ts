@@ -6,7 +6,7 @@ import {
 } from 'src/lib/documentLoaders';
 import { mapDocument } from 'src/lib/documentMapper';
 import { stableDigest } from 'src/lib/stableDigest';
-import { isSystemTagKey, TAG_BAG_LIMITS } from 'src/lib/tags';
+import { TAG_BAG_LIMITS } from 'src/lib/tags';
 
 const log = createDebug('naturali-engine:contentBoundTags');
 
@@ -36,10 +36,6 @@ export const validateContentBoundTagKeys = (value: unknown): string | null => {
   }
   if (value.length > TAG_BAG_LIMITS.keys) {
     return `content_bound_tag_keys holds at most ${TAG_BAG_LIMITS.keys} keys.`;
-  }
-  const reserved = value.find(isSystemTagKey);
-  if (reserved) {
-    return `content_bound_tag_keys cannot name '${reserved}': system tags are written by the platform.`;
   }
   return null;
 };
