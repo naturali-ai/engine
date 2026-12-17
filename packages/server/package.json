@@ -60,7 +60,7 @@
     "@ttoss/http-server-auth": "^0.16.0",
     "@ttoss/http-server-mcp": "^0.46.0",
     "@ttoss/http-server-mcp-openapi": "^0.13.1",
-    "@ttoss/iam": "^0.5.0",
+    "@ttoss/iam": "^0.6.0",
     "@ttoss/iam-postgresdb": "^0.3.0",
     "@ttoss/oauth-client": "^0.10.2",
     "@ttoss/postgresdb": "^0.14.1",
