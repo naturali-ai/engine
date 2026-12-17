@@ -28,6 +28,8 @@ export const MIRRORED_BRAND_FILES = {
   'packages/app/public/favicon.ico': 'packages/website/static/img/favicon.ico',
   'packages/app/public/favicon.svg':
     'packages/website/static/img/brand/favicon.svg',
+  'packages/app/src/naturali-tokens.css':
+    'packages/website/src/css/naturali-tokens.css',
   ...Object.fromEntries(
     ['symbol', 'wordmark'].flatMap((master) => {
       return ['dark', 'light'].map((theme) => {

@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * naturali engine Switch — accessible boolean toggle. On-state fills with the
- * primary colour and emits a soft cyan glow in dark mode. Controlled via
+ * primary colour. Controlled via
  * `checked` / `onCheckedChange`.
  */
 export interface SwitchProps {
@@ -40,9 +40,7 @@ export const Switch = ({
       onClick={handleClick}
       className={cn(
         'relative inline-flex h-[22px] w-10 shrink-0 items-center rounded-full border transition-all focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-        checked
-          ? 'border-transparent bg-primary shadow-glow-cyan-sm'
-          : 'border-border bg-muted'
+        checked ? 'border-transparent bg-primary' : 'border-border bg-muted'
       )}
     >
       <span

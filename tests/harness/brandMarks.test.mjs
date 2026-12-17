@@ -243,4 +243,20 @@ describe('brand imagery', () => {
     );
     assert.doesNotMatch(svg, /gradient|filter=/i);
   });
+
+  test('the README opens on the roots banner', () => {
+    const readme = read(path.join(ROOT, 'README.md'));
+    const firstImage = readme.match(/<img src="([^"]+)"/);
+    assert.ok(firstImage, 'README.md draws no image');
+    assert.equal(
+      firstImage[1],
+      './packages/website/static/img/brand/readme-banner.jpg'
+    );
+    const banner = fs.readFileSync(path.join(BRAND_DIR, 'readme-banner.jpg'));
+    assert.equal(
+      banner.readUInt16BE(0),
+      0xffd8,
+      'readme-banner.jpg is not a JPEG'
+    );
+  });
 });

@@ -11,9 +11,9 @@ export const Card = React.forwardRef<
       ref={ref}
       className={cn(
         'rounded-xl border bg-card text-card-foreground shadow-sm',
-        // Clickable cards lift and gain a cyan-edged glow on hover (naturali-design).
+        // Clickable cards lift on hover.
         interactive &&
-          'cursor-pointer transition-all hover:-translate-y-1 hover:border-primary/40 hover:shadow-md dark:hover:shadow-glow-cyan-md',
+          'cursor-pointer transition-all hover:-translate-y-1 hover:border-primary/40 hover:shadow-md',
         className
       )}
       {...props}
