@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.178.0](https://github.com/naturali-ai/engine/compare/v0.177.0...v0.178.0) (2026-12-17)
+
+### Features
+
+* **server:** runs metric on quotas, organization-scoped, monitor and enforce ([#2573](https://github.com/naturali-ai/engine/issues/2573)) ([ea2be2e](https://github.com/naturali-ai/engine/commit/ea2be2e1d602bd992c37a368b9ebee9aaa4e86eb))
+
 # [0.177.0](https://github.com/naturali-ai/engine/compare/v0.176.0...v0.177.0) (2026-12-17)
 
 ### Features
