@@ -130,6 +130,7 @@ import { taskDependencyDecisionEnd } from './2026-12-14-taskDependencyDecisionEn
 import { decisionMetadataJsonbContracted } from './2026-12-15-decisionMetadataJsonbContracted';
 import { controlSystemTags } from './2026-12-17-controlSystemTags';
 import { formationMetadataJsonb } from './2026-12-17-formationMetadataJsonb';
+import { formationMetadataJsonbContracted } from './2026-12-17-formationMetadataJsonbContracted';
 import { organizationQuotas } from './2026-12-17-organizationQuotas';
 import { systemTags } from './2026-12-17-systemTags';
 import { systemTagsContracted } from './2026-12-17-systemTagsContracted';
@@ -287,4 +288,5 @@ export const MIGRATIONS: Migration[] = [
   systemTagsContracted,
   organizationQuotas,
   controlSystemTags,
+  formationMetadataJsonbContracted,
 ];
