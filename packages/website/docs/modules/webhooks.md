@@ -81,7 +81,7 @@ A webhook receives an event when its type matches any `events` item, **and** its
 
 An `event_resources` item is an [SRN pattern](./iam.md), matched as a policy resource is: against the event's `srn`, any of its ancestors, and for a document or file its path alias, `srn:project/<project>/path/<segments>`. A child resource is named under its parent, so `srn:project/proj_ABC/workflow/wfl_XYZ` matches every task of that workflow. A conversation message is named by its document, `srn:project/<project>/document/<document_id>`, with that document's path alias. On a move, the path the resource left matches too: `srn:project/proj_ABC/path/reports/**/*` receives a document entering `/reports/` and one leaving it.
 
-`event_data` is the [structured filter](./documents.md#metadata-filters) grammar: a top-level field to a value, or to `in`, `gt`, `gte`, `lt`, `lte`, `prefix`, ANDed across fields; an absent field never matches. On update, `null` clears `event_resources` or `event_data`. An invalid SRN pattern or filter is `400 VALIDATION_FAILED`.
+`event_data` is the [structured filter](./documents.md#metadata-filters) grammar: a top-level field to a value, or to `in`, `gt`, `gte`, `lt`, `lte`, `prefix`, `exists`, ANDed across fields; an absent field matches only `exists: false`. On update, `null` clears `event_resources` or `event_data`. An invalid SRN pattern or filter is `400 VALIDATION_FAILED`.
 
 #### Event Patterns
 
@@ -99,8 +99,8 @@ Every event is listed in the [Webhook Events Reference](../webhook-events.md), g
 
 A matching event is delivered as an HTTP POST with these headers ([`NATURALI_ENGINE_HEADER_PREFIX`](../self-hosting/configuration.md#header-prefix) replaces `X-Naturali-Engine-`):
 
-| Header             | Description                                                                                                   |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Header                        | Description                                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `X-Naturali-Engine-Event`     | The event type (e.g., `files.created`)                                                                        |
 | `X-Naturali-Engine-Delivery`  | Unique delivery ID; a redelivery has its own                                                                  |
 | `X-Naturali-Engine-Event-Id`  | The event's `id`, the same on every delivery and redelivery of one event                                      |

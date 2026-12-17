@@ -346,8 +346,8 @@ on a move, the path it left, so `srn:project/proj_ABC/path/reports/**/*` fires
 when a document enters `/reports/` and when one leaves it
 ([webhook event filter](./webhooks.md#event-filter)). `event_data`
 is the [structured filter](./documents.md#metadata-filters) grammar: a top-level field to a
-value, or to `in`, `gt`, `gte`, `lt`, `lte`, `prefix`, ANDed across fields; an absent
-field never matches. A different combination per type (X only from A, Y only
+value, or to `in`, `gt`, `gte`, `lt`, `lte`, `prefix`, `exists`, ANDed across fields; an
+absent field matches only `exists: false`. A different combination per type (X only from A, Y only
 from B) is two triggers.
 
 The filter and the read guard below are the ones a [webhook](./webhooks.md#event-filter) applies, field for field.
@@ -640,8 +640,8 @@ a tool is told, not what the firing is allowed to reach.
 
 ## Configuration
 
-| Environment Variable                 | Required | Description                                               |
-| ------------------------------------ | -------- | --------------------------------------------------------- |
+| Environment Variable                            | Required | Description                                               |
+| ----------------------------------------------- | -------- | --------------------------------------------------------- |
 | `NATURALI_ENGINE_TRIGGER_SCHEDULER_INTERVAL_MS` | No       | Scheduler poll interval in milliseconds (default `30000`) |
 | `NATURALI_ENGINE_TRIGGER_SCHEDULER_DISABLED`    | No       | Set to `true` to disable the schedule poller              |
 

@@ -52,6 +52,22 @@ describe('matchesEventFilter', () => {
     ['in', { eventData: { filename: { in: ['cycle.txt', 'x'] } } }, true],
     ['a numeric range', { eventData: { size: { gt: 1, lte: 3 } } }, true],
     ['a range on another type', { eventData: { filename: { lt: 5 } } }, false],
+    ['a present field', { eventData: { filename: { exists: true } } }, true],
+    [
+      'a field asked absent',
+      { eventData: { filename: { exists: false } } },
+      false,
+    ],
+    [
+      'an absent field asked absent',
+      { eventData: { owner: { exists: false } } },
+      true,
+    ],
+    [
+      'an absent field asked present',
+      { eventData: { owner: { exists: true } } },
+      false,
+    ],
     [
       'a string range',
       { eventData: { filename: { gte: 'cycle', lt: 'z' } } },
@@ -212,6 +228,12 @@ describe('validateEventFilter', () => {
       { eventData: { size: { gt: true } } },
       'VALIDATION_FAILED',
       /^event_data filter 'size'/,
+    ],
+    [
+      'an exists operand that is not a boolean',
+      { eventData: { size: { exists: 'yes' } } },
+      'VALIDATION_FAILED',
+      /^event_data filter 'size': exists takes true/,
     ],
   ])('refuses %s', (_label, args, code, message) => {
     expect(() => {

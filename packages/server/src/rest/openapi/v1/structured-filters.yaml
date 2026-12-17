@@ -41,12 +41,19 @@ components:
         with the ordering operators on the same field. A field holding another
         type never matches, and an operand that is not a string is
         `400 VALIDATION_FAILED`.
+
+
+        `exists` asks whether the field is present, whatever its value: `true`
+        keeps the rows holding it, `false` those without it, a row with no bag
+        among them. An operand that is not a boolean is
+        `400 VALIDATION_FAILED`.
       additionalProperties: true
       example:
         quarter: 'Q1'
         revision: { gte: 3, lt: 11 }
         status: { in: ['draft', 'final'] }
         path: { prefix: '/reports/' }
+        reviewer: { exists: true }
   parameters:
     MetadataQuery:
       name: metadata

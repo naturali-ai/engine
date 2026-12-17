@@ -14,7 +14,7 @@ export type JsonbSource =
 type Jsonb =
   ReturnType<typeof Sequelize.cast> | ReturnType<typeof Sequelize.literal>;
 
-type JsonbFunction = 'extract_path' | 'extract_path_text' | 'typeof';
+type JsonbFunction = 'exists' | 'extract_path' | 'extract_path_text' | 'typeof';
 
 export const asJsonb = (args: JsonbSource): Jsonb => {
   return 'column' in args

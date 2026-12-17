@@ -32,8 +32,15 @@ import type { ResourceIncludes } from './modelIncludes';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
 import { rowSrn } from './srnNames';
+import {
+  applyFilterWhere,
+  compileStructuredWhere,
+  type StructuredFilter,
+} from './structuredFilter';
 
 const log = createDebug('naturali-engine:formations');
+
+const FORMATION_METADATA_COLUMN = '"Formation"."metadata_jsonb"';
 
 export { getMissingParams } from './formationsHelpers';
 // Plan lives next to its own helpers: it shares no query, no mapper and no
@@ -258,21 +265,30 @@ export const createFormation = async (args: {
   return mapFormation(refreshed, true);
 };
 
+/** Narrowed by the stored `metadata`, never the template's `resolved_metadata`. */
 export const listFormations = async (args: {
   projectIds: ProjectScope;
+  metadata?: StructuredFilter;
   limit?: number;
   cursor?: string;
 }): Promise<Page<MappedFormation>> => {
+  const where: Record<string, unknown> = {
+    ...projectScopeWhere({ projectIds: args.projectIds }),
+    status: { [Op.ne]: 'deleted' },
+  };
+  applyFilterWhere({
+    where,
+    fragments: compileStructuredWhere({
+      filter: args.metadata,
+      attribute: 'metadata',
+      column: FORMATION_METADATA_COLUMN,
+    }),
+  });
   return paginatedList({
     limit: args.limit,
     cursor: args.cursor,
-    filters: {
-      projectIds: args.projectIds,
-    },
-    where: {
-      ...projectScopeWhere({ projectIds: args.projectIds }),
-      status: { [Op.ne]: 'deleted' },
-    },
+    filters: { projectIds: args.projectIds, metadata: args.metadata },
+    where,
     order: [['createdAt', 'ASC']],
     query: ({ where: pageWhere, limit, order }) => {
       return db.Formation.findAll({
