@@ -8,6 +8,7 @@ import { deleteFile, upsertFileByPath } from './files';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
 import { PLAYBOOK_EXPORT_FORMATS } from './playbookDefinition';
+import { assertStorageQuota } from './quotaStorage';
 import {
   INTERNAL_FAILURE,
   type StoredError,
@@ -92,6 +93,12 @@ const renderFile = async (args: {
     );
   }
 
+  const fileBuffer = Buffer.from(file.dataBase64, 'base64');
+  await assertStorageQuota({
+    projectId: exportCase.projectId,
+    organizationCap: 'refuses',
+    addedBytes: fileBuffer.length,
+  });
   const stored = await upsertFileByPath({
     projectId: exportCase.projectId,
     projectPublicId: exportCase.projectPublicId,
@@ -100,7 +107,7 @@ const renderFile = async (args: {
       module: 'playbooks',
       leaf: `${exportCase.publicId}/${exported.node}/${exported.revision}/${exported.publicId}.${exported.format}`,
     }),
-    fileBuffer: Buffer.from(file.dataBase64, 'base64'),
+    fileBuffer,
     contentType: file.contentType,
     filename: file.filename ?? `${exported.transformation}.${exported.format}`,
   });

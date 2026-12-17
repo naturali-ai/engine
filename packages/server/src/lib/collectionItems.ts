@@ -118,6 +118,7 @@ const assertDataStorage = async (args: {
 }): Promise<void> => {
   await assertStorageQuota({
     projectId: args.collection.projectId,
+    organizationCap: 'refuses',
     addedBytes: jsonBytes(args.data),
   });
 };

@@ -2430,7 +2430,8 @@ components:
         enforced by the request middleware; `tokens`/`cost_usd` quotas at the
         pre-generation check. Mirrors the quotas REST contract; `scope`,
         `metric`, `window`, and `meter_type` are immutable after creation (only
-        `limit`, `mode`, and `on_unpriced` update).
+        `limit`, `mode`, and `on_unpriced` update). An organization's quota
+        belongs to no project, so no template declares `scope: organization`.
       type: object
       additionalProperties: false
       required:

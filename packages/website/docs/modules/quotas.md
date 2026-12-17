@@ -7,7 +7,7 @@ import TabItem from '@theme/TabItem';
 
 # Quotas
 
-Project-scoped caps that block traffic once an aggregate limit is exceeded.
+Project- and organization-scoped caps that block traffic once an aggregate limit is exceeded.
 
 ## Overview
 
@@ -52,9 +52,9 @@ Counting scope mirrors [API-request metering](./usage.md#api-request-metering) e
 | Field           | Type    | Description                                                                       |
 | --------------- | ------- | --------------------------------------------------------------------------------- |
 | `id`            | string  | Public identifier (e.g. `quota_…`)                                                |
-| `project_id`    | string  | ID of the owning project                                                          |
-| `scope`         | string  | `project` \| `api_key` \| `agent` \| `actor`                                      |
-| `scope_ref`     | string  | Public id of the api key / agent / [actor](./actors.md); `null` = all entities of that scope type (for `actor`, one budget *per* actor — see [Actor scope](#actor-scope)) |
+| `project_id`    | string  | ID of the owning project; `null` for an [organization quota](#organization-storage-quota) |
+| `scope`         | string  | `project` \| `api_key` \| `agent` \| `actor` \| `organization`                     |
+| `scope_ref`     | string  | Public id of the api key / agent / [actor](./actors.md) / [organization](./organizations.md); `null` = all entities of that scope type (for `actor`, one budget *per* actor — see [Actor scope](#actor-scope)) |
 | `metric`        | string  | `requests` \| `tokens` \| `cost_usd` \| `storage_bytes`                            |
 | `window`        | string  | `rolling_1m` \| `rolling_1h` \| `rolling_24h` \| `calendar_month` \| `current` (`storage_bytes` only — see [Storage enforcement](#storage-enforcement)) |
 | `limit`         | number  | The cap (> 0); bytes for `storage_bytes`                                           |
@@ -65,7 +65,7 @@ Counting scope mirrors [API-request metering](./usage.md#api-request-metering) e
 | `created_at`    | string  | ISO 8601 creation timestamp                                                       |
 | `updated_at`    | string  | ISO 8601 last-updated timestamp                                                   |
 
-Identity is `(project_id, scope, scope_ref, metric, window, meter_type)`; a duplicate returns `409 QUOTA_CONFLICT`. `scope_ref` must reference an api key / agent / actor in the same project at create time; it is a soft reference: when the entity is deleted the quota goes inert (not cascade-deleted), still visible and deletable.
+Identity is `(project_id, scope, scope_ref, metric, window, meter_type)`; a duplicate returns `409 QUOTA_CONFLICT`. An organization quota's identity is `(organization, metric, window)`. `scope_ref` must reference an api key / agent / actor in the same project at create time; it is a soft reference: when the entity is deleted the quota goes inert (not cascade-deleted), still visible and deletable.
 
 ## Key Concepts
 
@@ -78,9 +78,9 @@ A quota is accepted only for a scope the metric can be aggregated by; anything e
 | `requests` | `project`, `api_key` |
 | `tokens` | `project`, `agent`, `actor` |
 | `cost_usd` | `project`, `agent`, `actor` |
-| `storage_bytes` | `project` |
+| `storage_bytes` | `project`, `organization` |
 
-Each metric is scoped by what measures it: the request middleware sees API key and project, not agent or end user; the [usage meter](./usage.md) carries project, agent and end user, not API key; the [storage snapshot](./usage.md#storage-metering) measures a project's footprint only.
+Each metric is scoped by what measures it: the request middleware sees API key and project, not agent or end user; the [usage meter](./usage.md) carries project, agent and end user, not API key; the [storage snapshot](./usage.md#storage-metering) measures each project's footprint, which an `organization` quota sums.
 
 `window` is validated both ways: `storage_bytes` accepts only `current`; every other metric refuses it.
 
@@ -131,7 +131,9 @@ Enforced on the caller-facing corpus writes before anything is written, so a ref
 | [`POST /api/v1/memories`](/docs/api/memories/create-memory) | the `content` bytes |
 | [`PATCH /api/v1/documents/{document_id}`](/docs/api/documents/update-document), [`PUT /api/v1/memories/{memory_id}`](/docs/api/memories/update-memory) with `content` | the new `content` bytes; an edit without `content` is not checked |
 | [`POST /api/v1/documents/{document_id}/versions/{version}/restore`](/docs/api/documents/restore-document-version) | the restored `content` bytes |
+| [`PUT /api/v1/collections/{collection_id}/items/{key}`](/docs/api/collections/put-collection-item) | the serialized `data` |
 | [`POST /api/v1/datasets/{dataset_id}/items`](/docs/api/evaluations/create-dataset-item), [`/items/from-generation`](/docs/api/evaluations/create-dataset-item-from-generation) | the serialized `input`, `expected_output` and `metadata` |
+| [`POST /api/v1/playbook-cases/{case_id}/nodes/{node}/exports`](/docs/api/playbooks/export-playbook-case-node) | the rendered file's bytes; a refusal fails the export with the error |
 
 The `file`, `document`, `memory` and `dataset_item` [formation](./formations.md) resources are held to the same cap, and so is a `document` or `memory` update that carries `content`.
 
@@ -149,6 +151,44 @@ The footprint is the newest [`storage` event](./usage.md#storage-metering) plus 
 #### Recovering
 
 Delete content ([files](./files.md), [documents](./documents.md), [memories](./memories.md), [dataset items](./evaluations.md)); deletes are never refused and the next snapshot clears the breach. Raising the cap with [`PATCH /api/v1/quotas/{quota_id}`](/docs/api/quotas/update-quota) or switching to `monitor` clears it immediately. A **re-ingest is refused too**: it can grow the corpus.
+
+
+#### Organization storage quota
+
+A `storage_bytes` quota with `scope: organization` caps every project of the [organization](./organizations.md) `scope_ref` names **together**: the newest [`storage` event](./usage.md#storage-metering) of each project in it, summed, plus the request's own delta. It acts on every path in [Where the cap acts](#where-the-cap-acts) in any of those projects, formations included, except dataset items: the evaluations corpus counts toward the footprint, and the organization's cap refuses none of its writes. A project's own `storage_bytes` quota is checked first and answers with its own breach.
+
+- **Only an unrestricted credential** creates, reads, updates and deletes one: [`POST /api/v1/quotas`](/docs/api/quotas/create-quota) with `scope: organization`, `scope_ref` the organization and no `project_id`. Any other credential, the organization's own keys and its projects' keys included, is `403` on a write and `404` on a read, and its lists leave it out. A [formation](./formations.md) cannot declare one.
+- **Always `enforce`**: it has no project to deliver a `quotas.exceeded` event or a monitor audit entry in, so `mode: monitor` is `400`.
+- **The refusal is the deployment's.** Unregistered, a breach is `409 QUOTA_STORAGE_EXCEEDED`. A deployment registers its own in the IAM registrations file, beside [`denial_codes`](./iam.md):
+
+```json
+{
+  "organization_storage_refusal": {
+    "code": "PLAN_LIMIT_REACHED",
+    "status": 403,
+    "hint": "Move to a plan with more storage.",
+    "meta": { "resource": "storage" }
+  }
+}
+```
+
+`code` is a new code, `status` a `4xx`, and `meta` string values added to the refusal's own. Either way `meta` carries `used` (the organization's footprint plus the delta), `limit` and `metric`, and names no quota:
+
+```json
+{
+  "error": {
+    "code": "PLAN_LIMIT_REACHED",
+    "message": "The organization stores more than its 5000000000-byte limit.",
+    "hint": "Move to a plan with more storage.",
+    "meta": {
+      "resource": "storage",
+      "metric": "storage_bytes",
+      "limit": 5000000000,
+      "used": 5241041920
+    }
+  }
+}
+```
 
 ### Unpriced usage
 

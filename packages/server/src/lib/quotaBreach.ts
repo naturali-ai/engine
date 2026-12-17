@@ -7,7 +7,7 @@
  * error body without one importing the other.
  */
 
-import { DomainError } from '../errors';
+import { DomainError, organizationStorageRefusal } from '../errors';
 import type { UnpricedRow } from './costEnforceability';
 
 /**
@@ -60,6 +60,34 @@ type StorageQuotaBreach = BreachedQuota & {
 export type QuotaBreach = WindowedQuotaBreach | StorageQuotaBreach;
 
 /**
+ * An organization's storage breach: the deployment's registered refusal when
+ * it registers one, else `QUOTA_STORAGE_EXCEEDED`. It names no quota, which no
+ * project's credential can read.
+ */
+const organizationStorageError = (breach: StorageQuotaBreach): DomainError => {
+  const refusal = organizationStorageRefusal();
+  return new DomainError(
+    'QUOTA_STORAGE_EXCEEDED',
+    `The organization stores more than its ${breach.limit}-byte limit.`,
+    {
+      ...refusal?.meta,
+      metric: breach.metric,
+      limit: breach.limit,
+      used: breach.currentBytes,
+    },
+    refusal
+      ? {
+          relayed: {
+            code: refusal.code,
+            httpStatus: refusal.status,
+            hint: refusal.hint,
+          },
+        }
+      : undefined
+  );
+};
+
+/**
  * The DomainError for a breach — the shared source of the response body across
  * every enforcement point (the request middleware and the token/cost generation
  * gate). Error meta keys are snake_case to match the external REST contract.
@@ -72,6 +100,9 @@ export type QuotaBreach = WindowedQuotaBreach | StorageQuotaBreach;
  */
 export const quotaBreachError = (breach: QuotaBreach): DomainError => {
   if (breach.reason === 'storage_exceeded') {
+    if (breach.scope === 'organization') {
+      return organizationStorageError(breach);
+    }
     return new DomainError(
       'QUOTA_STORAGE_EXCEEDED',
       `Storage quota ${breach.quotaId} exceeded: the project stores more than its ${breach.limit}-byte limit.`,

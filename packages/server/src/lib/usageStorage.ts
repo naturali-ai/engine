@@ -265,6 +265,34 @@ export const lastSnapshotStoredBytes = async (args: {
   };
 };
 
+/**
+ * The stored bytes of every project in an organization: the sum of each
+ * project's newest snapshot. A project never metered adds nothing.
+ */
+export const organizationSnapshotStoredBytes = async (args: {
+  organizationId: number;
+}): Promise<number> => {
+  const [rows] = await db.sequelize.query(
+    `SELECT COALESCE(SUM(latest.gb), 0) AS gb
+       FROM (SELECT DISTINCT ON (ue."project_id") uc."quantity" AS gb
+               FROM "usage_events" ue
+               JOIN "usage_components" uc ON uc."usage_event_id" = ue."id"
+               JOIN "projects" p ON p."id" = ue."project_id"
+              WHERE p."organization_id" = :organizationId
+                AND ue."meter_type" = 'storage'
+                AND uc."component" = :component
+              ORDER BY ue."project_id", ue."created_at" DESC) latest`,
+    {
+      replacements: {
+        organizationId: args.organizationId,
+        component: GB_DAY_COMPONENT,
+      },
+    }
+  );
+  const [row] = rows as Array<{ gb: string | number }>;
+  return Math.round(Number(row?.gb ?? 0) * BYTES_PER_GB);
+};
+
 /** One measured dimension of a day's snapshot, before pricing. */
 type StorageComponent = {
   component: string;

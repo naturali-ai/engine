@@ -1,5 +1,10 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
+import { DomainError, notFound } from 'src/errors';
+import {
+  createOrganizationQuota,
+  isOrganizationQuota,
+} from 'src/lib/organizationQuotas';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import {
   createQuota,
@@ -12,7 +17,12 @@ import {
 import { projectSrn } from 'src/lib/srnNames';
 import { setAuditResourceHint } from 'src/middleware/audit';
 
-import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
+import {
+  parsePagination,
+  requireAdmin,
+  requireAuth,
+  resolveWriteProjectId,
+} from './helpers';
 import { resolveListScope } from './listScope';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 
@@ -29,6 +39,26 @@ const quotaAccess = makeItemRouteAuthorizer({
   param: 'quota_id',
   label: 'Quota',
 });
+
+/**
+ * An organization's quota is reached by an unrestricted credential only: a
+ * write by any other is `403`, a read `404`. `undefined` when `quota_id` names
+ * no organization's quota, which leaves the project route's own authorization.
+ */
+const authorizeOrganizationQuota = async (args: {
+  ctx: Context;
+  action: string;
+  access: 'read' | 'write';
+}): Promise<{ projectIds: undefined } | undefined> => {
+  const id: string = args.ctx.params.quota_id;
+  if (!(await isOrganizationQuota({ id }))) return undefined;
+  requireAuth(args.ctx);
+  if (args.access === 'read' && !args.ctx.authUser.unrestricted) {
+    throw notFound({ noun: 'Quota', id });
+  }
+  await requireAdmin(args.ctx, args.action, null);
+  return { projectIds: undefined };
+};
 
 const parseStringOrUndefined = (v: unknown): string | undefined => {
   return typeof v === 'string' ? v : undefined;
@@ -49,6 +79,25 @@ const parseNullableString = (v: unknown): string | null | undefined => {
 quotasRouter.post('/quotas', async (ctx: Context) => {
   requireAuth(ctx);
   const body = ctx.request.body as Record<string, unknown>;
+
+  if (body.scope === 'organization') {
+    await requireAdmin(ctx, 'quotas:CreateQuota', null);
+    if (body.project_id !== undefined) {
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        'scope "organization" takes no project_id: scope_ref names the organization.'
+      );
+    }
+    ctx.status = 201;
+    ctx.body = await createOrganizationQuota({
+      organizationPublicId: body.scope_ref,
+      metric: body.metric as string,
+      window: body.window as string,
+      limit: body.limit,
+      mode: parseStringOrUndefined(body.mode),
+    });
+    return;
+  }
 
   const targetProjectId = await resolveWriteProjectId({
     ctx,
@@ -98,10 +147,13 @@ quotasRouter.get('/quotas', async (ctx: Context) => {
  *     $ref: 'openapi/v1/quotas.yaml#/paths/~1api~1v1~1quotas~1{quota_id}/get'
  */
 quotasRouter.get('/quotas/:quota_id', async (ctx: Context) => {
-  const { projectIds } = await quotaAccess.authorizeRead({
-    ctx,
-    action: 'quotas:GetQuota',
-  });
+  const { projectIds } =
+    (await authorizeOrganizationQuota({
+      ctx,
+      action: 'quotas:GetQuota',
+      access: 'read',
+    })) ??
+    (await quotaAccess.authorizeRead({ ctx, action: 'quotas:GetQuota' }));
   ctx.body = await getQuota({ projectIds, id: ctx.params.quota_id });
 });
 
@@ -112,10 +164,13 @@ quotasRouter.get('/quotas/:quota_id', async (ctx: Context) => {
  *     $ref: 'openapi/v1/quotas.yaml#/paths/~1api~1v1~1quotas~1{quota_id}/patch'
  */
 quotasRouter.patch('/quotas/:quota_id', async (ctx: Context) => {
-  const { projectIds } = await quotaAccess.authorizeWrite({
-    ctx,
-    action: 'quotas:UpdateQuota',
-  });
+  const { projectIds } =
+    (await authorizeOrganizationQuota({
+      ctx,
+      action: 'quotas:UpdateQuota',
+      access: 'write',
+    })) ??
+    (await quotaAccess.authorizeWrite({ ctx, action: 'quotas:UpdateQuota' }));
   const body = ctx.request.body as Record<string, unknown>;
 
   ctx.body = await updateQuota({
@@ -134,23 +189,28 @@ quotasRouter.patch('/quotas/:quota_id', async (ctx: Context) => {
  *     $ref: 'openapi/v1/quotas.yaml#/paths/~1api~1v1~1quotas~1{quota_id}/delete'
  */
 quotasRouter.delete('/quotas/:quota_id', async (ctx: Context) => {
-  const { projectIds } = await quotaAccess.authorizeWrite({
-    ctx,
-    action: 'quotas:DeleteQuota',
-  });
+  const { projectIds } =
+    (await authorizeOrganizationQuota({
+      ctx,
+      action: 'quotas:DeleteQuota',
+      access: 'write',
+    })) ??
+    (await quotaAccess.authorizeWrite({ ctx, action: 'quotas:DeleteQuota' }));
   // The success response is `204 No Content`, so the audit middleware has no
   // body to backfill the project/SRN from — hand it the resolved resource
   // before the delete runs (see `setAuditResourceHint`).
   const quota = await getQuota({ projectIds, id: ctx.params.quota_id });
-  setAuditResourceHint(ctx, {
-    projectPublicId: quota.project_id,
-    resourceSrn: projectSrn({
-      projectId: quota.project_id,
-      type: 'quota',
-      id: quota.id,
-    }),
-    resourcePublicId: quota.id,
-  });
+  if (quota.project_id !== null) {
+    setAuditResourceHint(ctx, {
+      projectPublicId: quota.project_id,
+      resourceSrn: projectSrn({
+        projectId: quota.project_id,
+        type: 'quota',
+        id: quota.id,
+      }),
+      resourcePublicId: quota.id,
+    });
+  }
 
   await deleteQuota({ projectIds, id: ctx.params.quota_id });
 
