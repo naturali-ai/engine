@@ -1358,28 +1358,45 @@ describe('Conversations', () => {
   });
 
   describe('Actor deletion with messages', () => {
-    test('returns 409 when deleting an actor that has conversation messages', async () => {
-      // Create a fresh actor and conversation, add a message, then try delete.
+    test("deletes the actor's conversations and its messages in others", async () => {
       const newActorRes = await authenticatedTestClient(userToken)
         .post('/api/v1/actors')
         .send({ project_id: projectId, name: 'ActorWithMessages' });
       expect(newActorRes.status).toBe(201);
       const newActorId = newActorRes.body.id;
 
-      const convRes = await authenticatedTestClient(userToken)
+      const ownRes = await authenticatedTestClient(userToken)
+        .post('/api/v1/conversations')
+        .send({ project_id: projectId, actor_id: newActorId });
+      expect(ownRes.status).toBe(201);
+      const sharedRes = await authenticatedTestClient(userToken)
         .post('/api/v1/conversations')
         .send({ project_id: projectId });
-      const newConvId = convRes.body.id;
+      const sharedId = sharedRes.body.id;
 
       const msgRes = await authenticatedTestClient(userToken)
-        .post(`/api/v1/conversations/${newConvId}/messages`)
+        .post(`/api/v1/conversations/${sharedId}/messages`)
         .send({ actor_id: newActorId, role: 'user', message: 'hello' });
       expect(msgRes.status).toBe(201);
 
       const delRes = await authenticatedTestClient(userToken).delete(
         `/api/v1/actors/${newActorId}`
       );
-      expect(delRes.status).toBe(409);
+      expect(delRes.status).toBe(200);
+      expect(delRes.body.removed).toMatchObject({
+        conversations: 1,
+        messages: 1,
+      });
+
+      const own = await authenticatedTestClient(userToken).get(
+        `/api/v1/conversations/${ownRes.body.id}`
+      );
+      expect(own.status).toBe(404);
+      const shared = await authenticatedTestClient(userToken).get(
+        `/api/v1/conversations/${sharedId}/messages`
+      );
+      expect(shared.status).toBe(200);
+      expect(JSON.stringify(shared.body)).not.toContain('hello');
     });
   });
 

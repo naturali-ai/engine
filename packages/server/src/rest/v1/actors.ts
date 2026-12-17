@@ -2,6 +2,7 @@ import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 import { createActor, findOrCreateActor } from 'src/lib/actorCreation';
+import { deleteActor } from 'src/lib/actorDeletion';
 import {
   linkActorIdentity,
   listActorIdentities,
@@ -10,7 +11,6 @@ import {
 import type { IdentitySource } from 'src/lib/actorIdentityStore';
 import {
   actors,
-  deleteActor,
   getActor,
   listActors,
   resolveActorLinkedIds,
@@ -198,8 +198,7 @@ actorsRouter.post('/actors', async (ctx: Context) => {
 actorsRouter.delete('/actors/:actor_id', async (ctx: Context) => {
   await actorAccess.authorizeWrite({ ctx, action: 'actors:DeleteActor' });
 
-  await deleteActor({ id: ctx.params.actor_id });
-  ctx.status = 204;
+  ctx.body = await deleteActor({ id: ctx.params.actor_id });
 });
 
 actorsRouter.patch('/actors/:actor_id', async (ctx: Context) => {

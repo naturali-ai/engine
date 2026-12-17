@@ -63,7 +63,7 @@ The pair `(conversation_id, position)` is uniquely indexed. See [Message orderin
 
 ### Actors, Agents, and Chats
 
-[Actors](./actors.md) track authorship; generation is triggered by passing `agent_id` to [`POST /conversations/:id/generate`](/docs/api/conversations/generate-conversation-message) and needs no actor. Linking and deletion rules: [Agent and Chat Linking](./actors.md#agent-and-chat-linking). Deleting an Actor is **blocked** while any conversation message references it.
+[Actors](./actors.md) track authorship; generation is triggered by passing `agent_id` to [`POST /conversations/:id/generate`](/docs/api/conversations/generate-conversation-message) and needs no actor. Linking and deletion rules: [Agent and Chat Linking](./actors.md#agent-and-chat-linking). [Deleting an actor](./actors.md#deleting-an-actor) deletes its conversations and its messages in others.
 
 ### Messages
 

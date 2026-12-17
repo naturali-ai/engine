@@ -452,10 +452,6 @@ export const ERROR_CODES = {
     description:
       'The file is referenced by one or more records and cannot be deleted. Delete the dependent records first.',
   },
-  ACTOR_HAS_MESSAGES: {
-    httpStatus: 409,
-    description: 'The actor has linked session messages and cannot be deleted.',
-  },
   IDENTITY_ALREADY_LINKED: {
     httpStatus: 409,
     description:

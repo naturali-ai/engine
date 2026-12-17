@@ -660,7 +660,7 @@ describe('Actor token principal', () => {
       const actorId = await createActor(setup.projectId);
       const token = await mintToken(actorId);
       const deleted = await admin().delete(`/api/v1/actors/${actorId}`);
-      expect(deleted.status).toBe(204);
+      expect(deleted.status).toBe(200);
 
       const res = await as(token).get('/api/v1/sessions');
 

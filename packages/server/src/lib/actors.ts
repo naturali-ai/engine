@@ -248,25 +248,6 @@ export const getActor = async (args: { id: string }) => {
   return mapActor(await actors.getByPublicId({ id: args.id }));
 };
 
-export const deleteActor = async (args: { id: string }) => {
-  log('deleteActor: id=%s', args.id);
-
-  const actor = await actors.getByPublicId({ id: args.id });
-
-  const messageCount = await db.ConversationMessage.count({
-    where: { actorId: actor.id as number },
-  });
-
-  if (messageCount > 0) {
-    throw new DomainError(
-      'ACTOR_HAS_MESSAGES',
-      `Actor '${args.id}' has linked session messages and cannot be deleted.`
-    );
-  }
-
-  await actor.destroy();
-};
-
 export const updateActor = async (args: {
   id: string;
   name?: string;

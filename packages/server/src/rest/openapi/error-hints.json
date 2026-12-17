@@ -6,11 +6,6 @@
       "hint": "Name a target or action you may perform yourself (`meta.action` on `meta.resource`), or have a caller who holds it make the change.",
       "routes": []
     },
-    "ACTOR_HAS_MESSAGES": {
-      "http_status": 409,
-      "hint": "The request is well-formed but the resource is not in a state that allows it. Resolve the conflicting state named in the message, then retry.",
-      "routes": []
-    },
     "ACTOR_ISSUER_NOT_CONFIGURED": {
       "http_status": 503,
       "hint": "Set `TOOL_ASSERTION_PRIVATE_KEY` on the deployment to an Ed25519 PEM private key; actor tokens are signed with it.",
