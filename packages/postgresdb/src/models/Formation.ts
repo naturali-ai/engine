@@ -69,7 +69,8 @@ export class Formation extends Model {
   @Column({ type: DataType.STRING, allowNull: false, defaultValue: 'creating' })
   declare status: string;
 
-  @Column({ type: DataType.JSON, allowNull: true })
+  /** Stored in `metadata_jsonb`: a column is never renamed (`postgresdb.md`). */
+  @Column({ type: DataType.JSONB, allowNull: true, field: 'metadata_jsonb' })
   declare metadata: Record<string, unknown> | null;
 
   // The resolved view of `template.metadata`, which keeps the raw expressions
