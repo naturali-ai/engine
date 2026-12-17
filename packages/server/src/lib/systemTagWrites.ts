@@ -26,25 +26,28 @@ type SystemTagRow = {
   update: (values: { systemTags: SystemTags }) => Promise<unknown>;
 };
 
-const MODELS = {
-  actor: db.Actor,
-  conversation: db.Conversation,
-  document: db.Document,
-  file: db.File,
-  memory: db.Memory,
-  memory_store: db.MemoryStore,
-  session: db.Session,
-} as const;
+// Read at call time: `db` is populated after module load.
+const models = () => {
+  return {
+    actor: db.Actor,
+    conversation: db.Conversation,
+    document: db.Document,
+    file: db.File,
+    memory: db.Memory,
+    memory_store: db.MemoryStore,
+    session: db.Session,
+  };
+};
 
 const findByPublicId = (args: {
-  type: keyof typeof MODELS;
+  type: keyof ReturnType<typeof models>;
   publicId: string;
 }): Promise<SystemTagRow | null> => {
   const model: {
     findOne: (options: {
       where: { publicId: string };
     }) => Promise<SystemTagRow | null>;
-  } = MODELS[args.type];
+  } = models()[args.type];
   return model.findOne({ where: { publicId: args.publicId } });
 };
 
