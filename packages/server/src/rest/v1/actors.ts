@@ -20,7 +20,7 @@ import {
 import { emptyPage } from 'src/lib/pagination';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import { principalFromAuthUser } from 'src/lib/principals';
-import { assertNoSystemTagKeys, readTagBag, readTagQuery } from 'src/lib/tags';
+import { readTagBag, readTagQuery } from 'src/lib/tags';
 
 import {
   type AuthenticatedContext,
@@ -223,7 +223,7 @@ actorsRouter.patch('/actors/:actor_id', async (ctx: Context) => {
     instructions: body.instructions,
     agentId: body.agent_id,
     chatId: body.chat_id,
-    tags: assertNoSystemTagKeys(readTagBag(body.tags)),
+    tags: readTagBag(body.tags),
     source: callerSource(ctx),
   });
 

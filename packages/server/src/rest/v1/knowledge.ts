@@ -17,7 +17,7 @@ import {
   readStructuredFilter,
   type StructuredFilter,
 } from 'src/lib/structuredFilter';
-import { hasTagFilter, readTagBag } from 'src/lib/tags';
+import { hasTagFilter, readSystemTagFilter, readTagBag } from 'src/lib/tags';
 
 import {
   requireAuth,
@@ -58,6 +58,7 @@ type KnowledgeSearchBody = {
   document_paths?: string[];
   document_ids?: string[];
   tags?: unknown;
+  system_tags?: unknown;
   metadata?: unknown;
   include_documents?: boolean;
   include_memories?: boolean;
@@ -97,7 +98,7 @@ const readSimilaritySourceRef = (
 
 const hasSearchFilters = (
   body: KnowledgeSearchBody,
-  tags: Record<string, string> | undefined,
+  tagFilters: Array<Record<string, string> | undefined>,
   metadata: StructuredFilter | undefined
 ): boolean => {
   const hasDocumentFilters =
@@ -111,7 +112,7 @@ const hasSearchFilters = (
     readSimilaritySourceRef(body) !== undefined ||
     hasDocumentFilters ||
     hasMemoryStoreFilters ||
-    hasTagFilter(tags)
+    tagFilters.some(hasTagFilter)
   );
 };
 
@@ -149,15 +150,16 @@ knowledgeRouter.post('/knowledge/search', async (ctx: Context) => {
 
   const body = ctx.request.body as KnowledgeSearchBody;
   const tags = readTagBag(body.tags);
+  const systemTags = readSystemTagFilter(body.system_tags);
   const metadata = readStructuredFilter({
     name: 'metadata',
     value: body.metadata,
   });
 
-  if (!hasSearchFilters(body, tags, metadata)) {
+  if (!hasSearchFilters(body, [tags, systemTags], metadata)) {
     throw new DomainError(
       'VALIDATION_FAILED',
-      'At least one of query, tags, metadata, memory_store_ids, document_paths, or document_ids is required'
+      'At least one of query, tags, system_tags, metadata, memory_store_ids, document_paths, or document_ids is required'
     );
   }
 
@@ -214,6 +216,7 @@ knowledgeRouter.post('/knowledge/search', async (ctx: Context) => {
     memoryStoreIds: body.memory_store_ids,
     owner: knowledgeOwner({ ctx, actorId: body.actor_id }),
     tags,
+    systemTags,
     metadata,
     includeDocuments: body.include_documents,
     includeMemories: policy.memoriesForbidden ? false : body.include_memories,

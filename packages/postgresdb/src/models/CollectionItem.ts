@@ -7,6 +7,7 @@ import {
   Table,
 } from '@ttoss/postgresdb';
 
+import { stateSystemTags } from '../utils/systemTags';
 import { Collection } from './Collection';
 
 /**
@@ -14,6 +15,11 @@ import { Collection } from './Collection';
  * It has no public id: the collection's id and the key name it.
  */
 @Table({
+  hooks: {
+    beforeValidate: (instance: CollectionItem) => {
+      stateSystemTags(instance);
+    },
+  },
   tableName: 'collection_items',
   indexes: [
     {
@@ -31,6 +37,11 @@ import { Collection } from './Collection';
       name: 'collection_items_tags_gin_idx',
       using: 'gin',
       fields: [{ name: 'tags', operator: 'jsonb_path_ops' }],
+    },
+    {
+      name: 'collection_items_system_tags_gin_idx',
+      using: 'gin',
+      fields: [{ name: 'system_tags', operator: 'jsonb_path_ops' }],
     },
   ],
 })
@@ -57,6 +68,13 @@ export class CollectionItem extends Model {
 
   @Column({ type: DataType.JSONB, allowNull: true })
   declare tags: Record<string, string> | null;
+
+  /**
+   * The platform's own keys (`conversation`, `actor`, `agent`, `role`): no
+   * tenant credential writes them; `iam:SystemTag/<key>` reads them.
+   */
+  @Column({ type: DataType.JSONB, allowNull: true })
+  declare systemTags: Record<string, string> | null;
 
   /**
    * Claimed by a conditional `UPDATE … WHERE version = :expected`

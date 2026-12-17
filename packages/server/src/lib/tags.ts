@@ -15,23 +15,16 @@ export { isStringRecord };
  */
 const TAGS_ATTRIBUTE = 'tags';
 
-/**
- * The runtime's half of every tag bag.
- *
- * A `system.*` pair says which conversation, actor, agent and role a row came
- * from. It is what a knowledge search filters an actor's turns by and what an
- * IAM `iam:ResourceTag/system.actor` condition fences them with, so a caller
- * who could write one could make their own rows answer to another actor's
- * filter. Callers therefore read these keys and never write them.
- *
- * A dot rather than a colon: `parseTagPairs` splits a `?tags=` pair on the
- * first colon, so `system:actor:actor_1` would parse as the key `system`.
- */
-export const SYSTEM_TAG_PREFIX = 'system.';
+/** The attribute of the platform's bag beside it, read the same way. */
+const SYSTEM_TAGS_ATTRIBUTE = 'systemTags';
 
-export const isSystemTagKey = (key: string): boolean => {
-  return key.startsWith(SYSTEM_TAG_PREFIX);
-};
+/**
+ * A bag only the platform writes: a row's provenance (`conversation`,
+ * `actor`, `agent`, `role`). No request body declares it, so a tenant write
+ * naming `system_tags` is refused by `strictFields`; `iam:SystemTag/<key>`
+ * conditions and knowledge search's `system_tags` filter read it.
+ */
+export type SystemTags = Record<string, string>;
 
 /**
  * What a tag bag may hold.
@@ -42,11 +35,6 @@ export const isSystemTagKey = (key: string): boolean => {
  * merely grows. Bounding it where it is written is what keeps that cost
  * knowable; bounding it on a read would be too late for the write that already
  * landed.
- *
- * The counts are the caller's. A `system.*` key is written by the platform and
- * refused on a caller write, so a caller cannot shed one — counting them would
- * let a conversation's provenance decide whether a caller may still label
- * their own row.
  */
 export const TAG_BAG_LIMITS = {
   keys: 50,
@@ -70,9 +58,7 @@ export const assertTagBagLimits = <
 >(
   tags: T
 ): T => {
-  const callerKeys = Object.keys(tags ?? {}).filter((key) => {
-    return !isSystemTagKey(key);
-  });
+  const callerKeys = Object.keys(tags ?? {});
 
   if (callerKeys.length > TAG_BAG_LIMITS.keys) {
     refuseTagLimit({
@@ -170,11 +156,10 @@ export const buildRequestTagContext = (
 
 /**
  * IAM evaluation context for a tagged resource: `iam:ResourceType` plus one
- * `iam:ResourceTag/<key>` entry per tag, keys and values verbatim. Every
- * `isAllowed` call on a tagged resource passes this, so a policy condition
- * reads exactly the pairs `?tags=` and knowledge search filter on.
+ * `iam:ResourceTag/<key>` entry per tag, keys and values verbatim, so a policy
+ * condition reads exactly the pairs `?tags=` and knowledge search filter on.
  */
-export const buildResourceTagContext = (args: {
+const buildResourceTagContext = (args: {
   resourceType: string;
   tags: Record<string, string> | null | undefined;
 }): Record<string, string> => {
@@ -188,6 +173,23 @@ export const buildResourceTagContext = (args: {
 };
 
 /**
+ * What every `isAllowed` call on a tagged resource passes: its type and tags
+ * as context, and its system tags as the chain's bag, the only place an
+ * `iam:SystemTag/<key>` condition reads (a check's context never carries one).
+ * `systemTags` is required so a new call site states it.
+ */
+export const resourceTagCheck = (args: {
+  resourceType: string;
+  tags: Record<string, string> | null | undefined;
+  systemTags: SystemTags | null | undefined;
+}): { context: Record<string, string>; systemTagBags: SystemTags[] } => {
+  return {
+    context: buildResourceTagContext(args),
+    systemTagBags: [args.systemTags ?? {}],
+  };
+};
+
+/**
  * Reads a `tags` value from a request body: a flat bag of string values
  * (`readStringBag`) within the tag bounds.
  */
@@ -196,6 +198,15 @@ export const readTagBag = (
 ): Record<string, string> | undefined => {
   if (value === undefined) return undefined;
   return assertTagBagLimits(readStringBag({ field: 'tags', value }));
+};
+
+/**
+ * Reads a `system_tags` search filter: a flat bag of string values, under the
+ * same bounds as a tag bag. A filter, never a write.
+ */
+export const readSystemTagFilter = (value: unknown): SystemTags | undefined => {
+  if (value === undefined) return undefined;
+  return assertTagBagLimits(readStringBag({ field: 'system_tags', value }));
 };
 
 /** `readTagBag` for update bodies where `null` means "clear the bag". */
@@ -239,6 +250,23 @@ export const tagContainment = (tags: Record<string, string>) => {
   return containment({ attribute: TAGS_ATTRIBUTE, bag: tags });
 };
 
+/** {@link tagContainment} on the platform's bag. */
+export const systemTagContainment = (systemTags: SystemTags) => {
+  return containment({ attribute: SYSTEM_TAGS_ATTRIBUTE, bag: systemTags });
+};
+
+/** {@link applyTagFilter} on the platform's bag. */
+export const applySystemTagFilter = (args: {
+  where: Record<string, unknown>;
+  systemTags: SystemTags | undefined;
+}): void => {
+  if (!hasTagFilter(args.systemTags)) return;
+  applyFilterWhere({
+    where: args.where,
+    fragments: [systemTagContainment(args.systemTags)],
+  });
+};
+
 /**
  * Narrows a list query by tags. A missing or empty bag leaves `where` alone:
  * containment against `{}` matches every row, so it must never reach a query
@@ -257,53 +285,4 @@ export const applyTagFilter = (args: {
     where: args.where,
     fragments: [tagContainment(args.tags)],
   });
-};
-
-/**
- * Gate for a caller-supplied tag bag on a write. Returns it unchanged, or
- * refuses the whole write naming the first reserved key it found — a bag
- * silently stripped would leave the caller believing they had labelled a row.
- */
-export const assertNoSystemTagKeys = <
-  T extends Record<string, string> | null | undefined,
->(
-  tags: T
-): T => {
-  const reserved = Object.keys(tags ?? {}).find(isSystemTagKey);
-  if (reserved) {
-    throw new DomainError(
-      'RESERVED_TAG_KEY',
-      `'${reserved}' is reserved: tag keys starting with '${SYSTEM_TAG_PREFIX}' are written by the platform and cannot be set.`
-    );
-  }
-  return tags;
-};
-
-/**
- * `assertNoSystemTagKeys` for a bag that was proposed rather than requested —
- * a memory rule's handler output. A handler is model-authored, so a reserved
- * key there is dropped rather than failing the firing around it.
- */
-export const stripSystemTagKeys = <
-  T extends Record<string, string> | null | undefined,
->(
-  tags: T
-): T => {
-  if (!tags) return tags;
-  return Object.fromEntries(
-    Object.entries(tags).filter(([key]) => {
-      return !isSystemTagKey(key);
-    })
-  ) as T;
-};
-
-/**
- * Whether a *filter* names a reserved key. A search that asks for an actor's
- * turns has said where it wants to look, so it reaches the reserved root that
- * a bare query is kept out of.
- */
-export const hasSystemTagFilter = (
-  tags: Record<string, string> | undefined
-): boolean => {
-  return Object.keys(tags ?? {}).some(isSystemTagKey);
 };

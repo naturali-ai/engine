@@ -58,6 +58,7 @@ export type KnowledgeResult =
       title?: string;
       metadata?: unknown;
       tags?: Record<string, string>;
+      system_tags?: Record<string, string>;
       content: string | null;
       page?: number;
       /**
@@ -118,6 +119,11 @@ type SearchKnowledgeArgs = {
    */
   tags?: Record<string, string>;
   /**
+   * Pairs a result's own `system_tags` must all contain: the conversation,
+   * actor, agent or role it came from. Like `tags`, it narrows both stores.
+   */
+  systemTags?: Record<string, string>;
+  /**
    * Structured question about a document's `metadata` bag. A document-store
    * filter: memories carry no such bag, so it names that store the way
    * `document_paths` does rather than narrowing both.
@@ -165,6 +171,7 @@ export type KnowledgeScope = Pick<
   | 'documentIds'
   | 'memoryStoreIds'
   | 'tags'
+  | 'systemTags'
   | 'metadata'
   | 'includeDocuments'
   | 'includeMemories'
@@ -199,8 +206,11 @@ const namesAny = (...filters: Array<string[] | undefined>): boolean => {
 const getSearchFlags = (
   args: KnowledgeScope & { probe?: SearchProbe }
 ): { hasDocumentSearch: boolean; hasMemoryStoreSearch: boolean } => {
-  // A probe and `tags` name no store, so either one reaches both.
-  const everyStore = args.probe !== undefined || hasTagFilter(args.tags);
+  // A probe and a tag filter name no store, so either one reaches both.
+  const everyStore =
+    args.probe !== undefined ||
+    hasTagFilter(args.tags) ||
+    hasTagFilter(args.systemTags);
   const hasDocumentSearch =
     args.includeDocuments !== false &&
     (everyStore ||
@@ -226,6 +236,7 @@ const toDocumentResult = (doc: QueryDocumentResult): KnowledgeResult => {
     title: doc.title,
     metadata: doc.metadata,
     tags: doc.tags,
+    system_tags: doc.system_tags,
     content: doc.content,
     page: doc.page,
     similarity_score: doc.similarity_score,
@@ -337,6 +348,7 @@ const collectScope = async (args: {
             documentIds: scope.documentIds,
             excludeDocumentIds: args.similarTo?.excludeDocumentIds,
             tags: scope.tags,
+            systemTags: scope.systemTags,
             metadataWhere,
           },
         })
@@ -350,6 +362,7 @@ const collectScope = async (args: {
             memoryStoreIds: scope.memoryStoreIds,
             owner: args.owner,
             tags: scope.tags,
+            systemTags: scope.systemTags,
             excludeMemoryIds: args.similarTo?.excludeMemoryIds,
             minSimilarity: args.minSimilarity,
             limit,
@@ -393,7 +406,11 @@ const collectTasks = async (args: {
   lexical: Array<SignalCandidate<KnowledgeResult>>;
 }> => {
   const { tasks } = args.args;
-  if (!tasks || hasTagFilter(args.args.tags))
+  if (
+    !tasks ||
+    hasTagFilter(args.args.tags) ||
+    hasTagFilter(args.args.systemTags)
+  )
     return { vector: [], lexical: [] };
   return signalShardsOf<KnowledgeResult>(
     await resolveTaskSearchLists({

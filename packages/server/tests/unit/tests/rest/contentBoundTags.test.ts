@@ -92,7 +92,6 @@ describe('Content-bound tag keys', () => {
       ['a string', 'screened'],
       ['a non-string entry', [1]],
       ['an empty key', ['']],
-      ['a reserved system key', ['system.verdict']],
       ['a key over 128 characters', ['k'.repeat(129)]],
       [
         'more than 50 keys',

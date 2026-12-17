@@ -7,7 +7,7 @@ import {
 import { type CollectionRow, collections } from 'src/lib/collections';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import { projectSrn } from 'src/lib/srnNames';
-import { buildResourceTagContext } from 'src/lib/tags';
+import { resourceTagCheck } from 'src/lib/tags';
 
 import { requireAuth } from './helpers';
 import { compileReadPolicy } from './readPolicy';
@@ -50,6 +50,8 @@ export const assertItemAllowed = async (args: {
   access: ItemAccess;
   key: string;
   tagBags: TagBag[];
+  /** The stored item's system tags; no write changes them. */
+  systemTags: TagBag;
 }): Promise<void> => {
   requireAuth(args.ctx);
   const itemNotFound = notFound({ noun: 'Item', id: args.key });
@@ -61,15 +63,17 @@ export const assertItemAllowed = async (args: {
     id: args.key,
   });
   for (const tags of bags) {
-    const context = buildResourceTagContext({
+    const { context, systemTagBags } = resourceTagCheck({
       resourceType: 'collection_item',
       tags,
+      systemTags: args.systemTags,
     });
     const allowed = await args.ctx.authUser.isAllowed({
       projectPublicId: args.projectPublicId,
       action: args.action,
       resource,
       context,
+      systemTagBags,
     });
     if (allowed) continue;
     if (args.access === 'read') {
@@ -80,6 +84,7 @@ export const assertItemAllowed = async (args: {
         action: args.action,
         resource,
         context,
+        systemTagBags,
         shownBy: ITEM_READS,
       });
     }
@@ -132,6 +137,7 @@ export const requireItemAccess = async (args: {
     access: args.access,
     key,
     tagBags: args.tagBags(item),
+    systemTags: item?.system_tags,
   });
   return { collection, projectPublicId, item };
 };
@@ -182,7 +188,7 @@ export const requireItemListing = async (args: {
     projectIds: undefined,
     action: args.action,
     resourceType: 'collection_item',
-    parent: { id: collection.publicId, tags: null },
+    parent: { id: collection.publicId, tags: null, systemTags: null },
   });
   if (hasAccess) return { collection, policyWhere: where };
   await collectionAccess.authorizeRead(args);

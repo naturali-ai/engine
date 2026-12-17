@@ -1,18 +1,17 @@
 import { db } from '../db';
 
 /**
- * The provenance a conversation turn carries in its tag bag: which
+ * The provenance a conversation turn carries in its system tags: which
  * conversation it belongs to, whose conversation it is, which agent produced
  * it, and whether it was said or answered.
  *
- * Tags rather than columns because one filter then reaches both knowledge
- * stores — `tags` is the only search filter that scopes documents and memories
- * alike — and because an IAM `iam:ResourceTag/system.actor` condition fences
- * an actor's turns without any code knowing about conversations.
+ * A bag rather than columns because one `system_tags` filter then reaches both
+ * knowledge stores, and an `iam:SystemTag/actor` condition fences an actor's
+ * turns without any code knowing about conversations.
  *
- * `system.actor` is the conversation's **owner**, not the message's author: the
- * owner is stable for the whole conversation and is what an isolation policy
- * names. Per-message authorship is `actor_id` on the message.
+ * `actor` is the conversation's **owner**, not the message's author: the owner
+ * is stable for the whole conversation and is what an isolation policy names.
+ * Per-message authorship is `actor_id` on the message.
  */
 export const conversationMessageTags = (args: {
   conversationPublicId: string;
@@ -21,11 +20,11 @@ export const conversationMessageTags = (args: {
   role: string;
 }): Record<string, string> => {
   const tags: Record<string, string> = {
-    'system.conversation': args.conversationPublicId,
-    'system.role': args.role,
+    conversation: args.conversationPublicId,
+    role: args.role,
   };
-  if (args.ownerActorPublicId) tags['system.actor'] = args.ownerActorPublicId;
-  if (args.agentPublicId) tags['system.agent'] = args.agentPublicId;
+  if (args.ownerActorPublicId) tags.actor = args.ownerActorPublicId;
+  if (args.agentPublicId) tags.agent = args.agentPublicId;
   return tags;
 };
 
@@ -42,7 +41,7 @@ export const ownerActorPublicId = (
 
 /**
  * The stamp a fact learned in a conversation carries, so it answers to the
- * same `system.conversation` / `system.actor` filter the conversation's raw
+ * same `conversation` / `actor` system-tag filter the conversation's raw
  * turns do. Empty for a turn that belongs to no conversation — a bare agent
  * generation has none.
  */
@@ -58,9 +57,9 @@ export const conversationProvenanceTags = async (args: {
   if (!conversation) return {};
 
   const tags: Record<string, string> = {
-    'system.conversation': conversation.publicId,
+    conversation: conversation.publicId,
   };
   const owner = ownerActorPublicId(conversation);
-  if (owner) tags['system.actor'] = owner;
+  if (owner) tags.actor = owner;
   return tags;
 };

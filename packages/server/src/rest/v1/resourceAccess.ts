@@ -49,7 +49,7 @@ import { findSharedUse } from 'src/lib/resourceReferences';
 import { findGranteeScope } from 'src/lib/shares';
 import { isSrnId } from 'src/lib/srn';
 import { projectSrn, type SrnParent } from 'src/lib/srnNames';
-import { buildResourceTagContext } from 'src/lib/tags';
+import { resourceTagCheck } from 'src/lib/tags';
 import { recordAuthorizationDecision } from 'src/middleware/audit';
 
 import {
@@ -224,6 +224,7 @@ const shownToCaller = async (args: {
   projectPublicId: string;
   resource: string;
   context: Record<string, string>;
+  systemTagBags?: readonly Record<string, string>[];
   shownBy: readonly string[];
 }): Promise<boolean> => {
   if (args.shownBy.length === 0) return false;
@@ -232,7 +233,15 @@ const shownToCaller = async (args: {
     authUser.getLabeledPolicies(args.projectPublicId),
     authUser.getSrnLinks(args.resource),
   ]);
-  const chain = { name: args.resource, links, tagBags: [] };
+  const chain = {
+    name: args.resource,
+    links,
+    tagBags:
+      args.systemTagBags?.map(() => {
+        return {};
+      }) ?? [],
+    systemTagBags: args.systemTagBags,
+  };
   return args.shownBy.some((action) => {
     return policyGroupsAllow({
       groups,
@@ -256,6 +265,8 @@ export const readRefusal = async (args: {
   action: string;
   resource: string;
   context: Record<string, string>;
+  /** The system tags of the resource's tagged nodes, as its check passed them. */
+  systemTagBags?: readonly Record<string, string>[];
   /** The reads that list or get this same resource. */
   shownBy: readonly string[];
 }): Promise<DomainError> => {
@@ -306,13 +317,18 @@ const checkContext = (args: {
   resourceType: string;
   scope: ResourceScope;
   actionContext?: Record<string, string>;
-}): Record<string, string> => {
+}): {
+  context: Record<string, string>;
+  systemTagBags: Record<string, string>[];
+} => {
+  const check = resourceTagCheck({
+    resourceType: args.resourceType,
+    tags: args.scope.tags,
+    systemTags: args.scope.systemTags,
+  });
   return {
-    ...buildResourceTagContext({
-      resourceType: args.resourceType,
-      tags: args.scope.tags,
-    }),
-    ...args.actionContext,
+    context: { ...check.context, ...args.actionContext },
+    systemTagBags: check.systemTagBags,
   };
 };
 
@@ -397,12 +413,12 @@ export const authorizeResource = async (args: {
     parent: args.parent,
     id: args.resourceId,
   });
-  const context = checkContext({ ...args, scope: args.scope });
+  const check = checkContext({ ...args, scope: args.scope });
   const allowed = await ctx.authUser.isAllowed({
     projectPublicId: args.scope.projectPublicId,
     action: args.action,
     resource,
-    context,
+    ...check,
   });
 
   if (!allowed) {
@@ -413,7 +429,7 @@ export const authorizeResource = async (args: {
         notFound,
         action: args.action,
         resource,
-        context,
+        ...check,
         shownBy: args.shownBy,
       });
     }

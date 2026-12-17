@@ -401,8 +401,8 @@ importers:
   packages/sdk:
     dependencies:
       '@ttoss/iam':
-        specifier: ^0.4.0
-        version: 0.4.0
+        specifier: ^0.5.0
+        version: 0.5.0
     devDependencies:
       '@hey-api/openapi-ts':
         specifier: ^0.99.0
@@ -492,11 +492,11 @@ importers:
         specifier: ^0.13.1
         version: 0.13.1(supports-color@8.1.1)
       '@ttoss/iam':
-        specifier: ^0.4.0
-        version: 0.4.0
+        specifier: ^0.5.0
+        version: 0.5.0
       '@ttoss/iam-postgresdb':
-        specifier: ^0.2.2
-        version: 0.2.2(@ttoss/iam@0.4.0)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))
+        specifier: ^0.3.0
+        version: 0.3.0(@ttoss/iam@0.5.0)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))
       '@ttoss/oauth-client':
         specifier: ^0.10.2
         version: 0.10.2
@@ -5138,14 +5138,14 @@ packages:
   '@ttoss/i18n-core@0.10.1':
     resolution: {integrity: sha512-rcmuzRs1O5gWnhJrE08Efej60RVwBiqpVggZXS4L/doaRDsohCqXzJydkxeTG/T9uZH96lxjOKJYkHQ08GKrqg==}
 
-  '@ttoss/iam-postgresdb@0.2.2':
-    resolution: {integrity: sha512-WNGXGI3UAyEEjp3BrR5Ge5ukx5pHAw5O1UD8nBHy2KOy37Sghlm39yAdn52isnQyKjpP8npFlcZE3yrsln843Q==}
+  '@ttoss/iam-postgresdb@0.3.0':
+    resolution: {integrity: sha512-Gxg4M91+9baqrvmchbZl6n6D3Nh03T3Wdu7NFSlJ55HCbmDcpq8Z1cIGQRoCXvIzYQczaVeZE5BJqPIbhot5Zg==}
     peerDependencies:
-      '@ttoss/iam': ^0.4.0
+      '@ttoss/iam': ^0.5.0
       sequelize: ^6.37.8
 
-  '@ttoss/iam@0.4.0':
-    resolution: {integrity: sha512-zLfNGajWOHHZYyyAz/xOzn48UvMh5AkTGp9Xx6pNb3gVwBaLZjT0CYDGFgNWIWc2p232/mUmH81eXdSGcxnzNQ==}
+  '@ttoss/iam@0.5.0':
+    resolution: {integrity: sha512-ATlVCSXq9QnzRgQ95EOMarrsEKYnuJCE+RkyJUW8dXuC/9iPt3hlBbJt/LCaNikLRjW5CqZ/ueVG+DABRq9PtQ==}
 
   '@ttoss/ids@0.9.0':
     resolution: {integrity: sha512-tx0VT8MaW0WCTRORo8HCTsASo/M9H1nt8T6oIotVa54WOIPLZhfPf+w3qCHOM8l6mCkrF/89AV8ipaJydqzeAA==}
@@ -19917,12 +19917,12 @@ snapshots:
     dependencies:
       '@formatjs/intl': 6.1.5
 
-  '@ttoss/iam-postgresdb@0.2.2(@ttoss/iam@0.4.0)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))':
+  '@ttoss/iam-postgresdb@0.3.0(@ttoss/iam@0.5.0)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))':
     dependencies:
-      '@ttoss/iam': 0.4.0
+      '@ttoss/iam': 0.5.0
       sequelize: 6.37.8(pg@8.23.1)(supports-color@8.1.1)
 
-  '@ttoss/iam@0.4.0': {}
+  '@ttoss/iam@0.5.0': {}
 
   '@ttoss/ids@0.9.0': {}
 

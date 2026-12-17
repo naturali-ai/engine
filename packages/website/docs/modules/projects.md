@@ -338,7 +338,7 @@ Both transitions emit a [webhook event](./webhooks.md): `projects.paused` and `p
 - A write that sets a key itself keeps it.
 - Tag-only writes, and writes that re-send the stored value, keep them.
 - Removing a key from the list does not restore tags already removed.
-- Each key is a non-empty tag key outside the reserved `system.` prefix; `null` or `[]` names none. Anything else is `400 VALIDATION_FAILED`.
+- Each key is a non-empty tag key; `null` or `[]` names none. Anything else is `400 VALIDATION_FAILED`.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>

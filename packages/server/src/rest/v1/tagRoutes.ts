@@ -2,7 +2,7 @@ import type { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 import { isPlainObject } from 'src/lib/plainObject';
-import { assertNoSystemTagKeys, isStringRecord } from 'src/lib/tags';
+import { isStringRecord } from 'src/lib/tags';
 
 import { type AuthenticatedContext, requireAuth } from './helpers';
 
@@ -82,7 +82,7 @@ export const registerTagRoutes = <TResource>(args: {
       }
       ctx.body = await args.writeTags({
         resource,
-        tags: assertNoSystemTagKeys(body),
+        tags: body,
         merge,
       });
     };

@@ -224,10 +224,10 @@ const createTextMessage = async (
     projectId: conversation.projectId,
     content: args.message,
     system: { module: 'conversations', dir: args.conversationId },
-    // The turn's author is an actor or agent, recorded in its tags.
+    // The turn's author is an actor or agent, recorded in its system tags.
     createdBy: null,
     embedAs: args.embedAs,
-    tags: conversationMessageTags({
+    systemTags: conversationMessageTags({
       conversationPublicId: args.conversationId,
       ownerActorPublicId: ownerActorPublicId(conversation),
       agentPublicId: args.agentId,

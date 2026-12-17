@@ -45,6 +45,7 @@ export const mapDocument = (doc: MappableDocument) => {
     title: doc.title ?? undefined,
     metadata: doc.metadata ?? undefined,
     tags: doc.tags ?? undefined,
+    system_tags: doc.systemTags ?? {},
     ...mapDocumentChunkConfig(doc),
     status: doc.status as
       'pending' | 'processing' | 'ready' | 'failed' | 'withdrawn' | undefined,

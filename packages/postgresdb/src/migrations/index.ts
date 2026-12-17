@@ -128,6 +128,7 @@ import { guardrailOutcomesContracted } from './2026-12-14-guardrailOutcomesContr
 import { orchestrationNodePromptAgentOnlyContracted } from './2026-12-14-orchestrationNodePromptAgentOnlyContracted';
 import { taskDependencyDecisionEnd } from './2026-12-14-taskDependencyDecisionEnd';
 import { decisionMetadataJsonbContracted } from './2026-12-15-decisionMetadataJsonbContracted';
+import { systemTags } from './2026-12-17-systemTags';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -277,4 +278,5 @@ export const MIGRATIONS: Migration[] = [
   approvalItemsDropped,
   decisionMetadataJsonb,
   decisionMetadataJsonbContracted,
+  systemTags,
 ];

@@ -138,7 +138,6 @@ paths:
         - QUOTA_STORAGE_EXCEEDED
         - QUOTA_UNENFORCEABLE
         - RESERVED_PATH
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -346,7 +345,6 @@ paths:
         - QUOTA_STORAGE_EXCEEDED
         - QUOTA_UNENFORCEABLE
         - REPLAY_REFUSED
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_FOUND
         - SESSION_NOT_FOUND
@@ -699,7 +697,6 @@ paths:
         - QUOTA_STORAGE_EXCEEDED
         - QUOTA_UNENFORCEABLE
         - RESERVED_PATH
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -2194,6 +2191,8 @@ components:
           description: The document's tag bag. Absent when none were set.
           allOf:
             - $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          $ref: './tags.yaml#/components/schemas/SystemTagBag'
         status:
           type: string
           enum: [pending, processing, ready, failed, withdrawn]

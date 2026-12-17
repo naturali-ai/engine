@@ -11,9 +11,9 @@ const routesDir = fileURLToPath(
 /**
  * `iam:RequestTag/<key>` reads the tags a request writes, so a route that
  * writes caller tags must declare them before it authorizes the write: one that
- * does not answers a Deny on that key with silence, a fail-open. Every caller
- * tag bag passes `assertNoSystemTagKeys`, so a handler calling it is a tag
- * write, and its `declareBodyTags(ctx)` must come before its first `await`,
+ * does not answers a Deny on that key with silence, a fail-open. A handler
+ * reading `body.tags` is a tag write, and its `declareBodyTags(ctx)` must come
+ * before its first `await`,
  * where the permission check runs. The tag sub-resources declare in
  * `tagRoutes.ts` itself, ahead of `resolve`.
  */
@@ -28,6 +28,9 @@ const handlersOf = (source) => {
   });
 };
 
+/** Handlers that read `body.tags` as a search filter, never a write. */
+const TAG_FILTERS = new Set(['knowledge.ts: post /knowledge/search']);
+
 const files = fs.readdirSync(routesDir).filter((file) => {
   return file.endsWith('.ts') && file !== 'tagRoutes.ts';
 });
@@ -35,12 +38,15 @@ const files = fs.readdirSync(routesDir).filter((file) => {
 const tagWriters = files.flatMap((file) => {
   return handlersOf(fs.readFileSync(path.join(routesDir, file), 'utf8'))
     .filter((handler) => {
-      return handler.includes('assertNoSystemTagKeys(');
+      return /\bbody\.tags\b/.test(handler);
     })
     .map((handler) => {
       const [, method, route] =
         /Router\.(\w+)\(\s*'([^']+)'/.exec(handler) ?? [];
       return { name: `${file}: ${method} ${route}`, handler };
+    })
+    .filter(({ name }) => {
+      return !TAG_FILTERS.has(name);
     });
 });
 

@@ -30,6 +30,7 @@ export const authorizeMemoryStore = async (args: {
         projectPublicId,
         memoryStoreId: memoryStore.id,
         tags: memoryStore.tags,
+        systemTags: memoryStore.system_tags,
         child: args.child,
       }),
     },

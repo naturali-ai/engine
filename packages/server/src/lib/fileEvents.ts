@@ -23,6 +23,7 @@ export const mapFile = (args: {
     size: file.size,
     metadata: file.metadata ?? undefined,
     tags: file.tags ?? undefined,
+    system_tags: file.systemTags ?? {},
     expires_at: file.expiresAt ?? null,
     delete_after: file.deleteAfter ?? null,
     consumed_by_generation_id: file.consumedByGenerationId ?? null,

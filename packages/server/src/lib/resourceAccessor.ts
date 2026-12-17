@@ -68,6 +68,8 @@ export type ResourceScope = {
   projectPublicId: string;
   /** `null` for a model with no `tags` column: a condition reads no pairs. */
   tags: Record<string, string> | null;
+  /** `null` for a model with no `system_tags` column. */
+  systemTags: Record<string, string> | null;
 };
 
 const log = createDebug('naturali-engine:resourceAccessor');
@@ -82,6 +84,7 @@ type ScopedProjectRow = {
   projectId?: unknown;
   project?: { publicId?: unknown } | null;
   tags?: unknown;
+  systemTags?: unknown;
 };
 
 /**
@@ -227,8 +230,9 @@ export const makeResourceAccessor = <TRow extends { id?: unknown }>(config: {
     // A JSONB column is `unknown` until something checks it; a bag that is not
     // flat strings is no bag, not a bag to coerce (`.claude/rules/tags.md`).
     const tags = isStringRecord(row?.tags) ? row.tags : null;
+    const systemTags = isStringRecord(row?.systemTags) ? row.systemTags : null;
 
-    return { projectId, projectPublicId, tags };
+    return { projectId, projectPublicId, tags, systemTags };
   };
 
   /**

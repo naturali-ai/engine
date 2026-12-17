@@ -21,7 +21,6 @@ import {
 } from './memoryRuleHandlers';
 import { findHandlerAgentIds, findMemoryRulesForEvent } from './memoryRules';
 import { isPlainObject } from './plainObject';
-import { stripSystemTagKeys } from './tags';
 import { parseWorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:memoryRules');
@@ -152,7 +151,7 @@ const writeCandidates = async (args: {
   const summary = emptySummary(args.facts.length);
   const memoryStoreId = args.rule.memoryStoreId;
   // Stamped once for the firing, not per fact: a fact learned in an actor's
-  // conversation answers to the same `system.actor` filter its raw turns do,
+  // conversation answers to the same `actor` system tag its raw turns do,
   // so one request returns both.
   const provenance = await conversationProvenanceTags({
     conversationPublicId: args.turn.conversationPublicId,
@@ -169,9 +168,8 @@ const writeCandidates = async (args: {
         memoryStoreId,
         actorId: args.ownerActorId,
         content: fact.content,
-        // A handler is model-authored, so a `system.*` key it proposed is
-        // dropped rather than trusted; the runtime's own stamp wins.
-        tags: { ...stripSystemTagKeys(fact.tags ?? {}), ...provenance },
+        tags: fact.tags,
+        systemTags: provenance,
         sourceConversationPublicId: args.turn.conversationPublicId,
         // No thresholds: the rule door always uses the store's effective pair.
         assertion: {

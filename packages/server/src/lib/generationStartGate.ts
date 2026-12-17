@@ -2,7 +2,7 @@ import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { resolveAgentForGeneration } from './agentGenerationRecovery';
 import { projectSrn } from './srnNames';
-import { buildResourceTagContext } from './tags';
+import { resourceTagCheck } from './tags';
 import { assertAllowedUnder, type GateCheck } from './turnAuthority';
 import { type WorkAuthority, workAuthorityMissing } from './workAuthority';
 
@@ -16,7 +16,7 @@ type GenerationStart = {
 const sessionStart = async (sessionId: string): Promise<GateCheck | null> => {
   const session = await db.Session.findOne({
     where: { publicId: sessionId },
-    attributes: ['tags', 'agentPublicId'],
+    attributes: ['tags', 'systemTags', 'agentPublicId'],
     include: [{ model: db.Project, as: 'project', attributes: ['publicId'] }],
   });
   const projectPublicId = session?.project?.publicId as string | undefined;
@@ -30,9 +30,10 @@ const sessionStart = async (sessionId: string): Promise<GateCheck | null> => {
       parent: { type: 'agent', id: session.agentPublicId },
       id: sessionId,
     }),
-    context: buildResourceTagContext({
+    ...resourceTagCheck({
       resourceType: 'session',
       tags: session.tags,
+      systemTags: session.systemTags,
     }),
   };
 };

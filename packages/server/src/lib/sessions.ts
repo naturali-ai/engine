@@ -267,6 +267,7 @@ export const findSessionAccess = async (args: {
   projectPublicId: string;
   actorPublicId: string | null;
   tags: Record<string, string> | null;
+  systemTags: Record<string, string> | null;
 } | null> => {
   const session = await db.Session.findOne({
     where: { publicId: args.sessionId },
@@ -292,6 +293,7 @@ export const findSessionAccess = async (args: {
     projectPublicId: row.project?.publicId as string,
     actorPublicId: row.actor?.publicId ?? null,
     tags: session.tags,
+    systemTags: session.systemTags,
   };
 };
 

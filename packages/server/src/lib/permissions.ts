@@ -1,8 +1,8 @@
 import {
   type AuthorizationCheck,
-  createAuthorizer,
   createRefusals,
   type LabeledPolicySets as LibraryLabeledPolicySets,
+  type Refusal,
 } from '@ttoss/iam';
 import createDebug from 'debug';
 
@@ -62,6 +62,8 @@ type PolicySetsCheck = AuthorizationCheck & {
   projectPublicId: string;
   /** A shared resource of the same project the resource is reached through. */
   via?: string;
+  /** The system tags of the nodes `tagBags` names, in its order. */
+  systemTagBags?: readonly Record<string, string>[];
 };
 
 /**
@@ -75,7 +77,7 @@ export type LoadSrnLinks = (args: {
   via?: string;
 }) => Promise<SrnLink[]>;
 
-const { policyGroupsAllow: groupsAllow } = createRefusals({
+const { findRefusal, policyGroupsAllow: groupsAllow } = createRefusals({
   evaluator: IAM_EVALUATOR,
 });
 
@@ -93,6 +95,81 @@ export const policyGroupsAllow = (args: {
   return groupsAllow(args);
 };
 
+const refusalKey = (action: string, name?: string): string => {
+  return `${action}\n${name ?? ''}`;
+};
+
+/**
+ * `createAuthorizer` of `@ttoss/iam` with the check's `systemTagBags` on the
+ * chain, which the library's authorizer does not carry: a node with system
+ * tags and no tag bag of its own gets an empty one, so the two lists pair.
+ */
+const createChainAuthorizer = (args: {
+  getSets: (check: PolicySetsCheck) => Promise<LabeledPolicySets>;
+  loadLinks: (link: {
+    name: string;
+    check: PolicySetsCheck;
+  }) => Promise<SrnLink[]>;
+}) => {
+  const refusals = new Map<string, Refusal<DeniedPrincipal>>();
+  const checkedNames = (check: PolicySetsCheck): string[] => {
+    const names = [
+      ...(check.resource === undefined ? [] : [check.resource]),
+      ...(check.resources ?? []),
+    ];
+    if (names.length > 0) return names;
+    return [
+      buildSrn({ steps: [{ type: 'project', id: check.projectPublicId }] }),
+    ];
+  };
+  const chainOf = async (check: PolicySetsCheck): Promise<SrnChain> => {
+    const [name, ...aliases] = checkedNames(check);
+    const tagBags =
+      check.tagBags ??
+      check.systemTagBags?.map(() => {
+        return {};
+      }) ??
+      [];
+    return {
+      name,
+      aliases,
+      resourceType: check.resourceType,
+      links: await args.loadLinks({ name, check }),
+      tagBags,
+      systemTagBags: check.systemTagBags,
+    };
+  };
+  const decide = async (check: PolicySetsCheck): Promise<boolean> => {
+    const [groups, chain] = await Promise.all([
+      args.getSets(check),
+      chainOf(check),
+    ]);
+    const refusal = findRefusal({
+      groups,
+      chain,
+      action: check.action,
+      context: check.context,
+    });
+    if (!refusal) return true;
+    for (const name of [undefined, ...checkedNames(check)]) {
+      refusals.set(refusalKey(check.action, name), refusal);
+    }
+    return false;
+  };
+  const refusedBy = (query: {
+    action: string;
+    resource: string | null;
+  }): Refusal<DeniedPrincipal> | undefined => {
+    return (
+      (query.resource === null
+        ? undefined
+        : refusals.get(refusalKey(query.action, query.resource))) ??
+      refusals.get(refusalKey(query.action))
+    );
+  };
+  return { isAllowed: decide, refusedBy };
+};
+
 /**
  * Authorizer over policy sets that must each allow the request, confined to
  * one project. `getSets` is read per check of its project, so a revoked policy
@@ -108,8 +185,7 @@ export const createPolicySetsIsAllowed = (args: {
 }): ((reqArgs: PolicySetsCheck) => Promise<boolean>) & {
   refusedBy: RefusedBy;
 } => {
-  const authorizer = createAuthorizer<DeniedPrincipal, PolicySetsCheck>({
-    evaluator: IAM_EVALUATOR,
+  const authorizer = createChainAuthorizer({
     getSets: (check) => {
       return args.getSets(check.projectPublicId);
     },
@@ -118,11 +194,6 @@ export const createPolicySetsIsAllowed = (args: {
         name,
         actingProjectPublicId: check.projectPublicId,
         via: check.via,
-      });
-    },
-    defaultResource: (check) => {
-      return buildSrn({
-        steps: [{ type: 'project', id: check.projectPublicId }],
       });
     },
   });

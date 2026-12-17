@@ -246,10 +246,11 @@ const writeMemoryAsAgent = async (
   if (!memoryStore) {
     return { error: `Memory store ${args.writeMemoryStoreId} not found` };
   }
-  const { resource, context } = memoryStoreTarget({
+  const { resource, context, systemTagBags } = memoryStoreTarget({
     projectPublicId: memoryStore.projectPublicId,
     memoryStoreId: args.writeMemoryStoreId,
     tags: memoryStore.tags,
+    systemTags: memoryStore.systemTags,
     child: 'memory',
   });
   try {
@@ -261,6 +262,7 @@ const writeMemoryAsAgent = async (
           action,
           resource,
           context,
+          systemTagBags,
         };
       }),
     });
@@ -420,12 +422,13 @@ export const writeMemoryEditChecks = async (args: {
     'writeMemoryEditChecks: store=%s',
     memoryStore ? writeMemoryStoreId : '*'
   );
-  const { resource, context } =
+  const { resource, context, systemTagBags } =
     memoryStore && writeMemoryStoreId
       ? memoryStoreTarget({
           projectPublicId: args.projectPublicId,
           memoryStoreId: writeMemoryStoreId,
           tags: memoryStore.tags,
+          systemTags: memoryStore.systemTags,
           child: 'memory',
         })
       : {
@@ -434,9 +437,10 @@ export const writeMemoryEditChecks = async (args: {
             type: 'memory_store',
           }),
           context: {},
+          systemTagBags: undefined,
         };
   return MEMORY_WRITE_ACTIONS.map((action) => {
-    return { action, resource, context };
+    return { action, resource, context, systemTagBags };
   });
 };
 

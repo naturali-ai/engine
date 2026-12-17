@@ -31,7 +31,7 @@ import { missingInstructions } from './playbookMissingInstructions';
 import { DEFAULT_KNOWLEDGE_SEARCH_TOP_K } from './requestBounds';
 import { resourceWorkAuthority } from './resourceWork';
 import { projectSrn } from './srnNames';
-import { buildResourceTagContext } from './tags';
+import { resourceTagCheck } from './tags';
 import { authUserUnder } from './turnAuthority';
 import { forWork, type WorkAuthority } from './workAuthority';
 
@@ -132,9 +132,10 @@ const readableBy = (authority: WorkAuthority | null) => {
         id: row.publicId,
       }),
       // A playbook carries no tags, so its cases' checks read none.
-      context: buildResourceTagContext({
+      ...resourceTagCheck({
         resourceType: 'playbook_case',
         tags: null,
+        systemTags: null,
       }),
     });
   };

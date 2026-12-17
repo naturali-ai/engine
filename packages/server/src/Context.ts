@@ -33,6 +33,8 @@ export type AuthUser = {
     via?: string;
     /** One tag bag per tagged node of the resource's chain. */
     tagBags?: readonly Record<string, string>[];
+    /** The system tags of the same nodes, in the same order. */
+    systemTagBags?: readonly Record<string, string>[];
     context?: Record<string, string>;
   }) => Promise<boolean>) & { refusedBy: RefusedBy };
   /**

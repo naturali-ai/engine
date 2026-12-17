@@ -1,21 +1,13 @@
 import type { Context } from 'src/Context';
 import { pathResourceSrns } from 'src/lib/srnNames';
-import { buildResourceTagContext } from 'src/lib/tags';
+import { resourceTagCheck } from 'src/lib/tags';
 
 type FileAccessRecord = {
   id: string;
   projectId: string;
   path?: string | null;
   tags?: Record<string, string> | null;
-};
-
-const buildFileTagContext = (args: {
-  file: Pick<FileAccessRecord, 'tags'>;
-}): Record<string, string> => {
-  return buildResourceTagContext({
-    resourceType: 'file',
-    tags: args.file.tags,
-  });
+  systemTags: Record<string, string> | null | undefined;
 };
 
 const buildFileResources = (args: {
@@ -44,7 +36,11 @@ export const fileAccessCheck = (args: {
     projectPublicId: args.file.projectId,
     action: args.action,
     resources: buildFileResources({ file: args.file }),
-    context: buildFileTagContext({ file: args.file }),
+    ...resourceTagCheck({
+      resourceType: 'file',
+      tags: args.file.tags,
+      systemTags: args.file.systemTags,
+    }),
   };
 };
 

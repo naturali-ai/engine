@@ -17,12 +17,7 @@ import {
 import { emptyPage } from 'src/lib/pagination';
 import { projectSrn } from 'src/lib/srnNames';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
-import {
-  assertNoSystemTagKeys,
-  mergeTags,
-  readNullableTagBag,
-  readTagQuery,
-} from 'src/lib/tags';
+import { mergeTags, readNullableTagBag, readTagQuery } from 'src/lib/tags';
 import { setAuditResourceHint } from 'src/middleware/audit';
 
 import {
@@ -166,7 +161,7 @@ collectionsRouter.put(
     requireAuth(ctx);
     const action = 'collections:PutCollectionItem';
     const body = ctx.request.body as ItemBody;
-    const tags = assertNoSystemTagKeys(readNullableTagBag(body.tags));
+    const tags = readNullableTagBag(body.tags);
     const { collection } = await requireItemAccess({
       ctx,
       action,
@@ -195,7 +190,7 @@ collectionsRouter.patch(
   async (ctx: Context) => {
     declareBodyTags(ctx);
     const body = ctx.request.body as ItemBody;
-    const tags = assertNoSystemTagKeys(readNullableTagBag(body.tags));
+    const tags = readNullableTagBag(body.tags);
     const { collection } = await requireCollectionItem({
       ctx,
       action: 'collections:UpdateCollectionItem',
@@ -261,6 +256,7 @@ registerTagRoutes({
       access: 'write',
       key: resource.item.key,
       tagBags: [next],
+      systemTags: resource.item.system_tags,
     });
     return updateCollectionItemTags({
       collection: resource.collection,

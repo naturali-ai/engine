@@ -90,7 +90,6 @@ paths:
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -260,7 +259,6 @@ paths:
       operationId: updateMemoryStore
       x-raises:
         - FORBIDDEN
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -861,6 +859,8 @@ components:
             Key-value tags for filtering in knowledge search.
           allOf:
             - $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          $ref: './tags.yaml#/components/schemas/SystemTagBag'
         duplicate_threshold:
           type: number
           nullable: true

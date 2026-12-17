@@ -2,19 +2,20 @@ import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 import type { getConversation } from 'src/lib/conversations';
 import { projectSrn } from 'src/lib/srnNames';
-import { buildResourceTagContext } from 'src/lib/tags';
+import { resourceTagCheck } from 'src/lib/tags';
 
 import { requireAllowed } from './resourceAccess';
 import { assertServedActorItem } from './servedActor';
 
 export type ConversationRecord = Awaited<ReturnType<typeof getConversation>>;
 
-export const buildConversationContext = (
+export const conversationTagCheck = (
   conversation: NonNullable<ConversationRecord>
-): Record<string, string> => {
-  return buildResourceTagContext({
+) => {
+  return resourceTagCheck({
     resourceType: 'conversation',
     tags: conversation.tags,
+    systemTags: conversation.system_tags,
   });
 };
 
@@ -46,7 +47,7 @@ export const requireConversationAccess = async (args: {
         type: 'conversation',
         id: conversation.id,
       }),
-      context: buildConversationContext(conversation),
+      ...conversationTagCheck(conversation),
     },
     notFound: args.notFound,
   });

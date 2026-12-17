@@ -34,6 +34,7 @@ type Memory = {
   id: string;
   content: string;
   tags: Record<string, string> | null;
+  system_tags: Record<string, string>;
   actor_id: string | null;
 };
 
@@ -726,10 +727,10 @@ describe('Memory rule dispatch', () => {
         .send({ role: 'user', message: 'Did my renewal go through?' });
       expect(question.status).toBe(201);
       stub.replies.turn = 'Your renewal is confirmed.';
-      // A handler is model-authored, so a reserved key it proposes is dropped
-      // and the real provenance stamped in its place.
+      // A handler is model-authored and writes `tags` only: a key it proposes
+      // stays a tenant tag, and the provenance is stamped in `system_tags`.
       stub.replies.handler =
-        '{"facts":[{"content":"The renewal is confirmed","tags":{"topic":"billing","system.actor":"actor_impostor"}}]}';
+        '{"facts":[{"content":"The renewal is confirmed","tags":{"topic":"billing","actor":"actor_impostor"}}]}';
 
       const generated = await asAdmin()
         .post(
@@ -744,8 +745,11 @@ describe('Memory rule dispatch', () => {
       expect(memories[0].content).toBe('The renewal is confirmed');
       expect(memories[0].tags).toEqual({
         topic: 'billing',
-        'system.conversation': conversation.body.id,
-        'system.actor': actor.body.id,
+        actor: 'actor_impostor',
+      });
+      expect(memories[0].system_tags).toEqual({
+        conversation: conversation.body.id,
+        actor: actor.body.id,
       });
       expect(memories[0].actor_id).toBe(actor.body.id);
 
@@ -790,9 +794,9 @@ describe('Memory rule dispatch', () => {
       const memories = await waitForMemories(storeId);
       expect(memories).toHaveLength(1);
       expect(memories[0].actor_id).toBe(actor.body.id);
-      expect(memories[0].tags).toMatchObject({
-        'system.conversation': session.body.conversation_id,
-        'system.actor': actor.body.id,
+      expect(memories[0].system_tags).toEqual({
+        conversation: session.body.conversation_id,
+        actor: actor.body.id,
       });
     });
   });
@@ -859,8 +863,8 @@ describe('Memory rule dispatch', () => {
           return memory.content;
         })
       ).toEqual(['The renewal is confirmed']);
-      expect(memories[0].tags).toMatchObject({
-        'system.conversation': session.body.conversation_id,
+      expect(memories[0].system_tags).toMatchObject({
+        conversation: session.body.conversation_id,
       });
       const [handler] = requestsOf('handler');
       expect(handler.text).toContain('Your renewal is confirmed.');
@@ -931,8 +935,8 @@ describe('Memory rule dispatch', () => {
           return memory.content;
         })
       ).toEqual(['The refund was issued']);
-      expect(memories[0].tags).toMatchObject({
-        'system.conversation': conversation.body.id,
+      expect(memories[0].system_tags).toMatchObject({
+        conversation: conversation.body.id,
       });
       const [handler] = requestsOf('handler');
       expect(handler.text).toContain('Your refund was issued.');

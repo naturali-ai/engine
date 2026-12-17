@@ -72,7 +72,11 @@ export const resolveMemoryListing = async (args: {
     projectIds: undefined,
     action: args.action,
     resourceType: 'memory',
-    parent: { id: memoryStore.id, tags: memoryStore.tags ?? null },
+    parent: {
+      id: memoryStore.id,
+      tags: memoryStore.tags ?? null,
+      systemTags: memoryStore.system_tags ?? null,
+    },
   });
   if (hasAccess) return { memoryStore, memoryStoreRowId, policyWhere: where };
   await resolveMemoryStoreForAction({ ...args, child: null });
@@ -121,6 +125,7 @@ export const resolveEntryForAction = async (args: {
     action,
     resource,
     tagBags: [memoryStore.tags ?? {}, entry.tags ?? {}],
+    systemTagBags: [memoryStore.system_tags ?? {}, entry.system_tags ?? {}],
   });
   if (!allowed) {
     throw await resourceRefusal({

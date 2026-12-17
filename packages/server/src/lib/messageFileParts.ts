@@ -58,6 +58,7 @@ const readableFile = async (args: FilePartArgs) => {
           projectId: file.project.publicId,
           path: file.path,
           tags: file.tags,
+          systemTags: file.systemTags,
         },
       }),
     ],

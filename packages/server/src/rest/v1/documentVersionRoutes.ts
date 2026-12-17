@@ -30,6 +30,7 @@ type DocumentForPermission = {
   id: string;
   path?: string;
   tags?: Record<string, string>;
+  system_tags: Record<string, string> | undefined;
 } & ProjectOwned;
 
 type RegisterArgs = {

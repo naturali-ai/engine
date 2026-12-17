@@ -23,12 +23,7 @@ import {
   updateMemoryStore,
   updateMemoryStoreTags,
 } from 'src/lib/memoryStores';
-import {
-  assertNoSystemTagKeys,
-  readNullableTagBag,
-  readTagBag,
-  readTagQuery,
-} from 'src/lib/tags';
+import { readNullableTagBag, readTagBag, readTagQuery } from 'src/lib/tags';
 
 import {
   type AuthenticatedContext,
@@ -182,7 +177,7 @@ memoryStoresRouter.post('/memory-stores', async (ctx: Context) => {
     supersede_threshold?: unknown;
   };
 
-  const tags = assertNoSystemTagKeys(readTagBag(body.tags));
+  const tags = readTagBag(body.tags);
   const duplicateThreshold = readThreshold({
     value: body.duplicate_threshold,
     field: 'duplicate_threshold',
@@ -253,7 +248,7 @@ memoryStoresRouter.put(
       id: ctx.params.memory_store_id,
       name: body.name,
       description: body.description,
-      tags: assertNoSystemTagKeys(readNullableTagBag(body.tags)),
+      tags: readNullableTagBag(body.tags),
       duplicateThreshold,
       supersedeThreshold,
     });

@@ -447,15 +447,27 @@ describe('Collections', () => {
       expect(response.body.error.meta.field).toBe('key');
     });
 
-    test('refuses a reserved tag key', async () => {
+    test('refuses a system_tags write', async () => {
+      const { id } = await createCollection();
+      const response = await putItem({
+        collectionId: id,
+        key: 'k',
+        body: { data: {}, system_tags: { owner: 'x' } },
+      });
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    });
+
+    test('stores a system-looking key as a tenant tag', async () => {
       const { id } = await createCollection();
       const response = await putItem({
         collectionId: id,
         key: 'k',
         body: { data: {}, tags: { 'system.owner': 'x' } },
       });
-      expect(response.status).toBe(400);
-      expect(response.body.error.code).toBe('RESERVED_TAG_KEY');
+      expect(response.status).toBe(201);
+      expect(response.body.tags).toEqual({ 'system.owner': 'x' });
+      expect(response.body.system_tags).toEqual({});
     });
 
     test('returns 401 without a token', async () => {

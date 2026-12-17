@@ -122,7 +122,11 @@ const listed = async (args: {
     resourceType: 'memory',
     projectPublicId: PROJECT,
     links: [],
-    parent: { id: args.store.storeId, tags: args.store.storeTags },
+    parent: {
+      id: args.store.storeId,
+      tags: args.store.storeTags,
+      systemTags: null,
+    },
   });
   if (!compiled.hasAccess) return [];
   return selectedKeys({ where: compiled.where, storePk: args.store.pk });
@@ -340,7 +344,7 @@ describe('compilePolicy on an untagged child of a tagged parent', () => {
       action: 'test:Do',
       resourceType: 'memory_rule',
       projectPublicId: 'prj_1',
-      parent,
+      parent: parent && { ...parent, systemTags: null },
     });
   };
 

@@ -4,11 +4,7 @@ import { emptyPage, paginatedList } from 'src/lib/pagination';
 import { registerResourceFieldMap } from 'src/lib/policyCompiler';
 import { makeResourceAccessor } from 'src/lib/resourceAccessor';
 import { projectSrn, rowSrn } from 'src/lib/srnNames';
-import {
-  applyTagFilter,
-  buildResourceTagContext,
-  mergeTags,
-} from 'src/lib/tags';
+import { applyTagFilter, mergeTags, resourceTagCheck } from 'src/lib/tags';
 
 import { projectScopeWhere } from './projectScope';
 
@@ -42,6 +38,7 @@ const mapMemoryStore = (instance: MemoryStoreRow) => {
     name: instance.name,
     description: instance.description ?? undefined,
     tags: instance.tags ?? undefined,
+    system_tags: instance.systemTags ?? {},
     // Null is "use the algorithm constant", and it is reported as null rather
     // than as the constant: a store that has never set a policy must read
     // differently from one pinned to today's default.
@@ -167,6 +164,7 @@ export const findMemoryStoreIamScope = async (args: {
   id: number;
   projectPublicId: string;
   tags: Record<string, string> | null;
+  systemTags: Record<string, string> | null;
 } | null> => {
   const store = await memoryStores.findByPublicId({
     id: args.id,
@@ -177,6 +175,7 @@ export const findMemoryStoreIamScope = async (args: {
     id: store.id as number,
     projectPublicId: store.project!.publicId,
     tags: store.tags ?? null,
+    systemTags: store.systemTags ?? null,
   };
 };
 
@@ -194,8 +193,13 @@ export const memoryStoreTarget = (args: {
   projectPublicId: string;
   memoryStoreId: string;
   tags: Record<string, string> | null | undefined;
+  systemTags: Record<string, string> | null | undefined;
   child: MemoryStoreChild | null;
-}): { resource: string; context: Record<string, string> } => {
+}): {
+  resource: string;
+  context: Record<string, string>;
+  systemTagBags: Record<string, string>[];
+} => {
   const { projectPublicId: projectId, memoryStoreId: id, child } = args;
   return {
     resource: child
@@ -205,9 +209,10 @@ export const memoryStoreTarget = (args: {
           type: child,
         })
       : projectSrn({ projectId, type: 'memory_store', id }),
-    context: buildResourceTagContext({
+    ...resourceTagCheck({
       resourceType: child ?? 'memory_store',
       tags: args.tags,
+      systemTags: args.systemTags,
     }),
   };
 };

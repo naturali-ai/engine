@@ -388,11 +388,6 @@ export const ERROR_CODES = {
     httpStatus: 409,
     description: 'The project carries no pause, so there is nothing to resume.',
   },
-  RESERVED_TAG_KEY: {
-    httpStatus: 400,
-    description:
-      "The tag key is reserved: keys starting with 'system.' are written by the platform to record which conversation, actor, agent and role a row came from, and cannot be set by a caller.",
-  },
   RESERVED_PATH: {
     httpStatus: 400,
     description:

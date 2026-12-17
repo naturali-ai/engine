@@ -48,7 +48,6 @@ paths:
         - INTERNAL_ERROR
         - INVALID_TEMPLATE_TOKEN
         - INVALID_TOOL_CONTEXT_KEY
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_FOUND
         - SINGLE_SESSION_CONFLICT
@@ -962,7 +961,6 @@ paths:
         - INTERNAL_ERROR
         - INVALID_TEMPLATE_TOKEN
         - INVALID_TOOL_CONTEXT_KEY
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_FOUND
         - UNAUTHORIZED
@@ -1279,6 +1277,8 @@ components:
           example: actor_V1StGXR8Z5jdHi6B
         tags:
           $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          $ref: './tags.yaml#/components/schemas/SystemTagBag'
         auto_generate:
           type: boolean
           default: false

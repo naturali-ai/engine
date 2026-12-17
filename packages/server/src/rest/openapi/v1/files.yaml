@@ -1337,6 +1337,8 @@ components:
           $ref: './metadata.yaml#/components/schemas/MetadataBag'
         tags:
           $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          $ref: './tags.yaml#/components/schemas/SystemTagBag'
         expires_at:
           type: string
           format: date-time

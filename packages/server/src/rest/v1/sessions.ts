@@ -15,12 +15,7 @@ import {
   updateSession,
 } from 'src/lib/sessions';
 import { projectSrn } from 'src/lib/srnNames';
-import {
-  assertNoSystemTagKeys,
-  buildResourceTagContext,
-  readTagBag,
-  readTagQuery,
-} from 'src/lib/tags';
+import { readTagBag, readTagQuery, resourceTagCheck } from 'src/lib/tags';
 import { setAuditResourceHint } from 'src/middleware/audit';
 
 import {
@@ -110,9 +105,10 @@ export const checkSessionAccess = async (
       projectPublicId: access.projectPublicId,
       action,
       resource: sessionSrn({ access, sessionId: ctx.params.session_id }),
-      context: buildResourceTagContext({
+      ...resourceTagCheck({
         resourceType: 'session',
         tags: access.tags,
+        systemTags: access.systemTags,
       }),
     },
     notFound: missing(),
@@ -177,7 +173,7 @@ sessionsRouter.post('/sessions', async (ctx: Context) => {
     projectId: target.projectId,
     agentId: target.agentId,
     name: body.name,
-    tags: assertNoSystemTagKeys(readTagBag(body.tags)),
+    tags: readTagBag(body.tags),
     actorId: servedCreateActor({ ctx, actorId: body.actor_id }),
     autoGenerate: body.auto_generate,
     toolContext: parseNullableToolContextBody({

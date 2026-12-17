@@ -461,13 +461,13 @@ describe('Actors', () => {
       expect(response.body.tags).toEqual({ kind: 'kept' });
     });
 
-    test('a reserved tag key is refused', async () => {
+    test('a system_tags write is refused', async () => {
       const response = await authenticatedTestClient(userToken)
         .patch(`/api/v1/actors/${actorId}`)
-        .send({ tags: { 'system.owner': 'me' } });
+        .send({ system_tags: { owner: 'me' } });
 
       expect(response.status).toBe(400);
-      expect(response.body.error.code).toBe('RESERVED_TAG_KEY');
+      expect(response.body.error.code).toBe('VALIDATION_FAILED');
     });
 
     test('a tag value that is not a string is refused', async () => {

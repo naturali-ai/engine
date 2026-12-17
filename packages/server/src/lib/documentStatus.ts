@@ -78,5 +78,6 @@ export const getDocumentStatus = async (args: { id: string }) => {
     project_id: mapped.project_id,
     path: mapped.path,
     tags: mapped.tags,
+    system_tags: mapped.system_tags,
   };
 };

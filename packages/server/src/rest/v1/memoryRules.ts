@@ -58,6 +58,7 @@ type StoreScope = {
   publicId: string;
   projectPublicId: string;
   tags: Record<string, string> | null;
+  systemTags: Record<string, string> | null;
 };
 
 /** A store's internal scope, read before any check; `404` when it is gone. */
@@ -73,6 +74,7 @@ const findStore = async (args: {
     publicId: id,
     projectPublicId: store.project_id!,
     tags: store.tags ?? null,
+    systemTags: store.system_tags ?? null,
   };
 };
 
@@ -115,6 +117,7 @@ const authorizeRule = async (args: {
     action: args.action,
     resource,
     tagBags: [store.tags ?? {}],
+    systemTagBags: [store.systemTags ?? {}],
   });
   if (!allowed) {
     throw await resourceRefusal({
@@ -174,7 +177,11 @@ memoryRulesRouter.get('/memory-rules', async (ctx: Context) => {
       projectIds: undefined,
       action,
       resourceType: 'memory_rule',
-      parent: { id: store.publicId, tags: store.tags },
+      parent: {
+        id: store.publicId,
+        tags: store.tags,
+        systemTags: store.systemTags,
+      },
     });
     if (!hasAccess) {
       await authorizeStore({ ctx, memoryStorePublicId, action, child: null });

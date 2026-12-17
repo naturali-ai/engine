@@ -356,7 +356,6 @@ paths:
         - CHAT_NOT_FOUND
         - FORBIDDEN
         - IDENTITY_ALREADY_LINKED
-        - RESERVED_TAG_KEY
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
@@ -944,6 +943,8 @@ components:
           example: ['email:ada@example.com', 'x:2244994945']
         tags:
           $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          $ref: './tags.yaml#/components/schemas/SystemTagBag'
         created_at:
           type: string
           format: date-time

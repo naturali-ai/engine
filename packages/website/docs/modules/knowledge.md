@@ -58,6 +58,7 @@ A `KnowledgeResult` is a discriminated union on `source_type`; source-specific f
 | `title`       | `string\|null` | Document title (if set)                                  |
 | `metadata`    | `object` | The document's annotation bag, returned with keys in the exact casing they were written with — not converted between `snake_case` and `camelCase` like other fields. See [Tags and metadata](iam.md#tags-and-metadata) |
 | `tags`        | `object`       | Key-value tags associated with the document              |
+| `system_tags` | `object`       | The document's [system tags](iam.md#system-tags); `{}` when the platform stamped none |
 
 #### Memory result (`source_type: "memory"`)
 
@@ -67,6 +68,7 @@ A `KnowledgeResult` is a discriminated union on `source_type`; source-specific f
 | `memory_store_id`   | `string` | Public ID of the parent memory store (`mstore_` prefix)     |
 | `memory_store_name` | `string` | Human-readable name of the parent memory store              |
 | `tags`              | `object` | The memory's tags; absent when it has none                  |
+| `system_tags`       | `object` | The memory's [system tags](iam.md#system-tags); `{}` when the platform stamped none |
 
 #### Task result (`source_type: "task"`)
 
@@ -99,6 +101,7 @@ The [`POST /knowledge/search`](/docs/api/knowledge/search-knowledge) filters (at
 | `document_paths` | `string[]` | Filter document results to paths starting with these prefixes                              |
 | `document_ids`   | `string[]` | Filter document results to specific document IDs                                           |
 | `tags`           | `object`   | Filter **both** stores to results whose `tags` contain every one of these key-value pairs (exact, case-sensitive) |
+| `system_tags`    | `object`   | Filter **both** stores to results whose own `system_tags` contain every one of these pairs (exact, case-sensitive); reaches conversation turns — see [Platform-written documents](#platform-written-documents) |
 | `include_documents` | `boolean` | Default `true`. `false` leaves the document store out of this search |
 | `include_memories`  | `boolean` | Default `true`. `false` leaves the memory store out of this search |
 | `include_tasks`     | `boolean` | Default `true`. `false` leaves tasks out of this search |
@@ -139,25 +142,28 @@ still matched by the full-text channel.
 
 Each turn is stamped with the conversation, its owner, the agent and the role
 ([what a turn is stamped with](./conversations.md#what-a-turn-is-stamped-with)),
-so `tags` selects them without naming a path:
+in its `system_tags`, so the `system_tags` filter selects them without naming
+a path:
 
 | Question | Request |
 | --- | --- |
-| What did this customer say before? | `tags: { "system.actor": "actor_…" }` — turns and the facts distilled from them |
-| Earlier in this conversation, past the context window | `tags: { "system.conversation": "conv_…" }` |
-| Where did users mention refund delays? | `query` + `tags: { "system.role": "user" }` |
+| What did this customer say before? | `system_tags: { "actor": "actor_…" }` — turns and the facts distilled from them |
+| Earlier in this conversation, past the context window | `system_tags: { "conversation": "conv_…" }` |
+| Where did users mention refund delays? | `query` + `system_tags: { "role": "user" }` |
 
-A `system.*` key in `tags` reaches the reserved root on its own, so it composes
-with `query` without `document_paths`.
+A `system_tags` filter reaches the reserved root on its own, so it composes
+with `query` without `document_paths`. It matches each pair exactly against a
+result's own `system_tags`, never its `tags`, and leaves every task out.
 
 ### Which stores a search reads
 
-`query` and `tags` name no store, so they reach **both**. The store-specific filters narrow *within* a store: `document_paths`, `document_ids` and `metadata` for documents, `memory_store_ids` for memories.
+`query`, `tags` and `system_tags` name no store, so they reach **both**. The store-specific filters narrow *within* a store: `document_paths`, `document_ids` and `metadata` for documents, `memory_store_ids` for memories.
 
 | Request | Documents | Memories |
 | --- | --- | --- |
 | `query` alone | ✅ | ✅ |
 | `tags` alone | ✅ | ✅ |
+| `system_tags` alone | ✅ | ✅ |
 | `query` + `memory_store_ids` | ✅ (project-wide) | ✅ (those stores) |
 | `document_paths` alone | ✅ (those paths) | — |
 | `metadata` alone | ✅ (matching bags) | — |

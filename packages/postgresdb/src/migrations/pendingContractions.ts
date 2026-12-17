@@ -12,4 +12,11 @@ export type PendingContraction = {
   shims: string[];
 };
 
-export const PENDING_CONTRACTIONS: PendingContraction[] = [];
+export const PENDING_CONTRACTIONS: PendingContraction[] = [
+  {
+    expand: '2026-12-17-system-tags',
+    oldShape:
+      'system.* keys in tags of a row the previous release inserts (the system_tags_from_previous_release trigger), iam:ResourceTag/system.<x> conditions it stores, and a nullable system_tags',
+    shims: ['packages/postgresdb/src/utils/systemTags.ts'],
+  },
+];
