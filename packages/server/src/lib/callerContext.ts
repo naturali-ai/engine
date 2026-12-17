@@ -3,8 +3,8 @@ import createDebug from 'debug';
 import { DomainError } from '../errors';
 import { naturaliEngineHeader } from './headerPrefix';
 import { CALLER_CONTEXT_FAMILY, IAM_CONDITIONS } from './iamEngine';
-import { isPlainObject } from './plainObject';
 import { signToken, verifyToken } from './signedTokens';
+import { isStringRecord } from './stringBag';
 
 /**
  * The context the operator asserts for a call made with a tenant's project
@@ -17,9 +17,7 @@ const log = createDebug('naturali-engine:caller-context');
 
 const KEY_GRAMMAR = /^[A-Za-z0-9_.-]{1,64}$/;
 const MAX_ENTRIES = 16;
-const MAX_VALUE_LENGTH = 256;
 export const CALLER_CONTEXT_DEFAULT_TTL_SECONDS = 300;
-export const CALLER_CONTEXT_MAX_TTL_SECONDS = 3600;
 
 export type CallerContext = Record<string, string>;
 
@@ -35,45 +33,26 @@ const invalid = (message: string): DomainError => {
   return new DomainError('VALIDATION_FAILED', message);
 };
 
-/** A context body: 1 to 16 entries, keys in the grammar, non-empty string values. */
-export const readCallerContext = (raw: unknown): CallerContext => {
-  if (!isPlainObject(raw)) throw invalid('context must be an object');
-  const entries = Object.entries(raw);
-  if (entries.length === 0 || entries.length > MAX_ENTRIES) {
+/**
+ * A context body: 1 to 16 entries, keys in the grammar. The request schema
+ * holds the values to strings of 1 to 256 characters.
+ */
+export const readCallerContext = (raw: CallerContext): CallerContext => {
+  const keys = Object.keys(raw);
+  if (keys.length === 0 || keys.length > MAX_ENTRIES) {
     throw invalid(`context holds 1 to ${MAX_ENTRIES} entries`);
   }
-  const context: CallerContext = {};
-  for (const [key, value] of entries) {
+  for (const key of keys) {
     if (!KEY_GRAMMAR.test(key)) {
       throw invalid(`context: '${key}' must match ${KEY_GRAMMAR.source}`);
     }
-    if (
-      typeof value !== 'string' ||
-      value.length === 0 ||
-      value.length > MAX_VALUE_LENGTH
-    ) {
-      throw invalid(
-        `context: '${key}' must be a string of 1 to ${MAX_VALUE_LENGTH} characters`
-      );
-    }
-    context[key] = value;
-  }
-  return context;
-};
-
-export const readCallerContextTtl = (raw: unknown): number => {
-  if (raw === undefined) return CALLER_CONTEXT_DEFAULT_TTL_SECONDS;
-  if (
-    typeof raw !== 'number' ||
-    !Number.isInteger(raw) ||
-    raw < 1 ||
-    raw > CALLER_CONTEXT_MAX_TTL_SECONDS
-  ) {
-    throw invalid(
-      `expires_in must be an integer from 1 to ${CALLER_CONTEXT_MAX_TTL_SECONDS}`
-    );
   }
   return raw;
+};
+
+/** `expires_in` as sent; the request schema holds it to 1 to 3600. */
+export const readCallerContextTtl = (raw: number | undefined): number => {
+  return raw ?? CALLER_CONTEXT_DEFAULT_TTL_SECONDS;
 };
 
 /** The token the operator sends beside a project key of `projectPublicId`. */
@@ -107,13 +86,12 @@ const refused = (reason: 'unverified' | 'project', message: string) => {
   );
 };
 
-const verifiedClaims = (token: string | string[]) => {
-  if (typeof token !== 'string') return null;
+const verifiedClaims = (token: string) => {
   const claims = verifyToken({
     token: token.trim(),
     accept: ['caller-context'],
   });
-  if (!claims || !isPlainObject(claims.ctx)) return null;
+  if (!claims || !isStringRecord(claims.ctx)) return null;
   return { prj: claims.prj, ctx: claims.ctx };
 };
 
@@ -134,7 +112,7 @@ export const requestCallerContext = (args: {
   });
   if (!named) return {};
   const token = args.headers[callerContextHeaderName().toLowerCase()];
-  if (token === undefined) return {};
+  if (typeof token !== 'string') return {};
   const claims = verifiedClaims(token);
   if (!claims) {
     throw refused(
@@ -150,7 +128,7 @@ export const requestCallerContext = (args: {
   }
   const keys: CallerContext = {};
   for (const [key, value] of Object.entries(claims.ctx)) {
-    if (typeof value === 'string') keys[callerContextKey(key)] = value;
+    keys[callerContextKey(key)] = value;
   }
   log(
     'requestCallerContext: project=%s keys=%o',

@@ -119,8 +119,8 @@ iamRouter.post('/iam/caller-context-tokens', async (ctx: Context) => {
   await requireAdmin(ctx, 'iam:CreateCallerContextToken', null);
   const body = ctx.request.body as {
     project_id?: unknown;
-    context?: unknown;
-    expires_in?: unknown;
+    context: Record<string, string>;
+    expires_in?: number;
   };
   ctx.status = 201;
   ctx.body = await issueCallerContextToken({

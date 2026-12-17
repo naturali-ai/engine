@@ -138,6 +138,15 @@ describe('iam:CallerContext', () => {
       expect(Date.parse(res.body.expires_at)).toBeGreaterThan(Date.now());
     });
 
+    test('expires after the expires_in it is given', async () => {
+      const before = Date.now();
+      const res = await mint({ token: adminToken, expires_in: 60 });
+      expect(res.status).toBe(201);
+      const expiresAt = Date.parse(res.body.expires_at);
+      expect(expiresAt).toBeGreaterThanOrEqual(before + 59_000);
+      expect(expiresAt).toBeLessThanOrEqual(Date.now() + 60_000);
+    });
+
     test('is 401 without a credential', async () => {
       const res = await testClient
         .post(ROUTE)
@@ -208,6 +217,16 @@ describe('iam:CallerContext', () => {
 
     test('is denied with no asserted context', async () => {
       const res = await createActor(deniedKey);
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
+    });
+
+    test('is denied when a header only ends in Caller-Context', async () => {
+      const header = await contextToken({ product: 'devanity' });
+      const res = await as(deniedKey)
+        .post('/api/v1/actors')
+        .set('X-Other-Caller-Context', header)
+        .send({ project_id: projectId, name: 'ctx actor' });
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('FORBIDDEN');
     });

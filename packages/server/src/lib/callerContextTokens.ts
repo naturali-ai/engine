@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import {
+  type CallerContext,
   createCallerContextToken,
   readCallerContext,
   readCallerContextTtl,
@@ -13,8 +14,8 @@ const log = createDebug('naturali-engine:caller-context');
 /** A caller context token for an existing project, from a request body. */
 export const issueCallerContextToken = async (args: {
   projectId: unknown;
-  context: unknown;
-  expiresIn: unknown;
+  context: CallerContext;
+  expiresIn: number | undefined;
 }) => {
   const context = readCallerContext(args.context);
   const expiresInSeconds = readCallerContextTtl(args.expiresIn);
