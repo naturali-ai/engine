@@ -821,6 +821,16 @@
         }
       ]
     },
+    "OAUTH_SIGN_IN_IDENTITY_UNKNOWN": {
+      "http_status": 400,
+      "hint": "Sign the person up another way first, or link the provider account to their actor with POST /api/v1/oauth-connections and `link: true`; a sign-in with `create_actor: false` only finds an actor.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/oauth-connections"
+        }
+      ]
+    },
     "ON_BEHALF_OF_INVALID": {
       "http_status": 400,
       "hint": "Forward the tool assertion of the call being served unchanged, within its lifetime, with the API key of the project it names; or drop the header to write as the key.",

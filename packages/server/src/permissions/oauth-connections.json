@@ -17,6 +17,11 @@
       "description": "Get an OAuth connection (tokens are never returned)"
     },
     {
+      "operationId": "redeemOauthSignIn",
+      "action": "oauth-connections:RedeemOauthSignIn",
+      "description": "Spend a sign-in's code for the actor it signed in, without an actor token"
+    },
+    {
       "operationId": "deleteOauthConnection",
       "action": "oauth-connections:DeleteOauthConnection",
       "description": "Revoke and delete an OAuth connection"

@@ -655,4 +655,201 @@ describe('OAuth sign-in', () => {
       expect(own.status).toBe(201);
     });
   });
+  describe('POST /api/v1/oauth-connections/sign-in/redeem', () => {
+    const redeem = (body: Record<string, unknown>, token = setup.userToken) => {
+      return authenticatedTestClient(token)
+        .post('/api/v1/oauth-connections/sign-in/redeem')
+        .send({ project_id: setup.projectId, ...body });
+    };
+
+    test("answers the code's actor, created and profile, and mints no token", async () => {
+      const account = nextAccount();
+      const query = await signIn(xClientId);
+
+      const res = await redeem({ sign_in_code: query.sign_in_code });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        actor_id: expect.stringMatching(/^actor_/),
+        created: true,
+        profile: {
+          id: account.id,
+          name: account.name,
+          username: account.username,
+          avatar_url: `https://img.example.com/${account.id}.png`,
+        },
+      });
+      expect(res.body.access_token).toBeUndefined();
+      expect(res.body.refresh_token).toBeUndefined();
+    });
+
+    test('a code is single-use across redeem and verify', async () => {
+      nextAccount();
+      const query = await signIn(xClientId);
+
+      const first = await redeem({ sign_in_code: query.sign_in_code });
+      const again = await redeem({ sign_in_code: query.sign_in_code });
+      const verified = await verify({ sign_in_code: query.sign_in_code });
+
+      expect(first.status).toBe(200);
+      expect(again.status).toBe(400);
+      expect(again.body.error.code).toBe('OAUTH_SIGN_IN_CODE_INVALID');
+      expect(verified.body.error.code).toBe('OAUTH_SIGN_IN_CODE_INVALID');
+    });
+
+    test('an expired code is refused', async () => {
+      nextAccount();
+      const query = await signIn(xClientId);
+      await db.OauthSignInCode.update(
+        { expiresAt: new Date(Date.now() - 1000) },
+        { where: {} }
+      );
+
+      const res = await redeem({ sign_in_code: query.sign_in_code });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('OAUTH_SIGN_IN_CODE_INVALID');
+    });
+
+    test("another project's credential is refused and leaves the code", async () => {
+      nextAccount();
+      const query = await signIn(xClientId);
+
+      const other = await redeem(
+        { project_id: setup.otherProjectId, sign_in_code: query.sign_in_code },
+        setup.adminToken
+      );
+      const own = await redeem({ sign_in_code: query.sign_in_code });
+
+      expect(other.status).toBe(400);
+      expect(other.body.error.code).toBe('OAUTH_SIGN_IN_CODE_INVALID');
+      expect(own.status).toBe(200);
+    });
+
+    test('400 naming policy_ids when sent', async () => {
+      nextAccount();
+      const query = await signIn(xClientId);
+
+      const res = await redeem({
+        sign_in_code: query.sign_in_code,
+        policy_ids: [tokenPolicy],
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    });
+
+    test('401 unauthenticated', async () => {
+      const res = await testClient
+        .post('/api/v1/oauth-connections/sign-in/redeem')
+        .send({ sign_in_code: 'osic_x' });
+
+      expect(res.status).toBe(401);
+    });
+
+    test('403 without oauth-connections:RedeemOauthSignIn, leaving the code', async () => {
+      nextAccount();
+      const query = await signIn(xClientId);
+      const token = await createScopedPrincipal({
+        adminToken: setup.adminToken,
+        projectId: setup.projectId,
+        username: `signin-noredeem-${crypto.randomUUID()}`,
+        actions: ['actors:GetActor', 'actors:CreateActorToken'],
+      });
+
+      const res = await redeem({ sign_in_code: query.sign_in_code }, token);
+      const own = await redeem({ sign_in_code: query.sign_in_code });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(own.status).toBe(200);
+    });
+  });
+
+  describe('a sign-in started with create_actor false', () => {
+    const startExisting = (token = setup.userToken) => {
+      return authenticatedTestClient(token)
+        .post('/api/v1/oauth-connections')
+        .send({
+          oauth_client_id: xClientId,
+          sign_in: true,
+          create_actor: false,
+          return_url: RETURN_URL,
+        });
+    };
+
+    const finish = async (started: { body: { authorize_url: string } }) => {
+      const state = new URL(started.body.authorize_url).searchParams.get(
+        'state'
+      ) as string;
+      const done = await callback({ code: 'good-code', state });
+      expect(done.status).toBe(302);
+      return Object.fromEntries(new URL(done.headers.location).searchParams);
+    };
+
+    test('an identity no actor holds fails, creating no actor and keeping no connection', async () => {
+      const account = nextAccount();
+      const started = await startExisting();
+      expect(started.status).toBe(201);
+
+      const query = await finish(started);
+
+      expect(query).toEqual({
+        from: 'login',
+        status: 'failed',
+        error: 'OAUTH_SIGN_IN_IDENTITY_UNKNOWN',
+      });
+      const actors = await api()
+        .get('/api/v1/actors')
+        .query({ project_id: setup.projectId, external_id: `x:${account.id}` });
+      expect(actors.body.data).toEqual([]);
+      const connection = await api().get(
+        `/api/v1/oauth-connections/${started.body.id}`
+      );
+      expect(connection.status).toBe(404);
+    });
+
+    test('an identity an actor holds signs in as that actor', async () => {
+      nextAccount();
+      const first = await signIn(xClientId);
+      const firstToken = await verify({ sign_in_code: first.sign_in_code });
+
+      const query = await finish(await startExisting());
+      const token = await verify({ sign_in_code: query.sign_in_code });
+
+      expect(query.status).toBe('connected');
+      expect(token.status).toBe(201);
+      expect(token.body.actor_id).toBe(firstToken.body.actor_id);
+      expect(token.body.created).toBe(false);
+    });
+
+    test('needs no actors:CreateActor to start', async () => {
+      const token = await createScopedPrincipal({
+        adminToken: setup.adminToken,
+        projectId: setup.projectId,
+        username: `signin-existing-${crypto.randomUUID()}`,
+        actions: ['oauth-connections:CreateOauthConnection'],
+      });
+
+      const res = await startExisting(token);
+
+      expect(res.status).toBe(201);
+    });
+
+    test('400 naming create_actor without sign_in', async () => {
+      const actor = await api()
+        .post('/api/v1/actors')
+        .send({ project_id: setup.projectId, name: 'linked' });
+
+      const res = await api().post('/api/v1/oauth-connections').send({
+        oauth_client_id: xClientId,
+        actor_id: actor.body.id,
+        create_actor: false,
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      expect(res.body.error.meta.field).toBe('create_actor');
+    });
+  });
 });

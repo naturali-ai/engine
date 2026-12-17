@@ -12,7 +12,11 @@ import {
   oauthConnections,
   startOauthConnection,
 } from 'src/lib/oauthConnections';
-import { findOauthSignInCode, spendOauthSignInCode } from 'src/lib/oauthSignIn';
+import {
+  findOauthSignInCode,
+  redeemOauthSignInCode,
+  spendOauthSignInCode,
+} from 'src/lib/oauthSignIn';
 import { readsShowing } from 'src/lib/permissionCatalog';
 
 import { mintActorToken } from './actorTokenMint';
@@ -92,6 +96,7 @@ oauthConnectionsRouter.post('/oauth-connections', async (ctx: Context) => {
     oauth_client_id: string;
     actor_id?: string;
     sign_in?: boolean;
+    create_actor?: boolean;
     link?: boolean;
     return_url?: string;
   };
@@ -103,7 +108,7 @@ oauthConnectionsRouter.post('/oauth-connections', async (ctx: Context) => {
     resourceType: 'oauth_connection',
   });
   const signIn = body.sign_in === true;
-  if (signIn) {
+  if (signIn && body.create_actor !== false) {
     // Whoever completes the sign-in gets an actor, created if new.
     await resolveWriteProjectId({
       ctx,
@@ -128,6 +133,7 @@ oauthConnectionsRouter.post('/oauth-connections', async (ctx: Context) => {
     actorId: body.actor_id,
     signIn,
     link,
+    createActor: body.create_actor,
     returnUrl: body.return_url,
   });
   ctx.status = started.created ? 201 : 200;
@@ -182,6 +188,31 @@ oauthConnectionsRouter.post(
     });
     ctx.status = 201;
     ctx.body = { ...token, created: code.created, profile: code.profile };
+  }
+);
+
+oauthConnectionsRouter.post(
+  '/oauth-connections/sign-in/redeem',
+  async (ctx: Context) => {
+    requireAuth(ctx);
+    const body = ctx.request.body as {
+      sign_in_code?: unknown;
+      project_id?: string;
+    };
+    const projectPublicId = resolveWriteProjectPublicId({
+      ctx,
+      projectPublicId: body.project_id,
+    });
+    await resolveWriteProjectId({
+      ctx,
+      projectPublicId,
+      action: 'oauth-connections:RedeemOauthSignIn',
+      resourceType: 'oauth_connection',
+    });
+    ctx.body = await redeemOauthSignInCode({
+      code: body.sign_in_code,
+      projectPublicId,
+    });
   }
 );
 

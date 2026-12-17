@@ -108,8 +108,11 @@ paths:
         the identity `<provider>:<account id>`, or creates one with it as its
         `external_id`. The callback
         then redirects to `return_url` with a single-use `sign_in_code`,
-        traded for an actor token at `POST /api/v1/oauth-connections/sign-in/verify`.
-        A sign-in also needs `actors:CreateActor`.
+        traded for an actor token at `POST /api/v1/oauth-connections/sign-in/verify`,
+        or for the actor alone at `POST /api/v1/oauth-connections/sign-in/redeem`.
+        A sign-in also needs `actors:CreateActor`, unless `create_actor` is
+        `false`: then the callback only finds the actor, and an identity no
+        actor holds fails the sign-in with `OAUTH_SIGN_IN_IDENTITY_UNKNOWN`.
 
 
         With `link: true` and an `actor_id`, the callback reads the person's
@@ -155,6 +158,14 @@ paths:
                   description: >-
                     Sign a person in: the callback finds or creates their
                     actor from the client's `identity`. Needs `return_url`.
+                create_actor:
+                  type: boolean
+                  default: true
+                  description: >-
+                    With `sign_in`, whether the callback creates an actor for
+                    an identity no actor holds. `false` signs in only a
+                    person whose actor exists, and needs no
+                    `actors:CreateActor`. Refused without `sign_in`.
                 link:
                   type: boolean
                   default: false
@@ -219,12 +230,14 @@ paths:
 
         A sign-in reads the person's account at the client's `userinfo_url`
         with the new access token, finds the actor holding the identity
-        `<provider>:<account id>` (or creates it) and connects it; when that actor already
+        `<provider>:<account id>` (or creates it, unless the sign-in was
+        started with `create_actor: false`) and connects it; when that actor already
         has a connection through the client, that connection takes the new
         grant and the sign-in's is removed. The redirect carries a
-        `sign_in_code`, valid once for 5 minutes. A refused authorization or
-        an unreadable identity redirects with `status=failed`, `error` and no
-        code, and keeps no connection.
+        `sign_in_code`, valid once for 5 minutes. A refused authorization, an
+        unreadable identity or, with `create_actor: false`, an identity no
+        actor holds redirects with `status=failed`, `error` and no code, and
+        keeps no connection.
 
 
         A link reads the account the same way and links
@@ -236,6 +249,7 @@ paths:
         - IDENTITY_ALREADY_LINKED
         - OAUTH_CALLBACK_FAILED
         - OAUTH_IDENTITY_FAILED
+        - OAUTH_SIGN_IN_IDENTITY_UNKNOWN
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_FOUND
         - TOOL_EGRESS_BLOCKED
@@ -372,6 +386,70 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VerifiedOauthSignIn'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/oauth-connections/sign-in/redeem:
+    post:
+      tags:
+        - Oauth Connections
+      summary: Redeem a sign-in
+      description: >-
+        Spends a sign-in's `sign_in_code` and answers the actor it signed in,
+        whether the sign-in created it, and the account read, with no actor
+        token: for a caller that keeps its own session or grant for the
+        person. The code must be of the caller's project; a refusal leaves it
+        unspent. A code is spent once, here or at
+        `POST /api/v1/oauth-connections/sign-in/verify`.
+      operationId: redeemOauthSignIn
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - OAUTH_SIGN_IN_CODE_INVALID
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: oauth-connections:RedeemOauthSignIn
+      x-iam-resource-type: oauth_connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sign_in_code]
+              properties:
+                project_id:
+                  x-naturali-engine-ref: projects
+                  type: string
+                  description: The caller's project (required if not using project key auth)
+                  example: proj_V1StGXR8Z5jdHi6B
+                sign_in_code:
+                  type: string
+                  description: The code the callback added to `return_url`.
+                  example: osic_9qGz0Jm3-Wn1cVbXr7Lk2Tt5yPa8sDf4h
+      responses:
+        '200':
+          description: The actor the sign-in signed in and the account read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedeemedOauthSignIn'
         '400':
           $ref: './errors.yaml#/components/responses/BadRequest'
         '401':
@@ -553,6 +631,48 @@ components:
             authorize_url_expires_at:
               type: string
               format: date-time
+    OauthSignInProfile:
+      type: object
+      required: [id]
+      description: The account the sign-in read from the provider.
+      properties:
+        id:
+          type: string
+          description: The provider's account id.
+          example: '1234567890'
+        name:
+          type: string
+          example: Ada Lovelace
+        username:
+          type: string
+          example: ada
+        email:
+          type: string
+          example: ada@example.com
+        email_verified:
+          type: boolean
+          description: >-
+            Whether the provider verified `email`; absent when the client
+            names no `email_verified_path` or the value there is not a
+            boolean.
+          example: true
+        avatar_url:
+          type: string
+          example: https://pbs.twimg.com/profile_images/1/ada.png
+    RedeemedOauthSignIn:
+      type: object
+      required: [actor_id, created, profile]
+      properties:
+        actor_id:
+          x-naturali-engine-ref: actors
+          type: string
+          description: The actor the sign-in signed in.
+          example: actor_V1StGXR8Z5jdHi6B
+        created:
+          type: boolean
+          description: Whether this sign-in created the actor.
+        profile:
+          $ref: '#/components/schemas/OauthSignInProfile'
     VerifiedOauthSignIn:
       allOf:
         - $ref: './actor-tokens.yaml#/components/schemas/IssuedActorToken'
@@ -563,30 +683,4 @@ components:
               type: boolean
               description: Whether this sign-in created the actor.
             profile:
-              type: object
-              required: [id]
-              description: The account the sign-in read from the provider.
-              properties:
-                id:
-                  type: string
-                  description: The provider's account id.
-                  example: '1234567890'
-                name:
-                  type: string
-                  example: Ada Lovelace
-                username:
-                  type: string
-                  example: ada
-                email:
-                  type: string
-                  example: ada@example.com
-                email_verified:
-                  type: boolean
-                  description: >-
-                    Whether the provider verified `email`; absent when the
-                    client names no `email_verified_path` or the value there
-                    is not a boolean.
-                  example: true
-                avatar_url:
-                  type: string
-                  example: https://pbs.twimg.com/profile_images/1/ada.png
+              $ref: '#/components/schemas/OauthSignInProfile'

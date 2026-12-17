@@ -108,6 +108,10 @@ export class OauthConnection extends Model {
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare linksIdentity: boolean;
 
+  /** Whether a sign-in's callback creates an actor for an identity none holds. */
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: true })
+  declare signInCreatesActor: boolean;
+
   @Column({ type: DataType.STRING(64), allowNull: true })
   declare stateHash: string | null;
 
