@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { engineSystemTags } from './systemTags';
 
 /**
  * The provenance a conversation turn carries in its system tags: which
@@ -19,13 +20,12 @@ export const conversationMessageTags = (args: {
   agentPublicId?: string | null;
   role: string;
 }): Record<string, string> => {
-  const tags: Record<string, string> = {
+  return engineSystemTags({
     conversation: args.conversationPublicId,
     role: args.role,
-  };
-  if (args.ownerActorPublicId) tags.actor = args.ownerActorPublicId;
-  if (args.agentPublicId) tags.agent = args.agentPublicId;
-  return tags;
+    actor: args.ownerActorPublicId,
+    agent: args.agentPublicId,
+  });
 };
 
 type ConversationWithActor = InstanceType<(typeof db)['Conversation']> & {
@@ -56,10 +56,8 @@ export const conversationProvenanceTags = async (args: {
   });
   if (!conversation) return {};
 
-  const tags: Record<string, string> = {
+  return engineSystemTags({
     conversation: conversation.publicId,
-  };
-  const owner = ownerActorPublicId(conversation);
-  if (owner) tags.actor = owner;
-  return tags;
+    actor: ownerActorPublicId(conversation),
+  });
 };

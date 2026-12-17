@@ -42,6 +42,16 @@
       "description": "Merge an actor's tags"
     },
     {
+      "operationId": "replaceActorSystemTags",
+      "action": "actors:UpdateActorSystemTags",
+      "description": "Replace an actor's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeActorSystemTags",
+      "action": "actors:UpdateActorSystemTags",
+      "description": "Merge an actor's system tags (unrestricted credential only)"
+    },
+    {
       "operationId": "listActorIdentities",
       "action": "actors:ListActorIdentities",
       "description": "List an actor's sign-in identities"

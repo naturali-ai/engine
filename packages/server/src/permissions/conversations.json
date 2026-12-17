@@ -60,6 +60,16 @@
       "operationId": "mergeConversationTags",
       "action": "conversations:UpdateConversation",
       "description": "Merge a conversation's tags"
+    },
+    {
+      "operationId": "replaceConversationSystemTags",
+      "action": "conversations:UpdateConversationSystemTags",
+      "description": "Replace a conversation's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeConversationSystemTags",
+      "action": "conversations:UpdateConversationSystemTags",
+      "description": "Merge a conversation's system tags (unrestricted credential only)"
     }
   ]
 }

@@ -49,6 +49,12 @@ registerTagRoutes({
   writeTags: ({ resource, tags, merge }) => {
     return updateActorTags({ id: resource.id, tags, merge });
   },
+  systemTags: {
+    action: 'actors:UpdateActorSystemTags',
+    target: ({ resource }) => {
+      return { type: 'actor', publicId: resource.id };
+    },
+  },
 });
 
 export { actorTagsRouter };

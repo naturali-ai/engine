@@ -65,6 +65,16 @@
       "operationId": "mergeCollectionItemTags",
       "action": "collections:UpdateCollectionItem",
       "description": "Merge tags into an item's tags"
+    },
+    {
+      "operationId": "replaceCollectionItemSystemTags",
+      "action": "collections:UpdateCollectionItemSystemTags",
+      "description": "Replace a collection item's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeCollectionItemSystemTags",
+      "action": "collections:UpdateCollectionItemSystemTags",
+      "description": "Merge a collection item's system tags (unrestricted credential only)"
     }
   ]
 }

@@ -271,6 +271,12 @@ const registerMetadataRoutes = (args: { filesRouter: Router<Context> }) => {
     writeTags: ({ resource, tags, merge }) => {
       return updateFileTags({ id: resource.id, tags, merge });
     },
+    systemTags: {
+      action: 'files:UpdateFileSystemTags',
+      target: ({ resource }) => {
+        return { type: 'file', publicId: resource.id };
+      },
+    },
   });
 };
 

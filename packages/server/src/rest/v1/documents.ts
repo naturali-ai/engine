@@ -357,6 +357,12 @@ registerTagRoutes({
   writeTags: ({ resource, tags, merge }) => {
     return updateDocumentTags({ id: resource.id, tags, merge });
   },
+  systemTags: {
+    action: 'documents:UpdateDocumentSystemTags',
+    target: ({ resource }) => {
+      return { type: 'document', publicId: resource.id };
+    },
+  },
 });
 
 registerDocumentIngestRoute({ documentsRouter });

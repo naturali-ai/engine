@@ -62,6 +62,16 @@
       "description": "Merge a file's tags"
     },
     {
+      "operationId": "replaceFileSystemTags",
+      "action": "files:UpdateFileSystemTags",
+      "description": "Replace a file's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeFileSystemTags",
+      "action": "files:UpdateFileSystemTags",
+      "description": "Merge a file's system tags (unrestricted credential only)"
+    },
+    {
       "operationId": "createPresignedUrl",
       "action": "files:UploadFile",
       "description": "Create a presigned upload URL"
