@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.177.0](https://github.com/naturali-ai/engine/compare/v0.176.0...v0.177.0) (2026-12-17)
+
+### Bug Fixes
+
+* **iam:** organization actions answer a deny's denial code ([#2568](https://github.com/naturali-ai/engine/issues/2568)) ([6868fd2](https://github.com/naturali-ai/engine/commit/6868fd28cccb5c72e8b83ec29bef301ef3b1ff0a))
+
+### Features
+
+* **actor-auth:** verify without creating an actor, and redeem a code for the actor alone ([#2569](https://github.com/naturali-ai/engine/issues/2569)) ([d60a1fd](https://github.com/naturali-ai/engine/commit/d60a1fd65064b60bb7bdec3c183ae8badf9cc569))
+* **postgresdb:** contract formations.metadata to metadata_jsonb ([#2571](https://github.com/naturali-ai/engine/issues/2571)) ([d611e97](https://github.com/naturali-ai/engine/commit/d611e97a104326727da8b8eea3b09ae0142eefb6))
+* **quotas:** organization-scoped storage_bytes quota with a deployment-registered refusal ([#2566](https://github.com/naturali-ai/engine/issues/2566)) ([f1cd611](https://github.com/naturali-ai/engine/commit/f1cd611ea66992e11612da33babfd1a7775a12bb))
+* **server:** formations, ingestion rules and policies carry system_tags ([#2567](https://github.com/naturali-ai/engine/issues/2567)) ([80521a9](https://github.com/naturali-ai/engine/commit/80521a9fccc08df513dd873bf5b4b9a034d492ff))
+
 # [0.176.0](https://github.com/naturali-ai/engine/compare/v0.175.0...v0.176.0) (2026-12-17)
 
 ### Bug Fixes

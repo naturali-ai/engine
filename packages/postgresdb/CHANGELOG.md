@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.177.0](https://github.com/naturali-ai/engine/compare/v0.176.0...v0.177.0) (2026-12-17)
+
+### Features
+
+* **postgresdb:** contract formations.metadata to metadata_jsonb ([#2571](https://github.com/naturali-ai/engine/issues/2571)) ([d611e97](https://github.com/naturali-ai/engine/commit/d611e97a104326727da8b8eea3b09ae0142eefb6))
+* **quotas:** organization-scoped storage_bytes quota with a deployment-registered refusal ([#2566](https://github.com/naturali-ai/engine/issues/2566)) ([f1cd611](https://github.com/naturali-ai/engine/commit/f1cd611ea66992e11612da33babfd1a7775a12bb))
+* **server:** formations, ingestion rules and policies carry system_tags ([#2567](https://github.com/naturali-ai/engine/issues/2567)) ([80521a9](https://github.com/naturali-ai/engine/commit/80521a9fccc08df513dd873bf5b4b9a034d492ff))
+
 # [0.176.0](https://github.com/naturali-ai/engine/compare/v0.175.0...v0.176.0) (2026-12-17)
 
 ### Features
