@@ -149,6 +149,7 @@ describe('Actor auth', () => {
       expect(delivery?.body).toEqual({
         email: email.toLowerCase(),
         code: expect.stringMatching(/^\d{6}$/),
+        purpose: 'sign_in',
         project_id: setup.projectId,
         expires_at: expect.any(String),
       });

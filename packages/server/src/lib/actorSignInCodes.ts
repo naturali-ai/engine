@@ -15,6 +15,7 @@ import {
   requireActorSignInCodeDelivery,
 } from './actorSignInCodeSettings';
 import {
+  type ActorCodePurpose,
   hashSignInCode,
   normalizeSignInEmail,
   SIGN_IN_CODE_DIGITS,
@@ -77,28 +78,30 @@ const assertBudgets = async (args: {
   await assertAddressBudget(args);
 };
 
-/** Records the request and makes `codeHash` the address's one live code. */
+/** Records the request and makes `codeHash` the address's one live code of `purpose`. */
 const issueCode = (args: {
   projectId: number;
   email: string;
+  purpose: ActorCodePurpose;
   codeHash: string;
   staticCodeId: number | null;
   now: Date;
 }) => {
-  const { projectId, email, now } = args;
+  const { projectId, email, purpose, now } = args;
   return db.sequelize.transaction(async (transaction: Transaction) => {
     const recorded = await db.ActorSignInRequest.create(
       { projectId, email, requestedAt: now, deliveryError: null },
       { transaction }
     );
     await db.ActorSignInCode.destroy({
-      where: { projectId, email },
+      where: { projectId, email, purpose },
       transaction,
     });
     await db.ActorSignInCode.create(
       {
         projectId,
         email,
+        purpose,
         codeHash: args.codeHash,
         expiresAt: new Date(now.getTime() + CODE_TTL_MS),
         staticCodeId: args.staticCodeId,
@@ -110,26 +113,32 @@ const issueCode = (args: {
 };
 
 /**
- * Issues a code for `email`, replacing any it held: its unexpired static
- * code, delivered nowhere, else a fresh one handed to the operator's
- * delivery URL. A failed delivery is recorded on the request, never raised:
- * the answer is the same whether the email went out.
+ * Issues a code of `purpose` for `email`, replacing the one of that purpose it
+ * held: for sign-in, its unexpired static code, delivered nowhere; else a
+ * fresh one handed to the operator's delivery URL. A failed delivery is
+ * recorded on the request, never raised: the answer is the same whether the
+ * email went out. Both purposes share the address's limits.
  */
 export const sendActorSignInCode = async (args: {
   projectId: number;
   projectPublicId: string;
   email: unknown;
+  purpose: ActorCodePurpose;
 }): Promise<void> => {
   const email = normalizeSignInEmail(args.email);
-  const { projectId } = args;
-  log('sendActorSignInCode: projectId=%d', projectId);
+  const { projectId, purpose } = args;
+  log('sendActorSignInCode: projectId=%d purpose=%s', projectId, purpose);
   const now = new Date();
-  const staticCode = await findActiveStaticCode({ projectId, email });
+  const staticCode =
+    purpose === 'sign_in'
+      ? await findActiveStaticCode({ projectId, email })
+      : null;
   if (staticCode) {
     await assertBudgets({ projectId, email, now });
     await issueCode({
       projectId,
       email,
+      purpose,
       codeHash: staticCode.codeHash,
       staticCodeId: Number(staticCode.id),
       now,
@@ -145,6 +154,7 @@ export const sendActorSignInCode = async (args: {
   const request = await issueCode({
     projectId,
     email,
+    purpose,
     codeHash: hashSignInCode({ projectId, code }),
     staticCodeId: null,
     now,
@@ -154,6 +164,7 @@ export const sendActorSignInCode = async (args: {
     letter: {
       email,
       code,
+      purpose,
       projectPublicId: args.projectPublicId,
       expiresAt: new Date(now.getTime() + CODE_TTL_MS),
     },
@@ -170,15 +181,18 @@ export const checkActorSignInCode = async (args: {
   projectId: number;
   email: unknown;
   code: unknown;
+  purpose: ActorCodePurpose;
 }): Promise<{
   codeRowId: number;
   email: string;
   staticCodeId: number | null;
 }> => {
   const email = normalizeSignInEmail(args.email);
-  const { projectId } = args;
-  log('checkActorSignInCode: projectId=%d', projectId);
-  const row = await db.ActorSignInCode.findOne({ where: { projectId, email } });
+  const { projectId, purpose } = args;
+  log('checkActorSignInCode: projectId=%d purpose=%s', projectId, purpose);
+  const row = await db.ActorSignInCode.findOne({
+    where: { projectId, email, purpose },
+  });
   if (!row) {
     throw new DomainError('INVALID_TOKEN', 'The sign-in code is not valid.');
   }

@@ -11,10 +11,10 @@ import { ActorAuthStaticCode } from './ActorAuthStaticCode';
 import { Project } from './Project';
 
 /**
- * A sign-in code an address may redeem once, by SHA-256: the plain
- * code leaves the server only in its delivery, or was the caller's own
- * static code. Deleted when spent, replaced
- * by the address's next code, destroyed after too many wrong guesses.
+ * A code an address may redeem once, by SHA-256: the plain code leaves the
+ * server only in its delivery, or was the caller's own static code. Deleted
+ * when spent, replaced by the address's next code of the same purpose,
+ * destroyed after too many wrong guesses.
  */
 @Table({
   tableName: 'actor_sign_in_codes',
@@ -44,6 +44,14 @@ export class ActorSignInCode extends Model {
   /** Lower-cased. */
   @Column({ type: DataType.STRING(320), allowNull: false })
   declare email: string;
+
+  /** `sign_in` signs the address in; `link` adds it to a signed-in actor. */
+  @Column({
+    type: DataType.STRING(16),
+    allowNull: false,
+    defaultValue: 'sign_in',
+  })
+  declare purpose: 'sign_in' | 'link';
 
   @Column({ type: DataType.STRING(64), allowNull: false })
   declare codeHash: string;

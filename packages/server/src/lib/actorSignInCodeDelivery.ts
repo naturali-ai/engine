@@ -2,6 +2,7 @@ import { signTimestampedWebhookPayload } from '@ttoss/auth-core';
 import createDebug from 'debug';
 
 import type { ActorSignInCodeDelivery } from './actorSignInCodeSettings';
+import type { ActorCodePurpose } from './actorSignInCodeShape';
 import { withOutboundToolHeaders } from './causationHeader';
 import { signatureHeader } from './hmacSignature';
 import type { OwnStoredError } from './storedError';
@@ -15,6 +16,7 @@ const DELIVERY_TIMEOUT_MS = 10_000;
 export type SignInCodeLetter = {
   email: string;
   code: string;
+  purpose: ActorCodePurpose;
   projectPublicId: string;
   expiresAt: Date;
 };
@@ -61,6 +63,7 @@ export const deliverSignInCode = async (args: {
     payload: JSON.stringify({
       email: letter.email,
       code: letter.code,
+      purpose: letter.purpose,
       project_id: letter.projectPublicId,
       expires_at: letter.expiresAt.toISOString(),
     }),

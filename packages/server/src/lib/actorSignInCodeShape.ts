@@ -5,6 +5,9 @@ import { DomainError } from '../errors';
 const EMAIL_MAX_LENGTH = 320;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** `sign_in` codes sign an address in; `link` codes add it to an actor. */
+export type ActorCodePurpose = 'sign_in' | 'link';
+
 /** Every sign-in code, delivered or static, has this many digits. */
 export const SIGN_IN_CODE_DIGITS = 6;
 

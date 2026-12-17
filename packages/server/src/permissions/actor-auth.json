@@ -35,6 +35,16 @@
       "operationId": "deleteStaticCode",
       "action": "actor-auth:DeleteStaticCode",
       "description": "Delete a static sign-in code"
+    },
+    {
+      "operationId": "sendActorLinkCode",
+      "action": "actor-auth:SendActorLinkCode",
+      "description": "Email the caller's actor a code that links an address to it"
+    },
+    {
+      "operationId": "verifyActorLinkCode",
+      "action": "actor-auth:VerifyActorLinkCode",
+      "description": "Trade an emailed link code for an email identity of the caller's actor"
     }
   ]
 }
