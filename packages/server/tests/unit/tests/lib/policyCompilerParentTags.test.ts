@@ -387,3 +387,179 @@ describe('compilePolicy on an untagged child of a tagged parent', () => {
     );
   });
 });
+
+/**
+ * A memory and its store carry `system_tags` beside `tags`; an
+ * `iam:SystemTag/<key>` condition reads that bag on each node, as evaluation
+ * does.
+ */
+describe('a compiled memory list decides system tags as evaluation does', () => {
+  const SYSTEM_MAP = {
+    resourceType: 'system_tagged_memory',
+    parentType: 'memory_store',
+    publicIdColumn: { column: 'publicId' },
+    tagsColumn: { column: 'tags' },
+    parentIdColumn: { column: 'publicId', alias: 'memoryStore' },
+    parentTagsColumn: { column: 'tags', alias: 'memoryStore' },
+  };
+  registerResourceFieldMap(SYSTEM_MAP);
+  const SYSTEM_BAGS: (Bag | null)[] = [{ actor: 'a' }, { actor: 'x' }, null];
+  type SystemStore = { pk: number; systemTags: Bag | null };
+  type SystemRow = { key: number; store: SystemStore; systemTags: Bag | null };
+  const SYSTEM_STORES: SystemStore[] = [];
+  const SYSTEM_ROWS: SystemRow[] = [];
+  let SystemStoreModel: DefinedModel;
+  let SystemMemoryModel: DefinedModel;
+
+  beforeAll(async () => {
+    SystemStoreModel = db.sequelize.define(
+      'IamSystemTagsStore',
+      {
+        publicId: DataType.STRING,
+        tags: DataType.JSONB,
+        systemTags: DataType.JSONB,
+      },
+      { underscored: true, tableName: 'iam_system_tags_stores' }
+    );
+    SystemMemoryModel = db.sequelize.define(
+      'IamSystemTagsMemory',
+      {
+        key: DataType.INTEGER,
+        publicId: DataType.STRING,
+        tags: DataType.JSONB,
+        systemTags: DataType.JSONB,
+      },
+      { underscored: true, tableName: 'iam_system_tags_memories' }
+    );
+    SystemMemoryModel.belongsTo(SystemStoreModel, {
+      as: 'memoryStore',
+      foreignKey: 'storeId',
+    });
+    await SystemStoreModel.sync({ force: true });
+    await SystemMemoryModel.sync({ force: true });
+    for (const storeSystemTags of SYSTEM_BAGS) {
+      const created = await SystemStoreModel.create({
+        publicId: 'mst_a',
+        tags: {},
+        systemTags: storeSystemTags,
+      });
+      const store = {
+        pk: Number(created.get('id')),
+        systemTags: storeSystemTags,
+      };
+      SYSTEM_STORES.push(store);
+      for (const systemTags of SYSTEM_BAGS) {
+        const key = SYSTEM_ROWS.length;
+        await SystemMemoryModel.create({
+          key,
+          publicId: 'mem_1',
+          tags: {},
+          systemTags,
+          storeId: store.pk,
+        });
+        SYSTEM_ROWS.push({ key, store, systemTags });
+      }
+    }
+  });
+
+  const SYSTEM_STATEMENTS: Record<string, PolicyDocument['statement']> = {
+    'Allow on a system tag': [
+      {
+        effect: 'Allow',
+        action: [ACTION],
+        condition: { StringEquals: { 'iam:SystemTag/actor': 'a' } },
+      },
+    ],
+    'Allow all, Deny on a system tag': [
+      { effect: 'Allow', action: [ACTION] },
+      {
+        effect: 'Deny',
+        action: [ACTION],
+        condition: { StringEquals: { 'iam:SystemTag/actor': 'x' } },
+      },
+    ],
+  };
+
+  const systemKeys = async (args: {
+    statement: PolicyDocument['statement'];
+    store?: SystemStore;
+  }): Promise<number[]> => {
+    const compiled = compilePolicy({
+      policies: [owned(args.statement)],
+      action: ACTION,
+      resourceType: 'system_tagged_memory',
+      projectPublicId: PROJECT,
+      links: [],
+      context: {},
+      parent: args.store && {
+        id: 'mst_a',
+        tags: {},
+        systemTags: args.store.systemTags,
+      },
+    });
+    if (!compiled.hasAccess) return [];
+    const found = await SystemMemoryModel.findAll({
+      attributes: ['key'],
+      where: args.store
+        ? { [Op.and]: [compiled.where, { storeId: args.store.pk }] }
+        : compiled.where,
+      include: [{ model: SystemStoreModel, as: 'memoryStore', attributes: [] }],
+    });
+    return found
+      .map((row) => {
+        return Number(row.get('key'));
+      })
+      .sort((a, b) => {
+        return a - b;
+      });
+  };
+
+  const systemEvaluated = (args: {
+    statement: PolicyDocument['statement'];
+    rows: SystemRow[];
+  }): number[] => {
+    return args.rows
+      .filter((row) => {
+        return decideOnChain({
+          policies: owned(args.statement),
+          chain: {
+            name: `srn:project/${PROJECT}/memory_store/mst_a/memory/mem_1`,
+            links: [],
+            tagBags: [{}, {}],
+            systemTagBags: [row.store.systemTags ?? {}, row.systemTags ?? {}],
+          },
+          action: ACTION,
+        }).allowed;
+      })
+      .map((row) => {
+        return row.key;
+      });
+  };
+
+  test.each(Object.keys(SYSTEM_STATEMENTS))(
+    '%s, across stores',
+    async (policy) => {
+      const statement = SYSTEM_STATEMENTS[policy];
+      expect(await systemKeys({ statement })).toEqual(
+        systemEvaluated({ statement, rows: SYSTEM_ROWS })
+      );
+    }
+  );
+
+  test.each(Object.keys(SYSTEM_STATEMENTS))(
+    '%s, in each store',
+    async (policy) => {
+      const statement = SYSTEM_STATEMENTS[policy];
+      for (const store of SYSTEM_STORES) {
+        expect(await systemKeys({ statement, store })).toEqual(
+          systemEvaluated({
+            statement,
+            rows: SYSTEM_ROWS.filter((row) => {
+              return row.store === store;
+            }),
+          })
+        );
+      }
+    }
+  );
+});

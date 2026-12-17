@@ -29,6 +29,7 @@ import { isErrorCode } from './storedError';
 import { assertValidToolContextAllowlist } from './toolContext';
 import { throwValidationProblems } from './validationProblems';
 
+// Stryker disable next-line StringLiteral: the debug namespace only routes log output.
 const log = createDebug('naturali-engine:orchestrations');
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -361,6 +362,7 @@ export const validateOrchestrationGraph = (args: {
   }
 
   log(
+    // Stryker disable next-line StringLiteral: a log line, read by no caller.
     'validateOrchestrationGraph: errors=%d warnings=%d',
     errors.length,
     warnings.length
