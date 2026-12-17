@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.175.0](https://github.com/naturali-ai/engine/compare/v0.174.0...v0.175.0) (2026-12-17)
+
+* feat(server)!: the engine's own tag keys move into system_tags (#2546) ([8add6f7](https://github.com/naturali-ai/engine/commit/8add6f78bc705be3083967613937d6e95a4166df)), closes [#2546](https://github.com/naturali-ai/engine/issues/2546)
+
+### BREAKING CHANGES
+
+* system.* tag keys move into system_tags without the
+  prefix; filter knowledge search with system_tags and condition policies
+  on iam:SystemTag/<key>. RESERVED_TAG_KEY is gone.
+
 # [0.174.0](https://github.com/naturali-ai/engine/compare/v0.173.1...v0.174.0) (2026-12-17)
 
 * feat(iam)!: type an IAM token's inline policy statements as PolicyStatement (#2541) ([80bc9c4](https://github.com/naturali-ai/engine/commit/80bc9c45bd47677420803fb1a7de5feca1057e78)), closes [#2541](https://github.com/naturali-ai/engine/issues/2541)
