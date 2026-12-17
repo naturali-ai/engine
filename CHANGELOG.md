@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.174.0](https://github.com/naturali-ai/engine/compare/v0.173.1...v0.174.0) (2026-12-17)
+
+* feat(iam)!: type an IAM token's inline policy statements as PolicyStatement (#2541) ([80bc9c4](https://github.com/naturali-ai/engine/commit/80bc9c45bd47677420803fb1a7de5feca1057e78)), closes [#2541](https://github.com/naturali-ai/engine/issues/2541)
+
+### Features
+
+* **tasks:** list tasks filters by a set of task ids ([#2542](https://github.com/naturali-ai/engine/issues/2542)) ([c8b44f2](https://github.com/naturali-ai/engine/commit/c8b44f222640b05bc5593794f5cf80113c3282a7))
+
+### BREAKING CHANGES
+
+* a malformed inline IAM token policy statement (wrong
+  shape, unknown effect, non-string condition value, unknown key) is
+  400 VALIDATION_FAILED instead of 400 IAM_TOKEN_POLICY_INVALID, which
+  remains for an unknown action, pattern, condition key or denial.
+
 ## [0.173.1](https://github.com/naturali-ai/engine/compare/v0.173.0...v0.173.1) (2026-12-15)
 
 **Note:** Version bump only for package naturali-engine
