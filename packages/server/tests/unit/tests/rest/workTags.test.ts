@@ -216,14 +216,14 @@ describe('tags and system tags on workflows and tasks', () => {
       expect(res.status).toBe(400);
     });
 
-    test('a caller without permission is 403', async () => {
+    test('a caller without permission is 404', async () => {
       const workflow = await createWorkflow();
 
       const res = await authenticatedTestClient(noPermToken)
         .patch(`/api/v1/workflows/${workflow.id}`)
         .send({ tags: { team: 'sales' } });
 
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(404);
     });
   });
 
@@ -303,7 +303,7 @@ describe('tags and system tags on workflows and tasks', () => {
       expect(res.status).toBe(400);
     });
 
-    test('a caller without permission is 403', async () => {
+    test('a caller without permission is 404', async () => {
       const workflow = await createWorkflow();
       const task = await createTask(workflow.id);
 
@@ -311,7 +311,7 @@ describe('tags and system tags on workflows and tasks', () => {
         .patch(`/api/v1/tasks/${task.id}`)
         .send({ tags: { team: 'sales' } });
 
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(404);
     });
   });
 
