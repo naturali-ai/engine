@@ -41,6 +41,47 @@ export const declareBodyTags = (ctx: Context): void => {
   });
 };
 
+type SystemTagPath = `/${string}/:${string}/system-tags`;
+
+/**
+ * Mounts `PUT` (replace) and `PATCH` (merge) on one resource's `system-tags`:
+ * the operator's keys (`requireAdmin`, `action`), answering the resulting
+ * `system_tags`. `resolve` authorizes the record as a write of it.
+ */
+export const registerSystemTagRoutes = <TResource>(args: {
+  router: Router<Context>;
+  path: SystemTagPath;
+  resolve: (args: {
+    ctx: AuthenticatedContext;
+    access: 'write';
+  }) => Promise<TResource>;
+  action: string;
+  target: (args: { resource: TResource }) => SystemTagTarget;
+}): void => {
+  const writeSystem = (merge: boolean) => {
+    return async (ctx: Context) => {
+      requireAuth(ctx);
+      await requireAdmin(ctx, args.action, null);
+      const body: unknown = ctx.request.body;
+      if (!isStringRecord(body)) {
+        throw new DomainError(
+          'VALIDATION_FAILED',
+          'system_tags must be an object of string values'
+        );
+      }
+      const resource = await args.resolve({ ctx, access: 'write' });
+      ctx.body = await writeOperatorSystemTags({
+        target: args.target({ resource }),
+        systemTags: body,
+        merge,
+      });
+    };
+  };
+
+  args.router.put(args.path, writeSystem(false));
+  args.router.patch(args.path, writeSystem(true));
+};
+
 /**
  * Mounts the tag sub-resource of one tagged resource: `GET` reads the bag,
  * `PUT` replaces it, `PATCH` merges into it. Beside it, `PUT` and `PATCH` on
@@ -105,27 +146,10 @@ export const registerTagRoutes = <TResource>(args: {
   args.router.put(args.path, write(false));
   args.router.patch(args.path, write(true));
 
-  const systemPath = args.path.replace(/\/tags$/, '/system-tags');
-  const writeSystem = (merge: boolean) => {
-    return async (ctx: Context) => {
-      requireAuth(ctx);
-      await requireAdmin(ctx, args.systemTags.action, null);
-      const body: unknown = ctx.request.body;
-      if (!isStringRecord(body)) {
-        throw new DomainError(
-          'VALIDATION_FAILED',
-          'system_tags must be an object of string values'
-        );
-      }
-      const resource = await args.resolve({ ctx, access: 'write' });
-      ctx.body = await writeOperatorSystemTags({
-        target: args.systemTags.target({ resource }),
-        systemTags: body,
-        merge,
-      });
-    };
-  };
-
-  args.router.put(systemPath, writeSystem(false));
-  args.router.patch(systemPath, writeSystem(true));
+  registerSystemTagRoutes({
+    router: args.router,
+    path: args.path.replace(/\/tags$/, '/system-tags') as SystemTagPath,
+    resolve: args.resolve,
+    ...args.systemTags,
+  });
 };

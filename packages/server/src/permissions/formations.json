@@ -40,6 +40,16 @@
       "operationId": "listFormationEvents",
       "action": "formations:ListFormationEvents",
       "description": "List operation events for a formation stack"
+    },
+    {
+      "operationId": "replaceFormationSystemTags",
+      "action": "formations:UpdateFormationSystemTags",
+      "description": "Replace a formation's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeFormationSystemTags",
+      "action": "formations:UpdateFormationSystemTags",
+      "description": "Merge a formation's system tags (unrestricted credential only)"
     }
   ]
 }

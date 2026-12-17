@@ -17,6 +17,7 @@ import { setAuditResourceHint } from 'src/middleware/audit';
 import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
 import { makeItemRouteAuthorizer } from './resourceAccess';
+import { registerSystemTagRoutes } from './tagRoutes';
 
 const ingestionRulesRouter = new Router<Context>();
 
@@ -185,5 +186,22 @@ ingestionRulesRouter.delete(
     ctx.status = 204;
   }
 );
+
+registerSystemTagRoutes({
+  router: ingestionRulesRouter,
+  path: '/ingestion-rules/:ingestion_rule_id/system-tags',
+  resolve: async ({ ctx }) => {
+    await ingestionRuleAccess.authorizeWrite({
+      ctx,
+      action: 'ingestion-rules:UpdateIngestionRule',
+    });
+    const id: string = ctx.params.ingestion_rule_id;
+    return id;
+  },
+  action: 'ingestion-rules:UpdateIngestionRuleSystemTags',
+  target: ({ resource }) => {
+    return { type: 'ingestion_rule', publicId: resource };
+  },
+});
 
 export { ingestionRulesRouter };

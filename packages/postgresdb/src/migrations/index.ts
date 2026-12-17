@@ -128,6 +128,7 @@ import { guardrailOutcomesContracted } from './2026-12-14-guardrailOutcomesContr
 import { orchestrationNodePromptAgentOnlyContracted } from './2026-12-14-orchestrationNodePromptAgentOnlyContracted';
 import { taskDependencyDecisionEnd } from './2026-12-14-taskDependencyDecisionEnd';
 import { decisionMetadataJsonbContracted } from './2026-12-15-decisionMetadataJsonbContracted';
+import { controlSystemTags } from './2026-12-17-controlSystemTags';
 import { formationMetadataJsonb } from './2026-12-17-formationMetadataJsonb';
 import { organizationQuotas } from './2026-12-17-organizationQuotas';
 import { systemTags } from './2026-12-17-systemTags';
@@ -285,4 +286,5 @@ export const MIGRATIONS: Migration[] = [
   formationMetadataJsonb,
   systemTagsContracted,
   organizationQuotas,
+  controlSystemTags,
 ];

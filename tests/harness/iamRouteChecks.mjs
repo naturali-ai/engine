@@ -335,6 +335,24 @@ const specPath = (route) => {
   return `/api/v1${route.replace(/:(\w+)/g, '{$1}')}`;
 };
 
+/** The routes a tag or system-tag registration mounts, by its `path`. */
+const tagRouteKeys = (method, path) => {
+  if (!path) return undefined;
+  const keys = (verbs, route) => {
+    return verbs.map((verb) => {
+      return `${verb} ${specPath(route)}`;
+    });
+  };
+  if (method === 'registerSystemTagRoutes') {
+    return keys(SYSTEM_TAG_ROUTE_METHODS, path);
+  }
+  if (method !== 'registerTagRoutes') return undefined;
+  return [
+    ...keys(TAG_ROUTE_METHODS, path),
+    ...keys(SYSTEM_TAG_ROUTE_METHODS, path.replace(/\/tags$/, '/system-tags')),
+  ];
+};
+
 /**
  * Each route a router file mounts: its `method /api/v1/...` key, the file and
  * the handler nodes. Read by `routeHeaderDeclaration.test.mjs` too.
@@ -362,23 +380,14 @@ export const mountedRoutes = () => {
           });
           return;
         }
-        const tagPath = literalProp(first, 'path');
-        if (method === 'registerTagRoutes' && tagPath) {
-          for (const verb of TAG_ROUTE_METHODS) {
-            routes.push({
-              key: `${verb} ${specPath(tagPath)}`,
-              file,
-              nodes: [first],
-            });
-          }
-          const systemTagPath = tagPath.replace(/\/tags$/, '/system-tags');
-          for (const verb of SYSTEM_TAG_ROUTE_METHODS) {
-            routes.push({
-              key: `${verb} ${specPath(systemTagPath)}`,
-              file,
-              nodes: [first],
-            });
-          }
+        const tagRoutes = tagRouteKeys(method, literalProp(first, 'path'));
+        if (tagRoutes) {
+          // The system-tag registrar is followed too: its body is the handler.
+          const nodes =
+            method === 'registerSystemTagRoutes'
+              ? [first, node.expression]
+              : [first];
+          for (const key of tagRoutes) routes.push({ key, file, nodes });
           return;
         }
       }

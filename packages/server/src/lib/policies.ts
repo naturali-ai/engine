@@ -22,6 +22,7 @@ import { projectScopeWhere } from './projectScope';
 import type { ResourceScope } from './resourceAccessor';
 import { bindingRoot, resourceSrn } from './srnNames';
 import type { OwnStoredError } from './storedError';
+import type { SystemTags } from './tags';
 
 const log = createDebug('naturali-engine:policies');
 
@@ -112,6 +113,7 @@ export const mapPolicy = (policy: PolicyRow) => {
     description: policy.description,
     document: policy.document as PolicyDocument | undefined,
     published: policy.published,
+    system_tags: policy.systemTags,
     created_at: policy.createdAt,
     updated_at: policy.updatedAt,
   };
@@ -212,7 +214,7 @@ export const findPolicyScope = async (args: {
 }): Promise<
   | { scope: ResourceScope }
   | { scope: null; published: boolean }
-  | { organizationPublicId: string }
+  | { organizationPublicId: string; systemTags: SystemTags }
   | null
 > => {
   const policy = await db.Policy.findOne({
@@ -221,7 +223,10 @@ export const findPolicyScope = async (args: {
   });
   if (!policy) return null;
   if (policy.organization) {
-    return { organizationPublicId: policy.organization.publicId };
+    return {
+      organizationPublicId: policy.organization.publicId,
+      systemTags: policy.systemTags,
+    };
   }
   if (policy.projectId === null || !policy.project) {
     return { scope: null, published: policy.published };
@@ -230,7 +235,7 @@ export const findPolicyScope = async (args: {
     scope: {
       projectId: policy.projectId,
       projectPublicId: policy.project.publicId,
-      systemTags: null,
+      systemTags: policy.systemTags,
       tags: null,
     },
   };

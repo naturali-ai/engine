@@ -142,6 +142,10 @@ export class IngestionRule extends Model {
   @Column({ type: DataType.JSONB, allowNull: true })
   declare policyIds: string[] | null;
 
+  /** Keys only an unrestricted credential writes; `iam:SystemTag/<key>` reads them. */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare systemTags: Record<string, string>;
+
   @Column({ type: DataType.DATE })
   declare createdAt: Date;
 
