@@ -93,9 +93,10 @@ const evaluateStorageQuota = async (args: {
   // `requests` admits the request that reaches its limit.
   if (currentBytes <= limit) return null;
 
-  if (quota.organizationId === null) {
+  if (quota.projectId !== null) {
     await fireQuotaExceeded({
       quota,
+      projectId: quota.projectId,
       windowKey: measurementKey(args.measuredAt),
       observedValue: currentBytes,
       now: args.now,

@@ -23,6 +23,7 @@ export const QUOTA_METRICS = [
   'tokens',
   'cost_usd',
   'storage_bytes',
+  'runs',
 ] as const;
 export const QUOTA_MODES = ['enforce', 'monitor'] as const;
 
@@ -52,7 +53,7 @@ export const isStockMetric = (metric: QuotaMetric): boolean => {
 
 /**
  * `limit` must be a number > 0. For every metric but `cost_usd` it must be a
- * positive integer — requests, tokens and bytes are all counted in whole
+ * positive integer — requests, tokens, bytes and runs are all counted in whole
  * units; fractional limits are valid only for money.
  */
 export const validateQuotaLimit = (args: {
@@ -90,6 +91,9 @@ export const validateQuotaLimit = (args: {
  *   **project** and nothing narrower: a stored byte carries no agent, actor or
  *   api-key attribution. `organization` sums the snapshots of the
  *   organization's projects.
+ * - `runs` counts the usage meter's generations and tool executions, which
+ *   carry project attribution; `organization` sums the organization's
+ *   projects.
  *
  * Widening a row here is backward-compatible; narrowing one is not.
  */
@@ -98,18 +102,24 @@ const SCOPES_BY_METRIC: Record<QuotaMetric, readonly QuotaScope[]> = {
   tokens: ['project', 'agent', 'actor'],
   cost_usd: ['project', 'agent', 'actor'],
   storage_bytes: ['project', 'organization'],
+  runs: ['project', 'organization'],
 };
 
 /**
- * An organization's quota has no project to deliver a `quotas.exceeded` event
- * or a monitor audit entry in, so a `monitor` one would record nothing.
+ * An organization's `runs` quota delivers its `quotas.exceeded` event and
+ * monitor audit entry in the project whose run crossed it. Any other
+ * organization quota has no project to record a breach in, so a `monitor`
+ * one would record nothing.
  */
 export const validateQuotaMode = (args: {
   scope: string;
+  metric: string;
   mode: QuotaMode;
 }): string | null => {
-  return args.scope === 'organization' && args.mode !== 'enforce'
-    ? 'mode must be "enforce" for scope "organization".'
+  return args.scope === 'organization' &&
+    args.metric !== 'runs' &&
+    args.mode !== 'enforce'
+    ? `mode must be "enforce" for scope "organization" and metric "${args.metric}".`
     : null;
 };
 
@@ -166,7 +176,11 @@ export const validateQuotaShape = (args: {
   if (!SCOPES_BY_METRIC[args.metric].includes(args.scope)) {
     return `scope "${args.scope}" is not valid for metric "${args.metric}".`;
   }
-  const modeError = validateQuotaMode({ scope: args.scope, mode: args.mode });
+  const modeError = validateQuotaMode({
+    scope: args.scope,
+    metric: args.metric,
+    mode: args.mode,
+  });
   if (modeError) return modeError;
   const onUnpricedError = validateOnUnpriced({
     metric: args.metric,

@@ -100,6 +100,7 @@ paths:
         - AUDIT_UNAVAILABLE
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INTERNAL_ERROR
         - NAME_CONFLICT
         - QUOTA_EXCEEDED
         - QUOTA_STORAGE_EXCEEDED
@@ -198,6 +199,7 @@ paths:
         - AUDIT_UNAVAILABLE
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INTERNAL_ERROR
         - NAME_CONFLICT
         - QUOTA_EXCEEDED
         - QUOTA_STORAGE_EXCEEDED
@@ -306,6 +308,7 @@ paths:
         - AUDIT_UNAVAILABLE
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INTERNAL_ERROR
         - NAME_CONFLICT
         - QUOTA_EXCEEDED
         - QUOTA_STORAGE_EXCEEDED
@@ -432,6 +435,7 @@ paths:
       x-raises:
         - AUDIT_UNAVAILABLE
         - FILE_STORAGE_MISCONFIGURED
+        - INTERNAL_ERROR
         - NAME_CONFLICT
         - QUOTA_EXCEEDED
         - QUOTA_STORAGE_EXCEEDED
@@ -540,6 +544,7 @@ paths:
       x-raises:
         - AUDIT_UNAVAILABLE
         - FILE_STORAGE_MISCONFIGURED
+        - INTERNAL_ERROR
         - NAME_CONFLICT
         - QUOTA_EXCEEDED
         - QUOTA_STORAGE_EXCEEDED

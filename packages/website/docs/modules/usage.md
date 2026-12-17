@@ -462,6 +462,8 @@ Nulls are not counted: a generation-less completion (`chat`, `memory_extraction`
 
 Any `include` value other than `distinct` is a `400`.
 
+A [`runs` quota](./quotas.md#run-enforcement) counts `totals.distinct.generations` plus the `tool_execution` bucket's `event_count` over its window.
+
 #### Paging the groups
 
 `groups` is the standard [list envelope](../api/index.md#pagination) (`data`, `next_cursor`), ranked by cost, so a bucket whose cost moves between two calls can move across a page boundary.

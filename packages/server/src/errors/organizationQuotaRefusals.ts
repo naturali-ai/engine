@@ -1,8 +1,9 @@
 /**
- * The refusal an organization's `storage_bytes` quota answers with, as a
- * deployment registers it: `organization_storage_refusal` in the IAM
- * registrations file, `{ code, status, hint, meta? }`. Unregistered, the breach
- * is `409 QUOTA_STORAGE_EXCEEDED`.
+ * The refusal an organization's quota answers with, per metric, as a
+ * deployment registers it in the IAM registrations file
+ * (`organization_storage_refusal`, `organization_runs_refusal`):
+ * `{ code, status, hint, meta? }`. Unregistered, a storage breach is
+ * `409 QUOTA_STORAGE_EXCEEDED` and a runs breach `429 QUOTA_EXCEEDED`.
  */
 import { ERROR_CODES } from './codes';
 
@@ -11,14 +12,28 @@ const CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 /** Keys the breach writes itself; a registered `meta` never overrides them. */
 const BREACH_META_KEYS = ['used', 'limit', 'metric'];
 
-export type OrganizationStorageRefusal = {
+/** The registrations file key each organization metric's refusal is read from. */
+export const ORGANIZATION_REFUSAL_KEYS = {
+  storage_bytes: 'organization_storage_refusal',
+  runs: 'organization_runs_refusal',
+} as const;
+
+export type OrganizationRefusalMetric = keyof typeof ORGANIZATION_REFUSAL_KEYS;
+
+export type OrganizationQuotaRefusal = {
   code: string;
   status: number;
   hint: string;
   meta: Readonly<Record<string, string>>;
 };
 
-let registered: OrganizationStorageRefusal | null = null;
+export type OrganizationQuotaRefusals = Readonly<
+  Record<OrganizationRefusalMetric, OrganizationQuotaRefusal | null>
+>;
+
+const NONE: OrganizationQuotaRefusals = { storage_bytes: null, runs: null };
+
+let registered: OrganizationQuotaRefusals = NONE;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -44,7 +59,7 @@ const isClientStatus = (status: unknown): status is number => {
 
 const parseEntry = (
   entry: Record<string, unknown>
-): OrganizationStorageRefusal | string => {
+): OrganizationQuotaRefusal | string => {
   const { code, status, hint } = entry;
   if (typeof code !== 'string' || !CODE_PATTERN.test(code)) {
     return `.code must match ${CODE_PATTERN.source}`;
@@ -63,32 +78,48 @@ const parseEntry = (
   return { code, status, hint, meta };
 };
 
-/** Throws on anything but an absent key or one `{ code, status, hint, meta? }`. */
-export const parseOrganizationStorageRefusal = (args: {
+const parseRefusal = (args: {
   config: unknown;
   source: string;
-}): OrganizationStorageRefusal | null => {
-  const entry = isRecord(args.config)
-    ? args.config.organization_storage_refusal
-    : undefined;
+  key: string;
+}): OrganizationQuotaRefusal | null => {
+  const entry = isRecord(args.config) ? args.config[args.key] : undefined;
   if (entry === undefined) return null;
   const parsed = isRecord(entry) ? parseEntry(entry) : ' must be an object';
   if (typeof parsed === 'string') {
     throw new Error(
-      `Invalid organization storage refusal (${args.source}): organization_storage_refusal${parsed}`
+      `Invalid organization quota refusal (${args.source}): ${args.key}${parsed}`
     );
   }
   return parsed;
 };
 
-/** Called once at boot, and by tests; replaces what was registered. */
-export const declareOrganizationStorageRefusal = (args: {
-  refusal: OrganizationStorageRefusal | null;
-}): void => {
-  registered = args.refusal;
+/**
+ * Every organization metric's refusal. Throws on any key that is not absent
+ * or one `{ code, status, hint, meta? }`.
+ */
+export const parseOrganizationQuotaRefusals = (args: {
+  config: unknown;
+  source: string;
+}): OrganizationQuotaRefusals => {
+  return {
+    storage_bytes: parseRefusal({
+      ...args,
+      key: ORGANIZATION_REFUSAL_KEYS.storage_bytes,
+    }),
+    runs: parseRefusal({ ...args, key: ORGANIZATION_REFUSAL_KEYS.runs }),
+  };
 };
 
-export const organizationStorageRefusal =
-  (): OrganizationStorageRefusal | null => {
-    return registered;
-  };
+/** Called once at boot, and by tests; replaces what was registered. */
+export const declareOrganizationQuotaRefusals = (args: {
+  refusals: Partial<OrganizationQuotaRefusals>;
+}): void => {
+  registered = { ...NONE, ...args.refusals };
+};
+
+export const organizationQuotaRefusal = (args: {
+  metric: OrganizationRefusalMetric;
+}): OrganizationQuotaRefusal | null => {
+  return registered[args.metric];
+};

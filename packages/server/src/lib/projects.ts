@@ -18,6 +18,7 @@ import {
   deleteProjectWithNonDependents,
   forceDeleteProjectWithDependents,
 } from './projectDependents';
+import { carryDeletedProjectRuns } from './quotaRunCount';
 import { projectSrn, resourceSrn } from './srnNames';
 import type { TaskRetrievalMode } from './taskSearchIndex';
 import {
@@ -430,8 +431,10 @@ export const deleteProject = async (args: {
       dependentCount
     );
 
+    await carryDeletedProjectRuns({ projectId });
     await forceDeleteProjectWithDependents({ project, projectId });
   } else {
+    await carryDeletedProjectRuns({ projectId });
     await deleteProjectWithNonDependents({ project, projectId });
   }
 };
