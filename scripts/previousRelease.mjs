@@ -12,11 +12,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-/**
- * The Docker Hub repositories a release may be published under, newest first.
- * Releases cut before the engine took its name live only under the second.
- */
-export const RELEASE_REPOSITORIES = ['naturali/engine', 'ttoss/soat'];
+/** The Docker Hub repository releases are published under. */
+export const RELEASE_REPOSITORY = 'naturali/engine';
 
 export const previousRelease = async (args) => {
   const tags = new Set(args.tags);
@@ -45,15 +42,13 @@ const remoteTags = () => {
     });
 };
 
-/** `<repository>:<version>` from the first release repository holding the tag. */
+/** `<repository>:<version>` when the release repository holds the tag. */
 export const publishedImageOf = (args) => {
   return async (version) => {
-    for (const repository of RELEASE_REPOSITORIES) {
-      if (await args.hasTag({ repository, version })) {
-        return `${repository}:${version}`;
-      }
-    }
-    return null;
+    const repository = RELEASE_REPOSITORY;
+    return (await args.hasTag({ repository, version }))
+      ? `${repository}:${version}`
+      : null;
   };
 };
 
