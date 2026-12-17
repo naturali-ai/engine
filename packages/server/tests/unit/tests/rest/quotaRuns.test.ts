@@ -469,6 +469,25 @@ describe('Quotas — runs', () => {
       expect(res.body.error.meta.quota_id).toBeUndefined();
     });
 
+    test("a project's own breach answers before its organization's", async () => {
+      const ctx = await fresh('runs-both');
+      const organizationId = await createOrganization([ctx.projectPublicId]);
+      await seedRuns({
+        projectInternalId: ctx.projectInternalId,
+        generations: 3,
+      });
+      const projectQuota = await createProjectQuota(ctx);
+      expect(projectQuota.status).toBe(201);
+      expect((await createOrganizationQuota({ organizationId })).status).toBe(
+        201
+      );
+
+      const res = await generate(ctx.agentPublicId);
+
+      expect(res.status).toBe(429);
+      expect(res.body.error.meta.quota_id).toBe(projectQuota.body.id);
+    });
+
     test("a deleted project's runs this window still count toward its organization", async () => {
       const ctx = await fresh('runs-carry');
       const doomed = await fresh('runs-carry-deleted');

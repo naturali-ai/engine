@@ -100,12 +100,10 @@ export const evaluateRunQuotas = async (args: {
     });
     if (breach) breaches.push(breach);
   }
-  breaches.sort((a, b) => {
-    return (
-      Number(a.scope === 'organization') - Number(b.scope === 'organization')
-    );
+  const projectBreach = breaches.find((breach) => {
+    return breach.scope !== 'organization';
   });
-  return breaches[0] ?? null;
+  return projectBreach ?? breaches[0] ?? null;
 };
 
 /**
