@@ -244,4 +244,68 @@ describe('system tag writes', () => {
       expect(read.body.system_tags).toEqual({ platform_product: 'devanity' });
     });
   });
+
+  describe('every other tagged resource takes the write', () => {
+    const paths: Record<string, string> = {};
+
+    beforeAll(async () => {
+      const provider = await admin().post('/api/v1/ai-providers').send({
+        project_id: projectId,
+        name: 'systagw provider',
+        provider: 'ollama',
+        default_model: 'llama3.2',
+      });
+      const agent = await admin().post('/api/v1/agents').send({
+        project_id: projectId,
+        name: 'systagw agent',
+        ai_provider_id: provider.body.id,
+      });
+      const [session, store, file, collection] = await Promise.all([
+        admin().post('/api/v1/sessions').send({ agent_id: agent.body.id }),
+        admin()
+          .post('/api/v1/memory-stores')
+          .send({ project_id: projectId, name: 'systagw store' }),
+        admin()
+          .post('/api/v1/files/upload')
+          .attach('file', Buffer.from('file'), {
+            filename: 'systagw.txt',
+            contentType: 'text/plain',
+          })
+          .field('project_id', projectId),
+        admin()
+          .post('/api/v1/collections')
+          .send({ project_id: projectId, name: 'systagw' }),
+      ]);
+      const memory = await admin()
+        .post('/api/v1/memories')
+        .send({ memory_store_id: store.body.id, content: 'systagw memory' });
+      const item = await admin()
+        .put(`/api/v1/collections/${collection.body.id}/items/k1`)
+        .send({ data: { n: 1 } });
+      for (const res of [session, store, file, collection, memory, item]) {
+        expect(res.status).toBeLessThan(300);
+      }
+      paths.session = `/api/v1/sessions/${session.body.id}`;
+      paths.memory_store = `/api/v1/memory-stores/${store.body.id}`;
+      paths.file = `/api/v1/files/${file.body.id}`;
+      paths.memory = `/api/v1/memories/${memory.body.id}`;
+      paths.collection_item = `/api/v1/collections/${collection.body.id}/items/k1`;
+    }, 120_000);
+
+    test.each(['session', 'memory_store', 'file', 'memory', 'collection_item'])(
+      '%s: PUT writes the prefixed keys, read back on the record',
+      async (resource) => {
+        const res = await admin()
+          .put(`${paths[resource]}/system-tags`)
+          .send({ platform_product: 'devanity' });
+
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ platform_product: 'devanity' });
+        const read = await admin().get(paths[resource]);
+        expect(read.body.system_tags).toMatchObject({
+          platform_product: 'devanity',
+        });
+      }
+    );
+  });
 });
