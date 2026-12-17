@@ -429,7 +429,7 @@ components:
           description: >-
             Where the provider states, as a boolean, whether it verified the
             email address.
-          example: email_verified
+          example: data.email_verified
         avatar_url_path:
           type: string
           description: Where the picture URL is.
