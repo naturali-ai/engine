@@ -1,5 +1,5 @@
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
-import { authenticatedTestClient, testClient } from '../../testClient';
+import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 /**
  * `GET /formations?metadata=` narrows by the stored `metadata` bag before the
@@ -9,6 +9,8 @@ describe('GET /api/v1/formations?metadata=', () => {
   let adminToken: string;
   let userToken: string;
   let noPermToken: string;
+  /** Allowed to list formations in `projectId` only. */
+  let confinedToken: string;
   let projectId: string;
   let otherProjectId: string;
   const experts: string[] = [];
@@ -55,6 +57,28 @@ describe('GET /api/v1/formations?metadata=', () => {
     noPermToken = setup.noPermToken as string;
     projectId = setup.projectId;
     otherProjectId = setup.otherProjectId as string;
+
+    const confinedUser = await authenticatedTestClient(adminToken)
+      .post('/api/v1/users')
+      .send({ username: 'fmetafilterconfined', password: 'confinedpass' });
+    const confinedPolicy = await authenticatedTestClient(adminToken)
+      .post('/api/v1/policies')
+      .send({
+        document: {
+          statement: [
+            {
+              effect: 'Allow',
+              action: ['formations:ListFormations'],
+              resource: [`srn:project/${projectId}/formation/*`],
+            },
+          ],
+        },
+      });
+    expect(confinedPolicy.status).toBe(201);
+    await authenticatedTestClient(adminToken)
+      .put(`/api/v1/users/${confinedUser.body.id}/policies`)
+      .send({ policy_ids: [confinedPolicy.body.id] });
+    confinedToken = await loginAs('fmetafilterconfined', 'confinedpass');
 
     for (let i = 0; i < 5; i++) {
       experts.push(
@@ -184,7 +208,7 @@ describe('GET /api/v1/formations?metadata=', () => {
     });
 
     const res = await list({
-      token: userToken,
+      token: confinedToken,
       query: { metadata: JSON.stringify({ kind: 'hidden-expert' }) },
     });
 
