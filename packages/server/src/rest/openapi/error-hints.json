@@ -146,6 +146,16 @@
       "hint": "Omit `project_id`: a builtin action always runs in its tool's project (`meta.tool_project_id`). To act on another project, call a builtin tool that project owns.",
       "routes": []
     },
+    "CALLER_CONTEXT_INVALID": {
+      "http_status": 400,
+      "hint": "Mint a fresh token with POST /api/v1/iam/caller-context-tokens for the project of the key making the call, or drop the header to call as the key alone.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/iam/caller-context-tokens"
+        }
+      ]
+    },
     "CHAIN_NOT_FOUND": {
       "http_status": 404,
       "hint": "Check the id and the project the credential can see, then retry. Listing the collection confirms whether the resource exists.",

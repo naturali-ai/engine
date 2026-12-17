@@ -92,6 +92,11 @@ export type AuthUser = {
   /** The live ancestor links of a name: its project's current group. */
   getSrnLinks: (name: string) => Promise<SrnLink[]>;
   /**
+   * The `iam:CallerContext/<key>` entries the operator asserts for the
+   * request, which every check and list filter reads; `{}` when none.
+   */
+  callerContext: Record<string, string>;
+  /**
    * States the tags this request writes, so every later `isAllowed` of the
    * request reads them as `iam:RequestTag/<key>`. Called by each route that
    * writes caller tags, before it authorizes the write.

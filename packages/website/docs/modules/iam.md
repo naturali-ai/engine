@@ -460,13 +460,14 @@ An **absent** key satisfies `StringNotEquals` and fails `StringEquals`: a resour
 | `iam:ResourceTag/<key>` | Resource tags | Tag value on the target resource        |
 | `iam:SystemTag/<key>`   | System tags   | [System tag](#system-tags) value on the target resource |
 | `iam:RequestTag/<key>`  | Request tags  | Tag value the request writes            |
+| `iam:CallerContext/<key>` | Caller context | Value the operator asserts for the call |
 | `iam:ResourceType`      | Request       | The type of the resource being accessed |
 
 With the [action keys](#action-keys), these are the only keys a `condition` may name. Any other key — a typo like `iam:ResourceTags/env`, a different case like `iam:resourcetype`, or a key for a source the platform does not supply — is rejected with `400 VALIDATION_FAILED` when the policy is written, and the error names the key.
 
 The check exists because an unknown key is never present in the evaluation context, so the statement carrying it can never match: an `Allow` silently stops granting, and a `Deny` **silently stops denying**. The second is a fail-open, which is why a typo is refused at authoring time rather than discovered in production. The same rule already applies to [action strings](#actions).
 
-`<key>` after `iam:ResourceTag/`, `iam:SystemTag/` or `iam:RequestTag/` is an opaque tag name and is not checked beyond being non-empty — a condition may name a tag no resource carries yet.
+`<key>` after `iam:ResourceTag/`, `iam:SystemTag/`, `iam:RequestTag/` or `iam:CallerContext/` is an opaque name and is not checked beyond being non-empty — a condition may name a tag no resource carries yet.
 
 ### Action keys
 
@@ -585,6 +586,26 @@ curl -X POST https://api.example.com/api/v1/policies \
 Attached to every principal but a screener, it keeps any other principal from writing `screened: clean`, whichever route or resource the write goes through. A `StringLike` pattern `*` also matches an absent key; use `StringEquals` on the value, or `?*` for any non-empty one.
 
 A formation evaluates the literal tag values of each declared resource before applying anything. A value computed from an intrinsic (`param`, `sub`, `ref`) is known only after that check, so a template computing the value of a key that a `iam:RequestTag/<key>` condition in the caller's policies names is refused with `403 FORBIDDEN` whatever the value resolves to, in an `Allow` or a `Deny` statement.
+
+### Caller context
+
+`iam:CallerContext/<key>` holds what the operator of the deployment asserts about a call made with a project's API key, such as the product the call came through. A project key alone cannot say which product sent a call, and its holder cannot assert one for itself:
+
+1. An unrestricted credential (an `admin`'s login or unscoped key with no `policy_ids`) issues a token with [`POST /api/v1/iam/caller-context-tokens`](/docs/api/iam/create-caller-context-token), naming `project_id` and `context` (1 to 16 entries, keys matching `^[A-Za-z0-9_.-]{1,64}$`, values 1 to 256 characters). It expires after `expires_in` seconds, 300 by default, at most 3600. Any other credential, a project-scoped admin key included, gets `403 FORBIDDEN`.
+2. The call sends the token in the `X-Naturali-Engine-Caller-Context` header beside an API key scoped to that project, or an IAM token that key issued.
+3. Every check and list filter of the request reads each entry as `iam:CallerContext/<key>`, under every condition operator.
+
+```json
+{
+  "effect": "Deny",
+  "action": ["tasks:*"],
+  "condition": {
+    "StringNotEquals": { "iam:CallerContext/product": "devanity" }
+  }
+}
+```
+
+Attached to a project's members, it refuses their task writes unless the call came through the product. The key is absent from a request without the header and from work a request starts: a `Deny` naming it then applies and an `Allow` naming it grants nothing, whatever the operator. A header that does not verify (expired, another kind of token, tampered) is `400 CALLER_CONTEXT_INVALID` with `meta.reason: unverified`; one sent with a credential not scoped to the token's project is `400 CALLER_CONTEXT_INVALID` with `meta.reason: project`. Nothing is written in either case. A request body never supplies the key: [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission) answers it from the header alone.
 
 Operators and keys match **by exact string**; no case conversion applies to a `condition` block or to `tags` (see [Tag keys are stored verbatim](#tag-keys-are-stored-verbatim)).
 

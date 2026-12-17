@@ -12,6 +12,11 @@
       "description": "Pin tool_context keys under the deployment's reserved prefix on an IAM token"
     },
     {
+      "operationId": "createCallerContextToken",
+      "action": "iam:CreateCallerContextToken",
+      "description": "Issue a short-lived token asserting a call's context beside a project's key (unrestricted credentials only)"
+    },
+    {
       "operationId": "revokeIamPrincipal",
       "action": "iam:RevokePrincipal",
       "description": "Revoke an opaque principal in a project, so work acting for it stops"

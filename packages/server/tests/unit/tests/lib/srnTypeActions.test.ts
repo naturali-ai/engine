@@ -135,6 +135,10 @@ const UNCHECKED_OPERATIONS = new Map([
     'validateOrchestration',
     'validates a graph in the body, reading no project resource',
   ],
+  [
+    'createCallerContextToken',
+    'gated on an unrestricted credential (requireAdmin), no policy check',
+  ],
 ]);
 
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'patch'];

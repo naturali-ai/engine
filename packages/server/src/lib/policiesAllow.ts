@@ -29,6 +29,7 @@ const policiesAuthority = (args: {
       replayed: false,
     },
     db,
+    callerContext: {},
   });
 };
 
@@ -85,6 +86,7 @@ export const policiesSearchKnowledge = async (args: {
 }): Promise<boolean> => {
   const { getPolicies, getSrnLinks } = policiesAuthority(args);
   const policySets = await readScopePolicySets({
+    context: {},
     getPolicies,
     getSrnLinks,
     projectPublicId: args.projectPublicId,

@@ -54,8 +54,13 @@ describe('compileAcrossPolicySets', () => {
   test('one set without access denies the whole read', () => {
     expect(
       compile([
-        { projectPublicId: 'proj_a', links: [], policies: [[allowAll]] },
-        { projectPublicId: 'proj_b', links: [], policies: [] },
+        {
+          projectPublicId: 'proj_a',
+          links: [],
+          context: {},
+          policies: [[allowAll]],
+        },
+        { projectPublicId: 'proj_b', links: [], context: {}, policies: [] },
       ])
     ).toEqual({ where: {}, hasAccess: false });
   });
@@ -67,11 +72,22 @@ describe('compileAcrossPolicySets', () => {
       resourceType: 'read_policy_resource',
       projectPublicId: 'proj_b',
       links: [],
+      context: {},
     }).where;
 
     const result = compile([
-      { projectPublicId: 'proj_a', links: [], policies: [[allowAll]] },
-      { projectPublicId: 'proj_b', links: [], policies: [[denyPrivate]] },
+      {
+        projectPublicId: 'proj_a',
+        links: [],
+        context: {},
+        policies: [[allowAll]],
+      },
+      {
+        projectPublicId: 'proj_b',
+        links: [],
+        context: {},
+        policies: [[denyPrivate]],
+      },
     ]);
 
     expect(result.hasAccess).toBe(true);
@@ -85,12 +101,14 @@ describe('compileAcrossPolicySets', () => {
       resourceType: 'read_policy_resource',
       projectPublicId: 'proj_b',
       links: [],
+      context: {},
     }).where;
 
     const result = compile([
       {
         projectPublicId: 'proj_b',
         links: [],
+        context: {},
         policies: [[denyPrivate], [allowAll]],
       },
     ]);
