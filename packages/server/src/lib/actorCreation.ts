@@ -19,6 +19,8 @@ type NewActor = {
   instructions?: string | null;
   agentId?: number | null;
   chatId?: number | null;
+  /** Set on the actor only when this call creates it. */
+  tags?: Record<string, string>;
 };
 
 /** Inserts the actor and, for an `external_id`, links it as an identity. */
@@ -36,6 +38,7 @@ const insertActor = async (args: {
       instructions: args.actor.instructions ?? null,
       agentId: args.actor.agentId ?? null,
       chatId: args.actor.chatId ?? null,
+      ...(args.actor.tags ? { tags: args.actor.tags } : {}),
     },
     { transaction: args.transaction }
   );

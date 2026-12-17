@@ -84,6 +84,11 @@ export const ERROR_CODES = {
     description:
       "The deployment's delivery URL did not accept a sign-in code. Recorded on the request, never answered: the send route answers `204` either way.",
   },
+  STATIC_CODE_EXISTS: {
+    httpStatus: 409,
+    description:
+      'The project already has a static sign-in code for the address; an address holds one.',
+  },
   OAUTH_SIGN_IN_CODE_INVALID: {
     httpStatus: 400,
     description:

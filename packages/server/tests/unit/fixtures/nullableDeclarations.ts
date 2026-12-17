@@ -278,6 +278,15 @@ export const DECLARATIONS: Record<string, Declaration[]> = {
       };
     },
   ],
+  actor_auth_static_code: [
+    (_fx, seed) => {
+      return {
+        email: `nullable-${seed}@example.com`,
+        code: '482913',
+        expires_at: '2099-01-01T00:00:00.000Z',
+      };
+    },
+  ],
   oauth_client: [
     (fx, seed) => {
       return {

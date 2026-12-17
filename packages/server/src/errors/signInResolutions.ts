@@ -23,6 +23,8 @@ export const SIGN_IN_RESOLUTIONS: Record<string, string> = {
     "Retry once the project's oldest code of the last day ages out, or have the operator raise the project's daily code limit.",
   ACTOR_SIGN_IN_CODE_DELIVERY_NOT_CONFIGURED:
     'Have the operator set the delivery URL and secret of sign-in codes to the endpoint that mails them; the error message names the setting.',
+  STATIC_CODE_EXISTS:
+    'Change the existing static code with {{PATCH /actor-auth/static-codes/{static_code_id}}}, or delete it first.',
   OAUTH_SIGN_IN_CODE_INVALID:
     'Sign the person in again with {{POST /oauth-connections}} and `sign_in: true`; a code works once, for 5 minutes, with a credential of its project.',
   ACTOR_ISSUER_NOT_CONFIGURED:

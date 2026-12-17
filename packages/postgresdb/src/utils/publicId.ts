@@ -15,6 +15,7 @@ export const PUBLIC_ID_PREFIXES = {
   documentRelation: 'doc_rel_',
   actor: 'actor_',
   actorToken: 'atok_',
+  actorAuthStaticCode: 'astc_',
   conversation: 'conv_',
   secret: 'sec_',
   oauthClient: 'oauc_',

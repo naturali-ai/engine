@@ -1847,6 +1847,30 @@ components:
           type: string
           description: The secret value to encrypt and store
 
+    ActorAuthStaticCodeResourceProperties:
+      description: >-
+        Declares a fixed sign-in code for one address of the formation's
+        project. Declare `code` through a `no_echo` parameter: it is
+        write-only, kept off the formation's ledger and never read back.
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - code
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          description: The address; case and surrounding spaces are ignored.
+        code:
+          type: string
+          description: The code, exactly six digits.
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the code stops working, in the future; absent or `null` never expires.
+
     OauthClientResourceProperties:
       description: >-
         Registers an OAuth 2.0 client (your app at a provider) in the
@@ -2500,7 +2524,7 @@ components:
           pattern: '^[a-z][a-z0-9_]*$'
           description: >
             Resource type. The built-in types are `ai_provider`, `tool`,
-            `agent`, `actor`, `api_key`, `chat`, `collection`, `conversation`, `dataset`,
+            `agent`, `actor`, `actor_auth_static_code`, `api_key`, `chat`, `collection`, `conversation`, `dataset`,
             `dataset_item`, `decider`, `document`, `file`, `guardrail`, `ingestion_rule`,
             `memory_store`, `memory`, `memory_rule`, `metadata_schema`,
             `model_route`, `eval`, `oauth_client`, `orchestration`, `playbook`,

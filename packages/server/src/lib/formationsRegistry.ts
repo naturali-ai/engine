@@ -1,3 +1,4 @@
+import { actorAuthStaticCodesFormationModule } from './formation-modules/actorAuthStaticCodesFormationModule';
 import { actorsFormationModule } from './formation-modules/actorsFormationModule';
 import { agentsFormationModule } from './formation-modules/agentsFormationModule';
 import { aiProvidersFormationModule } from './formation-modules/aiProvidersFormationModule';
@@ -69,6 +70,7 @@ const registerFormationModule = (args: { module: FormationModule }): void => {
 };
 
 registerFormationModule({ module: actorsFormationModule });
+registerFormationModule({ module: actorAuthStaticCodesFormationModule });
 registerFormationModule({ module: agentsFormationModule });
 registerFormationModule({ module: toolsFormationModule });
 registerFormationModule({ module: aiProvidersFormationModule });

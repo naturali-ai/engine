@@ -17,6 +17,9 @@ import {
 
 const actorAuthRouter = new Router<Context>();
 
+/** The tags of an actor a static code's first sign-in creates. */
+const STATIC_CODE_ACTOR_TAGS = { test: 'true' };
+
 /** A sign-in may create the actor, so its caller needs what creating one does. */
 const requireActorCreation = (args: {
   ctx: Context;
@@ -87,6 +90,7 @@ actorAuthRouter.post('/actor-auth/code/verify', async (ctx: Context) => {
     projectId,
     externalId: `email:${checked.email}`,
     name: checked.email,
+    ...(checked.staticCodeId === null ? {} : { tags: STATIC_CODE_ACTOR_TAGS }),
     source: { type: 'caller', principal: principalFromAuthUser(ctx.authUser) },
   });
   const token = await mintActorToken({
@@ -97,6 +101,7 @@ actorAuthRouter.post('/actor-auth/code/verify', async (ctx: Context) => {
     beforeIssue: (transaction) => {
       return spendActorSignInCode({
         codeRowId: checked.codeRowId,
+        staticCodeId: checked.staticCodeId,
         transaction,
       });
     },
