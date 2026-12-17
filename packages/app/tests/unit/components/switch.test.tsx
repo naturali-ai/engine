@@ -11,13 +11,13 @@ describe('Switch', () => {
     expect(sw).toHaveAttribute('aria-checked', 'false');
   });
 
-  test('on state fills with the primary colour and cyan glow', () => {
+  test('on state fills with the primary colour', () => {
     render(<Switch checked onCheckedChange={() => {}} />);
     const sw = screen.getByRole('switch');
     expect(sw).toHaveAttribute('aria-checked', 'true');
     expect(sw.className).toContain('bg-primary');
     expect(sw.className).not.toMatch(/gradient/);
-    expect(sw.className).toMatch(/shadow-glow/);
+    expect(sw.className).not.toMatch(/shadow/);
   });
 
   test('calls onCheckedChange with the next value when clicked', async () => {

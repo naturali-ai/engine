@@ -21,7 +21,10 @@ This repository holds one copy of the tokens,
 `packages/website/src/css/naturali-tokens.css`, the declarations of
 `tokens.css`. To change a colour, change it in naturali.ai and copy the file
 again; `tests/harness/brandTokens.test.mjs` holds the copy and the table below
-to the same values.
+to the same values. The console bundles a byte-identical mirror,
+`packages/app/src/naturali-tokens.css` (`appBrandAssets.test.mjs`), and its
+colour roles in `packages/app/src/index.css` resolve to those tokens
+(`appBrandTokens.test.mjs`).
 
 ## Colour
 

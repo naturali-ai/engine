@@ -11,11 +11,11 @@ const buttonVariants = cva(
       variant: {
         default:
           'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90',
-        // Brand call-to-action: the solid action colour + cyan glow (dark) +
-        // hover lift. Hover steps to the measured shade; a brightness filter
-        // would drop white text below 4.5:1.
+        // Brand call-to-action: the solid action colour + hover lift. Hover
+        // steps to a measured shade; a brightness filter would drop the label
+        // below 4.5:1.
         action:
-          'bg-action text-action-foreground shadow-xs transition-all hover:bg-action-hover dark:shadow-glow hover:-translate-y-0.5 dark:hover:shadow-glow-cyan-md',
+          'bg-action text-action-foreground shadow-xs transition-all hover:bg-action-hover hover:-translate-y-0.5',
         destructive:
           'bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90',
         outline:

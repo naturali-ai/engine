@@ -10,14 +10,14 @@ describe('Button', () => {
     expect(btn.className).not.toContain('bg-action');
   });
 
-  test('action variant paints the solid action colour with its text color and dark glow', () => {
+  test('action variant paints the solid action colour with its text color', () => {
     render(<Button variant="action">Get started</Button>);
     const btn = screen.getByRole('button', { name: 'Get started' });
     expect(btn.className).toContain('bg-action');
     expect(btn.className).not.toMatch(/gradient/);
     expect(btn.className).toContain('text-action-foreground');
     expect(btn.className).not.toContain('text-white');
-    expect(btn.className).toContain('dark:shadow-glow');
+    expect(btn.className).not.toMatch(/glow/);
   });
 
   test('action variant steps to the measured hover shade, not a brightness filter', () => {

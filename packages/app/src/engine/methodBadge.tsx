@@ -1,5 +1,5 @@
-// HTTP method palette per naturali-design: GET Electric Blue, POST green,
-// PUT info-blue, PATCH orange, DELETE red.
+// HTTP methods take functional colours, as in the docs' API reference: GET
+// blue, POST green, PUT sky, PATCH orange, DELETE red.
 const METHOD_COLORS: Record<string, string> = {
   GET: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
   POST: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',

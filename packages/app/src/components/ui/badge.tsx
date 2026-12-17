@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * naturali engine Badge — compact status/label pill. Tonal by default (soft tinted
- * background); the `glow` tone emits a cyan halo for the dark-mode HUD feel.
+ * background); the `signal` tone marks one thing with the brand's Signal.
  */
 const badgeVariants = cva(
   'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold leading-tight',
@@ -17,7 +17,7 @@ const badgeVariants = cva(
         success: 'bg-green-500/15 text-green-600 dark:text-green-400',
         danger: 'bg-destructive/15 text-destructive',
         warning: 'bg-orange-500/15 text-orange-600 dark:text-orange-400',
-        glow: 'bg-brand-cyan/15 text-primary shadow-glow-cyan-sm',
+        signal: 'bg-signal/15 text-foreground',
       },
     },
     defaultVariants: {
@@ -32,7 +32,7 @@ const dotColors: Record<string, string> = {
   success: 'bg-green-500',
   danger: 'bg-destructive',
   warning: 'bg-orange-500',
-  glow: 'bg-brand-cyan shadow-glow-cyan-sm',
+  signal: 'bg-signal',
 };
 
 export interface BadgeProps
