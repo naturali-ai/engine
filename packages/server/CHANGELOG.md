@@ -3,6 +3,23 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.176.0](https://github.com/naturali-ai/engine/compare/v0.175.0...v0.176.0) (2026-12-17)
+
+### Bug Fixes
+
+* **server:** a generation's transcript shows the knowledge injected into its turn ([#2562](https://github.com/naturali-ai/engine/issues/2562)) ([0e7662a](https://github.com/naturali-ai/engine/commit/0e7662a4da397a3fe912ec5706260339d99deb28))
+
+### Features
+
+* **actor-auth:** an actor links an emailed-code identity, itself or On-Behalf-Of ([#2564](https://github.com/naturali-ai/engine/issues/2564)) ([184d015](https://github.com/naturali-ai/engine/commit/184d015b0cd15545e246cca24d47532b26dfdbc9))
+* **actor-auth:** sign a person in by an emailed code delivered through the operator's url ([#2558](https://github.com/naturali-ai/engine/issues/2558)) ([d4703b4](https://github.com/naturali-ai/engine/commit/d4703b4479d19e6af286a00e7116d385c37950d3))
+* **actor-auth:** static codes sign an address in with a fixed code, declarable in a formation ([#2561](https://github.com/naturali-ai/engine/issues/2561)) ([153aa73](https://github.com/naturali-ai/engine/commit/153aa73f8a9e90af40a82bb972bdced8f45c8d34))
+* **formations:** list formations filters by a metadata key ([#2549](https://github.com/naturali-ai/engine/issues/2549)) ([70f84a4](https://github.com/naturali-ai/engine/commit/70f84a49860acb1e2c3020b093650d3b33996a5d))
+* **oauth-clients:** a sign-in reads whether the provider verified the email ([#2555](https://github.com/naturali-ai/engine/issues/2555)) ([faef9be](https://github.com/naturali-ai/engine/commit/faef9be5d9af37b4b7d66fc50fb1a2c17f0911c6))
+* **oauth-connections:** redeem a sign-in for its actor, and sign in without creating one ([#2556](https://github.com/naturali-ai/engine/issues/2556)) ([56887ce](https://github.com/naturali-ai/engine/commit/56887ce87b2ac36ed85f7e1cc3429622b8f4548c))
+* **sessions:** a session message names its author with actor_id ([#2550](https://github.com/naturali-ai/engine/issues/2550)) ([2f9f8db](https://github.com/naturali-ai/engine/commit/2f9f8db618c1648d47a33a28210b72900df57149))
+* **tags:** the operator key writes system_tags within the configured prefix ([#2559](https://github.com/naturali-ai/engine/issues/2559)) ([e9e0ab4](https://github.com/naturali-ai/engine/commit/e9e0ab4867c113425f87540f81c2042c089d316c))
+
 # [0.175.0](https://github.com/naturali-ai/engine/compare/v0.174.0...v0.175.0) (2026-12-17)
 
 * feat(server)!: the engine's own tag keys move into system_tags (#2546) ([8add6f7](https://github.com/naturali-ai/engine/commit/8add6f78bc705be3083967613937d6e95a4166df)), closes [#2546](https://github.com/naturali-ai/engine/issues/2546)

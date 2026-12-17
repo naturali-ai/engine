@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.176.0](https://github.com/naturali-ai/engine/compare/v0.175.0...v0.176.0) (2026-12-17)
+
+### Features
+
+* **tags:** the operator key writes system_tags within the configured prefix ([#2559](https://github.com/naturali-ai/engine/issues/2559)) ([e9e0ab4](https://github.com/naturali-ai/engine/commit/e9e0ab4867c113425f87540f81c2042c089d316c))
+
 # [0.175.0](https://github.com/naturali-ai/engine/compare/v0.174.0...v0.175.0) (2026-12-17)
 
 **Note:** Version bump only for package @naturali/engine-cli
