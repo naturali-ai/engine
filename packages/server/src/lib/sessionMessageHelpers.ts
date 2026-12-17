@@ -100,6 +100,7 @@ type SessionRecord = InstanceType<(typeof db)['Session']> | null;
 export type GenerateSessionResponseFn = (args: {
   agentId: number;
   sessionId: string;
+  actorId?: string;
   toolContext?: Record<string, string>;
   authority: WorkAuthority | null;
   authUser: AuthUser | undefined;
@@ -110,6 +111,7 @@ export const triggerOrReturnMessage = (args: {
   session: SessionRecord;
   agentId: number;
   sessionId: string;
+  actorId?: string;
   toolContext?: Record<string, string>;
   authority: WorkAuthority | null;
   authUser: AuthUser | undefined;
@@ -125,6 +127,7 @@ export const triggerOrReturnMessage = (args: {
     return args.generateFn({
       agentId: args.agentId,
       sessionId: args.sessionId,
+      actorId: args.actorId,
       toolContext: args.toolContext,
       authority: args.authority,
       authUser: args.authUser,

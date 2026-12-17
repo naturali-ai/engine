@@ -475,9 +475,9 @@ const evaluateSpendQuotas = async (args: {
  * `api_key`-scope token/cost quotas are rejected at create time and skipped
  * defensively here, since usage events carry no api-key attribution.
  *
- * **Actor scope.** The end user is the session's actor, or an actor named
- * with no session (`resolveGenerationEndUser`), so a caller cannot spend one
- * actor's budget under another's session. A generation with no end user
+ * **Actor scope.** The end user is the actor the turn names, else the
+ * session's (`resolveGenerationEndUser`); a named actor is validated in the
+ * session's project by its entry point. A generation with no end user
  * matches no actor quota; cap that traffic with a `project` quota.
  *
  * A null `scope_ref` here means **one budget per actor**, not "the whole

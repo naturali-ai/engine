@@ -209,7 +209,7 @@ type NewGenerationRecord = GenerationAttribution &
     // Public id of the session this generation serves. The end-user actor is
     // derived from it (see resolveGenerationEndUser).
     sessionId?: string | null;
-    // Public id of an actor named with no session; ignored beside a session.
+    // Public id of the actor the turn runs for; absent, the session's actor.
     actorId?: string | null;
     metadata?: Record<string, unknown> | null;
     // The turn's resolved input messages, recorded so the generation can later

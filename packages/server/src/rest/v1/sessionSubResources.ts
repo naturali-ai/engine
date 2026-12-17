@@ -66,11 +66,13 @@ sessionSubResourcesRouter.post(
       document_id?: string;
       file_ids?: string[];
       tool_context?: unknown;
+      actor_id?: unknown;
     };
 
     const result = await addSessionMessage({
       agentId,
       sessionId: ctx.params.session_id,
+      actorId: body.actor_id,
       message: body.message,
       documentId: body.document_id,
       fileIds: body.file_ids,
