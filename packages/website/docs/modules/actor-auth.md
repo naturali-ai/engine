@@ -52,6 +52,13 @@ Link verify returns the actor's [identity](./actors.md) record. Sign-in verify r
 | --------- | ------- | -------------------------------------- |
 | `created` | boolean | Whether this sign-in created the actor |
 
+Redeem returns no token:
+
+| Field      | Type    | Description                           |
+| ---------- | ------- | ------------------------------------- |
+| `actor_id` | string  | The actor the code signs in           |
+| `created`  | boolean | Whether this redeem created the actor |
+
 ## Key Concepts
 
 ### Delivery
@@ -84,6 +91,14 @@ Sign-in and link codes count against the same limits. The project limit is `NATU
 | The fifth wrong code             | `429 TOO_MANY_ATTEMPTS`, the code spent |
 
 The actor is the one holding the [identity](./actors.md) `email:<address>`, whichever actor it was linked to; else a new actor with it as its `external_id` and `name`. The token is minted as by [`POST /api/v1/actor-tokens`](/docs/api/actor-tokens/create-actor-token): `audience` and `policy_ids` follow [the token grant](./actor-tokens.md#the-token-grant). A refusal of the token leaves the code unspent.
+
+### Signing in only an existing actor
+
+`create_actor: false` signs in only an address an actor already holds. On [`POST /api/v1/actor-auth/code`](/docs/api/actor-auth/send-actor-sign-in-code), an address no actor holds gets no code and nothing is delivered; the answer is still `204`, and the request still counts against the address's and the project's limits, so the answer never says which addresses are actors. On verify and redeem, such an address is `400 ACTOR_SIGN_IN_IDENTITY_UNKNOWN` after the code checks out, no actor is created and the code stays unspent; with `false`, `actors:CreateActor` is not needed.
+
+### Redeeming a code for its actor
+
+[`POST /api/v1/actor-auth/code/redeem`](/docs/api/actor-auth/redeem-actor-sign-in-code) spends a code like verify and answers `actor_id` and `created`, with no actor token: for a backend that keeps its own session or grant for the person, so it needs neither `audience` nor `policy_ids`. A code is spent once, at either route; a static code redeems as a delivered one, and the first actor it creates is tagged `test: true`. A link code never redeems.
 
 ### Linking an address
 
@@ -118,7 +133,7 @@ A [formation](./formations.md) declares one as `actor_auth_static_code`, with `c
 
 ### Who may call
 
-Both routes are authorized on the project (`srn:project/<project_id>/actor_sign_in_code`): send needs `actor-auth:SendActorSignInCode`; verify needs `actor-auth:VerifyActorSignInCode`, `actors:CreateActor` and `actors:CreateActorToken`. A refused verify leaves the code unspent. The link routes need `actor-auth:SendActorLinkCode` and `actor-auth:VerifyActorLinkCode` on the calling credential: an actor token gets them from its `policy_ids`, a project credential under On-Behalf-Of from its own policies.
+The sign-in routes are authorized on the project (`srn:project/<project_id>/actor_sign_in_code`): send needs `actor-auth:SendActorSignInCode`; verify needs `actor-auth:VerifyActorSignInCode`, `actors:CreateActor` and `actors:CreateActorToken`; redeem needs `actor-auth:RedeemActorSignInCode` and `actors:CreateActor`. With `create_actor: false`, neither needs `actors:CreateActor`. A refused verify or redeem leaves the code unspent. The link routes need `actor-auth:SendActorLinkCode` and `actor-auth:VerifyActorLinkCode` on the calling credential: an actor token gets them from its `policy_ids`, a project credential under On-Behalf-Of from its own policies.
 
 Static codes are authorized on `srn:project/<project_id>/actor_auth_static_code/<id>`: `actor-auth:ListStaticCodes`, `actor-auth:CreateStaticCode`, `actor-auth:GetStaticCode`, `actor-auth:UpdateStaticCode` and `actor-auth:DeleteStaticCode`.
 

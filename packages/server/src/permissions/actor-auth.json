@@ -12,6 +12,11 @@
       "description": "Trade an emailed sign-in code for an actor token"
     },
     {
+      "operationId": "redeemActorSignInCode",
+      "action": "actor-auth:RedeemActorSignInCode",
+      "description": "Trade an emailed sign-in code for its actor, with no token"
+    },
+    {
       "operationId": "listStaticCodes",
       "action": "actor-auth:ListStaticCodes",
       "description": "List a project's static sign-in codes (the code is never returned)"

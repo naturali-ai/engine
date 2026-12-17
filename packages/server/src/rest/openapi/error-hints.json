@@ -46,6 +46,16 @@
       "hint": "Retry once the project's oldest code of the last day ages out, or have the operator raise the project's daily code limit.",
       "routes": []
     },
+    "ACTOR_SIGN_IN_IDENTITY_UNKNOWN": {
+      "http_status": 400,
+      "hint": "Sign the person up first: verify the code with `create_actor` left `true`, or link `email:<address>` to their actor with POST /api/v1/actors/{actor_id}/identities.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/actors/{actor_id}/identities"
+        }
+      ]
+    },
     "ACTOR_TOKEN_INVALID": {
       "http_status": 401,
       "hint": "Create a new actor token with POST /api/v1/actor-tokens once the person signs in again; a refresh token works once.",

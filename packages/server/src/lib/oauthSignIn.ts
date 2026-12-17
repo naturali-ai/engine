@@ -5,8 +5,7 @@ import createDebug from 'debug';
 import { db } from 'src/db';
 
 import { DomainError } from '../errors';
-import { findOrCreateActor } from './actorCreation';
-import { findActorIdentity } from './actorIdentityStore';
+import { findActorHolding, findOrCreateActor } from './actorCreation';
 import { actors } from './actors';
 import type { Transaction } from './dbTransaction';
 import {
@@ -108,20 +107,12 @@ const resolveSignInActor = async (args: {
     });
     return { actorId: found.actor.id, created: found.created };
   }
-  const held = await db.sequelize.transaction((transaction: Transaction) => {
-    return findActorIdentity({
-      projectId: row.projectId,
-      identity: read.externalId,
-      transaction,
-    });
+  const actorId = await findActorHolding({
+    projectId: row.projectId,
+    identity: read.externalId,
   });
-  log('resolveSignInActor: existing only, held=%s', !!held);
-  if (!held) return null;
-  const actor = await db.Actor.findByPk(held.actorId, {
-    attributes: ['publicId'],
-    rejectOnEmpty: true,
-  });
-  return { actorId: actor.publicId, created: false };
+  log('resolveSignInActor: existing only, held=%s', actorId !== null);
+  return actorId === null ? null : { actorId, created: false };
 };
 
 /**

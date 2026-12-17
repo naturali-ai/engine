@@ -1,10 +1,12 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
-import { findOrCreateActor } from 'src/lib/actorCreation';
 import { linkEmailIdentity } from 'src/lib/actorLinkCodes';
 import {
-  checkActorSignInCode,
+  actorForSignInCode,
+  redeemActorSignInCode,
+} from 'src/lib/actorSignInActor';
+import {
   sendActorSignInCode,
   spendActorSignInCode,
 } from 'src/lib/actorSignInCodes';
@@ -20,16 +22,19 @@ import { servedActor } from './servedActor';
 
 const actorAuthRouter = new Router<Context>();
 
-/** The tags of an actor a static code's first sign-in creates. */
-const STATIC_CODE_ACTOR_TAGS = { test: 'true' };
-
-/** A sign-in may create the actor, so its caller needs what creating one does. */
-const requireActorCreation = (args: {
+/**
+ * A sign-in creates the actor unless `create_actor` is `false`; one that may
+ * create needs what creating one does.
+ */
+const requireActorCreation = async (args: {
   ctx: Context;
   projectPublicId: string;
+  createActor: boolean;
 }) => {
-  return resolveWriteProjectId({
-    ...args,
+  if (!args.createActor) return;
+  await resolveWriteProjectId({
+    ctx: args.ctx,
+    projectPublicId: args.projectPublicId,
     action: 'actors:CreateActor',
     resourceType: 'actor',
   });
@@ -43,7 +48,11 @@ const requireActorCreation = (args: {
  */
 actorAuthRouter.post('/actor-auth/code', async (ctx: Context) => {
   requireAuth(ctx);
-  const body = ctx.request.body as { project_id?: string; email?: unknown };
+  const body = ctx.request.body as {
+    project_id?: string;
+    email?: unknown;
+    create_actor?: boolean;
+  };
   const projectPublicId = resolveWriteProjectPublicId({
     ctx,
     projectPublicId: body.project_id,
@@ -59,6 +68,7 @@ actorAuthRouter.post('/actor-auth/code', async (ctx: Context) => {
     projectPublicId,
     email: body.email,
     purpose: 'sign_in',
+    requireActor: body.create_actor === false,
   });
   ctx.status = 204;
 });
@@ -77,7 +87,9 @@ actorAuthRouter.post('/actor-auth/code/verify', async (ctx: Context) => {
     code?: unknown;
     audience?: unknown;
     policy_ids?: string[];
+    create_actor?: boolean;
   };
+  const createActor = body.create_actor !== false;
   const projectPublicId = resolveWriteProjectPublicId({
     ctx,
     projectPublicId: body.project_id,
@@ -88,23 +100,17 @@ actorAuthRouter.post('/actor-auth/code/verify', async (ctx: Context) => {
     action: 'actor-auth:VerifyActorSignInCode',
     resourceType: 'actor_sign_in_code',
   });
-  await requireActorCreation({ ctx, projectPublicId });
-  const checked = await checkActorSignInCode({
+  await requireActorCreation({ ctx, projectPublicId, createActor });
+  const { checked, actorId, created } = await actorForSignInCode({
     projectId,
     email: body.email,
     code: body.code,
-    purpose: 'sign_in',
-  });
-  const { actor, created } = await findOrCreateActor({
-    projectId,
-    externalId: `email:${checked.email}`,
-    name: checked.email,
-    ...(checked.staticCodeId === null ? {} : { tags: STATIC_CODE_ACTOR_TAGS }),
+    createActor,
     source: { type: 'caller', principal: principalFromAuthUser(ctx.authUser) },
   });
   const token = await mintActorToken({
     ctx,
-    actorId: actor.id,
+    actorId,
     audience: body.audience,
     policyIds: body.policy_ids,
     beforeIssue: (transaction) => {
@@ -117,6 +123,41 @@ actorAuthRouter.post('/actor-auth/code/verify', async (ctx: Context) => {
   });
   ctx.status = 201;
   ctx.body = { ...token, created };
+});
+
+/**
+ * @openapi
+ * /api/v1/actor-auth/code/redeem:
+ *   post:
+ *     $ref: 'openapi/v1/actor-auth.yaml#/paths/~1api~1v1~1actor-auth~1code~1redeem/post'
+ */
+actorAuthRouter.post('/actor-auth/code/redeem', async (ctx: Context) => {
+  requireAuth(ctx);
+  const body = ctx.request.body as {
+    project_id?: string;
+    email?: unknown;
+    code?: unknown;
+    create_actor?: boolean;
+  };
+  const createActor = body.create_actor !== false;
+  const projectPublicId = resolveWriteProjectPublicId({
+    ctx,
+    projectPublicId: body.project_id,
+  });
+  const projectId = await resolveWriteProjectId({
+    ctx,
+    projectPublicId,
+    action: 'actor-auth:RedeemActorSignInCode',
+    resourceType: 'actor_sign_in_code',
+  });
+  await requireActorCreation({ ctx, projectPublicId, createActor });
+  ctx.body = await redeemActorSignInCode({
+    projectId,
+    email: body.email,
+    code: body.code,
+    createActor,
+    source: { type: 'caller', principal: principalFromAuthUser(ctx.authUser) },
+  });
 });
 
 /** A link route acts for the actor the request serves: an actor token's or an On-Behalf-Of assertion's. */
@@ -170,6 +211,7 @@ actorAuthRouter.post('/actor-auth/link/code', async (ctx: Context) => {
     projectPublicId,
     email: body.email,
     purpose: 'link',
+    requireActor: false,
   });
   ctx.status = 204;
 });

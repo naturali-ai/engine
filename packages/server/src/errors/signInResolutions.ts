@@ -13,6 +13,8 @@ export const SIGN_IN_RESOLUTIONS: Record<string, string> = {
     'Link another identity with {{POST /actors/{actor_id}/identities}} first, or delete the actor.',
   OAUTH_SIGN_IN_IDENTITY_UNKNOWN:
     'Sign the person up another way first, or link the provider account to their actor with {{POST /oauth-connections}} and `link: true`; a sign-in with `create_actor: false` only finds an actor.',
+  ACTOR_SIGN_IN_IDENTITY_UNKNOWN:
+    'Sign the person up first: verify the code with `create_actor` left `true`, or link `email:<address>` to their actor with {{POST /actors/{actor_id}/identities}}.',
   INVALID_TOKEN:
     'Check the code the person typed, or ask for a new one with {{POST /actor-auth/code}}, or {{POST /actor-auth/link/code}} for a link code; only the latest code of an address works, once, for what it was asked for.',
   EXPIRED_TOKEN:
