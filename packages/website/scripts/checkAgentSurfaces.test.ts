@@ -33,6 +33,7 @@ test('the required surfaces include every machine-readable entry point', () => {
     'api/openapi.yaml',
     'contact.md',
     'errors.json',
+    'home.json',
     'llms-full.txt',
     'llms.txt',
     'openapi.json',

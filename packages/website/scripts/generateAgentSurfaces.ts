@@ -7,6 +7,7 @@
  *   static/errors.json       the error-code catalog agents parse errors with
  *   static/404.md            the Markdown recovery map also served with the 404
  *   static/agents.md         when to use naturali engine, how to call it, how to get access
+ *   static/home.json         the use cases, NOT_FOR and onboarding steps naturali.ai/engine renders
  *
  * Run with: pnpm tsx scripts/generateAgentSurfaces.ts
  */
@@ -19,7 +20,10 @@ import { dump, load } from 'js-yaml';
 
 import { ERROR_CODES } from '../../server/src/errors/codes';
 import { docsUrlFor, resolutionFor } from '../../server/src/errors/resolutions';
-import { buildAgentInstructionsMarkdown } from '../src/data/agentInstructions';
+import {
+  buildAgentInstructionsMarkdown,
+  buildHomeJson,
+} from '../src/data/agentInstructions';
 import { buildNotFoundMarkdown } from '../src/data/agentResources';
 import type { ErrorCodes, ModuleSpec } from './openApiBundle';
 import {
@@ -101,6 +105,10 @@ const generate = () => {
   );
   writeFile('404.md', buildNotFoundMarkdown({}));
   writeFile('agents.md', buildAgentInstructionsMarkdown());
+  writeFile(
+    'home.json',
+    `${JSON.stringify(buildHomeJson({ version }), null, 2)}\n`
+  );
 };
 
 generate();
