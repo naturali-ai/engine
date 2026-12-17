@@ -29,6 +29,8 @@ export const REQUIRED_SURFACES = [
   'robots.txt',
   '404.md',
   'agents.md',
+  // naturali.ai/engine reads its use cases and onboarding steps from it at build.
+  'home.json',
   // The viewer request function rewrites `Accept: text/markdown` onto
   // `<page>.md` without being able to check the file is there, so a missing
   // twin surfaces as a 404 on a page that plainly exists.

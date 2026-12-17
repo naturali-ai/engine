@@ -1,19 +1,11 @@
 /**
- * Instructions for an agent deciding whether — and how — to use naturali engine.
+ * Instructions for an agent deciding whether, and how, to use naturali engine.
  *
- * The audit that prompted this file read the site as having "no agent
- * instruction file with when-to-use guidance", and it was right: every page
- * explained *what* naturali engine is, and none of them said *which jobs to reach for it
- * on*. Marketing prose does not read as guidance to a model choosing between
- * tools; a named list of jobs, with the call to make for each, does.
- *
- * Declared once here and rendered into two places, so they cannot drift:
+ * Declared once here and rendered into three places, so they cannot drift:
  *
  *   static/agents.md  the standalone instruction file
  *   llms.txt          the same guidance as the `rootContent` preamble
- *
- * naturali.ai/engine (naturali-ai/naturali.ai `landing/lib/engine.ts`) shows
- * the jobs and the onboarding steps too; a change here is a change there.
+ *   static/home.json  the jobs, NOT_FOR and onboarding steps naturali.ai/engine renders
  */
 
 export type UseCase = {
@@ -22,12 +14,12 @@ export type UseCase = {
   /** What naturali engine does about it, and the concrete call that does it. */
   how: string;
   /**
-   * `how`, minus the trailing endpoint clause — the prose naturali.ai/engine
-   * shows above its module link. `agents.md` and llms.txt render `how` in
-   * full, since REST/MCP is the call surface an agent uses.
+   * `how`, minus the trailing endpoint clause: the prose naturali.ai/engine
+   * shows above its module link (`home.json`). `agents.md` and llms.txt render
+   * `how` in full, since REST/MCP is the call surface an agent uses.
    */
   description: string;
-  /** The module page naturali.ai/engine links the job to. */
+  /** The docs page naturali.ai/engine links the job to, under `/docs/`. */
   moduleLink: {
     href: string;
     label: string;
@@ -55,9 +47,9 @@ export const USE_CASES: UseCase[] = [
   },
   {
     job: 'Run multi-step work deterministically instead of hoping one prompt covers it',
-    how: 'Orchestrations are DAGs of agent, tool, and human nodes; workflows are state machines for long-running work. `POST /api/v1/orchestrations/{orchestration_id}/runs`.',
+    how: 'Orchestrations are DAGs of agent, tool, and decision nodes; workflows are state machines for long-running work. `POST /api/v1/orchestrations/{orchestration_id}/runs`.',
     description:
-      'Orchestrations are DAGs of agent, tool, and human nodes; workflows are state machines for long-running work.',
+      'Orchestrations are DAGs of agent, tool, and decision nodes; workflows are state machines for long-running work.',
     moduleLink: {
       href: '/docs/modules/orchestrations',
       label: 'Orchestrations',
@@ -72,13 +64,10 @@ export const USE_CASES: UseCase[] = [
   },
   {
     job: 'Put a human in the loop without stopping the run',
-    how: 'Approval nodes and exceptions pause a run, record who decided what, and resume from the same point. `POST /api/v1/decisions/{decision_id}/answer`.',
+    how: 'Decision nodes and exceptions pause a run, record who decided what, and resume from the same point. `POST /api/v1/decisions/{decision_id}/answer`.',
     description:
-      'Approval nodes and exceptions pause a run, record who decided what, and resume from the same point.',
-    moduleLink: {
-      href: '/docs/modules/deciders#approvals',
-      label: 'Approvals',
-    },
+      'Decision nodes and exceptions pause a run, record who decided what, and resume from the same point.',
+    moduleLink: { href: '/docs/modules/deciders', label: 'Deciders' },
   },
   {
     job: 'Prove after the fact what an agent did and what it cost',
@@ -202,6 +191,37 @@ export const ONBOARDING_STEPS: OnboardingStep[] = [
       'There is no separate sandbox tier to request: a local instance is the product, so throwaway projects, seeded data, and destructive tests all run against your own deployment. Delete the volumes to reset.',
   },
 ];
+
+export type HomeJson = {
+  version: string;
+  use_cases: {
+    job: string;
+    description: string;
+    /** `href` is relative to the docs root (`/engine/docs/`). */
+    module_link: { href: string; label: string };
+  }[];
+  not_for: string[];
+  onboarding_steps: OnboardingStep[];
+};
+
+/** `static/home.json`, the source naturali.ai/engine reads at build. */
+export const buildHomeJson = (args: { version: string }): HomeJson => {
+  return {
+    version: args.version,
+    use_cases: USE_CASES.map((useCase) => {
+      return {
+        job: useCase.job,
+        description: useCase.description,
+        module_link: {
+          href: useCase.moduleLink.href.replace(/^\/docs\//, ''),
+          label: useCase.moduleLink.label,
+        },
+      };
+    }),
+    not_for: NOT_FOR,
+    onboarding_steps: ONBOARDING_STEPS,
+  };
+};
 
 const bulleted = (lines: string[]): string => {
   return lines

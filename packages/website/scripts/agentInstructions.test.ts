@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import {
   buildAgentInstructionsMarkdown,
+  buildHomeJson,
   buildLlmsRootContent,
   CALLING_RULES,
   NOT_FOR,
@@ -113,4 +114,44 @@ test('the llms.txt preamble carries the same guidance and links the file', () =>
   assert.ok(preamble.includes('## When to use naturali engine'));
   assert.ok(preamble.includes('## Getting access'));
   assert.ok(preamble.includes('https://naturali.ai/engine/agents.md'));
+});
+
+test('home.json holds exactly the use cases, NOT_FOR and onboarding steps', () => {
+  const home = buildHomeJson({ version: '1.2.3' });
+
+  assert.deepEqual(home, {
+    version: '1.2.3',
+    use_cases: USE_CASES.map((useCase) => {
+      return {
+        job: useCase.job,
+        description: useCase.description,
+        module_link: {
+          href: useCase.moduleLink.href.replace(/^\/docs\//, ''),
+          label: useCase.moduleLink.label,
+        },
+      };
+    }),
+    not_for: NOT_FOR,
+    onboarding_steps: ONBOARDING_STEPS,
+  });
+});
+
+test('every use case links a page under the docs root', () => {
+  for (const useCase of USE_CASES) {
+    assert.match(useCase.moduleLink.href, /^\/docs\/[a-z]/, useCase.job);
+  }
+});
+
+test('the human in the loop is a decision node, linked to Deciders', () => {
+  const text = USE_CASES.map((useCase) => {
+    return `${useCase.how} ${useCase.description} ${useCase.moduleLink.href}`;
+  }).join(' ');
+
+  // `human` and `approval` are refused node types (orchestrationDecisionNode.ts).
+  assert.doesNotMatch(text, /\b(human|approval) nodes?\b/i);
+  assert.ok(
+    USE_CASES.some((useCase) => {
+      return useCase.moduleLink.href === '/docs/modules/deciders';
+    })
+  );
 });
