@@ -28,6 +28,7 @@ export const TOKEN_TYPES = [
   'file-download',
   'ingestion-callback',
   'causation',
+  'caller-context',
 ] as const;
 
 export type TokenType = (typeof TOKEN_TYPES)[number];

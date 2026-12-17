@@ -1,6 +1,7 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { callerDenied } from 'src/lib/authorizationDenial';
+import { issueCallerContextToken } from 'src/lib/callerContextTokens';
 import { checkIamPermission } from 'src/lib/iamCheck';
 import { assertIamTokenIssuer, createIamToken } from 'src/lib/iamTokens';
 import { revokePrincipal } from 'src/lib/principalRevocations';
@@ -13,6 +14,7 @@ import {
 
 import {
   parseToolContextBody,
+  requireAdmin,
   requireAuth,
   resolveWriteProjectId,
 } from './helpers';
@@ -106,6 +108,25 @@ iamRouter.post('/iam/tokens', async (ctx: Context) => {
         action: 'iam:PinReservedToolContext',
         resource,
       })),
+  });
+});
+
+/**
+ * @openapi
+ * Managed via packages/server/src/rest/openapi/v1/iam.yaml
+ */
+iamRouter.post('/iam/caller-context-tokens', async (ctx: Context) => {
+  await requireAdmin(ctx, 'iam:CreateCallerContextToken', null);
+  const body = ctx.request.body as {
+    project_id?: unknown;
+    context?: unknown;
+    expires_in?: unknown;
+  };
+  ctx.status = 201;
+  ctx.body = await issueCallerContextToken({
+    projectId: body.project_id,
+    context: body.context,
+    expiresIn: body.expires_in,
   });
 });
 

@@ -288,6 +288,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Re-read the case, decide each conflicting field against its current value, and retry with the revisions `meta.conflicts` names.',
   WORK_AUTHORITY_MISSING:
     'Start the work again with a credential that can run it; work runs only under the authority stored when it started.',
+  CALLER_CONTEXT_INVALID:
+    'Mint a fresh token with {{POST /iam/caller-context-tokens}} for the project of the key making the call, or drop the header to call as the key alone.',
   ON_BEHALF_OF_INVALID:
     'Forward the tool assertion of the call being served unchanged, within its lifetime, with the API key of the project it names; or drop the header to write as the key.',
   PLAYBOOK_NODE_NOT_RUNNABLE:

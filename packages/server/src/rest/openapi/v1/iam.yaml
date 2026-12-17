@@ -138,6 +138,65 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/iam/caller-context-tokens:
+    post:
+      tags:
+        - IAM
+      summary: Issue a caller context token
+      description: >-
+        Issues a short-lived token asserting the context of calls made with
+        an API key of `project_id`, such as the product a call came through.
+        Sent in the `Caller-Context` header beside that key, or an IAM token
+        it issued, its entries are the `iam:CallerContext/<key>` condition
+        keys of every check and list filter of the request. Only an
+        unrestricted credential issues one (`403 FORBIDDEN`): a project
+        credential cannot assert its own context.
+      operationId: createCallerContextToken
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: iam:CreateCallerContextToken
+      x-iam-resource-type: iam_token
+      x-naturali-engine-agent-exclude: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallerContextTokenRequest'
+      responses:
+        '201':
+          description: The token, the context it asserts and when it expires
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallerContextToken'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
   /api/v1/iam/principal-revocations:
     post:
       tags:
@@ -354,6 +413,64 @@ components:
           maxLength: 255
           description: The caller's own id for it.
           example: billing-sync
+    CallerContextTokenRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - context
+      properties:
+        project_id:
+          type: string
+          description: >-
+            The project whose API keys may send the token; a token naming
+            none is `400 VALIDATION_FAILED`.
+          example: proj_V1StGXR8Z5jdHi6B
+        context:
+          $ref: '#/components/schemas/CallerContext'
+        expires_in:
+          type: integer
+          minimum: 1
+          maximum: 3600
+          default: 300
+          description: Seconds until the token expires.
+          example: 300
+    CallerContext:
+      type: object
+      description: >-
+        The asserted entries, 1 to 16, each read as
+        `iam:CallerContext/<key>`. A key
+        matches `^[A-Za-z0-9_.-]{1,64}$`; a value is 1 to 256 characters.
+      additionalProperties:
+        type: string
+        minLength: 1
+        maxLength: 256
+      example:
+        product: devanity
+    CallerContextToken:
+      type: object
+      required:
+        - token
+        - project_id
+        - context
+        - expires_at
+      properties:
+        token:
+          type: string
+          description: >-
+            Send in the `Caller-Context` header beside an API key of
+            `project_id`. Shown once; an expired token is `400
+            CALLER_CONTEXT_INVALID`.
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.sig
+        project_id:
+          type: string
+          example: proj_V1StGXR8Z5jdHi6B
+        context:
+          $ref: '#/components/schemas/CallerContext'
+        expires_at:
+          type: string
+          format: date-time
+          description: When the token expires.
+          example: '2024-01-01T00:05:00.000Z'
     IamPrincipalRevocationRequest:
       type: object
       additionalProperties: false

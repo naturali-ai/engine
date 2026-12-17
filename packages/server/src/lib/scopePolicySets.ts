@@ -14,6 +14,8 @@ export type ScopePolicySet = {
   projectPublicId: string;
   policies: PolicySets;
   links: readonly SrnLink[];
+  /** The request's caller context, which a statement's condition reads. */
+  context: Record<string, string>;
 };
 
 /**
@@ -26,6 +28,8 @@ export const readScopePolicySets = async (args: {
   getSrnLinks: (name: string) => Promise<SrnLink[]>;
   projectPublicId: string | undefined;
   projectIds: number[] | undefined;
+  /** The reader's `callerContext`, `{}` for one with none. */
+  context: Record<string, string>;
 }): Promise<ScopePolicySet[]> => {
   const projectPublicIds = args.projectPublicId
     ? [args.projectPublicId]
@@ -37,7 +41,7 @@ export const readScopePolicySets = async (args: {
         args.getPolicies(projectPublicId),
         args.getSrnLinks(projectSrn({ projectId: projectPublicId })),
       ]);
-      return { projectPublicId, policies, links };
+      return { projectPublicId, policies, links, context: args.context };
     })
   );
   const distinct = new Map<string, ScopePolicySet>();
@@ -67,6 +71,7 @@ export const compileAcrossPolicySets = (args: {
       resourceType: args.resourceType,
       projectPublicId: set.projectPublicId,
       links: set.links,
+      context: set.context,
       parent: args.parent,
       columnRoot: args.columnRoot,
     });

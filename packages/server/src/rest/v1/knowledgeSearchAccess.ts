@@ -18,6 +18,7 @@ const callerKnowledgePolicySets = (args: {
 }) => {
   requireAuth(args.ctx);
   return readScopePolicySets({
+    context: args.ctx.authUser.callerContext,
     getPolicies: args.ctx.authUser.getPolicies,
     getSrnLinks: args.ctx.authUser.getSrnLinks,
     projectPublicId: args.projectPublicId,

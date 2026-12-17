@@ -1,5 +1,6 @@
 import type { AuthUser, Context } from '../Context';
 import type { DeniedPrincipal } from '../lib/authorizationDenial';
+import { type CallerContext, withoutCallerContext } from '../lib/callerContext';
 import {
   ownedBy,
   pinnedOwner,
@@ -104,6 +105,7 @@ export type Authority = Pick<
   | 'isAllowedOnOrganization'
   | 'getOrganizationPolicies'
   | 'getSrnLinks'
+  | 'callerContext'
 >;
 
 const ADMIN_WILDCARD_POLICY = {
@@ -255,6 +257,7 @@ const buildOrganizationChecks = (args: {
   pinned: string | null;
   getSets: (scope: CheckScope) => Promise<LabeledPolicySets>;
   requestTagContext: Record<string, string>;
+  callerContext: CallerContext;
 }): Pick<Authority, 'getOrganizationPolicies' | 'isAllowedOnOrganization'> => {
   const groupSets = async (organization: string) => {
     return args.pinned === null ? args.getSets({ organization }) : null;
@@ -271,10 +274,35 @@ const buildOrganizationChecks = (args: {
         groups,
         chain: { name: check.resource, links: [], tagBags: [] },
         action: check.action,
-        context: { ...args.requestTagContext },
+        context: { ...args.requestTagContext, ...args.callerContext },
       });
     },
   };
+};
+
+/**
+ * `checkPolicies` reading the request's tags and caller context on every
+ * check; a check's own context never supplies a caller context key.
+ */
+const withRequestContext = (args: {
+  checkPolicies: ReturnType<typeof createPolicySetsIsAllowed>;
+  requestTagContext: Record<string, string>;
+  callerContext: CallerContext;
+}) => {
+  const { checkPolicies } = args;
+  return wrapIsAllowed({
+    isAllowed: checkPolicies,
+    around: (check: Parameters<typeof checkPolicies>[0]) => {
+      return checkPolicies({
+        ...check,
+        context: {
+          ...args.requestTagContext,
+          ...withoutCallerContext(check.context),
+          ...args.callerContext,
+        },
+      });
+    },
+  });
 };
 
 /**
@@ -285,8 +313,10 @@ const buildOrganizationChecks = (args: {
 export const buildAuthority = (args: {
   terms: AuthorityTerms;
   db: Context['db'];
+  /** The `iam:CallerContext/<key>` entries the operator asserts for the request. */
+  callerContext: CallerContext;
 }): Authority => {
-  const { terms, db } = args;
+  const { terms, db, callerContext } = args;
   const operator = terms.grant.bound.allows === 'everything';
   const unrestricted = operator && terms.pinned === null && uncapped(terms);
   const organizationCaps = createOrganizationCaps({ operator });
@@ -310,14 +340,10 @@ export const buildAuthority = (args: {
   // authority, so every check it makes reads them, the project probe of a
   // create included.
   const requestTagContext: Record<string, string> = {};
-  const isAllowed = wrapIsAllowed({
-    isAllowed: checkPolicies,
-    around: (check: Parameters<typeof checkPolicies>[0]) => {
-      return checkPolicies({
-        ...check,
-        context: { ...requestTagContext, ...check.context },
-      });
-    },
+  const isAllowed = withRequestContext({
+    checkPolicies,
+    requestTagContext,
+    callerContext,
   });
   const getLabeledPolicies = async (
     projectPublicId: string
@@ -352,8 +378,10 @@ export const buildAuthority = (args: {
       pinned: terms.pinned,
       getSets,
       requestTagContext,
+      callerContext,
     }),
     getSrnLinks,
+    callerContext,
     unrestricted,
     operator,
     narrowing: narrowingOf(terms),

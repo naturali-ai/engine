@@ -7,6 +7,7 @@ import type { AuthUser, Context } from '../Context';
 import { AUTH_USER_ATTRIBUTES, verifyApiKey } from '../lib/apiKeyVerifier';
 import { carriedPolicyIds } from '../lib/attachedPolicies';
 import { readBcryptRounds } from '../lib/bcryptRounds';
+import type { CallerContext } from '../lib/callerContext';
 import { attachedWork } from '../lib/inProcessAuthority';
 import { parseBound } from '../lib/principalBound';
 import { isPrincipalRevoked } from '../lib/principalRevocations';
@@ -29,6 +30,7 @@ import {
   boundIdentityFields,
   holdsItsBound,
 } from './authBound';
+import { callerContextOf } from './authCallerContext';
 import { type ResolvedCredential, withOnBehalfOf } from './authOnBehalfOf';
 import { buildAuthority } from './authority';
 import { type PreloadedRows, resolveTerms, workTerms } from './authTerms';
@@ -80,6 +82,7 @@ const withAuthority = async (args: {
   resolved: Resolved | undefined;
   replayed: boolean;
   db: Context['db'];
+  callerContext: CallerContext;
 }): Promise<AuthUser | undefined> => {
   if (!args.resolved) return undefined;
   const terms = await resolveTerms({
@@ -89,9 +92,10 @@ const withAuthority = async (args: {
     preloaded: args.resolved.preloaded,
   });
   if (!terms) return undefined;
+  const { db, callerContext } = args;
   return {
     ...args.resolved.authUser,
-    ...buildAuthority({ terms, db: args.db }),
+    ...buildAuthority({ terms, db, callerContext }),
   };
 };
 
@@ -402,6 +406,7 @@ export const authUserOfWork = async (args: {
     resolved: await resolveWork(args),
     replayed: true,
     db: args.db,
+    callerContext: {},
   });
 };
 
@@ -457,13 +462,15 @@ export const authMiddleware = async (ctx: Context, next: Next) => {
     db: ctx.db,
     authHeader: ctx.headers?.authorization,
   });
+  const headers = ctx.headers ?? {};
   ctx.authUser = await withAuthority({
     resolved: resolved && {
-      ...withOnBehalfOf({ headers: ctx.headers ?? {}, resolved }),
+      ...withOnBehalfOf({ headers, resolved }),
       preloaded: resolved.preloaded,
     },
     replayed: false,
     db: ctx.db,
+    callerContext: callerContextOf({ headers, resolved }),
   });
 
   await next();

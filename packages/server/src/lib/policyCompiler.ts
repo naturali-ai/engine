@@ -130,6 +130,7 @@ export const compilePolicy = (args: {
   resourceType: string;
   projectPublicId: string;
   links: readonly SrnLink[];
+  context: Record<string, string>;
   parent?: ListParent;
   columnRoot?: string;
 }): CompiledPolicy => {
@@ -154,6 +155,7 @@ export const compilePolicy = (args: {
       links: args.links,
     },
     columns: columnsOf(map, args.columnRoot),
+    context: args.context,
   });
   return {
     where: hasPolicyConstraints(compiled.where)

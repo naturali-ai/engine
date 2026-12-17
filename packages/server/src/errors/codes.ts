@@ -1043,6 +1043,11 @@ export const ERROR_CODES = {
     httpStatus: 409,
     description: 'The case carries no pause, so there is nothing to resume.',
   },
+  CALLER_CONTEXT_INVALID: {
+    httpStatus: 400,
+    description:
+      'The `Caller-Context` header is not an unexpired caller context token this deployment signed (`meta.reason: unverified`), or the request is not made with an API key scoped to the project the token names, or an IAM token that key issued (`meta.reason: project`).',
+  },
   ON_BEHALF_OF_INVALID: {
     httpStatus: 400,
     description:

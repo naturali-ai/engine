@@ -161,6 +161,7 @@ const listed = (args: {
     resourceType: args.type,
     projectPublicId: PROJECT,
     links: [],
+    context: {},
     parent: args.listParent,
   });
   const rows = args.listParent

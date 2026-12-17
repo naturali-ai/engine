@@ -19,13 +19,17 @@ import { SRN_PATTERN_CASES } from '../../fixtures/srnPatternCases';
 
 /** Each document owned by the top level, in a project in no group. */
 const compilePolicy = (
-  args: Omit<Parameters<typeof compileOwnedPolicy>[0], 'policies' | 'links'> & {
+  args: Omit<
+    Parameters<typeof compileOwnedPolicy>[0],
+    'policies' | 'links' | 'context'
+  > & {
     policies: PolicyDocument[][];
   }
 ) => {
   return compileOwnedPolicy({
     ...args,
     links: [],
+    context: {},
     policies: args.policies.map((set) => {
       return set.map((document) => {
         return { owner: 'top' as const, document };

@@ -122,6 +122,7 @@ const listed = async (args: {
     resourceType: 'memory',
     projectPublicId: PROJECT,
     links: [],
+    context: {},
     parent: {
       id: args.store.storeId,
       tags: args.store.storeTags,
@@ -142,6 +143,7 @@ const listedAcrossStores = async (
     resourceType: 'memory',
     projectPublicId: PROJECT,
     links: [],
+    context: {},
   });
   if (!compiled.hasAccess) return [];
   return selectedKeys({ where: compiled.where });
@@ -341,6 +343,7 @@ describe('compilePolicy on an untagged child of a tagged parent', () => {
     return compilePolicy({
       policies: [owned(denyRed)],
       links: [],
+      context: {},
       action: 'test:Do',
       resourceType: 'memory_rule',
       projectPublicId: 'prj_1',

@@ -13,11 +13,15 @@ import { findSrnType } from './srnRegistry';
 /** The variable a condition value names for the calling actor. */
 export const ACTOR_ID_VARIABLE = 'iam:ActorId';
 
+/** The family of `iam:CallerContext/<key>`, the context the operator asserts for a call. */
+export const CALLER_CONTEXT_FAMILY = 'CallerContext';
+
 export const IAM = createIam({
   prefix: SRN_NAMES.prefix,
   pathAliasRootType: SRN_NAMES.pathAliasRootType,
   namespace: 'iam',
   variables: [ACTOR_ID_VARIABLE],
+  requestContextFamilies: [CALLER_CONTEXT_FAMILY],
   modules: () => {
     return deploymentModules();
   },

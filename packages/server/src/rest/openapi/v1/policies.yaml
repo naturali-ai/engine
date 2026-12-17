@@ -544,8 +544,10 @@ components:
             non-string value is `400 VALIDATION_FAILED`. A context key must be
             one the platform supplies —
             `iam:ResourceType`, `iam:ResourceTag/<tag>` (the tag on the target
-            resource) or `iam:RequestTag/<key>` (the tag value the request
-            writes); any other key is `400 VALIDATION_FAILED`. A listed key
+            resource), `iam:RequestTag/<key>` (the tag value the request
+            writes) or `iam:CallerContext/<key>` (a value the operator asserts
+            for the call with a caller context token); any other key is `400
+            VALIDATION_FAILED`. A listed key
             the check does not supply is absent: a `Deny` naming it holds and
             an `Allow` naming it grants nothing. The tag name after the slash
             is opaque and unconstrained. Operator and context
