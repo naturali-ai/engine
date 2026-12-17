@@ -1,170 +1,129 @@
 @import 'tailwindcss';
+@import './naturali-tokens.css';
 
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-signal: var(--signal);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-action-foreground: var(--action-foreground);
 
-  --color-primary: hsl(var(--primary));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-
-  --color-secondary: hsl(var(--secondary));
-  --color-secondary-foreground: hsl(var(--secondary-foreground));
-
-  --color-destructive: hsl(var(--destructive));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
-
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-
-  --color-popover: hsl(var(--popover));
-  --color-popover-foreground: hsl(var(--popover-foreground));
-
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
-
-  --color-brand-cyan: hsl(var(--brand-cyan));
-
-  --font-sans: Inter, system-ui, sans-serif;
-  --font-heading: 'Space Grotesk', Inter, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-
-  --tracking-heading: 0.02em;
-
-  --shadow-glow: 0 0 16px 0 hsl(var(--brand-cyan) / 0.45);
-  --shadow-glow-cyan-sm: 0 0 8px 0 hsl(var(--brand-cyan) / 0.3);
-  --shadow-glow-cyan-md: 0 0 20px 0 hsl(var(--brand-cyan) / 0.3);
-  --shadow-glow-cyan-lg: 0 0 30px 0 hsl(var(--brand-cyan) / 0.5);
-
-  /* The primary action: one solid colour whose text clears 4.5:1 at rest and
-     on hover (tests/harness/brandContrast.test.mjs). */
-  --color-action: hsl(var(--action));
-  --color-action-hover: hsl(var(--action-hover));
-  --color-action-foreground: hsl(var(--action-foreground));
+  --font-sans: var(--naturali-font-text);
+  --font-heading: var(--naturali-font-headline);
+  --font-mono: var(--naturali-font-record);
 
   --radius-sm: 0.4rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
 
-  --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  --default-transition-timing-function: var(--naturali-ease-rise);
 }
 
 /*
-  The default border color has changed to `currentcolor` in Tailwind CSS v4,
-  so we've added these compatibility styles to make sure everything still
-  looks the same as it did with Tailwind CSS v3.
-
-  If we ever want to remove these styles, we need to add an explicit border
-  color utility to any element that depends on these defaults.
-*/
-@layer base {
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--color-gray-200, currentcolor);
-  }
-}
-
-/*
- * naturali engine theme — derived from the `naturali-design` skill.
- * Dual-theme by design: light mode uses Electric Blue as the functional
- * primary; dark mode shifts to Core Cyan. Colors are stored as HSL channels
- * so Tailwind can compose them with opacity modifiers.
+ * The console's colour roles, from the naturali tokens: night is Field with
+ * Ink, light pages swap the two, and Signal marks focus. The light-page
+ * literals are the docs theme's (`packages/website/src/css/theme.css`).
  */
 @layer base {
   :root {
-    /* Light Mode — Accessibility First */
-    --background: 0 0% 100%; /* Pure White #FFFFFF */
-    --foreground: 222 26% 14%; /* Deep Space Grey #1A1F2C */
-    --card: 0 0% 100%;
-    --card-foreground: 222 26% 14%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 26% 14%;
-    --primary: 214.1 81.7% 50.6%; /* Electric Blue #1A73E8, exact: white on it is 4.51:1 */
-    --primary-foreground: 0 0% 100%;
-    --secondary: 216 33% 97%; /* Pale Cosmos #F5F7FA */
-    --secondary-foreground: 222 26% 14%;
-    --muted: 216 33% 97%; /* Pale Cosmos #F5F7FA */
-    --muted-foreground: 215 16% 47%;
-    --accent: 216 33% 97%;
-    --accent-foreground: 222 26% 14%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 214 82% 51%; /* Electric Blue focus ring */
-    /* Core Cyan is decorative only in light mode (never functional text) */
-    --brand-cyan: 186 100% 50%; /* Core Cyan #00E5FF */
-    /* The mark's blue a step darker, so white text clears 4.5:1 with margin */
-    --action: 214.1 81.9% 45.5%; /* #1567D3 */
-    --action-hover: 214.1 82.2% 35.3%; /* #1050A4 */
-    --action-foreground: 0 0% 100%;
+    --background: var(--naturali-ink);
+    --foreground: var(--naturali-field);
+    --card: #e4e2dc;
+    --card-foreground: var(--naturali-field);
+    --popover: #e4e2dc;
+    --popover-foreground: var(--naturali-field);
+    --primary: var(--naturali-field);
+    --primary-foreground: var(--naturali-ink);
+    --secondary: #e4e2dc;
+    --secondary-foreground: var(--naturali-field);
+    --muted: #e4e2dc;
+    --muted-foreground: #57534c;
+    --accent: #d9d6cf;
+    --accent-foreground: var(--naturali-field);
+    --destructive: #b91c1c;
+    --destructive-foreground: var(--naturali-ink);
+    --border: #d9d6cf;
+    --input: #c4c0b8;
+    --ring: var(--naturali-signal-on-light);
+    --signal: var(--naturali-signal-on-light);
+    --action: var(--naturali-field);
+    --action-hover: var(--naturali-line-strong);
+    --action-foreground: var(--naturali-ink);
     --radius: 0.5rem;
   }
 
   .dark {
-    /* Dark Mode — Glow & Contrast (native environment) */
-    --background: 220 43% 6%; /* Space Black #080C14 */
-    --foreground: 208 100% 97%; /* Starlight White #F0F8FF */
-    --card: 215 21% 11%; /* Nebula Navy #161B22 */
-    --card-foreground: 208 100% 97%;
-    --popover: 215 21% 11%;
-    --popover-foreground: 208 100% 97%;
-    --primary: 186 100% 50%; /* Core Cyan #00E5FF */
-    --primary-foreground: 220 43% 6%; /* Space Black text on cyan */
-    --secondary: 215 21% 11%; /* Nebula Navy #161B22 */
-    --secondary-foreground: 208 100% 97%;
-    --muted: 215 21% 11%;
-    --muted-foreground: 215 16% 65%;
-    --accent: 215 21% 14%;
-    --accent-foreground: 208 100% 97%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 208 100% 97%;
-    --border: 192 32% 22%; /* cyan-tinted hairline — borders carry a faint glow in dark */
-    --input: 192 32% 22%;
-    --ring: 186 100% 50%; /* Core Cyan focus ring */
-    --brand-cyan: 186 100% 50%;
-    /* White on Core Cyan is 1.54:1: Space Black text. */
-    --action: 186 100% 50%; /* Core Cyan #00E5FF */
-    --action-hover: 185.9 100% 68%; /* #5CEFFF */
-    --action-foreground: 220 43% 6%;
+    --background: var(--naturali-field);
+    --foreground: var(--naturali-ink);
+    --card: var(--naturali-surface);
+    --card-foreground: var(--naturali-ink);
+    --popover: var(--naturali-surface);
+    --popover-foreground: var(--naturali-ink);
+    --primary: var(--naturali-ink);
+    --primary-foreground: var(--naturali-field);
+    --secondary: var(--naturali-line);
+    --secondary-foreground: var(--naturali-ink);
+    --muted: var(--naturali-line);
+    --muted-foreground: var(--naturali-soft);
+    --accent: var(--naturali-line-strong);
+    --accent-foreground: var(--naturali-ink);
+    --destructive: #b91c1c;
+    --destructive-foreground: var(--naturali-ink);
+    --border: var(--naturali-line-strong);
+    --input: var(--naturali-line-strong);
+    --ring: var(--naturali-signal);
+    --signal: var(--naturali-signal);
+    --action: var(--naturali-ink);
+    --action-hover: var(--naturali-body);
+    --action-foreground: var(--naturali-field);
   }
 
-  /* Respect the OS preference out of the box when no theme class is set. */
   @media (prefers-color-scheme: dark) {
     :root:not(.light) {
-      --background: 220 43% 6%;
-      --foreground: 208 100% 97%;
-      --card: 215 21% 11%;
-      --card-foreground: 208 100% 97%;
-      --popover: 215 21% 11%;
-      --popover-foreground: 208 100% 97%;
-      --primary: 186 100% 50%;
-      --primary-foreground: 220 43% 6%;
-      --secondary: 215 21% 11%;
-      --secondary-foreground: 208 100% 97%;
-      --muted: 215 21% 11%;
-      --muted-foreground: 215 16% 65%;
-      --accent: 215 21% 14%;
-      --accent-foreground: 208 100% 97%;
-      --destructive: 0 72% 51%;
-      --destructive-foreground: 208 100% 97%;
-      --border: 215 21% 18%;
-      --input: 215 21% 18%;
-      --ring: 186 100% 50%;
-      --action: 186 100% 50%;
-      --action-hover: 185.9 100% 68%;
-      --action-foreground: 220 43% 6%;
+      --background: var(--naturali-field);
+      --foreground: var(--naturali-ink);
+      --card: var(--naturali-surface);
+      --card-foreground: var(--naturali-ink);
+      --popover: var(--naturali-surface);
+      --popover-foreground: var(--naturali-ink);
+      --primary: var(--naturali-ink);
+      --primary-foreground: var(--naturali-field);
+      --secondary: var(--naturali-line);
+      --secondary-foreground: var(--naturali-ink);
+      --muted: var(--naturali-line);
+      --muted-foreground: var(--naturali-soft);
+      --accent: var(--naturali-line-strong);
+      --accent-foreground: var(--naturali-ink);
+      --destructive: #b91c1c;
+      --destructive-foreground: var(--naturali-ink);
+      --border: var(--naturali-line-strong);
+      --input: var(--naturali-line-strong);
+      --ring: var(--naturali-signal);
+      --signal: var(--naturali-signal);
+      --action: var(--naturali-ink);
+      --action-hover: var(--naturali-body);
+      --action-foreground: var(--naturali-field);
     }
   }
 }
@@ -179,14 +138,9 @@
     font-feature-settings:
       'rlig' 1,
       'calt' 1;
-    /* Generous reading rhythm per the naturali-design type scale. */
     line-height: 1.625;
   }
 
-  /*
-   * Headings use Space Grotesk for engineered precision, with slightly
-   * increased letter-spacing per the naturali-design type hierarchy.
-   */
   h1,
   h2,
   h3,

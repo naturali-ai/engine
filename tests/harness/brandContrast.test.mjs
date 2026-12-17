@@ -38,6 +38,9 @@ const WEBSITE_TOKENS = path.join(
 
 const APP_CSS = path.join(ROOT, 'packages/app/src/index.css');
 
+/** The tokens `index.css` imports, read first so its roles resolve. */
+const APP_TOKENS = path.join(ROOT, 'packages/app/src/naturali-tokens.css');
+
 const APP_BUTTON = path.join(ROOT, 'packages/app/src/components/ui/button.tsx');
 
 /** The console's themes: `.dark`, and the OS preference with no theme class. */
@@ -98,22 +101,6 @@ const toRgb = (color) => {
   return [0, 2, 4].map((offset) => {
     return parseInt(full.slice(offset, offset + 2), 16);
   });
-};
-
-/** Tailwind-style HSL channels (`282 44% 47%`) to a hex color. */
-const hslToHex = (channels) => {
-  const [h, s, l] = channels.split(/\s+/).map((part) => {
-    return parseFloat(part);
-  });
-  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
-  const f = (n) => {
-    const k = (n + h / 30) % 12;
-    const value = l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-    return Math.round(value * 255)
-      .toString(16)
-      .padStart(2, '0');
-  };
-  return `#${f(0)}${f(8)}${f(4)}`;
 };
 
 const luminance = (rgb) => {
@@ -348,13 +335,19 @@ describe('brand token contrast', () => {
 describe('console brand contrast', () => {
   for (const theme of ['light', 'dark', 'dark-by-preference']) {
     test(`console action colour is legible (${theme})`, () => {
-      const vars = declarationsFor({
-        rules: readRules(APP_CSS),
-        selectors: APP_THEMES[theme],
-      });
+      const vars = {
+        ...declarationsFor({
+          rules: readRules(APP_TOKENS),
+          selectors: [':root'],
+        }),
+        ...declarationsFor({
+          rules: readRules(APP_CSS),
+          selectors: APP_THEMES[theme],
+        }),
+      };
       const channel = (name) => {
         assert.ok(vars[name], `${name} is not defined for ${theme}`);
-        return hslToHex(vars[name]);
+        return resolveVars({ value: vars[name], vars }).trim();
       };
       const pairs = ['--action', '--action-hover'].map((name) => {
         return {

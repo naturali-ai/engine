@@ -1,10 +1,10 @@
+<p align="center">
+  <img src="./packages/website/static/img/brand/readme-banner.jpg" alt="naturali engine: open-source engine for AI agents, Apache-2.0" width="100%">
+</p>
+
 # naturali engine
 
 The self-hosted backend for AI applications. Ship the product, not the plumbing.
-
-<p align="center">
-  <img src="./packages/website/static/img/architecture.svg" alt="naturali engine architecture" width="100%">
-</p>
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Docker Image Version](https://img.shields.io/docker/v/naturali/engine?label=docker)](https://hub.docker.com/r/naturali/engine)
@@ -13,6 +13,10 @@ The self-hosted backend for AI applications. Ship the product, not the plumbing.
 **naturali engine** is open-source infrastructure for building AI applications. One self-hostable Node.js server gives you IAM, file and document storage with vector search, multimodal ingestion, conversational memory, agent orchestration, DAG-based multi-agent workflows, retrieval-augmented generation, guardrails and human approvals, usage metering and quotas, versioned agents with canary rollout, declarative stack deployment, a built-in web console, and a full Model Context Protocol server with first-party OAuth — backed by PostgreSQL.
 
 You bring the product. naturali engine handles the infrastructure layer.
+
+<p align="center">
+  <img src="./packages/website/static/img/architecture.svg" alt="naturali engine architecture" width="100%">
+</p>
 
 ## Why naturali engine?
 
@@ -66,13 +70,13 @@ Follow the **[Getting Started Guide](https://naturali.ai/engine/docs/getting-sta
 
 ## Client surfaces
 
-| Surface               | Best for                                                | Docs                            |
-| --------------------- | ------------------------------------------------------- | ------------------------------- |
-| **REST API**          | Backend services and custom integrations                | https://naturali.ai/engine/docs/api |
-| **MCP server**        | Claude Desktop, Cursor, and other MCP-aware AI runtimes | https://naturali.ai/engine/docs/mcp |
+| Surface                          | Best for                                                | Docs                                |
+| -------------------------------- | ------------------------------------------------------- | ----------------------------------- |
+| **REST API**                     | Backend services and custom integrations                | https://naturali.ai/engine/docs/api |
+| **MCP server**                   | Claude Desktop, Cursor, and other MCP-aware AI runtimes | https://naturali.ai/engine/docs/mcp |
 | **CLI** (`naturali-engine`)      | Scripts, CI pipelines, and local exploration            | https://naturali.ai/engine/docs/cli |
 | **SDK** (`@naturali/engine-sdk`) | TypeScript and JavaScript applications                  | https://naturali.ai/engine/docs/sdk |
-| **Web app**           | Browsing and managing resources from the browser        | Served by the server at `/app`  |
+| **Web app**                      | Browsing and managing resources from the browser        | Served by the server at `/app`      |
 
 All five hit the same business logic and the same permission engine.
 

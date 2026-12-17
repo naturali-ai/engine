@@ -20,9 +20,11 @@ describe('Badge', () => {
     expect(screen.getByText('failed').className).toMatch(/red|destructive/);
   });
 
-  test('glow tone emits a cyan glow shadow', () => {
-    render(<Badge tone="glow">MCP native</Badge>);
-    expect(screen.getByText('MCP native').className).toMatch(/shadow-glow/);
+  test('signal tone tints with the brand Signal, without a glow', () => {
+    render(<Badge tone="signal">MCP native</Badge>);
+    const className = screen.getByText('MCP native').className;
+    expect(className).toContain('bg-signal/15');
+    expect(className).not.toMatch(/shadow/);
   });
 
   test('renders a status dot when dot is set', () => {

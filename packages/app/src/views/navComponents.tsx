@@ -25,8 +25,8 @@ export const NavItem = ({
         'flex w-full items-center gap-2 rounded-r-md border-l-2 py-1.5 text-left text-sm transition-all',
         indent ? 'pl-6 pr-3' : 'pl-2.5 pr-3',
         active
-          ? 'border-primary bg-primary/10 font-semibold text-primary dark:shadow-glow'
-          : 'border-transparent text-muted-foreground hover:bg-primary/5 hover:text-foreground dark:hover:shadow-glow-cyan-sm',
+          ? 'border-primary bg-primary/10 font-semibold text-primary'
+          : 'border-transparent text-muted-foreground hover:bg-primary/5 hover:text-foreground',
       ].join(' ')}
     >
       {Icon && (
@@ -110,7 +110,7 @@ export const ProjectPicker = ({
       )}
 
       {open && (
-        <div className="absolute left-2.5 right-2.5 top-full z-30 mt-1 overflow-hidden rounded-md border border-border bg-card/80 shadow-md backdrop-blur-lg dark:shadow-glow-cyan-sm">
+        <div className="absolute left-2.5 right-2.5 top-full z-30 mt-1 overflow-hidden rounded-md border border-border bg-card/80 shadow-md backdrop-blur-lg">
           {projects.length === 0 && (
             <p className="px-3 py-2 text-xs text-muted-foreground">
               {'No projects yet.'}
