@@ -9,7 +9,7 @@ import { stripComments } from './sourceText.mjs';
 /**
  * Deleting an actor removes everything that belongs to it
  * (`lib/actorDeletion.ts`). A model column naming an actor, by foreign key or
- * by name, must state its fate in `ACTOR_REFERENCES` there, so a new
+ * by name, must state its fate in `ACTOR_REFERENCES` (`lib/actorReferences.ts`), so a new
  * actor-owned kind cannot be left behind.
  */
 
@@ -17,7 +17,7 @@ const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const modelsDir = path.join(repoRoot, 'packages/postgresdb/src/models');
 const registry = path.join(
   repoRoot,
-  'packages/server/src/lib/actorDeletion.ts'
+  'packages/server/src/lib/actorReferences.ts'
 );
 
 const FOREIGN_KEY =
@@ -41,9 +41,9 @@ export const actorColumns = (modelSources) => {
 /** The keys of `ACTOR_REFERENCES`. */
 export const registeredColumns = (source) => {
   const body = stripComments(source).match(
-    /export const ACTOR_REFERENCES[^=]*=\s*\{([\s\S]*?)\n\};/
+    /export const ACTOR_REFERENCES[^=]*=\s*\{([\s\S]*?)\n\}/
   );
-  assert.ok(body, 'ACTOR_REFERENCES is declared in lib/actorDeletion.ts');
+  assert.ok(body, 'ACTOR_REFERENCES is declared in lib/actorReferences.ts');
   return [...body[1].matchAll(/'(\w+\.\w+)':/g)]
     .map((match) => {
       return match[1];

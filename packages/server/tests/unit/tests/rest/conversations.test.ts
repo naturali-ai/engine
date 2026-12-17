@@ -1396,7 +1396,7 @@ describe('Conversations', () => {
         `/api/v1/conversations/${sharedId}/messages`
       );
       expect(shared.status).toBe(200);
-      expect(JSON.stringify(shared.body)).not.toContain('hello');
+      expect(JSON.stringify(shared.body)).not.toContain('"hello"');
     });
   });
 

@@ -1,0 +1,42 @@
+/**
+ * Every model column naming an actor and what deleting the actor
+ * (`lib/actorDeletion.ts`) does to its rows;
+ * `tests/harness/actorReferences.test.mjs` fails on a column missing here.
+ */
+
+type ActorReference =
+  /** Deleted by a step below, counted under `reported`. */
+  | { fate: 'deleted'; reported: string }
+  /** Goes with the actor row through its `CASCADE` foreign key. */
+  | { fate: 'cascades'; reported?: string }
+  /** Its pointer to the actor is cleared; the row stays. */
+  | { fate: 'cleared' }
+  /** Stays as a record of the project's operation, not the person's data. */
+  | { fate: 'kept'; why: string };
+
+/** Keyed `Model.column`. */
+export const ACTOR_REFERENCES = {
+  'PlaybookCase.actorId': { fate: 'deleted', reported: 'playbook_cases' },
+  'Session.actorId': { fate: 'deleted', reported: 'sessions' },
+  'Conversation.actorId': { fate: 'deleted', reported: 'conversations' },
+  'ConversationMessage.actorId': { fate: 'deleted', reported: 'messages' },
+  'Memory.actorId': { fate: 'deleted', reported: 'memories' },
+  'OauthConnection.actorId': {
+    fate: 'deleted',
+    reported: 'oauth_connections',
+  },
+  'ActorToken.actorId': { fate: 'cascades', reported: 'actor_tokens' },
+  'ActorIdentity.actorId': { fate: 'cascades', reported: 'identities' },
+  'OauthSignInCode.actorId': { fate: 'cascades' },
+  'Document.pendingActorId': { fate: 'cleared' },
+  'Generation.startedByActorId': { fate: 'cleared' },
+  'UsageEvent.actorId': { fate: 'cleared' },
+  'UsageEvent.actorPublicId': {
+    fate: 'kept',
+    why: 'a metered event keeps whom it served for billing',
+  },
+  'ExceptionItem.actorId': {
+    fate: 'kept',
+    why: 'an operator failure record; the id names no actor once deleted',
+  },
+} as const satisfies Record<string, ActorReference>;

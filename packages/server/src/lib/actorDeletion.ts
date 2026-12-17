@@ -2,6 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import type { ACTOR_REFERENCES } from './actorReferences';
 import { actors } from './actors';
 import { deleteConversation } from './conversations';
 import { destroyConversationMessage } from './conversationTurnDocuments';
@@ -11,64 +12,18 @@ import { deletePlaybookCase } from './playbookCases';
 import { dependentCases } from './playbookCaseUpstreams';
 import { removeSession } from './sessions';
 
-/**
- * Deleting an actor takes everything that belongs to the person with it. Every
- * model column naming an actor states its fate in `ACTOR_REFERENCES`;
- * `tests/harness/actorReferences.test.mjs` fails on a column missing here.
- */
+/** Deleting an actor takes everything that belongs to the person with it. */
 
 const log = createDebug('naturali-engine:actorDeletion');
 
-export type ActorRemovals = {
-  playbook_cases: number;
-  /** Sessions, each with its conversation and messages. */
-  sessions: number;
-  /** Conversations naming the actor that are no session's. */
-  conversations: number;
-  /** The actor's messages in conversations that are not theirs. */
-  messages: number;
-  memories: number;
-  oauth_connections: number;
-  actor_tokens: number;
-  identities: number;
-};
-
-type ActorReference =
-  /** Deleted by a step below, counted under `reported`. */
-  | { fate: 'deleted'; reported: keyof ActorRemovals }
-  /** Goes with the actor row through its `CASCADE` foreign key. */
-  | { fate: 'cascades'; reported?: keyof ActorRemovals }
-  /** Its pointer to the actor is cleared; the row stays. */
-  | { fate: 'cleared' }
-  /** Stays as a record of the project's operation, not the person's data. */
-  | { fate: 'kept'; why: string };
-
-/** Every model column naming an actor, keyed `Model.column`. */
-export const ACTOR_REFERENCES: Record<string, ActorReference> = {
-  'PlaybookCase.actorId': { fate: 'deleted', reported: 'playbook_cases' },
-  'Session.actorId': { fate: 'deleted', reported: 'sessions' },
-  'Conversation.actorId': { fate: 'deleted', reported: 'conversations' },
-  'ConversationMessage.actorId': { fate: 'deleted', reported: 'messages' },
-  'Memory.actorId': { fate: 'deleted', reported: 'memories' },
-  'OauthConnection.actorId': {
-    fate: 'deleted',
-    reported: 'oauth_connections',
-  },
-  'ActorToken.actorId': { fate: 'cascades', reported: 'actor_tokens' },
-  'ActorIdentity.actorId': { fate: 'cascades', reported: 'identities' },
-  'OauthSignInCode.actorId': { fate: 'cascades' },
-  'Document.pendingActorId': { fate: 'cleared' },
-  'Generation.startedByActorId': { fate: 'cleared' },
-  'UsageEvent.actorId': { fate: 'cleared' },
-  'UsageEvent.actorPublicId': {
-    fate: 'kept',
-    why: 'a metered event keeps whom it served for billing',
-  },
-  'ExceptionItem.actorId': {
-    fate: 'kept',
-    why: 'an operator failure record; the id names no actor once deleted',
-  },
-};
+/** A count for every kind `ACTOR_REFERENCES` reports, so none goes unreported. */
+export type ActorRemovals = Record<
+  Extract<
+    (typeof ACTOR_REFERENCES)[keyof typeof ACTOR_REFERENCES],
+    { reported: string }
+  >['reported'],
+  number
+>;
 
 /**
  * The actor's cases, each after every case reading it as upstream. A case
