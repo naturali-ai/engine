@@ -57,6 +57,16 @@
       "description": "Merge a document's tags"
     },
     {
+      "operationId": "replaceDocumentSystemTags",
+      "action": "documents:UpdateDocumentSystemTags",
+      "description": "Replace a document's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeDocumentSystemTags",
+      "action": "documents:UpdateDocumentSystemTags",
+      "description": "Merge a document's system tags (unrestricted credential only)"
+    },
+    {
       "operationId": "withdrawDocument",
       "action": "documents:WithdrawDocument",
       "description": "Withdraw a document from listings and knowledge search, keeping its history"

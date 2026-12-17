@@ -43,12 +43,30 @@ components:
         Key-value pairs only the platform writes, beside the resource's
         `tags`: a conversation turn and a fact learned from one carry
         `conversation`, `actor` (the conversation's owner), `agent` and
-        `role`. No request body accepts the field, so a write naming
+        `role`, and an unrestricted credential writes keys under the deployment's
+        system tag prefix through the resource's `system-tags` sub-resource.
+        No create or update body accepts the field, so a write naming
         `system_tags` is refused with `400 VALIDATION_FAILED`. Read by the
         IAM `iam:SystemTag/<key>` condition and the knowledge search
         `system_tags` filter, by JSONB containment; `{}` on a resource the
         platform has stamped nothing on.
       example: { conversation: 'conv_V1StGXR8Z5jdHi6B', role: 'user' }
+    SystemTagWrite:
+      type: object
+      additionalProperties:
+        type: string
+      # The CLI flag a system-tag route's whole body arrives in.
+      x-cli-flag-name: system-tags
+      description: >-
+        What an unrestricted credential writes into a resource's `system_tags`, a flat object
+        of string values. Every key starts with the deployment's system tag
+        prefix (`NATURALI_ENGINE_SYSTEM_TAG_PREFIX`); a key outside it, or any
+        key when the deployment configures none, is
+        `400 VALIDATION_FAILED` with `meta.keys` naming the refused keys. Keys
+        outside the prefix, the platform's own among them, are kept by a
+        replace and a merge alike. The resulting bag is held to the tag bag
+        bounds. Any other credential is `403 FORBIDDEN`.
+      example: { naturali_product: 'devanity' }
     NullableTagBag:
       type: object
       nullable: true

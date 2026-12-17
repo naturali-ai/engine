@@ -301,6 +301,12 @@ registerTagRoutes({
   writeTags: ({ resource, tags, merge }) => {
     return updateSessionTags({ ...resource, tags, merge });
   },
+  systemTags: {
+    action: 'agents:UpdateSessionSystemTags',
+    target: ({ resource }) => {
+      return { type: 'session', publicId: resource.sessionId };
+    },
+  },
 });
 
 export { sessionSubResourcesRouter };

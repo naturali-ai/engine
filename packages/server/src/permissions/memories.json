@@ -42,6 +42,16 @@
       "description": "Merge a memory store's tags"
     },
     {
+      "operationId": "replaceMemoryStoreSystemTags",
+      "action": "memories:UpdateMemoryStoreSystemTags",
+      "description": "Replace a memory store's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeMemoryStoreSystemTags",
+      "action": "memories:UpdateMemoryStoreSystemTags",
+      "description": "Merge a memory store's system tags (unrestricted credential only)"
+    },
+    {
       "operationId": "listMemories",
       "action": "memories:ListMemories",
       "description": "List memories in a memory store"
@@ -85,6 +95,16 @@
       "operationId": "mergeMemoryTags",
       "action": "memories:UpdateMemory",
       "description": "Merge a memory's tags"
+    },
+    {
+      "operationId": "replaceMemorySystemTags",
+      "action": "memories:UpdateMemorySystemTags",
+      "description": "Replace a memory's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeMemorySystemTags",
+      "action": "memories:UpdateMemorySystemTags",
+      "description": "Merge a memory's system tags (unrestricted credential only)"
     },
     {
       "operationId": "listMemoryAssertions",

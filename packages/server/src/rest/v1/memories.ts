@@ -347,6 +347,12 @@ registerTagRoutes({
   writeTags: ({ resource, tags, merge }) => {
     return updateMemoryTags({ id: resource.id, tags, merge });
   },
+  systemTags: {
+    action: 'memories:UpdateMemorySystemTags',
+    target: ({ resource }) => {
+      return { type: 'memory', publicId: resource.id };
+    },
+  },
 });
 
 memoriesRouter.delete('/memories/:memory_id', async (ctx: Context) => {

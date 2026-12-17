@@ -14,6 +14,7 @@ import { headerPrefix } from './headerPrefix';
 import { loggableError } from './loggableError';
 import { readSecretsEncryptionKey } from './secretsEncryptionKey';
 import { readJwtSecret } from './signedTokens';
+import { systemTagPrefix } from './systemTags';
 import { reservedToolContextPrefix } from './toolContext';
 import { readUploadUrlTemplate } from './uploadUrlTemplate';
 
@@ -27,6 +28,7 @@ export const loadBootConfig = (): void => {
   readEmbeddingInputTokenPriceUsd();
   headerPrefix();
   reservedToolContextPrefix();
+  systemTagPrefix();
   readSecretsEncryptionKey();
   readJwtSecret();
   readUploadUrlTemplate();

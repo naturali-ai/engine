@@ -265,6 +265,16 @@ registerTagRoutes({
       merge,
     });
   },
+  systemTags: {
+    action: 'collections:UpdateCollectionItemSystemTags',
+    target: ({ resource }) => {
+      return {
+        type: 'collection_item',
+        collectionId: resource.collection.id,
+        key: resource.item.key,
+      };
+    },
+  },
 });
 
 export { collectionsRouter };

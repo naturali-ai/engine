@@ -327,6 +327,12 @@ registerTagRoutes({
   writeTags: ({ resource, tags, merge }) => {
     return updateMemoryStoreTags({ id: resource.id, tags, merge });
   },
+  systemTags: {
+    action: 'memories:UpdateMemoryStoreSystemTags',
+    target: ({ resource }) => {
+      return { type: 'memory_store', publicId: resource.id };
+    },
+  },
 });
 
 memoryStoresRouter.delete(

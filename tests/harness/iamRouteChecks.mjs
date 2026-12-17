@@ -41,6 +41,9 @@ export const ROUTE_METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 /** A tag route set mounts these methods on its `path`. */
 const TAG_ROUTE_METHODS = ['get', 'put', 'patch'];
 
+/** ...and these on the `system-tags` path beside it. */
+const SYSTEM_TAG_ROUTE_METHODS = ['put', 'patch'];
+
 /** A check naming no action of its own: the caller's. */
 export const INHERIT = 'inherit';
 
@@ -364,6 +367,14 @@ export const mountedRoutes = () => {
           for (const verb of TAG_ROUTE_METHODS) {
             routes.push({
               key: `${verb} ${specPath(tagPath)}`,
+              file,
+              nodes: [first],
+            });
+          }
+          const systemTagPath = tagPath.replace(/\/tags$/, '/system-tags');
+          for (const verb of SYSTEM_TAG_ROUTE_METHODS) {
+            routes.push({
+              key: `${verb} ${specPath(systemTagPath)}`,
               file,
               nodes: [first],
             });

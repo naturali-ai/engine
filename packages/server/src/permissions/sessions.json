@@ -70,6 +70,16 @@
       "operationId": "mergeSessionTags",
       "action": "agents:UpdateSession",
       "description": "Merge a session's tags"
+    },
+    {
+      "operationId": "replaceSessionSystemTags",
+      "action": "agents:UpdateSessionSystemTags",
+      "description": "Replace a session's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeSessionSystemTags",
+      "action": "agents:UpdateSessionSystemTags",
+      "description": "Merge a session's system tags (unrestricted credential only)"
     }
   ]
 }

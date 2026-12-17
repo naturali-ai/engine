@@ -210,6 +210,12 @@ registerTagRoutes({
   writeTags: ({ resource, tags, merge }) => {
     return updateConversationTags({ id: resource.id, tags, merge });
   },
+  systemTags: {
+    action: 'conversations:UpdateConversationSystemTags',
+    target: ({ resource }) => {
+      return { type: 'conversation', publicId: resource.id };
+    },
+  },
 });
 
 conversationSubResourcesRouter.post(

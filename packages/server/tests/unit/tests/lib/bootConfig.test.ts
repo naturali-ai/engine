@@ -11,6 +11,7 @@ import {
 const SETTINGS = [
   { env: 'NATURALI_ENGINE_RESERVED_TOOL_CONTEXT_PREFIX', valid: 'plat_' },
   { env: 'NATURALI_ENGINE_HEADER_PREFIX', valid: 'X-Acme-' },
+  { env: 'NATURALI_ENGINE_SYSTEM_TAG_PREFIX', valid: 'platform_' },
   { env: 'EMBEDDING_INPUT_1M_TOKEN_PRICE_USD', valid: '0.02' },
   { env: 'SECRETS_ENCRYPTION_KEY', valid: 'ab'.repeat(32) },
   {
@@ -91,6 +92,22 @@ describe('loadBootConfig', () => {
       expect(() => {
         return loadBootConfig();
       }).toThrow('NATURALI_ENGINE_BCRYPT_ROUNDS');
+    }
+  );
+
+  test.each([
+    ['empty', ''],
+    ['longer than 64 characters', `${'p'.repeat(65)}`],
+    ['a prefix of an engine key', 'act'],
+    ['prefixed by an engine key', 'role_'],
+    ['equal to an engine key', 'agent'],
+  ])(
+    'a NATURALI_ENGINE_SYSTEM_TAG_PREFIX %s fails boot, naming it',
+    (_, value) => {
+      process.env.NATURALI_ENGINE_SYSTEM_TAG_PREFIX = value;
+      expect(() => {
+        return loadBootConfig();
+      }).toThrow('NATURALI_ENGINE_SYSTEM_TAG_PREFIX');
     }
   );
 

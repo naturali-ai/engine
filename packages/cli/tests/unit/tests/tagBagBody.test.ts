@@ -16,6 +16,11 @@ const tagBagCommands = Object.entries(routes)
   })
   .sort();
 
+// A system-tag route's bag arrives in `--system-tags` (`x-cli-flag-name`).
+const bagFlagFor = (command: string): string => {
+  return command.endsWith('-system-tags') ? 'system-tags' : 'tags';
+};
+
 describe('a tag bag body is sent whole by --tags', () => {
   const cliTestClient = createCliTestClient();
 
@@ -37,14 +42,14 @@ describe('a tag bag body is sent whole by --tags', () => {
   };
 
   test('every replace and merge tag command carries its bag in --tags', () => {
-    expect(tagBagCommands).toHaveLength(16);
+    expect(tagBagCommands).toHaveLength(32);
     for (const command of tagBagCommands) {
       expect(command).toMatch(/^(replace|merge)-[a-z-]+-tags$/);
       const flag = routes[command as keyof typeof routes].flags.find((f) => {
         return f.in === 'body-root';
       });
       expect(flag).toMatchObject({
-        name: 'tags',
+        name: bagFlagFor(command),
         type: 'object',
         required: true,
       });
@@ -57,7 +62,7 @@ describe('a tag bag body is sent whole by --tags', () => {
       const requests = await cliTestClient.call([
         command,
         ...pathFlagsFor(command),
-        '--tags',
+        `--${bagFlagFor(command)}`,
         '{"team":"finance","cost_center":"cc-42"}',
       ]);
 
