@@ -11,7 +11,13 @@ type Delivery = {
   raw: string;
   signature: string;
   signed: boolean;
-  body: { email: string; code: string; project_id: string; expires_at: string };
+  body: {
+    email: string;
+    code: string;
+    purpose: 'sign_in' | 'link';
+    project_id: string;
+    expires_at: string;
+  };
 };
 
 /** Whether `signature` signs `raw` with the deployment's delivery secret. */

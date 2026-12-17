@@ -4,6 +4,7 @@ const delivery = { url: 'https://mail.example.org/codes', secret: 's3cret' };
 const letter = {
   email: 'ada@example.org',
   code: '123456',
+  purpose: 'sign_in' as const,
   projectPublicId: 'proj_abc',
   expiresAt: new Date('2026-01-01T00:00:00Z'),
 };

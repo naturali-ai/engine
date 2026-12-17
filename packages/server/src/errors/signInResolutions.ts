@@ -14,9 +14,13 @@ export const SIGN_IN_RESOLUTIONS: Record<string, string> = {
   OAUTH_SIGN_IN_IDENTITY_UNKNOWN:
     'Sign the person up another way first, or link the provider account to their actor with {{POST /oauth-connections}} and `link: true`; a sign-in with `create_actor: false` only finds an actor.',
   INVALID_TOKEN:
-    'Check the code the person typed, or ask for a new one with {{POST /actor-auth/code}}; only the latest code of an address works, once.',
-  EXPIRED_TOKEN: 'Ask for a new code with {{POST /actor-auth/code}}.',
-  TOO_MANY_ATTEMPTS: 'Ask for a new code with {{POST /actor-auth/code}}.',
+    'Check the code the person typed, or ask for a new one with {{POST /actor-auth/code}}, or {{POST /actor-auth/link/code}} for a link code; only the latest code of an address works, once, for what it was asked for.',
+  EXPIRED_TOKEN:
+    'Ask for a new code with {{POST /actor-auth/code}}, or {{POST /actor-auth/link/code}} for a link code.',
+  TOO_MANY_ATTEMPTS:
+    'Ask for a new code with {{POST /actor-auth/code}}, or {{POST /actor-auth/link/code}} for a link code.',
+  SERVED_ACTOR_REQUIRED:
+    'Call with the actor access token {{POST /actor-auth/code/verify}} or {{POST /actor-tokens}} returns, or with a project credential and the On-Behalf-Of assertion of a tool call made for the actor.',
   ACTOR_SIGN_IN_CODE_ADDRESS_LIMIT:
     'Wait a minute before asking again for the same address; an address gets at most ten codes a day.',
   ACTOR_SIGN_IN_CODE_PROJECT_LIMIT:

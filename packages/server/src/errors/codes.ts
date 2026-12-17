@@ -53,16 +53,16 @@ export const ERROR_CODES = {
   INVALID_TOKEN: {
     httpStatus: 401,
     description:
-      'An emailed sign-in `code` is wrong, already spent, replaced by a newer code, or of another project or address.',
+      'An emailed sign-in or link `code` is wrong, already spent, replaced by a newer code, of another project or address, or asked for the other purpose.',
   },
   EXPIRED_TOKEN: {
     httpStatus: 401,
-    description: 'An emailed sign-in `code` expired (ten minutes).',
+    description: 'An emailed sign-in or link `code` expired (ten minutes).',
   },
   TOO_MANY_ATTEMPTS: {
     httpStatus: 429,
     description:
-      'Five wrong guesses destroyed the emailed sign-in code; the address needs a new one.',
+      'Five wrong guesses destroyed the emailed sign-in or link code; the address needs a new one.',
   },
   ACTOR_SIGN_IN_CODE_ADDRESS_LIMIT: {
     httpStatus: 429,
@@ -88,6 +88,11 @@ export const ERROR_CODES = {
     httpStatus: 409,
     description:
       'The project already has a static sign-in code for the address; an address holds one.',
+  },
+  SERVED_ACTOR_REQUIRED: {
+    httpStatus: 403,
+    description:
+      'The route acts for the actor it serves, and the request serves none: call it with an actor access token, or with a project credential and an On-Behalf-Of assertion naming the actor.',
   },
   OAUTH_SIGN_IN_CODE_INVALID: {
     httpStatus: 400,

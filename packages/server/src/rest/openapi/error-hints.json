@@ -372,11 +372,15 @@
     },
     "EXPIRED_TOKEN": {
       "http_status": 401,
-      "hint": "Ask for a new code with POST /api/v1/actor-auth/code.",
+      "hint": "Ask for a new code with POST /api/v1/actor-auth/code, or POST /api/v1/actor-auth/link/code for a link code.",
       "routes": [
         {
           "method": "POST",
           "path": "/actor-auth/code"
+        },
+        {
+          "method": "POST",
+          "path": "/actor-auth/link/code"
         }
       ]
     },
@@ -667,11 +671,15 @@
     },
     "INVALID_TOKEN": {
       "http_status": 401,
-      "hint": "Check the code the person typed, or ask for a new one with POST /api/v1/actor-auth/code; only the latest code of an address works, once.",
+      "hint": "Check the code the person typed, or ask for a new one with POST /api/v1/actor-auth/code, or POST /api/v1/actor-auth/link/code for a link code; only the latest code of an address works, once, for what it was asked for.",
       "routes": [
         {
           "method": "POST",
           "path": "/actor-auth/code"
+        },
+        {
+          "method": "POST",
+          "path": "/actor-auth/link/code"
         }
       ]
     },
@@ -1318,6 +1326,20 @@
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
       "routes": []
     },
+    "SERVED_ACTOR_REQUIRED": {
+      "http_status": 403,
+      "hint": "Call with the actor access token POST /api/v1/actor-auth/code/verify or POST /api/v1/actor-tokens returns, or with a project credential and the On-Behalf-Of assertion of a tool call made for the actor.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/actor-auth/code/verify"
+        },
+        {
+          "method": "POST",
+          "path": "/actor-tokens"
+        }
+      ]
+    },
     "SESSION_CLOSED": {
       "http_status": 409,
       "hint": "The session is closed and accepts no further messages. Open a new one, or fork this one to keep its history.",
@@ -1577,11 +1599,15 @@
     },
     "TOO_MANY_ATTEMPTS": {
       "http_status": 429,
-      "hint": "Ask for a new code with POST /api/v1/actor-auth/code.",
+      "hint": "Ask for a new code with POST /api/v1/actor-auth/code, or POST /api/v1/actor-auth/link/code for a link code.",
       "routes": [
         {
           "method": "POST",
           "path": "/actor-auth/code"
+        },
+        {
+          "method": "POST",
+          "path": "/actor-auth/link/code"
         }
       ]
     },

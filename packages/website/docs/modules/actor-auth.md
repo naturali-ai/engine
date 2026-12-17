@@ -7,7 +7,7 @@ import TabItem from '@theme/TabItem';
 
 # Actor Auth
 
-Actor auth signs a person in as an [actor](./actors.md) by a code emailed to them, or by a static code fixed for one address.
+Actor auth signs a person in as an [actor](./actors.md) by a code emailed to them, or by a static code fixed for one address, and links an address to an actor the same way.
 
 ## Overview
 
@@ -15,17 +15,20 @@ Actor auth signs a person in as an [actor](./actors.md) by a code emailed to the
 
 A static code is a fixed code for one address, for a person who reads no inbox: an app store reviewer, a demo account, an end-to-end test. While it holds, asking for a code for that address delivers nothing and issues the static code.
 
+An actor links another address: [`POST /api/v1/actor-auth/link/code`](/docs/api/actor-auth/send-actor-link-code) emails a link code, and [`POST /api/v1/actor-auth/link/verify`](/docs/api/actor-auth/verify-actor-link-code) spends it and adds `email:<address>` to the actor the request serves.
+
 > See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 
 ## Data Model
 
-A sign-in code is never returned; the server keeps its SHA-256 hash.
+A code is never returned; the server keeps its SHA-256 hash.
 
 | Field        | Type    | Description                                                 |
 | ------------ | ------- | ----------------------------------------------------------- |
 | `email`      | string  | The address, trimmed and lowercased; at most 320 characters |
 | `code`       | string  | Six digits, valid for 10 minutes                            |
 | `attempts`   | integer | Wrong codes tried; the fifth spends the code                |
+| `purpose`    | string  | `sign_in` or `link`; a code redeems only for its purpose    |
 | `expires_at` | string  | When the code expires                                       |
 
 A static code returns no code either:
@@ -43,7 +46,7 @@ A static code returns no code either:
 | `created_at`   | string  | Creation time                                                    |
 | `updated_at`   | string  | Last change                                                      |
 
-Verify returns the [actor token](./actor-tokens.md#data-model) fields, with its first `access_token` and `refresh_token`, and:
+Link verify returns the actor's [identity](./actors.md) record. Sign-in verify returns the [actor token](./actor-tokens.md#data-model) fields, with its first `access_token` and `refresh_token`, and:
 
 | Field     | Type    | Description                            |
 | --------- | ------- | -------------------------------------- |
@@ -53,11 +56,12 @@ Verify returns the [actor token](./actor-tokens.md#data-model) fields, with its 
 
 ### Delivery
 
-The server `POST`s `{ "email", "code", "project_id", "expires_at" }` to `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_URL`, signed with `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_SECRET` in the signature header formation handlers verify (`X-Naturali-Engine-Signature` by default, `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`). The receiver sends the email. Any `2xx` is delivered; there is no retry.
+The server `POST`s `{ "email", "code", "purpose", "project_id", "expires_at" }` to `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_URL`, signed with `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_SECRET` in the signature header formation handlers verify (`X-Naturali-Engine-Signature` by default, `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`). The receiver sends the email. Any `2xx` is delivered; there is no retry.
 
 - Send answers `204` whether or not the receiver accepted it. A failed delivery is recorded on the request as `ACTOR_SIGN_IN_CODE_DELIVERY_FAILED` and logged, without the code.
 - With no delivery URL set, send is `503 ACTOR_SIGN_IN_CODE_DELIVERY_NOT_CONFIGURED`.
-- A new code replaces the address's previous one.
+- `purpose` is `sign_in` or `link`, so the receiver can word the email for each.
+- A new code replaces the address's previous one of the same purpose.
 - The code appears in no response, log, event, webhook or audit entry.
 
 ### Limits
@@ -68,7 +72,7 @@ The server `POST`s `{ "email", "code", "project_id", "expires_at" }` to `NATURAL
 | Ten codes a day per address   | `429 ACTOR_SIGN_IN_CODE_ADDRESS_LIMIT`                    |
 | Codes a day per project       | `429 ACTOR_SIGN_IN_CODE_PROJECT_LIMIT`, with `meta.limit` |
 
-The project limit is `NATURALI_ENGINE_ACTOR_SIGN_IN_CODES_PER_PROJECT_PER_DAY`. A malformed address is `400 VALIDATION_FAILED` (`meta.field: email`).
+Sign-in and link codes count against the same limits. The project limit is `NATURALI_ENGINE_ACTOR_SIGN_IN_CODES_PER_PROJECT_PER_DAY`. A malformed address is `400 VALIDATION_FAILED` (`meta.field: email`).
 
 ### Verifying a code
 
@@ -81,11 +85,28 @@ The project limit is `NATURALI_ENGINE_ACTOR_SIGN_IN_CODES_PER_PROJECT_PER_DAY`. 
 
 The actor is the one holding the [identity](./actors.md) `email:<address>`, whichever actor it was linked to; else a new actor with it as its `external_id` and `name`. The token is minted as by [`POST /api/v1/actor-tokens`](/docs/api/actor-tokens/create-actor-token): `audience` and `policy_ids` follow [the token grant](./actor-tokens.md#the-token-grant). A refusal of the token leaves the code unspent.
 
+### Linking an address
+
+A link code is asked for and spent by a request that [serves an actor](./actors.md#work-an-actors-turn-starts): the actor's access token ([`POST /api/v1/actor-auth/code/verify`](/docs/api/actor-auth/verify-actor-sign-in-code) or [`POST /api/v1/actor-tokens`](/docs/api/actor-tokens/create-actor-token) returns one), or a tool server's project credential carrying an [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) assertion of a call made for the actor. A request that serves no actor, a project credential without an assertion included, is `403 SERVED_ACTOR_REQUIRED`. Both routes check their own action on the calling credential, `actor-auth:SendActorLinkCode` and `actor-auth:VerifyActorLinkCode`: a credential denied them is `403 FORBIDDEN` under On-Behalf-Of too, while its other calls for the actor pass.
+
+Verifying adds the identity `email:<address>` to the served actor, as [`POST /api/v1/actors/{actor_id}/identities`](/docs/api/actors/link-actor-identity) does, with the calling credential as its `source`: the actor under its own token, the project key under On-Behalf-Of. [`GET /api/v1/actors/{actor_id}/identities`](/docs/api/actors/list-actor-identities) shows each identity's `source`, and [`DELETE /api/v1/actors/{actor_id}/identities/{identity}`](/docs/api/actors/unlink-actor-identity) revokes it. A later sign-in by that address reaches the same actor.
+
+| Link code                       | Answer                                               |
+| ------------------------------- | ---------------------------------------------------- |
+| Links the address               | `201`, the code spent                                |
+| The actor already holds it      | `200`, the code spent                                |
+| Another actor holds the address | `409 IDENTITY_ALREADY_LINKED`, naming no actor; kept |
+| None, spent, or a sign-in code  | `401 INVALID_TOKEN`                                  |
+| Expired                         | `401 EXPIRED_TOKEN`                                  |
+| The fifth wrong code            | `429 TOO_MANY_ATTEMPTS`, the code spent              |
+
+A link code never signs in, and a sign-in code never links. An OAuth provider account links through [`POST /api/v1/oauth-connections`](/docs/api/oauth-connections/create-oauth-connection) with `link: true`.
+
 ### Static codes
 
 [`POST /api/v1/actor-auth/static-codes`](/docs/api/actor-auth/create-static-code) declares a code for one address. Until its `expires_at`, or until [`DELETE /api/v1/actor-auth/static-codes/{static_code_id}`](/docs/api/actor-auth/delete-static-code):
 
-- Send issues the static code and calls no delivery URL; it works with none configured. The [limits](#limits) still count it.
+- A sign-in code send issues the static code and calls no delivery URL; it works with none configured. The [limits](#limits) still count it.
 - The issued code then behaves as a delivered one: spent by a sign-in, expired after 10 minutes, destroyed by the fifth wrong guess. Each sign-in adds to `use_count` and sets `last_used_at`.
 - An actor its sign-in creates carries the tag `test: true`; an actor found by its identity is left as it is.
 - A second static code for the address is `409 STATIC_CODE_EXISTS`, on create and on an update that moves one onto it.
@@ -97,7 +118,7 @@ A [formation](./formations.md) declares one as `actor_auth_static_code`, with `c
 
 ### Who may call
 
-Both routes are authorized on the project (`srn:project/<project_id>/actor_sign_in_code`): send needs `actor-auth:SendActorSignInCode`; verify needs `actor-auth:VerifyActorSignInCode`, `actors:CreateActor` and `actors:CreateActorToken`. A refused verify leaves the code unspent.
+Both routes are authorized on the project (`srn:project/<project_id>/actor_sign_in_code`): send needs `actor-auth:SendActorSignInCode`; verify needs `actor-auth:VerifyActorSignInCode`, `actors:CreateActor` and `actors:CreateActorToken`. A refused verify leaves the code unspent. The link routes need `actor-auth:SendActorLinkCode` and `actor-auth:VerifyActorLinkCode` on the calling credential: an actor token gets them from its `policy_ids`, a project credential under On-Behalf-Of from its own policies.
 
 Static codes are authorized on `srn:project/<project_id>/actor_auth_static_code/<id>`: `actor-auth:ListStaticCodes`, `actor-auth:CreateStaticCode`, `actor-auth:GetStaticCode`, `actor-auth:UpdateStaticCode` and `actor-auth:DeleteStaticCode`.
 
@@ -190,6 +211,55 @@ curl -X POST https://api.example.com/api/v1/actor-auth/code/verify \
 </TabItem>
 </Tabs>
 
+### Link an address to a signed-in actor
+
+Called with the person's actor access token.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine send-actor-link-code --email ada@example.com
+naturali-engine verify-actor-link-code --email ada@example.com --code 042917
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const actorClient = new NaturaliEngineClient({
+  baseUrl: 'https://api.example.com',
+  token: '<actor access token>',
+});
+
+const sent = await actorClient.actorAuth.sendActorLinkCode({
+  body: { email: 'ada@example.com' },
+});
+if (sent.error) throw new Error(JSON.stringify(sent.error));
+
+const { data, error } = await actorClient.actorAuth.verifyActorLinkCode({
+  body: { email: 'ada@example.com', code: '042917' },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/actor-auth/link/code \
+  -H "Authorization: Bearer <actor access token>" \
+  -H "Content-Type: application/json" \
+  -d '{ "email": "ada@example.com" }'
+
+curl -X POST https://api.example.com/api/v1/actor-auth/link/verify \
+  -H "Authorization: Bearer <actor access token>" \
+  -H "Content-Type: application/json" \
+  -d '{ "email": "ada@example.com", "code": "042917" }'
+```
+
+</TabItem>
+</Tabs>
 ### Declare a static code
 
 <Tabs groupId="client">
