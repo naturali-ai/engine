@@ -1668,9 +1668,11 @@ components:
           description: >
             What the model was asked: the system prompt exactly as it received
             it (the agent's rendered instructions and what the turn adds to
-            them), as `system` messages, then the caller's messages. Message
-            content is passed through verbatim. Null when the content was never
-            stored or has been purged.
+            them), as `system` messages, then the knowledge the turn injected
+            (a fenced `user` message), then the caller's messages, in the order
+            the model received them. Message content is passed through
+            verbatim. Null when the content was never stored or has been
+            purged.
           items:
             type: object
         steps:

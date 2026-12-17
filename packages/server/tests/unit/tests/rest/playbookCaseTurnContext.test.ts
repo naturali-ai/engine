@@ -152,12 +152,15 @@ describe('Playbook case context on an agent turn', () => {
     expect(res.status).toBe(200);
   };
 
-  /** One session turn whose message names `caseId`; its first request. */
-  const turn = async (args: {
+  /**
+   * One session turn whose message names `caseId`: its first request and its
+   * generation.
+   */
+  const turnWithGeneration = async (args: {
     agentId?: string;
     actorId: string;
     caseId: string;
-  }): Promise<ChatRequest> => {
+  }): Promise<{ request: ChatRequest; generationId: string }> => {
     const session = await asAdmin()
       .post('/api/v1/sessions')
       .send({ agent_id: args.agentId ?? caseAgentId, actor_id: args.actorId });
@@ -176,7 +179,13 @@ describe('Playbook case context on an agent turn', () => {
       requests: (await stubPromise).requests,
       marker,
     });
-    return first;
+    return { request: first, generationId: generated.body.generation_id };
+  };
+
+  const turn = async (
+    args: Parameters<typeof turnWithGeneration>[0]
+  ): Promise<ChatRequest> => {
+    return (await turnWithGeneration(args)).request;
   };
 
   const systemText = (request: ChatRequest): string => {
@@ -260,6 +269,26 @@ describe('Playbook case context on an agent turn', () => {
     expect(knowledge).toContain('HANDBOOK');
     expect(knowledge).toContain('REGIMES');
     expect(knowledge).not.toContain('MARGINS');
+  });
+
+  test("the turn's transcript shows the frontier knowledge the model received", async () => {
+    const caseId = await newCase({ actorId: actorA });
+
+    const { request, generationId } = await turnWithGeneration({
+      actorId: actorA,
+      caseId,
+    });
+
+    const res = await asAdmin().get(
+      `/api/v1/generations/${generationId}/transcript`
+    );
+    expect(res.status).toBe(200);
+    expect(knowledgeText(request)).toContain('REGIMES');
+    expect(res.body.input).toEqual(
+      request.messages.map(({ role, content }) => {
+        return { role, content };
+      })
+    );
   });
 
   test('moves to the next node once the frontier is filled', async () => {

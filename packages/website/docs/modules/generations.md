@@ -336,15 +336,17 @@ running turn's `steps` are the steps ended so far.
 Requires `traces:GetTrace` in addition to `generations:GetGeneration`, since the response
 merges content from both resources.
 
-`input` is what the model was asked: the system prompt exactly as the model received it, as
-`system` messages, then the caller's messages. The prompt is the `instructions` of the
+`input` is what the model was asked, in the order it received it: the system prompt exactly
+as the model received it, as `system` messages, then the knowledge the turn injected, then
+the caller's messages. The prompt is the `instructions` of the
 generation's `agent_version`, with their tokens rendered at its `started_at` and timezone,
 plus the caller's own system messages (a conversation participant's framing) and what the
-turn adds to them (how to cite, which tools are unavailable). What the turn adds is stored
-with the trace's steps, so zero retention never writes it and
+turn adds to them (how to cite, which tools are unavailable). The injected knowledge is the
+fenced `user` message carrying what the agent's `knowledge_config` and its playbook cases'
+frontier knowledge retrieved, absent when nothing was retrieved; the generation's
+`retrieval` points at the same results. What the turn adds and injects is stored with the
+trace's steps, so zero retention never writes it and
 [`DELETE /traces/{trace_id}/content`](/docs/api/traces/purge-trace-content) erases it.
-Knowledge a turn injects is not part of `input`; the generation's `retrieval` records what
-it read.
 A conversation turn's messages are rebuilt from the conversation
 ([recorded input](#recorded-input)); `input` is `null` once they can no longer be.
 

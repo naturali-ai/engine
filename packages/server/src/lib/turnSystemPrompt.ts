@@ -1,8 +1,9 @@
 /**
- * A turn's system prompt, kept as what only the turn knows. The agent's
- * instructions render again from its archived version and the turn's clock, a
- * conversation's persona is in `inputMessages`, and the rest — what the turn
- * added — is its `system.json` (`traceStepStore.ts`).
+ * A turn's prompt, kept as what only the turn knows. The agent's instructions
+ * render again from its archived version and the turn's clock, a
+ * conversation's persona and the caller's messages are in `inputMessages`, and
+ * the rest — what the turn added, system text and injected knowledge alike —
+ * is its `system.json` (`traceStepStore.ts`).
  */
 import createDebug from 'debug';
 
@@ -15,7 +16,10 @@ import {
   type GenerationClock,
   resolveInstructionTokens,
 } from './instructionTemplates';
-import { collectSystemInstructions } from './modelMessages';
+import {
+  collectSystemInstructions,
+  withoutSystemMessages,
+} from './modelMessages';
 import { isPlainObject } from './plainObject';
 import { withPromptCacheBreakpoint } from './promptCaching';
 import { readTurnSystem, writeTurnSystem } from './traceStepStore';
@@ -27,7 +31,12 @@ export type TurnSystemAdditions = {
   appended: string | null;
   /** Messages the turn inserted, each at its index in the sent prompt. */
   inserted: Array<{ index: number; content: string }>;
+  /** Non-system messages the turn put ahead of the input, such as knowledge. */
+  injected: TurnContextMessage[];
 };
+
+/** A message the turn builds itself, ahead of the caller's. */
+export type TurnContextMessage = { role: string; content: string };
 
 export type SystemMessage = { role: 'system'; content: string };
 
@@ -51,7 +60,11 @@ export const turnSystemAdditions = (args: {
 }): TurnSystemAdditions => {
   const sent = systemContents(args.sent);
   const personas = systemContents(args.input);
-  const additions: TurnSystemAdditions = { appended: null, inserted: [] };
+  const additions: TurnSystemAdditions = {
+    appended: null,
+    inserted: [],
+    injected: [],
+  };
   let index = 0;
   if (args.instructions && sent[0]?.startsWith(args.instructions)) {
     const rest = sent[0].slice(args.instructions.length);
@@ -71,8 +84,9 @@ export const turnSystemAdditions = (args: {
 
 /**
  * The agent's rendered instructions, how to cite and the unavailable-tools
- * note ahead of `messages`, and what that prompt adds to the instructions and
- * the input's own system messages.
+ * note, then `context`, then `input`; and what that prompt adds to the
+ * instructions and `resolvedMessages`. Every message the turn builds itself
+ * enters through `context`, so the record holds all of them.
  */
 export const composeTurnMessages = (args: {
   typedAgent: TypedAgent;
@@ -80,7 +94,9 @@ export const composeTurnMessages = (args: {
   citesSources: boolean;
   unavailableToolNames: string[];
   resolvedMessages: Array<{ role: string; content: unknown }>;
-  messages: Array<{ role: string; content: unknown }>;
+  context: TurnContextMessage[];
+  /** `resolvedMessages` as sent (attached files labelled for citation). */
+  input: Array<{ role: string; content: unknown }>;
 }) => {
   const instructions = resolveInstructionTokens({
     instructions: args.typedAgent.instructions,
@@ -96,18 +112,21 @@ export const composeTurnMessages = (args: {
           instructions,
           citesSources: args.citesSources,
         }),
-        args.messages
+        [...args.context, ...args.input]
       ),
       unavailableToolNames: args.unavailableToolNames,
     }),
   });
   return {
     allMessages,
-    systemAdditions: turnSystemAdditions({
-      instructions,
-      sent: allMessages,
-      input: args.resolvedMessages,
-    }),
+    systemAdditions: {
+      ...turnSystemAdditions({
+        instructions,
+        sent: allMessages,
+        input: args.resolvedMessages,
+      }),
+      injected: withoutSystemMessages(args.context),
+    },
   };
 };
 
@@ -130,6 +149,32 @@ export const composeSystemPrompt = (args: {
   });
 };
 
+/**
+ * The prompt the model received: its system messages, what the turn injected,
+ * then the caller's messages.
+ */
+export const composeTurnInput = (args: {
+  instructions: string | null;
+  additions: TurnSystemAdditions | null;
+  input: readonly unknown[];
+}): unknown[] => {
+  return [
+    ...composeSystemPrompt(args),
+    ...(args.additions?.injected ?? []),
+    ...withoutSystemMessages(args.input),
+  ];
+};
+
+const readContextMessages = (value: unknown): TurnContextMessage[] => {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: unknown) => {
+    if (!isPlainObject(entry)) return [];
+    const { role, content } = entry;
+    if (typeof role !== 'string' || typeof content !== 'string') return [];
+    return [{ role, content }];
+  });
+};
+
 /** Narrows a stored `system.json`; null for anything else. */
 const readTurnSystemAdditions = (
   value: unknown
@@ -143,7 +188,7 @@ const readTurnSystemAdditions = (
     if (typeof index !== 'number' || typeof content !== 'string') return [];
     return [{ index, content }];
   });
-  return { appended, inserted };
+  return { appended, inserted, injected: readContextMessages(value.injected) };
 };
 
 /** Whether there is anything to store. */
@@ -152,7 +197,9 @@ const hasTurnSystemAdditions = (
 ): additions is TurnSystemAdditions => {
   return (
     additions !== null &&
-    (additions.appended !== null || additions.inserted.length > 0)
+    (additions.appended !== null ||
+      additions.inserted.length > 0 ||
+      additions.injected.length > 0)
   );
 };
 
