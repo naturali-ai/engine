@@ -3,6 +3,7 @@ import { denialCodeHint } from './denialCodes';
 import { docsBaseUrl } from './docsBaseUrl';
 import { errorHintOverride } from './hintOverrides';
 import { renderHint } from './hintRoutes';
+import { SIGN_IN_RESOLUTIONS } from './signInResolutions';
 
 /**
  * The resolution hint carried by every error response, alongside `code` and
@@ -32,36 +33,13 @@ export const errorCodesDocsUrl = (): string => {
  * `{{openapi_document}}`, never a literal path (`hintRoutes.ts`).
  */
 export const ERROR_RESOLUTIONS: Record<string, string> = {
+  ...SIGN_IN_RESOLUTIONS,
   ORCHESTRATION_DECISION_REJECTED:
     'Add a `condition: "rejected"` edge from the node named in `error.meta.node_id` to handle the refusal, or start a new run once the proposal can be approved.',
   ORCHESTRATION_NODE_OUTCOME_UNKNOWN:
     'Check with the service the tool calls whether the request under `error.meta.idempotency_key` took effect; add a `condition: "unknown"` edge from the node in `error.meta.node_id` to route this case in the graph.',
   ORCHESTRATION_DECISION_EXPIRED:
     'Add a `condition: "expired"` edge from the node named in `error.meta.node_id` to handle the expiry, or answer the next decision before it expires (a guardrail or node `expires_in` sets the window).',
-  OAUTH_CALLBACK_FAILED:
-    'Start the connection again with {{POST /oauth-connections}} and send the person to the new authorize_url; each state is single-use and expires in 10 minutes.',
-  OAUTH_IDENTITY_FAILED:
-    "Check the OAuth client's identity: `userinfo_url` must answer JSON to the access token its scopes grant, with the account id at `id_path`; then start the sign-in again with {{POST /oauth-connections}}.",
-  IDENTITY_ALREADY_LINKED:
-    'Sign in with the identity to reach the actor holding it, or unlink it there with {{DELETE /actors/{actor_id}/identities/{identity}}} first.',
-  IDENTITY_LAST:
-    'Link another identity with {{POST /actors/{actor_id}/identities}} first, or delete the actor.',
-  OAUTH_SIGN_IN_IDENTITY_UNKNOWN:
-    'Sign the person up another way first, or link the provider account to their actor with {{POST /oauth-connections}} and `link: true`; a sign-in with `create_actor: false` only finds an actor.',
-  INVALID_TOKEN:
-    'Check the code the person typed, or ask for a new one with {{POST /actor-auth/code}}; only the latest code of an address works, once.',
-  EXPIRED_TOKEN: 'Ask for a new code with {{POST /actor-auth/code}}.',
-  TOO_MANY_ATTEMPTS: 'Ask for a new code with {{POST /actor-auth/code}}.',
-  ACTOR_SIGN_IN_CODE_ADDRESS_LIMIT:
-    'Wait a minute before asking again for the same address; an address gets at most ten codes a day.',
-  ACTOR_SIGN_IN_CODE_PROJECT_LIMIT:
-    "Retry once the project's oldest code of the last day ages out, or have the operator raise the project's daily code limit.",
-  ACTOR_SIGN_IN_CODE_DELIVERY_NOT_CONFIGURED:
-    'Have the operator set the delivery URL and secret of sign-in codes to the endpoint that mails them; the error message names the setting.',
-  OAUTH_SIGN_IN_CODE_INVALID:
-    'Sign the person in again with {{POST /oauth-connections}} and `sign_in: true`; a code works once, for 5 minutes, with a credential of its project.',
-  ACTOR_ISSUER_NOT_CONFIGURED:
-    'Set `TOOL_ASSERTION_PRIVATE_KEY` on the deployment to an Ed25519 PEM private key; actor tokens are signed with it.',
   ACTOR_MISMATCH:
     'Pass `actor_id` as `meta.actor_id`, the actor the request serves, or omit it on a listing.',
   ACTOR_TOKEN_INVALID:
