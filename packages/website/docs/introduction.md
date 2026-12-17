@@ -73,9 +73,7 @@ Promotion stays human-gated. Framing: [The Layers of an Agent System](/docs/agen
 
 One Node.js process backed by PostgreSQL with [pgvector](https://github.com/pgvector/pgvector) exposes the REST API and the Streamable HTTP MCP endpoint; both call the same business-logic layer and permission engine.
 
-<div style={{display: 'flex', justifyContent: 'center'}}>
-  <img src="/img/architecture.svg" alt="naturali engine Architecture" style={{width: '100%', maxWidth: 720}} />
-</div>
+![naturali engine architecture](/img/architecture.svg)
 
 ## One backend, four surfaces
 
