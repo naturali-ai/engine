@@ -19,6 +19,7 @@ const serverSrcDir = path.join(repoRoot, 'packages/server/src');
 const ROLES = {
   order: [
     'ActivityEntry.detail',
+    'ActorSignInRequest.deliveryError',
     'Agent.activeRelease',
     'Agent.activeToolIds',
     'Agent.citationConfig',

@@ -26,6 +26,26 @@
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
       "routes": []
     },
+    "ACTOR_SIGN_IN_CODE_ADDRESS_LIMIT": {
+      "http_status": 429,
+      "hint": "Wait a minute before asking again for the same address; an address gets at most ten codes a day.",
+      "routes": []
+    },
+    "ACTOR_SIGN_IN_CODE_DELIVERY_FAILED": {
+      "http_status": 502,
+      "hint": "An upstream dependency failed rather than this server itself. Retry with backoff and check that dependency.",
+      "routes": []
+    },
+    "ACTOR_SIGN_IN_CODE_DELIVERY_NOT_CONFIGURED": {
+      "http_status": 503,
+      "hint": "Have the operator set the delivery URL and secret of sign-in codes to the endpoint that mails them; the error message names the setting.",
+      "routes": []
+    },
+    "ACTOR_SIGN_IN_CODE_PROJECT_LIMIT": {
+      "http_status": 429,
+      "hint": "Retry once the project's oldest code of the last day ages out, or have the operator raise the project's daily code limit.",
+      "routes": []
+    },
     "ACTOR_TOKEN_INVALID": {
       "http_status": 401,
       "hint": "Create a new actor token with POST /api/v1/actor-tokens once the person signs in again; a refresh token works once.",
@@ -350,6 +370,16 @@
       "hint": "Check the id and the project the credential can see, then retry. Listing the collection confirms whether the resource exists.",
       "routes": []
     },
+    "EXPIRED_TOKEN": {
+      "http_status": 401,
+      "hint": "Ask for a new code with POST /api/v1/actor-auth/code.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/actor-auth/code"
+        }
+      ]
+    },
     "EXPRESSION_FAILED": {
       "http_status": 422,
       "hint": "Fix the JSON Logic expression the message names: an unknown operator, or a `throw` the expression reached with the data it was given.",
@@ -634,6 +664,16 @@
       "http_status": 400,
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
       "routes": []
+    },
+    "INVALID_TOKEN": {
+      "http_status": 401,
+      "hint": "Check the code the person typed, or ask for a new one with POST /api/v1/actor-auth/code; only the latest code of an address works, once.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/actor-auth/code"
+        }
+      ]
     },
     "INVALID_TOOL_CONTEXT_KEY": {
       "http_status": 400,
@@ -1524,6 +1564,16 @@
       "http_status": 502,
       "hint": "Check the tool's URL and that its host is reachable from the server; the message names the network failure. A timeout or a dropped connection may succeed on retry.",
       "routes": []
+    },
+    "TOO_MANY_ATTEMPTS": {
+      "http_status": 429,
+      "hint": "Ask for a new code with POST /api/v1/actor-auth/code.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/actor-auth/code"
+        }
+      ]
     },
     "TRIGGER_ACTION_NOT_ALLOWED": {
       "http_status": 400,

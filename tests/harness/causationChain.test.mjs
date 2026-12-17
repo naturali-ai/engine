@@ -24,6 +24,7 @@ const REQUEST_SITES = {
   'lib/agentToolResolver.ts': CARRIES,
   'lib/mcpTransport.ts': CARRIES,
   'lib/formationHandlerClient.ts': CARRIES,
+  'lib/actorSignInCodeDelivery.ts': CARRIES,
   'lib/inProcessApi.ts':
     'in process: the request runs in the caller’s async context and inherits its chain',
   'lib/egressFetch.ts':

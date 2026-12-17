@@ -50,6 +50,40 @@ export const ERROR_CODES = {
     description:
       'A sign-in started with `create_actor: false` read an account whose identity no actor of the project holds. The callback redirects with `status=failed`, creates no actor and keeps no connection.',
   },
+  INVALID_TOKEN: {
+    httpStatus: 401,
+    description:
+      'An emailed sign-in `code` is wrong, already spent, replaced by a newer code, or of another project or address.',
+  },
+  EXPIRED_TOKEN: {
+    httpStatus: 401,
+    description: 'An emailed sign-in `code` expired (ten minutes).',
+  },
+  TOO_MANY_ATTEMPTS: {
+    httpStatus: 429,
+    description:
+      'Five wrong guesses destroyed the emailed sign-in code; the address needs a new one.',
+  },
+  ACTOR_SIGN_IN_CODE_ADDRESS_LIMIT: {
+    httpStatus: 429,
+    description:
+      'The address asked for a sign-in code less than a minute after its last one, or already ten times in the last day.',
+  },
+  ACTOR_SIGN_IN_CODE_PROJECT_LIMIT: {
+    httpStatus: 429,
+    description:
+      'The project asked for as many sign-in codes in the last day as the deployment allows (`NATURALI_ENGINE_ACTOR_SIGN_IN_CODES_PER_PROJECT_PER_DAY`). `meta.limit` names the value.',
+  },
+  ACTOR_SIGN_IN_CODE_DELIVERY_NOT_CONFIGURED: {
+    httpStatus: 503,
+    description:
+      'This deployment has no `NATURALI_ENGINE_ACTOR_SIGN_IN_CODE_DELIVERY_URL`, so it cannot deliver an emailed sign-in code.',
+  },
+  ACTOR_SIGN_IN_CODE_DELIVERY_FAILED: {
+    httpStatus: 502,
+    description:
+      "The deployment's delivery URL did not accept a sign-in code. Recorded on the request, never answered: the send route answers `204` either way.",
+  },
   OAUTH_SIGN_IN_CODE_INVALID: {
     httpStatus: 400,
     description:

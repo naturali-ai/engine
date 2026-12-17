@@ -48,6 +48,16 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Link another identity with {{POST /actors/{actor_id}/identities}} first, or delete the actor.',
   OAUTH_SIGN_IN_IDENTITY_UNKNOWN:
     'Sign the person up another way first, or link the provider account to their actor with {{POST /oauth-connections}} and `link: true`; a sign-in with `create_actor: false` only finds an actor.',
+  INVALID_TOKEN:
+    'Check the code the person typed, or ask for a new one with {{POST /actor-auth/code}}; only the latest code of an address works, once.',
+  EXPIRED_TOKEN: 'Ask for a new code with {{POST /actor-auth/code}}.',
+  TOO_MANY_ATTEMPTS: 'Ask for a new code with {{POST /actor-auth/code}}.',
+  ACTOR_SIGN_IN_CODE_ADDRESS_LIMIT:
+    'Wait a minute before asking again for the same address; an address gets at most ten codes a day.',
+  ACTOR_SIGN_IN_CODE_PROJECT_LIMIT:
+    "Retry once the project's oldest code of the last day ages out, or have the operator raise the project's daily code limit.",
+  ACTOR_SIGN_IN_CODE_DELIVERY_NOT_CONFIGURED:
+    'Have the operator set the delivery URL and secret of sign-in codes to the endpoint that mails them; the error message names the setting.',
   OAUTH_SIGN_IN_CODE_INVALID:
     'Sign the person in again with {{POST /oauth-connections}} and `sign_in: true`; a code works once, for 5 minutes, with a credential of its project.',
   ACTOR_ISSUER_NOT_CONFIGURED:
