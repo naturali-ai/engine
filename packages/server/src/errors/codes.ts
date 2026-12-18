@@ -630,7 +630,7 @@ export const ERROR_CODES = {
   IDEMPOTENCY_KEY_REUSED: {
     httpStatus: 409,
     description:
-      'The idempotency key is already claimed by a run, generation, session message or task transition sent from a different request. A key names one request, so a caller that changed the body and kept the key has a bug; send the new request under a new key, or repeat the original body to replay what the key already names.',
+      'The idempotency key is already claimed by a run, generation, session message, task transition or ledger transfer sent from a different request. A key names one request, so a caller that changed the body and kept the key has a bug; send the new request under a new key, or repeat the original body to replay what the key already names.',
   },
   ORCHESTRATION_RUN_NOT_RESUMABLE: {
     httpStatus: 409,
@@ -1043,6 +1043,31 @@ export const ERROR_CODES = {
     httpStatus: 400,
     description:
       'The playbook definition is invalid: a duplicate node or input, an input reading a missing node or field, an executor on a node that may not have one or missing from one that must, transformations on a non-final node, two transformations of one name on a node, a cycle, or an upstream that is declared twice, names no playbook of the project, reads the playbook back, or lacks the node or field pulled from it. `meta.problems` lists every one.',
+  },
+  LEDGER_INSUFFICIENT_BALANCE: {
+    httpStatus: 409,
+    description:
+      "The transfer would take the source account below its `min_balance`. Nothing was written. `meta` names the `account`, its `balance`, its `min_balance` and the `amount` refused, each a decimal string in the ledger's scale.",
+  },
+  LEDGER_ACCOUNT_FROZEN: {
+    httpStatus: 409,
+    description:
+      'The source account is `frozen`, so no transfer debits it. Nothing was written. `meta.account` names it.',
+  },
+  LEDGER_EXTERNAL_REF_CONFLICT: {
+    httpStatus: 409,
+    description:
+      'A transfer with this `external_ref` already exists in the ledger with other values. The same values return the original transfer; different ones are refused. `meta.external_ref` names the reference and `meta.transfer_id` the transfer holding it.',
+  },
+  LEDGER_TRANSFER_ALREADY_REVERSED: {
+    httpStatus: 409,
+    description:
+      'The transfer has already been reversed; a transfer is reversed at most once. `meta.reversal_id` names the reversing transfer.',
+  },
+  LEDGER_HAS_TRANSFERS: {
+    httpStatus: 409,
+    description:
+      'The ledger or account has transfers, which are its record and are never deleted, so it cannot be deleted.',
   },
   PLAYBOOK_HAS_CASES: {
     httpStatus: 409,

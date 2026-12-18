@@ -23,6 +23,8 @@ export const PUBLIC_ID_PREFIXES = {
   aiProvider: 'aip_',
   chat: 'chat_',
   collection: 'coll_',
+  ledger: 'ldg_',
+  ledgerTransfer: 'ltr_',
   agent: 'agent_',
   agentVersion: 'agver_',
   user: 'user_',
