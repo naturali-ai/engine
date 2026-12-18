@@ -522,7 +522,7 @@ const withHttpToolAuth = async (args: {
   const body = args.init.body;
 
   // Only a string body is hashable at signing time, which is why
-  // `validateExecuteAuth` rejects aws_sigv4 + multipart at every write path.
+  // `validateToolAuth` rejects aws_sigv4 + multipart at every write path.
   const authHeaders = await applyHttpToolAuth({
     auth,
     method: args.method,
@@ -865,6 +865,7 @@ const reportBindingUnavailable = (args: {
   reason: string;
   activity: ActivityCallContext;
   unavailable?: UnavailableToolSink;
+  needs?: 'connection';
 }): void => {
   recordToolResolutionFailure({
     toolId: args.typedTool.publicId,
@@ -873,7 +874,10 @@ const reportBindingUnavailable = (args: {
     reason: args.reason,
     activity: args.activity,
   });
-  args.unavailable?.({ toolName: args.typedTool.name });
+  args.unavailable?.({
+    toolName: args.typedTool.name,
+    ...(args.needs ? { needs: args.needs } : {}),
+  });
 };
 
 const resolveMcpToolEntry = async (args: {
@@ -922,14 +926,19 @@ const resolveMcpToolEntry = async (args: {
       throw error;
     }
     // What is left here is a binding that never reached the network — an
-    // unresolvable `{{secret:...}}` in the URL or a header template. Dropped
-    // like an unreachable server, and recorded for the same reason: from every
-    // read surface it is indistinguishable from an agent with no tools.
+    // unresolvable `{{secret:...}}` in the URL or a header template, or an
+    // `mcp.auth` the actor holds no credential for. Dropped like an
+    // unreachable server, and recorded for the same reason: from every read
+    // surface it is indistinguishable from an agent with no tools.
     reportBindingUnavailable({
       typedTool,
       reason: error instanceof Error ? error.message : String(error),
       activity,
       unavailable,
+      ...(error instanceof DomainError &&
+      error.code === 'OAUTH_CONNECTION_REQUIRED'
+        ? { needs: 'connection' as const }
+        : {}),
     });
     return {};
   }
@@ -957,6 +966,7 @@ type AgentToolRow = {
     headers?: Record<string, string>;
     pin_definitions?: boolean;
     forward_principal?: boolean;
+    auth?: unknown;
   } | null;
   mcpPins?: Record<string, string> | null;
   actions: string[] | null;

@@ -128,25 +128,42 @@ export const parseHttpToolAuthConfig = (
 
 // ── Write-time validation ──────────────────────────────────────────────────
 
-const requireField = (args: { value: unknown; field: string }): void => {
+/** Which config carries the `auth` bag: what every message names. */
+export type AuthTarget = 'execute' | 'mcp';
+
+type AuthValidatorArgs = {
+  auth: Record<string, unknown>;
+  target: AuthTarget;
+  bodyMode?: 'json' | 'multipart';
+  url?: unknown;
+};
+
+const requireField = (args: {
+  value: unknown;
+  field: string;
+  target: AuthTarget;
+}): void => {
   if (!asString(args.value)) {
     throw new DomainError(
       'VALIDATION_FAILED',
-      `execute.auth.${args.field} is required and must be a non-empty string.`
+      `${args.target}.auth.${args.field} is required and must be a non-empty string.`
     );
   }
 };
 
-const validateAwsSigV4Auth = (args: {
-  auth: Record<string, unknown>;
-  bodyMode?: 'json' | 'multipart';
-}): void => {
-  requireField({ value: args.auth.region, field: 'region' });
-  requireField({ value: args.auth.service, field: 'service' });
-  requireField({ value: args.auth.access_key_id, field: 'access_key_id' });
+const validateAwsSigV4Auth = (args: AuthValidatorArgs): void => {
+  const { target } = args;
+  requireField({ value: args.auth.region, field: 'region', target });
+  requireField({ value: args.auth.service, field: 'service', target });
+  requireField({
+    value: args.auth.access_key_id,
+    field: 'access_key_id',
+    target,
+  });
   requireField({
     value: args.auth.secret_access_key,
     field: 'secret_access_key',
+    target,
   });
 
   // SigV4 signs a hash of the exact payload, but in multipart mode `fetch`
@@ -160,8 +177,13 @@ const validateAwsSigV4Auth = (args: {
   }
 };
 
-const validateGcpAuth = (auth: Record<string, unknown>): void => {
-  requireField({ value: auth.credentials, field: 'credentials' });
+const validateGcpAuth = (args: AuthValidatorArgs): void => {
+  const { auth } = args;
+  requireField({
+    value: auth.credentials,
+    field: 'credentials',
+    target: args.target,
+  });
 
   if (asStringArray(auth.scopes).length === 0) {
     throw new DomainError(
@@ -185,40 +207,31 @@ export const originOf = (url: string): string | null => {
  * An actor token names one receiver: the origin the tool calls, so a token
  * minted for one API is never sent to another.
  */
-const validateActorTokenAuth = (args: {
-  auth: Record<string, unknown>;
-  url?: unknown;
-}): void => {
-  requireField({ value: args.auth.audience, field: 'audience' });
+const validateActorTokenAuth = (args: AuthValidatorArgs): void => {
+  const { target } = args;
+  requireField({ value: args.auth.audience, field: 'audience', target });
   const audience = args.auth.audience as string;
   const toolOrigin = typeof args.url === 'string' ? originOf(args.url) : null;
   if (originOf(audience) !== audience || audience !== toolOrigin) {
     throw new DomainError(
       'VALIDATION_FAILED',
-      `execute.auth.audience must be the origin of execute.url (${toolOrigin ?? 'a URL that does not parse'}); got '${audience}'.`
+      `${target}.auth.audience must be the origin of ${target}.url (${toolOrigin ?? 'a URL that does not parse'}); got '${audience}'.`
     );
   }
 };
 
-type AuthValidatorArgs = {
-  auth: Record<string, unknown>;
-  bodyMode?: 'json' | 'multipart';
-  url?: unknown;
-};
-
-/** One validator per `execute.auth.type`: the list of supported types. */
+/** One validator per `auth.type`: the list of supported types. */
 const AUTH_VALIDATORS: Record<
   HttpToolAuthConfig['type'],
   (args: AuthValidatorArgs) => void
 > = {
   aws_sigv4: validateAwsSigV4Auth,
-  gcp_service_account: (args) => {
-    validateGcpAuth(args.auth);
-  },
+  gcp_service_account: validateGcpAuth,
   oauth_connection: (args) => {
     requireField({
       value: args.auth.oauth_client_id,
       field: 'oauth_client_id',
+      target: args.target,
     });
   },
   actor_token: validateActorTokenAuth,
@@ -226,15 +239,29 @@ const AUTH_VALIDATORS: Record<
 };
 
 /**
- * Validates an authored `execute.auth` bag at write time, so a malformed
- * credential config fails on `POST /tools` instead of at first call. Reads the
- * wire (snake_case) spelling, since it runs on the request body verbatim.
+ * The `auth` types each target takes. An `mcp` server is reached by its own
+ * JSON-RPC requests, so only the strategies that name who the call is for apply.
+ */
+export const AUTH_TYPES_BY_TARGET: Record<
+  AuthTarget,
+  readonly HttpToolAuthConfig['type'][]
+> = {
+  execute: Object.keys(AUTH_VALIDATORS) as HttpToolAuthConfig['type'][],
+  mcp: ['oauth_connection', 'actor_token'],
+};
+
+/**
+ * Validates an authored `auth` bag at write time, so a malformed credential
+ * config fails on `POST /tools` instead of at first call. Reads the wire
+ * (snake_case) spelling, since it runs on the request body verbatim.
  */
 export const validateHttpToolAuth = (args: {
   auth: unknown;
+  target: AuthTarget;
   bodyMode?: 'json' | 'multipart';
   url?: unknown;
 }): void => {
+  const { target } = args;
   if (args.auth === undefined || args.auth === null) {
     return;
   }
@@ -242,47 +269,73 @@ export const validateHttpToolAuth = (args: {
   if (!isPlainObject(args.auth)) {
     throw new DomainError(
       'VALIDATION_FAILED',
-      'execute.auth must be an object.'
+      `${target}.auth must be an object.`
     );
   }
 
   const type = asString(args.auth.type);
-  const validate =
-    type && Object.hasOwn(AUTH_VALIDATORS, type)
-      ? AUTH_VALIDATORS[type as HttpToolAuthConfig['type']]
-      : undefined;
+  const supported = AUTH_TYPES_BY_TARGET[target];
+  const known = supported.find((entry) => {
+    return entry === type;
+  });
 
-  if (!validate) {
+  if (!known) {
     throw new DomainError(
       'VALIDATION_FAILED',
-      `Unsupported execute.auth type '${type ?? ''}'. Supported types: ${Object.keys(AUTH_VALIDATORS).join(', ')}.`
+      `Unsupported ${target}.auth type '${type ?? ''}'. Supported types: ${supported.join(', ')}.`
     );
   }
 
-  validate({ auth: args.auth, bodyMode: args.bodyMode, url: args.url });
+  AUTH_VALIDATORS[known]({
+    auth: args.auth,
+    target,
+    bodyMode: args.bodyMode,
+    url: args.url,
+  });
 };
 
 /**
- * Single source of truth for the `execute.auth` business rule, shared by the
- * REST create/update paths and the tools formation module (see
- * `.claude/rules/modules.md` — a business rule lives in the lib, never
+ * Single source of truth for the `execute.auth` and `mcp.auth` business
+ * rules, shared by the REST create/update paths and the tools formation module
+ * (see `.claude/rules/modules.md` — a business rule lives in the lib, never
  * duplicated per transport).
  */
-export const validateExecuteAuth = (args: { execute: unknown }): void => {
-  if (!isPlainObject(args.execute)) {
-    return;
+export const validateToolAuth = (args: {
+  execute: unknown;
+  mcp: unknown;
+}): void => {
+  if (isPlainObject(args.execute)) {
+    // Mirrors `parseHttpExecuteConfig`'s precedence exactly: reading only the
+    // wire spelling would let an authored `bodyMode: 'multipart'` pass
+    // validation and then be honored, signing a payload hash that does not
+    // match the body.
+    const rawBodyMode = args.execute.bodyMode ?? args.execute.body_mode;
+    validateHttpToolAuth({
+      auth: args.execute.auth,
+      target: 'execute',
+      bodyMode: rawBodyMode === 'multipart' ? 'multipart' : 'json',
+      url: args.execute.url,
+    });
   }
+  if (isPlainObject(args.mcp)) {
+    validateHttpToolAuth({
+      auth: args.mcp.auth,
+      target: 'mcp',
+      url: args.mcp.url,
+    });
+  }
+};
 
-  // Mirrors `parseHttpExecuteConfig`'s precedence exactly: reading only the wire
-  // spelling would let an authored `bodyMode: 'multipart'` pass validation and
-  // then be honored, signing a payload hash that does not match the body.
-  const rawBodyMode = args.execute.bodyMode ?? args.execute.body_mode;
-
-  validateHttpToolAuth({
-    auth: args.execute.auth,
-    bodyMode: rawBodyMode === 'multipart' ? 'multipart' : 'json',
-    url: args.execute.url,
-  });
+/** An `mcp` tool's `auth`, parsed; `undefined` when it declares none. */
+export const parseMcpToolAuthConfig = (
+  mcp: unknown
+): OauthConnectionAuthConfig | ActorTokenAuthConfig | undefined => {
+  if (!isPlainObject(mcp)) return undefined;
+  const parsed = parseHttpToolAuthConfig(mcp.auth);
+  if (parsed?.type === 'oauth_connection' || parsed?.type === 'actor_token') {
+    return parsed;
+  }
+  return undefined;
 };
 
 export const toolAuthFailed = (args: {

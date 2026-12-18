@@ -3,7 +3,7 @@ import { readCappedBody } from '@ttoss/egress';
 import { DomainError } from '../errors';
 import { isPlainObject } from './plainObject';
 import { getToolResponseMaxBytes } from './requestBounds';
-import { validateExecuteAuth } from './toolAuthConfig';
+import { validateToolAuth } from './toolAuthConfig';
 
 export const RESPONSE_MODES = ['json', 'base64'] as const;
 
@@ -29,16 +29,19 @@ export type ToolFileOutput = {
 };
 
 /**
- * Every write-time rule on an http tool's `execute`, shared by the REST
- * create/update paths, inline tool definitions and the tools formation module.
+ * Every write-time rule on a tool's `execute` and `mcp` targets, shared by the
+ * REST create/update paths, inline tool definitions and the tools formation
+ * module.
  *
  * `type` is required so each site states which type the written tool ends up
  * as: `execute.url` is an `http` tool's only target, and a tool stored without
- * one is bindable but fails on every call.
+ * one is bindable but fails on every call. `mcp` is required so no site checks
+ * `execute.auth` and forgets `mcp.auth`.
  */
-export const validateHttpExecute = (args: {
+export const validateToolTargets = (args: {
   type: unknown;
   execute: unknown;
+  mcp: unknown;
 }): void => {
   if (args.type === 'http' && !hasExecuteUrl(args.execute)) {
     throw new DomainError(
@@ -46,7 +49,7 @@ export const validateHttpExecute = (args: {
       'An http tool requires execute.url.'
     );
   }
-  validateExecuteAuth(args);
+  validateToolAuth({ execute: args.execute, mcp: args.mcp });
   if (!isPlainObject(args.execute)) return;
 
   const mode = args.execute.response_mode;

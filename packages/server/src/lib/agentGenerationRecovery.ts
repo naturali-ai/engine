@@ -294,7 +294,7 @@ const buildPendingFromState = async (args: {
   });
   trackGenerationProvenance({ generationId: args.generationId, provenance });
 
-  const { tools, unavailableToolNames } = await resolveAgentToolSurface({
+  const { tools, unavailableTools } = await resolveAgentToolSurface({
     agentId: args.agentId,
     generationId: args.generationId,
     projectIds: args.projectIds,
@@ -330,7 +330,7 @@ const buildPendingFromState = async (args: {
     // silently. An unchanged note is not repeated.
     messages: withUnavailableToolsNote({
       messages: args.pendingState.messages,
-      unavailableToolNames,
+      unavailableTools,
     }),
     turnMessageCount: args.pendingState.turnMessageCount,
     stepCount: await restoredStepCount({

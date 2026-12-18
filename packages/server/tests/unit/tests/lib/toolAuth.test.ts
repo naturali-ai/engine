@@ -286,7 +286,11 @@ describe('toolAuth', () => {
     }) => {
       let caught: unknown;
       try {
-        validateHttpToolAuth({ auth: args.auth, bodyMode: args.bodyMode });
+        validateHttpToolAuth({
+          auth: args.auth,
+          target: 'execute',
+          bodyMode: args.bodyMode,
+        });
       } catch (error) {
         caught = error;
       }
@@ -298,6 +302,7 @@ describe('toolAuth', () => {
     test('accepts a well-formed aws_sigv4 config', () => {
       expect(() => {
         validateHttpToolAuth({
+          target: 'execute',
           auth: {
             type: 'aws_sigv4',
             region: 'us-east-1',
@@ -312,6 +317,7 @@ describe('toolAuth', () => {
     test('accepts a well-formed gcp_service_account config', () => {
       expect(() => {
         validateHttpToolAuth({
+          target: 'execute',
           auth: {
             type: 'gcp_service_account',
             credentials: '{{secret:sec_01}}',

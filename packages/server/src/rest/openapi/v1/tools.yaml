@@ -791,6 +791,9 @@ paths:
         tool's server with its credential.
       operationId: listToolActions
       x-raises:
+        - ACTOR_ISSUER_NOT_CONFIGURED
+        - ADMISSION_REFUSED
+        - ADMISSION_UNAVAILABLE
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
@@ -798,13 +801,17 @@ paths:
         - INVALID_CURSOR
         - MCP_TOOL_ERROR
         - MISSING_TOOL_CONTEXT_KEY
+        - OAUTH_CONNECTION_REFRESH_FAILED
+        - OAUTH_CONNECTION_REQUIRED
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_FOUND
+        - TOOL_AUTH_FAILED
         - TOOL_EGRESS_BLOCKED
         - TOOL_NOT_FOUND
         - TOOL_RESPONSE_TOO_LARGE
         - UNAUTHORIZED
         - VALIDATION_FAILED
+        - WORK_AUTHORITY_MISSING
       x-iam-action: tools:CallTool
       x-iam-resource-type: tool
       parameters:
@@ -1021,7 +1028,9 @@ components:
             A literal credential in `headers` or `url` is refused, exactly as in
             `execute`. `pin_definitions: true` pins each action's definition;
             see `mcp_pins`. `forward_principal: true` signs the principal the
-            call's chain of work acts for into the tool assertion.
+            call's chain of work acts for into the tool assertion. `auth` sends
+            the call's actor's credential (`oauth_connection` or
+            `actor_token`) on every request to the server.
         mcp_pins:
           type: object
           nullable: true
@@ -1768,3 +1777,45 @@ components:
             token's `principal`) into each request's tool assertion, as the
             `acts_for` claim. Default `false`: the server receives no
             principal. Only a persisted tool forwards it.
+        auth:
+          $ref: '#/components/schemas/ToolMcpAuthConfig'
+    ToolMcpAuthConfig:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: >-
+        The credential of the call's actor, sent as `Authorization: Bearer`
+        on every request to the server (`tools/list`, `tools/call`) and never
+        to another origin. `oauth_connection` sends the access token of the
+        OAuth connection the actor holds through `oauth_client_id`: the call
+        is refused unless both the caller and the agent's `policy_ids` allow
+        `oauth-connections:UseOauthConnection` on the connection. An actor
+        holding no connected connection is `409 OAUTH_CONNECTION_REQUIRED` on
+        a direct call; in an agent turn the binding is unavailable and the
+        model is told the person must connect their account. `actor_token`
+        sends a JWT the project's actor issuer signs for the actor, its `aud`
+        the `audience`, which must be the origin of `url`. A call with no
+        actor fails with `TOOL_AUTH_FAILED`.
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          enum:
+            - oauth_connection
+            - actor_token
+          description: Which credential of the actor is sent.
+        oauth_client_id:
+          x-naturali-engine-ref: oauth-clients
+          type: string
+          nullable: true
+          description: >-
+            `oauth_connection`: the OAuth client whose connection the call's
+            actor holds.
+          example: oauc_V1StGXR8Z5jdHi6B
+        audience:
+          type: string
+          nullable: true
+          description: >-
+            `actor_token`: the token's `aud`, the origin of `url`.
+          example: https://mcp.example.com

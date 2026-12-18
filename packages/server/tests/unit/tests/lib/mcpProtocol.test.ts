@@ -35,6 +35,7 @@ describe('MCP protocol fidelity', () => {
       Accept: 'application/json, text/event-stream',
     },
     identity: null,
+    authorize: null,
     trust: 'stored' as const,
   };
 

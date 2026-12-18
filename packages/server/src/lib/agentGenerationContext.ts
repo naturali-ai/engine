@@ -20,6 +20,7 @@ import {
 import { normalizeToolChoice, type TurnToolChoice } from './agentStepRules';
 import { readAgentToolBindings, splitToolBindings } from './agentToolBindings';
 import { resolveAgentToolSurface } from './agentToolSurface';
+import type { UnavailableTool } from './agentToolUnavailable';
 import {
   type AttachedSource,
   labelAttachedFiles,
@@ -183,7 +184,7 @@ const assembleContextMessages = async (args: {
   citesSources: boolean;
   authority: WorkAuthority | null;
   agentAuthority: AgentAuthority;
-  unavailableToolNames: string[];
+  unavailableTools: UnavailableTool[];
   /** The turn's end user, from the identity-pinned `tool_context`. */
   actorId?: string;
   sessionId?: string | null;
@@ -463,7 +464,7 @@ export const buildGenerationContext = async (
     citesSources,
     authority: args.authority,
     agentAuthority,
-    unavailableToolNames: toolSurface.unavailableToolNames,
+    unavailableTools: toolSurface.unavailableTools,
     actorId: toolContext?.actor_id,
     sessionId: args.sessionId,
     clock,

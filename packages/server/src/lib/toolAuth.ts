@@ -21,8 +21,8 @@ export {
   type HttpToolAuthConfig,
   type OauthConnectionAuthConfig,
   parseHttpToolAuthConfig,
-  validateExecuteAuth,
   validateHttpToolAuth,
+  validateToolAuth,
 } from './toolAuthConfig';
 
 /**
@@ -49,13 +49,13 @@ const actorTokenHeaders = async (args: {
   const actorId = args.identity?.actorId;
   if (!args.identity || !actorId) {
     throw toolAuthFailed({
-      message: 'execute.auth actor_token needs an actor; the call has none.',
+      message: 'auth actor_token needs an actor; the call has none.',
       meta: { reason: 'actor_required' },
     });
   }
   if (originOf(args.url) !== args.auth.audience) {
     throw toolAuthFailed({
-      message: `execute.auth actor_token names ${args.auth.audience}, but the request goes to ${originOf(args.url) ?? 'a URL that does not parse'}.`,
+      message: `auth actor_token names ${args.auth.audience}, but the request goes to ${originOf(args.url) ?? 'a URL that does not parse'}.`,
       meta: { reason: 'audience_mismatch', audience: args.auth.audience },
     });
   }
@@ -65,7 +65,7 @@ const actorTokenHeaders = async (args: {
   });
   if (!actor) {
     throw toolAuthFailed({
-      message: `execute.auth actor_token: actor ${actorId} is not in the tool's project.`,
+      message: `auth actor_token: actor ${actorId} is not in the tool's project.`,
       meta: { reason: 'actor_required', actor_id: actorId },
     });
   }
@@ -124,7 +124,7 @@ export const applyHttpToolAuth = async (args: {
     if (!args.identity) {
       throw toolAuthFailed({
         message:
-          'execute.auth oauth_connection needs the identity of the call.',
+          'auth oauth_connection needs the identity of the call.',
       });
     }
     const accessToken = await resolveOauthConnectionAccessToken({

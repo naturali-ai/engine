@@ -12,6 +12,8 @@ import {
   toolAssertionHeaders,
   type ToolAssertionIdentity,
 } from './toolAssertion';
+import { applyHttpToolAuth, mergeAuthHeaders } from './toolAuth';
+import { parseMcpToolAuthConfig } from './toolAuthConfig';
 import { buildContextHeaders } from './toolContext';
 import type { ToolTrust } from './toolErrorRelay';
 import {
@@ -42,12 +44,48 @@ export type McpTransport = {
   identity: ToolAssertionIdentity | null;
   // Who registered the server: how its structured errors are relayed.
   trust: ToolTrust;
+  // `mcp.auth`'s credential for one request, computed per request so a long
+  // turn never sends an expired token; `null` when the tool declares none.
+  authorize: ((body: string) => Promise<Record<string, string>>) | null;
 };
 
 type McpConfig = {
   url: string;
   headers?: Record<string, string> | null;
   forward_principal?: boolean;
+  auth?: unknown;
+};
+
+/**
+ * The `mcp.auth` credential of the call's actor (`toolContext.actor_id`),
+ * gated as an `http` tool's `execute.auth` is. Tried once here, so an actor
+ * with no connection fails before anything is sent.
+ */
+const actorAuthorizer = async (args: {
+  mcp: McpConfig;
+  meter: ToolExecutionMeter;
+  toolContext?: Record<string, string>;
+  fetchUrl: string;
+}): Promise<McpTransport['authorize']> => {
+  const auth = parseMcpToolAuthConfig(args.mcp);
+  if (!auth) return null;
+  const identity = {
+    projectId: args.meter.projectId,
+    actorId: args.toolContext?.actor_id,
+    authority: args.meter.sender.authority,
+    agentAuthority: args.meter.sender.agentAuthority,
+  };
+  const authorize = (body: string) => {
+    return applyHttpToolAuth({
+      auth,
+      method: 'POST',
+      url: args.fetchUrl,
+      body,
+      identity,
+    });
+  };
+  await authorize('');
+  return authorize;
 };
 
 const identityOf = async (args: {
@@ -108,6 +146,7 @@ export const openMcpTransport = async (args: {
     }),
   };
   const credentialHeaders = secretBearingHeaderNames(args.mcp.headers);
+  const authorize = await actorAuthorizer({ ...args, fetchUrl });
   if (!isToolAssertionConfigured()) {
     return {
       url,
@@ -117,6 +156,7 @@ export const openMcpTransport = async (args: {
       credentialHeaders,
       identity: null,
       trust,
+      authorize,
     };
   }
   // Validated here so a bad name fails before the first request, not on it.
@@ -135,6 +175,7 @@ export const openMcpTransport = async (args: {
     credentialHeaders,
     identity,
     trust,
+    authorize,
   };
 };
 
@@ -154,7 +195,7 @@ const withoutAssertionHeader = (
 };
 
 /** One JSON-RPC request to the server, signed when the deployment signs. */
-export const postMcp = (args: {
+export const postMcp = async (args: {
   transport: McpTransport;
   body: string;
   onRequest?: () => void;
@@ -170,7 +211,11 @@ export const postMcp = (args: {
       })
     : {};
   // Per request, not at open: the chain is the one the sending work runs in.
-  const sent = withOutboundToolHeaders(transport.headers);
+  const outbound = withOutboundToolHeaders(transport.headers);
+  const authHeaders = transport.authorize
+    ? await transport.authorize(args.body)
+    : {};
+  const sent = mergeAuthHeaders({ headers: outbound, authHeaders });
   const headers = transport.identity
     ? { ...withoutAssertionHeader(sent), ...assertion }
     : sent;
@@ -192,6 +237,7 @@ export const postMcp = (args: {
       onRequest: args.onRequest,
       credentialHeaders: [
         ...transport.credentialHeaders,
+        ...Object.keys(authHeaders),
         ...Object.keys(assertion),
       ],
       secrets: transport.urlSecrets,

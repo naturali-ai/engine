@@ -13,7 +13,10 @@ import { buildResolverGuardrailContext } from './agentToolGuardrail';
 import { gateAndMergeBindings } from './agentToolNames';
 import { resolveAgentToolBindings } from './agentToolResolver';
 import { narrowToActiveTools } from './agentToolSelection';
-import { collectUnavailableTools } from './agentToolUnavailable';
+import {
+  collectUnavailableTools,
+  type UnavailableTool,
+} from './agentToolUnavailable';
 import type { GenerationProvenance } from './generationProvenance';
 import { markedToolResult } from './toolCallOutcome';
 import { toolErrorAnswer } from './toolErrorRelay';
@@ -28,7 +31,7 @@ import type { WorkAuthority } from './workAuthority';
  */
 export type ResolvedToolSurface = {
   tools: Record<string, Tool>;
-  unavailableToolNames: string[];
+  unavailableTools: UnavailableTool[];
 };
 
 /**
@@ -217,6 +220,6 @@ export const resolveAgentToolSurface = async (args: {
       generationId: args.generationId,
       authority: turnAuthority(args),
     }),
-    unavailableToolNames: unavailable.names,
+    unavailableTools: unavailable.tools,
   };
 };
