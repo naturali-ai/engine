@@ -7,12 +7,15 @@ const DENY_ONLY = {
   statement: [{ effect: 'Deny', action: ['secrets:GetSecret'] }],
 };
 
+const STATES = [{ name: 'todo', initial: true }, { name: 'done' }];
+const TRANSITIONS = [{ name: 'finish', from: ['todo'], to: 'done' }];
+
 /**
- * Formations, ingestion rules and policies carry `system_tags`: returned on
- * reads, written by an unrestricted credential under the deployment's prefix,
- * refused on every tenant write.
+ * Formations, ingestion rules, policies, workflows and tasks carry
+ * `system_tags`: returned on reads, written by an unrestricted credential
+ * under the deployment's prefix, refused on every tenant write.
  */
-describe('system tags on formations, ingestion rules and policies', () => {
+describe('system tags on formations, ingestion rules, policies, workflows and tasks', () => {
   let adminToken: string;
   let userToken: string;
   let projectId: string;
@@ -62,17 +65,55 @@ describe('system tags on formations, ingestion rules and policies', () => {
     return `/api/v1/policies/${res.body.id}`;
   };
 
+  const createWorkflowId = async () => {
+    seq += 1;
+    const res = await tenant()
+      .post('/api/v1/workflows')
+      .send({
+        project_id: projectId,
+        name: `ctlsys-flow-${seq}`,
+        states: STATES,
+        transitions: TRANSITIONS,
+      });
+    expect(res.status).toBe(201);
+    return res.body.id as string;
+  };
+
+  const createWorkflow = async () => {
+    return `/api/v1/workflows/${await createWorkflowId()}`;
+  };
+
+  const createTask = async () => {
+    const res = await tenant()
+      .post('/api/v1/tasks')
+      .send({
+        project_id: projectId,
+        workflow_id: await createWorkflowId(),
+        title: 'ctlsys-task',
+      });
+    expect(res.status).toBe(201);
+    return `/api/v1/tasks/${res.body.id}`;
+  };
+
   const RESOURCES: Record<string, () => Promise<string>> = {
     formation: createFormation,
     ingestion_rule: createIngestionRule,
     policy: createPolicy,
+    workflow: createWorkflow,
+    task: createTask,
   };
   const TYPES = Object.keys(RESOURCES);
 
   beforeAll(async () => {
     const setup = await setupProjectWithUsers({
       prefix: 'ctlsys',
-      policyActions: ['formations:*', 'ingestion-rules:*', 'policies:*'],
+      policyActions: [
+        'formations:*',
+        'ingestion-rules:*',
+        'policies:*',
+        'workflows:*',
+        'tasks:*',
+      ],
     });
     adminToken = setup.adminToken;
     userToken = setup.userToken;
@@ -166,10 +207,31 @@ describe('system tags on formations, ingestion rules and policies', () => {
       }
     );
 
+    test.each(TYPES)(
+      '%s: returns 403 to an admin key bound to the project',
+      async (type) => {
+        const path = await RESOURCES[type]();
+        seq += 1;
+        const key = await admin()
+          .post('/api/v1/api-keys')
+          .send({ project_id: projectId, name: `ctlsys-key-${seq}` });
+        expect(key.status).toBe(201);
+
+        const res = await authenticatedTestClient(key.body.key)
+          .put(`${path}/system-tags`)
+          .send({ platform_managed: 'true' });
+
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('FORBIDDEN');
+      }
+    );
+
     test.each([
       ['formations', 'form_V1StGXR8Z5jdHi6B'],
       ['ingestion-rules', 'igr_V1StGXR8Z5jdHi6B'],
       ['policies', 'pol_V1StGXR8Z5jdHi6B'],
+      ['workflows', 'wfl_V1StGXR8Z5jdHi6B'],
+      ['tasks', 'task_V1StGXR8Z5jdHi6B'],
     ])('%s: returns 404 for an unknown id', async (segment, id) => {
       const res = await admin()
         .put(`/api/v1/${segment}/${id}/system-tags`)

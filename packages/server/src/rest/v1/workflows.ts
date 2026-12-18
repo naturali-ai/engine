@@ -19,7 +19,7 @@ import {
   writePreconditionOf,
 } from './helpers';
 import { resolveListScope } from './listScope';
-import { declareBodyTags } from './tagRoutes';
+import { declareBodyTags, registerSystemTagRoutes } from './tagRoutes';
 import { authorizeWorkflow } from './workflowAccess';
 import { workflowMigrationsRouter } from './workflowMigrations';
 import { workflowVersionsRouter } from './workflowVersions';
@@ -141,6 +141,22 @@ workflowsRouter.delete('/workflows/:workflow_id', async (ctx: Context) => {
 
   await deleteWorkflow({ id: ctx.params.workflow_id });
   ctx.status = 204;
+});
+
+registerSystemTagRoutes({
+  router: workflowsRouter,
+  path: '/workflows/:workflow_id/system-tags',
+  resolve: async ({ ctx }) => {
+    const workflow = await authorizeWorkflow({
+      ctx,
+      action: 'workflows:UpdateWorkflow',
+    });
+    return workflow.id;
+  },
+  action: 'workflows:UpdateWorkflowSystemTags',
+  target: ({ resource }) => {
+    return { type: 'workflow', publicId: resource };
+  },
 });
 
 // The version-history surface lives in its own file and hangs off this router,

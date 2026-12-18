@@ -341,6 +341,146 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/workflows/{workflow_id}/system-tags:
+    put:
+      tags:
+        - Workflows
+      summary: Replace workflow system tags
+      description: >-
+        Replaces the keys under the deployment's system tag prefix in the
+        workflow's `system_tags`; keys outside it are kept. Unrestricted
+        credential only.
+      operationId: replaceWorkflowSystemTags
+      x-raises:
+        - FORBIDDEN
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+        - WORKFLOW_NOT_FOUND
+      x-iam-action: workflows:UpdateWorkflowSystemTags
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: workflow
+      parameters:
+        - name: workflow_id
+          in: path
+          required: true
+          description: Workflow ID
+          schema:
+            type: string
+            example: 'wfl_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './tags.yaml#/components/schemas/SystemTagWrite'
+      responses:
+        '200':
+          description: System tags replaced
+          content:
+            application/json:
+              schema:
+                $ref: './tags.yaml#/components/schemas/SystemTagBag'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Workflow not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    patch:
+      tags:
+        - Workflows
+      summary: Merge workflow system tags
+      description: >-
+        Merges keys under the deployment's system tag prefix into the
+        workflow's `system_tags`. Unrestricted credential only.
+      operationId: mergeWorkflowSystemTags
+      x-raises:
+        - FORBIDDEN
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+        - WORKFLOW_NOT_FOUND
+      x-iam-action: workflows:UpdateWorkflowSystemTags
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: workflow
+      parameters:
+        - name: workflow_id
+          in: path
+          required: true
+          description: Workflow ID
+          schema:
+            type: string
+            example: 'wfl_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './tags.yaml#/components/schemas/SystemTagWrite'
+      responses:
+        '200':
+          description: System tags merged
+          content:
+            application/json:
+              schema:
+                $ref: './tags.yaml#/components/schemas/SystemTagBag'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Workflow not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
 
   /api/v1/workflows/{workflow_id}/versions:
     get:
@@ -1023,9 +1163,10 @@ components:
           $ref: './tags.yaml#/components/schemas/TagBag'
         system_tags:
           description: >-
-            Read-only. A workflow a formation creates carries the formation's
-            keys under the deployment's system tag prefix, and every task
-            created on it inherits them.
+            Read-only here; written by an unrestricted credential through
+            `system-tags`. A workflow a formation creates carries the
+            formation's keys under the deployment's system tag prefix, and
+            every task created on it inherits them.
           allOf:
             - $ref: './tags.yaml#/components/schemas/SystemTagBag'
         created_at:

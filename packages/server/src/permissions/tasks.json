@@ -116,6 +116,16 @@
       "operationId": "deleteTask",
       "action": "tasks:DeleteTask",
       "description": "Delete a task"
+    },
+    {
+      "operationId": "replaceTaskSystemTags",
+      "action": "tasks:UpdateTaskSystemTags",
+      "description": "Replace a task's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeTaskSystemTags",
+      "action": "tasks:UpdateTaskSystemTags",
+      "description": "Merge a task's system tags (unrestricted credential only)"
     }
   ]
 }
