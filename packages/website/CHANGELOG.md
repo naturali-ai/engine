@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.182.0](https://github.com/naturali-ai/engine/compare/v0.181.0...v0.182.0) (2026-12-18)
+
+### Features
+
+* **server:** an mcp tool whose server refuses the actor's credential asks to connect ([#2585](https://github.com/naturali-ai/engine/issues/2585)) ([728288f](https://github.com/naturali-ai/engine/commit/728288f84a253c898353ecf1a86f9311add73f98))
+
 # [0.181.0](https://github.com/naturali-ai/engine/compare/v0.180.0...v0.181.0) (2026-12-18)
 
 ### Features
