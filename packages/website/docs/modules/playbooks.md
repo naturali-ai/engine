@@ -388,7 +388,7 @@ Every operation on one case also takes `actor_id` as a query parameter: given, t
 
 A tool offering only `create-playbook-case` with `"reuse_existing": true` added to those presets gives the agent a get-or-create of the actor's case: the model names `playbook_id` and `subject`, and every call for the same subject returns the same case.
 
-The pin reaches the create, the listing and every case operation alike, and the model cannot override it. `actor_id` in `tool_context` is server-set from the [session](./sessions.md)'s actor, so a turn with no actor fails the call with `400 MISSING_TOOL_CONTEXT_KEY` rather than reaching every case. Deleting an actor leaves its cases with `actor_id: null`.
+The pin reaches the create, the listing and every case operation alike, and the model cannot override it. `actor_id` in `tool_context` is server-set from the [session](./sessions.md)'s actor, so a turn with no actor fails the call with `400 MISSING_TOOL_CONTEXT_KEY` rather than reaching every case. [Deleting an actor](./actors.md#deleting-an-actor) deletes its cases.
 
 A request that [serves an actor](./actors.md#work-an-actors-turn-starts) is confined to that actor's cases by the server, with or without the pin:
 

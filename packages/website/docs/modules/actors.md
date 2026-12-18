@@ -81,7 +81,7 @@ An actor has sign-in identities, `<provider>:<id>` strings (`email:ada@example.c
 - An [OAuth connection with `link: true`](./oauth-connections.md#linking-an-identity) links the identity the provider proves.
 - [`DELETE /actors/{actor_id}/identities/{identity}`](/docs/api/actors/unlink-actor-identity) unlinks one (`actors:UnlinkActorIdentity`); the actor's last is `400 IDENTITY_LAST`. Unlinking the identity that is its `external_id` clears `external_id`.
 
-Deleting the actor deletes its identities.
+[Deleting the actor](#deleting-an-actor) deletes its identities.
 
 ### Agent and Chat Linking
 
@@ -108,7 +108,7 @@ Create one [memory store](./memories.md) per end user (keyed by `external_id`, f
 
 `memory_store_ids` is **unioned** with the agent's stored config and `tags` pairs are merged, so a per-actor store extends the shared scope. Without a mapping table, tag the store (`tags`, e.g. `{ "actor": "<external_id>" }`) or name it after the `external_id` and look it up with [`GET /memory-stores`](/docs/api/memory-stores/list-memory-stores).
 
-Deleting an actor deletes nothing in any memory store.
+[Deleting an actor](#deleting-an-actor) deletes its memories; a store is project configuration and stays.
 
 ### Work an actor's turn starts
 
@@ -128,7 +128,23 @@ Project-scoped API keys make `project_id` optional (omitted defaults to the key'
 
 ### Tokens for an actor
 
-A project's [actor issuer](./actor-issuer.md) signs short-lived tokens naming an actor (`sub`) and its `external_id`. An `http` tool sends one with [`execute.auth.type: actor_token`](./tools.md#who-a-call-is-for-actor_token-and-caller_token); [actor tokens](./actor-tokens.md) hand one to an application, directly or [after a sign-in](#sign-in-through-an-oauth-provider). Deleting an actor revokes its actor tokens.
+A project's [actor issuer](./actor-issuer.md) signs short-lived tokens naming an actor (`sub`) and its `external_id`. An `http` tool sends one with [`execute.auth.type: actor_token`](./tools.md#who-a-call-is-for-actor_token-and-caller_token); [actor tokens](./actor-tokens.md) hand one to an application, directly or [after a sign-in](#sign-in-through-an-oauth-provider). [Deleting an actor](#deleting-an-actor) revokes its actor tokens.
+
+### Deleting an actor
+
+[`DELETE /actors/{actor_id}`](/docs/api/actors/delete-actor) deletes the actor and everything that belongs to the person:
+
+| Item | What happens |
+| --- | --- |
+| [Playbook cases](./playbooks.md#cases-of-an-end-user) of the actor | deleted, a case reading another as upstream before it; their pending decisions are cancelled |
+| [Sessions](./sessions.md#deletion) of the actor | deleted with their conversations, messages and turn documents |
+| [Conversations](./conversations.md) naming the actor that are no session's | deleted the same way |
+| The actor's messages in sessions and conversations that are not theirs | deleted with their documents |
+| [Memories](./memories.md) of the actor | deleted; their stores stay |
+| [OAuth connections](./oauth-connections.md) of the actor | revoked at the provider when it has a revocation endpoint, then deleted |
+| [Actor tokens](./actor-tokens.md) and [identities](#identities) | deleted |
+
+The answer is `200` with the actor's `id` and `removed`, a count per kind. Records of the project's operation stay: a generation's and a usage event's attribution to the actor is cleared, a usage event keeps the actor's ID for billing, and an [exception](./exceptions.md) keeps the ID it was filed under.
 
 ### Tags
 

@@ -301,7 +301,7 @@ serialize, and the loser sees the conflict rather than silently overwriting the 
 
 ### Memories of an end user
 
-A store is project configuration and belongs to no one; each memory in it may belong to one [actor](./actors.md). A memory written with `actor_id` on [`POST /api/v1/memories`](/docs/api/memories/create-memory) belongs to that actor, one of the store's project (`400 ACTOR_NOT_FOUND` otherwise). `actor_id` is set on create only; a replacement written by a supersede belongs to the same actor. Deleting an actor leaves its memories with `actor_id: null`.
+A store is project configuration and belongs to no one; each memory in it may belong to one [actor](./actors.md). A memory written with `actor_id` on [`POST /api/v1/memories`](/docs/api/memories/create-memory) belongs to that actor, one of the store's project (`400 ACTOR_NOT_FOUND` otherwise). `actor_id` is set on create only; a replacement written by a supersede belongs to the same actor. [Deleting an actor](./actors.md#deleting-an-actor) deletes its memories.
 
 A write compares, supersedes and creates among the memories of its own actor only, or among the memories of no actor when it names none: the same fact known for one actor is `created` for another, and `supersedes` naming another actor's memory is `400`.
 

@@ -408,18 +408,11 @@ export const updateSession = async (args: {
   return mapped;
 };
 
-export const deleteSession = async (args: {
-  agentId: number;
-  sessionId: string;
+/** Deletes a session with its conversation, and announces it. */
+export const removeSession = async (args: {
+  session: InstanceType<(typeof db)['Session']>;
 }) => {
-  const session = await db.Session.findOne({
-    where: { publicId: args.sessionId, agentId: args.agentId },
-  });
-
-  if (!session) {
-    throw notFound({ noun: 'Session', id: args.sessionId });
-  }
-
+  const { session } = args;
   // Read before the delete: the event carries the session as it stood.
   const record = await readSessionRecord(await sessions.reload(session));
 
@@ -434,6 +427,21 @@ export const deleteSession = async (args: {
     parentId: session.agentPublicId,
     data: record,
   });
+};
+
+export const deleteSession = async (args: {
+  agentId: number;
+  sessionId: string;
+}) => {
+  const session = await db.Session.findOne({
+    where: { publicId: args.sessionId, agentId: args.agentId },
+  });
+
+  if (!session) {
+    throw notFound({ noun: 'Session', id: args.sessionId });
+  }
+
+  await removeSession({ session });
 };
 
 export {

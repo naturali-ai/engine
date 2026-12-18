@@ -118,7 +118,7 @@ describe('Delete cascades', () => {
   });
 
   describe('DELETE /api/v1/actors/:actor_id', () => {
-    test('keeps the actor’s sessions, without the link', async () => {
+    test('deletes the actor’s sessions', async () => {
       const agentId = await createAgent();
       const actor = await asUser()
         .post('/api/v1/actors')
@@ -131,11 +131,10 @@ describe('Delete cascades', () => {
       expect(session.body.actor_id).toBe(actor.body.id);
 
       const deleted = await asUser().delete(`/api/v1/actors/${actor.body.id}`);
-      expect(deleted.status).toBe(204);
+      expect(deleted.status).toBe(200);
 
       const after = await asUser().get(`/api/v1/sessions/${session.body.id}`);
-      expect(after.status).toBe(200);
-      expect(after.body.actor_id).toBeNull();
+      expect(after.status).toBe(404);
     });
   });
 

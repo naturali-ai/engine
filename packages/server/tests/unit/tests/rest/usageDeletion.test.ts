@@ -189,11 +189,12 @@ describe('usage reads across deletions', () => {
     return res.body;
   };
 
-  const remove = async (path: string) => {
+  /** An actor delete answers what it removed; every other delete is empty. */
+  const remove = async (path: string, status = 204) => {
     const res = await authenticatedTestClient(adminToken).delete(path);
     expect({ path, status: res.status, error: res.body.error?.code }).toEqual({
       path,
-      status: 204,
+      status,
       error: undefined,
     });
   };
@@ -333,7 +334,7 @@ describe('usage reads across deletions', () => {
     await remove(`/api/v1/tools/${tool.id}`);
     await remove(`/api/v1/orchestrations/${orchestration.id}`);
     await remove(`/api/v1/sessions/${session.id}`);
-    await remove(`/api/v1/actors/${actor.id}`);
+    await remove(`/api/v1/actors/${actor.id}`, 200);
     await remove(`/api/v1/agents/${agent.id}?force=true`);
     await remove(`/api/v1/ai-providers/${provider.id}?force=true`);
     await remove(`/api/v1/projects/${publisher.id}?force=true`);

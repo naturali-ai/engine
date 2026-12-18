@@ -281,17 +281,29 @@ paths:
       tags:
         - Actors
       summary: Delete an actor
-      description: Deletes an actor by its ID
+      description: >-
+        Deletes an actor and everything that belongs to it: its playbook cases,
+        its sessions and conversations with their messages and turn documents,
+        its messages in other sessions, its memories, its OAuth connections
+        (revoked at the provider), its actor tokens and its identities. The
+        answer counts what was removed.
       operationId: deleteActor
       x-raises:
-        - ACTOR_HAS_MESSAGES
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
+        - FILE_HAS_DEPENDENTS
+        - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INTERNAL_ERROR
+        - PLAYBOOK_CASE_HAS_DEPENDENTS
         - RESOURCE_NOT_FOUND
+        - SECRET_NOT_FOUND
+        - TOOL_EGRESS_BLOCKED
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+        - VALIDATION_FAILED
+        - VERSION_CONFLICT
       x-iam-action: actors:DeleteActor
       x-iam-resource-type: actor
       parameters:
@@ -303,8 +315,12 @@ paths:
             type: string
             example: 'actor_V1StGXR8Z5jdHi6B'
       responses:
-        '204':
-          description: Actor deleted
+        '200':
+          description: Actor deleted, with what was removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActorDeletion'
         '400':
           $ref: './errors.yaml#/components/responses/BadRequest'
         '401':
@@ -327,7 +343,8 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
           description: >-
-            ACTOR_HAS_MESSAGES — session messages name the actor as their author.
+            A write of one of the actor's items conflicted with a concurrent
+            one; what was removed before it stays removed. Retry the delete.
           content:
             application/json:
               schema:
@@ -974,6 +991,51 @@ components:
       scheme: bearer
       description: JWT token or sk_ api key
   schemas:
+    ActorDeletion:
+      type: object
+      required: [id, removed]
+      properties:
+        id:
+          type: string
+          description: The deleted actor's ID.
+          example: 'actor_V1StGXR8Z5jdHi6B'
+        removed:
+          type: object
+          description: How many of each kind of the actor's items were removed.
+          required:
+            - playbook_cases
+            - sessions
+            - conversations
+            - messages
+            - memories
+            - oauth_connections
+            - actor_tokens
+            - identities
+          properties:
+            playbook_cases:
+              type: integer
+              description: Playbook cases of the actor.
+            sessions:
+              type: integer
+              description: Sessions of the actor, each with its conversation and messages.
+            conversations:
+              type: integer
+              description: Conversations naming the actor that are no session's.
+            messages:
+              type: integer
+              description: The actor's messages in sessions and conversations that are not theirs.
+            memories:
+              type: integer
+              description: Memories of the actor.
+            oauth_connections:
+              type: integer
+              description: OAuth connections of the actor, revoked at the provider.
+            actor_tokens:
+              type: integer
+              description: Actor tokens issued to the actor.
+            identities:
+              type: integer
+              description: Identities linked to the actor.
     IdentityString:
       type: string
       pattern: '^[a-z0-9][a-z0-9_-]{0,31}:.+$'

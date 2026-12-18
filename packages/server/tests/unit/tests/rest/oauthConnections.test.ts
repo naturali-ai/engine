@@ -705,7 +705,7 @@ describe('OAuth connections', () => {
       const { id } = await connect(actorId);
 
       const res = await api().delete(`/api/v1/actors/${actorId}`);
-      expect(res.status).toBe(204);
+      expect(res.status).toBe(200);
 
       const read = await api().get(`/api/v1/oauth-connections/${id}`);
       expect(read.status).toBe(404);

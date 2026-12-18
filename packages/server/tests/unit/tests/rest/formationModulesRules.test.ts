@@ -720,7 +720,8 @@ describe('POST /api/v1/formations/plan — a resource removed out of band reads 
         ? `/api/v1/datasets/${datasetId}/items/${physicalId}`
         : `/api/v1/${route}/${physicalId}`;
     const deleted = await client().delete(deletePath);
-    expect(deleted.status).toBe(204);
+    // An actor delete answers what it removed with it.
+    expect(deleted.status).toBe(route === 'actors' ? 200 : 204);
 
     const change = await planOne(created.id, declared);
 

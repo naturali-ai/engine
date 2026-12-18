@@ -421,7 +421,7 @@ describe('Actor tokens', () => {
 
       const deleted = await admin().delete(`/api/v1/actors/${actorId}`);
 
-      expect(deleted.status).toBe(204);
+      expect(deleted.status).toBe(200);
       expect((await refresh(actorToken.refresh_token)).status).toBe(401);
     });
 

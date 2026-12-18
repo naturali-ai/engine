@@ -327,7 +327,7 @@ describe('Actors', () => {
         `/api/v1/actors/${actorId}`
       );
 
-      expect(deleteRes.status).toBe(204);
+      expect(deleteRes.status).toBe(200);
 
       const getRes = await authenticatedTestClient(userToken).get(
         `/api/v1/actors/${actorId}`
