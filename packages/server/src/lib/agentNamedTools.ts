@@ -16,6 +16,7 @@ import { normalizeToolChoice } from './agentStepRules';
 import { type AgentToolBinding, splitToolBindings } from './agentToolBindings';
 import { assignBindingToolNames } from './agentToolNames';
 import { narrowToActiveTools } from './agentToolSelection';
+import type { UnavailableTool } from './agentToolUnavailable';
 import {
   builtinActionToolName,
   findBuiltinAction,
@@ -97,10 +98,10 @@ export const assertSurfaceOffersNamedTools = (args: {
   };
   toolSurface: {
     tools: Record<string, unknown>;
-    unavailableToolNames: string[];
+    unavailableTools: UnavailableTool[];
   };
 }): void => {
-  if (args.toolSurface.unavailableToolNames.length > 0) return;
+  if (args.toolSurface.unavailableTools.length > 0) return;
   assertNamedToolsOffered({
     toolChoice: args.typedAgent.toolChoice,
     stopConditions: args.typedAgent.stopConditions,

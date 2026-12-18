@@ -199,6 +199,8 @@ A binding whose source cannot be reached — an [MCP](./tools.md) server that re
 
 The turn is told. A system note naming the unavailable tools is added to the prompt, so the model can say it could not reach the tool instead of answering that it has no such capability or inventing a cause. The note names the tools and no reason: the recorded reason is operator-grade (an upstream status code, an exception message) and would otherwise become text the model may repeat to an end user. That reason goes to the [activity](./activity.md) feed instead, as a `tool_resolution_failed` entry carrying the generation id.
 
+A binding whose [`mcp.auth`](./tools.md#acting-as-the-calls-actor-mcpauth) needs an OAuth connection the turn's actor does not hold is named apart: the note tells the model the person must connect their account for that tool, the one cause only the person can remove.
+
 The note is derived per segment, so a generation that parks for a [client tool](./tools.md) and resumes against a binding that has since gone unavailable is told then too; an unchanged note is not repeated.
 
 ### Instructions

@@ -50,6 +50,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `mcp.headers`                 | `object`                                                         | Additional headers sent when connecting to the MCP server.                                                                                                                                                                                                                                            |
 | `mcp.pin_definitions`         | `boolean`                                                        | Pin each action's definition and withhold any action that drifts from its pin (default `false`). See [Pinning MCP definitions](#pinning-mcp-definitions).                                                                                                                                             |
 | `mcp.forward_principal`       | `boolean`                                                        | Sign the principal the call's chain of work acts for into the assertion as `acts_for` (default `false`). See [Tool assertions](#tool-assertions).                                                                                                                                                     |
+| `mcp.auth`                    | `object \| null`                                                 | The call's actor's credential, sent on every request to the server: `type` is `oauth_connection` or `actor_token`. See [Acting as the call's actor](#acting-as-the-calls-actor-mcpauth).                                                                                                              |
 | `mcp_pins`                    | `object \| null`                                                 | Read-only: action name → SHA-256 digest of its pinned definition. `null` until the first listing pins; `PATCH` with `mcp_pins: null` clears it. See [Pinning MCP definitions](#pinning-mcp-definitions).                                                                                              |
 | `actions`                     | `string[] \| null`                                               | Allowlist of actions to expose. `builtin`: naturali engine platform action names, e.g. `["search-knowledge"]` (required). `mcp`: optional allowlist of MCP tool names to scope the server surface — `null` exposes every tool. See [mcp action scoping](#scoping-an-mcp-tool-to-a-subset-of-actions). |
 | `denied_actions`              | `string[] \| null`                                               | `mcp` only: optional denylist of MCP tool names to hide, applied after `actions` and taking precedence over it. `null` denies nothing. See [mcp action scoping](#scoping-an-mcp-tool-to-a-subset-of-actions).                                                                                         |
@@ -332,6 +333,31 @@ A call the server answers with `is_error`, or with a JSON-RPC `error`, is a **fa
 
 An answer over [`TOOL_RESPONSE_MAX_BYTES`](#configuration) is refused while it streams: a listing resolves nothing, a call is `502 TOOL_RESPONSE_TOO_LARGE`.
 
+#### Acting as the call's actor (`mcp.auth`)
+
+`mcp.auth` sends the call's actor's credential as `Authorization: Bearer` on every request to the server (`tools/list`, `tools/call`), computed per request and never sent to another origin:
+
+| `type`             | Requires          | Sends                                                                                                                                                                    |
+| ------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `oauth_connection` | `oauth_client_id` | the access token of the [OAuth connection](./oauth-connections.md#using-a-connection-from-a-tool) the actor holds through the client                                     |
+| `actor_token`      | `audience`        | a token the project's actor issuer signs for the actor, as [`execute.auth`](#who-a-call-is-for-actor_token-and-caller_token) does; `audience` is the origin of `mcp.url` |
+
+```json
+{
+  "name": "forja",
+  "type": "mcp",
+  "mcp": {
+    "url": "https://mcp.example.com/mcp",
+    "auth": {
+      "type": "oauth_connection",
+      "oauth_client_id": "oauc_V1StGXR8Z5jdHi6B"
+    }
+  }
+}
+```
+
+The actor is the one an `http` tool's credential is for: the turn's actor, or the `actor_id` of a [direct call](#calling-a-tool-directly). The same gate applies (`oauth-connections:UseOauthConnection` from the caller and the agent). With no actor the call is `502 TOOL_AUTH_FAILED`. An actor holding no connected connection is `409 OAUTH_CONNECTION_REQUIRED` on a direct call; in an agent turn the binding is [unavailable](./agents.md#a-binding-that-cannot-be-resolved) and the model is told the person must connect their account for that tool. Other `auth` types are `400 VALIDATION_FAILED`.
+
 #### Scoping an MCP tool to a subset of actions
 
 By default an `mcp` tool exposes the whole server surface. `actions` allowlists MCP tool names:
@@ -404,14 +430,14 @@ Operations whose response cannot be a tool result are `400 VALIDATION_FAILED` at
 
 These actions are withheld from agents whatever the caller's credential allows; naming one in `actions` is `400 VALIDATION_FAILED` on create and update:
 
-| Actions                                                                                                                           | Why                                                                                                                                 |
-| --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Actions                                                                                                                                           | Why                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `answer-decision` on a decision holding the agent's own work (`403 DECISION_SELF_ANSWER`; any other decision is answerable as its policies allow) | A decision on an agent's own action exists to put someone else between the agent and the action ([Who may answer an approval](./deciders.md#who-may-answer-an-approval)) |
-| `create-api-key`, `update-api-key`, `delete-api-key`, `get-api-key`, `login-user`, `bootstrap-user`                               | Mint or return a credential                                                                                                         |
-| `get-trigger-secret`, `rotate-trigger-secret`, `get-webhook-secret`, `rotate-webhook-secret`                                      | Return or replace signing secrets                                                                                                   |
-| `create-secret`, `update-secret`, `delete-secret`                                                                                 | Write [secret](./secrets.md) material. `get-secret` stays available: it answers `has_value`, never the value                        |
-| `attach-user-policies`, `create-policy`, `update-policy`, `delete-policy`, `create-user`, `delete-user`, `list-users`, `get-user` | Change or enumerate who may do what                                                                                                 |
-| `update-ai-provider-prices`, `update-project-prices`                                                                              | Rewrite the price book its own spend is metered against. The `get-*` twins stay available                                           |
+| `create-api-key`, `update-api-key`, `delete-api-key`, `get-api-key`, `login-user`, `bootstrap-user`                                               | Mint or return a credential                                                                                                                                              |
+| `get-trigger-secret`, `rotate-trigger-secret`, `get-webhook-secret`, `rotate-webhook-secret`                                                      | Return or replace signing secrets                                                                                                                                        |
+| `create-secret`, `update-secret`, `delete-secret`                                                                                                 | Write [secret](./secrets.md) material. `get-secret` stays available: it answers `has_value`, never the value                                                             |
+| `attach-user-policies`, `create-policy`, `update-policy`, `delete-policy`, `create-user`, `delete-user`, `list-users`, `get-user`                 | Change or enumerate who may do what                                                                                                                                      |
+| `update-ai-provider-prices`, `update-project-prices`                                                                                              | Rewrite the price book its own spend is metered against. The `get-*` twins stay available                                                                                |
 
 Over [MCP](../mcp/introduction.md) these are ordinary operations (the caller is a person acting as themselves). A tool row created before an action joined the list keeps it stored; the agent's surface leaves it out. An `mcp` tool pointed at this deployment's own MCP endpoint reaches them again; prefer a `builtin` tool.
 

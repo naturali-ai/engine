@@ -3,7 +3,7 @@ import createDebug from 'debug';
 import type { db } from '../db';
 import { DomainError } from '../errors';
 import { assertBuiltinPresetsDeclared } from './builtinPresetValidation';
-import { validateHttpExecute } from './httpToolResponse';
+import { validateToolTargets } from './httpToolResponse';
 import { validateNaturaliEngineActions } from './naturaliEngineActionValidation';
 import {
   assertPipelineStepToolsValid,
@@ -96,15 +96,22 @@ const validateToolUpdateTemplates = async (params: {
  * Checked against the tool the write leaves behind, so switching to `http` or
  * clearing `execute` cannot leave an http tool without a target.
  */
-const validateUpdatedExecute = (params: {
+const validateUpdatedTargets = (params: {
   args: ToolUpdateArgs;
   tool: InstanceType<typeof db.Tool>;
 }): void => {
   const { args, tool } = params;
-  if (args.type === undefined && args.execute === undefined) return;
-  validateHttpExecute({
+  if (
+    args.type === undefined &&
+    args.execute === undefined &&
+    args.mcp === undefined
+  ) {
+    return;
+  }
+  validateToolTargets({
     type: args.type ?? tool.type,
     execute: args.execute === undefined ? tool.execute : args.execute,
+    mcp: args.mcp === undefined ? tool.mcp : args.mcp,
   });
 };
 
@@ -152,7 +159,7 @@ export const validateToolUpdate = async (params: {
   if (args.contextKeys !== undefined) {
     assertValidToolContextAllowlist(args.contextKeys);
   }
-  validateUpdatedExecute({ args, tool });
+  validateUpdatedTargets({ args, tool });
   validateUpdatedPresets({ args, tool });
   await validateToolUpdateTemplates({ args, projectId: tool.projectId });
 };
@@ -192,9 +199,10 @@ export const validateToolDefinition = async (args: {
     validateNaturaliEngineActions(definition.actions);
   }
 
-  validateHttpExecute({
+  validateToolTargets({
     type: definition.type ?? 'http',
     execute: definition.execute,
+    mcp: definition.mcp,
   });
 
   // A `context_keys` entry is a `tool_context` key, held to the same

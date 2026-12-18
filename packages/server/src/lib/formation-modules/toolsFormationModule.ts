@@ -3,7 +3,7 @@ import { builtinPresetProblems } from '../builtinPresetValidation';
 import { intrinsicKind } from '../formationIntrinsics';
 import { isRef } from '../formationsHelpers';
 import type { ValidationError } from '../formationsTypes';
-import { validateHttpExecute } from '../httpToolResponse';
+import { validateToolTargets } from '../httpToolResponse';
 import { validateNaturaliEngineActions } from '../naturaliEngineActionValidation';
 import {
   findUnreferencedPipelineParams,
@@ -85,26 +85,27 @@ const withDeployTimeValues = (value: unknown): unknown => {
 };
 
 /**
- * Applies the same `execute` rules the REST create/update paths enforce, so a
- * malformed config fails at `validate-formation` rather than part-way through
- * an apply.
+ * Applies the same `execute` and `mcp` rules the REST create/update paths
+ * enforce, so a malformed config fails at `validate-formation` rather than
+ * part-way through an apply. Every message names the field it is about.
  */
-const pushExecuteErrors = (args: {
+const pushTargetErrors = (args: {
   properties: Record<string, unknown>;
   basePath: string;
   errors: ValidationError[];
 }): void => {
-  const { type = 'http', execute } = args.properties;
+  const { type = 'http', execute, mcp } = args.properties;
   try {
-    validateHttpExecute({
+    validateToolTargets({
       type,
       execute: withDeployTimeValues(execute),
+      mcp: withDeployTimeValues(mcp),
     });
   } catch (error) {
-    args.errors.push({
-      path: `${args.basePath}.execute`,
-      message: error instanceof DomainError ? error.message : String(error),
-    });
+    const message =
+      error instanceof DomainError ? error.message : String(error);
+    const field = /\bmcp\.auth\b/.test(message) ? 'mcp' : 'execute';
+    args.errors.push({ path: `${args.basePath}.${field}`, message });
   }
 };
 
@@ -262,7 +263,7 @@ export const toolsFormationModule = defineFormationModule({
       }
     }
 
-    pushExecuteErrors({ properties, basePath, errors });
+    pushTargetErrors({ properties, basePath, errors });
     pushBuiltinActionErrors({ properties, basePath, errors });
 
     // The same rule the REST write path enforces, from the same function, so a

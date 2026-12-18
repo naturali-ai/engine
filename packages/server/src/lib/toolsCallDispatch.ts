@@ -283,6 +283,7 @@ export const prepareMcpCall = async (args: {
     url: string;
     headers?: Record<string, string>;
     forward_principal?: boolean;
+    auth?: unknown;
   } | null;
   if (!mcpConfig?.url) {
     throw new DomainError(

@@ -16,25 +16,32 @@ import createDebug from 'debug';
 
 const log = createDebug('naturali-engine:generation');
 
+/**
+ * A binding that contributed no tool to the turn. `needs: 'connection'` when
+ * only the person can make it available: by connecting their account to the
+ * service the tool reaches.
+ */
+export type UnavailableTool = { toolName: string; needs?: 'connection' };
+
 /** Called once per binding that contributed no tool to the turn. */
-export type UnavailableToolSink = (args: { toolName: string }) => void;
+export type UnavailableToolSink = (args: UnavailableTool) => void;
 
 /**
- * The names, in binding order and without repeats, plus the sink the resolver
+ * The tools, in binding order and without repeats, plus the sink the resolver
  * reports into.
  */
 export const collectUnavailableTools = (): {
-  names: string[];
+  tools: UnavailableTool[];
   sink: UnavailableToolSink;
 } => {
   const seen = new Set<string>();
-  const names: string[] = [];
+  const tools: UnavailableTool[] = [];
   return {
-    names,
-    sink: ({ toolName }) => {
-      if (seen.has(toolName)) return;
-      seen.add(toolName);
-      names.push(toolName);
+    tools,
+    sink: (tool) => {
+      if (seen.has(tool.toolName)) return;
+      seen.add(tool.toolName);
+      tools.push(tool);
     },
   };
 };
@@ -51,6 +58,39 @@ export const unavailableToolsNote = (toolNames: string[]): string => {
   return [
     `These tools are configured for you but are unavailable for this turn and cannot be called: ${toolNames.join(', ')}.`,
     'If answering needs one of them, say plainly that the tool is currently unavailable and that you could not reach it. Do not state a cause, and do not say you lack the capability.',
+  ].join('\n');
+};
+
+/**
+ * The note for the tools of a turn: those only the person can make available
+ * are named apart, so the model asks them to connect their account rather than
+ * reporting a failure. Neither part states the operator-grade cause.
+ */
+export const unavailableToolsTurnNote = (tools: UnavailableTool[]): string => {
+  const needConnection = tools
+    .filter((tool) => {
+      return tool.needs === 'connection';
+    })
+    .map((tool) => {
+      return tool.toolName;
+    });
+  const unreachable = tools
+    .filter((tool) => {
+      return tool.needs !== 'connection';
+    })
+    .map((tool) => {
+      return tool.toolName;
+    });
+  return [
+    ...(unreachable.length > 0 ? [unavailableToolsNote(unreachable)] : []),
+    ...(needConnection.length > 0
+      ? [
+          [
+            `These tools need the person to connect their account to the service they reach before they can be called: ${needConnection.join(', ')}.`,
+            'If answering needs one of them, tell the person to connect their account for it in the app, then ask again. Do not state another cause.',
+          ].join('\n'),
+        ]
+      : []),
   ].join('\n');
 };
 
@@ -72,11 +112,11 @@ export const withUnavailableToolsNote = <
   T extends { role: string; content: unknown },
 >(args: {
   messages: T[];
-  unavailableToolNames: string[];
+  unavailableTools: UnavailableTool[];
 }): Array<T | { role: string; content: string }> => {
-  if (args.unavailableToolNames.length === 0) return args.messages;
+  if (args.unavailableTools.length === 0) return args.messages;
 
-  const content = unavailableToolsNote(args.unavailableToolNames);
+  const content = unavailableToolsTurnNote(args.unavailableTools);
   if (
     args.messages.some((message) => {
       return isSystem(message) && message.content === content;
@@ -85,7 +125,7 @@ export const withUnavailableToolsNote = <
     return args.messages;
   }
 
-  log('withUnavailableToolsNote: tools=%o', args.unavailableToolNames);
+  log('withUnavailableToolsNote: tools=%o', args.unavailableTools);
 
   const leadingSystem = args.messages.findIndex((message) => {
     return !isSystem(message);

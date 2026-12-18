@@ -10,7 +10,10 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { buildAllMessages } from './agentGenerationHelpers';
 import type { TypedAgent } from './agentGenerationTypes';
-import { withUnavailableToolsNote } from './agentToolUnavailable';
+import {
+  type UnavailableTool,
+  withUnavailableToolsNote,
+} from './agentToolUnavailable';
 import { withCitationInstruction } from './citations';
 import {
   type GenerationClock,
@@ -92,7 +95,7 @@ export const composeTurnMessages = (args: {
   typedAgent: TypedAgent;
   clock: GenerationClock;
   citesSources: boolean;
-  unavailableToolNames: string[];
+  unavailableTools: UnavailableTool[];
   resolvedMessages: Array<{ role: string; content: unknown }>;
   context: TurnContextMessage[];
   /** `resolvedMessages` as sent (attached files labelled for citation). */
@@ -114,7 +117,7 @@ export const composeTurnMessages = (args: {
         }),
         [...args.context, ...args.input]
       ),
-      unavailableToolNames: args.unavailableToolNames,
+      unavailableTools: args.unavailableTools,
     }),
   });
   return {

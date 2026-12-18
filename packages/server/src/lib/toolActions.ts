@@ -31,6 +31,7 @@ export const listToolActions = async (
     url?: string;
     headers?: Record<string, string>;
     forward_principal?: boolean;
+    auth?: unknown;
   } | null;
   if (tool.type !== 'mcp' || !mcp?.url) {
     throw new DomainError(
@@ -44,6 +45,7 @@ export const listToolActions = async (
       url: mcp.url,
       headers: mcp.headers,
       forward_principal: mcp.forward_principal,
+      auth: mcp.auth,
     },
     meter: {
       projectId: tool.projectId,
