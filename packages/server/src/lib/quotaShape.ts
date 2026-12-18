@@ -24,6 +24,7 @@ export const QUOTA_METRICS = [
   'cost_usd',
   'storage_bytes',
   'runs',
+  'triggers',
 ] as const;
 export const QUOTA_MODES = ['enforce', 'monitor'] as const;
 
@@ -32,7 +33,7 @@ export const QUOTA_MODES = ['enforce', 'monitor'] as const;
  * inside a window and empties when it rolls; a stock is what the project holds
  * right now, so it carries `window: 'current'` and none of the window math.
  */
-export const QUOTA_STOCK_METRICS = ['storage_bytes'] as const;
+export const QUOTA_STOCK_METRICS = ['storage_bytes', 'triggers'] as const;
 
 export type QuotaScope = (typeof QUOTA_SCOPES)[number];
 export type QuotaMetric = (typeof QUOTA_METRICS)[number];
@@ -53,7 +54,7 @@ export const isStockMetric = (metric: QuotaMetric): boolean => {
 
 /**
  * `limit` must be a number > 0. For every metric but `cost_usd` it must be a
- * positive integer — requests, tokens, bytes and runs are all counted in whole
+ * positive integer — requests, tokens, bytes, runs and triggers are counted in whole
  * units; fractional limits are valid only for money.
  */
 export const validateQuotaLimit = (args: {
@@ -94,6 +95,8 @@ export const validateQuotaLimit = (args: {
  * - `runs` counts the usage meter's generations and tool executions, which
  *   carry project attribution; `organization` sums the organization's
  *   projects.
+ * - `triggers` counts the trigger records of the project, or of every project
+ *   of the organization.
  *
  * Widening a row here is backward-compatible; narrowing one is not.
  */
@@ -103,22 +106,25 @@ const SCOPES_BY_METRIC: Record<QuotaMetric, readonly QuotaScope[]> = {
   cost_usd: ['project', 'agent', 'actor'],
   storage_bytes: ['project', 'organization'],
   runs: ['project', 'organization'],
+  triggers: ['project', 'organization'],
 };
 
 /**
  * An organization's `runs` quota delivers its `quotas.exceeded` event and
  * monitor audit entry in the project whose run crossed it. Any other
  * organization quota has no project to record a breach in, so a `monitor`
- * one would record nothing.
+ * one would record nothing. A `triggers` quota records no breach anywhere.
  */
 export const validateQuotaMode = (args: {
   scope: string;
   metric: string;
   mode: QuotaMode;
 }): string | null => {
-  return args.scope === 'organization' &&
-    args.metric !== 'runs' &&
-    args.mode !== 'enforce'
+  if (args.mode === 'enforce') return null;
+  if (args.metric === 'triggers') {
+    return 'mode must be "enforce" for metric "triggers".';
+  }
+  return args.scope === 'organization' && args.metric !== 'runs'
     ? `mode must be "enforce" for scope "organization" and metric "${args.metric}".`
     : null;
 };

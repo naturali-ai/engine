@@ -1251,11 +1251,15 @@
     },
     "QUOTA_EXCEEDED": {
       "http_status": 429,
-      "hint": "Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `PATCH /api/v1/quotas/{quota_id}`.",
+      "hint": "Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `PATCH /api/v1/quotas/{quota_id}`. For `meta.metric` `triggers`, delete a trigger with `DELETE /api/v1/triggers/{trigger_id}` instead.",
       "routes": [
         {
           "method": "PATCH",
           "path": "/quotas/{quota_id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/triggers/{trigger_id}"
         }
       ]
     },

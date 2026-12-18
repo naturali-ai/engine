@@ -143,7 +143,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   PROJECT_NOT_PAUSED:
     'Nothing to do: the project is already running. Read `paused_at` on `{{GET /projects/{project_id}}}` before resuming.',
   QUOTA_EXCEEDED:
-    'Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `{{PATCH /quotas/{quota_id}}}`.',
+    'Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `{{PATCH /quotas/{quota_id}}}`. For `meta.metric` `triggers`, delete a trigger with `{{DELETE /triggers/{trigger_id}}}` instead.',
   QUOTA_UNENFORCEABLE:
     'Add price book entries covering the models this project runs (`{{PUT /usage/prices}}`), so the cost quota has something to aggregate. To accept unmeasurable spend instead, set `on_unpriced: "allow"` on the quota with `{{PATCH /quotas/{quota_id}}}` (or switch it to `monitor` mode to stop blocking entirely).',
   MODEL_NOT_PRICED:

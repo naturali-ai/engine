@@ -19,6 +19,8 @@ const ADVISORY_LOCK_NAMESPACES = {
   generationProgress: 0x50a7_c005,
   workflowStateCapacity: 0x50a7_c006,
   taskDependents: 0x50a7_c007,
+  projectTriggerCount: 0x50a7_c008,
+  organizationTriggerCount: 0x50a7_c009,
 } as const;
 
 /**

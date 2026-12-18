@@ -98,7 +98,7 @@ paths:
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
     post:
-      description: Creates a new trigger for a project. A `{{secret:...}}` reference in `tool_context` also needs `secrets:UseSecret` on that secret, else `403`. An event trigger whose `policy_ids` cannot read a platform namespace its `events` subscribe to is refused with `400` `EVENTS_UNREADABLE`.
+      description: Creates a new trigger for a project. A `{{secret:...}}` reference in `tool_context` also needs `secrets:UseSecret` on that secret, else `403`. An event trigger whose `policy_ids` cannot read a platform namespace its `events` subscribe to is refused with `400` `EVENTS_UNREADABLE`. A project or organization `triggers` quota at its limit refuses the create with `429` `QUOTA_EXCEEDED`, or the refusal the deployment registers for an organization's.
       tags:
         - Triggers
       summary: Create a trigger
@@ -117,6 +117,9 @@ paths:
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
         - POLICY_OUTSIDE_PROJECT
+        - QUOTA_EXCEEDED
+        - QUOTA_STORAGE_EXCEEDED
+        - QUOTA_UNENFORCEABLE
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_DECRYPTABLE
         - SECRET_NOT_FOUND

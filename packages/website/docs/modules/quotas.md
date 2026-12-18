@@ -56,13 +56,13 @@ Counting scope mirrors [API-request metering](./usage.md#api-request-metering) e
 | `project_id`    | string  | ID of the owning project; `null` for an [organization quota](#organization-storage-quota) |
 | `scope`         | string  | `project` \| `api_key` \| `agent` \| `actor` \| `organization`                     |
 | `scope_ref`     | string  | Public id of the api key / agent / [actor](./actors.md) / [organization](./organizations.md); `null` = all entities of that scope type (for `actor`, one budget *per* actor — see [Actor scope](#actor-scope)) |
-| `metric`        | string  | `requests` \| `tokens` \| `cost_usd` \| `storage_bytes` \| `runs`                 |
-| `window`        | string  | `rolling_1m` \| `rolling_1h` \| `rolling_24h` \| `calendar_month` \| `current` (`storage_bytes` only — see [Storage enforcement](#storage-enforcement)) |
-| `limit`         | number  | The cap (> 0); bytes for `storage_bytes`, runs for `runs`                          |
+| `metric`        | string  | `requests` \| `tokens` \| `cost_usd` \| `storage_bytes` \| `runs` \| `triggers`  |
+| `window`        | string  | `rolling_1m` \| `rolling_1h` \| `rolling_24h` \| `calendar_month` \| `current` (`storage_bytes` and `triggers` only — see [Storage enforcement](#storage-enforcement), [Trigger enforcement](#trigger-enforcement)) |
+| `limit`         | number  | The cap (> 0); bytes for `storage_bytes`, runs for `runs`, triggers for `triggers` |
 | `mode`          | string  | `enforce` (block with `429`, or `409` for `storage_bytes`) \| `monitor` (observe and report, never block — see [Monitor mode](#monitor-mode)) |
 | `meter_type`    | string  | The meter a `cost_usd` cap answers for (see [Meter scope](#meter-scope)); `null` = every priced meter |
 | `on_unpriced`   | string  | `block` \| `allow` — what an `enforce` `cost_usd` quota does over a pricing blackout (see [Unpriced usage](#unpriced-usage)). Defaults to `block`; `null` for metrics with no pricing dependency |
-| `current_usage` | object  | Current fixed-window usage for `requests` and `runs` (`window_key`, `count`, `resets_at`); `null` for token/cost quotas (they aggregate the meter at check time), `null` for `storage_bytes` (a stored total has no window and no counter — read the footprint from the [storage meter](./usage.md#storage-metering)), and `null` in list responses |
+| `current_usage` | object  | Current fixed-window usage for `requests` and `runs` (`window_key`, `count`, `resets_at`), and the trigger count for `triggers` (`window_key: current`, `resets_at: null`); `null` for token/cost quotas (they aggregate the meter at check time), `null` for `storage_bytes` (a stored total has no window and no counter — read the footprint from the [storage meter](./usage.md#storage-metering)), and `null` in list responses |
 | `created_at`    | string  | ISO 8601 creation timestamp                                                       |
 | `updated_at`    | string  | ISO 8601 last-updated timestamp                                                   |
 
@@ -81,10 +81,11 @@ A quota is accepted only for a scope the metric can be aggregated by; anything e
 | `cost_usd` | `project`, `agent`, `actor` |
 | `storage_bytes` | `project`, `organization` |
 | `runs` | `project`, `organization` |
+| `triggers` | `project`, `organization` |
 
 Each metric is scoped by what measures it: the request middleware sees API key and project, not agent or end user; the [usage meter](./usage.md) carries project, agent and end user, not API key; the [storage snapshot](./usage.md#storage-metering) measures each project's footprint, which an `organization` quota sums.
 
-`window` is validated both ways: `storage_bytes` accepts only `current`; every other metric refuses it.
+`window` is validated both ways: `storage_bytes` and `triggers` accept only `current`; every other metric refuses it.
 
 ### Token and cost enforcement
 
@@ -100,6 +101,16 @@ A `runs` quota counts one run per distinct `generation_id` plus one per `tool_ex
 - **`scope: organization`** sums every project of the [organization](./organizations.md) `scope_ref` names. A project deleted in the window keeps counting: its runs are carried into the organization's `runs` quotas at deletion. A project removed from the organization stops counting toward it; runs count where the project is now. Only an unrestricted credential writes one, as for the [organization storage quota](#organization-storage-quota).
 - **An organization's `runs` quota may be `monitor`**: its breach fires `quotas.exceeded` and writes the `quotas:MonitorBreach` audit entry in the project whose run crossed it, once per window.
 - **An organization's breach is the deployment's refusal.** Unregistered, it is `429 QUOTA_EXCEEDED`. A deployment registers `organization_runs_refusal` in the IAM registrations file, in the shape of [`organization_storage_refusal`](#organization-storage-quota). Either way `meta` carries `used`, `limit`, `metric`, `window` and `resets_at`, and names no quota.
+
+### Trigger enforcement
+
+A `triggers` quota caps how many [triggers](./triggers.md) exist, whatever their type or `active` flag. It takes `window: current` and is always `enforce` (`monitor` is `400`).
+
+- **Checked at every trigger create**: [`POST /api/v1/triggers`](/docs/api/triggers/create-trigger), a [formation](./formations.md) apply and a `builtin` tool all insert through one gate. The count and the insert are serialized per project and per organization, so concurrent creates never pass the limit.
+- **At the limit, refused**: a project already holding `limit` triggers refuses the next create with `429 QUOTA_EXCEEDED`, `meta.used` beside `limit` and no `Retry-After`. Deleting a trigger frees a slot.
+- **`current_usage.count`** is the count, `window_key` `current` and `resets_at` `null`.
+- **`scope: organization`** sums every project of the [organization](./organizations.md) `scope_ref` names, archived ones included. A deleted project's triggers go with it and stop counting. Only an unrestricted credential writes one, as for the [organization storage quota](#organization-storage-quota).
+- **An organization's breach is the deployment's refusal.** Unregistered, it is `429 QUOTA_EXCEEDED`. A deployment registers `organization_triggers_refusal` in the IAM registrations file, in the shape of [`organization_storage_refusal`](#organization-storage-quota). Either way `meta` carries `used`, `limit` and `metric`, and names no quota.
 
 ### Storage enforcement
 
