@@ -4,9 +4,9 @@ import { db } from '../db';
 import { DomainError } from '../errors';
 import { type Page, paginatedList } from './pagination';
 import { projectScopeWhere } from './projectScope';
+import { type CurrentUsage, loadCurrentUsage } from './quotaCurrentUsage';
 import { validateQuotaImmutableFields } from './quotaImmutability';
 import { resolveOnUnpriced, validateOnUnpriced } from './quotaPricingPosture';
-import { RUNS_METRIC, usedRuns } from './quotaRunCount';
 import {
   isOneOf,
   QUOTA_MODES,
@@ -17,7 +17,6 @@ import {
   validateQuotaShape,
 } from './quotaShape';
 import { quotaSrn } from './quotaSrn';
-import { type QuotaWindow, windowKeyFor, windowResetsAt } from './quotaWindows';
 import {
   makeResourceAccessor,
   type ResourceAccessor,
@@ -68,14 +67,9 @@ export {
 } from './quotaShape';
 
 export type QuotaInstance = InstanceType<(typeof db)['Quota']>;
+export type { CurrentUsage } from './quotaCurrentUsage';
 
 // ── Mapping ──────────────────────────────────────────────────────────────
-
-export type CurrentUsage = {
-  windowKey: string;
-  count: number;
-  resetsAt: Date;
-} | null;
 
 export const mapQuota = (quota: QuotaInstance, currentUsage: CurrentUsage) => {
   return {
@@ -187,45 +181,6 @@ const assertScopeRefValid = async (args: {
       `scope_ref '${args.scopeRef}' does not reference ${target.label} in this project.`
     );
   }
-};
-
-// ── Current usage ────────────────────────────────────────────────────────
-
-const loadCurrentUsage = async (args: {
-  quota: QuotaInstance;
-  now: Date;
-}): Promise<CurrentUsage> => {
-  if (args.quota.metric === RUNS_METRIC) {
-    const { windowKey, used } = await usedRuns(args);
-    const window = args.quota.window as QuotaWindow;
-    return {
-      windowKey,
-      count: used,
-      resetsAt: windowResetsAt({ ...args, window }),
-    };
-  }
-  // Only `requests` keeps a counter; token/cost windows aggregate the usage
-  // meter at check time.
-  if (args.quota.metric !== 'requests') return null;
-
-  const windowKey = windowKeyFor({
-    window: args.quota.window as QuotaWindow,
-    now: args.now,
-  });
-  const counter = await db.QuotaWindowCounter.findOne({
-    where: {
-      quotaId: (args.quota as unknown as { id: number }).id,
-      windowKey,
-    },
-  });
-  return {
-    windowKey,
-    count: counter ? Number(counter.count) : 0,
-    resetsAt: windowResetsAt({
-      window: args.quota.window as QuotaWindow,
-      now: args.now,
-    }),
-  };
 };
 
 // ── CRUD ───────────────────────────────────────────────────────────────────

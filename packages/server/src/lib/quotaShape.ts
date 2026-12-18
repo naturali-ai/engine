@@ -24,6 +24,7 @@ export const QUOTA_METRICS = [
   'cost_usd',
   'storage_bytes',
   'runs',
+  'triggers',
 ] as const;
 export const QUOTA_MODES = ['enforce', 'monitor'] as const;
 
@@ -32,7 +33,7 @@ export const QUOTA_MODES = ['enforce', 'monitor'] as const;
  * inside a window and empties when it rolls; a stock is what the project holds
  * right now, so it carries `window: 'current'` and none of the window math.
  */
-export const QUOTA_STOCK_METRICS = ['storage_bytes'] as const;
+export const QUOTA_STOCK_METRICS = ['storage_bytes', 'triggers'] as const;
 
 export type QuotaScope = (typeof QUOTA_SCOPES)[number];
 export type QuotaMetric = (typeof QUOTA_METRICS)[number];
@@ -53,7 +54,7 @@ export const isStockMetric = (metric: QuotaMetric): boolean => {
 
 /**
  * `limit` must be a number > 0. For every metric but `cost_usd` it must be a
- * positive integer — requests, tokens, bytes and runs are all counted in whole
+ * positive integer — requests, tokens, bytes, runs and triggers are counted in whole
  * units; fractional limits are valid only for money.
  */
 export const validateQuotaLimit = (args: {
@@ -94,6 +95,8 @@ export const validateQuotaLimit = (args: {
  * - `runs` counts the usage meter's generations and tool executions, which
  *   carry project attribution; `organization` sums the organization's
  *   projects.
+ * - `triggers` counts the trigger records of a project, or of every project
+ *   of the organization.
  *
  * Widening a row here is backward-compatible; narrowing one is not.
  */
@@ -103,7 +106,14 @@ const SCOPES_BY_METRIC: Record<QuotaMetric, readonly QuotaScope[]> = {
   cost_usd: ['project', 'agent', 'actor'],
   storage_bytes: ['project', 'organization'],
   runs: ['project', 'organization'],
+  triggers: ['project', 'organization'],
 };
+
+/**
+ * Metrics only `enforce` can serve: a trigger count is checked where a create
+ * would pass the cap, and a `monitor` quota there refuses nothing to observe.
+ */
+const ENFORCE_ONLY_METRICS: readonly string[] = ['triggers'];
 
 /**
  * An organization's `runs` quota delivers its `quotas.exceeded` event and
@@ -116,9 +126,11 @@ export const validateQuotaMode = (args: {
   metric: string;
   mode: QuotaMode;
 }): string | null => {
-  return args.scope === 'organization' &&
-    args.metric !== 'runs' &&
-    args.mode !== 'enforce'
+  if (args.mode === 'enforce') return null;
+  if (ENFORCE_ONLY_METRICS.includes(args.metric)) {
+    return `mode must be "enforce" for metric "${args.metric}".`;
+  }
+  return args.scope === 'organization' && args.metric !== 'runs'
     ? `mode must be "enforce" for scope "organization" and metric "${args.metric}".`
     : null;
 };

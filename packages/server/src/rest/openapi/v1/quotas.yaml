@@ -87,8 +87,8 @@ paths:
       description: >-
         Creates a quota. `requests` is valid for `scope:
         project`/`api_key`; `tokens` and `cost_usd` are valid for `scope:
-        project`/`agent`/`actor`; `storage_bytes` and `runs` are valid for
-        `scope: project`/`organization`. Any other scope/metric pair is rejected with
+        project`/`agent`/`actor`; `storage_bytes`, `runs` and `triggers` are
+        valid for `scope: project`/`organization`. Any other scope/metric pair is rejected with
         400 (no attribution exists to enforce it). An `actor` quota caps one end user's spend,
         matched from the generation's session; a null `scope_ref` means one
         budget *per* actor rather than a pooled project total. A `cost_usd`
@@ -125,6 +125,16 @@ paths:
         `quotas.exceeded` in the project whose run crossed it. Its `enforce`
         breach is the deployment's registered refusal, else `429
         QUOTA_EXCEEDED`, carrying `meta.used`, `meta.limit` and `meta.metric`.
+
+
+        `triggers` caps how many triggers exist: it takes `window: current`, is
+        always `enforce`, and an organization's sums every project of the
+        organization. A trigger create that would pass the cap, over REST, in a
+        formation or from a `builtin` tool, is refused; deleting a trigger
+        frees a slot. A project's breach is `429 QUOTA_EXCEEDED`; an
+        organization's is the deployment's registered refusal, else `429
+        QUOTA_EXCEEDED`. Both carry `meta.used`, `meta.limit` and `meta.metric`
+        and no `Retry-After`.
       operationId: createQuota
       x-raises:
         - AGENT_NOT_FOUND
@@ -174,7 +184,7 @@ paths:
                   example: key_V1StGXR8Z5jdHi6B
                 metric:
                   type: string
-                  enum: [requests, tokens, cost_usd, storage_bytes, runs]
+                  enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers]
                   description: The metric being capped
                   example: requests
                 window:
@@ -189,14 +199,14 @@ paths:
                     ]
                   description: >-
                     The window over which the metric is aggregated. `current`
-                    is the only accepted value for storage_bytes (a stored
-                    total is not aggregated over time) and is refused for
-                    every other metric.
+                    is the only accepted value for storage_bytes and triggers
+                    (a stored total or a count is not aggregated over time)
+                    and is refused for every other metric.
                 limit:
                   type: number
                   description: >-
                     The cap. Must be a positive integer for
-                    requests/tokens/storage_bytes (bytes)/runs; fractional values
+                    requests/tokens/storage_bytes (bytes)/runs/triggers; fractional values
                     are allowed for cost_usd.
                   example: 600
                 mode:
@@ -206,7 +216,8 @@ paths:
                   description: >-
                     enforce blocks with 429 (requests at the middleware,
                     tokens/cost_usd at the pre-generation check, runs before
-                    every generation and tool execution); monitor
+                    every generation and tool execution, triggers at a trigger
+                    create, which takes enforce only); monitor
                     observes without blocking — a breach fires the
                     quotas.exceeded webhook and writes a quotas:MonitorBreach
                     audit entry, but the request is let through.
@@ -530,7 +541,7 @@ components:
             budget *per* actor rather than a pooled total across all actors.
         metric:
           type: string
-          enum: [requests, tokens, cost_usd, storage_bytes, runs]
+          enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers]
         window:
           type: string
           enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]
@@ -566,7 +577,8 @@ components:
           description: >-
             Current fixed-window usage for the requests and runs metrics
             (runs counts the window's runs, a deleted project's included,
-            from the usage meter). Null for
+            from the usage meter), and the count of triggers that exist for
+            triggers (window_key current, resets_at null). Null for
             token/cost quotas (which aggregate the usage meter at check time
             rather than keeping a counter), null for storage_bytes (a stored
             total has no window and no counter — read the footprint from the
@@ -581,6 +593,8 @@ components:
             resets_at:
               type: string
               format: date-time
+              nullable: true
+              description: Null for triggers, a count no window resets.
         created_at:
           type: string
           format: date-time

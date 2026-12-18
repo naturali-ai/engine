@@ -2,9 +2,9 @@
  * What a breached quota is, and the response it becomes.
  *
  * Kept in its own module (like `quotaShape.ts` and `quotaWindows.ts`) so the
- * two enforcement families — the windowed evaluators in `quotaEnforcement.ts`
- * and the stock cap in `quotaStorage.ts` — share one breach vocabulary and one
- * error body without one importing the other.
+ * enforcement families — the windowed evaluators in `quotaEnforcement.ts`, the
+ * stock caps in `quotaStorage.ts` and `quotaTriggers.ts` — share one breach
+ * vocabulary and one error body without one importing another.
  */
 
 import {
@@ -22,14 +22,15 @@ import type { UnpricedRow } from './costEnforceability';
  * the window metered usage and priced none of it, so the aggregate is 0 no
  * matter what was actually spent. `storage_exceeded` is a stock cap: the
  * project's stored footprint is already over the byte limit, so what clears it
- * is deleting content.
+ * is deleting content. `count_exceeded` is a count of records at its limit:
+ * deleting one clears it.
  *
- * The three are not interchangeable, and what clears each is what separates
- * them: the first when the window rolls, the second when pricing is
- * configured, the third only when the corpus shrinks.
+ * They are not interchangeable, and what clears each is what separates them:
+ * the first when the window rolls, the second when pricing is configured, the
+ * last two only when what is held shrinks.
  */
 export type QuotaBreachReason =
-  'limit_exceeded' | 'unpriced_usage' | 'storage_exceeded';
+  'limit_exceeded' | 'unpriced_usage' | 'storage_exceeded' | 'count_exceeded';
 
 /** The attribution every breach carries, whatever kind of cap raised it. */
 type BreachedQuota = {
@@ -63,7 +64,14 @@ type StorageQuotaBreach = BreachedQuota & {
   currentBytes: number;
 };
 
-export type QuotaBreach = WindowedQuotaBreach | StorageQuotaBreach;
+/** A breach of a record count: no window, no retry, and the count held. */
+type CountQuotaBreach = BreachedQuota & {
+  reason: 'count_exceeded';
+  used: number;
+};
+
+export type QuotaBreach =
+  WindowedQuotaBreach | StorageQuotaBreach | CountQuotaBreach;
 
 /** The registered refusal as a relayed wire code, when one is registered. */
 const relayedAs = (refusal: OrganizationQuotaRefusal | null) => {
@@ -120,6 +128,38 @@ const organizationRunsError = (breach: WindowedQuotaBreach): DomainError => {
 };
 
 /**
+ * A count breach: an organization's is the deployment's registered refusal
+ * when it registers one and names no quota; a project's names its quota.
+ * Neither carries `resets_at`, so no `Retry-After` is promised.
+ */
+const countError = (breach: CountQuotaBreach): DomainError => {
+  if (breach.scope !== 'organization') {
+    return new DomainError(
+      'QUOTA_EXCEEDED',
+      `Quota ${breach.quotaId} exceeded: the project holds its ${breach.limit} ${breach.metric}.`,
+      {
+        quota_id: breach.quotaId,
+        metric: breach.metric,
+        limit: breach.limit,
+        used: breach.used,
+      }
+    );
+  }
+  const refusal = organizationQuotaRefusal({ metric: 'triggers' });
+  return new DomainError(
+    'QUOTA_EXCEEDED',
+    `The organization holds its ${breach.limit} ${breach.metric}.`,
+    {
+      ...refusal?.meta,
+      metric: breach.metric,
+      limit: breach.limit,
+      used: breach.used,
+    },
+    relayedAs(refusal)
+  );
+};
+
+/**
  * The DomainError for a breach — the shared source of the response body across
  * every enforcement point (the request middleware and the token/cost generation
  * gate). Error meta keys are snake_case to match the external REST contract.
@@ -131,6 +171,8 @@ const organizationRunsError = (breach: WindowedQuotaBreach): DomainError => {
  * precedent for the same reason — a stored total is not a rate.
  */
 export const quotaBreachError = (breach: QuotaBreach): DomainError => {
+  if (breach.reason === 'count_exceeded') return countError(breach);
+
   if (breach.reason === 'storage_exceeded') {
     if (breach.scope === 'organization') {
       return organizationStorageError(breach);

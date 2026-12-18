@@ -611,6 +611,7 @@ describe('parseDenialCodes', () => {
 describe.each([
   ['storage_bytes', 'organization_storage_refusal'],
   ['runs', 'organization_runs_refusal'],
+  ['triggers', 'organization_triggers_refusal'],
 ] as const)('parseOrganizationQuotaRefusals: %s', (metric, key) => {
   const parseRefusal = (config: unknown) => {
     return parseOrganizationQuotaRefusals({ config, source: 'cfg' })[metric];
