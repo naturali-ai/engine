@@ -1,9 +1,10 @@
 /**
  * The refusal an organization's quota answers with, per metric, as a
  * deployment registers it in the IAM registrations file
- * (`organization_storage_refusal`, `organization_runs_refusal`):
- * `{ code, status, hint, meta? }`. Unregistered, a storage breach is
- * `409 QUOTA_STORAGE_EXCEEDED` and a runs breach `429 QUOTA_EXCEEDED`.
+ * (`organization_storage_refusal`, `organization_runs_refusal`,
+ * `organization_triggers_refusal`): `{ code, status, hint, meta? }`.
+ * Unregistered, a storage breach is `409 QUOTA_STORAGE_EXCEEDED`, and a runs
+ * or triggers breach `429 QUOTA_EXCEEDED`.
  */
 import { ERROR_CODES } from './codes';
 
@@ -16,6 +17,7 @@ const BREACH_META_KEYS = ['used', 'limit', 'metric'];
 export const ORGANIZATION_REFUSAL_KEYS = {
   storage_bytes: 'organization_storage_refusal',
   runs: 'organization_runs_refusal',
+  triggers: 'organization_triggers_refusal',
 } as const;
 
 export type OrganizationRefusalMetric = keyof typeof ORGANIZATION_REFUSAL_KEYS;
@@ -31,7 +33,11 @@ export type OrganizationQuotaRefusals = Readonly<
   Record<OrganizationRefusalMetric, OrganizationQuotaRefusal | null>
 >;
 
-const NONE: OrganizationQuotaRefusals = { storage_bytes: null, runs: null };
+const NONE: OrganizationQuotaRefusals = {
+  storage_bytes: null,
+  runs: null,
+  triggers: null,
+};
 
 let registered: OrganizationQuotaRefusals = NONE;
 
@@ -108,6 +114,10 @@ export const parseOrganizationQuotaRefusals = (args: {
       key: ORGANIZATION_REFUSAL_KEYS.storage_bytes,
     }),
     runs: parseRefusal({ ...args, key: ORGANIZATION_REFUSAL_KEYS.runs }),
+    triggers: parseRefusal({
+      ...args,
+      key: ORGANIZATION_REFUSAL_KEYS.triggers,
+    }),
   };
 };
 

@@ -2454,21 +2454,21 @@ components:
             actor rather than a pooled total across all actors.
         metric:
           type: string
-          enum: [requests, tokens, cost_usd, storage_bytes, runs]
+          enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers]
           description: The metric being capped
         window:
           type: string
           enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]
           description: >-
-            The window over which the metric is aggregated. storage_bytes caps
-            a stored total rather than a windowed one, so it takes current and
-            refuses every other value; current is refused for every other
-            metric.
+            The window over which the metric is aggregated. storage_bytes and
+            triggers cap a stored total rather than a windowed one, so they
+            take current and refuse every other value; current is refused for
+            every other metric.
         limit:
           type: number
           description: >-
             The cap. Positive integer for requests/tokens/storage_bytes
-            (bytes)/runs; fractional allowed for cost_usd.
+            (bytes)/runs/triggers; fractional allowed for cost_usd.
         mode:
           type: string
           default: enforce

@@ -63,7 +63,14 @@ type StorageQuotaBreach = BreachedQuota & {
   currentBytes: number;
 };
 
-export type QuotaBreach = WindowedQuotaBreach | StorageQuotaBreach;
+/** A breach of a record count: no window either, and the count it read. */
+export type CountQuotaBreach = BreachedQuota & {
+  reason: 'count_exceeded';
+  used: number;
+};
+
+export type QuotaBreach =
+  WindowedQuotaBreach | StorageQuotaBreach | CountQuotaBreach;
 
 /** The registered refusal as a relayed wire code, when one is registered. */
 const relayedAs = (refusal: OrganizationQuotaRefusal | null) => {
@@ -120,6 +127,33 @@ const organizationRunsError = (breach: WindowedQuotaBreach): DomainError => {
 };
 
 /**
+ * A record-count breach: `QUOTA_EXCEEDED` without `resets_at`, so no
+ * `Retry-After`. An organization's is the deployment's registered refusal
+ * when it registers one, and names no quota.
+ */
+const countError = (breach: CountQuotaBreach): DomainError => {
+  const used = {
+    metric: breach.metric,
+    limit: breach.limit,
+    used: breach.used,
+  };
+  if (breach.scope === 'organization') {
+    const refusal = organizationQuotaRefusal({ metric: 'triggers' });
+    return new DomainError(
+      'QUOTA_EXCEEDED',
+      `The organization has its ${breach.limit} ${breach.metric}.`,
+      { ...refusal?.meta, ...used },
+      relayedAs(refusal)
+    );
+  }
+  return new DomainError(
+    'QUOTA_EXCEEDED',
+    `Quota ${breach.quotaId} exceeded: the project has its ${breach.limit} ${breach.metric}.`,
+    { quota_id: breach.quotaId, window: breach.window, ...used }
+  );
+};
+
+/**
  * The DomainError for a breach — the shared source of the response body across
  * every enforcement point (the request middleware and the token/cost generation
  * gate). Error meta keys are snake_case to match the external REST contract.
@@ -131,6 +165,8 @@ const organizationRunsError = (breach: WindowedQuotaBreach): DomainError => {
  * precedent for the same reason — a stored total is not a rate.
  */
 export const quotaBreachError = (breach: QuotaBreach): DomainError => {
+  if (breach.reason === 'count_exceeded') return countError(breach);
+
   if (breach.reason === 'storage_exceeded') {
     if (breach.scope === 'organization') {
       return organizationStorageError(breach);
