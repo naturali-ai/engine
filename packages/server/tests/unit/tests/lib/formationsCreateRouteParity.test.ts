@@ -28,6 +28,9 @@ const CREATE_ROUTES: Record<string, string | null> = {
   session: '/api/v1/sessions',
   // Prices are written through `PUT`, which takes no enum field.
   price: null,
+  // An account is written through `PUT`; its `status` and `min_balance` are
+  // the same `$ref`s as the formation's.
+  ledger_account: null,
 };
 
 const createRouteFor = (resourceType: string): string | null => {

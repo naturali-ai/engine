@@ -49,7 +49,7 @@
     },
     {
       "operationId": "listLedgerAccountEntries",
-      "action": "ledgers:ListLedgerAccountEntries",
+      "action": "ledgers:GetLedgerAccountEntries",
       "description": "List an account's entries, newest first",
       "condition_keys": {
         "ledgers:AccountKey": "The key of the account read"

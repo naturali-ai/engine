@@ -19,10 +19,8 @@ const physicalIdOf = (args: { ledgerId: string; key: string }) => {
   return `${args.ledgerId}/${args.key}`;
 };
 
-const PHYSICAL_ID = /^([^/]+)\/(.+)$/;
-
 const readPhysicalId = (physicalId: string) => {
-  const [, ledgerId = '', key = ''] = PHYSICAL_ID.exec(physicalId) ?? [];
+  const [ledgerId, key] = physicalId.split('/') as [string, string];
   return { ledgerId, key };
 };
 
@@ -134,7 +132,7 @@ export const ledgerAccountsFormationModule = defineFormationModule({
       ledger: await ledgers.getByPublicId({ id: ledgerId }),
       key,
       minBalance: properties.min_balance,
-      status: properties.status ?? 'active',
+      status: properties.status,
       metadata: properties.metadata ?? null,
     });
   },

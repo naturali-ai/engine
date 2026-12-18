@@ -143,7 +143,7 @@ To let an actor token read and spend only its own account, bind the key to the a
       "effect": "Allow",
       "action": [
         "ledgers:GetLedgerAccount",
-        "ledgers:ListLedgerAccountEntries",
+        "ledgers:GetLedgerAccountEntries",
         "ledgers:CreateLedgerTransfer"
       ],
       "resource": [

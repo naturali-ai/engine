@@ -10,7 +10,7 @@ export const LEDGER_ACTIONS = [
   'ledgers:ListLedgerAccounts',
   'ledgers:PutLedgerAccount',
   'ledgers:GetLedgerAccount',
-  'ledgers:ListLedgerAccountEntries',
+  'ledgers:GetLedgerAccountEntries',
   'ledgers:GetLedgerAccountStatement',
   'ledgers:CreateLedgerTransfer',
   'ledgers:ListLedgerTransfers',

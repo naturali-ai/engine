@@ -17,6 +17,7 @@ import {
   listLedgers,
   updateLedger,
 } from 'src/lib/ledgers';
+import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { projectSrn } from 'src/lib/srnNames';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
 import { setAuditResourceHint } from 'src/middleware/audit';
@@ -29,10 +30,10 @@ const ledgersRouter = new Router<Context>();
 
 type LedgerBody = {
   project_id?: string;
-  name?: unknown;
-  unit?: unknown;
-  scale?: unknown;
-  description?: unknown;
+  name: string;
+  unit: string;
+  scale: number;
+  description?: string | null;
   metadata?: unknown;
 };
 
@@ -79,7 +80,7 @@ ledgersRouter.post('/ledgers', async (ctx: Context) => {
     unit: body.unit,
     scale: body.scale,
     description: body.description,
-    metadata: body.metadata,
+    metadata: readNullableMetadataBag(body.metadata),
   });
 });
 
@@ -106,7 +107,7 @@ ledgersRouter.patch('/ledgers/:ledger_id', async (ctx: Context) => {
     projectIds,
     name: body.name,
     description: body.description,
-    metadata: body.metadata,
+    metadata: readNullableMetadataBag(body.metadata),
   });
 });
 
@@ -152,7 +153,7 @@ ledgersRouter.put('/ledgers/:ledger_id/accounts/:key', async (ctx: Context) => {
     key,
     minBalance: body.min_balance,
     status: body.status,
-    metadata: body.metadata,
+    metadata: readNullableMetadataBag(body.metadata),
   });
   ctx.status = created ? 201 : 200;
   ctx.body = account;
@@ -175,7 +176,7 @@ ledgersRouter.get(
     const key: string = ctx.params.key;
     const { ledger } = await requireLedger({
       ctx,
-      action: 'ledgers:ListLedgerAccountEntries',
+      action: 'ledgers:GetLedgerAccountEntries',
       access: 'read',
       targets: [{ type: 'ledger_account', key }],
     });

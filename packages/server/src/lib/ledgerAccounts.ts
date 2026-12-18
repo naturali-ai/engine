@@ -116,7 +116,7 @@ const mapAccount = (args: {
         ? null
         : formatLedgerAmount({ minor: row.minBalance, scale: ledger.scale }),
     status: row.status,
-    metadata: row.metadata ?? null,
+    metadata: row.metadata ?? undefined,
     balance_updated_at: balance.updatedAt,
     created_at: row.createdAt,
     updated_at: row.updatedAt,

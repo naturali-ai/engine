@@ -102,7 +102,7 @@ export const listLedgerAccountEntries = async (args: {
             : formatLedgerAmount({ minor: balanceAfter, scale }),
         counterparty: row.counterparty,
         external_ref: row.externalRef ?? null,
-        metadata: row.metadata ?? null,
+        metadata: row.metadata ?? undefined,
         created_at: row.createdAt,
       };
     },

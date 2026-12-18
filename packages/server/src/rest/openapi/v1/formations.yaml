@@ -2426,9 +2426,9 @@ components:
           type: string
           nullable: true
         metadata:
-          type: object
-          nullable: true
           description: A JSON object of your own, stored as written.
+          allOf:
+            - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
 
     LedgerAccountResourceProperties:
       description: >-
@@ -2460,9 +2460,9 @@ components:
         status:
           $ref: './ledgers.yaml#/components/schemas/LedgerAccountStatus'
         metadata:
-          type: object
-          nullable: true
           description: A JSON object of your own, stored as written.
+          allOf:
+            - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
 
     MetadataSchemaResourceProperties:
       description: >-

@@ -5,7 +5,6 @@ import {
   listLedgerTransfers,
 } from 'src/lib/ledgerTransferReads';
 import {
-  batchSources,
   createLedgerTransfer,
   createLedgerTransferBatch,
   reverseLedgerTransfer,
@@ -32,7 +31,7 @@ ledgerTransfersRouter.post(
       targets: [
         {
           type: 'ledger_account',
-          key: typeof body.from === 'string' ? body.from : undefined,
+          key: body.from,
         },
       ],
     });
@@ -49,18 +48,19 @@ ledgerTransfersRouter.post(
 ledgerTransfersRouter.post(
   '/ledgers/:ledger_id/transfer-batches',
   async (ctx: Context) => {
-    const body = ctx.request.body as { transfers?: unknown };
-    const sources = [...new Set(batchSources(body.transfers))];
+    const body = ctx.request.body as { transfers: TransferBody[] };
+    const sources = new Set(
+      body.transfers.map((transfer) => {
+        return transfer.from;
+      })
+    );
     const { ledger } = await requireLedger({
       ctx,
       action: CREATE_TRANSFER,
       access: 'write',
-      targets:
-        sources.length > 0
-          ? sources.map((key) => {
-              return { type: 'ledger_account' as const, key };
-            })
-          : [{ type: 'ledger_account' }],
+      targets: [...sources].map((key) => {
+        return { type: 'ledger_account' as const, key };
+      }),
     });
     const { transfers, created } = await createLedgerTransferBatch({
       ledger,
@@ -68,7 +68,7 @@ ledgerTransfersRouter.post(
       idempotencyKey: idempotencyKeyOf(ctx),
     });
     ctx.status = created ? 201 : 200;
-    ctx.body = { transfers };
+    ctx.body = { data: transfers };
   }
 );
 
@@ -116,7 +116,7 @@ ledgerTransfersRouter.post(
     const { transfer, created } = await reverseLedgerTransfer({
       ledger,
       id,
-      body: (ctx.request.body ?? {}) as TransferBody,
+      body: ctx.request.body as TransferBody,
       idempotencyKey: idempotencyKeyOf(ctx),
     });
     ctx.status = created ? 201 : 200;

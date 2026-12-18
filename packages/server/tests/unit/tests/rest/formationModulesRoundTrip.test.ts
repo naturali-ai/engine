@@ -677,12 +677,17 @@ const CASES: RoundTripCase[] = [
           scale: 2,
           metadata: { plan: 'pro' },
         },
-        update: { name: `credits-${seed}-renamed`, unit: 'credits', scale: 2 },
+        update: {
+          name: `credits-${seed}-renamed`,
+          unit: 'credits',
+          scale: 2,
+          metadata: null,
+        },
         expectAfterUpdate: {
           name: `credits-${seed}-renamed`,
           description: null,
-          metadata: null,
         },
+        absentAfterUpdate: ['metadata'],
       };
     },
   },

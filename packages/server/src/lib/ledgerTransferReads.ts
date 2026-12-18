@@ -41,7 +41,7 @@ export const mapTransfer = (args: { ledger: LedgerRow; row: TransferRow }) => {
     amount: formatLedgerAmount({ minor: row.amount, scale: ledger.scale }),
     external_ref: row.externalRef ?? null,
     description: row.description ?? null,
-    metadata: row.metadata ?? null,
+    metadata: row.metadata ?? undefined,
     reverses_transfer_id: row.reverses?.publicId ?? null,
     created_at: row.createdAt,
   };

@@ -57,6 +57,10 @@ const DOMAIN_LIFECYCLES: Record<string, string> = {
     'a verdict on a request, a machine or a person answering it',
   'deciders.yaml#GET /api/v1/decisions/recurrences.status':
     'a verdict on a request, a machine or a person answering it',
+  'ledgers.yaml#LedgerAccount.status':
+    'an account open to debits or frozen, never a run',
+  'ledgers.yaml#PUT /api/v1/ledgers/{ledger_id}/accounts/{key}.status':
+    'an account open to debits or frozen, never a run',
   'documents.yaml#DocumentRecord.status':
     'a document stays readable through ingestion and after it',
   'documents.yaml#DocumentStatusRecord.status':

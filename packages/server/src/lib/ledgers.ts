@@ -2,8 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { LEDGER_MAX_SCALE } from './ledgerAmounts';
-import { parseMetadataBag, readNullableMetadataBag } from './metadataBag';
+import { readNullableMetadataBag } from './metadataBag';
 import { paginatedList } from './pagination';
 import { registerResourceFieldMap } from './policyCompiler';
 import { projectScopeWhere } from './projectScope';
@@ -43,7 +42,7 @@ const mapLedger = (row: LedgerRow) => {
     unit: row.unit,
     scale: row.scale,
     description: row.description ?? null,
-    metadata: row.metadata ?? null,
+    metadata: row.metadata ?? undefined,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
   };
@@ -51,43 +50,16 @@ const mapLedger = (row: LedgerRow) => {
 
 export type MappedLedger = ReturnType<typeof mapLedger>;
 
-const readText = (args: { value: unknown; field: string }): string => {
-  if (typeof args.value !== 'string' || args.value.trim() === '') {
+/** The schema types every field; an empty string is the one value it admits. */
+const readText = (args: { value: string; field: string }): string => {
+  if (args.value.trim() === '') {
     throw new DomainError(
       'VALIDATION_FAILED',
-      `${args.field} must be a non-empty string.`,
+      `${args.field} must not be empty.`,
       { field: args.field }
     );
   }
   return args.value;
-};
-
-const readScale = (value: unknown): number => {
-  if (
-    typeof value !== 'number' ||
-    !Number.isInteger(value) ||
-    value < 0 ||
-    value > LEDGER_MAX_SCALE
-  ) {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      `scale must be an integer from 0 to ${LEDGER_MAX_SCALE}.`,
-      { field: 'scale' }
-    );
-  }
-  return value;
-};
-
-const readDescription = (value: unknown): string | null => {
-  if (value === null) return null;
-  if (typeof value !== 'string') {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      'description must be a string or null.',
-      { field: 'description' }
-    );
-  }
-  return value;
 };
 
 const withNameConflict = async <T>(args: {
@@ -108,10 +80,10 @@ const withNameConflict = async <T>(args: {
 
 export const createLedger = async (args: {
   projectId: number;
-  name: unknown;
-  unit: unknown;
-  scale: unknown;
-  description?: unknown;
+  name: string;
+  unit: string;
+  scale: number;
+  description?: string | null;
   metadata?: unknown;
 }): Promise<MappedLedger> => {
   const name = readText({ value: args.name, field: 'name' });
@@ -119,10 +91,9 @@ export const createLedger = async (args: {
     projectId: args.projectId,
     name,
     unit: readText({ value: args.unit, field: 'unit' }),
-    scale: readScale(args.scale),
-    description:
-      args.description === undefined ? null : readDescription(args.description),
-    metadata: parseMetadataBag(args.metadata) ?? null,
+    scale: args.scale,
+    description: args.description ?? null,
+    metadata: readNullableMetadataBag(args.metadata) ?? null,
   };
   log('createLedger: projectId=%d name=%s', args.projectId, name);
   const row = await withNameConflict({
@@ -169,8 +140,8 @@ export const getLedger = async (args: {
 export const updateLedger = async (args: {
   id: string;
   projectIds?: number[];
-  name?: unknown;
-  description?: unknown;
+  name?: string;
+  description?: string | null;
   metadata?: unknown;
 }): Promise<MappedLedger> => {
   const row = await ledgers.getByPublicId(args);
@@ -179,7 +150,7 @@ export const updateLedger = async (args: {
     updates.name = readText({ value: args.name, field: 'name' });
   }
   if (args.description !== undefined) {
-    updates.description = readDescription(args.description);
+    updates.description = args.description;
   }
   const metadata = readNullableMetadataBag(args.metadata);
   if (metadata !== undefined) updates.metadata = metadata;

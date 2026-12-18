@@ -149,6 +149,18 @@ describe('Ledgers', () => {
       expect(res.body.name).toBe(`renamed-${ledger.id}`);
     });
 
+    test('null clears metadata, which then reads as absent', async () => {
+      const ledger = await client.createLedger({ metadata: { plan: 'pro' } });
+      const res = await client
+        .api()
+        .patch(`/api/v1/ledgers/${ledger.id}`)
+        .send({ metadata: null });
+      expect(res.status).toBe(200);
+      expect(res.body.metadata).toBeUndefined();
+      const read = await client.api().get(`/api/v1/ledgers/${ledger.id}`);
+      expect(read.body.metadata).toBeUndefined();
+    });
+
     test.each([
       ['unit', 'USD'],
       ['scale', 4],
@@ -503,7 +515,7 @@ describe('Ledgers', () => {
         });
       expect(res.status).toBe(201);
       expect(
-        res.body.transfers.map((t: { from: string; amount: string }) => {
+        res.body.data.map((t: { from: string; amount: string }) => {
           return [t.from, t.amount];
         })
       ).toEqual([
@@ -554,7 +566,7 @@ describe('Ledgers', () => {
       expect(first.status).toBe(201);
       const again = await send();
       expect(again.status).toBe(200);
-      expect(again.body.transfers).toEqual(first.body.transfers);
+      expect(again.body.data).toEqual(first.body.data);
       const wallet = await client.getAccount(ledger.id, 'wallet');
       expect(wallet.body.balance).toBe('7.00');
     });

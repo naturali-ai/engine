@@ -6,6 +6,10 @@ import {
   updateLedger,
 } from '../ledgers';
 import { parseMetadataBag } from '../metadataBag';
+import {
+  toNullableString,
+  toOptionalString,
+} from '../resource-inputs/normalizers';
 import { defineFormationModule } from './defineFormationModule';
 import { pushWriteCheckErrors } from './formationWriteCheck';
 
@@ -49,10 +53,10 @@ export const ledgersFormationModule = defineFormationModule({
   create: ({ properties, projectId }) => {
     return createLedger({
       projectId,
-      name: properties.name,
-      unit: properties.unit,
-      scale: properties.scale,
-      description: properties.description,
+      name: properties.name as string,
+      unit: properties.unit as string,
+      scale: properties.scale as number,
+      description: toNullableString(properties.description),
       metadata: properties.metadata,
     });
   },
@@ -61,8 +65,8 @@ export const ledgersFormationModule = defineFormationModule({
     await assertShapeKept({ id: physicalResourceId, properties });
     await updateLedger({
       id: physicalResourceId,
-      name: properties.name,
-      description: properties.description ?? null,
+      name: toOptionalString(properties.name),
+      description: toNullableString(properties.description) ?? null,
       metadata: properties.metadata ?? null,
     });
   },

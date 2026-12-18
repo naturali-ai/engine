@@ -19,7 +19,7 @@ const AUDIENCE = 'https://api.example.com';
 
 const ACCOUNT_ACTIONS = [
   'ledgers:GetLedgerAccount',
-  'ledgers:ListLedgerAccountEntries',
+  'ledgers:GetLedgerAccountEntries',
   'ledgers:GetLedgerAccountStatement',
   'ledgers:CreateLedgerTransfer',
 ];

@@ -11,6 +11,7 @@ export type NullableFixtures = FormationModuleFixtures & {
   chatId: string;
   conversationId: string;
   guardrailId: string;
+  ledgerId: string;
   secretId: string;
 };
 
@@ -32,6 +33,11 @@ export const setupNullableFixtures = async (
     guardrailId: await created('guardrails', {
       name: 'Nullable Guardrail',
       document: { class: 'execute' },
+    }),
+    ledgerId: await created('ledgers', {
+      name: 'nullable-ledger',
+      unit: 'BRL',
+      scale: 2,
     }),
     secretId: await created('secrets', { name: 'nullable', value: 'v' }),
   };
@@ -392,6 +398,26 @@ export const DECLARATIONS: Record<string, Declaration[]> = {
         ],
         transitions: [{ name: 'finish', from: ['todo'], to: 'done' }],
         payload_schema: { type: 'object' },
+      };
+    },
+  ],
+  ledger: [
+    (_fx, seed) => {
+      return {
+        name: `nullable-${seed}`,
+        unit: 'BRL',
+        scale: 2,
+        description: 'a ledger',
+        metadata: { plan: 'pro' },
+      };
+    },
+  ],
+  ledger_account: [
+    (fx, seed) => {
+      return {
+        ledger_id: fx.ledgerId,
+        key: `nullable-${seed}`,
+        metadata: { tier: 'pro' },
       };
     },
   ],

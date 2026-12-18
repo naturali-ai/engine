@@ -140,6 +140,61 @@ describe('Formations — ledgers and ledger accounts', () => {
     });
   });
 
+  test('refuses a change of key', async () => {
+    const name = unique('credits');
+    const created = await deploy({ template: ledgerTemplate({ name }) });
+    expect(created.status).toBe(201);
+
+    const updated = await admin()
+      .put(`/api/v1/formations/${created.body.id}`)
+      .send({
+        template: ledgerTemplate({ name, account: { key: 'actor:other' } }),
+      });
+    expect(updated.body.status).toBe('failed');
+    expect(updated.body.error.message).toMatch(
+      /ledger_id and key are immutable/
+    );
+  });
+
+  test('an account whose ledger is gone reads as drift and tears down', async () => {
+    const accountOnly = (ledgerId: string) => {
+      return {
+        resources: {
+          Account: {
+            type: 'ledger_account',
+            properties: { ledger_id: ledgerId, key: 'orphan' },
+          },
+        },
+      };
+    };
+    const ledger = await ledgerClient({
+      token: setup.adminToken,
+      projectId: setup.projectId,
+    }).createLedger();
+    const created = await deploy({ template: accountOnly(ledger.id) });
+    expect(created.status).toBe(201);
+    const removed = await admin().delete(`/api/v1/ledgers/${ledger.id}`);
+    expect(removed.status).toBe(204);
+
+    const plan = await admin()
+      .post('/api/v1/formations/plan')
+      .send({
+        project_id: setup.projectId,
+        formation_id: created.body.id,
+        template: accountOnly(ledger.id),
+      });
+    expect(plan.status).toBe(200);
+    expect(plan.body.changes[0]).toMatchObject({
+      action: 'no-op',
+      drifted: true,
+      diff: { current: null },
+    });
+    const deleted = await admin().delete(
+      `/api/v1/formations/${created.body.id}`
+    );
+    expect(deleted.status).toBe(200);
+  });
+
   test('refuses a change of unit', async () => {
     const name = unique('credits');
     const created = await deploy({ template: ledgerTemplate({ name }) });

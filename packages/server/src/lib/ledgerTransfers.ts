@@ -16,7 +16,6 @@ import {
   writeLedgerTransfers,
 } from './ledgerTransferWrite';
 import { parseMetadataBag } from './metadataBag';
-import { isPlainObject } from './plainObject';
 import { stableDigest } from './stableDigest';
 import { isUniqueViolationOf } from './uniqueViolation';
 
@@ -27,44 +26,33 @@ import { isUniqueViolationOf } from './uniqueViolation';
 
 const log = createDebug('naturali-engine:ledgers');
 
-/** The most transfers one batch writes. */
-export const LEDGER_BATCH_MAX = 100;
-
 const REVERSES_INDEX = 'ledger_transfers_reverses_transfer_id_unique';
 
+/** The schema types each field; an empty string is the one value it admits. */
 const readOptionalText = (args: {
-  value: unknown;
+  value: string | undefined;
   field: string;
 }): string | null => {
-  if (args.value === undefined || args.value === null) return null;
-  if (typeof args.value !== 'string' || args.value === '') {
+  if (args.value === undefined) return null;
+  if (args.value === '') {
     throw new DomainError(
       'VALIDATION_FAILED',
-      `${args.field} must be a non-empty string.`,
-      { field: args.field }
+      `${args.field} must not be empty.`,
+      {
+        field: args.field,
+      }
     );
   }
   return args.value;
 };
 
-const readAccountName = (args: { value: unknown; field: string }): string => {
-  if (typeof args.value !== 'string') {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      `${args.field} must be an account key.`,
-      { field: args.field }
-    );
-  }
-  return args.value;
-};
-
-/** A transfer as a request body carries it. */
+/** A transfer as a request body carries it, typed by the request schema. */
 export type TransferBody = {
-  from?: unknown;
-  to?: unknown;
-  amount?: unknown;
-  external_ref?: unknown;
-  description?: unknown;
+  from: string;
+  to: string;
+  amount: string;
+  external_ref?: string;
+  description?: string;
   metadata?: unknown;
 };
 
@@ -74,8 +62,8 @@ const readDraft = (args: {
 }): TransferDraft => {
   const { body } = args;
   return {
-    from: readAccountName({ value: body.from, field: 'from' }),
-    to: readAccountName({ value: body.to, field: 'to' }),
+    from: body.from,
+    to: body.to,
     amount: parseTransferAmount({
       value: body.amount,
       scale: args.ledger.scale,
@@ -157,37 +145,13 @@ export const createLedgerTransfer = async (args: {
   return { transfer: transfers[0], created };
 };
 
-/** The keys a batch's sources are, for the caller to authorize each. */
-export const batchSources = (transfers: unknown): string[] => {
-  if (!Array.isArray(transfers)) return [];
-  return transfers.flatMap((body: unknown) => {
-    return isPlainObject(body) && typeof body.from === 'string'
-      ? [body.from]
-      : [];
-  });
-};
-
 export const createLedgerTransferBatch = async (args: {
   ledger: LedgerRow;
-  transfers: unknown;
+  transfers: TransferBody[];
   idempotencyKey?: string;
 }): Promise<{ transfers: MappedLedgerTransfer[]; created: boolean }> => {
-  if (
-    !Array.isArray(args.transfers) ||
-    args.transfers.length === 0 ||
-    args.transfers.length > LEDGER_BATCH_MAX
-  ) {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      `transfers must be an array of 1 to ${LEDGER_BATCH_MAX} transfers.`,
-      { field: 'transfers' }
-    );
-  }
-  const drafts = args.transfers.map((body: unknown) => {
-    return readDraft({
-      ledger: args.ledger,
-      body: isPlainObject(body) ? body : {},
-    });
+  const drafts = args.transfers.map((body) => {
+    return readDraft({ ledger: args.ledger, body });
   });
   return write({ ...args, drafts, kind: 'batch' });
 };
