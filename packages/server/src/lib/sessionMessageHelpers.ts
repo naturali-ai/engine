@@ -102,6 +102,7 @@ export type GenerateSessionResponseFn = (args: {
   sessionId: string;
   actorId?: string;
   toolContext?: Record<string, string>;
+  connectionNotice?: boolean;
   authority: WorkAuthority | null;
   authUser: AuthUser | undefined;
   initiatorGenerationId?: string | null;
@@ -113,6 +114,7 @@ export const triggerOrReturnMessage = (args: {
   sessionId: string;
   actorId?: string;
   toolContext?: Record<string, string>;
+  connectionNotice?: boolean;
   authority: WorkAuthority | null;
   authUser: AuthUser | undefined;
   savedContent: string | null;
@@ -129,6 +131,7 @@ export const triggerOrReturnMessage = (args: {
       sessionId: args.sessionId,
       actorId: args.actorId,
       toolContext: args.toolContext,
+      connectionNotice: args.connectionNotice,
       authority: args.authority,
       authUser: args.authUser,
       initiatorGenerationId: args.initiatorGenerationId,

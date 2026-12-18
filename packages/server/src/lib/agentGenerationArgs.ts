@@ -62,6 +62,9 @@ export type CreateGenerationArgs = {
   outputSchemaOverride?: Record<string, unknown>;
   // Overrides the agent's `timezone` for this turn's instruction tokens.
   timezone?: unknown;
+  // Off, the turn's unavailable-tools note never asks the person to connect
+  // their account. Default on.
+  connectionNotice?: boolean;
   // Called once the record exists and before the provider is, so a caller
   // blocked on the turn can name it while it runs. Internal only.
   onRecorded?: (args: GenerationIds) => Promise<void> | void;

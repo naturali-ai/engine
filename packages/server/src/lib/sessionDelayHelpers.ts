@@ -26,6 +26,7 @@ export const scheduleDelayedGeneration = (args: {
   actorId?: string;
   delayMs: number;
   toolContext?: Record<string, string>;
+  connectionNotice?: boolean;
   authority: WorkAuthority | null;
   authUser: AuthUser | undefined;
   generateFn: GenerateSessionResponseFn;
@@ -43,6 +44,7 @@ export const scheduleDelayedGeneration = (args: {
         sessionId: args.sessionId,
         actorId: args.actorId,
         toolContext: args.toolContext,
+        connectionNotice: args.connectionNotice,
         authority: args.authority,
         authUser: args.authUser,
         initiatorGenerationId: args.initiatorGenerationId,
@@ -63,6 +65,7 @@ export const triggerOrScheduleGeneration = (args: {
   savedContent: string | null;
   savedDocumentId: string | undefined;
   toolContext?: Record<string, string>;
+  connectionNotice?: boolean;
   authority: WorkAuthority | null;
   authUser: AuthUser | undefined;
   generateFn: GenerateSessionResponseFn;
@@ -82,6 +85,7 @@ export const triggerOrScheduleGeneration = (args: {
       actorId: args.actorId,
       delayMs,
       toolContext: args.toolContext,
+      connectionNotice: args.connectionNotice,
       authority: args.authority,
       authUser: args.authUser,
       generateFn: args.generateFn,
@@ -100,6 +104,7 @@ export const triggerOrScheduleGeneration = (args: {
     sessionId: args.sessionId,
     actorId: args.actorId,
     toolContext: args.toolContext,
+    connectionNotice: args.connectionNotice,
     authority: args.authority,
     authUser: args.authUser,
     savedContent: args.savedContent,

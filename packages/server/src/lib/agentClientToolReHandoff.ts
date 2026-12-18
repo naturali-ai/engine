@@ -74,6 +74,7 @@ const seedReHandoffPending = (args: {
     provenance: args.ctx.provenance,
     toolsAuthority: args.ctx.toolsAuthority,
     toolContext: args.ctx.toolContext ?? null,
+    connectionNotice: args.ctx.connectionNotice,
     remainingDepth: null,
     replayed: args.ctx.replayed,
   });

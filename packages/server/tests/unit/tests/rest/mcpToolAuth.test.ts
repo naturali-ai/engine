@@ -1,12 +1,14 @@
 import crypto from 'node:crypto';
 
+import { pendingGenerations } from 'src/lib/agentGenerationHelpers';
+
 import {
   type AgentToolTurn,
   startAgentToolTurn,
 } from '../../fixtures/agentToolTurn';
 import { startFakeOauthProvider } from '../../fixtures/fakeOauthProvider';
 import { startToolTarget, type ToolTarget } from '../../fixtures/scriptedModel';
-import { testClient } from '../../testClient';
+import { authenticatedTestClient, testClient } from '../../testClient';
 
 type Provider = Awaited<ReturnType<typeof startFakeOauthProvider>>;
 
@@ -371,6 +373,323 @@ describe('mcp tool auth', () => {
       expect(system).toContain(tool.name);
       expect(system).toContain('connect their account');
       expect(system).not.toContain(clientId);
+    });
+  });
+
+  describe('a server that answers tools/list with 401', () => {
+    const CONNECT = 'connect their account';
+    const unavailableLine = (name: string) => {
+      return `unavailable for this turn and cannot be called: ${name}.`;
+    };
+
+    /** An mcp tool whose server refuses every request with `status`. */
+    const refusingTool = async (args: {
+      status: number;
+      auth?: Record<string, unknown>;
+    }) => {
+      const name = turn.unique('refusing');
+      turn.target.reply(`/${name}`, {
+        status: args.status,
+        body: { error: 'invalid_token' },
+      });
+      return turn.createTool({
+        name,
+        type: 'mcp',
+        execute: undefined,
+        parameters: undefined,
+        mcp: {
+          url: `${turn.target.baseUrl}/${name}`,
+          ...(args.auth ? { auth: args.auth } : {}),
+        },
+      });
+    };
+
+    const actorTokenAuth = () => {
+      return { type: 'actor_token', audience: targetOrigin() };
+    };
+
+    const agentWith = (toolIds: string[]) => {
+      return turn.createAgent({
+        tool_bindings: toolIds.map((toolId) => {
+          return { tool_id: toolId };
+        }),
+      });
+    };
+
+    /** A session for `actorId` that answers each message itself. */
+    const autoSession = async (args: { agentId: string; actorId: string }) => {
+      const session = await turn.api().post('/api/v1/sessions').send({
+        agent_id: args.agentId,
+        actor_id: args.actorId,
+        auto_generate: true,
+      });
+      expect(session.status).toBe(201);
+      return session.body.id as string;
+    };
+
+    describe('POST /api/v1/sessions/:session_id/generate', () => {
+      test('a tool with mcp.auth tells the person to connect their account', async () => {
+        const tool = await refusingTool({
+          status: 401,
+          auth: actorTokenAuth(),
+        });
+        const agentId = await agentWith([tool.id]);
+
+        const body = await sessionTurn({
+          agentId,
+          actorId: await createActor(),
+        });
+
+        expect(body.status).toBe('completed');
+        const system = lastSystemText();
+        expect(system).toContain(CONNECT);
+        expect(system).toContain(tool.name);
+        expect(system).not.toContain(unavailableLine(tool.name));
+      });
+
+      test('a tool without mcp.auth is reported unavailable', async () => {
+        const tool = await refusingTool({ status: 401 });
+        const agentId = await agentWith([tool.id]);
+
+        const body = await sessionTurn({
+          agentId,
+          actorId: await createActor(),
+        });
+
+        expect(body.status).toBe('completed');
+        const system = lastSystemText();
+        expect(system).toContain(unavailableLine(tool.name));
+        expect(system).not.toContain(CONNECT);
+      });
+
+      test('a 403 from a tool with mcp.auth is reported unavailable', async () => {
+        const tool = await refusingTool({
+          status: 403,
+          auth: actorTokenAuth(),
+        });
+        const agentId = await agentWith([tool.id]);
+
+        const body = await sessionTurn({
+          agentId,
+          actorId: await createActor(),
+        });
+
+        expect(body.status).toBe('completed');
+        const system = lastSystemText();
+        expect(system).toContain(unavailableLine(tool.name));
+        expect(system).not.toContain(CONNECT);
+      });
+
+      test('connection_notice false keeps only the unavailable note', async () => {
+        const tool = await refusingTool({
+          status: 401,
+          auth: actorTokenAuth(),
+        });
+        const agentId = await agentWith([tool.id]);
+        const session = await turn
+          .api()
+          .post('/api/v1/sessions')
+          .send({ agent_id: agentId, actor_id: await createActor() });
+        await turn
+          .api()
+          .post(`/api/v1/sessions/${session.body.id}/messages`)
+          .send({ message: JSON.stringify({ reply: 'hi' }) });
+
+        const res = await turn
+          .api()
+          .post(`/api/v1/sessions/${session.body.id}/generate?wait=true`)
+          .send({ connection_notice: false });
+
+        expect(res.status).toBe(200);
+        const system = lastSystemText();
+        expect(system).toContain(unavailableLine(tool.name));
+        expect(system).not.toContain(CONNECT);
+      });
+    });
+
+    describe('POST /api/v1/sessions/:session_id/messages', () => {
+      test('connection_notice false keeps only the unavailable note', async () => {
+        const tool = await refusingTool({
+          status: 401,
+          auth: actorTokenAuth(),
+        });
+        const agentId = await agentWith([tool.id]);
+        const sessionId = await autoSession({
+          agentId,
+          actorId: await createActor(),
+        });
+
+        const res = await turn
+          .api()
+          .post(`/api/v1/sessions/${sessionId}/messages`)
+          .send({
+            message: JSON.stringify({ reply: 'hi' }),
+            connection_notice: false,
+          });
+
+        expect(res.status).toBe(201);
+        expect(res.body.status).toBe('completed');
+        const system = lastSystemText();
+        expect(system).toContain(unavailableLine(tool.name));
+        expect(system).not.toContain(CONNECT);
+      });
+
+      test('connection_notice defaults to true', async () => {
+        const tool = await refusingTool({
+          status: 401,
+          auth: actorTokenAuth(),
+        });
+        const agentId = await agentWith([tool.id]);
+        const sessionId = await autoSession({
+          agentId,
+          actorId: await createActor(),
+        });
+
+        const res = await turn
+          .api()
+          .post(`/api/v1/sessions/${sessionId}/messages`)
+          .send({ message: JSON.stringify({ reply: 'hi' }) });
+
+        expect(res.status).toBe(201);
+        expect(lastSystemText()).toContain(CONNECT);
+      });
+
+      test('a connection_notice that is not a boolean is 400', async () => {
+        const agentId = await agentWith([]);
+        const sessionId = await autoSession({
+          agentId,
+          actorId: await createActor(),
+        });
+
+        const res = await turn
+          .api()
+          .post(`/api/v1/sessions/${sessionId}/messages`)
+          .send({ message: 'hi', connection_notice: 'no' });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      });
+
+      test('a turn resumed after a restart keeps connection_notice false', async () => {
+        const tool = await refusingTool({
+          status: 401,
+          auth: actorTokenAuth(),
+        });
+        const client = await turn.createTool({
+          name: turn.unique('client'),
+          type: 'client',
+          execute: undefined,
+          parameters: { type: 'object', properties: {} },
+        });
+        const agentId = await agentWith([tool.id, client.id]);
+        const sessionId = await autoSession({
+          agentId,
+          actorId: await createActor(),
+        });
+        const paused = await turn
+          .api()
+          .post(`/api/v1/sessions/${sessionId}/messages`)
+          .send({
+            message: JSON.stringify({
+              calls: [{ name: client.name, args: {} }],
+            }),
+            connection_notice: false,
+          });
+        expect(paused.body.status).toBe('requires_action');
+        pendingGenerations.delete(paused.body.generation_id);
+
+        const res = await turn
+          .api()
+          .post(`/api/v1/sessions/${sessionId}/tool-outputs`)
+          .send({
+            generation_id: paused.body.generation_id,
+            tool_outputs: [
+              {
+                tool_call_id: paused.body.required_action.tool_calls[0].id,
+                output: 'ok',
+              },
+            ],
+          });
+
+        expect(res.status).toBe(200);
+        expect(res.body.status).toBe('completed');
+        const system = lastSystemText();
+        expect(system).toContain(unavailableLine(tool.name));
+        expect(system).not.toContain(CONNECT);
+      });
+    });
+
+    describe('POST /api/v1/agents/:agent_id/generate', () => {
+      const AUDIENCE = 'https://api.example.com';
+      const savedAudience = process.env.ACTOR_TOKEN_AUDIENCE;
+
+      beforeAll(() => {
+        process.env.ACTOR_TOKEN_AUDIENCE = AUDIENCE;
+      });
+
+      afterAll(() => {
+        if (savedAudience === undefined) {
+          delete process.env.ACTOR_TOKEN_AUDIENCE;
+        } else process.env.ACTOR_TOKEN_AUDIENCE = savedAudience;
+      });
+
+      /** One turn of `agentId`, generated by an actor's own token. */
+      const actorGenerates = async (args: {
+        agentId: string;
+        body?: Record<string, unknown>;
+      }) => {
+        const policyId = await turn.createPolicy({
+          statement: [
+            { effect: 'Allow', action: ['agents:CreateAgentGeneration'] },
+          ],
+        });
+        const minted = await turn
+          .api()
+          .post('/api/v1/actor-tokens')
+          .send({
+            actor_id: await createActor(),
+            audience: AUDIENCE,
+            policy_ids: [policyId],
+          });
+        expect(minted.status).toBe(201);
+        return authenticatedTestClient(minted.body.access_token)
+          .post(`/api/v1/agents/${args.agentId}/generate?wait=true`)
+          .send({
+            messages: [{ role: 'user', content: '{"reply":"hi"}' }],
+            ...args.body,
+          });
+      };
+
+      test('a tool with mcp.auth tells the person to connect their account', async () => {
+        const tool = await refusingTool({
+          status: 401,
+          auth: actorTokenAuth(),
+        });
+        const agentId = await agentWith([tool.id]);
+
+        const res = await actorGenerates({ agentId });
+
+        expect(res.status).toBe(200);
+        expect(lastSystemText()).toContain(CONNECT);
+      });
+
+      test('connection_notice false keeps only the unavailable note', async () => {
+        const tool = await refusingTool({
+          status: 401,
+          auth: actorTokenAuth(),
+        });
+        const agentId = await agentWith([tool.id]);
+
+        const res = await actorGenerates({
+          agentId,
+          body: { connection_notice: false },
+        });
+
+        expect(res.status).toBe(200);
+        const system = lastSystemText();
+        expect(system).toContain(unavailableLine(tool.name));
+        expect(system).not.toContain(CONNECT);
+      });
     });
   });
 });

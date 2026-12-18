@@ -96,6 +96,7 @@ export const composeTurnMessages = (args: {
   clock: GenerationClock;
   citesSources: boolean;
   unavailableTools: UnavailableTool[];
+  connectionNotice: boolean;
   resolvedMessages: Array<{ role: string; content: unknown }>;
   context: TurnContextMessage[];
   /** `resolvedMessages` as sent (attached files labelled for citation). */
@@ -118,6 +119,7 @@ export const composeTurnMessages = (args: {
         [...args.context, ...args.input]
       ),
       unavailableTools: args.unavailableTools,
+      connectionNotice: args.connectionNotice,
     }),
   });
   return {

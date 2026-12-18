@@ -64,6 +64,7 @@ const runAgentGeneration = async (args: {
   runProjectId: number;
   messagesForModel: Array<{ role: string; content: unknown }>;
   toolContext?: Record<string, string>;
+  connectionNotice?: boolean;
   abortSignal?: AbortSignal;
   sessionId?: string;
   actorId?: string;
@@ -78,6 +79,7 @@ const runAgentGeneration = async (args: {
     runProjectId: args.runProjectId,
     messages: args.messagesForModel,
     toolContext: args.toolContext,
+    connectionNotice: args.connectionNotice,
     abortSignal: args.abortSignal,
     sessionId: args.sessionId,
     actorId: args.actorId,
@@ -359,6 +361,8 @@ export const generateConversationMessage = async (args: {
   agentId: string;
   model?: string;
   toolContext?: Record<string, string>;
+  // See `CreateGenerationArgs.connectionNotice`.
+  connectionNotice?: boolean;
   abortSignal?: AbortSignal;
   // End-user attribution supplied by the session layer, which is the only
   // caller that knows the session behind the turn (the actor is derived from
@@ -401,6 +405,7 @@ export const generateConversationMessage = async (args: {
     runProjectId: conversation.projectId,
     messagesForModel,
     toolContext: args.toolContext,
+    connectionNotice: args.connectionNotice,
     abortSignal: args.abortSignal,
     sessionId: args.sessionId,
     actorId: args.actorId,
