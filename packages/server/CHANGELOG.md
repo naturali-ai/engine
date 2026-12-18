@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.181.0](https://github.com/naturali-ai/engine/compare/v0.180.0...v0.181.0) (2026-12-18)
+
+### Features
+
+* **server:** triggers count metric on quotas, organization-scoped ([#2581](https://github.com/naturali-ai/engine/issues/2581)) ([c0d6010](https://github.com/naturali-ai/engine/commit/c0d6010ae8842a530449c91b34e15ffc91282dd4))
+* **tools:** an mcp tool authenticates as the call's actor with mcp.auth ([#2583](https://github.com/naturali-ai/engine/issues/2583)) ([b009fa9](https://github.com/naturali-ai/engine/commit/b009fa99205d0facd8766159c4b7ea2b7047aec4))
+
 # [0.180.0](https://github.com/naturali-ai/engine/compare/v0.179.0...v0.180.0) (2026-12-18)
 
 ### Features
