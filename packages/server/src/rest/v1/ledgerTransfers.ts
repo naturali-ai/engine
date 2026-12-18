@@ -68,7 +68,11 @@ ledgerTransfersRouter.post(
       idempotencyKey: idempotencyKeyOf(ctx),
     });
     ctx.status = created ? 201 : 200;
-    ctx.body = { data: transfers };
+    ctx.body = {
+      transfer_ids: transfers.map((transfer) => {
+        return transfer.id;
+      }),
+    };
   }
 );
 

@@ -101,7 +101,7 @@ A `frozen` account refuses every debit with `409 LEDGER_ACCOUNT_FROZEN` and stil
 | The source is frozen | `409` | `LEDGER_ACCOUNT_FROZEN` |
 | `from` equals `to`, or an amount is not a valid decimal | `400` | `VALIDATION_FAILED` |
 
-[`POST /api/v1/ledgers/{ledger_id}/transfer-batches`](/docs/api/ledgers/create-ledger-transfer-batch) writes up to 100 transfers atomically: all of them, or none when any is refused. Accounts are locked in one order, so overlapping batches never deadlock.
+[`POST /api/v1/ledgers/{ledger_id}/transfer-batches`](/docs/api/ledgers/create-ledger-transfer-batch) writes up to 100 transfers atomically: all of them, or none when any is refused. It answers their ids, `transfer_ids`, in request order. Accounts are locked in one order, so overlapping batches never deadlock.
 
 ### Exactly once
 

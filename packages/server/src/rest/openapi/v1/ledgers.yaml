@@ -1228,13 +1228,14 @@ components:
     LedgerTransferBatch:
       type: object
       required:
-        - data
+        - transfer_ids
       properties:
-        data:
+        transfer_ids:
           type: array
-          description: The transfers written, in request order.
+          description: The ids of the transfers written, in request order.
           items:
-            $ref: '#/components/schemas/LedgerTransfer'
+            type: string
+            example: ltr_V1StGXR8Z5jdHi6B
     LedgerEntry:
       type: object
       properties:

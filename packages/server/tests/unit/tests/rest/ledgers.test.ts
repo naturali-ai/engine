@@ -514,9 +514,17 @@ describe('Ledgers', () => {
           ],
         });
       expect(res.status).toBe(201);
+      expect(res.body.transfer_ids).toHaveLength(2);
+      const written = await Promise.all(
+        res.body.transfer_ids.map((id: string) => {
+          return client
+            .api()
+            .get(`/api/v1/ledgers/${ledger.id}/transfers/${id}`);
+        })
+      );
       expect(
-        res.body.data.map((t: { from: string; amount: string }) => {
-          return [t.from, t.amount];
+        written.map(({ body }) => {
+          return [body.from, body.amount];
         })
       ).toEqual([
         ['wallet', '10.00'],
@@ -566,7 +574,7 @@ describe('Ledgers', () => {
       expect(first.status).toBe(201);
       const again = await send();
       expect(again.status).toBe(200);
-      expect(again.body.data).toEqual(first.body.data);
+      expect(again.body.transfer_ids).toEqual(first.body.transfer_ids);
       const wallet = await client.getAccount(ledger.id, 'wallet');
       expect(wallet.body.balance).toBe('7.00');
     });
