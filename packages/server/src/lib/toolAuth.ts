@@ -123,8 +123,7 @@ export const applyHttpToolAuth = async (args: {
   if (args.auth.type === 'oauth_connection') {
     if (!args.identity) {
       throw toolAuthFailed({
-        message:
-          'auth oauth_connection needs the identity of the call.',
+        message: 'auth oauth_connection needs the identity of the call.',
       });
     }
     const accessToken = await resolveOauthConnectionAccessToken({
