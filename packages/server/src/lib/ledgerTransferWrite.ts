@@ -4,16 +4,16 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import type { Transaction } from './dbTransaction';
-import { idempotencyKeyReused } from './idempotencyClaim';
-import {
-  type AccountRow,
-  accountNotFound,
-  isBounded,
-  readAccountKey,
-} from './ledgerAccounts';
+import { accountNotFound, type AccountRow, isBounded } from './ledgerAccounts';
 import { formatLedgerAmount } from './ledgerAmounts';
 import type { LedgerRow } from './ledgers';
-import { stableDigest } from './stableDigest';
+import {
+  assertDrafts,
+  claimedTransfers,
+  sameExternalRef,
+  type TransferClaim,
+  type TransferDraft,
+} from './ledgerTransferDrafts';
 import { isUniqueViolationOf } from './uniqueViolation';
 
 /**
@@ -25,16 +25,7 @@ import { isUniqueViolationOf } from './uniqueViolation';
 
 const log = createDebug('naturali-engine:ledgers');
 
-/** One transfer to write, its amount in minor units. */
-export type TransferDraft = {
-  from: string;
-  to: string;
-  amount: bigint;
-  externalRef: string | null;
-  description: string | null;
-  metadata: Record<string, unknown> | null;
-  reversesTransferId: number | null;
-};
+export type { TransferClaim, TransferDraft };
 
 /**
  * `enforce` refuses a debit below the source's `min_balance`;
@@ -43,122 +34,8 @@ export type TransferDraft = {
  */
 export type FloorMode = 'enforce' | 'allow_below_min';
 
-export type TransferClaim = { key: string; digest: string };
-
 const EXTERNAL_REF_INDEX = 'ledger_transfers_ledger_id_external_ref_unique';
 const IDEMPOTENCY_INDEX = 'ledger_transfers_ledger_id_idempotency_unique';
-
-const draftDigest = (args: {
-  draft: TransferDraft;
-  amount: bigint;
-}): string => {
-  return stableDigest({
-    from: args.draft.from,
-    to: args.draft.to,
-    amount: args.amount.toString(),
-    description: args.draft.description,
-    metadata: args.draft.metadata,
-    reverses: args.draft.reversesTransferId,
-  });
-};
-
-const rowDigest = (row: {
-  fromAccount?: { key: string } | null;
-  toAccount?: { key: string } | null;
-  amount: string;
-  description: string | null;
-  metadata: Record<string, unknown> | null;
-  reversesTransferId: number | null;
-}): string => {
-  return stableDigest({
-    from: row.fromAccount?.key,
-    to: row.toAccount?.key,
-    amount: BigInt(row.amount).toString(),
-    description: row.description ?? null,
-    metadata: row.metadata ?? null,
-    reverses: row.reversesTransferId ?? null,
-  });
-};
-
-const assertDrafts = (drafts: TransferDraft[]): void => {
-  const refs = new Set<string>();
-  for (const draft of drafts) {
-    readAccountKey(draft.from);
-    readAccountKey(draft.to);
-    if (draft.amount <= 0n) {
-      throw new DomainError(
-        'VALIDATION_FAILED',
-        'amount must be greater than zero.',
-        { field: 'amount' }
-      );
-    }
-    if (draft.from === draft.to) {
-      throw new DomainError(
-        'VALIDATION_FAILED',
-        `A transfer moves between two accounts; from and to are both '${draft.from}'.`,
-        { field: 'to' }
-      );
-    }
-    if (draft.externalRef === null) continue;
-    if (refs.has(draft.externalRef)) {
-      throw new DomainError(
-        'VALIDATION_FAILED',
-        `external_ref '${draft.externalRef}' is named twice in one request.`,
-        { field: 'external_ref' }
-      );
-    }
-    refs.add(draft.externalRef);
-  }
-};
-
-/** The transfers a key already wrote, in request order; `null` when unclaimed. */
-const claimedTransfers = async (args: {
-  ledger: LedgerRow;
-  claim: TransferClaim;
-}): Promise<number[] | null> => {
-  const rows = await db.LedgerTransfer.findAll({
-    where: { ledgerId: args.ledger.id, idempotencyKey: args.claim.key },
-    attributes: ['id', 'idempotencyDigest'],
-    order: [['idempotencyPosition', 'ASC']],
-  });
-  if (rows.length === 0) return null;
-  if (rows[0].idempotencyDigest !== args.claim.digest) {
-    throw idempotencyKeyReused({
-      idempotencyKey: args.claim.key,
-      claimedBy: 'transfer',
-    });
-  }
-  return rows.map((row) => {
-    return row.id as number;
-  });
-};
-
-/** The transfer already holding the draft's `external_ref`, when it is the same. */
-const sameExternalRef = async (args: {
-  ledger: LedgerRow;
-  draft: TransferDraft;
-  transaction: Transaction;
-}): Promise<number | null> => {
-  const { draft } = args;
-  if (draft.externalRef === null) return null;
-  const existing = await db.LedgerTransfer.findOne({
-    where: { ledgerId: args.ledger.id, externalRef: draft.externalRef },
-    include: [
-      { model: db.LedgerAccount, as: 'fromAccount', attributes: ['key'] },
-      { model: db.LedgerAccount, as: 'toAccount', attributes: ['key'] },
-    ],
-    transaction: args.transaction,
-  });
-  if (!existing) return null;
-  if (rowDigest(existing) !== draftDigest({ draft, amount: draft.amount })) {
-    throw new DomainError(
-      'LEDGER_EXTERNAL_REF_CONFLICT',
-      `external_ref '${draft.externalRef}' already names transfer '${existing.publicId}' with other values.`,
-      { external_ref: draft.externalRef, transfer_id: existing.publicId }
-    );
-  }
-  return existing.id as number;
-};
 
 const accountsOf = async (args: {
   ledger: LedgerRow;
@@ -213,7 +90,11 @@ const lockBounded = async (args: {
   );
 };
 
-type Posting = { draft: TransferDraft; fromAfter: bigint | null; toAfter: bigint | null };
+type Posting = {
+  draft: TransferDraft;
+  fromAfter: bigint | null;
+  toAfter: bigint | null;
+};
 
 /** Each draft's balances after it, checked against the source's floor. */
 const post = (args: {
@@ -268,6 +149,41 @@ const post = (args: {
   return { postings, counters };
 };
 
+/** The debit and the credit one transfer writes. */
+const entriesOf = (args: {
+  ledger: LedgerRow;
+  transferId: number;
+  draft: TransferDraft;
+  from: AccountRow;
+  to: AccountRow;
+  fromAfter: bigint | null;
+  toAfter: bigint | null;
+}): Record<string, unknown>[] => {
+  const shared = {
+    ledgerId: args.ledger.id,
+    transferId: args.transferId,
+    amount: args.draft.amount.toString(),
+    externalRef: args.draft.externalRef,
+    metadata: args.draft.metadata,
+  };
+  return [
+    {
+      ...shared,
+      accountId: args.from.id,
+      direction: 'debit',
+      balanceAfter: args.fromAfter?.toString() ?? null,
+      counterparty: args.to.key,
+    },
+    {
+      ...shared,
+      accountId: args.to.id,
+      direction: 'credit',
+      balanceAfter: args.toAfter?.toString() ?? null,
+      counterparty: args.from.key,
+    },
+  ];
+};
+
 const record = async (args: {
   ledger: LedgerRow;
   postings: Posting[];
@@ -279,7 +195,10 @@ const record = async (args: {
   const { transaction } = args;
   const ids: number[] = [];
   const entries: Record<string, unknown>[] = [];
-  for (const [position, { draft, fromAfter, toAfter }] of args.postings.entries()) {
+  for (const [
+    position,
+    { draft, fromAfter, toAfter },
+  ] of args.postings.entries()) {
     const from = args.accounts.get(draft.from) as AccountRow;
     const to = args.accounts.get(draft.to) as AccountRow;
     const transfer = await db.LedgerTransfer.create(
@@ -299,28 +218,16 @@ const record = async (args: {
       { transaction }
     );
     ids.push(transfer.id as number);
-    const shared = {
-      ledgerId: args.ledger.id,
-      transferId: transfer.id,
-      amount: draft.amount.toString(),
-      externalRef: draft.externalRef,
-      metadata: draft.metadata,
-    };
     entries.push(
-      {
-        ...shared,
-        accountId: from.id,
-        direction: 'debit',
-        balanceAfter: fromAfter?.toString() ?? null,
-        counterparty: to.key,
-      },
-      {
-        ...shared,
-        accountId: to.id,
-        direction: 'credit',
-        balanceAfter: toAfter?.toString() ?? null,
-        counterparty: from.key,
-      }
+      ...entriesOf({
+        ledger: args.ledger,
+        transferId: transfer.id as number,
+        draft,
+        from,
+        to,
+        fromAfter,
+        toAfter,
+      })
     );
   }
   await db.LedgerEntry.bulkCreate(entries, { transaction });

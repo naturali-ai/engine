@@ -18,7 +18,10 @@ describe('Ledger transfers under concurrency', () => {
       prefix: 'ledgerconcurrency',
       policyActions: LEDGER_ACTIONS,
     });
-    client = ledgerClient({ token: setup.userToken, projectId: setup.projectId });
+    client = ledgerClient({
+      token: setup.userToken,
+      projectId: setup.projectId,
+    });
   }, 60_000);
 
   /** Every account's balance against the sum of its entries, paged through. */
@@ -44,7 +47,10 @@ describe('Ledger transfers under concurrency', () => {
           direction: string;
           amount: string;
         }>) {
-          sum += entry.direction === 'credit' ? cents(entry.amount) : -cents(entry.amount);
+          sum +=
+            entry.direction === 'credit'
+              ? cents(entry.amount)
+              : -cents(entry.amount);
         }
         cursor = page.body.next_cursor;
       } while (cursor);
@@ -69,8 +75,16 @@ describe('Ledger transfers under concurrency', () => {
     const statuses = results.map((res) => {
       return res.status;
     });
-    expect(statuses.filter((status) => status === 201)).toHaveLength(10);
-    expect(statuses.filter((status) => status === 409)).toHaveLength(20);
+    expect(
+      statuses.filter((status) => {
+        return status === 201;
+      })
+    ).toHaveLength(10);
+    expect(
+      statuses.filter((status) => {
+        return status === 409;
+      })
+    ).toHaveLength(20);
     const wallet = await client.getAccount(ledger.id, 'wallet');
     expect(wallet.body.balance).toBe('0.00');
     await expectBalancesMatchEntries(ledger.id);
@@ -138,7 +152,11 @@ describe('Ledger transfers under concurrency', () => {
           Promise.all(
             Array.from({ length: 10 }, () => {
               return client
-                .transfer(ledger.id, { from: 'source', to: 'sink', amount: '1.00' })
+                .transfer(ledger.id, {
+                  from: 'source',
+                  to: 'sink',
+                  amount: '1.00',
+                })
                 .then((res) => {
                   return res.status;
                 });

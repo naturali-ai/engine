@@ -1,6 +1,7 @@
 import { normalizeDeclaredProperties } from './formationsProperties';
 import type {
   FormationActionAuthorization,
+  FormationParent,
   FormationPath,
   FormationTarget,
 } from './formationsTypes';
@@ -72,6 +73,17 @@ const createTarget = (args: {
   return created ? { type, path: created } : { type };
 };
 
+/** A child's id under its parent: its own key, else its physical id. */
+const childIdOf = (args: {
+  parent: FormationParent;
+  resourceId: string | null;
+  properties: Record<string, unknown>;
+}): string | undefined => {
+  const { parent, resourceId } = args;
+  if (!resourceId) return parent.childId?.declared(args.properties);
+  return parent.childId ? parent.childId.stored(resourceId) : resourceId;
+};
+
 /**
  * The one answer the pre-flight and the apply's admission give. A child is
  * named under its parent; with the parent not yet known (a reference resolved
@@ -95,10 +107,11 @@ export const formationTarget = async (args: {
       ? await parent.stored(resourceId)
       : parent.declared(properties);
     if (!parentId) return { type: parent.type };
+    const id = childIdOf({ parent, resourceId, properties });
     return {
       parent: { type: parent.type, id: parentId },
       type,
-      ...(resourceId ? { id: resourceId } : {}),
+      ...(id ? { id } : {}),
     };
   }
   if (resourceId) return storedTarget({ type, path, resourceId });

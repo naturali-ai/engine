@@ -149,7 +149,11 @@ export const createLedgerTransfer = async (args: {
 }): Promise<{ transfer: MappedLedgerTransfer; created: boolean }> => {
   const drafts = [readDraft(args)];
   log('createLedgerTransfer: ledger=%s', args.ledger.publicId);
-  const { transfers, created } = await write({ ...args, drafts, kind: 'transfer' });
+  const { transfers, created } = await write({
+    ...args,
+    drafts,
+    kind: 'transfer',
+  });
   return { transfer: transfers[0], created };
 };
 
@@ -188,6 +192,49 @@ export const createLedgerTransferBatch = async (args: {
   return write({ ...args, drafts, kind: 'batch' });
 };
 
+type TransferRowWithAccounts = NonNullable<
+  Awaited<ReturnType<typeof findTransferRow>>
+>;
+
+const reversalDraft = (args: {
+  original: TransferRowWithAccounts;
+  body: Pick<TransferBody, 'external_ref' | 'description' | 'metadata'>;
+}): TransferDraft => {
+  const { original, body } = args;
+  return {
+    from: original.toAccount?.key ?? '',
+    to: original.fromAccount?.key ?? '',
+    amount: BigInt(original.amount),
+    externalRef: readOptionalText({
+      value: body.external_ref,
+      field: 'external_ref',
+    }),
+    description: readOptionalText({
+      value: body.description,
+      field: 'description',
+    }),
+    metadata:
+      parseMetadataBag(body.metadata ?? undefined) ?? original.metadata ?? null,
+    reversesTransferId: original.id as number,
+  };
+};
+
+const reversalOf = async (args: {
+  originalId: number;
+  id: string;
+}): Promise<DomainError | null> => {
+  const reversal = await db.LedgerTransfer.findOne({
+    where: { reversesTransferId: args.originalId },
+    attributes: ['publicId'],
+  });
+  if (!reversal) return null;
+  return new DomainError(
+    'LEDGER_TRANSFER_ALREADY_REVERSED',
+    `Transfer '${args.id}' is already reversed by '${reversal.publicId}'.`,
+    { reversal_id: reversal.publicId }
+  );
+};
+
 /**
  * The opposite transfer, naming the original in `reverses_transfer_id`. It
  * debits the original's destination, so its floor holds as any debit's.
@@ -202,35 +249,9 @@ export const reverseLedgerTransfer = async (args: {
   if (!original?.fromAccount || !original.toAccount) {
     throw transferNotFound(args.id);
   }
-  const draft: TransferDraft = {
-    from: original.toAccount.key,
-    to: original.fromAccount.key,
-    amount: BigInt(original.amount),
-    externalRef: readOptionalText({
-      value: args.body.external_ref,
-      field: 'external_ref',
-    }),
-    description: readOptionalText({
-      value: args.body.description,
-      field: 'description',
-    }),
-    metadata:
-      parseMetadataBag(args.body.metadata ?? undefined) ??
-      original.metadata ??
-      null,
-    reversesTransferId: original.id as number,
-  };
-  const alreadyReversed = async (): Promise<DomainError | null> => {
-    const reversal = await db.LedgerTransfer.findOne({
-      where: { reversesTransferId: original.id },
-      attributes: ['publicId'],
-    });
-    if (!reversal) return null;
-    return new DomainError(
-      'LEDGER_TRANSFER_ALREADY_REVERSED',
-      `Transfer '${args.id}' is already reversed by '${reversal.publicId}'.`,
-      { reversal_id: reversal.publicId }
-    );
+  const draft = reversalDraft({ original, body: args.body });
+  const alreadyReversed = () => {
+    return reversalOf({ originalId: original.id as number, id: args.id });
   };
   if (!args.idempotencyKey) {
     const refused = await alreadyReversed();

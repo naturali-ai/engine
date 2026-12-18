@@ -4,12 +4,12 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { formatLedgerAmount, parseLedgerDecimal } from './ledgerAmounts';
-import { type LedgerRow, ledgerHasTransfers } from './ledgers';
+import { ledgerHasTransfers, type LedgerRow } from './ledgers';
 import { readNullableMetadataBag } from './metadataBag';
 import { paginatedList } from './pagination';
 import { registerResourceFieldMap } from './policyCompiler';
-import { projectResourceSrn } from './srnNames';
 import { readSrnKey } from './srnKey';
+import { projectResourceSrn } from './srnNames';
 import { isUniqueViolation } from './uniqueViolation';
 
 const log = createDebug('naturali-engine:ledgers');
@@ -57,6 +57,8 @@ export const ledgerAccountSrn = (args: {
 export const SIGNED_AMOUNT_SQL = `CASE WHEN e."direction" = 'credit' THEN e."amount" ELSE -e."amount" END`;
 
 /** The balances of `rows`, one query for every unbounded row among them. */
+const UNSUMMED: AccountBalance = { balance: 0n, updatedAt: null };
+
 const accountBalances = async (
   rows: AccountRow[]
 ): Promise<Map<number, AccountBalance>> => {
@@ -82,7 +84,10 @@ const accountBalances = async (
       WHERE e."account_id" IN (:ids)
       GROUP BY e."account_id"`,
     { replacements: { ids: summed } }
-  )) as [Array<{ account_id: number; balance: string; updated_at: Date }>, unknown];
+  )) as [
+    Array<{ account_id: number; balance: string; updated_at: Date }>,
+    unknown,
+  ];
   for (const sum of sums) {
     balances.set(Number(sum.account_id), {
       balance: BigInt(sum.balance),
@@ -102,7 +107,10 @@ const mapAccount = (args: {
     srn: ledgerAccountSrn({ ledger, key: row.key }),
     ledger_id: ledger.publicId,
     key: row.key,
-    balance: formatLedgerAmount({ minor: balance.balance, scale: ledger.scale }),
+    balance: formatLedgerAmount({
+      minor: balance.balance,
+      scale: ledger.scale,
+    }),
     min_balance:
       row.minBalance === null
         ? null
@@ -126,10 +134,7 @@ const mapAccountRows = async (args: {
     return mapAccount({
       ledger: args.ledger,
       row,
-      balance: balances.get(row.id as number) ?? {
-        balance: 0n,
-        updatedAt: null,
-      },
+      balance: balances.get(row.id as number) ?? UNSUMMED,
     });
   });
 };
@@ -270,24 +275,27 @@ export const listLedgerAccounts = async (args: {
   limit?: number;
   cursor?: string;
 }) => {
-  const page = await paginatedList({
+  let balances = new Map<number, AccountBalance>();
+  return paginatedList({
     limit: args.limit,
     cursor: args.cursor,
     filters: { ledger: args.ledger.publicId },
     where: { ledgerId: args.ledger.id },
     order: [['key', 'ASC']],
     tiebreak: [],
-    query: ({ where, limit, order }) => {
-      return db.LedgerAccount.findAll({ where, order, limit });
+    query: async ({ where, limit, order }) => {
+      const rows = await db.LedgerAccount.findAll({ where, order, limit });
+      balances = await accountBalances(rows);
+      return rows;
     },
     map: (row) => {
-      return row;
+      return mapAccount({
+        ledger: args.ledger,
+        row,
+        balance: balances.get(row.id as number) ?? UNSUMMED,
+      });
     },
   });
-  return {
-    data: await mapAccountRows({ ledger: args.ledger, rows: page.data }),
-    next_cursor: page.next_cursor,
-  };
 };
 
 /**

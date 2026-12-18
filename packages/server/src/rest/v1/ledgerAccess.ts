@@ -32,7 +32,7 @@ const targetOf = (args: {
 } => {
   const { target, ledgerId } = args;
   if (target.type === 'ledger') {
-    return { resourceType: 'ledger', resourceId: ledgerId };
+    return { resourceType: target.type, resourceId: ledgerId };
   }
   const parent = { type: 'ledger', id: ledgerId };
   if (target.type === 'ledger_account') {

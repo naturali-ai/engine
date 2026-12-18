@@ -59,7 +59,7 @@ export class LedgerAccount extends Model {
   })
   declare status: string;
 
-  @Column({ type: DataType.JSONB, allowNull: true })
+  @Column({ type: DataType.JSON, allowNull: true })
   declare metadata: Record<string, unknown> | null;
 
   @Column({ type: DataType.DATE, allowNull: true })

@@ -25,7 +25,7 @@ const ACCOUNT_ACTIONS = [
 ];
 
 describe('Ledger account access', () => {
-  let setup: Awaited<ReturnType<typeof setupProjectWithUsers>>;
+  let setup: { adminToken: string; projectId: string };
   let admin: ReturnType<typeof ledgerClient>;
   let seq = 0;
   const savedKey = process.env.TOOL_ASSERTION_PRIVATE_KEY;
@@ -84,7 +84,10 @@ describe('Ledger account access', () => {
       prefix: 'ledgeraccess',
       policyActions: [],
     });
-    admin = ledgerClient({ token: setup.adminToken, projectId: setup.projectId });
+    admin = ledgerClient({
+      token: setup.adminToken,
+      projectId: setup.projectId,
+    });
   }, 60_000);
 
   afterAll(() => {
@@ -277,7 +280,9 @@ describe('Ledger account access', () => {
         },
       });
       toolName = tool.name;
-      agentId = await turn.createAgent({ tool_bindings: [{ tool_id: tool.id }] });
+      agentId = await turn.createAgent({
+        tool_bindings: [{ tool_id: tool.id }],
+      });
     });
 
     afterAll(async () => {
@@ -326,7 +331,7 @@ describe('Ledger account access', () => {
       expect(result).toMatchObject({ from: `actor:${actorA}`, amount: '1.00' });
     });
 
-    test('list-ledger-account-entries lists the served actor\'s entries', async () => {
+    test("list-ledger-account-entries lists the served actor's entries", async () => {
       const result = await call({
         action: 'list-ledger-account-entries',
         args: {},

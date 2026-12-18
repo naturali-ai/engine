@@ -65,7 +65,12 @@ describe('Ledger entries and statements', () => {
       const page = await entries({ ledgerId: ledger.id, key: 'wallet' });
       expect(
         page.data.map((entry) => {
-          return [entry.direction, entry.amount, entry.balance_after, entry.counterparty];
+          return [
+            entry.direction,
+            entry.amount,
+            entry.balance_after,
+            entry.counterparty,
+          ];
         })
       ).toEqual([
         ['debit', '2.50', '82.50', 'shop'],
@@ -187,7 +192,10 @@ describe('Ledger entries and statements', () => {
       const res = await statement({
         ledgerId: ledger.id,
         key: 'wallet',
-        query: { from: '2099-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' },
+        query: {
+          from: '2099-01-01T00:00:00.000Z',
+          to: '2100-01-01T00:00:00.000Z',
+        },
       });
       expect(res.body).toMatchObject({
         opening_balance: '82.50',
@@ -229,7 +237,11 @@ describe('Ledger entries and statements', () => {
       ['a to before from', { from: always.to, to: always.from }],
     ])('%s is 400', async (_name, query) => {
       const ledger = await spentLedger();
-      const res = await statement({ ledgerId: ledger.id, key: 'wallet', query });
+      const res = await statement({
+        ledgerId: ledger.id,
+        key: 'wallet',
+        query,
+      });
       expect(res.status).toBe(400);
     });
   });

@@ -660,6 +660,33 @@ const CASES: RoundTripCase[] = [
     },
   },
   {
+    name: 'ledger',
+    type: 'ledger',
+    route: 'ledgers',
+    build: (seed) => {
+      return {
+        create: {
+          name: `credits-${seed}`,
+          unit: 'credits',
+          scale: 2,
+          metadata: { plan: 'pro' },
+        },
+        expectRead: {
+          name: `credits-${seed}`,
+          unit: 'credits',
+          scale: 2,
+          metadata: { plan: 'pro' },
+        },
+        update: { name: `credits-${seed}-renamed`, unit: 'credits', scale: 2 },
+        expectAfterUpdate: {
+          name: `credits-${seed}-renamed`,
+          description: null,
+          metadata: null,
+        },
+      };
+    },
+  },
+  {
     name: 'metadata_schema',
     type: 'metadata_schema',
     route: 'metadata-schemas',

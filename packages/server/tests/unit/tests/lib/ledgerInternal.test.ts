@@ -15,7 +15,10 @@ describe('transferAllowingBelowMin', () => {
       prefix: 'ledgerinternal',
       policyActions: LEDGER_ACTIONS,
     });
-    client = ledgerClient({ token: setup.userToken, projectId: setup.projectId });
+    client = ledgerClient({
+      token: setup.userToken,
+      projectId: setup.projectId,
+    });
   }, 60_000);
 
   test('debits past the floor', async () => {

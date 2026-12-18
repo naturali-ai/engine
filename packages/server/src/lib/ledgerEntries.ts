@@ -1,8 +1,8 @@
 import { db } from '../db';
 import { DomainError } from '../errors';
 import {
-  type AccountRow,
   accountNotFound,
+  type AccountRow,
   findAccountRow,
   isBounded,
   SIGNED_AMOUNT_SQL,
@@ -78,7 +78,11 @@ export const listLedgerAccountEntries = async (args: {
             : [[db.sequelize.literal(RUNNING_BALANCE), 'runningBalance']],
         },
         include: [
-          { model: db.LedgerTransfer, as: 'transfer', attributes: ['publicId'] },
+          {
+            model: db.LedgerTransfer,
+            as: 'transfer',
+            attributes: ['publicId'],
+          },
         ],
         order,
         limit,

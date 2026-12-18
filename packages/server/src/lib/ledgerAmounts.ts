@@ -32,7 +32,10 @@ export const parseLedgerDecimal = (args: {
   }
   const match = DECIMAL.exec(value);
   if (!match) {
-    return refuse(field, `must be a decimal string, such as "12.50"; got '${value}'.`);
+    return refuse(
+      field,
+      `must be a decimal string, such as "12.50"; got '${value}'.`
+    );
   }
   const [, sign, whole, fraction = ''] = match;
   if (fraction.length > scale) {

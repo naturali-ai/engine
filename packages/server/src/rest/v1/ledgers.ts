@@ -21,11 +21,7 @@ import { projectSrn } from 'src/lib/srnNames';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
 import { setAuditResourceHint } from 'src/middleware/audit';
 
-import {
-  parsePagination,
-  requireAuth,
-  resolveWriteProjectId,
-} from './helpers';
+import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { requireLedger } from './ledgerAccess';
 import { resolveListScope } from './listScope';
 

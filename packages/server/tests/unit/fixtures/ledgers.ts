@@ -81,5 +81,13 @@ export const ledgerClient = (args: { token: string; projectId: string }) => {
     return ledger;
   };
 
-  return { api, createLedger, putAccount, account, transfer, getAccount, fundedLedger };
+  return {
+    api,
+    createLedger,
+    putAccount,
+    account,
+    transfer,
+    getAccount,
+    fundedLedger,
+  };
 };

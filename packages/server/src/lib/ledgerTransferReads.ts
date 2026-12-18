@@ -17,7 +17,7 @@ registerResourceFieldMap({
 
 export type TransferRow = InstanceType<typeof db.LedgerTransfer>;
 
-export const transferIncludes = () => {
+const transferIncludes = () => {
   return [
     { model: db.LedgerAccount, as: 'fromAccount', attributes: ['key'] },
     { model: db.LedgerAccount, as: 'toAccount', attributes: ['key'] },

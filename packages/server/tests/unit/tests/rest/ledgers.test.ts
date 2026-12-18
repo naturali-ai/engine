@@ -61,10 +61,12 @@ describe('Ledgers', () => {
 
     test('a second ledger of the same name is 409', async () => {
       await client.createLedger({ name: 'credits-twice' });
-      const res = await client
-        .api()
-        .post('/api/v1/ledgers')
-        .send({ project_id: projectId, name: 'credits-twice', unit: 'BRL', scale: 2 });
+      const res = await client.api().post('/api/v1/ledgers').send({
+        project_id: projectId,
+        name: 'credits-twice',
+        unit: 'BRL',
+        scale: 2,
+      });
       expect(res.status).toBe(409);
       expect(res.body.error.code).toBe('NAME_CONFLICT');
     });
@@ -73,7 +75,12 @@ describe('Ledgers', () => {
       const res = await client
         .api()
         .post('/api/v1/ledgers')
-        .send({ project_id: projectId, name: `bad-${scale}`, unit: 'BRL', scale });
+        .send({
+          project_id: projectId,
+          name: `bad-${scale}`,
+          unit: 'BRL',
+          scale,
+        });
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_FAILED');
     });
@@ -142,18 +149,18 @@ describe('Ledgers', () => {
       expect(res.body.name).toBe(`renamed-${ledger.id}`);
     });
 
-    test.each([['unit', 'USD'], ['scale', 4]])(
-      '%s is immutable: 400',
-      async (field, value) => {
-        const ledger = await client.createLedger();
-        const res = await client
-          .api()
-          .patch(`/api/v1/ledgers/${ledger.id}`)
-          .send({ [field]: value });
-        expect(res.status).toBe(400);
-        expect(res.body.error.code).toBe('VALIDATION_FAILED');
-      }
-    );
+    test.each([
+      ['unit', 'USD'],
+      ['scale', 4],
+    ])('%s is immutable: 400', async (field, value) => {
+      const ledger = await client.createLedger();
+      const res = await client
+        .api()
+        .patch(`/api/v1/ledgers/${ledger.id}`)
+        .send({ [field]: value });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    });
   });
 
   describe('DELETE /api/v1/ledgers/{ledger_id}', () => {
@@ -211,19 +218,28 @@ describe('Ledgers', () => {
         status: 'frozen',
       });
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ min_balance: '-50.00', status: 'frozen' });
+      expect(res.body).toMatchObject({
+        min_balance: '-50.00',
+        status: 'frozen',
+      });
     });
 
     test('creates an unbounded account', async () => {
       const ledger = await client.createLedger();
-      const res = await client.putAccount(ledger.id, 'open', { min_balance: null });
+      const res = await client.putAccount(ledger.id, 'open', {
+        min_balance: null,
+      });
       expect(res.status).toBe(201);
       expect(res.body.min_balance).toBeNull();
     });
 
     test.each([
       ['clearing the floor', { min_balance: '0' }, { min_balance: null }],
-      ['setting a floor on an unbounded account', { min_balance: null }, { min_balance: '0' }],
+      [
+        'setting a floor on an unbounded account',
+        { min_balance: null },
+        { min_balance: '0' },
+      ],
     ])('%s is 400', async (_name, created, update) => {
       const ledger = await client.createLedger();
       await client.account(ledger.id, 'fixed', created);
@@ -260,7 +276,9 @@ describe('Ledgers', () => {
   describe('GET /api/v1/ledgers/{ledger_id}/accounts', () => {
     test('lists the accounts in key order', async () => {
       const ledger = await client.fundedLedger('7.25');
-      const res = await client.api().get(`/api/v1/ledgers/${ledger.id}/accounts`);
+      const res = await client
+        .api()
+        .get(`/api/v1/ledgers/${ledger.id}/accounts`);
       expect(res.status).toBe(200);
       expect(
         res.body.data.map((row: { key: string; balance: string }) => {
@@ -407,7 +425,12 @@ describe('Ledgers', () => {
 
     test('the same external_ref and values returns the original: 200', async () => {
       const ledger = await client.fundedLedger();
-      const body = { from: 'wallet', to: 'source', amount: '2.00', external_ref: 'inv-1' };
+      const body = {
+        from: 'wallet',
+        to: 'source',
+        amount: '2.00',
+        external_ref: 'inv-1',
+      };
       const first = await client.transfer(ledger.id, body);
       expect(first.status).toBe(201);
       const again = await client.transfer(ledger.id, body);
@@ -555,7 +578,9 @@ describe('Ledgers', () => {
         to: 'shop',
         amount: '1.00',
       });
-      const all = await client.api().get(`/api/v1/ledgers/${ledger.id}/transfers`);
+      const all = await client
+        .api()
+        .get(`/api/v1/ledgers/${ledger.id}/transfers`);
       expect(all.status).toBe(200);
       expect(all.body.data).toHaveLength(2);
       expect(all.body.data[0].id).toBe(paid.body.id);
@@ -631,7 +656,11 @@ describe('Ledgers', () => {
         to: 'shop',
         amount: '10.00',
       });
-      await client.transfer(ledger.id, { from: 'shop', to: 'source', amount: '5.00' });
+      await client.transfer(ledger.id, {
+        from: 'shop',
+        to: 'source',
+        amount: '5.00',
+      });
       const res = await client
         .api()
         .post(`/api/v1/ledgers/${ledger.id}/transfers/${paid.body.id}/reverse`)
