@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.179.0](https://github.com/naturali-ai/engine/compare/v0.178.0...v0.179.0) (2026-12-18)
+
+### Features
+
+* **server:** deleting an actor deletes everything that belongs to it ([#2577](https://github.com/naturali-ai/engine/issues/2577)) ([c35a96a](https://github.com/naturali-ai/engine/commit/c35a96a3ec624a4f660902ecb28317eb4a77315a))
+
+### BREAKING CHANGES
+
+* **server:** DELETE /actors/{actor_id} answers 200 with `{ id, removed }`
+  instead of 204, deletes the actor's items instead of unlinking them, and no
+  longer refuses with 409 ACTOR_HAS_MESSAGES.
+
 # [0.178.0](https://github.com/naturali-ai/engine/compare/v0.177.0...v0.178.0) (2026-12-17)
 
 ### Features
