@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.180.0](https://github.com/naturali-ai/engine/compare/v0.179.0...v0.180.0) (2026-12-18)
+
+### Features
+
+* **server:** workflows and tasks take operator system-tags writes ([#2579](https://github.com/naturali-ai/engine/issues/2579)) ([5395f83](https://github.com/naturali-ai/engine/commit/5395f8328803fed7643a7ea5b67107c9f635e958))
+
 # [0.179.0](https://github.com/naturali-ai/engine/compare/v0.178.0...v0.179.0) (2026-12-18)
 
 ### Features
