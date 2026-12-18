@@ -11,9 +11,10 @@ import { parse, propName } from './sourceBindings.mjs';
 /**
  * A record carrying `system_tags` is checked with its bag: every model
  * declaring the column is a system-tagged record (`systemTaggedRecords.ts`,
- * or the collection item in `systemTagWrites.ts`), every check naming one by
- * id passes `systemTagBags`, and the formation pre-flight reads the bags of
- * what it changes.
+ * or the collection item in `systemTagWrites.ts`), each takes the operator's
+ * writes through a `system-tags` route, every check naming one by id passes
+ * `systemTagBags`, and the formation pre-flight reads the bags of what it
+ * changes.
  */
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -22,6 +23,7 @@ const serverSrc = path.join(repoRoot, 'packages/server/src');
 const recordsFile = path.join(serverSrc, 'lib/systemTaggedRecords.ts');
 const writesFile = path.join(serverSrc, 'lib/systemTagWrites.ts');
 const formationsRoute = path.join(serverSrc, 'rest/v1/formations.ts');
+const restSrc = path.join(serverSrc, 'rest/v1');
 
 const CHECKS = new Set([
   'isAllowed',
@@ -154,6 +156,38 @@ test('every model declaring systemTags is a system-tagged record', () => {
   ]);
   const missing = systemTaggedModels().filter((model) => {
     return !registered.has(model);
+  });
+  assert.deepEqual(missing, []);
+});
+
+/** The record types a `system-tags` route's `target` writes. */
+const systemTagRouteTargets = () => {
+  const targets = new Set();
+  for (const file of sourceFiles(restSrc)) {
+    walk(parse(file), (node) => {
+      if (!ts.isPropertyAssignment(node) || propName(node) !== 'target') return;
+      walk(node.initializer, (inner) => {
+        if (!ts.isObjectLiteralExpression(inner)) return;
+        const type = inner.properties.find((prop) => {
+          return propName(prop) === 'type';
+        });
+        if (
+          type &&
+          ts.isPropertyAssignment(type) &&
+          ts.isStringLiteralLike(type.initializer)
+        ) {
+          targets.add(type.initializer.text);
+        }
+      });
+    });
+  }
+  return targets;
+};
+
+test('every system-tagged record takes the operator writes through a system-tags route', () => {
+  const targets = systemTagRouteTargets();
+  const missing = [...systemTaggedTypes()].filter((type) => {
+    return !targets.has(type);
   });
   assert.deepEqual(missing, []);
 });

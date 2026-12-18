@@ -483,6 +483,148 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/tasks/{task_id}/system-tags:
+    put:
+      tags:
+        - Tasks
+      summary: Replace task system tags
+      description: >-
+        Replaces the keys under the deployment's system tag prefix in the
+        task's `system_tags`; keys outside it are kept. Unrestricted
+        credential only.
+      operationId: replaceTaskSystemTags
+      x-raises:
+        - FORBIDDEN
+        - TASK_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: tasks:UpdateTaskSystemTags
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: task
+      parameters:
+        - $ref: '#/components/parameters/WorkflowPin'
+        - name: task_id
+          in: path
+          required: true
+          description: Task ID
+          schema:
+            type: string
+            example: 'task_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './tags.yaml#/components/schemas/SystemTagWrite'
+      responses:
+        '200':
+          description: System tags replaced
+          content:
+            application/json:
+              schema:
+                $ref: './tags.yaml#/components/schemas/SystemTagBag'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    patch:
+      tags:
+        - Tasks
+      summary: Merge task system tags
+      description: >-
+        Merges keys under the deployment's system tag prefix into the
+        task's `system_tags`. Unrestricted credential only.
+      operationId: mergeTaskSystemTags
+      x-raises:
+        - FORBIDDEN
+        - TASK_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: tasks:UpdateTaskSystemTags
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: task
+      parameters:
+        - $ref: '#/components/parameters/WorkflowPin'
+        - name: task_id
+          in: path
+          required: true
+          description: Task ID
+          schema:
+            type: string
+            example: 'task_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './tags.yaml#/components/schemas/SystemTagWrite'
+      responses:
+        '200':
+          description: System tags merged
+          content:
+            application/json:
+              schema:
+                $ref: './tags.yaml#/components/schemas/SystemTagBag'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
 
   /api/v1/tasks/{task_id}/transitions:
     get:
@@ -1997,9 +2139,10 @@ components:
           $ref: './tags.yaml#/components/schemas/TagBag'
         system_tags:
           description: >-
-            Read-only. The keys under the deployment's system tag prefix the
-            task's workflow carries, stamped when the task is created, however
-            it is created.
+            Read-only here; written by an unrestricted credential through
+            `system-tags`. The keys under the deployment's system tag prefix
+            the task's workflow carries, stamped when the task is created,
+            however it is created.
           allOf:
             - $ref: './tags.yaml#/components/schemas/SystemTagBag'
         last_result:

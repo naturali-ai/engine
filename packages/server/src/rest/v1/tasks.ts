@@ -40,7 +40,7 @@ import { idempotencyKeyOf } from './idempotencyKey';
 import { parseIdListQuery } from './idListQuery';
 import { resolveListScope } from './listScope';
 import { compileReadPolicy, namedListParent } from './readPolicy';
-import { declareBodyTags } from './tagRoutes';
+import { declareBodyTags, registerSystemTagRoutes } from './tagRoutes';
 import { authorizeTask, mayFireTransition, taskPins } from './taskAccess';
 
 const tasksRouter = new Router<Context>();
@@ -392,6 +392,23 @@ tasksRouter.delete('/tasks/:task_id', async (ctx: Context) => {
 
   await deleteTask({ id: ctx.params.task_id });
   ctx.status = 204;
+});
+
+registerSystemTagRoutes({
+  router: tasksRouter,
+  path: '/tasks/:task_id/system-tags',
+  resolve: async ({ ctx }) => {
+    const task = await authorizeTask({
+      ctx,
+      action: 'tasks:UpdateTask',
+      id: ctx.params.task_id,
+    });
+    return task.id;
+  },
+  action: 'tasks:UpdateTaskSystemTags',
+  target: ({ resource }) => {
+    return { type: 'task', publicId: resource };
+  },
 });
 
 export { principalFromCtx, tasksRouter };

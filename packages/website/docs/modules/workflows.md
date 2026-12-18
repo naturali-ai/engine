@@ -33,20 +33,20 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 
 ### Workflow
 
-| Field            | Type           | Description                                                                                                            |
-| ---------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `id`             | string         | Public identifier (`wfl_…`)                                                                                            |
-| `project_id`     | string         | Owning project (hard security boundary)                                                                                |
-| `name`           | string         | Human-readable name, unique per project                                                                                |
-| `description`    | string \| null | Optional description                                                                                                   |
-| `version`        | integer        | Incremented on every write that changes the state machine; prior versions are archived (see [Versioning](#versioning)) |
-| `states`         | array          | State definitions (see below)                                                                                          |
-| `transitions`    | array          | Allowed moves (see below)                                                                                              |
-| `payload_schema` | object \| null | Optional JSON Schema every task payload must satisfy, enforced as written                                              |
-| `tags`           | object         | Caller-owned labels, set on create and replaced by an update (see [Tags and system tags](#tags-and-system-tags))       |
-| `system_tags`    | object         | Read-only; a formation's operator keys on a workflow it creates (see [Tags and system tags](#tags-and-system-tags))    |
-| `created_at`     | string         | ISO 8601 creation timestamp                                                                                            |
-| `updated_at`     | string         | ISO 8601 last-updated timestamp                                                                                        |
+| Field            | Type           | Description                                                                                                                                 |
+| ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`             | string         | Public identifier (`wfl_…`)                                                                                                                 |
+| `project_id`     | string         | Owning project (hard security boundary)                                                                                                     |
+| `name`           | string         | Human-readable name, unique per project                                                                                                     |
+| `description`    | string \| null | Optional description                                                                                                                        |
+| `version`        | integer        | Incremented on every write that changes the state machine; prior versions are archived (see [Versioning](#versioning))                      |
+| `states`         | array          | State definitions (see below)                                                                                                               |
+| `transitions`    | array          | Allowed moves (see below)                                                                                                                   |
+| `payload_schema` | object \| null | Optional JSON Schema every task payload must satisfy, enforced as written                                                                   |
+| `tags`           | object         | Caller-owned labels, set on create and replaced by an update (see [Tags and system tags](#tags-and-system-tags))                            |
+| `system_tags`    | object         | The operator's keys: a formation's on a workflow it creates, then the operator's writes (see [Tags and system tags](#tags-and-system-tags)) |
+| `created_at`     | string         | ISO 8601 creation timestamp                                                                                                                 |
+| `updated_at`     | string         | ISO 8601 last-updated timestamp                                                                                                             |
 
 #### State
 
@@ -87,7 +87,7 @@ Only defined transitions fire; an any-state transition lists every state in `fro
 | `payload`                | object             | Caller-owned task data; input to guards and dispatch `input_mapping`s. The engine never writes into it except declared `payload_writes`                                                                                                                                                                                           |
 | `metadata`               | object             | Caller-owned annotations, set at creation and replaced by an update; invisible to guards and to `payload_writes` (see [Task metadata](#task-metadata) and [Tags and metadata](iam.md#tags-and-metadata))                                                                                                                          |
 | `tags`                   | object             | Caller-owned labels, set at creation and replaced by an update (see [Tags and system tags](#tags-and-system-tags))                                                                                                                                                                                                                |
-| `system_tags`            | object             | Read-only; the operator keys of the task's workflow, stamped on create (see [Tags and system tags](#tags-and-system-tags))                                                                                                                                                                                                        |
+| `system_tags`            | object             | The operator's keys: its workflow's, stamped on create, then the operator's writes (see [Tags and system tags](#tags-and-system-tags))                                                                                                                                                                                            |
 | `last_result`            | any \| null        | Server-owned, read-only: the result of the current state's last completed dispatch, overwritten on every dispatch. Guards read it as `task.last_result`                                                                                                                                                                           |
 | `assignee`               | string \| null     | Informational in v1 (a user or actor public ID; not interpreted by the engine)                                                                                                                                                                                                                                                    |
 | `priority`               | string \| null     | `very_high` \| `high` \| `medium` \| `low` \| `very_low`, or `null` when nobody prioritised the task. A person's assertion, never derived; guards read it as `task.priority` (see [Task priority](#task-priority))                                                                                                                |
@@ -810,7 +810,7 @@ The filter ANDs with the other list filters (`state`, `status`, `assignee`, …)
 
 A workflow and a task take a `tags` bag of string values on create, and an update replaces it; omitting it keeps it. Tags never version a workflow and are invisible to guards. No body accepts `system_tags`: naming it is `400 VALIDATION_FAILED`.
 
-`system_tags` carries the deployment operator's keys ([System tags](iam.md#system-tags)). A workflow a [formation](formations.md#system-tags-on-what-it-creates) creates takes the formation's, and every task takes its workflow's when it is created, over REST, by a builtin tool, a trigger, an orchestration or a playbook alike, so a product's tasks carry its stamp however they are made. The checks on a workflow and on a task by id read the bag, so a `Deny` on `iam:SystemTag/<key>` in an organization's `control_policy_ids` refuses a tenant's update, transition or delete of a stamped task, answering its [denial code](iam.md#denial-codes).
+`system_tags` carries the deployment operator's keys ([System tags](iam.md#system-tags)). A workflow a [formation](formations.md#system-tags-on-what-it-creates) creates takes the formation's, and every task takes its workflow's when it is created, over REST, by a builtin tool, a trigger, an orchestration or a playbook alike, so a product's tasks carry its stamp however they are made. An unrestricted credential stamps an existing workflow or task through [`PUT`](/docs/api/workflows/replace-workflow-system-tags) (replace) or [`PATCH /api/v1/workflows/{workflow_id}/system-tags`](/docs/api/workflows/merge-workflow-system-tags) (merge), and [`PUT`](/docs/api/tasks/replace-task-system-tags) or [`PATCH /api/v1/tasks/{task_id}/system-tags`](/docs/api/tasks/merge-task-system-tags), under the rules of every [system-tags write](iam.md#system-tags); a stamp on a workflow reaches the tasks created on it afterwards, never the ones it already has. The checks on a workflow and on a task by id read the bag, so a `Deny` on `iam:SystemTag/<key>` in an organization's `control_policy_ids` refuses a tenant's update, transition or delete of a stamped task, answering its [denial code](iam.md#denial-codes).
 
 ### Dispatch tool context
 
