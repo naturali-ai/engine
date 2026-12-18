@@ -1,5 +1,5 @@
 ---
-description: 'Keep balances in accounts moved only by double-entry transfers, with floors checked under a row lock and idempotent writes.'
+description: "Keep balances in accounts moved only by double-entry transfers, with floors checked under a row lock and idempotent writes."
 ---
 
 import Tabs from '@theme/Tabs';
@@ -19,62 +19,62 @@ Use a ledger for prepaid credit, wallets, allowances or any balance that must ne
 
 ### Ledger
 
-| Field         | Type           | Description                                         |
-| ------------- | -------------- | --------------------------------------------------- |
-| `id`          | string         | Public identifier prefixed with `ldg_`              |
-| `srn`         | string         | `srn:project/<project>/ledger/<id>`                 |
-| `project_id`  | string         | The project the ledger belongs to                   |
-| `name`        | string         | Unique within the project                           |
-| `unit`        | string         | What an amount counts; immutable                    |
-| `scale`       | integer        | Decimal places of every amount, `0`–`18`; immutable |
-| `description` | string \| null | Free text                                           |
-| `metadata`    | object \| null | A JSON object of your own, stored as written        |
-| `created_at`  | string         | ISO 8601 creation timestamp                         |
-| `updated_at`  | string         | ISO 8601 last-updated timestamp                     |
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Public identifier prefixed with `ldg_` |
+| `srn` | string | `srn:project/<project>/ledger/<id>` |
+| `project_id` | string | The project the ledger belongs to |
+| `name` | string | Unique within the project |
+| `unit` | string | What an amount counts; immutable |
+| `scale` | integer | Decimal places of every amount, `0`–`18`; immutable |
+| `description` | string \| null | Free text |
+| `metadata` | object \| null | A JSON object of your own, stored as written |
+| `created_at` | string | ISO 8601 creation timestamp |
+| `updated_at` | string | ISO 8601 last-updated timestamp |
 
 ### Account
 
-| Field                | Type           | Description                                                                                  |
-| -------------------- | -------------- | -------------------------------------------------------------------------------------------- |
-| `srn`                | string         | `srn:project/<project>/ledger/<ledger>/ledger_account/<key>`                                 |
-| `ledger_id`          | string         | The ledger holding the account                                                               |
-| `key`                | string         | 1–256 letters, digits and `. _ : @ -`, starting with a letter or digit; unique in the ledger |
-| `balance`            | string         | Decimal string in the ledger's scale                                                         |
-| `min_balance`        | string \| null | The floor a debit may not cross; `null` is unbounded. Defaults to `"0"`                      |
-| `status`             | string         | `active` or `frozen`                                                                         |
-| `metadata`           | object \| null | A JSON object of your own                                                                    |
-| `balance_updated_at` | string \| null | When the last transfer moved a bounded account; `null` for an unbounded one                  |
-| `created_at`         | string         | ISO 8601 creation timestamp                                                                  |
-| `updated_at`         | string         | ISO 8601 last-updated timestamp                                                              |
+| Field | Type | Description |
+| --- | --- | --- |
+| `srn` | string | `srn:project/<project>/ledger/<ledger>/ledger_account/<key>` |
+| `ledger_id` | string | The ledger holding the account |
+| `key` | string | 1–256 letters, digits and `. _ : @ -`, starting with a letter or digit; unique in the ledger |
+| `balance` | string | Decimal string in the ledger's scale |
+| `min_balance` | string \| null | The floor a debit may not cross; `null` is unbounded. Defaults to `"0"` |
+| `status` | string | `active` or `frozen` |
+| `metadata` | object \| null | A JSON object of your own |
+| `balance_updated_at` | string \| null | When the last transfer moved a bounded account; `null` for an unbounded one |
+| `created_at` | string | ISO 8601 creation timestamp |
+| `updated_at` | string | ISO 8601 last-updated timestamp |
 
 ### Transfer
 
-| Field                  | Type           | Description                                                             |
-| ---------------------- | -------------- | ----------------------------------------------------------------------- |
-| `id`                   | string         | Public identifier prefixed with `ltr_`                                  |
-| `srn`                  | string         | `srn:project/<project>/ledger/<ledger>/ledger_transfer/<id>`            |
-| `ledger_id`            | string         | The ledger the transfer belongs to                                      |
-| `from`                 | string         | Key of the debited account                                              |
-| `to`                   | string         | Key of the credited account                                             |
-| `amount`               | string         | Decimal string greater than zero, in the ledger's scale                 |
-| `external_ref`         | string \| null | Your reference, unique in the ledger; see [Exactly once](#exactly-once) |
-| `description`          | string \| null | Free text                                                               |
-| `metadata`             | object \| null | A JSON object of your own, copied onto both entries                     |
-| `reverses_transfer_id` | string \| null | The transfer this one reverses                                          |
-| `created_at`           | string         | ISO 8601 creation timestamp                                             |
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Public identifier prefixed with `ltr_` |
+| `srn` | string | `srn:project/<project>/ledger/<ledger>/ledger_transfer/<id>` |
+| `ledger_id` | string | The ledger the transfer belongs to |
+| `from` | string | Key of the debited account |
+| `to` | string | Key of the credited account |
+| `amount` | string | Decimal string greater than zero, in the ledger's scale |
+| `external_ref` | string \| null | Your reference, unique in the ledger; see [Exactly once](#exactly-once) |
+| `description` | string \| null | Free text |
+| `metadata` | object \| null | A JSON object of your own, copied onto both entries |
+| `reverses_transfer_id` | string \| null | The transfer this one reverses |
+| `created_at` | string | ISO 8601 creation timestamp |
 
 ### Entry
 
-| Field           | Type           | Description                                   |
-| --------------- | -------------- | --------------------------------------------- |
-| `transfer_id`   | string         | The transfer that wrote the entry             |
-| `direction`     | string         | `debit` or `credit`                           |
-| `amount`        | string         | Decimal string                                |
-| `balance_after` | string         | The account's balance once this entry applied |
-| `counterparty`  | string         | Key of the account on the other side          |
-| `external_ref`  | string \| null | The transfer's `external_ref`                 |
-| `metadata`      | object \| null | The transfer's `metadata`                     |
-| `created_at`    | string         | ISO 8601 creation timestamp                   |
+| Field | Type | Description |
+| --- | --- | --- |
+| `transfer_id` | string | The transfer that wrote the entry |
+| `direction` | string | `debit` or `credit` |
+| `amount` | string | Decimal string |
+| `balance_after` | string | The account's balance once this entry applied |
+| `counterparty` | string | Key of the account on the other side |
+| `external_ref` | string \| null | The transfer's `external_ref` |
+| `metadata` | object \| null | The transfer's `metadata` |
+| `created_at` | string | ISO 8601 creation timestamp |
 
 ## Key Concepts
 
@@ -94,12 +94,12 @@ A `frozen` account refuses every debit with `409 LEDGER_ACCOUNT_FROZEN` and stil
 
 [`POST /api/v1/ledgers/{ledger_id}/transfers`](/docs/api/ledgers/create-ledger-transfer) moves `amount` from `from` to `to` in one database transaction:
 
-| Refusal                                                 | Status | `code`                                                                            |
-| ------------------------------------------------------- | ------ | --------------------------------------------------------------------------------- |
-| An account key names no account                         | `404`  | `RESOURCE_NOT_FOUND`                                                              |
-| The debit would take a bounded source below its floor   | `409`  | `LEDGER_INSUFFICIENT_BALANCE`, `meta` `{ account, balance, min_balance, amount }` |
-| The source is frozen                                    | `409`  | `LEDGER_ACCOUNT_FROZEN`                                                           |
-| `from` equals `to`, or an amount is not a valid decimal | `400`  | `VALIDATION_FAILED`                                                               |
+| Refusal | Status | `code` |
+| --- | --- | --- |
+| An account key names no account | `404` | `RESOURCE_NOT_FOUND` |
+| The debit would take a bounded source below its floor | `409` | `LEDGER_INSUFFICIENT_BALANCE`, `meta` `{ account, balance, min_balance, amount }` |
+| The source is frozen | `409` | `LEDGER_ACCOUNT_FROZEN` |
+| `from` equals `to`, or an amount is not a valid decimal | `400` | `VALIDATION_FAILED` |
 
 [`POST /api/v1/ledgers/{ledger_id}/transfer-batches`](/docs/api/ledgers/create-ledger-transfer-batch) writes up to 100 transfers atomically: all of them, or none when any is refused. Accounts are locked in one order, so overlapping batches never deadlock.
 
