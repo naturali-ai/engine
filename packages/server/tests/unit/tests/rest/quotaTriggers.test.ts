@@ -338,6 +338,23 @@ describe('Quotas — triggers', () => {
       });
     });
 
+    test("a project's own breach answers before its organization's", async () => {
+      const project = await fresh('trq-org-both');
+      const organizationId = await createOrganization([project]);
+      await seedTriggers(project, 1);
+      const organizationQuota = await createOrganizationQuota({
+        organizationId,
+        body: { limit: 1 },
+      });
+      expect(organizationQuota.status).toBe(201);
+      const projectQuota = await createProjectQuota(project, { limit: 1 });
+      expect(projectQuota.status).toBe(201);
+
+      const refused = await createTrigger(project);
+      expect(refused.status).toBe(429);
+      expect(refused.body.error.meta.quota_id).toBe(projectQuota.body.id);
+    });
+
     test("a deleted project's triggers stop counting", async () => {
       const kept = await fresh('trq-org-kept');
       const gone = await fresh('trq-org-gone');
