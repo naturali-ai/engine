@@ -276,6 +276,10 @@ The explicit `POST .../generate` endpoint works regardless of this setting.
 
 Whichever request starts the turn — `.../messages` (auto-generated or debounced) or `.../generate` — its `builtin` calls run as that request's caller, capped by the agent's [`policy_ids`](./agents.md#execution-identity), and the generation records that caller as its [`acted_as`](./generations.md#acting-principal). A `.../tool-outputs` request resumes it under that authority held to its own ([a resume only narrows](./generations.md#acting-principal)).
 
+### Connect-your-account notice
+
+When a tool with [`mcp.auth`](./tools.md#acting-as-the-calls-actor-mcpauth) is unavailable because the session's actor has no OAuth connection for it, or its server refuses the actor's credential with `401`, the model is told to ask the person to connect their account in the app ([A binding that cannot be resolved](./agents.md#a-binding-that-cannot-be-resolved)). A caller that offers no such step turns this off per turn with `connection_notice: false` on [`POST /api/v1/sessions/{session_id}/messages`](/docs/api/sessions/add-session-message) (for the turn it auto-generates) or [`POST /api/v1/sessions/{session_id}/generate`](/docs/api/sessions/generate-session-response); the model is then only told the tool is unavailable. It defaults to `true`, and is not part of the request an [idempotency key](#idempotency) names.
+
 ### Message Delay (Debounce)
 
 When `message_delay_seconds` is set, `POST .../messages` does **not** trigger LLM generation immediately. A timer starts and resets with each new message; the LLM is called once the delay elapses with no new messages. With `message_delay_seconds: 3`, three rapid messages ("What's the" / "weather in" / "Paris?") each reset the timer; after 3 seconds of silence the LLM is called once with all three in context.

@@ -131,6 +131,8 @@ export const generateSessionResponse = async (args: {
   actorId?: string;
   model?: string;
   toolContext?: Record<string, string>;
+  // See `CreateGenerationArgs.connectionNotice`.
+  connectionNotice?: boolean;
   // The authority the turn's calls run under: the driving request's, or the
   // one a request-less continuation stores. Required so every caller states it.
   authority: WorkAuthority | null;
@@ -198,6 +200,7 @@ export const generateSessionResponse = async (args: {
       agentId: agent.publicId,
       model: args.model,
       toolContext: mergedToolContext,
+      connectionNotice: args.connectionNotice,
       abortSignal: controller.signal,
       // The actor is a typed argument or the session record's, never read
       // off `mergedToolContext` — that bag is caller-overridable, so trusting
@@ -271,6 +274,8 @@ export const addSessionMessage = async (args: {
   documentId?: string;
   fileIds?: string[];
   toolContext?: Record<string, string>;
+  // Forwarded to the auto-generation; see `generateSessionResponse`.
+  connectionNotice?: boolean;
   authUser: AuthUser | undefined;
   idempotencyKey?: string;
   // Forwarded to the auto-generation this message may trigger; see
@@ -345,6 +350,7 @@ export const addSessionMessage = async (args: {
     savedContent,
     savedDocumentId,
     toolContext: args.toolContext,
+    connectionNotice: args.connectionNotice,
     authority: args.authority,
     authUser: args.authUser,
     generateFn: generateSessionResponse,

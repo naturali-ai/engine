@@ -269,6 +269,7 @@ const settlePartition = async (args: {
       resolvedTools: args.pending.resolvedTools,
       toolsAuthority: args.pending.toolsAuthority,
       toolContext: args.pending.toolContext ?? null,
+      connectionNotice: args.pending.connectionNotice,
       remainingDepth: args.save.remainingDepth ?? null,
       provenance: args.pending.provenance,
       replayed: args.pending.replayed,
@@ -299,6 +300,7 @@ const buildInitialResumePending = (args: {
   responseMessages: unknown[];
   initialSteps: unknown[];
   toolContext?: Record<string, string> | null;
+  connectionNotice: boolean;
   provenance: GenerationProvenance;
   replayed: ReplayedWindow | null;
 }): PendingGeneration => {
@@ -325,6 +327,7 @@ const buildInitialResumePending = (args: {
     initiatorGenerationId: null,
     projectPublicId: args.typedAgent.project.publicId,
     toolContext: args.toolContext ?? undefined,
+    connectionNotice: args.connectionNotice,
     provenance: args.provenance,
     replayed: args.replayed,
   };
@@ -355,6 +358,7 @@ export const settleInitialClientCalls = async (args: {
   agentId: string;
   result: SettleSaveArgs['result'];
   toolContext?: Record<string, string> | null;
+  connectionNotice: boolean;
   remainingDepth?: number | null;
   provenance: GenerationProvenance;
   /** The conversation positions the turn replays; `null` when it replays none. */
@@ -381,6 +385,7 @@ export const settleInitialClientCalls = async (args: {
       responseMessages: args.result.responseMessages,
       initialSteps: args.result.steps,
       toolContext: args.toolContext,
+      connectionNotice: args.connectionNotice,
       provenance: args.provenance,
       replayed: args.replayed,
     }),
@@ -409,6 +414,7 @@ const resolveGenerationResult = async (args: {
   agentId: string;
   result: AgentRunResult;
   toolContext?: Record<string, string> | null;
+  connectionNotice: boolean;
   remainingDepth?: number | null;
   provenance: GenerationProvenance;
   replayed: ReplayedWindow | null;
@@ -558,6 +564,7 @@ export const runNonStreamGeneration = async (args: {
   rootTraceId?: string | null;
   abortSignal?: AbortSignal;
   toolContext?: Record<string, string> | null;
+  connectionNotice: boolean;
   remainingDepth?: number | null;
   provenance: GenerationProvenance;
   replayed: ReplayedWindow | null;

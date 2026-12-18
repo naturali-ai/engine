@@ -132,6 +132,8 @@ export type GenerationContext = {
   replayed: ReplayedWindow | null;
   /** What the instructions' `{{generation:...}}` tokens rendered from. */
   clock: GenerationClock;
+  /** Whether the unavailable-tools note may ask to connect an account. */
+  connectionNotice: boolean;
 };
 
 /**
@@ -185,6 +187,7 @@ const assembleContextMessages = async (args: {
   authority: WorkAuthority | null;
   agentAuthority: AgentAuthority;
   unavailableTools: UnavailableTool[];
+  connectionNotice: boolean;
   /** The turn's end user, from the identity-pinned `tool_context`. */
   actorId?: string;
   sessionId?: string | null;
@@ -291,6 +294,8 @@ export type BuildGenerationContextArgs = {
   conversation?: GenerationConversation;
   /** Overrides the agent's `timezone` for this turn. */
   timezone?: unknown;
+  /** Off, the unavailable-tools note never asks to connect. Default on. */
+  connectionNotice?: boolean;
 };
 
 const requireLiveAgent = async (args: {
@@ -312,11 +317,16 @@ const requireLiveAgent = async (args: {
  * staged rollout everything must come from the assigned archived version, not
  * the live row. The output schema is applied once, here, so the
  * structured-output request, the text-encoded tool-call check and the frozen
- * config a resumed turn reads see the schema that constrained the call.
+ * config a resumed turn reads see the schema that constrained the call. The
+ * clock is read here too, so a bad timezone refuses the turn before it starts.
  */
 const resolveTurnAgent = async (
   args: BuildGenerationContextArgs
-): Promise<{ typedAgent: TypedAgent; agentVersion: number }> => {
+): Promise<{
+  typedAgent: TypedAgent;
+  agentVersion: number;
+  clock: GenerationClock;
+}> => {
   const served = await resolveServedAgentVersion({
     agent: await requireLiveAgent(args),
     sessionId: args.sessionId,
@@ -328,6 +338,10 @@ const resolveTurnAgent = async (
     typedAgent: withOutputSchema({
       typedAgent: served.typedAgent,
       outputSchema: args.outputSchemaOverride,
+    }),
+    clock: resolveGenerationClock({
+      requestedTimezone: args.timezone,
+      agentTimezone: served.typedAgent.timezone,
     }),
   };
 };
@@ -406,13 +420,7 @@ export const buildGenerationContext = async (
 ): Promise<GenerationContext> => {
   const toolContext = await resolvePinnedToolContext(args);
 
-  const { typedAgent, agentVersion } = await resolveTurnAgent(args);
-
-  // Read before anything the turn starts, so a bad timezone refuses it whole.
-  const clock = resolveGenerationClock({
-    requestedTimezone: args.timezone,
-    agentTimezone: typedAgent.timezone,
-  });
+  const { typedAgent, agentVersion, clock } = await resolveTurnAgent(args);
 
   const provenance = await turnProvenance(args);
 
@@ -455,6 +463,7 @@ export const buildGenerationContext = async (
   assertSurfaceOffersNamedTools({ typedAgent, toolSurface });
 
   const citesSources = turnCites({ typedAgent, args });
+  const connectionNotice = args.connectionNotice ?? true;
   const assembled = await assembleContextMessages({
     agentId: args.agentId,
     generationId,
@@ -465,6 +474,7 @@ export const buildGenerationContext = async (
     authority: args.authority,
     agentAuthority,
     unavailableTools: toolSurface.unavailableTools,
+    connectionNotice,
     actorId: toolContext?.actor_id,
     sessionId: args.sessionId,
     clock,
@@ -492,5 +502,6 @@ export const buildGenerationContext = async (
     toolChoice: normalizeToolChoice(typedAgent.toolChoice),
     replayed: replayedWindowOf(args.conversation),
     clock,
+    connectionNotice,
   };
 };

@@ -666,6 +666,7 @@ describe('Agent Generation Routes', () => {
       const pending: PendingGeneration = {
         provenance: createGenerationProvenance(),
         replayed: null,
+        connectionNotice: true,
         agentId,
         projectId: projectDbId,
         projectPublicId,
@@ -837,6 +838,7 @@ describe('Agent Generation Routes', () => {
       pendingGenerations.set('gen_foreign_pending', {
         provenance: createGenerationProvenance(),
         replayed: null,
+        connectionNotice: true,
         agentId,
         projectId: otherProject!.id as number,
         projectPublicId: otherProjectRes.body.id,
@@ -1209,6 +1211,7 @@ describe('Agent Generation Routes', () => {
         const pending: PendingGeneration = {
           provenance: createGenerationProvenance(),
           replayed: null,
+          connectionNotice: true,
           agentId: pausingAgentId,
           projectId: projectDbId,
           projectPublicId,

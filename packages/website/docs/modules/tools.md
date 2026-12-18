@@ -356,7 +356,7 @@ An answer over [`TOOL_RESPONSE_MAX_BYTES`](#configuration) is refused while it s
 }
 ```
 
-The actor is the one an `http` tool's credential is for: the turn's actor, or the `actor_id` of a [direct call](#calling-a-tool-directly). The same gate applies (`oauth-connections:UseOauthConnection` from the caller and the agent). With no actor the call is `502 TOOL_AUTH_FAILED`. An actor holding no connected connection is `409 OAUTH_CONNECTION_REQUIRED` on a direct call; in an agent turn the binding is [unavailable](./agents.md#a-binding-that-cannot-be-resolved) and the model is told the person must connect their account for that tool. Other `auth` types are `400 VALIDATION_FAILED`.
+The actor is the one an `http` tool's credential is for: the turn's actor, or the `actor_id` of a [direct call](#calling-a-tool-directly). The same gate applies (`oauth-connections:UseOauthConnection` from the caller and the agent). With no actor the call is `502 TOOL_AUTH_FAILED`. An actor holding no connected connection is `409 OAUTH_CONNECTION_REQUIRED` on a direct call; in an agent turn the binding is [unavailable](./agents.md#a-binding-that-cannot-be-resolved) and the model is told the person must connect their account for that tool. A server answering `tools/list` with `401` refuses the actor's credential, and the turn is told the same; any other status, or a `401` from a tool without `mcp.auth`, is the plain unavailable note. A turn started with `connection_notice: false` keeps only the plain note ([Sessions](./sessions.md#connect-your-account-notice)). Other `auth` types are `400 VALIDATION_FAILED`.
 
 #### Scoping an MCP tool to a subset of actions
 

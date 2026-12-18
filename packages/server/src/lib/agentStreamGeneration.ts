@@ -264,6 +264,7 @@ type StreamRunArgs = {
   parentTraceId?: string | null;
   rootTraceId?: string | null;
   toolContext?: Record<string, string> | null;
+  connectionNotice: boolean;
   remainingDepth?: number | null;
   provenance: GenerationProvenance;
   /** The conversation positions the turn replays; `null` when it replays none. */
@@ -306,6 +307,7 @@ const settleStreamedClientCalls = (args: {
     agentId: run.agentId,
     result: end,
     toolContext: run.toolContext ?? null,
+    connectionNotice: run.connectionNotice,
     remainingDepth: run.remainingDepth ?? null,
     provenance: run.provenance,
     replayed: run.replayed,

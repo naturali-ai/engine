@@ -252,6 +252,8 @@ type PendingStateDb = {
   rootTraceId: string | null;
   toolContext: Record<string, string> | null;
   remainingDepth: number | null;
+  /** The turn's `connection_notice`; absent reads as on. */
+  connectionNotice?: boolean;
   /** Absent on a pause that kept no window. */
   replayed?: ReplayedWindow | null;
 };
@@ -268,6 +270,10 @@ const restoredStepCount = async (args: {
   if (!Array.isArray(steps)) return args.pendingState.stepCount ?? 0;
   await writeTraceSteps({ target: args.target, firstIndex: 0, steps });
   return steps.length;
+};
+
+const storedConnectionNotice = (state: PendingStateDb): boolean => {
+  return state.connectionNotice ?? true;
 };
 
 const buildPendingFromState = async (args: {
@@ -294,6 +300,7 @@ const buildPendingFromState = async (args: {
   });
   trackGenerationProvenance({ generationId: args.generationId, provenance });
 
+  const connectionNotice = storedConnectionNotice(args.pendingState);
   const { tools, unavailableTools } = await resolveAgentToolSurface({
     agentId: args.agentId,
     generationId: args.generationId,
@@ -331,6 +338,7 @@ const buildPendingFromState = async (args: {
     messages: withUnavailableToolsNote({
       messages: args.pendingState.messages,
       unavailableTools,
+      connectionNotice,
     }),
     turnMessageCount: args.pendingState.turnMessageCount,
     stepCount: await restoredStepCount({
@@ -352,6 +360,7 @@ const buildPendingFromState = async (args: {
     projectPublicId: args.typedAgent.project.publicId,
     provenance,
     replayed: args.pendingState.replayed ?? null,
+    connectionNotice,
   };
 };
 

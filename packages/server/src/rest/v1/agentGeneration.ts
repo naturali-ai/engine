@@ -127,6 +127,7 @@ type GenerateRequestBody = {
   metadata?: unknown;
   guardrail_context?: unknown;
   timezone?: unknown;
+  connection_notice?: boolean;
 };
 
 /**
@@ -166,6 +167,7 @@ const buildGenerationArgs = (args: {
       : undefined,
     idempotencyKey: idempotencyKeyOf(ctx),
     timezone: body.timezone,
+    connectionNotice: body.connection_notice,
   };
 };
 

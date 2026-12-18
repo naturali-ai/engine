@@ -49,6 +49,7 @@ export const generationRequestDigest = (args: CreateGenerationArgs): string => {
     metadata: args.metadata,
     guardrailContext: args.guardrailContext,
     timezone: args.timezone,
+    connectionNotice: args.connectionNotice,
   });
 };
 

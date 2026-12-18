@@ -1675,6 +1675,14 @@ components:
                 Keys are never case-converted — they round-trip exactly as
                 sent. An invalid or colliding key is rejected with
                 `400 INVALID_TOOL_CONTEXT_KEY`.
+            connection_notice:
+              type: boolean
+              default: true
+              description: >-
+                When an `mcp` tool with `mcp.auth` is unavailable for this turn because
+                the person has not connected their account, or its server refuses their
+                credential, the agent tells them to connect their account in the app.
+                `false` leaves only the note that the tool is unavailable.
             idempotency_key:
               type: string
               description: >
@@ -1715,6 +1723,14 @@ components:
                 Keys are never case-converted — they round-trip exactly as
                 sent. An invalid or colliding key is rejected with
                 `400 INVALID_TOOL_CONTEXT_KEY`.
+            connection_notice:
+              type: boolean
+              default: true
+              description: >-
+                When an `mcp` tool with `mcp.auth` is unavailable for this turn because
+                the person has not connected their account, or its server refuses their
+                credential, the agent tells them to connect their account in the app.
+                `false` leaves only the note that the tool is unavailable.
             idempotency_key:
               type: string
               description: >
@@ -1778,6 +1794,14 @@ components:
             Keys are never case-converted — they round-trip exactly as sent.
             An invalid or colliding key is rejected with
             `400 INVALID_TOOL_CONTEXT_KEY`.
+        connection_notice:
+          type: boolean
+          default: true
+          description: >-
+            When an `mcp` tool with `mcp.auth` is unavailable for this turn because
+            the person has not connected their account, or its server refuses their
+            credential, the agent tells them to connect their account in the app.
+            `false` leaves only the note that the tool is unavailable.
 
     SubmitSessionToolOutputsRequest:
       type: object

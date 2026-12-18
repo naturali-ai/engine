@@ -232,6 +232,8 @@ export type PendingGeneration = {
    */
   toolsAuthority: WorkAuthority | null;
   toolContext?: Record<string, string>;
+  /** The turn's `connection_notice`, so a resumed segment notes as it did. */
+  connectionNotice: boolean;
   /** The turn's tally, the one `resolvedTools` count into. */
   provenance: GenerationProvenance;
   /** The conversation positions the turn replays; `null` when it replays none. */

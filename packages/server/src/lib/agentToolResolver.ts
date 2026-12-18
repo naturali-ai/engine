@@ -907,8 +907,14 @@ const resolveMcpToolEntry = async (args: {
       meter: args.meter,
       toolContext,
       logToolCallingError,
-      reportResolutionFailure: ({ reason }) => {
-        reportBindingUnavailable({ typedTool, reason, activity, unavailable });
+      reportResolutionFailure: ({ reason, needs }) => {
+        reportBindingUnavailable({
+          typedTool,
+          reason,
+          activity,
+          unavailable,
+          needs,
+        });
       },
       definitions: mcpDefinitionGate({
         tool: typedTool,

@@ -67,6 +67,7 @@ sessionSubResourcesRouter.post(
       file_ids?: string[];
       tool_context?: unknown;
       actor_id?: unknown;
+      connection_notice?: boolean;
     };
 
     const result = await addSessionMessage({
@@ -80,6 +81,7 @@ sessionSubResourcesRouter.post(
         raw: body.tool_context,
         reservedPrefix: 'refuse',
       }),
+      connectionNotice: body.connection_notice,
       authUser: ctx.authUser,
       authority: captureAuthority({ authUser: ctx.authUser }),
       idempotencyKey: idempotencyKeyOf(ctx),
@@ -110,6 +112,7 @@ sessionSubResourcesRouter.post(
         model?: string;
         stream?: boolean;
         tool_context?: unknown;
+        connection_notice?: boolean;
       }) ?? {};
     const stream = body.stream === true;
     const wait = resolveStreamWait({ ctx, stream });
@@ -122,6 +125,7 @@ sessionSubResourcesRouter.post(
         raw: body.tool_context,
         reservedPrefix: 'refuse',
       }),
+      connectionNotice: body.connection_notice,
       authority: captureAuthority({ authUser: ctx.authUser }),
       authUser: ctx.authUser,
     };

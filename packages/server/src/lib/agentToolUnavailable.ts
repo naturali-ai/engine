@@ -64,19 +64,22 @@ export const unavailableToolsNote = (toolNames: string[]): string => {
 /**
  * The note for the tools of a turn: those only the person can make available
  * are named apart, so the model asks them to connect their account rather than
- * reporting a failure. Neither part states the operator-grade cause.
+ * reporting a failure, unless the turn's `connectionNotice` is off. Neither
+ * part states the operator-grade cause.
  */
-export const unavailableToolsTurnNote = (tools: UnavailableTool[]): string => {
-  const needConnection = tools
+export const unavailableToolsTurnNote = (args: {
+  tools: UnavailableTool[];
+  connectionNotice: boolean;
+}): string => {
+  const asksToConnect = (tool: UnavailableTool) => {
+    return args.connectionNotice && tool.needs === 'connection';
+  };
+  const needConnection = args.tools.filter(asksToConnect).map((tool) => {
+    return tool.toolName;
+  });
+  const unreachable = args.tools
     .filter((tool) => {
-      return tool.needs === 'connection';
-    })
-    .map((tool) => {
-      return tool.toolName;
-    });
-  const unreachable = tools
-    .filter((tool) => {
-      return tool.needs !== 'connection';
+      return !asksToConnect(tool);
     })
     .map((tool) => {
       return tool.toolName;
@@ -113,10 +116,15 @@ export const withUnavailableToolsNote = <
 >(args: {
   messages: T[];
   unavailableTools: UnavailableTool[];
+  /** The turn's `connection_notice`: off, no tool asks to connect. */
+  connectionNotice: boolean;
 }): Array<T | { role: string; content: string }> => {
   if (args.unavailableTools.length === 0) return args.messages;
 
-  const content = unavailableToolsTurnNote(args.unavailableTools);
+  const content = unavailableToolsTurnNote({
+    tools: args.unavailableTools,
+    connectionNotice: args.connectionNotice,
+  });
   if (
     args.messages.some((message) => {
       return isSystem(message) && message.content === content;

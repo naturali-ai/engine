@@ -165,6 +165,7 @@ const storePendingGenerationState = (args: {
   resolvedTools: Record<string, Tool>;
   toolsAuthority: WorkAuthority | null;
   toolContext?: Record<string, string> | null;
+  connectionNotice: boolean;
   remainingDepth?: number | null;
   aiProviderId: string | null;
   provenance: GenerationProvenance;
@@ -202,6 +203,7 @@ const storePendingGenerationState = (args: {
     toolsAuthority: args.toolsAuthority,
     initiatorGenerationId: null,
     projectPublicId: args.typedAgent.project.publicId,
+    connectionNotice: args.connectionNotice,
     provenance: args.provenance,
     replayed: args.replayed,
   });
@@ -217,6 +219,7 @@ const storePendingGenerationState = (args: {
     rootTraceId: args.rootTraceId ?? null,
     toolContext: args.toolContext ?? null,
     remainingDepth: args.remainingDepth ?? null,
+    connectionNotice: args.connectionNotice,
     replayed: args.replayed,
   };
   // Its own column: `metadata` is the caller's bag. Awaited: a submission
@@ -266,6 +269,7 @@ export const savePendingGeneration = async (args: {
   resolvedTools: Record<string, Tool>;
   toolsAuthority: WorkAuthority | null;
   toolContext?: Record<string, string> | null;
+  connectionNotice: boolean;
   remainingDepth?: number | null;
   provenance: GenerationProvenance;
   /** The conversation positions the turn replays; `null` when it replays none. */

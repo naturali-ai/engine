@@ -20,7 +20,11 @@ import {
 } from './mcpDeferredProxy';
 import type { McpDefinitionGate } from './mcpDefinitionPins';
 import { parseJsonRpcBody, readMcpCallResult } from './mcpProtocol';
-import { fetchMcpToolListing, type McpToolListing } from './mcpToolListing';
+import {
+  fetchMcpToolListing,
+  type ListingFailure,
+  type McpToolListing,
+} from './mcpToolListing';
 import { type McpTransport, postMcp } from './mcpTransport';
 import {
   GATE_PRESETS,
@@ -410,7 +414,7 @@ export const resolveMcpTools = async (args: {
    * than failing the turn, but a turn that ran without its tools must not be
    * indistinguishable from one that had none to begin with.
    */
-  reportResolutionFailure?: (args: { reason: string }) => void;
+  reportResolutionFailure?: (args: ListingFailure) => void;
   /** Withholds actions whose definition drifted from its pin; null: no pins. */
   definitions?: McpDefinitionGate | null;
 }): Promise<Record<string, Tool>> => {

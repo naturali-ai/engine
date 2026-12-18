@@ -77,6 +77,7 @@ const dispatchGeneration = (args: {
     rootTraceId: args.rootTraceId ?? null,
     toolContext: args.ctx.toolContext ?? null,
     remainingDepth: args.ctx.remainingDepth ?? null,
+    connectionNotice: args.ctx.connectionNotice,
     provenance: args.ctx.provenance,
     replayed: args.ctx.replayed,
     abortSignal: args.abortSignal,
@@ -121,6 +122,7 @@ type ResolveContextArgs = {
   idempotency?: GenerationIdempotency;
   outputSchemaOverride?: Record<string, unknown>;
   timezone?: unknown;
+  connectionNotice?: boolean;
 };
 
 /** The generation, and its tool call, whose turn made the request. */
@@ -159,6 +161,7 @@ const resolveContextAndRecord = async (
     initiatorGenerationId: args.initiatorGenerationId,
     conversation: args.conversation,
     timezone: args.timezone,
+    connectionNotice: args.connectionNotice,
   });
 
   // Awaited so the record reliably exists before the generation runs and a
@@ -336,6 +339,7 @@ const prepareGeneration = async (
     idempotency: args.idempotency,
     outputSchemaOverride: args.outputSchemaOverride,
     timezone: args.timezone,
+    connectionNotice: args.connectionNotice,
   });
 
   return { kind: 'ready', ctx, traceId, ...lineage };

@@ -1,12 +1,10 @@
 /**
  * The `tools/list` half of resolving an `mcp` binding: everything that can fail
  * before there is a surface to build.
- *
- * Split from `agentToolResolverMcp.ts` when pagination made it the larger half
- * of that file.
  */
 import type { JSONValue } from 'ai';
 
+import type { UnavailableTool } from './agentToolUnavailable';
 import { jsonRpcErrorReason, parseJsonRpcBody } from './mcpProtocol';
 import { type McpTransport, postMcp } from './mcpTransport';
 import { isPlainObject } from './plainObject';
@@ -37,14 +35,26 @@ const MAX_LISTING_PAGES = 100;
 
 type ListingPage = { tools: McpToolListing[]; nextCursor: string | null };
 
-const readListingPage = (body: unknown): ListingPage | { failure: string } => {
+/** Why a listing failed, and what only the person can do about it. */
+export type ListingFailure = {
+  reason: string;
+  needs?: UnavailableTool['needs'];
+};
+
+type PageFailure = { failure: ListingFailure };
+
+const readListingPage = (body: unknown): ListingPage | PageFailure => {
   const errorReason = jsonRpcErrorReason({ body, method: 'tools/list' });
-  if (errorReason !== null) return { failure: errorReason };
+  if (errorReason !== null) return { failure: { reason: errorReason } };
 
   const result = isPlainObject(body) ? body.result : undefined;
   const tools = isPlainObject(result) ? result.tools : undefined;
   if (!Array.isArray(tools)) {
-    return { failure: 'tools/list answered 200 with no `result.tools` array' };
+    return {
+      failure: {
+        reason: 'tools/list answered 200 with no `result.tools` array',
+      },
+    };
   }
 
   const nextCursor = isPlainObject(result) ? result.nextCursor : undefined;
@@ -60,7 +70,7 @@ const requestListingPage = async (args: {
   transport: McpTransport;
   cursor: string | null;
   id: number;
-}): Promise<ListingPage | { failure: string }> => {
+}): Promise<ListingPage | PageFailure> => {
   const response = await postMcp({
     transport: args.transport,
     body: JSON.stringify({
@@ -72,7 +82,16 @@ const requestListingPage = async (args: {
   });
 
   if (!response.ok) {
-    return { failure: `tools/list answered ${response.status}` };
+    // A server refusing the actor's own credential is fixed by the person
+    // connecting their account, not by retrying.
+    const refusedActor =
+      response.status === 401 && args.transport.authorize !== null;
+    return {
+      failure: {
+        reason: `tools/list answered ${response.status}`,
+        ...(refusedActor ? { needs: 'connection' as const } : {}),
+      },
+    };
   }
   return readListingPage(
     await parseJsonRpcBody({ response, url: args.transport.url })
@@ -97,7 +116,7 @@ export const fetchMcpToolListing = async (args: {
     method?: string;
     error: unknown;
   }) => void;
-  reportResolutionFailure?: (args: { reason: string }) => void;
+  reportResolutionFailure?: (args: ListingFailure) => void;
 }): Promise<McpToolListing[] | null> => {
   try {
     const tools: McpToolListing[] = [];
@@ -105,14 +124,13 @@ export const fetchMcpToolListing = async (args: {
     let cursor: string | null = null;
 
     for (let page = 0; page < MAX_LISTING_PAGES; page += 1) {
-      const listing: ListingPage | { failure: string } =
-        await requestListingPage({
-          transport: args.transport,
-          cursor,
-          id: page + 1,
-        });
+      const listing: ListingPage | PageFailure = await requestListingPage({
+        transport: args.transport,
+        cursor,
+        id: page + 1,
+      });
       if ('failure' in listing) {
-        args.reportResolutionFailure?.({ reason: listing.failure });
+        args.reportResolutionFailure?.(listing.failure);
         return null;
       }
 
