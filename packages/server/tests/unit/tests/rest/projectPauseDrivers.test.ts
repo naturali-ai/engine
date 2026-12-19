@@ -12,7 +12,7 @@ import {
   setupProjectWithUsers,
   testGrant,
 } from '../../fixtures/bootstrap';
-import { pollUntil } from '../../fixtures/poll';
+import { pollFor, pollUntil } from '../../fixtures/poll';
 import { mockCreateGeneration } from '../../setupTestsAfterEnv';
 import { authenticatedTestClient } from '../../testClient';
 
@@ -462,18 +462,16 @@ describe('Project pause — work in motion', () => {
         .send({ instructions: 'poke' });
       expect(updated.status).toBe(200);
 
-      const firing = await (async () => {
-        for (let i = 0; i < 500; i += 1) {
-          const row = await db.TriggerFiring.findOne({
+      const firing = await pollFor({
+        read: () => {
+          return db.TriggerFiring.findOne({
             where: { triggerId: trigger.id },
           });
-          if (row?.status === 'failed') return row;
-          await new Promise((resolve) => {
-            setImmediate(resolve);
-          });
-        }
-        throw new Error('no refused firing recorded');
-      })();
+        },
+        pick: (row) => {
+          return row?.status === 'failed' ? row : undefined;
+        },
+      });
       expect(firing.error).toMatchObject({
         code: 'PROJECT_PAUSED',
         meta: { pause_reason: 'event storm' },

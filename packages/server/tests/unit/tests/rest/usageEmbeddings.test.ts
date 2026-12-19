@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { db } from 'src/db';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { pollUntil } from '../../fixtures/poll';
 import {
   startStubChatProvider,
   stubCompletion,
@@ -62,17 +63,14 @@ describe('Usage — embedding metering', () => {
     return res.body.data as MeterRow[];
   };
 
-  // Ingestion embeds chunk by chunk behind the response, so poll the meter
-  // rather than sleeping.
-  const waitForMeters = async (expected: number): Promise<MeterRow[]> => {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
-      const rows = await readEmbeddingMeters();
-      if (rows.length >= expected) return rows;
-      await new Promise((resolve) => {
-        return setImmediate(resolve);
-      });
-    }
-    throw new Error(`timed out waiting for ${expected} embedding meter rows`);
+  // Ingestion embeds chunk by chunk behind the response.
+  const waitForMeters = (expected: number): Promise<MeterRow[]> => {
+    return pollUntil({
+      read: readEmbeddingMeters,
+      done: (rows) => {
+        return rows.length >= expected;
+      },
+    });
   };
 
   const quantityOf = (row: MeterRow, component: string): number => {

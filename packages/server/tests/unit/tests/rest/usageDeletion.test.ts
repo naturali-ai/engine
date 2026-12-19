@@ -10,6 +10,7 @@ import {
 import { RECORDED_ID_COLUMNS } from 'src/lib/usageNarrowings';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { pollUntil } from '../../fixtures/poll';
 import { authenticatedTestClient } from '../../testClient';
 
 type Totals = { event_count: number; distinct: Record<string, number> };
@@ -313,13 +314,12 @@ describe('usage reads across deletions', () => {
     });
 
     // Chunk embedding runs after the create answers.
-    for (let attempt = 0; attempt < 200; attempt += 1) {
-      before = await readTotals();
-      if (before.distinct.documents > 0) break;
-      await new Promise((resolve) => {
-        return setImmediate(resolve);
-      });
-    }
+    before = await pollUntil({
+      read: readTotals,
+      done: (totals) => {
+        return totals.distinct.documents > 0;
+      },
+    });
 
     for (const event of (await readEvents()).values()) {
       for (const filter of ID_FILTERS) {

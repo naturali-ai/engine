@@ -12,6 +12,7 @@ import { drainQueueOnce } from 'src/lib/orchestrationWorker';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { drainOnceEnqueued } from '../../fixtures/orchestrationDrain';
+import { pollUntil } from '../../fixtures/poll';
 import { authenticatedTestClient } from '../../testClient';
 
 /**
@@ -364,12 +365,15 @@ describe('startOrchestrationScheduler', () => {
     jest.useRealTimers();
   });
 
-  /** Polls a run row without timers, so it works under the fake clock too. */
   const waitForClaim = async (run: RunInstance) => {
-    for (let i = 0; i < 3000; i += 1) {
-      if ((await reload(run)).status === 'running') return;
-    }
-    throw new Error(`run ${run.id} was never claimed`);
+    await pollUntil({
+      read: async () => {
+        return (await reload(run)).status;
+      },
+      done: (status) => {
+        return status === 'running';
+      },
+    });
   };
 
   /**
@@ -377,10 +381,14 @@ describe('startOrchestrationScheduler', () => {
    * is uninstalled, which drops whatever timers the write still waits on.
    */
   const waitForTask = async (run: RunInstance) => {
-    for (let i = 0; i < 3000; i += 1) {
-      if ((await tasksOf(run)) > 0) return;
-    }
-    throw new Error(`run ${run.id} never had a task enqueued`);
+    await pollUntil({
+      read: () => {
+        return tasksOf(run);
+      },
+      done: (tasks) => {
+        return tasks > 0;
+      },
+    });
   };
 
   test('runs both sweeps on each tick, once however often it is started, and stops', async () => {
