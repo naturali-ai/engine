@@ -212,6 +212,14 @@ export type FormationParent = {
   declared: (properties: Record<string, unknown>) => string | undefined;
   /** The parent's public id of a stored resource; `null` when it is gone. */
   stored: (physicalResourceId: string) => Promise<string | null>;
+  /**
+   * The child's own id under its parent, for a child its parent names by key
+   * rather than by its physical id; a create asks on it once it is literal.
+   */
+  childId?: {
+    declared: (properties: Record<string, unknown>) => string | undefined;
+    stored: (physicalResourceId: string) => string;
+  };
 };
 
 /** A stored path-addressed resource's key, as its store keeps it. */

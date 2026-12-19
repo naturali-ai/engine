@@ -1,0 +1,1318 @@
+openapi: 3.0.3
+info:
+  title: naturali engine Ledgers API
+  version: 1.0.0
+  description:
+    'Double-entry ledgers: accounts addressed by key, transfers that move
+    an amount between two of them, and the entries each transfer writes. Amounts are
+    decimal strings, stored as integer minor units.'
+  contact:
+    name: naturali engine Team
+    url: https://github.com/naturali-ai/engine
+servers:
+  - url: '{baseUrl}'
+    description:
+      Base URL of your naturali engine deployment (e.g. https://your-naturali-engine.com
+      or http://localhost:5047)
+    variables:
+      baseUrl:
+        description: The base URL of your naturali engine deployment
+        default: http://localhost:5047
+tags:
+  - name: Ledgers
+    description: Keep balances with double-entry transfers
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/ledgers:
+    get:
+      tags:
+        - Ledgers
+      summary: List ledgers
+      description: Returns the ledgers in scope, oldest first.
+      operationId: listLedgers
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:ListLedgers
+      x-iam-resource-type: ledger
+      parameters:
+        - name: project_id
+          in: query
+          required: false
+          description: Project public ID (proj_ prefix)
+          schema:
+            type: string
+            example: proj_V1StGXR8Z5jdHi6B
+        - $ref: ./pagination.yaml#/components/parameters/Limit
+        - $ref: ./pagination.yaml#/components/parameters/Cursor
+      responses:
+        '200':
+          description: The ledgers in scope
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: ./pagination.yaml#/components/schemas/Page
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Ledger'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+    post:
+      tags:
+        - Ledgers
+      summary: Create a ledger
+      description:
+        Creates a ledger of accounts in one `unit`. `scale` is the number
+        of decimal places every amount carries; `unit` and `scale` never change. `name`
+        is unique per project; a second ledger of the same name is `409 NAME_CONFLICT`.
+      operationId: createLedger
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - NAME_CONFLICT
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:CreateLedger
+      x-iam-resource-type: ledger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - name
+                - unit
+                - scale
+              properties:
+                project_id:
+                  x-naturali-engine-ref: projects
+                  type: string
+                  description:
+                    Project the ledger belongs to. Optional for a project-scoped
+                    API key, which supplies it.
+                  example: proj_V1StGXR8Z5jdHi6B
+                name:
+                  type: string
+                  description: Unique within the project.
+                  example: credits
+                unit:
+                  type: string
+                  description:
+                    What an amount counts, such as `BRL` or `credits`.
+                    Immutable.
+                  example: BRL
+                scale:
+                  type: integer
+                  minimum: 0
+                  maximum: 18
+                  description: Decimal places of every amount. Immutable.
+                  example: 2
+                description:
+                  type: string
+                  nullable: true
+                  description: Free text; `null` clears it.
+                  example: Prepaid usage credits
+                metadata:
+                  description: A JSON object of your own, stored as written.
+                  allOf:
+                    - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
+      responses:
+        '201':
+          description: Ledger created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ledger'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '409':
+          description: A ledger of this name exists in the project (`NAME_CONFLICT`)
+          content:
+            application/json:
+              schema:
+                $ref: ./errors.yaml#/components/schemas/ErrorResponse
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/ledgers/{ledger_id}:
+    get:
+      tags:
+        - Ledgers
+      summary: Get a ledger
+      description: Returns one ledger.
+      operationId: getLedger
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:GetLedger
+      x-iam-resource-type: ledger
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+      responses:
+        '200':
+          description: The ledger
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ledger'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+    patch:
+      tags:
+        - Ledgers
+      summary: Update a ledger
+      description:
+        'Renames the ledger or replaces its `description` or `metadata`.
+        `unit` and `scale` are not accepted: every stored amount reads by them.'
+      operationId: updateLedger
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - NAME_CONFLICT
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:UpdateLedger
+      x-iam-resource-type: ledger
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  description: Unique within the project.
+                  example: credits
+                description:
+                  type: string
+                  nullable: true
+                  description: Free text; `null` clears it.
+                  example: Prepaid usage credits
+                metadata:
+                  description: A JSON object of your own, stored as written.
+                  allOf:
+                    - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
+      responses:
+        '200':
+          description: Ledger updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ledger'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '409':
+          description: A ledger of this name exists in the project (`NAME_CONFLICT`)
+          content:
+            application/json:
+              schema:
+                $ref: ./errors.yaml#/components/schemas/ErrorResponse
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+    delete:
+      tags:
+        - Ledgers
+      summary: Delete a ledger
+      description:
+        'Deletes the ledger and its accounts. A ledger holding a transfer
+        is `409 LEDGER_HAS_TRANSFERS`: transfers are never deleted.'
+      operationId: deleteLedger
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - LEDGER_HAS_TRANSFERS
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:DeleteLedger
+      x-iam-resource-type: ledger
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '409':
+          description: The ledger holds transfers (`LEDGER_HAS_TRANSFERS`)
+          content:
+            application/json:
+              schema:
+                $ref: ./errors.yaml#/components/schemas/ErrorResponse
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/ledgers/{ledger_id}/accounts:
+    get:
+      tags:
+        - Ledgers
+      summary: List accounts
+      description: Returns the ledger's accounts in key order, each with its balance.
+      operationId: listLedgerAccounts
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:ListLedgerAccounts
+      x-iam-resource-type: ledger_account
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+        - $ref: ./pagination.yaml#/components/parameters/Limit
+        - $ref: ./pagination.yaml#/components/parameters/Cursor
+      responses:
+        '200':
+          description: The accounts
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: ./pagination.yaml#/components/schemas/Page
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/LedgerAccount'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/ledgers/{ledger_id}/accounts/{key}:
+    put:
+      tags:
+        - Ledgers
+      summary: Create or update an account
+      description:
+        'Creates the account at `key` (`201`) or updates it (`200`); the
+        only way an account comes to exist. A new account''s `min_balance` defaults
+        to `"0"`; `null` makes it unbounded. Whether an account has a floor is set
+        when it is created: clearing it, or setting one on an unbounded account, is
+        `400`. A `frozen` account is never debited.'
+      operationId: putLedgerAccount
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:PutLedgerAccount
+      x-iam-resource-type: ledger_account
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+        - $ref: '#/components/parameters/AccountKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                min_balance:
+                  description:
+                    The floor a debit may not cross, in the ledger's scale;
+                    `null` is unbounded.
+                  allOf:
+                    - $ref: '#/components/schemas/NullableLedgerAmount'
+                status:
+                  $ref: '#/components/schemas/LedgerAccountStatus'
+                metadata:
+                  description: A JSON object of your own, stored as written. `null` clears it.
+                  allOf:
+                    - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
+      responses:
+        '200':
+          description: Account updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerAccount'
+        '201':
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerAccount'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+    get:
+      tags:
+        - Ledgers
+      summary: Get an account
+      description: Returns the account and its balance.
+      operationId: getLedgerAccount
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:GetLedgerAccount
+      x-iam-resource-type: ledger_account
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+        - $ref: '#/components/parameters/AccountKey'
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerAccount'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/ledgers/{ledger_id}/accounts/{key}/entries:
+    get:
+      tags:
+        - Ledgers
+      summary: List account entries
+      description:
+        Returns the account's entries newest first, each one transfer's
+        effect on it, narrowed by the transfer's `metadata`.
+      operationId: listLedgerAccountEntries
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:GetLedgerAccountEntries
+      x-iam-resource-type: ledger_account
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+        - $ref: '#/components/parameters/AccountKey'
+        - $ref: ./structured-filters.yaml#/components/parameters/MetadataQuery
+        - $ref: ./pagination.yaml#/components/parameters/Limit
+        - $ref: ./pagination.yaml#/components/parameters/Cursor
+      responses:
+        '200':
+          description: The entries
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: ./pagination.yaml#/components/schemas/Page
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/LedgerEntry'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/ledgers/{ledger_id}/accounts/{key}/statement:
+    get:
+      tags:
+        - Ledgers
+      summary: Get an account statement
+      description:
+        "Sums the account's entries over `[from, to)`: the balance before
+        `from`, the credits and debits in the period, and the balance at `to`. `group_by=metadata.<key>`
+        splits the credits and debits by the value the transfers' metadata holds
+        under that key; the groups sum to the totals."
+      operationId: getLedgerAccountStatement
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:GetLedgerAccountStatement
+      x-iam-resource-type: ledger_account
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+        - $ref: '#/components/parameters/AccountKey'
+        - name: from
+          in: query
+          required: true
+          description: Start of the period, inclusive.
+          schema:
+            type: string
+            format: date-time
+            example: '2026-01-01T00:00:00.000Z'
+        - name: to
+          in: query
+          required: true
+          description: End of the period, exclusive.
+          schema:
+            type: string
+            format: date-time
+            example: '2026-02-01T00:00:00.000Z'
+        - name: group_by
+          in: query
+          required: false
+          description:
+            "`metadata.<key>`: split the period's credits and debits by
+            that metadata value."
+          schema:
+            type: string
+            example: metadata.project_id
+      responses:
+        '200':
+          description: The statement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerStatement'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/ledgers/{ledger_id}/transfers:
+    post:
+      tags:
+        - Ledgers
+      summary: Create a transfer
+      description:
+        "Moves `amount` from `from` to `to`, writing a debit entry on one
+        and a credit entry on the other: `201`. The same `external_ref` with the same
+        values, or the same idempotency key with the same body, returns the original
+        transfer (`200`) and writes nothing. A debit below the source's `min_balance`
+        is refused, checked with the source locked so concurrent transfers never cross
+        it. Both accounts must exist."
+      operationId: createLedgerTransfer
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - IDEMPOTENCY_KEY_REUSED
+        - LEDGER_ACCOUNT_FROZEN
+        - LEDGER_EXTERNAL_REF_CONFLICT
+        - LEDGER_INSUFFICIENT_BALANCE
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:CreateLedgerTransfer
+      x-iam-resource-type: ledger_account
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+        - $ref: ./idempotency.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLedgerTransferRequest'
+      responses:
+        '200':
+          description: The transfer the reference or key already names
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerTransfer'
+        '201':
+          description: Transfer created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerTransfer'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '409':
+          description:
+            The source account would cross its `min_balance` (`LEDGER_INSUFFICIENT_BALANCE`,
+            with `meta.account`, `meta.balance`, `meta.min_balance` and `meta.amount`),
+            it is frozen (`LEDGER_ACCOUNT_FROZEN`), the `external_ref` names a transfer
+            of other values (`LEDGER_EXTERNAL_REF_CONFLICT`), or the idempotency key
+            names another request (`IDEMPOTENCY_KEY_REUSED`). Nothing is written.
+          content:
+            application/json:
+              schema:
+                $ref: ./errors.yaml#/components/schemas/ErrorResponse
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+    get:
+      tags:
+        - Ledgers
+      summary: List transfers
+      description:
+        Returns the ledger's transfers newest first; `account` narrows
+        to those naming that account on either side.
+      operationId: listLedgerTransfers
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:ListLedgerTransfers
+      x-iam-resource-type: ledger_transfer
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+        - name: account
+          in: query
+          required: false
+          description: 'An account key: only transfers from or to it.'
+          schema:
+            type: string
+            example: actor:actor_V1StGXR8Z5jdHi6B
+        - $ref: ./pagination.yaml#/components/parameters/Limit
+        - $ref: ./pagination.yaml#/components/parameters/Cursor
+      responses:
+        '200':
+          description: The transfers
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: ./pagination.yaml#/components/schemas/Page
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/LedgerTransfer'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/ledgers/{ledger_id}/transfer-batches:
+    post:
+      tags:
+        - Ledgers
+      summary: Create transfers in a batch
+      description:
+        'Writes up to 100 transfers in order, all or none: one refusal
+        writes none of them. Each is checked as a single transfer is, against the
+        balances the earlier ones in the batch leave.'
+      operationId: createLedgerTransferBatch
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - IDEMPOTENCY_KEY_REUSED
+        - LEDGER_ACCOUNT_FROZEN
+        - LEDGER_EXTERNAL_REF_CONFLICT
+        - LEDGER_INSUFFICIENT_BALANCE
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:CreateLedgerTransfer
+      x-iam-resource-type: ledger_account
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+        - $ref: ./idempotency.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - transfers
+              properties:
+                transfers:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  description: The transfers to write, in order; all of them or none.
+                  items:
+                    $ref: '#/components/schemas/CreateLedgerTransferRequest'
+                idempotency_key:
+                  type: string
+                  maxLength: 255
+                  description:
+                    The batch's deduplication key; the same key with the
+                    same body returns the batch it wrote (`200`).
+      responses:
+        '200':
+          description: The transfers the key already names
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerTransferBatch'
+        '201':
+          description: Transfers created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerTransferBatch'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '409':
+          description:
+            The source account would cross its `min_balance` (`LEDGER_INSUFFICIENT_BALANCE`,
+            with `meta.account`, `meta.balance`, `meta.min_balance` and `meta.amount`),
+            it is frozen (`LEDGER_ACCOUNT_FROZEN`), the `external_ref` names a transfer
+            of other values (`LEDGER_EXTERNAL_REF_CONFLICT`), or the idempotency key
+            names another request (`IDEMPOTENCY_KEY_REUSED`). Nothing is written.
+          content:
+            application/json:
+              schema:
+                $ref: ./errors.yaml#/components/schemas/ErrorResponse
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/ledgers/{ledger_id}/transfers/{transfer_id}:
+    get:
+      tags:
+        - Ledgers
+      summary: Get a transfer
+      description: Returns one transfer.
+      operationId: getLedgerTransfer
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:GetLedgerTransfer
+      x-iam-resource-type: ledger_transfer
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+        - $ref: '#/components/parameters/TransferId'
+      responses:
+        '200':
+          description: The transfer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerTransfer'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/ledgers/{ledger_id}/transfers/{transfer_id}/reverse:
+    post:
+      tags:
+        - Ledgers
+      summary: Reverse a transfer
+      description:
+        Writes the opposite transfer, from the original's `to` back to
+        its `from`, naming the original in `reverses_transfer_id`. A transfer is reversed
+        once; again is `409 LEDGER_TRANSFER_ALREADY_REVERSED`. The reversal debits
+        the original's destination, so its `min_balance` holds. `metadata` defaults
+        to the original's.
+      operationId: reverseLedgerTransfer
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - IDEMPOTENCY_KEY_REUSED
+        - LEDGER_ACCOUNT_FROZEN
+        - LEDGER_EXTERNAL_REF_CONFLICT
+        - LEDGER_INSUFFICIENT_BALANCE
+        - LEDGER_TRANSFER_ALREADY_REVERSED
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ledgers:ReverseLedgerTransfer
+      x-iam-resource-type: ledger_transfer
+      parameters:
+        - $ref: '#/components/parameters/LedgerId'
+        - $ref: '#/components/parameters/TransferId'
+        - $ref: ./idempotency.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                external_ref:
+                  type: string
+                  maxLength: 255
+                  description: Your reference for the reversal, unique in the ledger.
+                description:
+                  type: string
+                  description: Free text for the reversal.
+                metadata:
+                  description:
+                    A JSON object of your own, stored as written; defaults to
+                    the original's.
+                  allOf:
+                    - $ref: './metadata.yaml#/components/schemas/MetadataBag'
+                idempotency_key:
+                  type: string
+                  maxLength: 255
+                  description: The reversal's deduplication key.
+      responses:
+        '200':
+          description: The reversal the key already names
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerTransfer'
+        '201':
+          description: Reversal created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerTransfer'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '409':
+          description:
+            The transfer is already reversed (`LEDGER_TRANSFER_ALREADY_REVERSED`,
+            with `meta.reversal_id`), or the reversal would take the original destination
+            below its `min_balance` (`LEDGER_INSUFFICIENT_BALANCE`) or debit a frozen
+            account (`LEDGER_ACCOUNT_FROZEN`)
+          content:
+            application/json:
+              schema:
+                $ref: ./errors.yaml#/components/schemas/ErrorResponse
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    LedgerId:
+      name: ledger_id
+      in: path
+      required: true
+      description: The ledger's public ID (ldg_ prefix).
+      schema:
+        type: string
+        example: ldg_V1StGXR8Z5jdHi6B
+    AccountKey:
+      name: key
+      in: path
+      required: true
+      description:
+        "The account's key, unique in its ledger: 1–256 letters, digits
+        and `. _ : @ -`, starting with a letter or digit."
+      schema:
+        type: string
+        example: actor:actor_V1StGXR8Z5jdHi6B
+    TransferId:
+      name: transfer_id
+      in: path
+      required: true
+      description: The transfer's public ID (ltr_ prefix).
+      schema:
+        type: string
+        example: ltr_V1StGXR8Z5jdHi6B
+  schemas:
+    LedgerAmount:
+      type: string
+      pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+      description:
+        A decimal string with at most the ledger's `scale` decimal places.
+        Never a JSON number.
+      example: '12.50'
+    NullableLedgerAmount:
+      type: string
+      nullable: true
+      pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+      description: A decimal string in the ledger's scale, or `null`.
+      example: '0.00'
+    LedgerAccountStatus:
+      type: string
+      enum:
+        - active
+        - frozen
+      description: '`frozen`: no transfer debits the account.'
+      example: active
+    Ledger:
+      type: object
+      required:
+        - srn
+      properties:
+        id:
+          type: string
+          example: ldg_V1StGXR8Z5jdHi6B
+        srn:
+          $ref: ./srn.yaml#/components/schemas/ResourceSrn
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: proj_V1StGXR8Z5jdHi6B
+        name:
+          type: string
+          example: credits
+        unit:
+          type: string
+          example: BRL
+        scale:
+          type: integer
+          example: 2
+        description:
+          type: string
+          nullable: true
+          example: Prepaid usage credits
+        metadata:
+          allOf:
+            - $ref: './metadata.yaml#/components/schemas/MetadataBag'
+        created_at:
+          type: string
+          format: date-time
+          example: '2024-01-01T00:00:00.000Z'
+        updated_at:
+          type: string
+          format: date-time
+          example: '2024-01-01T00:00:00.000Z'
+    LedgerAccount:
+      type: object
+      required:
+        - srn
+      properties:
+        srn:
+          $ref: ./srn.yaml#/components/schemas/ResourceSrn
+        ledger_id:
+          x-naturali-engine-ref: ledgers
+          type: string
+          example: ldg_V1StGXR8Z5jdHi6B
+        key:
+          type: string
+          example: actor:actor_V1StGXR8Z5jdHi6B
+        balance:
+          description: Credits minus debits, in the ledger's scale.
+          allOf:
+            - $ref: '#/components/schemas/LedgerAmount'
+        min_balance:
+          description: The floor a debit may not cross; `null` is unbounded.
+          allOf:
+            - $ref: '#/components/schemas/NullableLedgerAmount'
+        status:
+          $ref: '#/components/schemas/LedgerAccountStatus'
+        metadata:
+          allOf:
+            - $ref: './metadata.yaml#/components/schemas/MetadataBag'
+        balance_updated_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When a transfer last moved the balance; `null` before the first.
+          example: '2024-01-01T00:00:00.000Z'
+        created_at:
+          type: string
+          format: date-time
+          example: '2024-01-01T00:00:00.000Z'
+        updated_at:
+          type: string
+          format: date-time
+          example: '2024-01-01T00:00:00.000Z'
+    CreateLedgerTransferRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - from
+        - to
+        - amount
+      properties:
+        from:
+          type: string
+          description: The key of the account debited.
+          example: actor:actor_V1StGXR8Z5jdHi6B
+        to:
+          type: string
+          description: The key of the account credited.
+          example: platform:revenue
+        amount:
+          description: Above zero, in the ledger's scale.
+          allOf:
+            - $ref: '#/components/schemas/LedgerAmount'
+        external_ref:
+          type: string
+          maxLength: 255
+          description:
+            'Your reference, unique in the ledger: the same reference with
+            the same values returns the original transfer; with other values it is
+            `409 LEDGER_EXTERNAL_REF_CONFLICT`.'
+          example: invoice-1042
+        description:
+          type: string
+          description: Free text.
+          example: Top-up
+        metadata:
+          description: A JSON object of your own, stored as written. Entries filter and statements group by it.
+          example:
+            project_id: proj_V1StGXR8Z5jdHi6B
+          allOf:
+            - $ref: './metadata.yaml#/components/schemas/MetadataBag'
+        idempotency_key:
+          type: string
+          maxLength: 255
+          description:
+            The transfer's deduplication key; the same key with the same
+            body returns the transfer it wrote (`200`), with another body it is `409
+            IDEMPOTENCY_KEY_REUSED`.
+    LedgerTransfer:
+      type: object
+      required:
+        - srn
+      properties:
+        id:
+          type: string
+          example: ltr_V1StGXR8Z5jdHi6B
+        srn:
+          $ref: ./srn.yaml#/components/schemas/ResourceSrn
+        ledger_id:
+          x-naturali-engine-ref: ledgers
+          type: string
+          example: ldg_V1StGXR8Z5jdHi6B
+        from:
+          type: string
+          example: actor:actor_V1StGXR8Z5jdHi6B
+        to:
+          type: string
+          example: platform:revenue
+        amount:
+          $ref: '#/components/schemas/LedgerAmount'
+        external_ref:
+          type: string
+          nullable: true
+          example: invoice-1042
+        description:
+          type: string
+          nullable: true
+        metadata:
+          allOf:
+            - $ref: './metadata.yaml#/components/schemas/MetadataBag'
+        reverses_transfer_id:
+          type: string
+          nullable: true
+          description: The transfer this one reverses.
+          example: ltr_V1StGXR8Z5jdHi6B
+        created_at:
+          type: string
+          format: date-time
+          example: '2024-01-01T00:00:00.000Z'
+    LedgerTransferBatch:
+      type: object
+      required:
+        - transfer_ids
+      properties:
+        transfer_ids:
+          type: array
+          description: The ids of the transfers written, in request order.
+          items:
+            type: string
+            example: ltr_V1StGXR8Z5jdHi6B
+    LedgerEntry:
+      type: object
+      properties:
+        transfer_id:
+          type: string
+          example: ltr_V1StGXR8Z5jdHi6B
+        direction:
+          type: string
+          enum:
+            - debit
+            - credit
+          example: credit
+        amount:
+          $ref: '#/components/schemas/LedgerAmount'
+        balance_after:
+          description: The account's balance once this entry is applied.
+          allOf:
+            - $ref: '#/components/schemas/LedgerAmount'
+        counterparty:
+          type: string
+          description: The other account's key.
+          example: platform:revenue
+        external_ref:
+          type: string
+          nullable: true
+        metadata:
+          description: The transfer's metadata.
+          allOf:
+            - $ref: './metadata.yaml#/components/schemas/MetadataBag'
+        created_at:
+          type: string
+          format: date-time
+          example: '2024-01-01T00:00:00.000Z'
+    LedgerStatementGroup:
+      type: object
+      properties:
+        value:
+          type: string
+          nullable: true
+          description:
+            The metadata value; `null` for entries whose transfer holds
+            none.
+          example: proj_V1StGXR8Z5jdHi6B
+        credits:
+          $ref: '#/components/schemas/LedgerAmount'
+        debits:
+          $ref: '#/components/schemas/LedgerAmount'
+    LedgerStatement:
+      type: object
+      properties:
+        ledger_id:
+          x-naturali-engine-ref: ledgers
+          type: string
+          example: ldg_V1StGXR8Z5jdHi6B
+        account:
+          type: string
+          example: actor:actor_V1StGXR8Z5jdHi6B
+        from:
+          type: string
+          format: date-time
+          example: '2024-01-01T00:00:00.000Z'
+        to:
+          type: string
+          format: date-time
+          example: '2024-01-01T00:00:00.000Z'
+        opening_balance:
+          $ref: '#/components/schemas/LedgerAmount'
+        credits:
+          $ref: '#/components/schemas/LedgerAmount'
+        debits:
+          $ref: '#/components/schemas/LedgerAmount'
+        closing_balance:
+          $ref: '#/components/schemas/LedgerAmount'
+        group_by:
+          type: string
+          example: metadata.project_id
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/LedgerStatementGroup'

@@ -7257,6 +7257,34 @@ fi
 $NATURALI_ENGINE_CLI delete-collection --collection_id "$COLL_ID" > /dev/null
 echo "Collections: put, merge under a precondition, filter: OK"
 
+echo "=== Ledgers ==="
+LDG_ID=$($NATURALI_ENGINE_CLI create-ledger --project_id "$PROJECT_PUBLIC_ID" --name smoke-credits \
+  --unit credits --scale 2 | jq -r '.id')
+$NATURALI_ENGINE_CLI put-ledger-account --ledger_id "$LDG_ID" --key issuer --min_balance null > /dev/null
+$NATURALI_ENGINE_CLI put-ledger-account --ledger_id "$LDG_ID" --key wallet > /dev/null
+
+LDG_FIRST=$($NATURALI_ENGINE_CLI create-ledger-transfer --ledger_id "$LDG_ID" \
+  --from issuer --to wallet --amount 5.00 --external_ref smoke-order-1 | jq -r '.id')
+LDG_REPLAY=$($NATURALI_ENGINE_CLI create-ledger-transfer --ledger_id "$LDG_ID" \
+  --from issuer --to wallet --amount 5.00 --external_ref smoke-order-1 | jq -r '.id')
+if [ "$LDG_FIRST" != "$LDG_REPLAY" ]; then
+  echo "ERROR: the same external_ref should return transfer $LDG_FIRST, got $LDG_REPLAY" >&2
+  exit 1
+fi
+
+if $NATURALI_ENGINE_CLI create-ledger-transfer --ledger_id "$LDG_ID" \
+  --from wallet --to issuer --amount 5.01 > /dev/null 2>&1; then
+  echo "ERROR: a debit below min_balance should be refused" >&2
+  exit 1
+fi
+
+LDG_BALANCE=$($NATURALI_ENGINE_CLI get-ledger-account --ledger_id "$LDG_ID" --key wallet | jq -r '.balance')
+if [ "$LDG_BALANCE" != "5.00" ]; then
+  echo "ERROR: wallet balance expected 5.00, got '$LDG_BALANCE'" >&2
+  exit 1
+fi
+echo "Ledgers: transfer once by external_ref, floor refusal, balance: OK"
+
 echo ""
 echo "=== Playbooks ==="
 

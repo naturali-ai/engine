@@ -84,6 +84,8 @@ export const PROJECT_CASCADE_ORDER = [
 
   // CollectionItem cascades at the DB level.
   'Collection',
+  // Accounts, transfers and entries cascade at the DB level.
+  'Ledger',
 
   'Generation',
   'Trace',
@@ -154,7 +156,8 @@ type ProjectScopedModelName = (typeof PROJECT_CASCADE_ORDER)[number];
  * the destroy, plus UsageEvent as a deliberate exception. UsageEvent's FK is
  * `onDelete: 'CASCADE'` like Webhook/ApiKey (which stay excluded, since they
  * carry no financial meaning), but a priced event is billing history: counting
- * it forces `force=true` before the cascade can erase spend.
+ * it forces `force=true` before the cascade can erase spend. Ledger is counted
+ * for the same reason: its transfers are balances someone holds.
  *
  * AuditEntry is absent for the opposite reason — its `projectId` is nullable
  * and `ON DELETE SET NULL`, so the audit trail deliberately outlives the
@@ -180,6 +183,7 @@ export const PROJECT_COUNTED_MODELS = [
   'Guardrail',
   'GuardrailEvaluation',
   'IngestionRule',
+  'Ledger',
   'MemoryStore',
   'MetadataSchema',
   'ModelRoute',

@@ -693,6 +693,41 @@
       "hint": "Rename the `tool_context` keys in `meta.keys` so each maps to a header of its own.",
       "routes": []
     },
+    "LEDGER_ACCOUNT_FROZEN": {
+      "http_status": 409,
+      "hint": "Set the account back to `status: active` with PUT /api/v1/ledgers/{ledger_id}/accounts/{key} before debiting it.",
+      "routes": [
+        {
+          "method": "PUT",
+          "path": "/ledgers/{ledger_id}/accounts/{key}"
+        }
+      ]
+    },
+    "LEDGER_EXTERNAL_REF_CONFLICT": {
+      "http_status": 409,
+      "hint": "Send a new `external_ref` for a different transfer; repeating the original values under this reference returns the original transfer.",
+      "routes": []
+    },
+    "LEDGER_HAS_TRANSFERS": {
+      "http_status": 409,
+      "hint": "Transfers are never deleted, so a ledger or account holding any stays. Freeze an account with `status: frozen` to stop its debits.",
+      "routes": []
+    },
+    "LEDGER_INSUFFICIENT_BALANCE": {
+      "http_status": 409,
+      "hint": "Credit the source account first, or lower its `min_balance` with PUT /api/v1/ledgers/{ledger_id}/accounts/{key}, then retry the transfer.",
+      "routes": [
+        {
+          "method": "PUT",
+          "path": "/ledgers/{ledger_id}/accounts/{key}"
+        }
+      ]
+    },
+    "LEDGER_TRANSFER_ALREADY_REVERSED": {
+      "http_status": 409,
+      "hint": "Read the reversal named in `meta.reversal_id`; a transfer is reversed once.",
+      "routes": []
+    },
     "LITERAL_CREDENTIAL": {
       "http_status": 400,
       "hint": "Create the value with `POST /api/v1/secrets` and write `{{secret:<secret_id>}}` where the literal was (for example `Authorization: Bearer {{secret:sec_...}}`); `meta.paths` names every field to change.",

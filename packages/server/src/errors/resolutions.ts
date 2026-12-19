@@ -264,6 +264,16 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Send the changed request under a new `idempotency_key`; repeating the original body under this key replays what it already names.',
   PLAYBOOK_VALIDATION_FAILED:
     'Fix every problem `meta.problems` lists and retry. `{{POST /playbooks/validate}}` answers the same check without writing.',
+  LEDGER_INSUFFICIENT_BALANCE:
+    'Credit the source account first, or lower its `min_balance` with {{PUT /ledgers/{ledger_id}/accounts/{key}}}, then retry the transfer.',
+  LEDGER_ACCOUNT_FROZEN:
+    'Set the account back to `status: active` with {{PUT /ledgers/{ledger_id}/accounts/{key}}} before debiting it.',
+  LEDGER_EXTERNAL_REF_CONFLICT:
+    'Send a new `external_ref` for a different transfer; repeating the original values under this reference returns the original transfer.',
+  LEDGER_TRANSFER_ALREADY_REVERSED:
+    'Read the reversal named in `meta.reversal_id`; a transfer is reversed once.',
+  LEDGER_HAS_TRANSFERS:
+    'Transfers are never deleted, so a ledger or account holding any stays. Freeze an account with `status: frozen` to stop its debits.',
   PLAYBOOK_HAS_CASES:
     'Delete the playbook’s cases first, or keep the playbook and stop creating cases from it.',
   PLAYBOOK_HAS_DEPENDENTS:

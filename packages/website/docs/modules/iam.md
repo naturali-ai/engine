@@ -962,6 +962,10 @@ The table assumes both bags. A resource that carries one takes every field there
 | Formation            |        | ✓          |
 | Generation           |        | ✓          |
 | Ingestion rule       |        | ✓          |
+| Ledger               |        | ✓          |
+| Ledger account       |        | ✓          |
+| Ledger entry         |        | ✓          |
+| Ledger transfer      |        | ✓          |
 | Memory               | ✓      | ✓          |
 | Memory store         | ✓      |            |
 | Orchestration run    |        | ✓          |

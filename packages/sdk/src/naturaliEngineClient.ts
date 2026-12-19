@@ -28,6 +28,7 @@ import {
   Iam as IamSdk,
   IngestionRules as IngestionRulesSdk,
   Knowledge as KnowledgeSdk,
+  Ledgers as LedgersSdk,
   Memories as MemoriesSdk,
   MemoryRules as MemoryRulesSdk,
   MemoryStores as MemoryStoresSdk,
@@ -150,6 +151,7 @@ export class NaturaliEngineClient {
   readonly iam: typeof IamSdk;
   readonly ingestionRules: typeof IngestionRulesSdk;
   readonly knowledge: typeof KnowledgeSdk;
+  readonly ledgers: typeof LedgersSdk;
   readonly memories: typeof MemoriesSdk;
   readonly memoryRules: typeof MemoryRulesSdk;
   readonly memoryStores: typeof MemoryStoresSdk;
@@ -213,6 +215,7 @@ export class NaturaliEngineClient {
     this.iam = bindResource(IamSdk, httpClient);
     this.ingestionRules = bindResource(IngestionRulesSdk, httpClient);
     this.knowledge = bindResource(KnowledgeSdk, httpClient);
+    this.ledgers = bindResource(LedgersSdk, httpClient);
     this.memories = bindResource(MemoriesSdk, httpClient);
     this.memoryRules = bindResource(MemoryRulesSdk, httpClient);
     this.memoryStores = bindResource(MemoryStoresSdk, httpClient);
@@ -263,10 +266,8 @@ type GeneratedResourceKey = Uncapitalize<
  * `NaturaliEngineClient`, naming the missing keys in the error.
  *
  * The property list above is written out by hand so the class reads clearly and
- * its `.d.ts` stays stable; this keeps that list honest. Fifteen resources had
- * drifted off it — `evaluations`, `agentVersions` and `generations` among them,
- * all referenced by tutorials — and nothing failed, because a missing property
- * is only ever discovered by a caller reaching for it.
+ * its `.d.ts` stays stable; this keeps that list honest, since a missing
+ * property is otherwise only discovered by a caller reaching for it.
  */
 export type NoUnregisteredResource<
   T extends never = Exclude<GeneratedResourceKey, keyof NaturaliEngineClient>,

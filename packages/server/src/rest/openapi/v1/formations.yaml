@@ -2399,6 +2399,71 @@ components:
         schema:
           $ref: './collections.yaml#/components/schemas/CollectionSchema'
 
+    LedgerResourceProperties:
+      description: >-
+        Creates a ledger of accounts in one unit. `unit` and `scale` are
+        immutable: changing either in a template is refused. Transfers are
+        written through the ledgers API, never declared in a template.
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - unit
+        - scale
+      properties:
+        name:
+          type: string
+          description: Unique within the project.
+        unit:
+          type: string
+          description: What an amount counts, such as `BRL` or `credits`.
+        scale:
+          type: integer
+          minimum: 0
+          maximum: 18
+          description: Decimal places of every amount.
+        description:
+          type: string
+          nullable: true
+        metadata:
+          description: A JSON object of your own, stored as written.
+          allOf:
+            - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
+
+    LedgerAccountResourceProperties:
+      description: >-
+        Opens an account in a ledger, named by its key. `ledger_id` and `key`
+        are immutable, and so is whether the account is bounded: `min_balance`
+        may change between amounts but never to or from `null`. Removing an
+        account any transfer names is refused.
+      type: object
+      additionalProperties: false
+      required:
+        - ledger_id
+        - key
+      properties:
+        ledger_id:
+          x-naturali-engine-ref: ledgers
+          type: string
+          description: Public ID of the ledger (or ref expression).
+        key:
+          type: string
+          description: >-
+            The account's key in its ledger: letters, digits and `._:@-`, such
+            as `actor:act_V1StGXR8Z5jdHi6B`.
+        min_balance:
+          description:
+            The floor a debit may not cross, in the ledger's scale; `null` is
+            unbounded. Defaults to `0`.
+          allOf:
+            - $ref: './ledgers.yaml#/components/schemas/NullableLedgerAmount'
+        status:
+          $ref: './ledgers.yaml#/components/schemas/LedgerAccountStatus'
+        metadata:
+          description: A JSON object of your own, stored as written.
+          allOf:
+            - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
+
     MetadataSchemaResourceProperties:
       description: >-
         Declares what `metadata` must satisfy for one resource type under one
@@ -2667,7 +2732,7 @@ components:
             Resource type. The built-in types are `ai_provider`, `tool`,
             `agent`, `actor`, `actor_auth_static_code`, `api_key`, `chat`, `collection`, `conversation`, `dataset`,
             `dataset_item`, `decider`, `document`, `file`, `guardrail`, `ingestion_rule`,
-            `memory_store`, `memory`, `memory_rule`, `metadata_schema`,
+            `ledger`, `ledger_account`, `memory_store`, `memory`, `memory_rule`, `metadata_schema`,
             `model_route`, `eval`, `oauth_client`, `orchestration`, `playbook`,
             `policy`, `price`, `quota`, `secret`, `session`, `webhook`,
             `trigger` and `workflow`.

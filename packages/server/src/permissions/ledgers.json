@@ -1,0 +1,98 @@
+{
+  "module": "ledgers",
+  "operations": [
+    {
+      "operationId": "listLedgers",
+      "action": "ledgers:ListLedgers",
+      "description": "List the ledgers in a project"
+    },
+    {
+      "operationId": "createLedger",
+      "action": "ledgers:CreateLedger",
+      "description": "Create a ledger"
+    },
+    {
+      "operationId": "getLedger",
+      "action": "ledgers:GetLedger",
+      "description": "Get a ledger by ID"
+    },
+    {
+      "operationId": "updateLedger",
+      "action": "ledgers:UpdateLedger",
+      "description": "Update a ledger's name, description or metadata"
+    },
+    {
+      "operationId": "deleteLedger",
+      "action": "ledgers:DeleteLedger",
+      "description": "Delete a ledger that holds no transfer"
+    },
+    {
+      "operationId": "listLedgerAccounts",
+      "action": "ledgers:ListLedgerAccounts",
+      "description": "List the accounts of a ledger"
+    },
+    {
+      "operationId": "putLedgerAccount",
+      "action": "ledgers:PutLedgerAccount",
+      "description": "Create or update an account",
+      "condition_keys": {
+        "ledgers:AccountKey": "The key of the account written"
+      }
+    },
+    {
+      "operationId": "getLedgerAccount",
+      "action": "ledgers:GetLedgerAccount",
+      "description": "Get an account and its balance",
+      "condition_keys": {
+        "ledgers:AccountKey": "The key of the account read"
+      }
+    },
+    {
+      "operationId": "listLedgerAccountEntries",
+      "action": "ledgers:GetLedgerAccountEntries",
+      "description": "List an account's entries, newest first",
+      "condition_keys": {
+        "ledgers:AccountKey": "The key of the account read"
+      }
+    },
+    {
+      "operationId": "getLedgerAccountStatement",
+      "action": "ledgers:GetLedgerAccountStatement",
+      "description": "Get an account's statement over a period",
+      "condition_keys": {
+        "ledgers:AccountKey": "The key of the account read"
+      }
+    },
+    {
+      "operationId": "createLedgerTransfer",
+      "action": "ledgers:CreateLedgerTransfer",
+      "description": "Move an amount from one account to another",
+      "condition_keys": {
+        "ledgers:AccountKey": "The key of the source account, `from`"
+      }
+    },
+    {
+      "operationId": "createLedgerTransferBatch",
+      "action": "ledgers:CreateLedgerTransfer",
+      "description": "Write several transfers, all or none",
+      "condition_keys": {
+        "ledgers:AccountKey": "The key of each transfer's source account, `from`"
+      }
+    },
+    {
+      "operationId": "listLedgerTransfers",
+      "action": "ledgers:ListLedgerTransfers",
+      "description": "List a ledger's transfers, newest first"
+    },
+    {
+      "operationId": "getLedgerTransfer",
+      "action": "ledgers:GetLedgerTransfer",
+      "description": "Get a transfer by ID"
+    },
+    {
+      "operationId": "reverseLedgerTransfer",
+      "action": "ledgers:ReverseLedgerTransfer",
+      "description": "Reverse a transfer with the opposite transfer"
+    }
+  ]
+}

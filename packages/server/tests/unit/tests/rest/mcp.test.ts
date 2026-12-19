@@ -1897,6 +1897,82 @@ describe('MCP tools - happy path', () => {
     });
   });
 
+  // ── Ledgers ──────────────────────────────────────────────────────────────
+
+  describe('Ledger tools', () => {
+    test('an agent opens accounts, moves an amount and reads it back', async () => {
+      const ledger = parseResult(
+        await mcpCall('create-ledger', {
+          project_id: projectId,
+          name: 'mcp-credits',
+          unit: 'credits',
+          scale: 2,
+        })
+      );
+      expect(ledger.id).toMatch(/^ldg_/);
+      parseResult(
+        await mcpCall('put-ledger-account', {
+          ledger_id: ledger.id,
+          key: 'issuer',
+          min_balance: null,
+        })
+      );
+      parseResult(
+        await mcpCall('put-ledger-account', {
+          ledger_id: ledger.id,
+          key: 'actor:actor_mcp',
+        })
+      );
+
+      const transfer = parseResult(
+        await mcpCall('create-ledger-transfer', {
+          ledger_id: ledger.id,
+          from: 'issuer',
+          to: 'actor:actor_mcp',
+          amount: '2.50',
+          external_ref: 'mcp-order-1',
+          metadata: { order: 'mcp-order-1' },
+        })
+      );
+      expect(transfer).toMatchObject({ amount: '2.50', from: 'issuer' });
+      expect(transfer.id).toMatch(/^ltr_/);
+
+      const account = parseResult(
+        await mcpCall('get-ledger-account', {
+          ledger_id: ledger.id,
+          key: 'actor:actor_mcp',
+        })
+      );
+      expect(account.balance).toBe('2.50');
+
+      const entries = parseResult(
+        await mcpCall('list-ledger-account-entries', {
+          ledger_id: ledger.id,
+          key: 'actor:actor_mcp',
+          metadata: JSON.stringify({ order: 'mcp-order-1' }),
+        })
+      );
+      expect(entries.data).toEqual([
+        expect.objectContaining({
+          transfer_id: transfer.id,
+          direction: 'credit',
+          balance_after: '2.50',
+        }),
+      ]);
+
+      const overdrawn = await mcpCall('create-ledger-transfer', {
+        ledger_id: ledger.id,
+        from: 'actor:actor_mcp',
+        to: 'issuer',
+        amount: '3.00',
+      });
+      expect(overdrawn.body.result.isError).toBe(true);
+      expect(overdrawn.body.result.structuredContent.error.code).toBe(
+        'LEDGER_INSUFFICIENT_BALANCE'
+      );
+    });
+  });
+
   // ── Secrets ──────────────────────────────────────────────────────────────
 
   describe('Secrets tools', () => {
