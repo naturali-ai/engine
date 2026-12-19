@@ -687,7 +687,6 @@ Graphs are validated **before** persistence: `create-orchestration` / `update-or
 | `INVALID_VALUE` | A field outside its accepted values | a `loop` node's `on_item_error` other than `fail` / `collect` |
 | `FIELD_NOT_ALLOWED` | A field the node cannot take | `prompt` on a node other than `agent`; `on_interrupted` on a node other than `tool`; `retry` beside `on_interrupted: unknown` (at `nodes[i].retry`) |
 | `ITEM_VARIABLE_COLLISION` | A `loop` node's `input_mapping` key equal to its `item_variable` | `item_variable: "doc"` with `input_mapping: { "doc": ... }` |
-| `INVALID_TYPE` | `nodes` is not an array | |
 | `DUPLICATE_NODE_ID` | Duplicate node id | two nodes share `id: "a"` |
 | `UNKNOWN_NODE` | Dangling edge | an edge whose `from`/`to` references a node that does not exist |
 | `UNKNOWN_ERROR_CODE` | Error edge | an edge `condition: "error:<CODE>"` naming a code that is not an [error code](../error-codes.md) |

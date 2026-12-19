@@ -84,7 +84,7 @@ const writtenStateKeys = (node: OrchestrationNode): string[] => {
 const inputStateKeys = (
   inputSchema: object | null | undefined
 ): Set<string> => {
-  if (!inputSchema || typeof inputSchema !== 'object') return new Set();
+  if (!inputSchema) return new Set();
   const schema = inputSchema as Record<string, unknown>;
   const properties = schema['properties'];
   if (properties && typeof properties === 'object') {
@@ -317,19 +317,6 @@ export const validateOrchestrationGraph = (args: {
   inputSchema?: object | null;
 }): OrchestrationValidationResult => {
   const { nodes, edges, inputSchema } = args;
-  if (!Array.isArray(nodes)) {
-    return {
-      valid: false,
-      problems: [
-        {
-          code: 'INVALID_TYPE',
-          path: 'nodes',
-          message: '`nodes` must be an array.',
-        },
-      ],
-      warnings: [],
-    };
-  }
 
   const errors: OrchestrationValidationIssue[] = [];
   const warnings: OrchestrationValidationIssue[] = [];
@@ -338,13 +325,9 @@ export const validateOrchestrationGraph = (args: {
   errors.push(...checkReservedNodeNamespace({ nodes }));
   errors.push(...checkUnsafeStateMappingPaths({ nodes }));
 
-  const nodeIds = nodes
-    .map((n) => {
-      return n.id;
-    })
-    .filter((id): id is string => {
-      return typeof id === 'string';
-    });
+  const nodeIds = nodes.map((n) => {
+    return n.id;
+  });
   errors.push(...checkEdges({ edges, nodeIdSet: new Set(nodeIds) }));
 
   // Loop nodes legitimately introduce iteration via a sub-orchestration, so
