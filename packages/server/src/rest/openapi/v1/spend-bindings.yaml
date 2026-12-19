@@ -289,9 +289,9 @@ components:
           type: object
           description:
             "Provider system tag key → the values that mark a provider's
-            model spend billed to the binding. A provider carrying none of
-            the keys is charged; one carrying a key is charged only for a
-            listed value."
+            model spend billed to the binding. A provider is charged only
+            for a listed value under one of the keys; `{}` charges every
+            provider."
           additionalProperties:
             type: array
             minItems: 1

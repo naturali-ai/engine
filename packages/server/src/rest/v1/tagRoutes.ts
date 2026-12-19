@@ -2,11 +2,12 @@ import type { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 import { isPlainObject } from 'src/lib/plainObject';
+import { resolveOperatorSystemTags } from 'src/lib/systemTags';
 import {
   type SystemTagTarget,
   writeOperatorSystemTags,
 } from 'src/lib/systemTagWrites';
-import { isStringRecord } from 'src/lib/tags';
+import { isStringRecord, type SystemTags } from 'src/lib/tags';
 
 import {
   type AuthenticatedContext,
@@ -43,6 +44,40 @@ export const declareBodyTags = (ctx: Context): void => {
 
 type SystemTagPath = `/${string}/:${string}/system-tags`;
 
+/** A `system-tags` body: the operator's credential (`action`), a string bag. */
+const readOperatorSystemTagBody = async (args: {
+  ctx: AuthenticatedContext;
+  action: string;
+  body: unknown;
+}): Promise<SystemTags> => {
+  await requireAdmin(args.ctx, args.action, null);
+  if (!isStringRecord(args.body)) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      'system_tags must be an object of string values'
+    );
+  }
+  return args.body;
+};
+
+/**
+ * The operator's `system_tags` a create body carries, held to the
+ * `system-tags` write's rules; `undefined` when the body names none.
+ */
+export const readCreateSystemTags = async (args: {
+  ctx: AuthenticatedContext;
+  action: string;
+  systemTags: unknown;
+}): Promise<SystemTags | undefined> => {
+  if (args.systemTags === undefined) return undefined;
+  const incoming = await readOperatorSystemTagBody({
+    ctx: args.ctx,
+    action: args.action,
+    body: args.systemTags,
+  });
+  return resolveOperatorSystemTags({ current: null, incoming, merge: false });
+};
+
 /**
  * Mounts `PUT` (replace) and `PATCH` (merge) on one resource's `system-tags`:
  * the operator's keys (`requireAdmin`, `action`), answering the resulting
@@ -61,14 +96,11 @@ export const registerSystemTagRoutes = <TResource>(args: {
   const writeSystem = (merge: boolean) => {
     return async (ctx: Context) => {
       requireAuth(ctx);
-      await requireAdmin(ctx, args.action, null);
-      const body: unknown = ctx.request.body;
-      if (!isStringRecord(body)) {
-        throw new DomainError(
-          'VALIDATION_FAILED',
-          'system_tags must be an object of string values'
-        );
-      }
+      const body = await readOperatorSystemTagBody({
+        ctx,
+        action: args.action,
+        body: ctx.request.body,
+      });
       const resource = await args.resolve({ ctx, access: 'write' });
       ctx.body = await writeOperatorSystemTags({
         target: args.target({ resource }),

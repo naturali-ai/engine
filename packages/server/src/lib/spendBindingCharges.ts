@@ -36,20 +36,20 @@ type UsageEventRow = InstanceType<typeof db.UsageEvent>;
 const CHARGED_METER = 'llm_tokens';
 
 /**
- * Whether a provider's spend is billed to the binding. A provider carrying
- * none of the binding's keys is unclassified and charged; one carrying a key
- * is charged only for a value the binding lists under it.
+ * Whether a provider's spend is billed to the binding: `{}` bills every
+ * provider; otherwise only one whose tag carries a value listed under its key.
  */
 export const providerIsBilled = (args: {
   providerSystemTags: Record<string, string>;
   charges: Record<string, string[]>;
 }): boolean => {
-  const classified = Object.keys(args.charges).filter((key) => {
-    return Object.hasOwn(args.providerSystemTags, key);
-  });
-  if (classified.length === 0) return true;
-  return classified.some((key) => {
-    return args.charges[key].includes(args.providerSystemTags[key]);
+  const keys = Object.keys(args.charges);
+  if (keys.length === 0) return true;
+  return keys.some((key) => {
+    return (
+      Object.hasOwn(args.providerSystemTags, key) &&
+      args.charges[key].includes(args.providerSystemTags[key])
+    );
   });
 };
 
@@ -61,11 +61,13 @@ const isCharged = async (args: {
   const { binding, event } = args;
   if (event.meterType !== CHARGED_METER) return false;
   if (event.source === EMBEDDING_USAGE_SOURCE) return binding.chargesEmbeddings;
-  if (event.aiProviderId === null) return true;
-  const provider = await db.AiProvider.findByPk(event.aiProviderId, {
-    attributes: ['systemTags'],
-    transaction: args.transaction,
-  });
+  const provider =
+    event.aiProviderId === null
+      ? null
+      : await db.AiProvider.findByPk(event.aiProviderId, {
+          attributes: ['systemTags'],
+          transaction: args.transaction,
+        });
   return providerIsBilled({
     providerSystemTags: provider?.systemTags ?? {},
     charges: binding.chargesProviderSystemTags,

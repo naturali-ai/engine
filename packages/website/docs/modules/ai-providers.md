@@ -365,6 +365,10 @@ A **per-provider price override** is a [price-book](./usage.md#pricebook) row bo
 
 Both are authorized on the provider (`ai-providers:GetAiProviderPrices` / `ai-providers:ManageAiProviderPrices`), so one project never sees another's rates; each override is named `srn:project/<project_id>/ai_provider/<ai_provider_id>/price/<price_id>` ([Price books](./iam.md#price-books)). The `provider` slug is taken from the AI provider itself; supply the model, rates, and `effective_from`. `effective_from` must be in the future once the `(model, component)` has a price row (past prices are immutable; ship corrections as new future-dated rows), but a **first** price for a `(model, component)` nothing prices yet may be dated now or earlier, so a generation before the row lands is not metered at zero permanently. A refused row is named in `error.meta` (`provider`, `model`, `component`, `effective_from`). See [Usage - Pricing](./usage.md#pricing) for how the effective price is chosen and frozen onto each meter.
 
+### System tags
+
+An unrestricted credential classifies a provider from its first instant by sending `system_tags` on [`POST /api/v1/ai-providers`](/docs/api/ai-providers/create-ai-provider): the keys follow the same rules as [`PUT /api/v1/ai-providers/{ai_provider_id}/system-tags`](/docs/api/ai-providers/replace-ai-provider-system-tags) (see [System tags](./iam.md#system-tags)), and any other credential naming the field is `403 FORBIDDEN`. A [formation](./formations.md) `ai_provider` declares no `system_tags`. A [spend binding](./spend-bindings.md#what-is-charged) charges a provider by these keys.
+
 ### Sharing a provider
 
 A provider is a [shareable type](./shares.md#shareable-types): a share granting `ai-providers:UseAiProvider` lets the grantee project generate through it without a provider record of its own. See [Using a shared AI provider](./shares.md#using-a-shared-ai-provider).
