@@ -105,17 +105,68 @@ const joinMessage = (args: { raw: unknown; own: VendorOptions }): unknown => {
   return { ...joined, content };
 };
 
+/** The ids of the tool calls a turn's messages answer. */
+const answeredToolCallIds = (messages: readonly unknown[]): Set<string> => {
+  const ids = new Set<string>();
+  for (const raw of messages) {
+    if (!isRecord(raw) || !Array.isArray(raw.content)) continue;
+    for (const part of raw.content) {
+      if (
+        isRecord(part) &&
+        part.type === 'tool-result' &&
+        typeof part.toolCallId === 'string'
+      ) {
+        ids.add(part.toolCallId);
+      }
+    }
+  }
+  return ids;
+};
+
+/**
+ * A tool call the turn never answered: the provider stopped mid call
+ * (`content-filter`, `length`), so it never ran. Every vendor refuses a prompt
+ * holding a call without its result.
+ */
+const isUnansweredCall = (part: unknown, answered: Set<string>): boolean => {
+  return (
+    isRecord(part) &&
+    part.type === 'tool-call' &&
+    !(typeof part.toolCallId === 'string' && answered.has(part.toolCallId))
+  );
+};
+
+const withoutUnansweredCalls = (
+  raw: unknown,
+  answered: Set<string>
+): unknown[] => {
+  if (!isRecord(raw) || !Array.isArray(raw.content)) return [raw];
+  if (
+    !raw.content.some((part: unknown) => {
+      return isUnansweredCall(part, answered);
+    })
+  ) {
+    return [raw];
+  }
+  const content = raw.content.filter((part: unknown) => {
+    return !isUnansweredCall(part, answered);
+  });
+  return content.length === 0 ? [] : [{ ...raw, content }];
+};
+
 /**
  * The messages a model call is built from a stored, finished turn:
  * `vendorOptions` back in place, except on a message that carried reasoning.
  * A vendor binds reasoning, and the item ids paired with it, to the prompt it
  * was issued under, which an agent edit changes; no vendor needs a finished
- * turn's reasoning, so that message replays as its content alone.
+ * turn's reasoning, so that message replays as its content alone. A tool call
+ * with no result is dropped ({@link isUnansweredCall}).
  */
 export const replayStoredTurn = (args: {
   messages: readonly unknown[];
   vendorOptions: VendorOptions;
 }): unknown[] => {
+  const answered = answeredToolCallIds(args.messages);
   return args.messages.flatMap((raw, message) => {
     if (
       isRecord(raw) &&
@@ -125,11 +176,17 @@ export const replayStoredTurn = (args: {
       const content = raw.content.filter((part: unknown) => {
         return !isReasoningPart(part);
       });
-      return content.length === 0 ? [] : [{ ...raw, content }];
+      return content.length === 0
+        ? []
+        : withoutUnansweredCalls({ ...raw, content }, answered);
     }
     const own = args.vendorOptions.filter((entry) => {
       return entry.message === message;
     });
-    return [own.length === 0 ? raw : joinMessage({ raw, own })];
+    // Joined before filtering: a vendor option names its part by index.
+    return withoutUnansweredCalls(
+      own.length === 0 ? raw : joinMessage({ raw, own }),
+      answered
+    );
   });
 };
