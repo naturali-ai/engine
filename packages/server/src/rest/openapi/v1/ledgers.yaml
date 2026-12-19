@@ -23,6 +23,9 @@ tags:
     description: Keep balances with double-entry transfers
 security:
   - bearerAuth: []
+x-iam-actions-without-operation:
+  'ledgers:OverdrawLedgerAccount':
+    resource_types: ['ledger', 'ledger_account', 'ledger_transfer']
 paths:
   /api/v1/ledgers:
     get:
