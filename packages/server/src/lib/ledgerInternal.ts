@@ -19,9 +19,9 @@ type DraftFields = {
   to: string;
   /** Minor units, above zero. */
   amount: bigint;
-  externalRef?: string;
-  description?: string;
-  metadata?: Record<string, unknown>;
+  externalRef: string;
+  description: string;
+  metadata: Record<string, unknown>;
 };
 
 const draftOf = (args: DraftFields): TransferDraft => {
@@ -29,9 +29,9 @@ const draftOf = (args: DraftFields): TransferDraft => {
     from: args.from,
     to: args.to,
     amount: args.amount,
-    externalRef: args.externalRef ?? null,
-    description: args.description ?? null,
-    metadata: args.metadata ?? null,
+    externalRef: args.externalRef,
+    description: args.description,
+    metadata: args.metadata,
     reversesTransferId: null,
   };
 };
