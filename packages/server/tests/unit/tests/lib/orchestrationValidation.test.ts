@@ -623,6 +623,98 @@ describe('validateOrchestrationGraph', () => {
       expect(result.valid).toBe(true);
     });
 
+    test('keeps the input contract open when input_schema is null', () => {
+      const result = validate({
+        nodes: [
+          {
+            id: 'a',
+            type: 'transform',
+            expression: 1,
+            inputMapping: { val: { var: 'fromRunInput' } },
+          },
+        ],
+        edges: [],
+        inputSchema: null,
+      });
+      expect(result).toEqual({ valid: true, problems: [], warnings: [] });
+    });
+
+    test('closes the input contract on a `properties` key that is not an object', () => {
+      const result = validate({
+        nodes: [
+          {
+            id: 'a',
+            type: 'transform',
+            expression: 1,
+            inputMapping: { val: { var: 'fromRunInput' } },
+          },
+        ],
+        edges: [],
+        inputSchema: { properties: true },
+      });
+      expect(result.problems).toEqual([
+        expect.objectContaining({
+          code: 'UNWRITTEN_STATE_KEY',
+          path: 'nodes[0].input_mapping.val',
+        }),
+      ]);
+    });
+
+    test('a bare `state.` stateMapping key writes no state key', () => {
+      const result = validate({
+        nodes: [
+          {
+            id: 'a',
+            type: 'transform',
+            expression: 1,
+            stateMapping: { 'state.': { var: 'output' } },
+          },
+          {
+            id: 'b',
+            type: 'transform',
+            expression: 1,
+            inputMapping: { val: { var: '.x' } },
+          },
+        ],
+        edges: [{ from: 'a', to: 'b' }],
+        inputSchema: {
+          type: 'object',
+          properties: { other: { type: 'string' } },
+        },
+      });
+      expect(result.problems).toContainEqual(
+        expect.objectContaining({
+          code: 'UNWRITTEN_STATE_KEY',
+          path: 'nodes[1].input_mapping.val',
+        })
+      );
+    });
+
+    test('a node error outside the edges keeps reachability analysed', () => {
+      const result = validate({
+        nodes: [
+          { id: 'a', type: 'agent' },
+          {
+            id: 'b',
+            type: 'transform',
+            expression: 1,
+            inputMapping: { val: { var: 'missing' } },
+          },
+        ],
+        edges: [{ from: 'a', to: 'b' }],
+        inputSchema: {
+          type: 'object',
+          properties: { other: { type: 'string' } },
+        },
+      });
+      expect(result.problems).toContainEqual(
+        expect.objectContaining({
+          code: 'UNWRITTEN_STATE_KEY',
+          path: 'nodes[1].input_mapping.val',
+        })
+      );
+    });
+
     test('skips reachability analysis when an edge is dangling', () => {
       const result = validate({
         nodes: [
@@ -697,6 +789,18 @@ describe('validateOrchestrationGraph', () => {
           },
         ]);
       }
+    });
+
+    test('accepts a bare `nodes` reference that names no node', () => {
+      const result = validate({
+        nodes: [
+          { id: 'a', type: 'transform', expression: 1 },
+          reading('nodes'),
+        ],
+        edges: [{ from: 'a', to: 'reader' }],
+        inputSchema: CLOSED,
+      });
+      expect(result).toEqual({ valid: true, problems: [], warnings: [] });
     });
 
     test('warns on a reference to a node on a conditional branch', () => {
