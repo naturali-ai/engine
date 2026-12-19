@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.184.0](https://github.com/naturali-ai/engine/compare/v0.183.0...v0.184.0) (2026-12-19)
+
+### Features
+
+* **server:** spend bindings charge an organization's priced usage to a ledger account ([#2592](https://github.com/naturali-ai/engine/issues/2592)) ([80836ff](https://github.com/naturali-ai/engine/commit/80836ff9cc5463fa3976f9d19623ff129a7d4749))
+
 # [0.183.0](https://github.com/naturali-ai/engine/compare/v0.182.0...v0.183.0) (2026-12-19)
 
 **Note:** Version bump only for package @naturali/engine-cli
