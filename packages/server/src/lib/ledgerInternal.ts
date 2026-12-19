@@ -3,10 +3,6 @@ import type { Transaction } from './dbTransaction';
 import { ceilLedgerDecimal, formatLedgerAmount } from './ledgerAmounts';
 import { type LedgerRow, ledgers } from './ledgers';
 import {
-  type MappedLedgerTransfer,
-  mapTransferIds,
-} from './ledgerTransferReads';
-import {
   type TransferDraft,
   writeLedgerTransfers,
 } from './ledgerTransferWrite';
@@ -23,9 +19,9 @@ type DraftFields = {
   to: string;
   /** Minor units, above zero. */
   amount: bigint;
-  externalRef?: string;
-  description?: string;
-  metadata?: Record<string, unknown>;
+  externalRef: string;
+  description: string;
+  metadata: Record<string, unknown>;
 };
 
 const draftOf = (args: DraftFields): TransferDraft => {
@@ -33,25 +29,11 @@ const draftOf = (args: DraftFields): TransferDraft => {
     from: args.from,
     to: args.to,
     amount: args.amount,
-    externalRef: args.externalRef ?? null,
-    description: args.description ?? null,
-    metadata: args.metadata ?? null,
+    externalRef: args.externalRef,
+    description: args.description,
+    metadata: args.metadata,
     reversesTransferId: null,
   };
-};
-
-export const transferAllowingBelowMin = async (
-  args: DraftFields & { ledgerId: string }
-): Promise<{ transfer: MappedLedgerTransfer; created: boolean }> => {
-  const ledger = await ledgers.getByPublicId({ id: args.ledgerId });
-  const { ids, created } = await writeLedgerTransfers({
-    ledger,
-    drafts: [draftOf(args)],
-    floor: 'allow_below_min',
-    claim: null,
-  });
-  const [transfer] = await mapTransferIds({ ledger, ids });
-  return { transfer, created };
 };
 
 /** An account's floor and, when it has one, its balance. Minor units. */
