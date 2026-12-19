@@ -1,6 +1,5 @@
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
-import { accountNotFound } from './ledgerAccounts';
 import { ceilLedgerDecimal, formatLedgerAmount } from './ledgerAmounts';
 import { type LedgerRow, ledgers } from './ledgers';
 import {
@@ -76,23 +75,17 @@ const ledgerRow = (args: {
   );
 };
 
-const floorOf = async (args: {
-  ledger: LedgerRow;
-  key: string;
-  transaction?: Transaction;
-}): Promise<AccountFloor | null> => {
-  const row = await db.LedgerAccount.findOne({
-    where: { ledgerId: args.ledger.id, key: args.key },
-    transaction: args.transaction,
-  });
-  if (!row) return null;
+type AccountRow = InstanceType<typeof db.LedgerAccount>;
+
+const floorOf = (args: { row: AccountRow; scale: number }): AccountFloor => {
+  const { row } = args;
   const bounded = row.minBalance !== null;
   return {
     key: row.key,
     balance: bounded ? BigInt(row.balance) : null,
     minBalance: bounded ? BigInt(row.minBalance as string) : null,
     frozen: row.status === 'frozen',
-    scale: args.ledger.scale,
+    scale: args.scale,
   };
 };
 
@@ -101,18 +94,18 @@ export const readAccountFloor = async (args: {
   ledgerId: number;
   key: string;
 }): Promise<AccountFloor | null> => {
-  return floorOf({
-    ledger: await ledgerRow({ ledgerId: args.ledgerId }),
-    key: args.key,
+  const ledger = await ledgerRow({ ledgerId: args.ledgerId });
+  const row = await db.LedgerAccount.findOne({
+    where: { ledgerId: ledger.id, key: args.key },
   });
+  return row && floorOf({ row, scale: ledger.scale });
 };
 
 /**
  * A charge already incurred, written in the caller's transaction so it
  * commits or rolls back with what it pays for. `cost` is a decimal of any
- * precision, rounded up to the ledger's scale; a cost that rounds to zero
- * writes nothing and answers `null`. Answers the amount and the payer's floor
- * after the charge.
+ * precision above zero, rounded up to the ledger's scale. Answers the
+ * amount and the payer's floor after the charge.
  */
 export const chargeWithinTransaction = async (
   args: Omit<DraftFields, 'amount'> & {
@@ -124,10 +117,9 @@ export const chargeWithinTransaction = async (
   created: boolean;
   amount: bigint;
   payer: AccountFloor;
-} | null> => {
+}> => {
   const ledger = await ledgerRow(args);
   const amount = ceilLedgerDecimal({ value: args.cost, scale: ledger.scale });
-  if (amount === 0n) return null;
   const { created } = await writeLedgerTransfers({
     ledger,
     drafts: [draftOf({ ...args, amount })],
@@ -135,12 +127,12 @@ export const chargeWithinTransaction = async (
     claim: null,
     within: args.transaction,
   });
-  const payer = await floorOf({
-    ledger,
-    key: args.from,
+  const row = await db.LedgerAccount.findOne({
+    where: { ledgerId: ledger.id, key: args.from },
     transaction: args.transaction,
+    rejectOnEmpty: true,
   });
-  if (!payer) throw accountNotFound(args.from);
+  const payer = floorOf({ row, scale: ledger.scale });
   return { created, amount, payer };
 };
 

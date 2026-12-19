@@ -161,7 +161,7 @@ const chargeInSavepoint = async (args: {
     },
     transaction,
   });
-  if (!charged?.created) return;
+  if (!charged.created) return;
   log(
     'chargeUsageEvent: binding=%s event=%s amount=%s',
     binding.publicId,

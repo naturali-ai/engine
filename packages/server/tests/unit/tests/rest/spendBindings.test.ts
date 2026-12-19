@@ -8,6 +8,7 @@ import { freshProjectAndAgent } from '../../fixtures/quotaSeed';
 import {
   startStubChatProvider,
   type StubChatProvider,
+  stubCompletion,
 } from '../../fixtures/stubChatProvider';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
@@ -80,12 +81,12 @@ describe('spend bindings', () => {
     declareOrganizationQuotaRefusals({ refusals: {} });
   });
 
-  const tenant = async (): Promise<Tenant> => {
+  const tenant = async (args?: { baseUrl?: string }): Promise<Tenant> => {
     seq += 1;
     const fresh = await freshProjectAndAgent({
       adminToken,
       name: `spendbind-tenant-${seq}`,
-      baseUrl: stub.baseUrl,
+      baseUrl: args?.baseUrl ?? stub.baseUrl,
       defaultModel: MODEL,
     });
     const organization = await admin()
@@ -463,6 +464,58 @@ describe('spend bindings', () => {
       await ledgers.putAccount(ledger.id, 'wallet', { status: 'frozen' });
 
       const res = await generate(t.agentId);
+      expect(res.status).toBe(402);
+      expect(res.body.error.code).toBe('SPEND_UNPAYABLE');
+    });
+
+    test('a payer frozen while a generation runs leaves the generation and its usage, uncharged', async () => {
+      const { ledger, ledgers } = await wallet('2.00');
+      const freezing = await startStubChatProvider({
+        reply: async (request) => {
+          await ledgers.putAccount(ledger.id, 'wallet', { status: 'frozen' });
+          return stubCompletion({ model: request.model });
+        },
+      });
+      try {
+        const t = await tenant({ baseUrl: freezing.baseUrl });
+        await bind({ ledgerId: ledger.id, organizationId: t.organizationId });
+
+        const res = await generate(t.agentId);
+        expect(res.status).toBe(200);
+        expect(await balanceOf(ledgers, ledger.id)).toBe('2.00');
+        expect((await generate(t.agentId)).status).toBe(402);
+      } finally {
+        await freezing.close();
+      }
+    });
+
+    test('an unbounded payer is charged and never refused', async () => {
+      const t = await tenant();
+      const { ledger, ledgers } = await wallet('0.00');
+      await ledgers.account(ledger.id, 'open', { min_balance: null });
+      await bind({
+        ledgerId: ledger.id,
+        organizationId: t.organizationId,
+        extra: { payer: { ledger_id: ledger.id, key: 'open' } },
+      });
+
+      expect((await generate(t.agentId)).status).toBe(200);
+      expect((await generate(t.agentId)).status).toBe(200);
+      const open = await ledgers.getAccount(ledger.id, 'open');
+      expect(open.body.balance).toBe('-1.00');
+    });
+
+    test('a completion no agent runs is refused at the floor', async () => {
+      const t = await tenant();
+      const { ledger } = await wallet('0.00');
+      await bind({ ledgerId: ledger.id, organizationId: t.organizationId });
+
+      const res = await admin()
+        .post('/api/v1/chat/completions')
+        .send({
+          ai_provider_id: t.aiProviderId,
+          messages: [{ role: 'user', content: 'hello' }],
+        });
       expect(res.status).toBe(402);
       expect(res.body.error.code).toBe('SPEND_UNPAYABLE');
     });

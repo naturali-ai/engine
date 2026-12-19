@@ -49,7 +49,7 @@ The deployment's operator writes one binding per organization. Every priced mode
 
 Each charge is a [transfer](./ledgers.md#transfers) from `payer.key` to `to`, written in the usage event's transaction:
 
-- `amount` is `cost_usd` rounded up to the ledger's `scale`; a cost that rounds to zero writes nothing.
+- `amount` is `cost_usd` rounded up to the ledger's `scale`.
 - `external_ref` is the usage event's id (`ue_…`), so a usage event is charged once.
 - `metadata` is `{ project_id, provider_id, source, usage_event_id }`.
 - The transfer may take the payer below its `min_balance`: the usage already happened.
