@@ -117,6 +117,10 @@ export class AiProvider extends Model {
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare requirePricedModel: boolean;
 
+  /** Keys only an unrestricted credential writes; `iam:SystemTag/<key>` reads them. */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare systemTags: Record<string, string>;
+
   @Column({ type: DataType.DATE })
   declare createdAt: Date;
 

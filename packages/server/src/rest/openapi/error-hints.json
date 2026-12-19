@@ -1438,6 +1438,16 @@
       "hint": "The agent allows one open session per actor. Reuse the session named in `meta.session_id`, or close it first.",
       "routes": []
     },
+    "SPEND_BINDING_CONFLICT": {
+      "http_status": 409,
+      "hint": "Update the organization’s existing spend binding, or delete it before creating another.",
+      "routes": []
+    },
+    "SPEND_UNPAYABLE": {
+      "http_status": 402,
+      "hint": "Credit the spend binding's payer account above its `min_balance`, then retry.",
+      "routes": []
+    },
     "STATIC_CODE_EXISTS": {
       "http_status": 409,
       "hint": "Change the existing static code with PATCH /api/v1/actor-auth/static-codes/{static_code_id}, or delete it first.",
@@ -1808,6 +1818,10 @@
     },
     "401": {
       "hint": "Authenticate the request: send a valid bearer token or project API key in the `Authorization` header.",
+      "routes": []
+    },
+    "402": {
+      "hint": "The account that pays for this spend cannot pay. Fund it, then retry.",
       "routes": []
     },
     "403": {

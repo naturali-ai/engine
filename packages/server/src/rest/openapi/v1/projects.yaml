@@ -830,6 +830,7 @@ paths:
         - SECRET_NOT_FOUND
         - SHARED_AI_PROVIDER_ERROR
         - SHARE_CAP_EXCEEDED
+        - SPEND_UNPAYABLE
         - TASK_NOT_FOUND
         - TASK_NOT_PAUSED
         - TASK_PAYLOAD_INVALID

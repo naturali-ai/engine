@@ -274,6 +274,10 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Read the reversal named in `meta.reversal_id`; a transfer is reversed once.',
   LEDGER_HAS_TRANSFERS:
     'Transfers are never deleted, so a ledger or account holding any stays. Freeze an account with `status: frozen` to stop its debits.',
+  SPEND_UNPAYABLE:
+    "Credit the spend binding's payer account above its `min_balance`, then retry.",
+  SPEND_BINDING_CONFLICT:
+    'Update the organization’s existing spend binding, or delete it before creating another.',
   PLAYBOOK_HAS_CASES:
     'Delete the playbook’s cases first, or keep the playbook and stop creating cases from it.',
   PLAYBOOK_HAS_DEPENDENTS:
@@ -373,6 +377,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
 export const STATUS_RESOLUTIONS: Record<number, string> = {
   400: 'Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `{{openapi_document}}`.',
   401: 'Authenticate the request: send a valid bearer token or project API key in the `Authorization` header.',
+  402: 'The account that pays for this spend cannot pay. Fund it, then retry.',
   403: 'The credential is authenticated but lacks this action, or is scoped to another project. Grant the action in an IAM policy, or use a credential that has it.',
   404: 'Check the id and the project the credential can see, then retry. Listing the collection confirms whether the resource exists.',
   409: 'The request is well-formed but the resource is not in a state that allows it. Resolve the conflicting state named in the message, then retry.',

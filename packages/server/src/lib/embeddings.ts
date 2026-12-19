@@ -9,7 +9,7 @@ import {
 } from './embedding';
 import { askEmbeddingWrite } from './embeddingAdmission';
 import type { RequestPrincipal } from './principals';
-import { assertProjectSpendWithinQuota } from './quotaEnforcement';
+import { assertProjectSpendWithinQuota } from './quotaGates';
 
 const log = createDebug('naturali-engine:embeddings');
 

@@ -1069,6 +1069,16 @@ export const ERROR_CODES = {
     description:
       'The ledger or account has transfers, which are its record and are never deleted, so it cannot be deleted.',
   },
+  SPEND_UNPAYABLE: {
+    httpStatus: 402,
+    description:
+      "The account a spend binding charges this organization's priced usage to is at or below its floor, so new spend is refused; `meta` carries `balance` and `min_balance`. A deployment may register its own code for it (`organization_wallet_refusal`).",
+  },
+  SPEND_BINDING_CONFLICT: {
+    httpStatus: 409,
+    description:
+      'The organization already has a spend binding; an organization is paid for by one binding.',
+  },
   PLAYBOOK_HAS_CASES: {
     httpStatus: 409,
     description:

@@ -52,6 +52,25 @@ export const parseLedgerDecimal = (args: {
   return minor;
 };
 
+/**
+ * A non-negative decimal of any precision, such as a meter's `cost_usd`, in
+ * minor units rounded up: a charge never rounds to less than was spent.
+ */
+export const ceilLedgerDecimal = (args: {
+  value: string;
+  scale: number;
+}): bigint => {
+  const match = DECIMAL.exec(args.value);
+  if (!match || match[1] === '-') {
+    throw new Error(`Not a non-negative decimal: '${args.value}'.`);
+  }
+  const [, , whole, fraction = ''] = match;
+  const kept = fraction.slice(0, args.scale).padEnd(args.scale, '0');
+  const dropped = fraction.slice(args.scale);
+  const minor = BigInt(`${whole}${kept}`);
+  return /[1-9]/.test(dropped) ? minor + 1n : minor;
+};
+
 /** A transfer's amount: a decimal string above zero. */
 export const parseTransferAmount = (args: {
   value: unknown;

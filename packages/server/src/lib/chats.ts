@@ -26,7 +26,7 @@ import {
 import { type Page, paginatedList } from './pagination';
 import { assertProjectAcceptsWork } from './projectPause';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
-import { assertProjectSpendWithinQuota } from './quotaEnforcement';
+import { assertProjectSpendWithinQuota } from './quotaGates';
 import { makeResourceAccessor } from './resourceAccessor';
 import { aiProviderReferences } from './resourceReferences';
 import { rowSrn } from './srnNames';

@@ -783,6 +783,146 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/ai-providers/{ai_provider_id}/system-tags:
+    put:
+      tags:
+        - AI Providers
+      summary: Replace AI provider system tags
+      description: >-
+        Replaces the keys under the deployment's system tag prefix in the
+        AI provider's `system_tags`; keys outside it are kept. Unrestricted
+        credential only.
+      operationId: replaceAiProviderSystemTags
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ai-providers:UpdateAiProviderSystemTags
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: ai_provider
+      parameters:
+        - name: ai_provider_id
+          in: path
+          required: true
+          description: AI provider ID
+          schema:
+            type: string
+            example: 'aip_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './tags.yaml#/components/schemas/SystemTagWrite'
+      responses:
+        '200':
+          description: System tags replaced
+          content:
+            application/json:
+              schema:
+                $ref: './tags.yaml#/components/schemas/SystemTagBag'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: AI provider not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    patch:
+      tags:
+        - AI Providers
+      summary: Merge AI provider system tags
+      description: >-
+        Merges keys under the deployment's system tag prefix into the
+        AI provider's `system_tags`. Unrestricted credential only.
+      operationId: mergeAiProviderSystemTags
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: ai-providers:UpdateAiProviderSystemTags
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: ai_provider
+      parameters:
+        - name: ai_provider_id
+          in: path
+          required: true
+          description: AI provider ID
+          schema:
+            type: string
+            example: 'aip_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './tags.yaml#/components/schemas/SystemTagWrite'
+      responses:
+        '200':
+          description: System tags merged
+          content:
+            application/json:
+              schema:
+                $ref: './tags.yaml#/components/schemas/SystemTagBag'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: AI provider not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
 components:
   schemas:
     AiProvider:
@@ -845,6 +985,8 @@ components:
         require_priced_model:
           type: boolean
           description: "When `true`, a generation on this provider whose model no price-book row covers is refused with `MODEL_NOT_PRICED` (409) before the provider is called, as the project's `require_priced_model` does for every provider of the project."
+        system_tags:
+          $ref: './tags.yaml#/components/schemas/SystemTagBag'
         project_id:
           x-naturali-engine-ref: projects
           type: string

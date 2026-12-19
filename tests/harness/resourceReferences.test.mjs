@@ -152,5 +152,7 @@ pinReferences({
       "reads the price route's own provider, or an operator's global row",
     'lib/scopedIdFilters.ts': 'narrows a listing already scoped to the caller',
     'lib/shareableTypes.ts': 'the publisher reading its own resource',
+    'lib/spendBindingCharges.ts':
+      'reads the provider a metered usage event already resolved',
   },
 });

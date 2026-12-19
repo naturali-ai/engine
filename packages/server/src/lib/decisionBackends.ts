@@ -21,7 +21,7 @@ import {
 import { isPlainObject } from './plainObject';
 import { assertProjectAcceptsWork } from './projectPause';
 import { quotaBreachError } from './quotaBreach';
-import { checkGenerationQuota } from './quotaEnforcement';
+import { checkGenerationQuota } from './quotaGates';
 import { type StoredError, toStoredError } from './storedError';
 import type { WorkAuthority } from './workAuthority';
 

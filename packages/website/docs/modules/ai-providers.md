@@ -38,6 +38,7 @@ An AI provider is a named configuration that tells the system how to reach a spe
 | `model_input_modalities` | object  | Model name (or alias) → the input modalities it accepts; `{}` when none (see [Input modalities](#input-modalities)) |
 | `model_input_limits` | object  | Model name (or alias) → the input limits it declares; `{}` when none (see [Input limits](#input-limits)) |
 | `require_priced_model` | boolean   | Refuse a model call on this provider whose model no price row covers. `false` by default. See [Priced models](./projects.md#priced-models) |
+| `system_tags`   | object           | Pairs only an unrestricted credential writes (see [System tags](./iam.md#system-tags)); a [spend binding](./spend-bindings.md#what-is-charged) reads them to decide whether the provider's usage is charged |
 | `created_at`    | string           | ISO 8601 creation timestamp                               |
 | `updated_at`    | string           | ISO 8601 last-updated timestamp                           |
 

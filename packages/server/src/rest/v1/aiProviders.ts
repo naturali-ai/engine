@@ -24,6 +24,7 @@ import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
 import { requireAllowed } from './resourceAccess';
 import { authorizeSharedUse } from './sharedAccess';
+import { registerSystemTagRoutes } from './tagRoutes';
 
 const aiProvidersRouter = new Router<Context>();
 
@@ -103,6 +104,7 @@ aiProvidersRouter.get('/ai-providers/:ai_provider_id', async (ctx: Context) => {
         type: 'ai_provider',
         id: provider.id,
       }),
+      systemTagBags: [provider.system_tags],
     },
     notFound: notFound({ noun: 'AI provider', id: ctx.params.ai_provider_id }),
   });
@@ -144,6 +146,7 @@ const authorizeProviderPrices = async (args: {
         type: 'ai_provider',
         id: provider.id,
       }),
+      systemTagBags: [provider.system_tags],
     },
     notFound: notFound({ noun: 'AI provider', id: ctx.params.ai_provider_id }),
   });
@@ -258,6 +261,7 @@ aiProvidersRouter.patch(
           type: 'ai_provider',
           id: existing.id,
         }),
+        systemTagBags: [existing.system_tags],
       },
       notFound: notFound({
         noun: 'AI provider',
@@ -334,6 +338,7 @@ aiProvidersRouter.get(
           type: 'ai_provider',
           id: existing.id,
         }),
+        systemTagBags: [existing.system_tags],
       },
       notFound: notFound({
         noun: 'AI provider',
@@ -369,6 +374,7 @@ aiProvidersRouter.delete(
           type: 'ai_provider',
           id: existing.id,
         }),
+        systemTagBags: [existing.system_tags],
       },
       notFound: notFound({
         noun: 'AI provider',
@@ -383,5 +389,38 @@ aiProvidersRouter.delete(
     ctx.status = 204;
   }
 );
+
+registerSystemTagRoutes({
+  router: aiProvidersRouter,
+  path: '/ai-providers/:ai_provider_id/system-tags',
+  resolve: async ({ ctx }) => {
+    const provider = await getAiProvider({ id: ctx.params.ai_provider_id });
+    if (!provider) {
+      throw notFound({ noun: 'AI provider', id: ctx.params.ai_provider_id });
+    }
+    await requireAllowed({
+      ctx,
+      check: {
+        projectPublicId: provider.project_id!,
+        action: 'ai-providers:UpdateAiProvider',
+        resource: projectSrn({
+          projectId: provider.project_id!,
+          type: 'ai_provider',
+          id: provider.id,
+        }),
+        systemTagBags: [provider.system_tags],
+      },
+      notFound: notFound({
+        noun: 'AI provider',
+        id: ctx.params.ai_provider_id,
+      }),
+    });
+    return provider;
+  },
+  action: 'ai-providers:UpdateAiProviderSystemTags',
+  target: ({ resource }) => {
+    return { type: 'ai_provider', publicId: resource.id };
+  },
+});
 
 export { aiProvidersRouter };

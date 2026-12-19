@@ -71,6 +71,7 @@ const mapAiProvider = (instance: AiProviderRow) => {
     model_input_modalities: instance.modelInputModalities ?? {},
     model_input_limits: instance.modelInputLimits ?? {},
     require_priced_model: instance.requirePricedModel,
+    system_tags: instance.systemTags,
     created_at: instance.createdAt,
     updated_at: instance.updatedAt,
   };

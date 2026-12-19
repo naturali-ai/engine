@@ -19,7 +19,7 @@ import type { JudgeBinding } from './evaluationScorerModels';
 import { meterCompletion, routedMaxRetries } from './modelRoutes';
 import { isPlainObject } from './plainObject';
 import { resolveProjectScopedModel } from './projectScopedModel';
-import { assertProjectSpendWithinQuota } from './quotaEnforcement';
+import { assertProjectSpendWithinQuota } from './quotaGates';
 
 const log = createDebug('naturali-engine:evaluations');
 

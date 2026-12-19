@@ -23,6 +23,7 @@ export {
   type OrganizationQuotaRefusals,
   type OrganizationRefusalMetric,
   parseOrganizationQuotaRefusals,
+  relayedRefusal,
 } from './organizationQuotaRefusals';
 export {
   DEFAULT_RESOLUTION,

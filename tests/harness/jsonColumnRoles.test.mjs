@@ -172,6 +172,7 @@ const ROLES = {
     'Project.guardrailIds',
     'Session.toolContext',
     'Share.cap',
+    'SpendBinding.chargesProviderSystemTags',
     'Task.activeDispatch',
     'Task.lastResult',
     'Task.payload',
@@ -217,6 +218,7 @@ const ROLES = {
   query: [
     'Actor.systemTags',
     'Actor.tags',
+    'AiProvider.systemTags',
     'ActorToken.policyIds',
     'Agent.policyIds',
     'CollectionItem.data',

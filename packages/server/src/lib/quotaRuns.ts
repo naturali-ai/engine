@@ -19,6 +19,7 @@ import {
   windowKeyFor,
   windowResetsAt,
 } from './quotaWindows';
+import { assertSpendPayable } from './spendBindingCharges';
 
 const log = createDebug('naturali-engine:quotas');
 
@@ -107,13 +108,15 @@ export const evaluateRunQuotas = async (args: {
 };
 
 /**
- * Refuses a run over an `enforce` `runs` quota. Fails open on an
- * infrastructure error, as every quota gate does: a quota is cost control,
- * not authorization.
+ * Refuses a run its organization's spend binding cannot pay, then one over
+ * an `enforce` `runs` quota. The quota fails open on an infrastructure
+ * error, as every quota gate does: a quota is cost control, not
+ * authorization.
  */
 export const assertRunWithinQuota = async (args: {
   projectId: number;
 }): Promise<void> => {
+  await assertSpendPayable(args);
   let breach: WindowedQuotaBreach | null;
   try {
     breach = await evaluateRunQuotas(args);
