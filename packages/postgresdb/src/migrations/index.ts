@@ -136,6 +136,7 @@ import { systemTags } from './2026-12-17-systemTags';
 import { systemTagsContracted } from './2026-12-17-systemTagsContracted';
 import { workTags } from './2026-12-17-workTags';
 import { aiProviderSystemTags } from './2026-12-19-aiProviderSystemTags';
+import { ledgerTransferAllowBelowMinBalance } from './2026-12-19-ledgerTransferAllowBelowMinBalance';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -293,4 +294,5 @@ export const MIGRATIONS: Migration[] = [
   formationMetadataJsonbContracted,
   workTags,
   aiProviderSystemTags,
+  ledgerTransferAllowBelowMinBalance,
 ];

@@ -8,10 +8,9 @@ import {
 } from './ledgerTransferWrite';
 
 /**
- * Transfers only the server itself writes: a debit that may cross the
- * source's `min_balance`, such as a charge already incurred. No route or
- * tool imports this module (`tests/harness/ledgerBoundary.test.mjs`), so no
- * caller's request reaches the mode.
+ * Transfers the server itself writes, crossing the source's `min_balance`
+ * unasked, such as a charge already incurred. No route or tool imports this
+ * module (`tests/harness/ledgerBoundary.test.mjs`).
  */
 
 type DraftFields = {
@@ -33,6 +32,8 @@ const draftOf = (args: DraftFields): TransferDraft => {
     description: args.description,
     metadata: args.metadata,
     reversesTransferId: null,
+    floor: 'allow_below_min',
+    allowBelowMinBalance: false,
   };
 };
 
@@ -105,7 +106,6 @@ export const chargeWithinTransaction = async (
   const { created } = await writeLedgerTransfers({
     ledger,
     drafts: [draftOf({ ...args, amount })],
-    floor: 'allow_below_min',
     claim: null,
     within: args.transaction,
   });

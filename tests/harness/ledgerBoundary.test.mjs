@@ -131,22 +131,34 @@ describe('below-floor transfers', () => {
     );
   });
 
-  test('allow_below_min is named only by the writer and the internal entry', () => {
+  test('the allow_below_min mode is named only by the ledgers lib', () => {
     const naming = serverFiles.filter((entry) => {
-      return sourceOf(entry).includes('allow_below_min');
+      return sourceOf(entry).includes("'allow_below_min'");
     });
     assert.deepEqual(naming, [
       'lib/ledgerInternal.ts',
-      'lib/ledgerTransferWrite.ts',
+      'lib/ledgerTransferDrafts.ts',
+      'lib/ledgerTransfers.ts',
     ]);
   });
 
-  test('the public transfers always enforce the floor', () => {
+  test("a caller's transfer takes its floor mode only from its own flag", () => {
     const source = sourceOf('lib/ledgerTransfers.ts');
-    const floors = [...source.matchAll(/floor:\s*'([\w_]+)'/g)].map((m) => {
+    const floors = [...source.matchAll(/floor:\s*([^,\n]+)/g)].map((m) => {
       return m[1];
     });
     assert.ok(floors.length > 0);
-    assert.deepEqual([...new Set(floors)], ['enforce']);
+    assert.deepEqual([...new Set(floors)], ['floorOf(body)']);
+    assert.match(
+      source,
+      /allow_below_min_balance === true \? 'allow_below_min' : 'enforce'/
+    );
+  });
+
+  test('the transfer routes ask the overdraw action for a flagged write', () => {
+    assert.match(
+      sourceOf('rest/v1/ledgerTransfers.ts'),
+      /'ledgers:OverdrawLedgerAccount'/
+    );
   });
 });

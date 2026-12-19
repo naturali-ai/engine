@@ -52,7 +52,7 @@ Each charge is a [transfer](./ledgers.md#transfers) from `payer.key` to `to`, wr
 - `amount` is `cost_usd` rounded up to the ledger's `scale`.
 - `external_ref` is the usage event's id (`ue_…`), so a usage event is charged once.
 - `metadata` is `{ project_id, provider_id, source, usage_event_id }`.
-- The transfer may take the payer below its `min_balance`: the usage already happened.
+- The transfer may take the payer below its `min_balance`: the usage already happened. Its `allow_below_min_balance` reads `false`, since no request asked for it.
 - A charge that fails (a frozen or deleted account) leaves the usage event recorded and is logged.
 
 ### Refusing spend

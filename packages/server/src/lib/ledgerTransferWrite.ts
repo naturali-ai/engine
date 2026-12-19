@@ -10,6 +10,7 @@ import type { LedgerRow } from './ledgers';
 import {
   assertDrafts,
   claimedTransfers,
+  type FloorMode,
   sameExternalRef,
   type TransferClaim,
   type TransferDraft,
@@ -25,14 +26,7 @@ import { isUniqueViolationOf } from './uniqueViolation';
 
 const log = createDebug('naturali-engine:ledgers');
 
-export type { TransferClaim, TransferDraft };
-
-/**
- * `enforce` refuses a debit below the source's `min_balance`;
- * `allow_below_min` writes it anyway, for an internal caller only
- * (`lib/ledgerInternal.ts`).
- */
-export type FloorMode = 'enforce' | 'allow_below_min';
+export type { FloorMode, TransferClaim, TransferDraft };
 
 const EXTERNAL_REF_INDEX = 'ledger_transfers_ledger_id_external_ref_unique';
 const IDEMPOTENCY_INDEX = 'ledger_transfers_ledger_id_idempotency_unique';
@@ -96,13 +90,12 @@ type Posting = {
   toAfter: bigint | null;
 };
 
-/** Each draft's balances after it, checked against the source's floor. */
+/** Each draft's balances after it, its debit checked by its own floor mode. */
 const post = (args: {
   ledger: LedgerRow;
   drafts: TransferDraft[];
   accounts: Map<string, AccountRow>;
   locked: Map<number, AccountRow>;
-  floor: FloorMode;
 }): { postings: Posting[]; counters: Map<number, bigint> } => {
   const counters = new Map<number, bigint>();
   for (const [id, row] of args.locked) counters.set(id, BigInt(row.balance));
@@ -124,7 +117,7 @@ const post = (args: {
     if (from.minBalance !== null) {
       const balance = counters.get(from.id as number) ?? 0n;
       fromAfter = balance - draft.amount;
-      if (args.floor === 'enforce' && fromAfter < BigInt(from.minBalance)) {
+      if (draft.floor === 'enforce' && fromAfter < BigInt(from.minBalance)) {
         const scale = args.ledger.scale;
         throw new DomainError(
           'LEDGER_INSUFFICIENT_BALANCE',
@@ -211,6 +204,7 @@ const record = async (args: {
         description: draft.description,
         metadata: draft.metadata,
         reversesTransferId: draft.reversesTransferId,
+        allowBelowMinBalance: draft.allowBelowMinBalance,
         idempotencyKey: args.claim?.key ?? null,
         idempotencyDigest: args.claim?.digest ?? null,
         idempotencyPosition: position,
@@ -244,7 +238,6 @@ const record = async (args: {
 const attempt = (args: {
   ledger: LedgerRow;
   drafts: TransferDraft[];
-  floor: FloorMode;
   claim: TransferClaim | null;
   within?: Transaction;
 }): Promise<{ ids: number[]; created: boolean }> => {
@@ -279,7 +272,6 @@ const attempt = (args: {
       drafts: pending,
       accounts,
       locked,
-      floor: args.floor,
     });
     const written = await record({
       ...args,
@@ -303,16 +295,14 @@ const attempt = (args: {
 export const writeLedgerTransfers = async (args: {
   ledger: LedgerRow;
   drafts: TransferDraft[];
-  floor: FloorMode;
   claim: TransferClaim | null;
   within?: Transaction;
 }): Promise<{ ids: number[]; created: boolean }> => {
   assertDrafts(args.drafts);
   log(
-    'writeLedgerTransfers: ledger=%s count=%d floor=%s',
+    'writeLedgerTransfers: ledger=%s count=%d',
     args.ledger.publicId,
-    args.drafts.length,
-    args.floor
+    args.drafts.length
   );
   const claim = args.claim;
   if (claim) {

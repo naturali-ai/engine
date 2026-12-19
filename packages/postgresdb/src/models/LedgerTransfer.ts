@@ -110,6 +110,13 @@ export class LedgerTransfer extends Model {
   @Column({ type: DataType.JSON, allowNull: true })
   declare metadata: Record<string, unknown> | null;
 
+  /**
+   * The request asked to cross the source's `min_balance`; a server charge
+   * crosses it without asking and stores `false`.
+   */
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
+  declare allowBelowMinBalance: boolean;
+
   @ForeignKey(() => {
     return LedgerTransfer;
   })

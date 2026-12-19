@@ -456,6 +456,17 @@ describe('spend bindings', () => {
 
       expect((await generate(t.agentId)).status).toBe(200);
       expect(await balanceOf(ledgers, ledger.id)).toBe('-0.50');
+      // The flag records what a caller asked; a charge asked nothing.
+      const entries = await ledgers
+        .api()
+        .get(`/api/v1/ledgers/${ledger.id}/accounts/wallet/entries`);
+      const charge = await ledgers
+        .api()
+        .get(
+          `/api/v1/ledgers/${ledger.id}/transfers/${entries.body.data[0].transfer_id}`
+        );
+      expect(charge.status).toBe(200);
+      expect(charge.body.allow_below_min_balance).toBe(false);
 
       const refused = await generate(t.agentId);
       expect(refused.status).toBe(402);

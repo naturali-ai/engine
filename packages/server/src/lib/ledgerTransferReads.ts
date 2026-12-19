@@ -43,6 +43,7 @@ export const mapTransfer = (args: { ledger: LedgerRow; row: TransferRow }) => {
     description: row.description ?? null,
     metadata: row.metadata ?? undefined,
     reverses_transfer_id: row.reverses?.publicId ?? null,
+    allow_below_min_balance: row.allowBelowMinBalance,
     created_at: row.createdAt,
   };
 };
