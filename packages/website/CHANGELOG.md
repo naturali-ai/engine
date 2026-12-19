@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.184.0](https://github.com/naturali-ai/engine/compare/v0.183.0...v0.184.0) (2026-12-19)
+
+### Bug Fixes
+
+* **server:** session and conversation generate honour the model override ([#2591](https://github.com/naturali-ai/engine/issues/2591)) ([a87cb5f](https://github.com/naturali-ai/engine/commit/a87cb5f74050d63f16379bc2992da4414ade070b))
+
+### Features
+
+* **server:** spend bindings charge an organization's priced usage to a ledger account ([#2592](https://github.com/naturali-ai/engine/issues/2592)) ([80836ff](https://github.com/naturali-ai/engine/commit/80836ff9cc5463fa3976f9d19623ff129a7d4749))
+
 # [0.183.0](https://github.com/naturali-ai/engine/compare/v0.182.0...v0.183.0) (2026-12-19)
 
 ### Features
