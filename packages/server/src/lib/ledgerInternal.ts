@@ -33,6 +33,7 @@ const draftOf = (args: DraftFields): TransferDraft => {
     metadata: args.metadata,
     reversesTransferId: null,
     floor: 'allow_below_min',
+    allowBelowMinBalance: false,
   };
 };
 

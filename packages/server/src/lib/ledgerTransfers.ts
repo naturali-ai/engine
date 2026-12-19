@@ -86,6 +86,7 @@ const readDraft = (args: {
     metadata: parseMetadataBag(body.metadata ?? undefined) ?? null,
     reversesTransferId: null,
     floor: floorOf(body),
+    allowBelowMinBalance: body.allow_below_min_balance === true,
   };
 };
 
@@ -105,7 +106,7 @@ const draftsDigest = (args: {
         description: draft.description,
         metadata: draft.metadata,
         reverses: draft.reversesTransferId,
-        allow_below_min_balance: draft.floor === 'allow_below_min',
+        allow_below_min_balance: draft.allowBelowMinBalance,
       };
     }),
   });
@@ -194,6 +195,7 @@ const reversalDraft = (args: {
       parseMetadataBag(body.metadata ?? undefined) ?? original.metadata ?? null,
     reversesTransferId: original.id as number,
     floor: floorOf(body),
+    allowBelowMinBalance: body.allow_below_min_balance === true,
   };
 };
 

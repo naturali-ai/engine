@@ -204,7 +204,7 @@ const record = async (args: {
         description: draft.description,
         metadata: draft.metadata,
         reversesTransferId: draft.reversesTransferId,
-        allowBelowMinBalance: draft.floor === 'allow_below_min',
+        allowBelowMinBalance: draft.allowBelowMinBalance,
         idempotencyKey: args.claim?.key ?? null,
         idempotencyDigest: args.claim?.digest ?? null,
         idempotencyPosition: position,

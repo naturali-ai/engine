@@ -61,7 +61,7 @@ Use a ledger for prepaid credit, wallets, allowances or any balance that must ne
 | `description` | string \| null | Free text |
 | `metadata` | object \| null | A JSON object of your own, copied onto both entries |
 | `reverses_transfer_id` | string \| null | The transfer this one reverses |
-| `allow_below_min_balance` | boolean | The debit was written without the source's floor check; see [Below the floor](#below-the-floor) |
+| `allow_below_min_balance` | boolean | The request asked to write the debit without the source's floor check; see [Below the floor](#below-the-floor) |
 | `created_at` | string | ISO 8601 creation timestamp |
 
 ### Entry
@@ -106,7 +106,7 @@ A `frozen` account refuses every debit with `409 LEDGER_ACCOUNT_FROZEN` and stil
 
 ### Below the floor
 
-A transfer, each transfer of a batch, and a reversal take `allow_below_min_balance` (default `false`). With `true`, the debit is written without the floor check, so it may take a bounded source below its `min_balance`, such as a charge already incurred; a frozen source is still refused, and an unbounded source is unaffected. In a batch each transfer is checked by its own flag, and the batch stays all or none. The flag is stored on the transfer and is one of the values [Exactly once](#exactly-once) compares.
+A transfer, each transfer of a batch, and a reversal take `allow_below_min_balance` (default `false`). With `true`, the debit is written without the floor check, so it may take a bounded source below its `min_balance`, such as a charge already incurred; a frozen source is still refused, and an unbounded source is unaffected. In a batch each transfer is checked by its own flag, and the batch stays all or none. The flag is stored on the transfer as the request sent it, and is one of the values [Exactly once](#exactly-once) compares. A charge a [spend binding](./spend-bindings.md#charges) writes crosses the floor without asking, so it reads `false`.
 
 ### Exactly once
 

@@ -1236,7 +1236,9 @@ components:
           example: ltr_V1StGXR8Z5jdHi6B
         allow_below_min_balance:
           type: boolean
-          description: The debit was written without the source's `min_balance` check.
+          description:
+            The request set `allow_below_min_balance`, so the debit was written
+            without the source's `min_balance` check.
           example: false
         created_at:
           type: string

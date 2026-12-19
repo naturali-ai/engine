@@ -138,7 +138,6 @@ describe('below-floor transfers', () => {
     assert.deepEqual(naming, [
       'lib/ledgerInternal.ts',
       'lib/ledgerTransferDrafts.ts',
-      'lib/ledgerTransferWrite.ts',
       'lib/ledgerTransfers.ts',
     ]);
   });

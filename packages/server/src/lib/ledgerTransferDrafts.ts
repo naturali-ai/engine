@@ -22,6 +22,8 @@ export type TransferDraft = {
   metadata: Record<string, unknown> | null;
   reversesTransferId: number | null;
   floor: FloorMode;
+  /** The caller's `allow_below_min_balance`, stored and compared on replay. */
+  allowBelowMinBalance: boolean;
 };
 
 export type TransferClaim = { key: string; digest: string };
@@ -37,7 +39,7 @@ const draftDigest = (args: {
     description: args.draft.description,
     metadata: args.draft.metadata,
     reverses: args.draft.reversesTransferId,
-    below_min: args.draft.floor === 'allow_below_min',
+    below_min: args.draft.allowBelowMinBalance,
   });
 };
 
