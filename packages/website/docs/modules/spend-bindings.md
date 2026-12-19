@@ -42,8 +42,8 @@ The deployment's operator writes one binding per organization. Every priced mode
 
 - Only `llm_tokens` usage events with a `cost_usd` above zero are charged; an unpriced call charges nothing.
 - `charges.embeddings` (default `true`) decides whether embedding events are charged, whatever their provider.
-- `charges.provider_system_tags` maps a [system tag](./iam.md#system-tags) key to the values billed to the binding, such as `{ "billing_payer": ["platform"] }`. A provider whose `system_tags` carry none of the keys is unclassified and is charged; a provider carrying a key is charged only when its value is listed. `{}` charges every provider.
-- The operator classifies a provider through [`PUT /api/v1/ai-providers/{ai_provider_id}/system-tags`](/docs/api/ai-providers/replace-ai-provider-system-tags).
+- `charges.provider_system_tags` maps a [system tag](./iam.md#system-tags) key to the values billed to the binding, such as `{ "billing_payer": ["platform"] }`. A provider is charged only when its `system_tags` carry a listed value under one of the keys; one carrying none of them, or another value, is not. `{}` charges every provider.
+- The operator classifies a provider at create, with `system_tags` on [`POST /api/v1/ai-providers`](/docs/api/ai-providers/create-ai-provider), or later through [`PUT /api/v1/ai-providers/{ai_provider_id}/system-tags`](/docs/api/ai-providers/replace-ai-provider-system-tags). Usage with no provider is charged only under `{}`.
 
 ### Charges
 

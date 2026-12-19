@@ -394,7 +394,7 @@ describe('spend bindings', () => {
       expect(await balanceOf(ledgers, ledger.id)).toBe('2.00');
     });
 
-    test('a provider whose system tag the binding does not list is not charged', async () => {
+    test('a provider the binding does not list is not charged', async () => {
       const t = await tenant();
       const { ledger, ledgers } = await wallet('2.00');
       await bind({
@@ -404,6 +404,10 @@ describe('spend bindings', () => {
           charges: { provider_system_tags: { billing_class: ['platform'] } },
         },
       });
+
+      expect((await generate(t.agentId)).status).toBe(200);
+      expect(await balanceOf(ledgers, ledger.id)).toBe('2.00');
+
       const tagged = await admin()
         .put(`/api/v1/ai-providers/${t.aiProviderId}/system-tags`)
         .send({ billing_class: 'tenant' });

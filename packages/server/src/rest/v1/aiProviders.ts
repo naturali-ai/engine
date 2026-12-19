@@ -24,7 +24,7 @@ import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
 import { requireAllowed } from './resourceAccess';
 import { authorizeSharedUse } from './sharedAccess';
-import { registerSystemTagRoutes } from './tagRoutes';
+import { readCreateSystemTags, registerSystemTagRoutes } from './tagRoutes';
 
 const aiProvidersRouter = new Router<Context>();
 
@@ -41,6 +41,7 @@ type CreateAiProviderBody = {
   model_input_modalities?: ModelInputModalities;
   model_input_limits?: ModelInputLimits;
   require_priced_model?: boolean;
+  system_tags?: unknown;
 };
 
 const validateCreateAiProviderBody = (
@@ -203,6 +204,11 @@ aiProvidersRouter.post('/ai-providers', async (ctx: Context) => {
   if (validationError) {
     throw new DomainError('VALIDATION_FAILED', validationError);
   }
+  const systemTags = await readCreateSystemTags({
+    ctx,
+    action: 'ai-providers:UpdateAiProviderSystemTags',
+    systemTags: body.system_tags,
+  });
 
   const targetProjectId = await resolveWriteProjectId({
     ctx,
@@ -234,6 +240,7 @@ aiProvidersRouter.post('/ai-providers', async (ctx: Context) => {
     modelInputModalities: body.model_input_modalities,
     modelInputLimits: body.model_input_limits,
     requirePricedModel: body.require_priced_model,
+    systemTags,
     isAllowed: ctx.authUser.isAllowed,
   });
 

@@ -192,6 +192,14 @@ paths:
                   type: boolean
                   default: false
                   description: "When `true`, a generation on this provider whose model no price-book row covers is refused with `MODEL_NOT_PRICED` (409) before the provider is called, as the project's `require_priced_model` does for every provider of the project."
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix the provider
+                    carries from its create, validated as the `system-tags`
+                    write validates them. Unrestricted credential only; any
+                    other is `403 FORBIDDEN`.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
       responses:
         '201':
           description: AI provider created successfully

@@ -198,6 +198,8 @@ export const createAiProvider = async (args: {
   modelInputModalities?: ModelInputModalities;
   modelInputLimits?: ModelInputLimits;
   requirePricedModel?: boolean;
+  /** The operator's keys, already held to `resolveOperatorSystemTags`. */
+  systemTags?: Record<string, string>;
   isAllowed: IsAllowedFn;
 }) => {
   await assertEndpointSecretUse(args);
@@ -236,6 +238,7 @@ export const createAiProvider = async (args: {
     modelAliasesOnly: args.modelAliasesOnly ?? false,
     ...storedModelDeclarations(args),
     requirePricedModel: args.requirePricedModel ?? false,
+    systemTags: args.systemTags ?? {},
   });
   return mapAiProvider(await aiProviders.reload(instance));
 };
