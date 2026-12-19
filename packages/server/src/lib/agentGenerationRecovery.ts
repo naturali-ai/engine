@@ -17,6 +17,7 @@ import {
   type TypedAgent,
 } from './agentGenerationTypes';
 import { resolveAgentModel } from './agentModelResolution';
+import { withTurnOverrides } from './agentServedVersion';
 import { resolveAgentToolSurface } from './agentToolSurface';
 import { withUnavailableToolsNote } from './agentToolUnavailable';
 import {
@@ -254,6 +255,8 @@ type PendingStateDb = {
   remainingDepth: number | null;
   /** The turn's `connection_notice`; absent reads as on. */
   connectionNotice?: boolean;
+  /** The model the turn ran on; absent or `null` reads as the agent's. */
+  model?: string | null;
   /** Absent on a pause that kept no window. */
   replayed?: ReplayedWindow | null;
 };
@@ -382,17 +385,21 @@ export const recoverPendingFromDb = async (args: {
   if (!gen?.trace || gen.agentPublicId !== args.agentId) return undefined;
 
   // The turn resumes in the project it ran in, which a shared agent's is not.
-  const typedAgent = await resolveAgentForGeneration({
+  const servedAgent = await resolveAgentForGeneration({
     agentId: args.agentId,
     runProjectId: gen.projectId,
   });
-  if (!typedAgent) return undefined;
+  if (!servedAgent) return undefined;
   // After the scope check, so a refusal never confirms a generation the caller
   // cannot reach. The stored state outlives the pause it was written for.
   if (gen.status !== 'requires_action') {
     throw notAwaitingToolOutputs(args.generationId);
   }
   if (!pendingState) return undefined;
+  const typedAgent = withTurnOverrides({
+    typedAgent: servedAgent,
+    model: pendingState.model ?? undefined,
+  });
 
   return buildPendingFromState({
     generationId: args.generationId,

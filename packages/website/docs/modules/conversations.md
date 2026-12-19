@@ -173,6 +173,8 @@ POST /api/v1/conversations/:id/generate?wait=true
 
 By default the call runs in the background and returns `202 Accepted` once the turn's generation record exists (`{ "status": "accepted", "conversation_id": "conv_...", "generation_id": "gen_...", "trace_id": "trace_..." }`); poll [`GET /generations/{generation_id}`](/docs/api/generations/get-generation) for the generation and [`GET /conversations/:id/messages`](/docs/api/conversations/list-conversation-messages) for the reply. The agent is resolved **synchronously**, so an unknown `agent_id` is a `404`, and one the caller may not run (`agents:CreateAgentGeneration` on it) is a `403`. It is one of the conversation's project's own agents or one another project [shares](./shares.md#using-a-shared-agent) with it; a shared agent's turn is recorded and metered in the conversation's project.
 
+`model` replaces the agent's model for the turn, on the same terms as a [session turn](./sessions.md#auto-generate): only an agent that pins an AI provider serving it.
+
 A conversation with no message to answer is refused with `400 NO_MESSAGE_TO_ANSWER` before any generation is recorded, in either mode.
 
 A generated reply keeps the turn's tool calls, tool results and reasoning, and the next turn replays its text, tool calls and tool results as model input, but not its reasoning. The [vendor options](./generations.md#vendor-options) that replay needs are stored beside the message and never served.

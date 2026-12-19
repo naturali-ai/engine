@@ -58,9 +58,8 @@ const buildTypedAgentFromConfig = (args: {
     name: configString(config.name),
     instructions: configString(config.instructions),
     model: configString(config.model),
-    // A version archived before the `tool_ids`/`tools` shorthands were removed
-    // still carries them, but they were derived views of this same list, so
-    // only `tool_bindings` is replayed.
+    // An archived config can carry `tool_ids`/`tools`, derived views of this
+    // same list, so only `tool_bindings` is replayed.
     toolBindings: configToolBindings(config.tool_bindings),
     maxSteps: configNumber(config.max_steps),
     toolChoice: configStringOrObject(config.tool_choice),
@@ -92,21 +91,23 @@ const buildTypedAgentFromConfig = (args: {
 };
 
 /**
- * The served config with its output schema replaced, for the one caller that
- * brings its own: a decider, whose question set compiles to the schema its
- * answer must satisfy. Enumerated like {@link buildTypedAgentFromConfig},
+ * The served config with what one turn brings of its own: a decider's output
+ * schema, a request's `model`. Enumerated like {@link buildTypedAgentFromConfig},
  * since the live agent is a model instance a spread would empty.
  */
-export const withOutputSchema = (args: {
+export const withTurnOverrides = (args: {
   typedAgent: TypedAgent;
   outputSchema?: Record<string, unknown>;
+  model?: string;
 }): TypedAgent => {
-  const { typedAgent, outputSchema } = args;
-  if (outputSchema === undefined) return typedAgent;
+  const { typedAgent } = args;
+  if (args.outputSchema === undefined && args.model === undefined) {
+    return typedAgent;
+  }
   return {
     name: typedAgent.name,
     instructions: typedAgent.instructions,
-    model: typedAgent.model,
+    model: args.model ?? typedAgent.model,
     toolBindings: typedAgent.toolBindings,
     maxSteps: typedAgent.maxSteps,
     toolChoice: typedAgent.toolChoice,
@@ -119,7 +120,7 @@ export const withOutputSchema = (args: {
     maxOutputTokens: typedAgent.maxOutputTokens,
     reasoning: typedAgent.reasoning,
     knowledgeConfig: typedAgent.knowledgeConfig,
-    outputSchema,
+    outputSchema: args.outputSchema ?? typedAgent.outputSchema,
     promptCaching: typedAgent.promptCaching,
     timezone: typedAgent.timezone,
     citationConfig: typedAgent.citationConfig,

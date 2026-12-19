@@ -11,11 +11,11 @@ import { type AgentAuthority, resolveAgentAuthority } from './agentAuthority';
 import { resolveAgentForGeneration } from './agentGenerationRecovery';
 import { ownerProjectId, type TypedAgent } from './agentGenerationTypes';
 import { agentOwnKnowledge } from './agentKnowledge';
-import { resolveAgentModel } from './agentModelResolution';
+import { assertModelOverride, resolveAgentModel } from './agentModelResolution';
 import { assertSurfaceOffersNamedTools } from './agentNamedTools';
 import {
   resolveServedAgentVersion,
-  withOutputSchema,
+  withTurnOverrides,
 } from './agentServedVersion';
 import { normalizeToolChoice, type TurnToolChoice } from './agentStepRules';
 import { readAgentToolBindings, splitToolBindings } from './agentToolBindings';
@@ -147,7 +147,13 @@ const resolveGenerationModel = async (args: {
   typedAgent: TypedAgent;
   /** The turn's input, refused here when the model declares it cannot read it. */
   messages: Array<{ role: string; content: unknown }>;
+  /** The request's `model`, already applied to `typedAgent`. */
+  modelOverride: string | undefined;
 }): Promise<{ model: LanguageModel }> => {
+  await assertModelOverride({
+    typedAgent: args.typedAgent,
+    model: args.modelOverride,
+  });
   const resolution = await resolveAgentModel(args.typedAgent);
 
   /* istanbul ignore next -- see the failure docs on resolveAgentModel */
@@ -286,8 +292,10 @@ export type BuildGenerationContextArgs = {
   actorId?: string | null;
   /** Forces one archived agent version — see `resolveServedAgentVersion`. */
   pinnedAgentVersion?: number | null;
-  /** Replaces the served output schema — see `withOutputSchema`. */
+  /** Replaces the served output schema — see `withTurnOverrides`. */
   outputSchemaOverride?: Record<string, unknown>;
+  /** Replaces the served model — see `withTurnOverrides`. */
+  model?: string;
   /** The generation this turn continues, whose counts it starts from. */
   initiatorGenerationId?: string | null;
   /** The conversation this turn answers, whose messages' counts it adds. */
@@ -335,9 +343,10 @@ const resolveTurnAgent = async (
   });
   return {
     agentVersion: served.agentVersion,
-    typedAgent: withOutputSchema({
+    typedAgent: withTurnOverrides({
       typedAgent: served.typedAgent,
       outputSchema: args.outputSchemaOverride,
+      model: args.model,
     }),
     clock: resolveGenerationClock({
       requestedTimezone: args.timezone,
@@ -435,6 +444,7 @@ export const buildGenerationContext = async (
     agentId: args.agentId,
     typedAgent,
     messages: resolvedMessages,
+    modelOverride: args.model,
   });
 
   // Generated up front (before tool resolution) so the approval gate can freeze
