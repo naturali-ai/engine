@@ -11,6 +11,7 @@ import {
   transferNotFound,
 } from './ledgerTransferReads';
 import {
+  type FloorMode,
   type TransferClaim,
   type TransferDraft,
   writeLedgerTransfers,
@@ -20,8 +21,8 @@ import { stableDigest } from './stableDigest';
 import { isUniqueViolationOf } from './uniqueViolation';
 
 /**
- * The transfers callers reach: every write here keeps the source's floor.
- * Writing below it is `lib/ledgerInternal.ts`'s alone.
+ * The transfers callers reach: a write keeps the source's floor unless its
+ * request sets `allow_below_min_balance`, which the route authorizes.
  */
 
 const log = createDebug('naturali-engine:ledgers');
@@ -54,6 +55,12 @@ export type TransferBody = {
   external_ref?: string;
   description?: string;
   metadata?: unknown;
+  allow_below_min_balance?: boolean;
+};
+
+/** The request's floor mode: the flag is the only way a caller crosses it. */
+const floorOf = (body: { allow_below_min_balance?: boolean }): FloorMode => {
+  return body.allow_below_min_balance === true ? 'allow_below_min' : 'enforce';
 };
 
 const readDraft = (args: {
@@ -78,6 +85,7 @@ const readDraft = (args: {
     }),
     metadata: parseMetadataBag(body.metadata ?? undefined) ?? null,
     reversesTransferId: null,
+    floor: floorOf(body),
   };
 };
 
@@ -97,6 +105,7 @@ const draftsDigest = (args: {
         description: draft.description,
         metadata: draft.metadata,
         reverses: draft.reversesTransferId,
+        allow_below_min_balance: draft.floor === 'allow_below_min',
       };
     }),
   });
@@ -121,7 +130,6 @@ const write = async (args: {
   const { ids, created } = await writeLedgerTransfers({
     ledger: args.ledger,
     drafts: args.drafts,
-    floor: 'enforce',
     claim: claimOf({ ...args, key: args.idempotencyKey }),
   });
   return {
@@ -156,13 +164,18 @@ export const createLedgerTransferBatch = async (args: {
   return write({ ...args, drafts, kind: 'batch' });
 };
 
+export type ReversalBody = Pick<
+  TransferBody,
+  'external_ref' | 'description' | 'metadata' | 'allow_below_min_balance'
+>;
+
 type TransferRowWithAccounts = NonNullable<
   Awaited<ReturnType<typeof findTransferRow>>
 >;
 
 const reversalDraft = (args: {
   original: TransferRowWithAccounts;
-  body: Pick<TransferBody, 'external_ref' | 'description' | 'metadata'>;
+  body: ReversalBody;
 }): TransferDraft => {
   const { original, body } = args;
   return {
@@ -180,6 +193,7 @@ const reversalDraft = (args: {
     metadata:
       parseMetadataBag(body.metadata ?? undefined) ?? original.metadata ?? null,
     reversesTransferId: original.id as number,
+    floor: floorOf(body),
   };
 };
 
@@ -201,12 +215,13 @@ const reversalOf = async (args: {
 
 /**
  * The opposite transfer, naming the original in `reverses_transfer_id`. It
- * debits the original's destination, so its floor holds as any debit's.
+ * debits the original's destination, so its floor holds unless the request
+ * sets `allow_below_min_balance`.
  */
 export const reverseLedgerTransfer = async (args: {
   ledger: LedgerRow;
   id: string;
-  body: Pick<TransferBody, 'external_ref' | 'description' | 'metadata'>;
+  body: ReversalBody;
   idempotencyKey?: string;
 }): Promise<{ transfer: MappedLedgerTransfer; created: boolean }> => {
   const original = await findTransferRow(args);

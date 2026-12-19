@@ -61,6 +61,7 @@ Use a ledger for prepaid credit, wallets, allowances or any balance that must ne
 | `description` | string \| null | Free text |
 | `metadata` | object \| null | A JSON object of your own, copied onto both entries |
 | `reverses_transfer_id` | string \| null | The transfer this one reverses |
+| `allow_below_min_balance` | boolean | The debit was written without the source's floor check; see [Below the floor](#below-the-floor) |
 | `created_at` | string | ISO 8601 creation timestamp |
 
 ### Entry
@@ -103,6 +104,10 @@ A `frozen` account refuses every debit with `409 LEDGER_ACCOUNT_FROZEN` and stil
 
 [`POST /api/v1/ledgers/{ledger_id}/transfer-batches`](/docs/api/ledgers/create-ledger-transfer-batch) writes up to 100 transfers atomically: all of them, or none when any is refused. It answers their ids, `transfer_ids`, in request order. Accounts are locked in one order, so overlapping batches never deadlock.
 
+### Below the floor
+
+A transfer, each transfer of a batch, and a reversal take `allow_below_min_balance` (default `false`). With `true`, the debit is written without the floor check, so it may take a bounded source below its `min_balance`, such as a charge already incurred; a frozen source is still refused, and an unbounded source is unaffected. In a batch each transfer is checked by its own flag, and the batch stays all or none. The flag is stored on the transfer and is one of the values [Exactly once](#exactly-once) compares.
+
 ### Exactly once
 
 A transfer carrying `external_ref` is written once per ledger. Sending the same `external_ref` with the same values answers `200` with the original transfer; different values answer `409 LEDGER_EXTERNAL_REF_CONFLICT`. Use your own id for the event being paid for, such as an order or a run.
@@ -111,7 +116,7 @@ An `Idempotency-Key` header (or `idempotency_key` in the body) replays the store
 
 ### Reversals
 
-[`POST /api/v1/ledgers/{ledger_id}/transfers/{transfer_id}/reverse`](/docs/api/ledgers/reverse-ledger-transfer) writes a new transfer moving the same amount back, with `reverses_transfer_id` naming the original. It is checked like any transfer: reversing a credit already spent is refused by the floor. A transfer is reversed at most once (`409 LEDGER_TRANSFER_ALREADY_REVERSED`, `meta.reversal_id`), and history is never rewritten.
+[`POST /api/v1/ledgers/{ledger_id}/transfers/{transfer_id}/reverse`](/docs/api/ledgers/reverse-ledger-transfer) writes a new transfer moving the same amount back, with `reverses_transfer_id` naming the original. It is checked like any transfer: reversing a credit already spent is refused by the floor, unless the reversal sets `allow_below_min_balance`. A transfer is reversed at most once (`409 LEDGER_TRANSFER_ALREADY_REVERSED`, `meta.reversal_id`), and history is never rewritten.
 
 ### Entries and statements
 
@@ -132,6 +137,7 @@ An `Idempotency-Key` header (or `idempotency_key` in the body) replays the store
 - A ledger is `srn:project/<project>/ledger/<id>`; an account is named under it, `…/ledger/<id>/ledger_account/<key>`, and a transfer `…/ledger/<id>/ledger_transfer/<id>`. A grant on the ledger reaches its accounts and transfers.
 - Account routes, and the transfer routes, check their action on the account they name, with its key as `ledgers:AccountKey`. A transfer is checked on its source account: whoever may debit `from` may pay anyone in the ledger. A batch is checked on each source it debits.
 - A reversal is checked on the transfer it reverses.
+- `allow_below_min_balance: true` also asks `ledgers:OverdrawLedgerAccount`, on each flagged transfer's source account (with `ledgers:AccountKey`) or, for a reversal, on the transfer reversed. A caller without it is refused `403` on a flagged write and unaffected on an unflagged one.
 - A read the caller may not make answers `404`; a write answers `403`.
 
 To let an actor token read and spend only its own account, bind the key to the actor:

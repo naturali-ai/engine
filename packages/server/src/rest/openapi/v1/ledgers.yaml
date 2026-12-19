@@ -641,7 +641,7 @@ paths:
         values, or the same idempotency key with the same body, returns the original
         transfer (`200`) and writes nothing. A debit below the source's `min_balance`
         is refused, checked with the source locked so concurrent transfers never cross
-        it. Both accounts must exist."
+        it, unless `allow_below_min_balance` is set. Both accounts must exist."
       operationId: createLedgerTransfer
       x-raises:
         - AGENT_NOT_FOUND
@@ -776,8 +776,9 @@ paths:
       summary: Create transfers in a batch
       description:
         'Writes up to 100 transfers in order, all or none: one refusal
-        writes none of them. Each is checked as a single transfer is, against the
-        balances the earlier ones in the batch leave.'
+        writes none of them. Each is checked as a single transfer is, by its own
+        `allow_below_min_balance`, against the balances the earlier ones in the batch
+        leave.'
       operationId: createLedgerTransferBatch
       x-raises:
         - AGENT_NOT_FOUND
@@ -915,8 +916,8 @@ paths:
         Writes the opposite transfer, from the original's `to` back to
         its `from`, naming the original in `reverses_transfer_id`. A transfer is reversed
         once; again is `409 LEDGER_TRANSFER_ALREADY_REVERSED`. The reversal debits
-        the original's destination, so its `min_balance` holds. `metadata` defaults
-        to the original's.
+        the original's destination, so its `min_balance` holds unless `allow_below_min_balance`
+        is set. `metadata` defaults to the original's.
       operationId: reverseLedgerTransfer
       x-raises:
         - AGENT_NOT_FOUND
@@ -959,6 +960,8 @@ paths:
                     the original's.
                   allOf:
                     - $ref: './metadata.yaml#/components/schemas/MetadataBag'
+                allow_below_min_balance:
+                  $ref: '#/components/schemas/AllowBelowMinBalance'
                 idempotency_key:
                   type: string
                   maxLength: 255
@@ -1184,6 +1187,16 @@ components:
             The transfer's deduplication key; the same key with the same
             body returns the transfer it wrote (`200`), with another body it is `409
             IDEMPOTENCY_KEY_REUSED`.
+        allow_below_min_balance:
+          $ref: '#/components/schemas/AllowBelowMinBalance'
+    AllowBelowMinBalance:
+      type: boolean
+      default: false
+      description:
+        "Debits the source without its `min_balance` check, so the transfer
+        may take it below its floor; a frozen source is still refused. Asks
+        `ledgers:OverdrawLedgerAccount` beside the route's own action. Part of the
+        values `external_ref` and the idempotency key compare."
     LedgerTransfer:
       type: object
       required:
@@ -1221,6 +1234,10 @@ components:
           nullable: true
           description: The transfer this one reverses.
           example: ltr_V1StGXR8Z5jdHi6B
+        allow_below_min_balance:
+          type: boolean
+          description: The debit was written without the source's `min_balance` check.
+          example: false
         created_at:
           type: string
           format: date-time

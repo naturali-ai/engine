@@ -16,6 +16,7 @@ export const LEDGER_ACTIONS = [
   'ledgers:ListLedgerTransfers',
   'ledgers:GetLedgerTransfer',
   'ledgers:ReverseLedgerTransfer',
+  'ledgers:OverdrawLedgerAccount',
 ];
 
 let seq = 0;

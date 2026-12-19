@@ -6,6 +6,12 @@ import { readAccountKey } from './ledgerAccounts';
 import type { LedgerRow } from './ledgers';
 import { stableDigest } from './stableDigest';
 
+/**
+ * `enforce` refuses a debit below the source's `min_balance`;
+ * `allow_below_min` writes it anyway.
+ */
+export type FloorMode = 'enforce' | 'allow_below_min';
+
 /** One transfer to write, its amount in minor units. */
 export type TransferDraft = {
   from: string;
@@ -15,6 +21,7 @@ export type TransferDraft = {
   description: string | null;
   metadata: Record<string, unknown> | null;
   reversesTransferId: number | null;
+  floor: FloorMode;
 };
 
 export type TransferClaim = { key: string; digest: string };
@@ -30,6 +37,7 @@ const draftDigest = (args: {
     description: args.draft.description,
     metadata: args.draft.metadata,
     reverses: args.draft.reversesTransferId,
+    below_min: args.draft.floor === 'allow_below_min',
   });
 };
 
@@ -40,6 +48,7 @@ const rowDigest = (row: {
   description: string | null;
   metadata: Record<string, unknown> | null;
   reversesTransferId: number | null;
+  allowBelowMinBalance: boolean;
 }): string => {
   return stableDigest({
     from: row.fromAccount?.key,
@@ -48,6 +57,7 @@ const rowDigest = (row: {
     description: row.description ?? null,
     metadata: row.metadata ?? null,
     reverses: row.reversesTransferId ?? null,
+    below_min: row.allowBelowMinBalance,
   });
 };
 

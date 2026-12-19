@@ -93,6 +93,14 @@
       "operationId": "reverseLedgerTransfer",
       "action": "ledgers:ReverseLedgerTransfer",
       "description": "Reverse a transfer with the opposite transfer"
+    },
+    {
+      "operationId": "overdrawLedgerAccount",
+      "action": "ledgers:OverdrawLedgerAccount",
+      "description": "Debit an account below its min_balance: a transfer or reversal with allow_below_min_balance, asked beside its own action",
+      "condition_keys": {
+        "ledgers:AccountKey": "The key of the source account of a transfer, `from`; a reversal is checked on the transfer reversed"
+      }
     }
   ]
 }
