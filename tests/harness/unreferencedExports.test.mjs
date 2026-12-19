@@ -33,7 +33,6 @@ const TEST_SEAMS = [
   'packages/server/src/lib/generationWakeup.ts closeGenerationWakeup',
   'packages/server/src/lib/iamRegistrations.ts loadIamRegistrationConfig',
   'packages/server/src/lib/iamRegistrations.ts unregisterIamRegistrations',
-  'packages/server/src/lib/ledgerInternal.ts transferAllowingBelowMin',
   'packages/server/src/lib/mcpToolRegistrations.ts unregisterMcpTools',
   'packages/server/src/lib/modelRouteBreaker.ts resetModelRouteBreakers',
   'packages/server/src/lib/openapiSpec.ts getRequestSchemaFields',
