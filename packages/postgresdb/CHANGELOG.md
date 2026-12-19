@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.186.0](https://github.com/naturali-ai/engine/compare/v0.185.0...v0.186.0) (2026-12-19)
+
+### Features
+
+* **server:** a ledger transfer may cross its source's floor when asked ([#2599](https://github.com/naturali-ai/engine/issues/2599)) ([a2a0c89](https://github.com/naturali-ai/engine/commit/a2a0c89d7bee1cef7830f04294fd93dcfe48b60e))
+
 # [0.185.0](https://github.com/naturali-ai/engine/compare/v0.184.1...v0.185.0) (2026-12-19)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
