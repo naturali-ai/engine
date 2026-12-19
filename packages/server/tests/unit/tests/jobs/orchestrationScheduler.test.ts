@@ -11,6 +11,7 @@ import {
 import { drainQueueOnce } from 'src/lib/orchestrationWorker';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { drainOnceEnqueued } from '../../fixtures/orchestrationDrain';
 import { authenticatedTestClient } from '../../testClient';
 
 /**
@@ -78,17 +79,6 @@ const tasksOf = (run: RunInstance) => {
   return db.OrchestrationRunTask.count({
     where: { orchestrationRunId: run.id as number },
   });
-};
-
-/**
- * A sweep enqueues its task detached from the claim, so the drain waits for
- * the task row rather than racing it.
- */
-const drainOnceEnqueued = async (run: RunInstance) => {
-  for (let i = 0; i < 1000; i += 1) {
-    if ((await tasksOf(run)) > 0) break;
-  }
-  expect(await drainQueueOnce()).toBe(1);
 };
 
 /** A run started in the background and parked on its 1s `delay` node. */
@@ -219,7 +209,7 @@ describe('wakeDueRuns', () => {
     expect(claimed.status).toBe('running');
     expect(claimed.wakeAt).toBeNull();
 
-    await drainOnceEnqueued(run);
+    await drainOnceEnqueued({ orchestrationRunId: run.id as number });
     const settled = await reload(run);
     expect(settled.status).toBe('completed');
     expect(settled.state).toMatchObject({ waited: '1s', after: 'done' });
@@ -234,7 +224,7 @@ describe('wakeDueRuns', () => {
     ]);
     expect(first + second).toBe(1);
 
-    await drainOnceEnqueued(run);
+    await drainOnceEnqueued({ orchestrationRunId: run.id as number });
     expect(await tasksOf(run)).toBe(0);
     expect((await reload(run)).status).toBe('completed');
   });
@@ -266,7 +256,7 @@ describe('wakeDueRuns', () => {
     const lease = (await reload(run)).leaseExpiresAt!.getTime();
     expect(lease).toBeGreaterThanOrEqual(before + 1234);
     expect(lease).toBeLessThanOrEqual(after + 1234);
-    await drainOnceEnqueued(run);
+    await drainOnceEnqueued({ orchestrationRunId: run.id as number });
   });
 });
 
@@ -302,7 +292,7 @@ describe('reapOrphanedRuns', () => {
     expect((await reload(orphan)).leaseExpiresAt!.getTime()).toBe(
       now.getTime() + 1234
     );
-    await drainOnceEnqueued(orphan);
+    await drainOnceEnqueued({ orchestrationRunId: orphan.id as number });
   });
 
   test.each(['', 'not-a-number', '-5'])(
@@ -318,7 +308,7 @@ describe('reapOrphanedRuns', () => {
       expect((await reload(orphan)).leaseExpiresAt!.getTime()).toBe(
         now.getTime() + 600_000
       );
-      await drainOnceEnqueued(orphan);
+      await drainOnceEnqueued({ orchestrationRunId: orphan.id as number });
     }
   );
 
@@ -343,7 +333,7 @@ describe('reapOrphanedRuns', () => {
     });
 
     expect(await reapOrphanedRuns({ now: new Date() })).toBe(1);
-    await drainOnceEnqueued(orphan);
+    await drainOnceEnqueued({ orchestrationRunId: orphan.id as number });
 
     expect((await reload(orphan)).status).toBe('completed');
     expect(await executedNodes(orphan)).toEqual(expected);
@@ -362,7 +352,7 @@ describe('reapOrphanedRuns', () => {
     });
 
     expect(await reapOrphanedRuns({ now: new Date() })).toBe(1);
-    await drainOnceEnqueued(orphan);
+    await drainOnceEnqueued({ orchestrationRunId: orphan.id as number });
 
     expect((await reload(orphan)).status).toBe('completed');
     expect(await executedNodes(orphan)).toEqual(['y']);
@@ -436,7 +426,7 @@ describe('startOrchestrationScheduler', () => {
     // The tasks were stamped available on the fake clock, ahead of the real one.
     expect(await drainQueueOnce({ now: AFTER_A_WAKE() })).toBe(2);
     expect(await wakeDueRuns({ now: AFTER_A_WAKE() })).toBe(1);
-    await drainOnceEnqueued(afterStop);
+    await drainOnceEnqueued({ orchestrationRunId: afterStop.id as number });
   });
 
   // Each case holds the clock just short of one interval and then past it:
