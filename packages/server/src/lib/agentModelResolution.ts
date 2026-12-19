@@ -2,17 +2,20 @@
  * The `LanguageModel` an agent's generation runs on: its own model route → its
  * pinned provider → the project default route.
  *
- * Implemented twice before, for a fresh turn and a resumed one, differing only
- * in how they report failure — so the chain lives here once and each caller
- * keeps its own failure mode (the fresh path throws `AI_PROVIDER_NOT_FOUND`,
- * the resumed path reports the generation unrecoverable).
+ * A fresh turn and a resumed one share the chain and differ in how they
+ * report failure: the fresh path throws `AI_PROVIDER_NOT_FOUND`, the resumed
+ * path reports the generation unrecoverable.
  *
  * Separate from `agentModel.ts` because `modelRoutes` reaches `buildModel`
  * through `modelRouteResolution`, so hosting the chain there would close a cycle.
  */
 import type { LanguageModel } from 'ai';
-import { resolveAiProviderSecret } from 'src/lib/aiProviders';
+import {
+  assertModelOfferedByProvider,
+  resolveAiProviderSecret,
+} from 'src/lib/aiProviders';
 
+import { DomainError } from '../errors';
 import { ownerProjectId, type TypedAgent } from './agentGenerationTypes';
 import { buildPricedModel } from './modelPricingGate';
 import {
@@ -84,4 +87,28 @@ export const resolveAgentModel = async (
     }),
     provider: resolved.provider,
   };
+};
+
+/**
+ * A turn's `model` replaces the model of the agent's pinned provider, the one
+ * binding that names a model of its own: a route's targets each name theirs.
+ * Refused before the turn is recorded, so a background turn never accepts it.
+ */
+export const assertModelOverride = async (args: {
+  typedAgent: TypedAgent;
+  model: string | undefined;
+}): Promise<void> => {
+  if (args.model === undefined) return;
+  const pinned = args.typedAgent.aiProvider?.publicId;
+  if (!pinned) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      'model requires an agent that pins an ai_provider_id; this agent runs on a model route, whose targets name their own models.'
+    );
+  }
+  await assertModelOfferedByProvider({
+    projectId: ownerProjectId(args.typedAgent),
+    aiProviderId: pinned,
+    model: args.model,
+  });
 };

@@ -60,6 +60,9 @@ export type CreateGenerationArgs = {
   // The schema a decider's question set compiles to. Internal only: no route
   // reads a per-call schema, so a call site cannot widen what an agent answers.
   outputSchemaOverride?: Record<string, unknown>;
+  // Replaces the agent's model for this turn (`withTurnOverrides`); only on an
+  // agent that pins an AI provider serving it.
+  model?: string;
   // Overrides the agent's `timezone` for this turn's instruction tokens.
   timezone?: unknown;
   // Off, the turn's unavailable-tools note never asks the person to connect

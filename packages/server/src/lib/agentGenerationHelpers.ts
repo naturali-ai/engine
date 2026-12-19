@@ -220,6 +220,8 @@ const storePendingGenerationState = (args: {
     toolContext: args.toolContext ?? null,
     remainingDepth: args.remainingDepth ?? null,
     connectionNotice: args.connectionNotice,
+    // The turn's own `model` is applied to `typedAgent`; a resume keeps it.
+    model: args.typedAgent.model,
     replayed: args.replayed,
   };
   // Its own column: `metadata` is the caller's bag. Awaited: a submission

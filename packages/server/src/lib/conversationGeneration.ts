@@ -63,6 +63,7 @@ const runAgentGeneration = async (args: {
   // The conversation's project, where the turn runs and is recorded.
   runProjectId: number;
   messagesForModel: Array<{ role: string; content: unknown }>;
+  model: string | undefined;
   toolContext?: Record<string, string>;
   connectionNotice?: boolean;
   abortSignal?: AbortSignal;
@@ -78,6 +79,7 @@ const runAgentGeneration = async (args: {
     agentId: args.agent.publicId,
     runProjectId: args.runProjectId,
     messages: args.messagesForModel,
+    model: args.model,
     toolContext: args.toolContext,
     connectionNotice: args.connectionNotice,
     abortSignal: args.abortSignal,
@@ -404,6 +406,7 @@ export const generateConversationMessage = async (args: {
     replayed: messages,
     runProjectId: conversation.projectId,
     messagesForModel,
+    model: args.model,
     toolContext: args.toolContext,
     connectionNotice: args.connectionNotice,
     abortSignal: args.abortSignal,

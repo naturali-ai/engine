@@ -121,6 +121,7 @@ type ResolveContextArgs = {
   source?: string | null;
   idempotency?: GenerationIdempotency;
   outputSchemaOverride?: Record<string, unknown>;
+  model?: string;
   timezone?: unknown;
   connectionNotice?: boolean;
 };
@@ -158,6 +159,7 @@ const resolveContextAndRecord = async (
     actorId: args.actorId,
     pinnedAgentVersion: args.pinnedAgentVersion,
     outputSchemaOverride: args.outputSchemaOverride,
+    model: args.model,
     initiatorGenerationId: args.initiatorGenerationId,
     conversation: args.conversation,
     timezone: args.timezone,
@@ -338,6 +340,7 @@ const prepareGeneration = async (
     source: args.source,
     idempotency: args.idempotency,
     outputSchemaOverride: args.outputSchemaOverride,
+    model: args.model,
     timezone: args.timezone,
     connectionNotice: args.connectionNotice,
   });

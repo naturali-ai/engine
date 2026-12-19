@@ -1769,7 +1769,9 @@ components:
       properties:
         model:
           type: string
-          description: Optional model override
+          minLength: 1
+          description: >-
+            Replaces the agent's model for this turn. The agent must pin an AI provider (`ai_provider_id`) that serves it; an agent on a model route answers `400 VALIDATION_FAILED`, a model the provider does not serve `400 MODEL_NOT_OFFERED`.
           example: gpt-4o
         stream:
           type: boolean
