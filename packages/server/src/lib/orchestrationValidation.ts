@@ -62,7 +62,9 @@ const topSegment = (path: string): string => {
  * that becomes available to downstream nodes.
  */
 const writtenStateKeys = (node: OrchestrationNode): string[] => {
+  // Stryker disable next-line ArrayDeclaration: a seeded sentinel key is one no reference names.
   if (!node.stateMapping) return [];
+  // Stryker disable next-line ArrayDeclaration: a seeded sentinel key is one no reference names.
   const keys: string[] = [];
   for (const statePath of Object.keys(node.stateMapping)) {
     const normalizedPath = statePath.startsWith('state.')
@@ -175,11 +177,14 @@ const classifyNodesRef = (args: {
 }): 'ok' | 'unwritten' | 'conditional' => {
   const { refPath, ctx } = args;
   const nodeId = refPath.split('.')[1];
+  // Stryker disable next-line StringLiteral: callers act only on 'unwritten' and 'conditional', so 'ok' is any other value.
   if (!nodeId) return 'ok';
   if (!ctx.allNodeIds.has(nodeId) || !ctx.ancestors.has(nodeId)) {
     return 'unwritten';
   }
-  return ctx.ancestorDominators.has(nodeId) ? 'ok' : 'conditional';
+  // Stryker disable next-line StringLiteral: callers act only on 'unwritten' and 'conditional', so 'ok' is any other value.
+  if (ctx.ancestorDominators.has(nodeId)) return 'ok';
+  return 'conditional';
 };
 
 /**
@@ -287,7 +292,10 @@ const checkReachability = (args: {
     if (!node.inputMapping) continue;
     const ctx: RefContext = {
       inputKeys,
-      localKeys: new Set(node.type === 'loop' ? [loopItemVariable(node)] : []),
+      localKeys:
+        node.type === 'loop'
+          ? new Set([loopItemVariable(node)])
+          : new Set<string>(),
       writers,
       ancestors: transitivePredecessors({ nodeId: node.id, preds }),
       ancestorDominators: dominators.get(node.id) ?? new Set<string>(),
@@ -361,6 +369,7 @@ export const validateOrchestrationGraph = (args: {
     warnings.push(...reach.warnings);
   }
 
+  // Stryker disable next-line CallExpression: a log line, read by no caller.
   log(
     // Stryker disable next-line StringLiteral: a log line, read by no caller.
     'validateOrchestrationGraph: errors=%d warnings=%d',
