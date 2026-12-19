@@ -31,6 +31,8 @@ const NOT_PROJECT_SCOPED = {
   'policies.ts /policies':
     'global resource: `?project_id` is part of its admin gate',
   'projects.ts /projects': 'the projects themselves',
+  'spendBindings.ts /spend-bindings':
+    'operator only: an unrestricted credential lists every binding',
   'triggers.ts /trigger-firings': 'scoped by the trigger `?trigger_id` names',
   'usage.ts /usage/prices': 'global price book',
   'users.ts /users': 'global resource',

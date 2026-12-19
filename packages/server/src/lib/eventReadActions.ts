@@ -26,6 +26,7 @@ export const EVENT_READ_ACTIONS: Readonly<
   project: 'projects:GetProject',
   quota: 'quotas:GetQuota',
   session: 'agents:GetSession',
+  spend_binding: 'spend-bindings:GetSpendBinding',
   task: 'tasks:GetTask',
   trace: 'traces:GetTrace',
   usage_threshold: 'usage:ListThresholds',

@@ -1,4 +1,4 @@
-import { assertProjectSpendWithinQuota } from './quotaEnforcement';
+import { assertProjectSpendWithinQuota } from './quotaGates';
 import { assertStorageQuota } from './quotaStorage';
 
 /**

@@ -246,8 +246,12 @@ const attempt = (args: {
   drafts: TransferDraft[];
   floor: FloorMode;
   claim: TransferClaim | null;
+  within?: Transaction;
 }): Promise<{ ids: number[]; created: boolean }> => {
-  return db.sequelize.transaction(async (transaction) => {
+  // Inside `within`, a savepoint: a refused or replayed write leaves the
+  // caller's transaction usable.
+  const options = args.within ? { transaction: args.within } : {};
+  return db.sequelize.transaction(options, async (transaction) => {
     const accounts = await accountsOf({ ...args, transaction });
     const replayed: (number | null)[] = [];
     for (const draft of args.drafts) {
@@ -294,13 +298,14 @@ const attempt = (args: {
 /**
  * Writes `drafts`, all or none. A key the ledger already holds replays what
  * it wrote; a draft whose `external_ref` names a transfer of the same values
- * replays that transfer.
+ * replays that transfer. `within` writes in the caller's transaction.
  */
 export const writeLedgerTransfers = async (args: {
   ledger: LedgerRow;
   drafts: TransferDraft[];
   floor: FloorMode;
   claim: TransferClaim | null;
+  within?: Transaction;
 }): Promise<{ ids: number[]; created: boolean }> => {
   assertDrafts(args.drafts);
   log(

@@ -196,7 +196,7 @@ A `storage_bytes` quota with `scope: organization` caps every project of the [or
 }
 ```
 
-`code` is a new code, `status` a `4xx`, and `meta` string values added to the refusal's own. Either way `meta` carries `used` (the organization's footprint plus the delta), `limit` and `metric`, and names no quota:
+`organization_wallet_refusal` takes the same shape for a [spend binding](./spend-bindings.md#refusing-spend)'s refusal. `code` is a new code, `status` a `4xx`, and `meta` string values added to the refusal's own. Either way `meta` carries `used` (the organization's footprint plus the delta), `limit` and `metric`, and names no quota:
 
 ```json
 {

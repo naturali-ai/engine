@@ -10,7 +10,7 @@ import {
   type SimilaritySource,
   type SimilaritySourceRef,
 } from 'src/lib/knowledgeSimilaritySource';
-import { assertProjectSpendWithinQuota } from 'src/lib/quotaEnforcement';
+import { assertProjectSpendWithinQuota } from 'src/lib/quotaGates';
 import { readScopePolicySets } from 'src/lib/scopePolicySets';
 import {
   hasStructuredFilter,

@@ -66,6 +66,13 @@ const importers = (module) => {
   });
 };
 
+/** `<file>: <hit>` for each ledger storage access in `entry`. */
+const storageHitsOf = (entry) => {
+  return ledgerStorageHits(sourceOf(entry)).map((hit) => {
+    return `${entry}: ${hit}`;
+  });
+};
+
 describe('ledger storage', () => {
   test('the matcher sees a model access and a table name', () => {
     assert.deepEqual(
@@ -81,11 +88,7 @@ describe('ledger storage', () => {
       .filter((entry) => {
         return !isLedgerLib(entry);
       })
-      .flatMap((entry) => {
-        return ledgerStorageHits(sourceOf(entry)).map((hit) => {
-          return `${entry}: ${hit}`;
-        });
-      });
+      .flatMap(storageHitsOf);
     assert.deepEqual(
       offenders,
       [],
@@ -95,7 +98,22 @@ describe('ledger storage', () => {
 });
 
 /** File → why it may debit an account below its floor. */
-const INTERNAL_CALLERS = {};
+const INTERNAL_CALLERS = {
+  'lib/spendBindingCharges.ts':
+    'charges usage already metered, which a floor cannot refuse',
+};
+
+describe('spend bindings', () => {
+  test('hold no ledger code: every ledger read and write is the ledgers lib', () => {
+    const bindingFiles = serverFiles.filter((entry) => {
+      return /^lib\/spendBinding\w*\.ts$/.test(entry);
+    });
+    assert.ok(bindingFiles.length > 0);
+    for (const entry of bindingFiles) {
+      assert.deepEqual(ledgerStorageHits(sourceOf(entry)), [], entry);
+    }
+  });
+});
 
 describe('below-floor transfers', () => {
   test('only the public transfers and the internal entry call the writer', () => {

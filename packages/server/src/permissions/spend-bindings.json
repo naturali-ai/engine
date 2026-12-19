@@ -1,0 +1,30 @@
+{
+  "module": "spend-bindings",
+  "operations": [
+    {
+      "operationId": "listSpendBindings",
+      "action": "spend-bindings:ListSpendBindings",
+      "description": "List spend bindings (unrestricted credential only)"
+    },
+    {
+      "operationId": "createSpendBinding",
+      "action": "spend-bindings:CreateSpendBinding",
+      "description": "Create a spend binding that charges an organization's priced usage to a ledger account (unrestricted credential only)"
+    },
+    {
+      "operationId": "getSpendBinding",
+      "action": "spend-bindings:GetSpendBinding",
+      "description": "Get a spend binding by ID (unrestricted credential only)"
+    },
+    {
+      "operationId": "updateSpendBinding",
+      "action": "spend-bindings:UpdateSpendBinding",
+      "description": "Update a spend binding's destination, charges, refusal or low balance (unrestricted credential only)"
+    },
+    {
+      "operationId": "deleteSpendBinding",
+      "action": "spend-bindings:DeleteSpendBinding",
+      "description": "Delete a spend binding (unrestricted credential only)"
+    }
+  ]
+}

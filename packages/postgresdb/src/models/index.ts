@@ -85,6 +85,7 @@ export { Session } from './Session';
 export { Share } from './Share';
 export { ShareAcceptance } from './ShareAcceptance';
 export { ShareCapCounter } from './ShareCapCounter';
+export { SpendBinding } from './SpendBinding';
 export { Task } from './Task';
 export { TaskDependency } from './TaskDependency';
 export { TaskEmbedding } from './TaskEmbedding';

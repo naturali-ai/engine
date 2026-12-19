@@ -8,7 +8,7 @@ import { getEmbedding, projectEmbeddingBilling } from './embedding';
 import { askEmbeddingWrite } from './embeddingAdmission';
 import { loggableError } from './loggableError';
 import { principalOfAuthority } from './principals';
-import { assertProjectSpendWithinQuota } from './quotaEnforcement';
+import { assertProjectSpendWithinQuota } from './quotaGates';
 import { parseWorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:taskSearchIndex');

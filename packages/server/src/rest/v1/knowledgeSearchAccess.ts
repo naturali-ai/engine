@@ -5,7 +5,7 @@ import { compileKnowledgeSearchPolicy } from 'src/lib/knowledgeSearchPolicy';
 import type { PlaybookCaseRow } from 'src/lib/playbookCaseStore';
 import { resolveRunAs } from 'src/lib/playbookExecutionWork';
 import type { KnowledgeSearchAccess } from 'src/lib/playbookKnowledgeSearch';
-import { assertProjectSpendWithinQuota } from 'src/lib/quotaEnforcement';
+import { assertProjectSpendWithinQuota } from 'src/lib/quotaGates';
 import { readScopePolicySets } from 'src/lib/scopePolicySets';
 
 import { requireAuth, resolveEmbeddingSpendProjectId } from './helpers';

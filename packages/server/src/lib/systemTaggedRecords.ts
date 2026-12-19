@@ -14,6 +14,7 @@ type SystemTaggedModel = {
 
 const SYSTEM_TAGGED_TYPES = [
   'actor',
+  'ai_provider',
   'conversation',
   'document',
   'file',
@@ -40,6 +41,7 @@ export type SystemTaggedType = (typeof SYSTEM_TAGGED_TYPES)[number];
 const systemTaggedModels = (): Record<SystemTaggedType, SystemTaggedModel> => {
   return {
     actor: db.Actor,
+    ai_provider: db.AiProvider,
     conversation: db.Conversation,
     document: db.Document,
     file: db.File,

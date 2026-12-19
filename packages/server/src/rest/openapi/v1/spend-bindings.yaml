@@ -1,0 +1,467 @@
+openapi: 3.0.3
+info:
+  title: naturali engine Spend Bindings API
+  version: 1.0.0
+  description:
+    "Spend bindings: a ledger account that pays an organization's priced
+    usage. Each priced meter row the binding charges is a transfer from its
+    payer; new spend its payer cannot pay is refused."
+  contact:
+    name: naturali engine Team
+    url: https://github.com/naturali-ai/engine
+servers:
+  - url: '{baseUrl}'
+    description:
+      Base URL of your naturali engine deployment (e.g. https://your-naturali-engine.com
+      or http://localhost:5047)
+    variables:
+      baseUrl:
+        description: The base URL of your naturali engine deployment
+        default: http://localhost:5047
+tags:
+  - name: Spend Bindings
+    description: Charge an organization's priced usage to a ledger account
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/spend-bindings:
+    get:
+      tags:
+        - Spend Bindings
+      summary: List spend bindings
+      description: Returns the spend bindings, oldest first. Unrestricted credential only.
+      operationId: listSpendBindings
+      x-raises:
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: spend-bindings:ListSpendBindings
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: spend_binding
+      parameters:
+        - name: organization_id
+          in: query
+          required: false
+          description: Only the binding that pays for this organization
+          schema:
+            type: string
+            example: org_V1StGXR8Z5jdHi6B
+        - $ref: ./pagination.yaml#/components/parameters/Limit
+        - $ref: ./pagination.yaml#/components/parameters/Cursor
+      responses:
+        '200':
+          description: The spend bindings
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: ./pagination.yaml#/components/schemas/Page
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/SpendBinding'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+    post:
+      tags:
+        - Spend Bindings
+      summary: Create a spend binding
+      description:
+        'Charges the priced usage of the organization `pays_for` names to
+        `payer`, an account of a `USD` ledger, crediting `to` in the same
+        ledger. An organization has at most one binding. Unrestricted
+        credential only.'
+      operationId: createSpendBinding
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - SPEND_BINDING_CONFLICT
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: spend-bindings:CreateSpendBinding
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: spend_binding
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSpendBindingRequest'
+      responses:
+        '201':
+          description: Spend binding created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpendBinding'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '409':
+          description: The organization already has a spend binding (`SPEND_BINDING_CONFLICT`)
+          content:
+            application/json:
+              schema:
+                $ref: ./errors.yaml#/components/schemas/ErrorResponse
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/spend-bindings/{spend_binding_id}:
+    get:
+      tags:
+        - Spend Bindings
+      summary: Get a spend binding
+      description: Returns one spend binding. Unrestricted credential only.
+      operationId: getSpendBinding
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: spend-bindings:GetSpendBinding
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: spend_binding
+      parameters:
+        - $ref: '#/components/parameters/SpendBindingId'
+      responses:
+        '200':
+          description: The spend binding
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpendBinding'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+    patch:
+      tags:
+        - Spend Bindings
+      summary: Update a spend binding
+      description: 'Replaces `to`, `charges` (each key given), `refuse_at`,
+        `low_balance` or `description`. `payer` and `pays_for` are not
+        accepted: a binding pays for one organization from one account.
+        Unrestricted credential only.'
+      operationId: updateSpendBinding
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: spend-bindings:UpdateSpendBinding
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: spend_binding
+      parameters:
+        - $ref: '#/components/parameters/SpendBindingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSpendBindingRequest'
+      responses:
+        '200':
+          description: Spend binding updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpendBinding'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+    delete:
+      tags:
+        - Spend Bindings
+      summary: Delete a spend binding
+      description: "Stops charging and refusing the organization's spend. The
+        transfers it wrote stay in the ledger. Unrestricted credential only."
+      operationId: deleteSpendBinding
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: spend-bindings:DeleteSpendBinding
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: spend_binding
+      parameters:
+        - $ref: '#/components/parameters/SpendBindingId'
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    SpendBindingId:
+      name: spend_binding_id
+      in: path
+      required: true
+      description: Spend binding public ID (spb_ prefix)
+      schema:
+        type: string
+        example: spb_V1StGXR8Z5jdHi6B
+  schemas:
+    SpendBindingCharges:
+      type: object
+      description: Which priced usage the binding charges
+      additionalProperties: false
+      properties:
+        provider_system_tags:
+          type: object
+          description:
+            "Provider system tag key → the values that mark a provider's
+            model spend billed to the binding. A provider carrying none of
+            the keys is charged; one carrying a key is charged only for a
+            listed value."
+          additionalProperties:
+            type: array
+            minItems: 1
+            items:
+              type: string
+          example:
+            billing: [platform]
+        embeddings:
+          type: boolean
+          description: Whether embedding spend is charged, whatever its provider.
+          default: true
+          example: true
+    RefuseAt:
+      type: string
+      enum: [at_floor, below_floor]
+      description:
+        "`at_floor` refuses new spend once the payer's balance is at or
+        below its `min_balance`; `below_floor` once it is below."
+    LowBalance:
+      type: string
+      nullable: true
+      description:
+        "A decimal in the ledger's scale: a charge taking the payer to or
+        below it fires `spend_bindings.balance_low`; `null` fires none."
+      example: '5.00'
+    SpendBinding:
+      type: object
+      required:
+        - id
+        - srn
+        - project_id
+        - payer
+        - pays_for
+        - to
+        - charges
+        - refuse_at
+        - low_balance
+        - description
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          example: spb_V1StGXR8Z5jdHi6B
+        srn:
+          $ref: ./srn.yaml#/components/schemas/ResourceSrn
+        project_id:
+          type: string
+          description: The project of the payer's ledger
+          example: proj_V1StGXR8Z5jdHi6B
+        payer:
+          type: object
+          required: [ledger_id, key]
+          properties:
+            ledger_id:
+              type: string
+              example: ldg_V1StGXR8Z5jdHi6B
+            key:
+              type: string
+              example: org_V1StGXR8Z5jdHi6B
+        pays_for:
+          type: object
+          required: [type, id]
+          properties:
+            type:
+              type: string
+              enum: [organization]
+              example: organization
+            id:
+              type: string
+              example: org_V1StGXR8Z5jdHi6B
+        to:
+          type: string
+          description: The account each charge credits
+          example: revenue
+        charges:
+          type: object
+          required: [provider_system_tags, embeddings]
+          properties:
+            provider_system_tags:
+              type: object
+              additionalProperties:
+                type: array
+                items:
+                  type: string
+              example:
+                billing: [platform]
+            embeddings:
+              type: boolean
+              example: true
+        refuse_at:
+          $ref: '#/components/schemas/RefuseAt'
+        low_balance:
+          $ref: '#/components/schemas/LowBalance'
+        description:
+          type: string
+          nullable: true
+          example: Prepaid credit
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateSpendBindingRequest:
+      type: object
+      additionalProperties: false
+      required: [payer, pays_for, to]
+      properties:
+        payer:
+          type: object
+          description: The account each charge debits, fixed at create
+          additionalProperties: false
+          required: [ledger_id, key]
+          properties:
+            ledger_id:
+              type: string
+              description: A ledger whose unit is `USD`
+              example: ldg_V1StGXR8Z5jdHi6B
+            key:
+              type: string
+              description: The account each charge debits
+              example: org_V1StGXR8Z5jdHi6B
+        pays_for:
+          type: object
+          description: Whose priced usage is charged, fixed at create
+          additionalProperties: false
+          required: [type, id]
+          properties:
+            type:
+              type: string
+              enum: [organization]
+              example: organization
+            id:
+              type: string
+              example: org_V1StGXR8Z5jdHi6B
+        to:
+          type: string
+          description: The account each charge credits, in the payer's ledger
+          example: revenue
+        charges:
+          $ref: '#/components/schemas/SpendBindingCharges'
+        refuse_at:
+          description: When new spend is refused; `at_floor` by default
+          allOf:
+            - $ref: '#/components/schemas/RefuseAt'
+          default: at_floor
+        low_balance:
+          $ref: '#/components/schemas/LowBalance'
+        description:
+          type: string
+          nullable: true
+          description: Free text
+          example: Prepaid credit
+    UpdateSpendBindingRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        to:
+          type: string
+          description: The account each charge credits, in the payer's ledger
+          example: revenue
+        charges:
+          $ref: '#/components/schemas/SpendBindingCharges'
+        refuse_at:
+          $ref: '#/components/schemas/RefuseAt'
+        low_balance:
+          $ref: '#/components/schemas/LowBalance'
+        description:
+          type: string
+          nullable: true
+          description: Free text
+          example: Prepaid credit

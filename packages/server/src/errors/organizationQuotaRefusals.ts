@@ -1,23 +1,25 @@
 /**
- * The refusal an organization's quota answers with, per metric, as a
+ * The refusal an organization's quota or spend binding answers with, as a
  * deployment registers it in the IAM registrations file
  * (`organization_storage_refusal`, `organization_runs_refusal`,
- * `organization_triggers_refusal`): `{ code, status, hint, meta? }`.
- * Unregistered, a storage breach is `409 QUOTA_STORAGE_EXCEEDED`, and a runs
- * or triggers breach `429 QUOTA_EXCEEDED`.
+ * `organization_triggers_refusal`, `organization_wallet_refusal`):
+ * `{ code, status, hint, meta? }`. Unregistered, a storage breach is
+ * `409 QUOTA_STORAGE_EXCEEDED`, a runs or triggers breach
+ * `429 QUOTA_EXCEEDED`, and an unpayable spend `402 SPEND_UNPAYABLE`.
  */
 import { ERROR_CODES } from './codes';
 
 const CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 
 /** Keys the breach writes itself; a registered `meta` never overrides them. */
-const BREACH_META_KEYS = ['used', 'limit', 'metric'];
+const BREACH_META_KEYS = ['used', 'limit', 'metric', 'balance', 'min_balance'];
 
 /** The registrations file key each organization metric's refusal is read from. */
 export const ORGANIZATION_REFUSAL_KEYS = {
   storage_bytes: 'organization_storage_refusal',
   runs: 'organization_runs_refusal',
   triggers: 'organization_triggers_refusal',
+  wallet: 'organization_wallet_refusal',
 } as const;
 
 export type OrganizationRefusalMetric = keyof typeof ORGANIZATION_REFUSAL_KEYS;
@@ -37,6 +39,7 @@ const NONE: OrganizationQuotaRefusals = {
   storage_bytes: null,
   runs: null,
   triggers: null,
+  wallet: null,
 };
 
 let registered: OrganizationQuotaRefusals = NONE;
@@ -118,6 +121,7 @@ export const parseOrganizationQuotaRefusals = (args: {
       ...args,
       key: ORGANIZATION_REFUSAL_KEYS.triggers,
     }),
+    wallet: parseRefusal({ ...args, key: ORGANIZATION_REFUSAL_KEYS.wallet }),
   };
 };
 
@@ -132,4 +136,17 @@ export const organizationQuotaRefusal = (args: {
   metric: OrganizationRefusalMetric;
 }): OrganizationQuotaRefusal | null => {
   return registered[args.metric];
+};
+
+/** The registered refusal as a relayed wire code, when one is registered. */
+export const relayedRefusal = (refusal: OrganizationQuotaRefusal | null) => {
+  return refusal
+    ? {
+        relayed: {
+          code: refusal.code,
+          httpStatus: refusal.status,
+          hint: refusal.hint,
+        },
+      }
+    : undefined;
 };

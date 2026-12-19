@@ -9,8 +9,8 @@
 
 import {
   DomainError,
-  type OrganizationQuotaRefusal,
   organizationQuotaRefusal,
+  relayedRefusal,
 } from '../errors';
 import type { UnpricedRow } from './costEnforceability';
 
@@ -72,19 +72,6 @@ export type CountQuotaBreach = BreachedQuota & {
 export type QuotaBreach =
   WindowedQuotaBreach | StorageQuotaBreach | CountQuotaBreach;
 
-/** The registered refusal as a relayed wire code, when one is registered. */
-const relayedAs = (refusal: OrganizationQuotaRefusal | null) => {
-  return refusal
-    ? {
-        relayed: {
-          code: refusal.code,
-          httpStatus: refusal.status,
-          hint: refusal.hint,
-        },
-      }
-    : undefined;
-};
-
 /**
  * An organization's storage breach: the deployment's registered refusal when
  * it registers one, else `QUOTA_STORAGE_EXCEEDED`. It names no quota, which no
@@ -101,7 +88,7 @@ const organizationStorageError = (breach: StorageQuotaBreach): DomainError => {
       limit: breach.limit,
       used: breach.currentBytes,
     },
-    relayedAs(refusal)
+    relayedRefusal(refusal)
   );
 };
 
@@ -122,7 +109,7 @@ const organizationRunsError = (breach: WindowedQuotaBreach): DomainError => {
       window: breach.window,
       resets_at: breach.resetsAt.toISOString(),
     },
-    relayedAs(refusal)
+    relayedRefusal(refusal)
   );
 };
 
@@ -143,7 +130,7 @@ const countError = (breach: CountQuotaBreach): DomainError => {
       'QUOTA_EXCEEDED',
       `The organization has its ${breach.limit} ${breach.metric}.`,
       { ...refusal?.meta, ...used },
-      relayedAs(refusal)
+      relayedRefusal(refusal)
     );
   }
   return new DomainError(

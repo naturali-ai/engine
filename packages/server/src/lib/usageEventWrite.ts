@@ -3,6 +3,7 @@ import { USAGE_EVENT_DURABLE_IDS } from '@naturali/engine-postgresdb';
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
 import { loggableError } from './loggableError';
+import { chargeUsageEvent } from './spendBindingCharges';
 import { asSqlRow } from './sqlRow';
 
 type DurablePair = (typeof USAGE_EVENT_DURABLE_IDS)[number];
@@ -61,12 +62,16 @@ export const withDurablePublicIds = async <T extends ForeignKeyValues>(args: {
   return { ...args.values, ...asSqlRow(rows[0]) };
 };
 
-/** The one insert path for a usage event, idempotent on `idempotencyKey`. */
+/**
+ * The one insert path for a usage event, idempotent on `idempotencyKey`. A
+ * new event is charged to its organization's spend binding in the same
+ * transaction.
+ */
 export const insertUsageEvent = async (args: {
   defaults: UsageEventDefaults;
   transaction: Transaction;
 }): Promise<[InstanceType<(typeof db)['UsageEvent']>, boolean]> => {
-  return db.UsageEvent.findOrCreate({
+  const [event, created] = await db.UsageEvent.findOrCreate({
     where: { idempotencyKey: args.defaults.idempotencyKey },
     defaults: await withDurablePublicIds({
       values: args.defaults,
@@ -74,6 +79,10 @@ export const insertUsageEvent = async (args: {
     }),
     transaction: args.transaction,
   });
+  if (created) {
+    await chargeUsageEvent({ event, transaction: args.transaction });
+  }
+  return [event, created];
 };
 
 /**

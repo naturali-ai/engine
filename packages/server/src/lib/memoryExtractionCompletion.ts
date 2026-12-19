@@ -3,7 +3,8 @@ import createDebug from 'debug';
 
 import { resolveCompletionModel } from './completionModel';
 import { meterCompletion, routedMaxRetries } from './modelRoutes';
-import { checkGenerationQuota, quotaBreachError } from './quotaEnforcement';
+import { quotaBreachError } from './quotaEnforcement';
+import { checkGenerationQuota } from './quotaGates';
 
 const log = createDebug('naturali-engine:memory-extraction');
 

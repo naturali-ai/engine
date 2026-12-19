@@ -168,6 +168,14 @@ export const NATURALI_ENGINE_EVENTS = {
     'traces.content_purged':
       "A trace's content was redacted, leaving its auditable skeleton.",
   },
+  spend_binding: {
+    'spend_bindings.balance_low':
+      "A charge took the binding's payer account to or below its `low_balance`; the payload carries the binding plus the account's `balance`, its `min_balance` and the `charged_project_id` whose spend was charged.",
+    'spend_bindings.balance_depleted':
+      "A charge took the binding's payer account to or below its `min_balance`; the payload carries the same facts as `spend_bindings.balance_low`.",
+    'spend_bindings.refused':
+      'The binding refused new spend its payer account cannot pay; the payload carries the binding plus `balance`, `min_balance` and the `charged_project_id` whose spend was refused.',
+  },
   usage_threshold: {
     'usage_thresholds.crossed': 'A usage threshold was crossed.',
   },

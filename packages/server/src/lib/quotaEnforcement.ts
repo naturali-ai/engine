@@ -1,5 +1,4 @@
 import { Op } from '@ttoss/postgresdb';
-import createDebug from 'debug';
 
 import { db } from '../db';
 import {
@@ -8,9 +7,8 @@ import {
   type UnpricedRow,
 } from './costEnforceability';
 import { resolveGenerationEndUser } from './generationAttribution';
-import { loggableError } from './loggableError';
 import { projectScopeWhere } from './projectScope';
-import { quotaBreachError, type WindowedQuotaBreach } from './quotaBreach';
+import type { WindowedQuotaBreach } from './quotaBreach';
 import { fireQuotaExceeded, reportUnpricedCostQuota } from './quotaEvents';
 import { evaluateRunQuotas } from './quotaRuns';
 import type { QuotaWindow } from './quotas';
@@ -21,8 +19,7 @@ import {
   windowResetsAt,
   windowStartsAt,
 } from './quotas';
-
-const log = createDebug('naturali-engine:quotas');
+import { assertSpendPayable } from './spendBindingCharges';
 
 export type { UnpricedRow };
 // The breach vocabulary and its response body live in `quotaBreach.ts`;
@@ -430,7 +427,7 @@ const evaluateGenerationQuota = async (args: {
     : null;
 };
 
-const evaluateSpendQuotas = async (args: {
+export const evaluateSpendQuotas = async (args: {
   projectId: number;
   agent: { id: number; publicId: string } | null;
   actor: { id: number; publicId: string } | null;
@@ -530,6 +527,7 @@ export const evaluateGenerationQuotas = async (args: {
     actorId: args.actorId,
   });
 
+  await assertSpendPayable({ projectId });
   const runsBreach = await evaluateRunQuotas({ projectId });
   if (runsBreach) return runsBreach;
 
@@ -538,56 +536,4 @@ export const evaluateGenerationQuotas = async (args: {
     agent: { id: agent.id, publicId: agent.publicId },
     actor: actor ? { id: actor.id, publicId: actor.publicId } : null,
   });
-};
-
-/**
- * The token/cost check for model spend no agent runs — a chat completion, an
- * eval judge. Only `project`-scope quotas match: an `agent` or `actor` quota
- * caps work attributed to one, and this spend is attributed to neither.
- */
-export const evaluateProjectSpendQuotas = (args: {
-  projectId: number;
-}): Promise<WindowedQuotaBreach | null> => {
-  return evaluateSpendQuotas({
-    projectId: args.projectId,
-    agent: null,
-    actor: null,
-  });
-};
-
-/**
- * Fail-open wrapper around `evaluateGenerationQuotas` for the generation path.
- * An infrastructure error during the check is logged and swallowed so the
- * generation proceeds — a quota is cost control, not authorization, so one
- * window of unmetered spend beats blocking every generation on a DB blip.
- */
-export const checkGenerationQuota = async (args: {
-  agentId: string;
-  projectIds?: number[];
-  runProjectId?: number;
-  sessionId?: string;
-  actorId?: string;
-}): Promise<WindowedQuotaBreach | null> => {
-  try {
-    return await evaluateGenerationQuotas(args);
-  } catch (error) {
-    log('checkGenerationQuota: failing open %O', loggableError(error));
-    return null;
-  }
-};
-
-/**
- * Refuses agentless model spend over an `enforce` token/cost budget; fails open
- * like `checkGenerationQuota`.
- */
-export const assertProjectSpendWithinQuota = async (args: {
-  projectId: number;
-}): Promise<void> => {
-  let breach: WindowedQuotaBreach | null = null;
-  try {
-    breach = await evaluateProjectSpendQuotas(args);
-  } catch (error) {
-    log('assertProjectSpendWithinQuota: failing open %O', loggableError(error));
-  }
-  if (breach) throw quotaBreachError(breach);
 };

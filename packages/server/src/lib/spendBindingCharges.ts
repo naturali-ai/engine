@@ -1,0 +1,287 @@
+import createDebug from 'debug';
+
+import { db } from '../db';
+import {
+  DomainError,
+  organizationQuotaRefusal,
+  relayedRefusal,
+} from '../errors';
+import type { Transaction } from './dbTransaction';
+import {
+  type AccountFloor,
+  chargeWithinTransaction,
+  formatFloorAmount,
+  readAccountFloor,
+} from './ledgerInternal';
+import { loggableError } from './loggableError';
+import { emitLoadedRecordEvent } from './recordEvents';
+import {
+  findProjectSpendBinding,
+  getSpendBinding,
+  type SpendBindingRow,
+} from './spendBindings';
+import { EMBEDDING_USAGE_SOURCE } from './usageEmbeddingRecording';
+
+/**
+ * Where a spend binding meets the meter: each priced row it charges is a
+ * transfer from its payer, and new spend its payer cannot pay is refused.
+ * Every ledger read and write goes through `lib/ledgerInternal.ts`.
+ */
+
+const log = createDebug('naturali-engine:spend-bindings');
+
+type UsageEventRow = InstanceType<typeof db.UsageEvent>;
+
+/** The only meter whose spend a binding pays: model tokens and embeddings. */
+const CHARGED_METER = 'llm_tokens';
+
+/**
+ * Whether a provider's spend is billed to the binding. A provider carrying
+ * none of the binding's keys is unclassified and charged; one carrying a key
+ * is charged only for a value the binding lists under it.
+ */
+export const providerIsBilled = (args: {
+  providerSystemTags: Record<string, string>;
+  charges: Record<string, string[]>;
+}): boolean => {
+  const classified = Object.keys(args.charges).filter((key) => {
+    return Object.hasOwn(args.providerSystemTags, key);
+  });
+  if (classified.length === 0) return true;
+  return classified.some((key) => {
+    return args.charges[key].includes(args.providerSystemTags[key]);
+  });
+};
+
+const isCharged = async (args: {
+  binding: SpendBindingRow;
+  event: UsageEventRow;
+  transaction: Transaction;
+}): Promise<boolean> => {
+  const { binding, event } = args;
+  if (event.meterType !== CHARGED_METER) return false;
+  if (event.source === EMBEDDING_USAGE_SOURCE) return binding.chargesEmbeddings;
+  if (event.aiProviderId === null) return true;
+  const provider = await db.AiProvider.findByPk(event.aiProviderId, {
+    attributes: ['systemTags'],
+    transaction: args.transaction,
+  });
+  return providerIsBilled({
+    providerSystemTags: provider?.systemTags ?? {},
+    charges: binding.chargesProviderSystemTags,
+  });
+};
+
+type BalanceEvent =
+  | 'spend_bindings.balance_low'
+  | 'spend_bindings.balance_depleted'
+  | 'spend_bindings.refused';
+
+const emitBalanceEvent = async (args: {
+  type: BalanceEvent;
+  binding: SpendBindingRow;
+  floor: AccountFloor | null;
+  chargedProjectId: number;
+}): Promise<void> => {
+  const project = await db.Project.findByPk(args.chargedProjectId, {
+    attributes: ['publicId'],
+  });
+  const floor = args.floor;
+  await emitLoadedRecordEvent({
+    type: args.type,
+    projectId: args.binding.projectId,
+    resourceType: 'spend_binding',
+    resourceId: args.binding.publicId,
+    load: () => {
+      return getSpendBinding({ id: args.binding.publicId });
+    },
+    facts: {
+      balance: floor && formatFloorAmount({ floor, minor: floor.balance }),
+      min_balance:
+        floor && formatFloorAmount({ floor, minor: floor.minBalance }),
+      charged_project_id: project?.publicId ?? null,
+    },
+    place: () => {
+      return {};
+    },
+  });
+};
+
+/** The events a charge of `amount` that left `payer` fires. */
+const crossings = (args: {
+  binding: SpendBindingRow;
+  amount: bigint;
+  payer: AccountFloor;
+}): BalanceEvent[] => {
+  const { balance, minBalance } = args.payer;
+  if (balance === null) return [];
+  const before = balance + args.amount;
+  const crossed = (line: bigint) => {
+    return before > line && balance <= line;
+  };
+  const events: BalanceEvent[] = [];
+  const low = args.binding.lowBalance;
+  if (low !== null && crossed(BigInt(low))) {
+    events.push('spend_bindings.balance_low');
+  }
+  if (minBalance !== null && crossed(minBalance)) {
+    events.push('spend_bindings.balance_depleted');
+  }
+  return events;
+};
+
+const chargeInSavepoint = async (args: {
+  event: UsageEventRow;
+  savepoint: Transaction;
+  outer: Transaction;
+}): Promise<void> => {
+  const { event, savepoint: transaction } = args;
+  const binding = await findProjectSpendBinding({
+    projectId: event.projectId,
+    transaction,
+  });
+  if (!binding) return;
+  if (!(await isCharged({ binding, event, transaction }))) return;
+  const project = await db.Project.findByPk(event.projectId, {
+    attributes: ['publicId'],
+    transaction,
+  });
+  const charged = await chargeWithinTransaction({
+    ledgerId: binding.ledgerId,
+    from: binding.payerKey,
+    to: binding.toKey,
+    cost: String(event.costUsd),
+    externalRef: event.publicId,
+    description: `${event.meterType} ${event.model}`,
+    metadata: {
+      project_id: project?.publicId ?? null,
+      provider_id: event.aiProviderPublicId,
+      source: event.source ?? event.meterType,
+      usage_event_id: event.publicId,
+    },
+    transaction,
+  });
+  if (!charged?.created) return;
+  log(
+    'chargeUsageEvent: binding=%s event=%s amount=%s',
+    binding.publicId,
+    event.publicId,
+    charged.amount.toString()
+  );
+  const events = crossings({ binding, ...charged });
+  if (events.length === 0) return;
+  args.outer.afterCommit(async () => {
+    for (const type of events) {
+      await emitBalanceEvent({
+        type,
+        binding,
+        floor: charged.payer,
+        chargedProjectId: event.projectId,
+      });
+    }
+  });
+};
+
+const chargeWithinSavepoint = async (args: {
+  event: UsageEventRow;
+  outer: Transaction;
+}): Promise<void> => {
+  await db.sequelize.transaction(
+    { transaction: args.outer },
+    async (savepoint) => {
+      await chargeInSavepoint({
+        event: args.event,
+        savepoint,
+        outer: args.outer,
+      });
+    }
+  );
+};
+
+/**
+ * Charges a usage event its organization's binding pays for, in the
+ * transaction that writes the event, inside a savepoint: a charge that fails
+ * (a frozen or missing payer) is reported and never loses the event. The
+ * event's id is the transfer's `external_ref`, so the charge is written once.
+ * A project moved or deleted later moves no spend.
+ */
+export const chargeUsageEvent = async (args: {
+  event: UsageEventRow;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { event } = args;
+  if (event.costUsd === null || Number(event.costUsd) <= 0) return;
+  await chargeWithinSavepoint({ event, outer: args.transaction }).catch(
+    (error: unknown) => {
+      // `console.error`, not `debug`, which is off in production: the spend
+      // happened, and the log is the only record the charge is missing.
+      // eslint-disable-next-line no-console
+      console.error(
+        `chargeUsageEvent: usage event ${event.publicId} not charged`,
+        loggableError(error)
+      );
+    }
+  );
+};
+
+const unpayable = (args: {
+  binding: SpendBindingRow;
+  floor: AccountFloor;
+}): boolean => {
+  const { balance, minBalance } = args.floor;
+  if (args.floor.frozen) return true;
+  if (balance === null || minBalance === null) return false;
+  return args.binding.refuseAt === 'below_floor'
+    ? balance < minBalance
+    : balance <= minBalance;
+};
+
+const refusal = (floor: AccountFloor | null): DomainError => {
+  const registered = organizationQuotaRefusal({ metric: 'wallet' });
+  return new DomainError(
+    'SPEND_UNPAYABLE',
+    "The organization's spend binding cannot pay for new spend.",
+    {
+      ...registered?.meta,
+      balance: floor && formatFloorAmount({ floor, minor: floor.balance }),
+      min_balance:
+        floor && formatFloorAmount({ floor, minor: floor.minBalance }),
+    },
+    relayedRefusal(registered)
+  );
+};
+
+/**
+ * Refuses new spend in `projectId` when its organization's binding cannot pay:
+ * the payer is at its floor (`at_floor`) or below it (`below_floor`), frozen,
+ * or gone. An unfrozen payer with no floor never refuses. Work already running is never
+ * stopped: only what starts after the balance reaches the floor is refused.
+ */
+export const assertSpendPayable = async (args: {
+  projectId: number;
+}): Promise<void> => {
+  const binding = await findProjectSpendBinding({ projectId: args.projectId });
+  if (!binding) return;
+  const floor = await readAccountFloor({
+    ledgerId: binding.ledgerId,
+    key: binding.payerKey,
+  });
+  if (floor && !unpayable({ binding, floor })) return;
+  log(
+    'assertSpendPayable: refused project=%d binding=%s',
+    args.projectId,
+    binding.publicId
+  );
+  await emitBalanceEvent({
+    type: 'spend_bindings.refused',
+    binding,
+    floor,
+    chargedProjectId: args.projectId,
+  });
+  throw refusal(floor);
+};
+
+/** Whether `error` is a spend binding's refusal, which no gate swallows. */
+export const isSpendRefusal = (error: unknown): boolean => {
+  return error instanceof DomainError && error.code === 'SPEND_UNPAYABLE';
+};

@@ -45,6 +45,16 @@
       "operationId": "useAiProvider",
       "action": "ai-providers:UseAiProvider",
       "description": "Generate through an AI provider another project shares"
+    },
+    {
+      "operationId": "replaceAiProviderSystemTags",
+      "action": "ai-providers:UpdateAiProviderSystemTags",
+      "description": "Replace an AI provider's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeAiProviderSystemTags",
+      "action": "ai-providers:UpdateAiProviderSystemTags",
+      "description": "Merge an AI provider's system tags (unrestricted credential only)"
     }
   ]
 }
