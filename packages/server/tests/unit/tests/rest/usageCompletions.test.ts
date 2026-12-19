@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { pollUntil } from '../../fixtures/poll';
 import { authenticatedTestClient } from '../../testClient';
 
 // The one metered LLM path with a real HTTP entry point that does not go through
@@ -114,21 +115,20 @@ describe('Usage — chat completion metering', () => {
     return `http://127.0.0.1:${port}`;
   };
 
-  // The metering write is a fire-and-forget side effect of the completion, so
-  // poll the observable result (the meter listing) instead of sleeping.
-  const waitForMeters = async (expected: number): Promise<MeterRow[]> => {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const res = await authenticatedTestClient(userToken).get(
-        '/api/v1/usage/events?meter_type=llm_tokens'
-      );
-      expect(res.status).toBe(200);
-      const rows = res.body.data as MeterRow[];
-      if (rows.length >= expected) return rows;
-      await new Promise((resolve) => {
-        return setImmediate(resolve);
-      });
-    }
-    throw new Error(`timed out waiting for ${expected} llm_tokens meter rows`);
+  // The metering write is a fire-and-forget side effect of the completion.
+  const waitForMeters = (expected: number): Promise<MeterRow[]> => {
+    return pollUntil({
+      read: async () => {
+        const res = await authenticatedTestClient(userToken).get(
+          '/api/v1/usage/events?meter_type=llm_tokens'
+        );
+        expect(res.status).toBe(200);
+        return res.body.data as MeterRow[];
+      },
+      done: (rows) => {
+        return rows.length >= expected;
+      },
+    });
   };
 
   const quantityOf = (row: MeterRow, component: string): number => {

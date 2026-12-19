@@ -2,6 +2,7 @@ import type { Server, ServerResponse } from 'node:http';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { pollFor } from '../../fixtures/poll';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 /**
@@ -178,26 +179,30 @@ describe('Agent prompt caching across steps', () => {
     return { system, markedMessageIndexes, messageCount: messages.length };
   };
 
+  type UsageEvent = {
+    components: { component: string; quantity: number }[];
+  };
+
   const readEventQuantities = async (
     generationId: string
   ): Promise<Record<string, number>> => {
-    for (let attempt = 0; attempt < 50; attempt += 1) {
-      const events = await authenticatedTestClient(userToken).get(
-        `/api/v1/usage/events?generation_id=${generationId}`
-      );
-      expect(events.status).toBe(200);
-      const event = events.body.data[0];
-      if (event) {
-        return Object.fromEntries(
-          event.components.map(
-            (component: { component: string; quantity: number }) => {
-              return [component.component, component.quantity];
-            }
-          )
+    const event = await pollFor({
+      read: async () => {
+        const events = await authenticatedTestClient(userToken).get(
+          `/api/v1/usage/events?generation_id=${generationId}`
         );
-      }
-    }
-    throw new Error(`no usage event recorded for ${generationId}`);
+        expect(events.status).toBe(200);
+        return events.body.data as UsageEvent[];
+      },
+      pick: (events) => {
+        return events[0];
+      },
+    });
+    return Object.fromEntries(
+      event.components.map((component) => {
+        return [component.component, component.quantity];
+      })
+    );
   };
 
   beforeAll(async () => {
