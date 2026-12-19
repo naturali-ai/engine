@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.185.0](https://github.com/naturali-ai/engine/compare/v0.184.1...v0.185.0) (2026-12-19)
+
+### Features
+
+* **server:** a spend binding charges only the providers its tags name ([#2597](https://github.com/naturali-ai/engine/issues/2597)) ([cf01c2b](https://github.com/naturali-ai/engine/commit/cf01c2b62a04cb0aca5d2e805680dc062fd836e4))
+
+### BREAKING CHANGES
+
+* **server:** a binding whose charges.provider_system_tags names keys no longer charges a provider carrying none of them; `{}` still charges every provider.
+
 ## [0.184.1](https://github.com/naturali-ai/engine/compare/v0.184.0...v0.184.1) (2026-12-19)
 
 ### Bug Fixes

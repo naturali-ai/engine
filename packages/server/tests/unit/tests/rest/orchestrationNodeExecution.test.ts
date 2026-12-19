@@ -11,6 +11,7 @@ import { drainQueueOnce } from 'src/lib/orchestrationWorker';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { nodeExecutionsOf } from '../../fixtures/nodeExecutions';
+import { drainOnceEnqueued } from '../../fixtures/orchestrationDrain';
 import { mockCreateGeneration } from '../../setupTestsAfterEnv';
 import { authenticatedTestClient } from '../../testClient';
 
@@ -105,20 +106,13 @@ const runRow = async (runId: string) => {
 
 /**
  * Wakes every due run as the scheduler would, then drives the `wake` task the
- * claim enqueued. The enqueue is dispatched detached from the claim, so the
- * drain waits for the task row rather than racing it.
+ * claim enqueued.
  */
 const wakeAndDrain = async (runId: string) => {
   const run = await runRow(runId);
   const claimed = await wakeDueRuns({ now: new Date(Date.now() + 600_000) });
   expect(claimed).toBe(1);
-  for (let i = 0; i < 1000; i += 1) {
-    const tasks = await db.OrchestrationRunTask.count({
-      where: { orchestrationRunId: run.id as number },
-    });
-    if (tasks > 0) break;
-  }
-  expect(await drainQueueOnce()).toBe(1);
+  await drainOnceEnqueued({ orchestrationRunId: run.id as number });
 };
 
 const executionsOf = async (run: RunBody, nodeId: string) => {

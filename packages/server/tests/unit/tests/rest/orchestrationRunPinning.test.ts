@@ -4,6 +4,7 @@ import { drainQueueOnce } from 'src/lib/orchestrationWorker';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { answerPark, parkNode } from '../../fixtures/decisionPark';
+import { drainOnceEnqueued } from '../../fixtures/orchestrationDrain';
 import { authenticatedTestClient } from '../../testClient';
 
 /**
@@ -100,21 +101,6 @@ const runPk = async (runId: string): Promise<number> => {
   return run!.id as number;
 };
 
-/**
- * A sweep enqueues its task detached from the claim, so the drain waits for
- * the task row rather than racing it.
- */
-const drainOnceEnqueued = async (runId: string) => {
-  const orchestrationRunId = await runPk(runId);
-  for (let i = 0; i < 1000; i += 1) {
-    const tasks = await db.OrchestrationRunTask.count({
-      where: { orchestrationRunId },
-    });
-    if (tasks > 0) break;
-  }
-  expect(await drainQueueOnce()).toBe(1);
-};
-
 beforeAll(async () => {
   process.env.ORCHESTRATION_WORKER_DISABLED = 'true';
 
@@ -165,7 +151,7 @@ describe('a run woken from `sleeping`', () => {
     await args.edit({ orchestrationId, runId: run.id });
 
     expect(await wakeDueRuns({ now: new Date(Date.now() + 60_000) })).toBe(1);
-    await drainOnceEnqueued(run.id);
+    await drainOnceEnqueued({ orchestrationRunId: await runPk(run.id) });
     return getRun(run.id);
   };
 
@@ -252,7 +238,7 @@ describe('a run redriven after its lease expired', () => {
     });
 
     expect(await reapOrphanedRuns({ now: new Date() })).toBe(1);
-    await drainOnceEnqueued(run.publicId as string);
+    await drainOnceEnqueued({ orchestrationRunId: run.id as number });
 
     const settled = await getRun(run.publicId as string);
     expect(settled.status).toBe('completed');
