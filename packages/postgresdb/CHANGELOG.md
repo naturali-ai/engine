@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.183.0](https://github.com/naturali-ai/engine/compare/v0.182.0...v0.183.0) (2026-12-19)
+
+### Features
+
+* **server:** a ledgers module of accounts and double-entry transfers ([#2587](https://github.com/naturali-ai/engine/issues/2587)) ([58e2836](https://github.com/naturali-ai/engine/commit/58e2836405d8c73cc47e03ccbce9db65eccaa50b))
+
 # [0.182.0](https://github.com/naturali-ai/engine/compare/v0.181.0...v0.182.0) (2026-12-18)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
