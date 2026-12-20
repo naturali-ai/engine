@@ -301,7 +301,6 @@ orchestrationsRouter.post('/orchestration-runs', async (ctx: Context) => {
     metadata,
     // Stored on the run: every later drive of it runs under this authority.
     authority,
-    caller: ctx.authUser,
     wait: body.wait === true,
     idempotencyKey,
   });

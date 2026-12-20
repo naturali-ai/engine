@@ -1,7 +1,6 @@
 import createDebug from 'debug';
 import { db } from 'src/db';
 
-import type { AuthUser } from '../Context';
 import { DomainError, notFound } from '../errors';
 import type { ActsFor } from './actsFor';
 import type { Transaction } from './dbTransaction';
@@ -375,8 +374,6 @@ export type CreateTaskArgs = {
    * is only who is credited.
    */
   authority: WorkAuthority | null;
-  /** The request making the start, checked with its caller context; absent for work. */
-  caller: AuthUser | undefined;
 };
 
 /** The workflow a task starts on and its entry state, once its authority may start it there. */
@@ -402,7 +399,6 @@ const startableWorkflow = async (args: CreateTaskArgs) => {
     projectId: args.projectId,
     authority: args.authority,
     context: createTaskContext({ state: entryState.name }),
-    caller: args.caller,
   });
   return { workflow, entryState };
 };

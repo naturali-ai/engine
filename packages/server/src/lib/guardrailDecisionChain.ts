@@ -168,7 +168,6 @@ const openStep = async (args: {
     wait: true,
     expiresIn: step.answeredBy === 'person' ? step.expiresInSeconds : undefined,
     authority: args.authority,
-    caller: undefined,
     source: DECIDER_USAGE_SOURCE,
     personAnswers: 'wait',
     held: {

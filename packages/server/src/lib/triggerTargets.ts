@@ -52,7 +52,6 @@ const dispatchToOrchestration = async (
     input: args.input,
     toolContext: args.toolContext,
     authority: args.authority,
-    caller: undefined,
     wait: true,
     triggerId: args.triggerId,
   });
@@ -105,7 +104,6 @@ const dispatchToEval = async (
     toolContext: args.toolContext,
     triggerId: args.triggerId,
     authority: args.authority,
-    caller: undefined,
   });
   return {
     target_type: 'eval',

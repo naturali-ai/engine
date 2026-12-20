@@ -131,7 +131,6 @@ const startDecider = async (args: StartArgs): Promise<ExecutorOutcome> => {
     input: args.input,
     wait: true,
     authority: args.runAs.authority,
-    caller: undefined,
     source: DECIDER_USAGE_SOURCE,
     personAnswers: 'settled_only',
   });
@@ -160,7 +159,6 @@ const startWorkflow = async (args: StartArgs): Promise<ExecutorOutcome> => {
       actsFor: args.runAs.authority.actsFor,
     },
     authority: args.runAs.authority,
-    caller: undefined,
   });
   // A task created straight into a terminal state is settled by the read that
   // follows a pending outcome.
@@ -196,7 +194,6 @@ const startOrchestration = async (
       // Driven inline under the case's authority, so every call the run makes
       // names the case's execution as its work.
       authority: args.runAs.authority,
-      caller: undefined,
       wait: true,
     })
   );
