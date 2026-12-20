@@ -56,5 +56,5 @@ export type NestedRunStarter = (args: {
 
 export const startNestedRun: NestedRunStarter = async (args) => {
   const { startOrchestrationRun } = await import('./orchestrationEngine');
-  return startOrchestrationRun(args);
+  return startOrchestrationRun({ ...args, caller: undefined });
 };

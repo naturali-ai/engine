@@ -10,6 +10,7 @@
  */
 import createDebug from 'debug';
 
+import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { datasetItemOrder } from './evaluationDatasets';
@@ -215,6 +216,8 @@ const planRun = async (args: {
   agentVersion?: unknown;
   baselineRunId?: unknown;
   authority: WorkAuthority | null;
+  /** The request making the start, checked with its caller context; absent for work. */
+  caller: AuthUser | undefined;
 }): Promise<RunPlan> => {
   const evaluation = await getEvalRow({
     projectIds: args.projectIds,
@@ -225,6 +228,7 @@ const planRun = async (args: {
     id: evaluation.publicId as string,
     projectId: evaluation.projectId as number,
     authority: args.authority,
+    caller: args.caller,
   });
   const { agent, dataset } = evaluation;
 
@@ -335,7 +339,7 @@ const executeSyncRun = async (args: {
   });
 };
 
-export const startEvalRun = async (args: {
+type StartEvalRunArgs = {
   projectIds?: number[];
   evalId: string;
   wait: unknown;
@@ -365,7 +369,13 @@ export const startEvalRun = async (args: {
    * its generations and scorers run under that.
    */
   authority: WorkAuthority | null;
-}): Promise<ReturnType<typeof mapEvalRun>> => {
+  /** The request making the start, checked with its caller context; absent for work. */
+  caller: AuthUser | undefined;
+};
+
+export const startEvalRun = async (
+  args: StartEvalRunArgs
+): Promise<ReturnType<typeof mapEvalRun>> => {
   const wait = parseWait(args.wait);
   log('startEvalRun: evalId=%s wait=%s', args.evalId, wait);
 

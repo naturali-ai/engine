@@ -1,5 +1,6 @@
 import createDebug from 'debug';
 
+import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { checkAnswerEdits, type CheckedAnswers } from './approvalEdit';
@@ -258,6 +259,8 @@ type CreateDecisionArgs = {
    * decision is failed rather than re-run.
    */
   authority: WorkAuthority | null;
+  /** The request making the start, checked with its caller context; absent for work. */
+  caller: AuthUser | undefined;
   /** Answer under this archived question set rather than the live one. */
   version?: number;
   /**
@@ -288,6 +291,7 @@ export const createDecision = async (
     id: decider.publicId as string,
     projectId: decider.projectId,
     authority: args.authority,
+    caller: args.caller,
   });
   const questionSet = await deciderQuestionSetAt({
     decider,
