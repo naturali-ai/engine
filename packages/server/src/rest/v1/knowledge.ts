@@ -199,7 +199,10 @@ knowledgeRouter.post('/knowledge/search', async (ctx: Context) => {
     ? await resolveEmbeddingSpendProjectId({ ctx, scope: projectIds })
     : null;
   if (billedProjectId !== null) {
-    await assertProjectSpendWithinQuota({ projectId: billedProjectId });
+    await assertProjectSpendWithinQuota({
+      projectId: billedProjectId,
+      spend: 'search',
+    });
   }
 
   const results = await searchKnowledge({

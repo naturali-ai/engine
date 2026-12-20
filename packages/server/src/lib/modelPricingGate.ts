@@ -34,6 +34,7 @@ import { limitsFor, type ModelInputLimits } from './inputLimits';
 import { declaredFor, type ModelInputModalities } from './inputModalityGate';
 import { withInputBoundary } from './modelInputBoundary';
 import { getEffectivePrice } from './priceBook';
+import { assertSpendPayable } from './spendBindingCharges';
 
 const log = createDebug('naturali-engine:model-pricing-gate');
 
@@ -136,9 +137,9 @@ const assertBindingsPriced = async (args: {
 };
 
 /**
- * Builds each binding's language model once all of them pass the gate: a
- * route's targets are checked together, because a failover bills whichever
- * target answers. `spendProjectId` is the project the call's spend is metered
+ * Builds each binding's language model once all of them pass the gate and
+ * the spend binding pays for them: a route's targets are checked together,
+ * because a failover bills whichever target answers. `spendProjectId` is the project the call's spend is metered
  * against, which for a shared agent is the project the turn runs in.
  */
 export const buildPricedModels = async (args: {
@@ -146,6 +147,15 @@ export const buildPricedModels = async (args: {
   bindings: ModelBinding[];
 }): Promise<LanguageModel[]> => {
   await assertBindingsPriced(args);
+  await assertSpendPayable({
+    projectId: args.spendProjectId,
+    subject: {
+      kind: 'model',
+      aiProviderIds: args.bindings.map((binding) => {
+        return binding.aiProvider.id;
+      }),
+    },
+  });
   return args.bindings.map((binding) => {
     return withInputBoundary({
       model: buildModel(binding),

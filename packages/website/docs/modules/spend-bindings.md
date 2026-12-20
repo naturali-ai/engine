@@ -11,7 +11,7 @@ A Spend Binding names the [ledger](./ledgers.md) account that pays for an [organ
 
 ## Overview
 
-The deployment's operator writes one binding per organization. Every priced model call of a project in that organization, embeddings included, debits the payer account by its `cost_usd`, in the same transaction that records the usage event. Before a generation, a tool execution or an embedding write starts, the payer's balance is read against its floor, and the call is refused when it cannot pay. A running generation is never stopped: its charges may take the account below its floor.
+The deployment's operator writes one binding per organization. Every priced model call of a project in that organization, embeddings included, debits the payer account by its `cost_usd`, in the same transaction that records the usage event. Before a model call or an embedding write the binding charges starts, the payer's balance is read against its floor, and the call is refused when it cannot pay. A running generation is never stopped: its charges may take the account below its floor.
 
 > See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 
@@ -57,7 +57,7 @@ Each charge is a [transfer](./ledgers.md#transfers) from `payer.key` to `to`, wr
 
 ### Refusing spend
 
-Before each generation, tool execution and embedding write in a bound project, the payer account is read:
+Before each model call and embedding write in a bound project that the binding charges (see [What is charged](#what-is-charged)), the payer account is read:
 
 | `refuse_at`   | Refused when             |
 | ------------- | ------------------------ |
@@ -65,6 +65,10 @@ Before each generation, tool execution and embedding write in a bound project, t
 | `below_floor` | `balance < min_balance`  |
 
 A frozen or missing payer account is refused too; an unbounded account (`min_balance: null`) never is. The refusal is `402 SPEND_UNPAYABLE`, with `meta.balance` and `meta.min_balance`. A deployment registers its own refusal under `organization_wallet_refusal` in the IAM registrations file, in the shape of [`organization_storage_refusal`](./quotas.md#organization-storage-quota); `meta` then carries `balance` and `min_balance` beside the registered values.
+
+- A model call is asked once its model is resolved: a generation, a chat completion, a decision, a judge or a memory extraction is refused when the binding charges its provider. A model route is refused when the binding charges any of its targets, since a failover bills whichever target answers.
+- An embedding write is refused when `charges.embeddings` is `true`. A knowledge search's query embedding is charged and never refused.
+- A tool execution runs no model of its own and is never refused; a model call it makes is asked as any other.
 
 ### Events
 

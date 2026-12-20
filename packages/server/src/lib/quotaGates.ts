@@ -6,7 +6,7 @@ import {
   evaluateGenerationQuotas,
   evaluateSpendQuotas,
 } from './quotaEnforcement';
-import { assertSpendPayable, isSpendRefusal } from './spendBindingCharges';
+import { assertSpendPayable } from './spendBindingCharges';
 
 const log = createDebug('naturali-engine:quotaGates');
 
@@ -15,10 +15,9 @@ const log = createDebug('naturali-engine:quotaGates');
  * eval judge. Only `project`-scope quotas match: an `agent` or `actor` quota
  * caps work attributed to one, and this spend is attributed to neither.
  */
-export const evaluateProjectSpendQuotas = async (args: {
+const evaluateProjectSpendQuotas = async (args: {
   projectId: number;
 }): Promise<WindowedQuotaBreach | null> => {
-  await assertSpendPayable({ projectId: args.projectId });
   return evaluateSpendQuotas({
     projectId: args.projectId,
     agent: null,
@@ -30,8 +29,7 @@ export const evaluateProjectSpendQuotas = async (args: {
  * Fail-open wrapper around `evaluateGenerationQuotas` for the generation path.
  * An infrastructure error during the check is logged and swallowed so the
  * generation proceeds — a quota is cost control, not authorization, so one
- * window of unmetered spend beats blocking every generation on a DB blip. A
- * spend binding's refusal is never swallowed.
+ * window of unmetered spend beats blocking every generation on a DB blip.
  */
 export const checkGenerationQuota = async (args: {
   agentId: string;
@@ -43,24 +41,31 @@ export const checkGenerationQuota = async (args: {
   try {
     return await evaluateGenerationQuotas(args);
   } catch (error) {
-    if (isSpendRefusal(error)) throw error;
     log('checkGenerationQuota: failing open %O', loggableError(error));
     return null;
   }
 };
 
 /**
- * Refuses agentless model spend over an `enforce` token/cost budget; fails open
- * like `checkGenerationQuota`.
+ * Refuses agentless spend over an `enforce` token/cost budget; fails open like
+ * `checkGenerationQuota`. An embedding asks the spend binding here; a model
+ * call asks it where its model is built (`buildPricedModels`); a search's
+ * query embedding is charged and never refused.
  */
 export const assertProjectSpendWithinQuota = async (args: {
   projectId: number;
+  spend: 'embedding' | 'model' | 'search';
 }): Promise<void> => {
+  if (args.spend === 'embedding') {
+    await assertSpendPayable({
+      projectId: args.projectId,
+      subject: { kind: 'embedding' },
+    });
+  }
   let breach: WindowedQuotaBreach | null = null;
   try {
-    breach = await evaluateProjectSpendQuotas(args);
+    breach = await evaluateProjectSpendQuotas({ projectId: args.projectId });
   } catch (error) {
-    if (isSpendRefusal(error)) throw error;
     log('assertProjectSpendWithinQuota: failing open %O', loggableError(error));
   }
   if (breach) throw quotaBreachError(breach);

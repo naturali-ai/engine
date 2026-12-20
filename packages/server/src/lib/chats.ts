@@ -363,7 +363,10 @@ const prepareChatCompletion = async (args: ChatCompletionArgs) => {
     authUser: args.authUser,
   });
   await assertProjectAcceptsWork({ projectId: resolvedModel.projectId });
-  await assertProjectSpendWithinQuota({ projectId: resolvedModel.projectId });
+  await assertProjectSpendWithinQuota({
+    projectId: resolvedModel.projectId,
+    spend: 'model',
+  });
 
   return {
     fallbackModel: args.model ?? typedChat?.model ?? undefined,

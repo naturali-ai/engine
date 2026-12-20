@@ -1072,7 +1072,7 @@ export const ERROR_CODES = {
   SPEND_UNPAYABLE: {
     httpStatus: 402,
     description:
-      "The account a spend binding charges this organization's priced usage to is at or below its floor, so new spend is refused; `meta` carries `balance` and `min_balance`. A deployment may register its own code for it (`organization_wallet_refusal`).",
+      "The account a spend binding charges this organization's priced usage to is at or below its floor, so a model call or embedding write the binding charges is refused; `meta` carries `balance` and `min_balance`. A deployment may register its own code for it (`organization_wallet_refusal`).",
   },
   SPEND_BINDING_CONFLICT: {
     httpStatus: 409,

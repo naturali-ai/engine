@@ -53,24 +53,59 @@ export const providerIsBilled = (args: {
   });
 };
 
+/**
+ * What a call spends, asked of a binding before the call and of its usage
+ * event after: a model call on each provider it may bill, or an embedding.
+ */
+export type SpendSubject =
+  | { kind: 'embedding' }
+  | { kind: 'model'; aiProviderIds: Array<number | null> };
+
+/**
+ * Whether the binding pays for `subject`: the one answer the charge and the
+ * refusal read, so a binding never refuses spend it would not charge.
+ */
+const chargesSubject = async (args: {
+  binding: SpendBindingRow;
+  subject: SpendSubject;
+  transaction?: Transaction;
+}): Promise<boolean> => {
+  const { binding, subject } = args;
+  if (subject.kind === 'embedding') return binding.chargesEmbeddings;
+  for (const aiProviderId of subject.aiProviderIds) {
+    const provider =
+      aiProviderId === null
+        ? null
+        : await db.AiProvider.findByPk(aiProviderId, {
+            attributes: ['systemTags'],
+            transaction: args.transaction,
+          });
+    if (
+      providerIsBilled({
+        providerSystemTags: provider?.systemTags ?? {},
+        charges: binding.chargesProviderSystemTags,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const isCharged = async (args: {
   binding: SpendBindingRow;
   event: UsageEventRow;
   transaction: Transaction;
 }): Promise<boolean> => {
-  const { binding, event } = args;
+  const { event } = args;
   if (event.meterType !== CHARGED_METER) return false;
-  if (event.source === EMBEDDING_USAGE_SOURCE) return binding.chargesEmbeddings;
-  const provider =
-    event.aiProviderId === null
-      ? null
-      : await db.AiProvider.findByPk(event.aiProviderId, {
-          attributes: ['systemTags'],
-          transaction: args.transaction,
-        });
-  return providerIsBilled({
-    providerSystemTags: provider?.systemTags ?? {},
-    charges: binding.chargesProviderSystemTags,
+  return chargesSubject({
+    binding: args.binding,
+    subject:
+      event.source === EMBEDDING_USAGE_SOURCE
+        ? { kind: 'embedding' }
+        : { kind: 'model', aiProviderIds: [event.aiProviderId] },
+    transaction: args.transaction,
   });
 };
 
@@ -254,16 +289,19 @@ const refusal = (floor: AccountFloor | null): DomainError => {
 };
 
 /**
- * Refuses new spend in `projectId` when its organization's binding cannot pay:
- * the payer is at its floor (`at_floor`) or below it (`below_floor`), frozen,
- * or gone. An unfrozen payer with no floor never refuses. Work already running is never
- * stopped: only what starts after the balance reaches the floor is refused.
+ * Refuses `subject` in `projectId` when its organization's binding charges it
+ * and cannot pay: the payer is at its floor (`at_floor`) or below it
+ * (`below_floor`), frozen, or gone. An unfrozen payer with no floor never
+ * refuses. Work already running is never stopped: only what starts after the
+ * balance reaches the floor is refused.
  */
 export const assertSpendPayable = async (args: {
   projectId: number;
+  subject: SpendSubject;
 }): Promise<void> => {
   const binding = await findProjectSpendBinding({ projectId: args.projectId });
   if (!binding) return;
+  if (!(await chargesSubject({ binding, subject: args.subject }))) return;
   const floor = await readAccountFloor({
     ledgerId: binding.ledgerId,
     key: binding.payerKey,
@@ -281,9 +319,4 @@ export const assertSpendPayable = async (args: {
     chargedProjectId: args.projectId,
   });
   throw refusal(floor);
-};
-
-/** Whether `error` is a spend binding's refusal, which no gate swallows. */
-export const isSpendRefusal = (error: unknown): boolean => {
-  return error instanceof DomainError && error.code === 'SPEND_UNPAYABLE';
 };
