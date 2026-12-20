@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.188.1](https://github.com/naturali-ai/engine/compare/v0.188.0...v0.188.1) (2026-12-20)
+
+### Bug Fixes
+
+* **server:** an organization's conditioned deny withholds no grant at attach ([#2609](https://github.com/naturali-ai/engine/issues/2609)) ([0b5a739](https://github.com/naturali-ai/engine/commit/0b5a7394ece3ee8d15d93954c97eadf4eb3f2ddb))
+
 # [0.188.0](https://github.com/naturali-ai/engine/compare/v0.187.0...v0.188.0) (2026-12-20)
 
 ### Features
