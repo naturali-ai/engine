@@ -1,3 +1,4 @@
+import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { type StartableType, startCheck, startTarget } from './startActions';
 import { resourceTagCheck } from './tags';
@@ -19,6 +20,8 @@ export const gateStart = async (args: {
   authority: WorkAuthority | null;
   /** The action keys the start supplies (`taskChecks.ts`). */
   context?: Record<string, string>;
+  /** The request making the start, checked with its caller context; absent for work. */
+  caller: AuthUser | undefined;
 }): Promise<void> => {
   const authority = requireWorkAuthority({
     authority: args.authority,
@@ -31,6 +34,7 @@ export const gateStart = async (args: {
   const projectPublicId = project.publicId as string;
   await assertAllowedUnder({
     authority,
+    caller: args.caller,
     checks: [
       {
         projectPublicId,

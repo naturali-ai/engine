@@ -1,5 +1,6 @@
 import createDebug from 'debug';
 
+import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { notFound } from '../errors';
 import { openApprovalDecision } from './decisionApprovals';
@@ -657,6 +658,8 @@ export type StartOrchestrationRunArgs = {
   // reject anything that is not part of the run's business payload.
   metadata?: Record<string, unknown>;
   authority: WorkAuthority | null;
+  /** The request making the start, checked with its caller context; absent for work. */
+  caller: AuthUser | undefined;
   wait?: boolean;
   // Public id of the trigger firing that started this run, when launched by a
   // trigger. Persisted on the run and propagated to in-run generations' usage
@@ -694,6 +697,7 @@ export const startOrchestrationRun = async (
     orchestrationPublicId: args.orchestrationPublicId,
     projectIds: args.projectIds,
     authority: args.authority,
+    caller: args.caller,
   });
   const { effectiveProjectId, effectiveProjectIds } =
     resolveStartRunProjectScope({

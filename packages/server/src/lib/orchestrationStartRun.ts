@@ -1,3 +1,4 @@
+import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { orchestrations } from './orchestrationAccessor';
 import type { RequiredAction } from './orchestrationNodeTypes';
@@ -13,6 +14,8 @@ export const findOrchestrationForStartRun = async (args: {
   orchestrationPublicId: string;
   projectIds?: number[];
   authority: WorkAuthority | null;
+  /** The request making the start, checked with its caller context; absent for work. */
+  caller: AuthUser | undefined;
 }): Promise<InstanceType<typeof db.Orchestration>> => {
   // `scopedWhere` makes an empty scope match nothing, which is what every
   // other module means by it — never "no restriction".
@@ -30,6 +33,7 @@ export const findOrchestrationForStartRun = async (args: {
     id: orchestration.publicId as string,
     projectId: orchestration.projectId as number,
     authority: args.authority,
+    caller: args.caller,
   });
   return orchestration;
 };

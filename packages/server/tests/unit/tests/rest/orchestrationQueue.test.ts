@@ -190,6 +190,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
 
       const run = await startOrchestrationRun({
         authority: WORK_AUTHORITY,
+        caller: undefined,
         orchestrationPublicId: orchId,
         projectIds: [projectPk],
         input: {},
@@ -269,6 +270,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
 
       const started = await startOrchestrationRun({
         authority: WORK_AUTHORITY,
+        caller: undefined,
         orchestrationPublicId: orchId,
         projectIds: [projectPk],
         input: {},
@@ -670,6 +672,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
 
       const started = await startOrchestrationRun({
         authority: WORK_AUTHORITY,
+        caller: undefined,
         orchestrationPublicId: orchId,
         projectIds: [projectPk],
         input: {},
@@ -699,6 +702,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
     test('the lease is heartbeaten while the drive runs, so the task is not redelivered', async () => {
       const started = await startOrchestrationRun({
         authority: WORK_AUTHORITY,
+        caller: undefined,
         orchestrationPublicId: await createOrchestration({
           name: 'Lease Heartbeat',
           nodes: [{ id: 'start', type: 'transform', expression: 'done' }],
@@ -1172,6 +1176,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       for (let i = 0; i < 5; i += 1) {
         await startOrchestrationRun({
           authority: WORK_AUTHORITY,
+          caller: undefined,
           orchestrationPublicId: orchId,
           projectIds: [projectPk],
           input: {},

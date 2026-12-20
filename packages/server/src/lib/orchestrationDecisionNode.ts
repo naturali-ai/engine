@@ -263,6 +263,7 @@ const openDecision = (args: DecisionNodeArgs): Promise<MappedDecision> => {
         projectIds: args.projectIds,
         deciderId: node.deciderId,
         personAnswers: 'wait',
+        caller: undefined,
       })
     : createInlineDecision({
         ...common,

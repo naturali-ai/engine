@@ -354,6 +354,7 @@ evaluationsRouter.post('/evals/:eval_id/runs', async (ctx: Context) => {
   ctx.status = 201;
   ctx.body = await startEvalRun({
     authority: captureAuthority({ authUser: ctx.authUser, projectPublicId }),
+    caller: ctx.authUser,
     projectIds,
     evalId: ctx.params.eval_id,
     wait: body.wait,
