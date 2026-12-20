@@ -21,7 +21,10 @@ import { type StartableType, startTarget } from './startActions';
 const log = createDebug('naturali-engine:writerRule');
 
 /** Whoever creates or edits a carrier: the request's or the deployer's credential. */
-export type Writer = { isAllowed: IsAllowedFn; getPolicies: GetWriterPolicies };
+export type Writer = {
+  isAllowed: IsAllowedFn;
+  getLabeledPolicies: GetWriterPolicies;
+};
 
 /**
  * One action the carrier will perform, named as {@link carriedResource} reads
@@ -285,7 +288,7 @@ const assertPoliciesHeld = async (args: {
   const rows = await resolvePolicies({ policyIds, scope: args.scope });
   await assertWriterMayAttach({
     carrier: args.carrier.policies,
-    getPolicies: args.writer.getPolicies,
+    getPolicies: args.writer.getLabeledPolicies,
     actsIn: args.actsIn,
     policyIds: rows.map((row) => {
       return row.id as number;

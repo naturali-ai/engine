@@ -67,7 +67,7 @@ export const policiesFormationModule = defineFormationModule({
       name: toOptionalString(properties.name) ?? undefined,
       description: toOptionalString(properties.description) ?? undefined,
       document: properties.document as PolicyDocument,
-      writerPolicies: actor.getPolicies,
+      writerPolicies: actor.getLabeledPolicies,
       writerUnrestricted: actor.unrestricted,
     });
 
