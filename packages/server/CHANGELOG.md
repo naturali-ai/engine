@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.187.0](https://github.com/naturali-ai/engine/compare/v0.186.1...v0.187.0) (2026-12-20)
+
+### Features
+
+* **server:** a task create is checked against its workflow's system tags ([#2605](https://github.com/naturali-ai/engine/issues/2605)) ([abe7b64](https://github.com/naturali-ai/engine/commit/abe7b64c4d647920632eab001fcc1f61797010e6))
+
 ## [0.186.1](https://github.com/naturali-ai/engine/compare/v0.186.0...v0.186.1) (2026-12-20)
 
 ### Bug Fixes
