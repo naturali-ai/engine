@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.186.1](https://github.com/naturali-ai/engine/compare/v0.186.0...v0.186.1) (2026-12-20)
+
+### Bug Fixes
+
+* **server:** a spend binding refuses only the spend it charges ([#2603](https://github.com/naturali-ai/engine/issues/2603)) ([72d017c](https://github.com/naturali-ai/engine/commit/72d017c2c501d6aed78bd69e06c35888d447098d))
+
 # [0.186.0](https://github.com/naturali-ai/engine/compare/v0.185.0...v0.186.0) (2026-12-19)
 
 ### Features
