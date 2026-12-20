@@ -4,6 +4,7 @@ import type { PolicySets } from '../lib/iam';
 import { extractProjectIdsFromPolicies } from '../lib/policyProjectIds';
 import { isSrnId } from '../lib/srn';
 import { projectPathSrn, projectSrn, type SrnParent } from '../lib/srnNames';
+import { readSystemTagBags } from '../lib/systemTaggedRecords';
 
 export type IsAllowedFn = ((args: {
   projectPublicId: string;
@@ -11,6 +12,8 @@ export type IsAllowedFn = ((args: {
   resource?: string;
   resources?: string[];
   resourceType?: string;
+  /** The system tags of the resource's tagged nodes. */
+  systemTagBags?: readonly Record<string, string>[];
   /** The action keys the check supplies (`tasks:Transition`). */
   context?: Record<string, string>;
 }) => Promise<boolean>) & { refusedBy: RefusedBy };
@@ -90,12 +93,25 @@ const filterAccessibleProjects = async (args: {
   const projects = await args.db.Project.findAll(
     args.projectPublicIds ? { where: { publicId: args.projectPublicIds } } : {}
   );
+  // The records the write names (its parent, its resource) are the check's
+  // `iam:SystemTag/<key>` bags, as a check on the stored record reads them.
+  const systemTagBags = await readSystemTagBags({
+    steps: [
+      ...(args.resourceParent ? [args.resourceParent] : []),
+      ...(args.resourceType
+        ? [{ type: args.resourceType, id: namedId(args.resourceId) }]
+        : []),
+    ].map((step) => {
+      return { type: step.type, id: namedId(step.id) };
+    }),
+  });
   const accessible: number[] = [];
   for (const proj of projects) {
     const allowed = await args.isAllowed({
       projectPublicId: proj.publicId as string,
       action: args.action,
       resourceType: args.resourceType,
+      systemTagBags,
       context: args.context,
       ...scopingNames({
         projectPublicId: proj.publicId as string,

@@ -1,6 +1,7 @@
 import type { IsAllowedFn } from '../middleware/authProjectResolvers';
 import { carriedResource } from './carriedResource';
 import type { SrnParent } from './srnNames';
+import { readSystemTagBags } from './systemTaggedRecords';
 import { TASK_CREATE_ACTION, TASK_TRANSITION_ACTION } from './taskChecks';
 
 type StartAction = {
@@ -91,12 +92,17 @@ export const startTarget = (
   };
 };
 
-/** What starting the work of `type` named `id` asks, in the project that starts it. */
+/**
+ * What starting the work of `type` named `id` asks, in the project that starts
+ * it: on the started resource, or the one a create or move sits under, whose
+ * system tags are the check's bag (`iam:SystemTag/<key>`).
+ */
 export const startCheck = async (
   args: StartRef & { projectPublicId: string }
 ): Promise<{
   action: string;
   resource: string;
+  systemTagBags: Record<string, string>[];
   context: Record<string, string>;
 }> => {
   const { action, type, parent, id } = startTarget(args);
@@ -105,6 +111,9 @@ export const startCheck = async (
     resource: await carriedResource({
       projectPublicId: args.projectPublicId,
       target: { resourceType: type, parent, resourceId: id },
+    }),
+    systemTagBags: await readSystemTagBags({
+      steps: [parent ?? { type, id }],
     }),
     context: args.context ?? {},
   };
