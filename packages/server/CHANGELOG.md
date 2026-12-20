@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.188.0](https://github.com/naturali-ai/engine/compare/v0.187.0...v0.188.0) (2026-12-20)
+
+### Features
+
+* **server:** a caller context exempts a start from a system-tag deny ([#2607](https://github.com/naturali-ai/engine/issues/2607)) ([ae830f9](https://github.com/naturali-ai/engine/commit/ae830f940f2437504752409aaf296ae51cb7d38c))
+
 # [0.187.0](https://github.com/naturali-ai/engine/compare/v0.186.1...v0.187.0) (2026-12-20)
 
 ### Features
