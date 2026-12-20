@@ -166,11 +166,9 @@ export const assertAllowedUnder = async (args: {
   const { caller } = args;
   if (caller) {
     await assertEach({ authUser: caller, checks: args.checks });
-    const own = captureAuthority({ authUser: caller });
-    if (sameWorkAuthority({ a: args.authority, b: own })) {
-      return admitChecks({ authUser: caller, checks: args.checks });
-    }
   }
+  // Resolved even for the caller's own authority: one revoked since its
+  // credential was issued starts nothing.
   const authUser = await workCaller({
     db,
     authority: args.authority,
@@ -180,6 +178,15 @@ export const assertAllowedUnder = async (args: {
       })
       .join(', ')}`,
   });
+  if (
+    caller &&
+    sameWorkAuthority({
+      a: args.authority,
+      b: captureAuthority({ authUser: caller }),
+    })
+  ) {
+    return admitChecks({ authUser: caller, checks: args.checks });
+  }
   await assertEach({ authUser, checks: args.checks });
   await admitChecks({ authUser, checks: args.checks });
 };

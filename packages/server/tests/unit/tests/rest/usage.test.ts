@@ -3446,6 +3446,7 @@ describe('Usage', () => {
         projectIds: [project?.id as number],
         input: {},
         authority: await adminAuthority(),
+        caller: undefined,
         wait: true,
         triggerId: triggerPublicId,
       });

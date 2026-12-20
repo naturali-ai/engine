@@ -3,11 +3,12 @@ import { declareDenialCodes, parseDenialCodes } from 'src/errors';
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
-// A task create is checked on the workflow it starts on, so an organization's
-// control policy conditioned on the workflow's system tags refuses it there
-// and nowhere else.
+// A task create is checked on the workflow it starts on, with the request's
+// caller context, so an organization's control policy conditioned on the
+// workflow's system tags refuses it there, except for the product it names.
 
 const PREFIX_ENV = 'NATURALI_ENGINE_SYSTEM_TAG_PREFIX';
+const CONTEXT_HEADER = 'X-Naturali-Engine-Caller-Context';
 const CODE = 'PRODUCT_TASK_READ_ONLY';
 const HINT = 'Create the task through the product.';
 const DENIAL = { code: CODE, message: 'This workflow belongs to its product.' };
@@ -22,6 +23,7 @@ const CONTROL = {
       resource: ['*'],
       condition: {
         StringEquals: { 'iam:SystemTag/naturali_product': 'track' },
+        StringNotEquals: { 'iam:CallerContext/product': 'track' },
       },
       denial: DENIAL,
     },
@@ -66,12 +68,22 @@ describe("a task create on a product's workflow", () => {
     return res.body.id as string;
   };
 
-  const create = (args: { workflowId: string }) => {
-    return authenticatedTestClient(projectKey).post('/api/v1/tasks').send({
+  const create = (args: { workflowId: string; contextToken?: string }) => {
+    const request = authenticatedTestClient(projectKey).post('/api/v1/tasks');
+    if (args.contextToken) request.set(CONTEXT_HEADER, args.contextToken);
+    return request.send({
       project_id: projectId,
       workflow_id: args.workflowId,
       title: 'x',
     });
+  };
+
+  const contextToken = async (product: string) => {
+    const res = await admin()
+      .post('/api/v1/iam/caller-context-tokens')
+      .send({ project_id: projectId, context: { product } });
+    expect(res.status).toBe(201);
+    return res.body.token as string;
   };
 
   beforeAll(async () => {
@@ -148,6 +160,25 @@ describe("a task create on a product's workflow", () => {
         denied_by: { type: 'organization', id: organizationId },
       },
     });
+  });
+
+  test('the product its caller context names creates the task', async () => {
+    const res = await create({
+      workflowId: stampedWorkflowId,
+      contextToken: await contextToken('track'),
+    });
+
+    expect(res.status).toBe(201);
+  });
+
+  test('another product’s caller context is refused', async () => {
+    const res = await create({
+      workflowId: stampedWorkflowId,
+      contextToken: await contextToken('other'),
+    });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe(CODE);
   });
 
   test('a workflow no product stamped takes the project key’s task', async () => {

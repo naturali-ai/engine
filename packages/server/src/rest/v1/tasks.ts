@@ -252,6 +252,7 @@ tasksRouter.post('/tasks', async (ctx: Context) => {
       : undefined,
     principal: principalFromCtx(ctx),
     authority: captureAuthority({ authUser: ctx.authUser }),
+    caller: ctx.authUser,
   });
 
   ctx.status = idempotent ? 200 : 201;

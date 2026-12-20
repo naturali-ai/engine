@@ -308,6 +308,7 @@ decidersRouter.post('/deciders/:decider_id/decisions', async (ctx: Context) => {
     wait: body.wait === true,
     expiresIn: body.expires_in,
     authority: captureAuthority({ authUser: ctx.authUser }),
+    caller: ctx.authUser,
     source: DECIDER_USAGE_SOURCE,
     personAnswers: 'wait',
     askedBy: ctx.authUser?.fromGeneration ?? null,

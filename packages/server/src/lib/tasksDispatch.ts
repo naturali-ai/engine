@@ -263,6 +263,7 @@ const runOrchestrationDispatch = async (args: {
     projectIds: [args.projectId],
     input: args.inputs,
     authority: args.authority,
+    caller: undefined,
     toolContext: args.toolContext,
     onRunCreated: args.onDispatchStarted
       ? ({ orchestrationRunId }) => {

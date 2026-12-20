@@ -109,6 +109,7 @@ export const runDeciderScorerCall = async (args: {
 
   const decision = await createDecision({
     authority: args.authority,
+    caller: undefined,
     projectIds: [args.projectId],
     deciderId: String(args.scorer.decider_id),
     input: args.input,
