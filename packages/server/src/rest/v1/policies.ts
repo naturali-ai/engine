@@ -241,7 +241,7 @@ policiesRouter.put('/policies/:policy_id', async (ctx: Context) => {
       description,
       document: document as PolicyDocument,
       published,
-      writerPolicies: ctx.authUser.getPolicies,
+      writerPolicies: ctx.authUser.getLabeledPolicies,
       writerUnrestricted: ctx.authUser.unrestricted,
     })
   );

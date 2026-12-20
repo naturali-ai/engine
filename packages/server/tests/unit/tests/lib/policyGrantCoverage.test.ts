@@ -28,12 +28,16 @@ const uncovered = (args: {
   writerOwner?: PolicyOwner;
   projectPublicId?: string;
   members?: Map<string, string[]>;
+  bindsCarrier?: boolean[];
 }) => {
   return findUncoveredGrants({
-    writerSets: args.writer.map((set) => {
-      return set.map((document): OwnedPolicy => {
-        return { owner: args.writerOwner ?? PROJECT_A, document };
-      });
+    writerSets: args.writer.map((set, index) => {
+      return {
+        policies: set.map((document): OwnedPolicy => {
+          return { owner: args.writerOwner ?? PROJECT_A, document };
+        }),
+        bindsCarrier: args.bindsCarrier?.[index] ?? false,
+      };
     }),
     policies: [
       {
@@ -76,6 +80,60 @@ describe('policyGrantCoverage', () => {
   });
 
   describe('findUncoveredGrants', () => {
+    describe('a conditioned Deny', () => {
+      const conditionedDeny: PolicyDocument = {
+        statement: [
+          { effect: 'Allow', action: ['*'] },
+          {
+            effect: 'Deny',
+            action: ['tasks:CreateTask'],
+            condition: {
+              StringEquals: { 'iam:SystemTag/naturali_product': 'track' },
+            },
+          },
+        ],
+      };
+
+      test('in a set that binds the carrier leaves the grant covered', () => {
+        expect(
+          uncovered({
+            writer: [[conditionedDeny]],
+            granted: allow(['tasks:CreateTask']),
+            bindsCarrier: [true],
+          })
+        ).toEqual([]);
+      });
+
+      test("in the writer's own set leaves the grant uncovered", () => {
+        expect(
+          uncovered({
+            writer: [[conditionedDeny]],
+            granted: allow(['tasks:CreateTask']),
+            bindsCarrier: [false],
+          })
+        ).toHaveLength(1);
+      });
+
+      test('an unconditioned Deny in a binding set still uncovers it', () => {
+        expect(
+          uncovered({
+            writer: [
+              [
+                {
+                  statement: [
+                    { effect: 'Allow', action: ['*'] },
+                    { effect: 'Deny', action: ['tasks:CreateTask'] },
+                  ],
+                },
+              ],
+            ],
+            granted: allow(['tasks:CreateTask']),
+            bindsCarrier: [true],
+          })
+        ).toHaveLength(1);
+      });
+    });
+
     test('an admin wildcard covers any grant', () => {
       expect(
         uncovered({

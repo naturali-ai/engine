@@ -1,10 +1,9 @@
-import { globCovers, globOverlaps, matchGlob } from '@ttoss/iam';
+import { globCovers, globOverlaps } from '@ttoss/iam';
 import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
 import type {
-  Condition,
   OwnedPolicy,
   PolicyDocument,
   PolicyOwner,
@@ -12,130 +11,44 @@ import type {
   Statement,
 } from './iam';
 import { type StoredPolicy, storedPolicyOwner } from './organizationPolicies';
+import type { LabeledPolicySets } from './permissions';
 import {
   EVERY_PROJECT,
   POLICY_CARRIERS,
   type PolicyCarrier,
   type PolicyCarrierName,
 } from './policyCarriers';
-import { srnPatternCovers, srnPatternError, srnPatternsOverlap } from './srn';
-import { policyOwnerRoot } from './srnEvaluation';
-import { projectSrn } from './srnNames';
+import {
+  canonicalCondition,
+  type GroupMembers,
+  patternCovers,
+  patternsOverlap,
+  reachPatterns,
+  withinCarrierProject,
+} from './policyGrantPatterns';
 
 const log = createDebug('naturali-engine:policyGrantCoverage');
 
-/** Each organization's member projects, read when the policy is written. */
-export type GroupMembers = ReadonlyMap<string, readonly string[]>;
-
-const PROJECT_PREFIX = 'srn:project/';
-
 /**
- * A pattern rooted at a project glob, re-rooted at each of `projects` it
- * matches; `null` when it is not rooted at a project.
+ * One of the writer's policy sets. `bindsCarrier` marks a set that caps every
+ * check the carrier's own work makes too (an organization's attached
+ * policies), so the run-time check decides its conditioned Deny.
  */
-const rerootAtProjects = (args: {
-  pattern: string;
-  projects: readonly string[];
-}): string[] | null => {
-  if (!args.pattern.startsWith(PROJECT_PREFIX)) return null;
-  const [segment, ...rest] = args.pattern
-    .slice(PROJECT_PREFIX.length)
-    .split('/');
-  if (segment === '**') return null;
-  return args.projects
-    .filter((project) => {
-      return matchGlob({ pattern: segment, value: project });
-    })
-    .map((project) => {
-      return [projectSrn({ projectId: project }), ...rest].join('/');
-    });
-};
-
-/**
- * The patterns an `Allow` resource reaches within its owner's reach, with
- * membership read at write time; `*` reads as the reach itself. A pattern
- * beyond the reach stays as written, so covering it asks the most.
- */
-const reachPatterns = (args: {
-  pattern: string;
-  owner: PolicyOwner;
-  members: GroupMembers;
-}): string[] => {
-  const { pattern, owner } = args;
-  if (owner === 'top') return [pattern];
-  const root = policyOwnerRoot(owner) ?? pattern;
-  if (owner.type === 'project') return pattern === '*' ? [root] : [pattern];
-  const projects = args.members.get(owner.id) ?? [];
-  if (pattern === '*') {
-    return [
-      root,
-      ...projects.map((projectId) => {
-        return projectSrn({ projectId });
-      }),
-    ];
-  }
-  return rerootAtProjects({ pattern, projects }) ?? [pattern];
-};
-
-/**
- * A granted pattern as it reaches inside the project its carrier acts in: a
- * pattern naming another project reaches nothing there. In `EVERY_PROJECT` it
- * reaches as its owner allows.
- */
-const withinCarrierProject = (args: {
-  pattern: string;
-  projectPublicId: string;
-}): string[] => {
-  const { pattern, projectPublicId } = args;
-  if (projectPublicId === EVERY_PROJECT) return [pattern];
-  if (pattern === '*') return [projectSrn({ projectId: projectPublicId })];
-  return (
-    rerootAtProjects({ pattern, projects: [projectPublicId] }) ?? [pattern]
-  );
-};
-
-const canonicalCondition = (condition: Condition | undefined): string => {
-  if (!condition) return '';
-  const operators = Object.keys(condition).sort() as (keyof Condition)[];
-  return JSON.stringify(
-    operators.map((operator) => {
-      const block = condition[operator] ?? {};
-      return [
-        operator,
-        Object.keys(block)
-          .sort()
-          .map((key) => {
-            return [key, block[key]];
-          }),
-      ];
-    })
-  );
-};
-
-const patternsOverlap = (a: string, b: string): boolean => {
-  if (a === '*' || b === '*') return true;
-  if (srnPatternError(a) || srnPatternError(b)) return false;
-  return srnPatternsOverlap({ a, b });
-};
-
-const patternCovers = (outer: string, inner: string): boolean => {
-  if (outer !== '*' && srnPatternError(outer)) return false;
-  if (inner !== '*' && srnPatternError(inner)) return false;
-  return srnPatternCovers({ outer, inner });
-};
+export type WriterSet = { policies: OwnedPolicy[]; bindsCarrier: boolean };
 
 /**
  * A writer Allow covers a grant only unconditioned or under the very
- * condition the grant carries, and only within its own owner's reach; any
- * overlapping writer Deny, conditioned or not, leaves the grant uncovered.
+ * condition the grant carries, and only within its own owner's reach; an
+ * overlapping writer Deny leaves the grant uncovered, unless it is
+ * conditioned and its set binds the carrier.
  */
 const setCovers = (args: {
-  policies: OwnedPolicy[];
+  set: WriterSet;
   grant: PolicyGrant;
   members: GroupMembers;
 }): boolean => {
   const { action, resource, condition } = args.grant;
-  const statements = args.policies.flatMap(({ owner, document }) => {
+  const statements = args.set.policies.flatMap(({ owner, document }) => {
     return document.statement.map((statement) => {
       return { owner, statement };
     });
@@ -143,6 +56,7 @@ const setCovers = (args: {
   const denied = statements.some(({ statement }) => {
     return (
       statement.effect === 'Deny' &&
+      !(args.set.bindsCarrier && statement.condition) &&
       statement.action.some((pattern) => {
         return globOverlaps({ a: pattern, b: action });
       }) &&
@@ -222,7 +136,7 @@ const statementGrants = (args: {
  * set of the writer does not hold. A writer with no set holds nothing.
  */
 export const findUncoveredGrants = (args: {
-  writerSets: PolicySets;
+  writerSets: WriterSet[];
   policies: GrantedPolicy[];
   projectPublicId: string;
   members: GroupMembers;
@@ -236,8 +150,8 @@ export const findUncoveredGrants = (args: {
     .filter((grant) => {
       return (
         args.writerSets.length === 0 ||
-        !args.writerSets.every((policies) => {
-          return setCovers({ policies, grant, members: args.members });
+        !args.writerSets.every((set) => {
+          return setCovers({ set, grant, members: args.members });
         })
       );
     })
@@ -306,26 +220,40 @@ export const policySetsCoverPattern = async (args: {
     condition: '',
   };
   return args.sets.every((policies) => {
-    return setCovers({ policies, grant, members });
+    return setCovers({
+      set: { policies, bindsCarrier: false },
+      grant,
+      members,
+    });
   });
 };
 
 export type GetWriterPolicies = (
   projectPublicId: string
-) => Promise<PolicySets>;
+) => Promise<LabeledPolicySets>;
+
+const writerSetsOf = (labeled: LabeledPolicySets): WriterSet[] => {
+  return labeled.flatMap(({ principal, sets }) => {
+    return sets.map((policies) => {
+      return { policies, bindsCarrier: principal.type === 'organization' };
+    });
+  });
+};
 
 const assertCovered = async (args: {
   getPolicies: GetWriterPolicies;
   policies: GrantedPolicy[];
   projectPublicId: string;
 }): Promise<void> => {
-  const writerSets = await args.getPolicies(args.projectPublicId);
+  const writerSets = writerSetsOf(await args.getPolicies(args.projectPublicId));
   const members = await loadGroupMembers([
     ...args.policies.map(({ owner }) => {
       return owner;
     }),
-    ...writerSets.flat().map(({ owner }) => {
-      return owner;
+    ...writerSets.flatMap(({ policies }) => {
+      return policies.map(({ owner }) => {
+        return owner;
+      });
     }),
   ]);
   const ungranted = findUncoveredGrants({ ...args, writerSets, members });
