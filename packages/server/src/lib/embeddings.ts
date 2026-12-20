@@ -39,7 +39,10 @@ export const embedForProject = async (args: {
   /** Who the embedding acts as; admission is asked unless its request asked. */
   embedAs: RequestPrincipal | null;
 }): Promise<number[][]> => {
-  await assertProjectSpendWithinQuota({ projectId: args.projectId });
+  await assertProjectSpendWithinQuota({
+    projectId: args.projectId,
+    spend: 'embedding',
+  });
   await askEmbeddingWrite({
     projectId: args.projectId,
     principal: args.embedAs,

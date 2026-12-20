@@ -170,7 +170,10 @@ export const runJudgeCompletion = async (args: {
     projectId: args.projectId,
     ...args.binding,
   });
-  await assertProjectSpendWithinQuota({ projectId: args.projectId });
+  await assertProjectSpendWithinQuota({
+    projectId: args.projectId,
+    spend: 'model',
+  });
 
   const prompt = renderJudgePrompt({
     prompt: String(args.scorer.prompt),

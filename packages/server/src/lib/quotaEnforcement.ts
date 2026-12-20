@@ -19,7 +19,6 @@ import {
   windowResetsAt,
   windowStartsAt,
 } from './quotas';
-import { assertSpendPayable } from './spendBindingCharges';
 
 export type { UnpricedRow };
 // The breach vocabulary and its response body live in `quotaBreach.ts`;
@@ -527,7 +526,6 @@ export const evaluateGenerationQuotas = async (args: {
     actorId: args.actorId,
   });
 
-  await assertSpendPayable({ projectId });
   const runsBreach = await evaluateRunQuotas({ projectId });
   if (runsBreach) return runsBreach;
 

@@ -535,6 +535,130 @@ describe('spend bindings', () => {
       expect(res.body.error.code).toBe('SPEND_UNPAYABLE');
     });
 
+    describe('at the floor, only what the binding charges is refused', () => {
+      const PLATFORM = { billing_class: ['platform'] };
+
+      const atFloor = async (charges: Record<string, unknown>) => {
+        const t = await tenant();
+        const { ledger } = await wallet('0.00');
+        await bind({
+          ledgerId: ledger.id,
+          organizationId: t.organizationId,
+          extra: { charges },
+        });
+        return t;
+      };
+
+      const tag = async (aiProviderId: string, value: string) => {
+        const res = await admin()
+          .put(`/api/v1/ai-providers/${aiProviderId}/system-tags`)
+          .send({ billing_class: value });
+        expect(res.status).toBe(200);
+      };
+
+      test('a generation on a provider the binding does not charge runs', async () => {
+        const t = await atFloor({ provider_system_tags: PLATFORM });
+
+        expect((await generate(t.agentId)).status).toBe(200);
+
+        await tag(t.aiProviderId, 'platform');
+        const refused = await generate(t.agentId);
+        expect(refused.status).toBe(402);
+        expect(refused.body.error.code).toBe('SPEND_UNPAYABLE');
+      });
+
+      test('a completion on a provider the binding does not charge runs', async () => {
+        const t = await atFloor({ provider_system_tags: PLATFORM });
+
+        const res = await admin()
+          .post('/api/v1/chat/completions')
+          .send({
+            ai_provider_id: t.aiProviderId,
+            messages: [{ role: 'user', content: 'hello' }],
+          });
+        expect(res.status).toBe(200);
+      });
+
+      test('a route with any charged target is refused', async () => {
+        const t = await atFloor({ provider_system_tags: PLATFORM });
+        const charged = await admin()
+          .post('/api/v1/ai-providers')
+          .send({
+            project_id: t.projectId,
+            name: `spendbind-charged-${seq}`,
+            provider: 'ollama',
+            default_model: MODEL,
+            base_url: stub.baseUrl,
+          });
+        expect(charged.status).toBe(201);
+        await tag(charged.body.id, 'platform');
+        const route = await admin()
+          .post('/api/v1/model-routes')
+          .send({
+            project_id: t.projectId,
+            name: `spendbind-route-${seq}`,
+            targets: [
+              { ai_provider_id: t.aiProviderId, model: MODEL },
+              { ai_provider_id: charged.body.id, model: MODEL },
+            ],
+          });
+        expect(route.status).toBe(201);
+        const routed = await admin()
+          .patch(`/api/v1/agents/${t.agentId}`)
+          .send({ ai_provider_id: null, model_route_id: route.body.id });
+        expect(routed.status).toBe(200);
+
+        const res = await generate(t.agentId);
+        expect(res.status).toBe(402);
+        expect(res.body.error.code).toBe('SPEND_UNPAYABLE');
+      });
+
+      test('a tool call that runs no model runs', async () => {
+        const t = await atFloor({});
+        const tool = await admin()
+          .post('/api/v1/tools')
+          .send({
+            project_id: t.projectId,
+            name: `spendbind-get-agent-${seq}`,
+            type: 'builtin',
+            actions: ['get-agent'],
+          });
+        expect(tool.status).toBe(201);
+
+        const res = await admin()
+          .post(`/api/v1/tools/${tool.body.id}/call`)
+          .send({ action: 'get-agent', input: { agent_id: t.agentId } });
+        expect(res.status).toBe(200);
+      });
+
+      test('a knowledge search is charged its query embedding, never refused', async () => {
+        const t = await atFloor({ embeddings: true });
+
+        const res = await admin()
+          .post('/api/v1/knowledge/search')
+          .send({ project_id: t.projectId, query: 'hello world' });
+        expect(res.status).toBe(200);
+      });
+
+      test.each([
+        [true, 402],
+        [false, 200],
+      ])(
+        'an embedding with charges.embeddings %s answers %d',
+        async (embeddings, status) => {
+          const t = await atFloor({
+            provider_system_tags: PLATFORM,
+            embeddings,
+          });
+
+          const res = await admin()
+            .post('/api/v1/embeddings')
+            .send({ project_id: t.projectId, input: 'hello world' });
+          expect(res.status).toBe(status);
+        }
+      );
+    });
+
     test('the refusal is the code, status and hint the deployment registers', async () => {
       declareOrganizationQuotaRefusals({
         refusals: {

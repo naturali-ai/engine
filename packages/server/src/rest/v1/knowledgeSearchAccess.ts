@@ -39,7 +39,10 @@ const callerKnowledgeBilling = async (args: {
       })
     : null;
   if (billedProjectId !== null) {
-    await assertProjectSpendWithinQuota({ projectId: billedProjectId });
+    await assertProjectSpendWithinQuota({
+      projectId: billedProjectId,
+      spend: 'search',
+    });
   }
   return projectEmbeddingBilling({ projectId: billedProjectId });
 };
@@ -84,7 +87,10 @@ export const playbookCaseKnowledgeAccess = (args: { query?: string }) => {
     if (policy.forbidden || !args.query) {
       return { policy, embeddingBilling: null };
     }
-    await assertProjectSpendWithinQuota({ projectId: row.projectId });
+    await assertProjectSpendWithinQuota({
+      projectId: row.projectId,
+      spend: 'search',
+    });
     return {
       policy,
       embeddingBilling: projectEmbeddingBilling({ projectId: row.projectId }),

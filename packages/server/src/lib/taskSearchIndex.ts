@@ -64,7 +64,10 @@ const embedTask = async (args: {
     principal: principalOfAuthority(parseWorkAuthority(args.authority)),
     work: 'The task write',
   });
-  await assertProjectSpendWithinQuota({ projectId: args.projectId });
+  await assertProjectSpendWithinQuota({
+    projectId: args.projectId,
+    spend: 'embedding',
+  });
   const embedding = await getEmbedding({
     text: args.text,
     billing: projectEmbeddingBilling({ projectId: args.projectId }),
