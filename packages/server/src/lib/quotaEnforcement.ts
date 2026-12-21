@@ -12,16 +12,16 @@ import {
 } from './generationSpender';
 import type { WindowedQuotaBreach } from './quotaBreach';
 import { fireQuotaExceeded, reportUnpricedCostQuota } from './quotaEvents';
+import { resolveOnUnpriced } from './quotaPricingPosture';
 import { countedProviderIds, targetsProviders } from './quotaProviderSelector';
 import { evaluateRunQuotas } from './quotaRuns';
-import type { QuotaWindow } from './quotas';
 import {
-  resolveOnUnpriced,
+  type QuotaWindow,
   retryAfterSeconds,
   windowKeyFor,
   windowResetsAt,
   windowStartsAt,
-} from './quotas';
+} from './quotaWindows';
 
 export type { UnpricedRow };
 // The breach vocabulary and its response body live in `quotaBreach.ts`;
@@ -386,16 +386,47 @@ const blackoutBreach = (args: {
 /** The projects a quota sums: its organization's, or the one it is in. */
 const quotaProjectIds = async (args: {
   quota: QuotaInstance;
-  projectId: number;
+  projectId: number | null;
 }): Promise<number[]> => {
   const { organizationId } = args.quota;
-  if (organizationId === null) return [args.projectId];
+  if (organizationId === null) {
+    return args.projectId === null ? [] : [args.projectId];
+  }
   const projects = await db.Project.findAll({
     where: { organizationId },
     attributes: ['id'],
   });
   return projects.map((project) => {
     return project.id as number;
+  });
+};
+
+/**
+ * What a `tokens` / `cost_usd` quota compares to its limit this window: the
+ * check and the quota's `current_usage` both read it. `agentInternalId` and
+ * `actorInternalId` narrow it where the quota's scope does.
+ */
+export const quotaWindowAggregate = async (args: {
+  quota: QuotaInstance;
+  projectId: number | null;
+  agentInternalId: number | null;
+  actorInternalId: number | null;
+  now: Date;
+}): Promise<WindowAggregate> => {
+  const { quota } = args;
+  const window = quota.window as QuotaWindow;
+  const scopeToAgent = quota.scope === 'agent' && quota.scopeRef != null;
+  // Actor scope always narrows to the generation's own actor, ref'd or not:
+  // a null-ref actor quota is one budget *per* actor, not one shared budget
+  // (see `evaluateGenerationQuotas`).
+  const scopeToActor = quota.scope === 'actor';
+  return aggregateGenerationMetric({
+    quota,
+    spendProjectIds: await quotaProjectIds(args),
+    agentId: scopeToAgent ? args.agentInternalId : null,
+    actorId: scopeToActor ? args.actorInternalId : null,
+    meterType: quota.meterType,
+    windowStart: windowStartsAt({ window, now: args.now }),
   });
 };
 
@@ -411,25 +442,7 @@ export const evaluateGenerationQuota = async (args: {
 }): Promise<WindowedQuotaBreach | null> => {
   const { quota, now } = args;
   const window = quota.window as QuotaWindow;
-  const scopeToAgent = quota.scope === 'agent' && quota.scopeRef != null;
-  // Actor scope always narrows to the generation's own actor, ref'd or not:
-  // a null-ref actor quota is one budget *per* actor, not one shared budget
-  // (see `evaluateGenerationQuotas`). Matching guarantees an actor is present.
-  const scopeToActor = quota.scope === 'actor';
-  const scope: WindowScope = {
-    spendProjectIds: await quotaProjectIds({
-      quota,
-      projectId: args.projectId,
-    }),
-    agentId: scopeToAgent ? args.agentInternalId : null,
-    actorId: scopeToActor ? args.actorInternalId : null,
-    meterType: quota.meterType,
-    windowStart: windowStartsAt({ window, now }),
-  };
-  const { total, coverage } = await aggregateGenerationMetric({
-    quota,
-    ...scope,
-  });
+  const { total, coverage } = await quotaWindowAggregate(args);
 
   // The triage item files from the first unpriced row, whatever else the window
   // priced: a cap enforced on part of its window is not measuring what it caps,

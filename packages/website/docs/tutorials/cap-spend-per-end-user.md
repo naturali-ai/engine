@@ -488,7 +488,7 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/quotas/$QUOTA_ID" \
 </Tabs>
 
 :::note
-`current_usage` is `null` on `tokens` and `cost_usd` quotas: they aggregate the [usage meter](/docs/modules/usage) at check time. Only `requests` keeps a window counter.
+`current_usage` is `null` on this quota: an `actor` quota without `scope_ref` is one budget per actor, so it has no single total. A `tokens` or `cost_usd` quota naming one scope reports its window's total from the [usage meter](/docs/modules/usage).
 :::
 
 A metric that cannot be aggregated by the scope is rejected — `actor` + `requests`:

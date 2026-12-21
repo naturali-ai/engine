@@ -637,18 +637,23 @@ components:
           description: >-
             Current fixed-window usage for the requests and runs metrics
             (runs counts the window's runs, a deleted project's included,
-            from the usage meter), and the trigger count for triggers
-            (`window_key: current`, `resets_at: null`). Null for
-            token/cost quotas (which aggregate the usage meter at check time
-            rather than keeping a counter), null for storage_bytes (a stored
-            total has no window and no counter — read the footprint from the
-            storage meter), and null in list responses.
+            from the usage meter), the window's total for tokens and
+            cost_usd (the figure the check compares to `limit`: priced US
+            dollars over the projects, agent and providers the quota counts),
+            and the trigger count for triggers (`window_key: current`,
+            `resets_at: null`). Null for an actor quota without `scope_ref`
+            (one budget per actor), for storage_bytes (a stored total has no
+            window and no counter — read the footprint from the storage
+            meter), and in list responses.
           properties:
             window_key:
               type: string
               example: '2026-07-07T12:31Z'
             count:
-              type: integer
+              type: number
+              description: >-
+                A count, except for cost_usd, where it is US dollars and may
+                be fractional.
               example: 42
             resets_at:
               type: string
