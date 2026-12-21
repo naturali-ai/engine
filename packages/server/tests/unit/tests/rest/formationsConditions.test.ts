@@ -169,7 +169,8 @@ describe('Formation conditions', () => {
         template: {
           ...template,
           resources: {
-            ...template.resources,
+            // Without `depends_on`, so the reference below is not a cycle.
+            Guarded: { ...template.resources.Guarded, depends_on: [] },
             Base: {
               type: 'memory_store',
               properties: {
