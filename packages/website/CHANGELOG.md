@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.192.1](https://github.com/naturali-ai/engine/compare/v0.192.0...v0.192.1) (2026-12-21)
+
+### Bug Fixes
+
+* **agents:** refuse an agent write only for a held action's missing need ([#2624](https://github.com/naturali-ai/engine/issues/2624)) ([20e7cb6](https://github.com/naturali-ai/engine/commit/20e7cb60f229e725d7b12843ea673fa67a88a865))
+
 # [0.192.0](https://github.com/naturali-ai/engine/compare/v0.191.0...v0.192.0) (2026-12-21)
 
 ### Features
