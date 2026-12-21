@@ -7,6 +7,7 @@ import {
   relayedRefusal,
 } from '../errors';
 import type { Transaction } from './dbTransaction';
+import { formatLedgerAmount } from './ledgerAmounts';
 import {
   type AccountFloor,
   chargeWithinTransaction,
@@ -15,6 +16,11 @@ import {
 } from './ledgerInternal';
 import { loggableError } from './loggableError';
 import { emitLoadedRecordEvent } from './recordEvents';
+import {
+  assertWithinMonthlyLimit,
+  type MonthlyLimitCrossing,
+  recordMonthlyCharge,
+} from './spendBindingMonthlyLimit';
 import {
   findProjectSpendBinding,
   getSpendBinding,
@@ -144,6 +150,37 @@ const emitBalanceEvent = async (args: {
   });
 };
 
+const emitMonthlyLimitExceeded = async (args: {
+  binding: SpendBindingRow;
+  crossing: MonthlyLimitCrossing;
+  scale: number;
+  chargedProjectId: number;
+}): Promise<void> => {
+  const project = await db.Project.findByPk(args.chargedProjectId, {
+    attributes: ['publicId'],
+  });
+  const amount = (minor: bigint) => {
+    return formatLedgerAmount({ minor, scale: args.scale });
+  };
+  await emitLoadedRecordEvent({
+    type: 'spend_bindings.monthly_limit_exceeded',
+    projectId: args.binding.projectId,
+    resourceType: 'spend_binding',
+    resourceId: args.binding.publicId,
+    load: () => {
+      return getSpendBinding({ id: args.binding.publicId });
+    },
+    facts: {
+      used: amount(args.crossing.used),
+      limit: amount(args.crossing.limit),
+      charged_project_id: project?.publicId ?? null,
+    },
+    place: () => {
+      return {};
+    },
+  });
+};
+
 /** The events a charge of `amount` that left `payer` fires. */
 const crossings = (args: {
   binding: SpendBindingRow;
@@ -205,9 +242,22 @@ const chargeInSavepoint = async (args: {
     event.publicId,
     charged.amount.toString()
   );
+  const crossing = await recordMonthlyCharge({
+    bindingId: binding.id,
+    amount: charged.amount,
+    transaction,
+  });
   const events = crossings({ binding, ...charged });
-  if (events.length === 0) return;
+  if (events.length === 0 && !crossing) return;
   args.outer.afterCommit(async () => {
+    if (crossing) {
+      await emitMonthlyLimitExceeded({
+        binding,
+        crossing,
+        scale: charged.payer.scale,
+        chargedProjectId: event.projectId,
+      });
+    }
     for (const type of events) {
       await emitBalanceEvent({
         type,
@@ -303,6 +353,7 @@ export const assertSpendPayable = async (args: {
   const binding = await findProjectSpendBinding({ projectId: args.projectId });
   if (!binding) return;
   if (!(await chargesSubject({ binding, subject: args.subject }))) return;
+  await assertWithinMonthlyLimit({ binding });
   const floor = await readAccountFloor({
     ledgerId: binding.ledgerId,
     key: binding.payerKey,

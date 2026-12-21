@@ -8,6 +8,12 @@ import { formatLedgerAmount, parseLedgerDecimal } from './ledgerAmounts';
 import { type LedgerRow, ledgers } from './ledgers';
 import { paginatedList } from './pagination';
 import { makeResourceAccessor } from './resourceAccessor';
+import {
+  mapMonthlyLimit,
+  readMonthlyLimit,
+  readMonthlyLimitMode,
+  readMonthlyLimitUpdates,
+} from './spendBindingMonthlyLimit';
 import { rowSrn } from './srnNames';
 import { isUniqueViolation } from './uniqueViolation';
 
@@ -53,6 +59,9 @@ export type MappedSpendBinding = {
   };
   refuse_at: string;
   low_balance: string | null;
+  monthly_limit: string | null;
+  monthly_limit_mode: string;
+  monthly_charged: string;
   description: string | null;
   created_at: Date;
   updated_at: Date;
@@ -82,6 +91,7 @@ const mapSpendBinding = async (
       row.lowBalance === null
         ? null
         : formatLedgerAmount({ minor: row.lowBalance, scale: ledger.scale }),
+    ...mapMonthlyLimit({ binding: row, scale: ledger.scale }),
     description: row.description ?? null,
     created_at: row.createdAt,
     updated_at: row.updatedAt,
@@ -197,6 +207,8 @@ export const createSpendBinding = async (args: {
   charges?: SpendBindingCharges;
   refuseAt?: unknown;
   lowBalance?: unknown;
+  monthlyLimit?: unknown;
+  monthlyLimitMode?: unknown;
   description?: string | null;
 }): Promise<MappedSpendBinding> => {
   log(
@@ -243,6 +255,11 @@ export const createSpendBinding = async (args: {
       chargesEmbeddings: readEmbeddings(args.charges?.embeddings) ?? true,
       refuseAt: readRefuseAt(args.refuseAt) ?? 'at_floor',
       lowBalance: readLowBalance({ value: args.lowBalance, ledger }) ?? null,
+      monthlyLimit:
+        readMonthlyLimit({ value: args.monthlyLimit, scale: ledger.scale }) ??
+        null,
+      monthlyLimitMode:
+        readMonthlyLimitMode(args.monthlyLimitMode) ?? 'enforce',
       description: args.description ?? null,
     });
   });
@@ -303,6 +320,8 @@ export const updateSpendBinding = async (args: {
   charges?: SpendBindingCharges;
   refuseAt?: unknown;
   lowBalance?: unknown;
+  monthlyLimit?: unknown;
+  monthlyLimitMode?: unknown;
   description?: string | null;
 }): Promise<MappedSpendBinding> => {
   log('updateSpendBinding: id=%s', args.id);
@@ -326,6 +345,14 @@ export const updateSpendBinding = async (args: {
   if (refuseAt !== undefined) updates.refuseAt = refuseAt;
   const lowBalance = readLowBalance({ value: args.lowBalance, ledger });
   if (lowBalance !== undefined) updates.lowBalance = lowBalance;
+  Object.assign(
+    updates,
+    readMonthlyLimitUpdates({
+      monthlyLimit: args.monthlyLimit,
+      monthlyLimitMode: args.monthlyLimitMode,
+      scale: ledger.scale,
+    })
+  );
   if (args.description !== undefined) updates.description = args.description;
   await row.update(updates);
   return mapSpendBinding(await spendBindings.reload(row));

@@ -327,6 +327,7 @@ export const getMissingParams = (
       ...collectParamRefs(template.resources),
       ...collectParamRefs(template.outputs ?? {}),
       ...collectParamRefs(template.metadata ?? {}),
+      ...collectParamRefs(template.conditions ?? {}),
     ].filter((name) => {
       // A sub token naming a resource logical id is a resource ref, not a param.
       return !logicalIds.has(name);
