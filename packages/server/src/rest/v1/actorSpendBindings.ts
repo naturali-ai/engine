@@ -1,6 +1,5 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
-import { DomainError } from 'src/errors';
 import {
   actorSpendBindings,
   createActorSpendBinding,
@@ -30,23 +29,17 @@ const bindingAccess = makeItemRouteAuthorizer({
   label: 'Actor spend binding',
 });
 
-type ActorSpendBindingBody = {
+/** The shape the request schema admits; `strictFields` refuses any other. */
+type CreateBody = {
   project_id?: string;
-  payer?: { ledger_id?: unknown };
-  to?: unknown;
-  units_per_usd?: unknown;
-  refuse_at?: unknown;
+  payer: { ledger_id: string };
+  to: string;
+  units_per_usd: string;
+  refuse_at?: string;
   description?: string | null;
 };
 
-const readString = (value: unknown, field: string): string => {
-  if (typeof value !== 'string') {
-    throw new DomainError('VALIDATION_FAILED', `${field} must be a string.`, {
-      field,
-    });
-  }
-  return value;
-};
+type UpdateBody = Partial<Omit<CreateBody, 'project_id' | 'payer'>>;
 
 actorSpendBindingsRouter.get('/actor-spend-bindings', async (ctx: Context) => {
   requireAuth(ctx);
@@ -64,7 +57,7 @@ actorSpendBindingsRouter.get('/actor-spend-bindings', async (ctx: Context) => {
 
 actorSpendBindingsRouter.post('/actor-spend-bindings', async (ctx: Context) => {
   requireAuth(ctx);
-  const body = ctx.request.body as ActorSpendBindingBody;
+  const body = ctx.request.body as CreateBody;
   const projectId = await resolveWriteProjectId({
     ctx,
     projectPublicId: body.project_id,
@@ -74,8 +67,8 @@ actorSpendBindingsRouter.post('/actor-spend-bindings', async (ctx: Context) => {
   ctx.status = 201;
   ctx.body = await createActorSpendBinding({
     projectId: Number(projectId),
-    ledgerId: readString(body.payer?.ledger_id, 'payer.ledger_id'),
-    to: readString(body.to, 'to'),
+    ledgerId: body.payer.ledger_id,
+    to: body.to,
     unitsPerUsd: body.units_per_usd,
     refuseAt: body.refuse_at,
     description: body.description,
@@ -103,11 +96,11 @@ actorSpendBindingsRouter.patch(
       ctx,
       action: 'actor-spend-bindings:UpdateActorSpendBinding',
     });
-    const body = ctx.request.body as ActorSpendBindingBody;
+    const body = ctx.request.body as UpdateBody;
     ctx.body = await updateActorSpendBinding({
       projectIds,
       id: ctx.params.actor_spend_binding_id,
-      to: body.to === undefined ? undefined : readString(body.to, 'to'),
+      to: body.to,
       unitsPerUsd: body.units_per_usd,
       refuseAt: body.refuse_at,
       description: body.description,

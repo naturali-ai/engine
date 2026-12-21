@@ -4,6 +4,7 @@ import { freshProjectAndAgent } from '../../fixtures/quotaSeed';
 import {
   startStubChatProvider,
   type StubChatProvider,
+  stubCompletion,
 } from '../../fixtures/stubChatProvider';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
@@ -39,6 +40,8 @@ describe('actor spend bindings', () => {
   let memberProjectId: string;
   let stub: StubChatProvider;
   let seq = 0;
+  /** Runs while the model answers: after admission, before the usage is metered. */
+  let whileAnswering: (() => Promise<void>) | undefined;
 
   const admin = () => {
     return authenticatedTestClient(adminToken);
@@ -57,7 +60,12 @@ describe('actor spend bindings', () => {
     memberToken = setup.userToken;
     noPermToken = setup.noPermToken as string;
     memberProjectId = setup.projectId;
-    stub = await startStubChatProvider();
+    stub = await startStubChatProvider({
+      reply: async (request) => {
+        await whileAnswering?.();
+        return stubCompletion({ model: request.model });
+      },
+    });
     const prices = await admin()
       .put('/api/v1/usage/prices')
       .send({
@@ -452,6 +460,32 @@ describe('actor spend bindings', () => {
       expect((await turn(alice.sessionId)).status).toBe(402);
       expect((await turn(bob.sessionId)).status).toBe(200);
       expect(await balanceOf(t, bob.key)).toBe('-500.00');
+    });
+
+    test('a charge its account refuses mid-turn keeps the turn and writes no entry', async () => {
+      const t = await tenant();
+      await bind(t);
+      const alice = await actorWithSession(t);
+      await fund({ t, key: alice.key, funds: '1000.00' });
+      const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+      whileAnswering = async () => {
+        await t.ledgers.account(t.ledgerId, alice.key, { status: 'frozen' });
+      };
+      try {
+        expect((await turn(alice.sessionId)).status).toBe(200);
+      } finally {
+        whileAnswering = undefined;
+        logged.mockRestore();
+      }
+
+      expect(await balanceOf(t, alice.key)).toBe('1000.00');
+      expect(await balanceOf(t, 'revenue')).toBe('0.00');
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /^chargeActorUsageEvent: usage event ue_\S+ not charged$/
+        ),
+        expect.anything()
+      );
     });
 
     test('a project without a binding charges and refuses no actor', async () => {
