@@ -23,6 +23,7 @@ import { withOutboundToolHeaders } from './causationHeader';
 import { fetchWithEgressGuard } from './egressFetch';
 import { HttpToolError, toToolUnreachableError } from './httpToolError';
 import {
+  parseErrorMessages,
   parseResponseMode,
   parseToolJsonBody,
   readBase64ToolResponse,
@@ -178,6 +179,7 @@ export type HttpExecuteConfig = {
   bodyMode?: 'json' | 'multipart';
   responseMode?: ResponseMode;
   auth?: HttpToolAuthConfig;
+  errorMessages?: Record<string, string>;
 };
 
 const isErrorLoggingEnabled = () => {
@@ -226,7 +228,7 @@ export const parseHttpExecuteConfig = (
 ): HttpExecuteConfig | null => {
   // Widened before narrowing: the declared union's object member lists only
   // `url`/`method`/`headers`, so narrowing it directly would hide `body_mode`,
-  // `response_mode` and `auth`.
+  // `response_mode`, `auth` and `error_messages`.
   const candidate: unknown = execute;
   if (!isPlainObject(candidate)) {
     return null;
@@ -249,6 +251,7 @@ export const parseHttpExecuteConfig = (
     bodyMode: rawBodyMode === 'multipart' ? 'multipart' : 'json',
     responseMode: parseResponseMode(parsedExecute.response_mode),
     auth: parseHttpToolAuthConfig(parsedExecute.auth),
+    errorMessages: parseErrorMessages(parsedExecute.error_messages),
   };
 };
 
@@ -312,7 +315,8 @@ export const toHttpToolDomainError = (error: unknown): DomainError | null => {
   // response's code.
   return new DomainError(
     'TOOL_HTTP_ERROR',
-    `Tool target returned HTTP ${error.status}: ${error.message}`,
+    error.declaredMessage ??
+      `Tool target returned HTTP ${error.status}: ${error.message}`,
     {
       tool_status_code: error.status,
       tool_response_body: error.body,
@@ -546,22 +550,25 @@ const readHttpToolResponse = async (args: {
   response: Response;
   method: string;
   url: string;
-  responseMode?: ResponseMode;
+  execute: Pick<HttpExecuteConfig, 'responseMode' | 'errorMessages'>;
 }): Promise<unknown> => {
   const { response, method, url } = args;
 
   if (!response.ok) {
     const body = await readToolErrorBody({ response });
-    throw new HttpToolError(
-      `HTTP ${response.status} ${method} ${url}: ${body.text}`,
+    const declared = args.execute.errorMessages?.[String(response.status)];
+    const error = new HttpToolError(
+      declared ?? `HTTP ${response.status} ${method} ${url}: ${body.text}`,
       response.status,
       body,
       url,
       method
     );
+    error.declaredMessage = declared;
+    throw error;
   }
 
-  if (args.responseMode === 'base64') {
+  if (args.execute.responseMode === 'base64') {
     return readBase64ToolResponse({ response, url });
   }
 
@@ -662,7 +669,7 @@ const sendHttpToolRequest = async (
   }
 ): Promise<unknown> => {
   const { toolArgs, toolContext } = args;
-  const { responseMode } = args.execute;
+  const { execute } = args;
   const rawMethod = (args.execute.method ?? 'POST').toUpperCase();
   const method = ALLOWED_METHODS.includes(rawMethod) ? rawMethod : 'POST';
   const hasBody = !['GET', 'HEAD'].includes(method);
@@ -721,7 +728,7 @@ const sendHttpToolRequest = async (
         secrets: resolved.urlSecrets,
       }
     );
-    return await readHttpToolResponse({ response, method, url, responseMode });
+    return await readHttpToolResponse({ response, method, url, execute });
   } catch (error) {
     logToolCallingError({
       toolName: args.toolName,

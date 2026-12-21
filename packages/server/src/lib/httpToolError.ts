@@ -15,6 +15,8 @@ export class HttpToolError extends Error {
   json: { value: unknown } | null;
   url: string;
   method: string;
+  // The tool's `execute.error_messages` entry for this status, when it has one.
+  declaredMessage?: string;
 
   constructor(
     message: string,
