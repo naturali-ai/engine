@@ -333,6 +333,95 @@ describe('POST /api/v1/tools/{tool_id}/call — http request shape', () => {
       });
     });
 
+    describe('execute.error_messages', () => {
+      const MESSAGE = 'Link X again to grant follows.read.';
+
+      test('a mapped status fails with the declared message, the answer kept in meta', async () => {
+        const tool = await httpTool({
+          execute: { error_messages: { '403': MESSAGE } },
+        });
+        turn.target.reply(tool.path, {
+          status: 403,
+          body: { detail: 'Forbidden' },
+        });
+
+        const res = await call(tool.id);
+
+        expect(res.status).toBe(502);
+        expect(res.body.error.code).toBe('TOOL_HTTP_ERROR');
+        expect(res.body.error.message).toBe(MESSAGE);
+        expect(res.body.error.meta.tool_status_code).toBe(403);
+        expect(res.body.error.meta.tool_response_json).toEqual({
+          detail: 'Forbidden',
+        });
+      });
+
+      test('an unmapped status keeps the target answer as its message', async () => {
+        const tool = await httpTool({
+          execute: { error_messages: { '403': MESSAGE } },
+        });
+        turn.target.reply(tool.path, {
+          status: 404,
+          raw: 'missing',
+          contentType: 'text/plain',
+        });
+
+        const res = await call(tool.id);
+
+        expect(res.status).toBe(502);
+        expect(res.body.error.message).not.toContain(MESSAGE);
+        expect(res.body.error.message).toContain('missing');
+      });
+
+      test('a key that is not an error status is 400 on create', async () => {
+        const res = await turn
+          .api()
+          .post('/api/v1/tools')
+          .send({
+            project_id: turn.projectId,
+            name: turn.unique('badmap'),
+            type: 'http',
+            execute: {
+              url: `${turn.target.baseUrl}/x`,
+              error_messages: { '200': MESSAGE },
+            },
+          });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_FAILED');
+        expect(res.body.error.message).toContain('execute.error_messages');
+      });
+
+      test('an empty message is 400 on create', async () => {
+        const res = await turn
+          .api()
+          .post('/api/v1/tools')
+          .send({
+            project_id: turn.projectId,
+            name: turn.unique('emptymap'),
+            type: 'http',
+            execute: {
+              url: `${turn.target.baseUrl}/x`,
+              error_messages: { '403': '' },
+            },
+          });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      });
+
+      test('reads back as written', async () => {
+        const tool = await httpTool({
+          execute: { error_messages: { '403': MESSAGE } },
+        });
+
+        const res = await turn.api().get(`/api/v1/tools/${tool.id}`);
+
+        expect(res.status).toBe(200);
+        expect(res.body.execute.error_messages).toEqual({ '403': MESSAGE });
+      });
+    });
+
     test('a 2xx answer that is not JSON is returned as its text', async () => {
       const tool = await httpTool({});
       turn.target.reply(tool.path, {

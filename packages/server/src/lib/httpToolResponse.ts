@@ -21,6 +21,43 @@ export const parseResponseMode = (value: unknown): ResponseMode => {
   return value === 'base64' ? 'base64' : 'json';
 };
 
+const ERROR_STATUS_KEY = /^[3-5][0-9]{2}$/;
+
+/** `execute.error_messages` as stored, keyed by the status it answers. */
+export const parseErrorMessages = (
+  value: unknown
+): Record<string, string> | undefined => {
+  if (!isPlainObject(value)) return undefined;
+  const messages: Record<string, string> = {};
+  for (const [status, message] of Object.entries(value)) {
+    if (ERROR_STATUS_KEY.test(status) && typeof message === 'string') {
+      messages[status] = message;
+    }
+  }
+  return messages;
+};
+
+const validateErrorMessages = (value: unknown): void => {
+  if (value === undefined || value === null) return;
+  const invalid = (detail: string) => {
+    return new DomainError(
+      'VALIDATION_FAILED',
+      `execute.error_messages ${detail}`
+    );
+  };
+  if (!isPlainObject(value)) throw invalid('must be an object.');
+  for (const [status, message] of Object.entries(value)) {
+    if (!ERROR_STATUS_KEY.test(status)) {
+      throw invalid(
+        `keys are non-2xx statuses such as "403"; "${status}" is not one.`
+      );
+    }
+    if (typeof message !== 'string' || message === '') {
+      throw invalid(`"${status}" must be a non-empty string.`);
+    }
+  }
+};
+
 /** The file shape `body_mode: multipart` accepts, so a step can relay it. */
 export type ToolFileOutput = {
   content_type: string;
@@ -51,6 +88,7 @@ export const validateToolTargets = (args: {
   }
   validateToolAuth({ execute: args.execute, mcp: args.mcp });
   if (!isPlainObject(args.execute)) return;
+  validateErrorMessages(args.execute.error_messages);
 
   const mode = args.execute.response_mode;
   if (mode === undefined || mode === null) return;
