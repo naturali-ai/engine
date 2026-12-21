@@ -252,7 +252,11 @@ playbooksRouter.post(
       id: ctx.params.playbook_id,
       version,
       ask,
-      access: callerKnowledgeAccess({ ctx, query: ask.query }),
+      access: callerKnowledgeAccess({
+        ctx,
+        query: ask.query,
+        forAction: 'playbooks:SearchPlaybookKnowledge',
+      }),
     });
   }
 );

@@ -417,7 +417,11 @@ describe('POST /api/v1/agents/:agent_id/generate — mcp and builtin tools', () 
         policy_ids: [
           await turn.createPolicy({
             statement: [
-              { effect: 'Deny', action: ['files:GetFile'] },
+              {
+                effect: 'Allow',
+                action: ['files:GetFile'],
+                resource: ['srn:project/*/file/fil_elsewhere'],
+              },
               { effect: 'Allow', action: ['tools:CallTool'] },
             ],
           }),

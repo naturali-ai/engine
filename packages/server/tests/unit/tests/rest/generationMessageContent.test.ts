@@ -517,6 +517,13 @@ describe('POST /api/v1/agents/:agent_id/generate — resolved message content', 
                 action: ['documents:GetDocument'],
                 resource: ['*'],
               },
+              {
+                effect: 'Allow',
+                action: ['memories:*'],
+                resource: [
+                  `srn:project/${projectId}/memory_store/mst_elsewhere`,
+                ],
+              },
             ],
           },
         });

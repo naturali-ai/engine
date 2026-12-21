@@ -1,4 +1,5 @@
 import type { Context } from 'src/Context';
+import type { EmbeddingSpender } from 'src/lib/actionRuntimeNeeds';
 import { resolveKnowledgePolicy } from 'src/lib/agentKnowledgeScopes';
 import { projectEmbeddingBilling } from 'src/lib/embedding';
 import { compileKnowledgeSearchPolicy } from 'src/lib/knowledgeSearchPolicy';
@@ -31,11 +32,13 @@ const callerKnowledgeBilling = async (args: {
   ctx: Context;
   projectIds?: number[];
   query?: string;
+  forAction: EmbeddingSpender;
 }) => {
   const billedProjectId = args.query
     ? await resolveEmbeddingSpendProjectId({
         ctx: args.ctx,
         scope: args.projectIds,
+        forAction: args.forAction,
       })
     : null;
   if (billedProjectId !== null) {
@@ -51,6 +54,8 @@ const callerKnowledgeBilling = async (args: {
 export const callerKnowledgeAccess = (args: {
   ctx: Context;
   query?: string;
+  /** The action the route serves. */
+  forAction: EmbeddingSpender;
 }) => {
   return async (projectId: number): Promise<KnowledgeSearchAccess> => {
     const policy = compileKnowledgeSearchPolicy({
@@ -66,6 +71,7 @@ export const callerKnowledgeAccess = (args: {
         ctx: args.ctx,
         projectIds: [projectId],
         query: args.query,
+        forAction: args.forAction,
       }),
     };
   };

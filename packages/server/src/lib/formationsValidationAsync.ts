@@ -1,11 +1,8 @@
 /**
- * The half of template validation that has to leave the process.
- *
- * Only an operator-registered resource type has one today: a
- * registration declaring the `validate` capability gets a plan-time round trip
- * to its handler for the checks a JSON Schema cannot express. Every built-in is
- * fully validated synchronously, so a deployment registering nothing adds one
- * pass over the resources and no I/O.
+ * The half of template validation that reads stored state or leaves the
+ * process: an agent's grant against its tools (`formationAgentGrant.ts`), and
+ * a registration declaring the `validate` capability, which gets a plan-time
+ * round trip to its handler for the checks a JSON Schema cannot express.
  *
  * Beside `formationsValidation.ts` rather than inside it so that file stays
  * synchronous: `validateFormationTemplate` is called from tests, the plan
@@ -13,6 +10,7 @@
  * would ripple through all of them.
  */
 
+import { agentGrantErrors } from './formationAgentGrant';
 import { normalizeDeclaredProperties } from './formationsProperties';
 import { getFormationModule } from './formationsRegistry';
 import { assertNoReservedToolContextKeysInTemplate } from './formationsToolContext';
@@ -50,8 +48,8 @@ const validateDeclaration = async (args: {
 };
 
 /**
- * The template's own validation, plus whatever its resource types want to ask
- * an external handler.
+ * The template's own validation, plus its agents' grants and whatever its
+ * resource types want to ask an external handler.
  *
  * The handler pass runs **only** on a template that already validates locally.
  * A template with a malformed resource has nothing coherent to ask a handler
@@ -78,7 +76,10 @@ export const validateFormationTemplateAsync = async (args: {
       ? template.resources
       : {};
 
-  const errors: ValidationError[] = [];
+  const errors: ValidationError[] = await agentGrantErrors({
+    resources,
+    projectPublicId: args.projectPublicId,
+  });
   for (const [logicalId, declRaw] of Object.entries(resources)) {
     errors.push(...(await validateDeclaration({ logicalId, declRaw })));
   }

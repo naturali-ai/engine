@@ -387,7 +387,11 @@ describe('the agent turn gate', () => {
           await turn.createPolicy({
             statement: [
               { effect: 'Allow', action: ['tools:*'] },
-              { effect: 'Deny', action: ['documents:GetDocument'] },
+              {
+                effect: 'Allow',
+                action: ['documents:GetDocument'],
+                resource: ['srn:project/*/document/doc_elsewhere'],
+              },
             ],
           }),
         ],

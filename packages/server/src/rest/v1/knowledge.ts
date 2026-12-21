@@ -196,7 +196,11 @@ knowledgeRouter.post('/knowledge/search', async (ctx: Context) => {
 
   // One query embedding, billed once, and only when there is a query to embed.
   const billedProjectId = body.query
-    ? await resolveEmbeddingSpendProjectId({ ctx, scope: projectIds })
+    ? await resolveEmbeddingSpendProjectId({
+        ctx,
+        scope: projectIds,
+        forAction: 'knowledge:SearchKnowledge',
+      })
     : null;
   if (billedProjectId !== null) {
     await assertProjectSpendWithinQuota({

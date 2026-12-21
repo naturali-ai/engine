@@ -33,3 +33,24 @@ export const firstProjectByPublicId = async (args: {
   const [firstPublicId] = [...idByPublicId.keys()].sort();
   return idByPublicId.get(firstPublicId as string) as number;
 };
+
+/**
+ * The project of `scope` (never empty) an embedding is billed to: the first,
+ * by public id, of those `spendable` names (`undefined` names every one);
+ * `null` when none.
+ */
+export const firstSpendableProject = async (args: {
+  scope: number[];
+  spendable: number[] | null | undefined;
+}): Promise<number | null> => {
+  const { spendable } = args;
+  const candidates =
+    spendable === undefined
+      ? args.scope
+      : args.scope.filter((id) => {
+          return spendable?.includes(id) ?? false;
+        });
+  log('firstSpendableProject: candidates=%d', candidates.length);
+  if (candidates.length === 0) return null;
+  return firstProjectByPublicId({ projectIds: candidates });
+};

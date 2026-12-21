@@ -485,7 +485,7 @@ export const ERROR_CODES = {
   ACTION_NOT_HELD: {
     httpStatus: 403,
     description:
-      'The resource being created or edited would perform an action the caller may not: start a target (an agent, tool, orchestration, eval, decider or workflow) or grant a shared action. A resource that acts later may do no more than whoever writes it. `meta` names the `action` and the `resource`. A refusing `Deny` that carries a `denial` answers that denial instead.',
+      "The resource being created or edited would perform an action the caller may not: start a target (an agent, tool, orchestration, eval, decider or workflow) or grant a shared action. A resource that acts later may do no more than whoever writes it. Also an agent whose `policy_ids` allow on no resource an action one of its tools performs, or one that action's route also checks (a knowledge search embeds its query, needing `embeddings:CreateEmbeddings`); `meta` then also names the tool (`tool_id`, or `tool_name` for an inline tool). `meta` names the `action` and the `resource`. A refusing `Deny` that carries a `denial` answers that denial instead.",
   },
   IAM_TOKEN_POLICY_INVALID: {
     httpStatus: 400,

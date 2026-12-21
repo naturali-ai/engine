@@ -13,11 +13,12 @@
  */
 import type { AuthUser, Context } from 'src/Context';
 import { DomainError, notFound } from 'src/errors';
-import { callerDenied } from 'src/lib/authorizationDenial';
 import {
-  EMBEDDING_SPEND,
-  firstProjectByPublicId,
-} from 'src/lib/embeddingSpend';
+  type EmbeddingSpender,
+  embeddingSpendOf,
+} from 'src/lib/actionRuntimeNeeds';
+import { callerDenied } from 'src/lib/authorizationDenial';
+import { firstSpendableProject } from 'src/lib/embeddingSpend';
 import { FILTER_NONE } from 'src/lib/nullableFilter';
 import {
   principalFromAuthUser,
@@ -526,26 +527,26 @@ export const resolveWriteProjectId = async (
 export const resolveEmbeddingSpendProjectId = async (args: {
   ctx: Context;
   scope: number[] | undefined;
+  /** The action the route serves, whose need of the spend the table declares. */
+  forAction: EmbeddingSpender;
 }): Promise<number | null> => {
   const { ctx, scope } = args;
   requireAuth(ctx);
   if (scope === undefined || scope.length === 0) return null;
 
-  const spendable = await ctx.authUser.resolveProjectIds(EMBEDDING_SPEND);
-  const candidates =
-    spendable === undefined
-      ? scope
-      : scope.filter((id) => {
-          return spendable?.includes(id) ?? false;
-        });
-  if (candidates.length === 0) {
+  const spend = embeddingSpendOf(args.forAction);
+  const billed = await firstSpendableProject({
+    scope,
+    spendable: await ctx.authUser.resolveProjectIds(spend),
+  });
+  if (billed === null) {
     throw callerDenied({
       authUser: ctx.authUser,
-      action: EMBEDDING_SPEND.action,
+      action: spend.action,
       resource: null,
     });
   }
-  return firstProjectByPublicId({ projectIds: candidates });
+  return billed;
 };
 
 export type { RequestPrincipal } from 'src/lib/principals';
