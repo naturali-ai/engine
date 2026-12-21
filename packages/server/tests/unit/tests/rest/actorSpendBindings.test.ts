@@ -468,24 +468,29 @@ describe('actor spend bindings', () => {
       const alice = await actorWithSession(t);
       await fund({ t, key: alice.key, funds: '1000.00' });
       const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+      let frozen: number | undefined;
       whileAnswering = async () => {
-        await t.ledgers.account(t.ledgerId, alice.key, { status: 'frozen' });
+        const res = await t.ledgers.putAccount(t.ledgerId, alice.key, {
+          status: 'frozen',
+        });
+        frozen = res.status;
       };
       try {
         expect((await turn(alice.sessionId)).status).toBe(200);
+        expect(logged).toHaveBeenCalledWith(
+          expect.stringMatching(
+            /^chargeActorUsageEvent: usage event ue_\S+ not charged$/
+          ),
+          expect.anything()
+        );
       } finally {
         whileAnswering = undefined;
         logged.mockRestore();
       }
 
+      expect(frozen).toBe(200);
       expect(await balanceOf(t, alice.key)).toBe('1000.00');
       expect(await balanceOf(t, 'revenue')).toBe('0.00');
-      expect(logged).toHaveBeenCalledWith(
-        expect.stringMatching(
-          /^chargeActorUsageEvent: usage event ue_\S+ not charged$/
-        ),
-        expect.anything()
-      );
     });
 
     test('a project without a binding charges and refuses no actor', async () => {
