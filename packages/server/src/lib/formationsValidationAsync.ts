@@ -10,7 +10,7 @@
  * would ripple through all of them.
  */
 
-import { agentGrantErrors } from './formationAgentGrant';
+import { agentGrantChecks } from './formationAgentGrant';
 import { normalizeDeclaredProperties } from './formationsProperties';
 import { getFormationModule } from './formationsRegistry';
 import { assertNoReservedToolContextKeysInTemplate } from './formationsToolContext';
@@ -76,14 +76,16 @@ export const validateFormationTemplateAsync = async (args: {
       ? template.resources
       : {};
 
-  const errors: ValidationError[] = await agentGrantErrors({
+  const grant = await agentGrantChecks({
     resources,
     projectPublicId: args.projectPublicId,
   });
+  const errors: ValidationError[] = [...grant.errors];
+  const warnings = [...result.warnings, ...grant.warnings];
   for (const [logicalId, declRaw] of Object.entries(resources)) {
     errors.push(...(await validateDeclaration({ logicalId, declRaw })));
   }
 
-  if (errors.length === 0) return result;
-  return { valid: false, errors, warnings: result.warnings };
+  if (errors.length === 0) return { ...result, warnings };
+  return { valid: false, errors, warnings };
 };

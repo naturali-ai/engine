@@ -25,7 +25,8 @@ export type EmbeddingSpender = {
     : K;
 }[keyof Needs];
 
-const needsOf = (action: string): readonly CarriedAction[] => {
+/** What `action`'s route checks on its caller beyond the action. */
+export const runtimeNeedsOf = (action: string): readonly CarriedAction[] => {
   return Object.hasOwn(ACTION_RUNTIME_NEEDS, action)
     ? ACTION_RUNTIME_NEEDS[action as keyof Needs]
     : [];
@@ -35,16 +36,9 @@ const needsOf = (action: string): readonly CarriedAction[] => {
 export const embeddingSpendOf = (
   action: EmbeddingSpender
 ): typeof EMBEDDING_SPEND => {
-  const spend = needsOf(action).find((need) => {
+  const spend = runtimeNeedsOf(action).find((need) => {
     return need.action === EMBEDDING_SPEND.action;
   });
   if (!spend) throw new Error(`${action} declares no embedding spend.`);
   return EMBEDDING_SPEND;
-};
-
-/** Each of `actions`, followed by what its route also checks. */
-export const withRuntimeNeeds = (actions: CarriedAction[]): CarriedAction[] => {
-  return actions.flatMap((carried) => {
-    return [carried, ...needsOf(carried.action)];
-  });
 };

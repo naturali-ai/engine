@@ -1,8 +1,9 @@
 /**
- * Plans the refusal `assertAgentGrantHolds` makes at apply: an agent whose
- * `policy_ids` allow what a bound tool performs on no resource. Policies and tools the
- * template declares are read from their declarations; a value that resolves
- * only at apply leaves the agent to the apply's check.
+ * Plans the refusal `assertAgentGrantHolds` makes at apply, and warns of an
+ * action a bound tool performs that the agent's `policy_ids` allow on no
+ * resource. Policies and tools the template declares are read from their
+ * declarations; a value that resolves only at apply leaves the agent to the
+ * apply's check.
  */
 import createDebug from 'debug';
 
@@ -11,10 +12,11 @@ import { DomainError } from '../errors';
 import {
   type AgentGrantTool,
   agentPolicies,
-  findUngrantedToolAction,
+  refusesWrite,
   statesPolicies,
   storedAgentTools,
   ungrantedMessage,
+  ungrantedToolActions,
 } from './agentGrantCoverage';
 import { holdsFormationExpression } from './formation-modules/formationSpecLoader';
 import { isFormationExpression } from './formationIntrinsics';
@@ -155,29 +157,37 @@ const declaredAgent = (args: {
 
 type FormationProject = { id: number; publicId: string } | null;
 
-const agentGrantError = async (args: {
+/** What validation reports for one agent: refusals and warnings. */
+export type AgentGrantFindings = {
+  errors: ValidationError[];
+  warnings: ValidationError[];
+};
+
+const NO_FINDINGS: AgentGrantFindings = { errors: [], warnings: [] };
+
+const agentGrantFindings = async (args: {
   resources: Declarations;
   logicalId: string;
   project: FormationProject;
-}): Promise<ValidationError | null> => {
+}): Promise<AgentGrantFindings> => {
   const { project } = args;
   const agent = declaredAgent(args);
-  if (!agent) return null;
+  if (!agent) return NO_FINDINGS;
   const { entries, bindings } = agent;
   const policies = declaredPolicies({
     resources: args.resources,
     entries,
     named: project !== null,
   });
-  if (!policies) return null;
+  if (!policies) return NO_FINDINGS;
   const tools = await agentTools({
     resources: args.resources,
     bindings,
     projectId: project?.id ?? null,
   });
-  if (tools.length === 0) return null;
+  if (tools.length === 0) return NO_FINDINGS;
   const projectPublicId = project?.publicId ?? UNNAMED_PROJECT;
-  const ungranted = await findUngrantedToolAction({
+  const ungranted = await ungrantedToolActions({
     policies: await agentPolicies({
       policyIds: policies.policyIds,
       projectPublicId,
@@ -186,11 +196,13 @@ const agentGrantError = async (args: {
     projectPublicId,
     tools,
   });
-  if (!ungranted) return null;
-  return {
-    path: `resources.${args.logicalId}.properties.policy_ids`,
-    message: ungrantedMessage(ungranted),
-  };
+  const path = `resources.${args.logicalId}.properties.policy_ids`;
+  const findings: AgentGrantFindings = { errors: [], warnings: [] };
+  for (const entry of ungranted) {
+    const finding = { path, message: ungrantedMessage(entry) };
+    (refusesWrite(entry) ? findings.errors : findings.warnings).push(finding);
+  }
+  return findings;
 };
 
 const formationProject = async (
@@ -204,21 +216,29 @@ const formationProject = async (
   return row ? { id: row.id as number, publicId } : null;
 };
 
-/** Each declared agent whose `policy_ids` allow what a bound tool performs on no resource. */
-export const agentGrantErrors = async (args: {
+/**
+ * Each declared agent's refusals (a held action's missing need) and warnings
+ * (an action allowed on no resource).
+ */
+export const agentGrantChecks = async (args: {
   resources: Declarations;
   projectPublicId: string | null;
-}): Promise<ValidationError[]> => {
+}): Promise<AgentGrantFindings> => {
   const project = await formationProject(args.projectPublicId);
-  const errors: ValidationError[] = [];
+  const checks: AgentGrantFindings = { errors: [], warnings: [] };
   for (const logicalId of Object.keys(args.resources)) {
-    const error = await agentGrantError({
+    const found = await agentGrantFindings({
       resources: args.resources,
       logicalId,
       project,
     });
-    if (error) errors.push(error);
+    checks.errors.push(...found.errors);
+    checks.warnings.push(...found.warnings);
   }
-  log('agentGrantErrors: errors=%d', errors.length);
-  return errors;
+  log(
+    'agentGrantChecks: errors=%d warnings=%d',
+    checks.errors.length,
+    checks.warnings.length
+  );
+  return checks;
 };
