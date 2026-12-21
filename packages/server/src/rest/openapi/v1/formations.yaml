@@ -34,7 +34,10 @@ paths:
       operationId: validateFormation
       x-raises:
         - INVALID_TOOL_CONTEXT_KEY
+        - PIPELINE_INVALID_STEP
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
+        - VALIDATION_FAILED
       x-iam-action: formations:ValidateFormation
       x-iam-resource-type: formation
       requestBody:
@@ -105,6 +108,8 @@ paths:
         - FORMATION_INVALID_PARAMETERS
         - FORMATION_MISSING_PARAMETERS
         - INVALID_TOOL_CONTEXT_KEY
+        - PIPELINE_INVALID_STEP
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: formations:PlanFormation
@@ -274,7 +279,9 @@ paths:
         - INTERNAL_ERROR
         - INVALID_TOOL_CONTEXT_KEY
         - NAME_CONFLICT
+        - PIPELINE_INVALID_STEP
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: formations:CreateFormation
@@ -473,7 +480,9 @@ paths:
         - FORMATION_RESOURCE_TYPE_UNREGISTERED
         - INTERNAL_ERROR
         - INVALID_TOOL_CONTEXT_KEY
+        - PIPELINE_INVALID_STEP
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: formations:UpdateFormation

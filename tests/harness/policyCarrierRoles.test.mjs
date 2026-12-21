@@ -44,6 +44,8 @@ const EMPTINESS =
  * what a carrier allows: the reason each one may.
  */
 const READS_EMPTINESS_OUTSIDE_AUTHORITY = {
+  'lib/agentGrantCoverage.ts':
+    'an agent write naming no policies states nothing to check its tools against',
   'lib/agentRunAs.ts': 'a `run_as: agent` write must name policies',
   'lib/apiKeys.ts': 'renders a key boundary refusal; writes a key',
   'lib/deciders.ts': 'renders `policy_ids`',

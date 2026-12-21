@@ -154,13 +154,22 @@ export const actionNotHeld = (args: {
   action: string;
   resource: string;
   message: string;
+  /** What else the refusal names, such as the tool performing the action. */
+  meta?: Record<string, string>;
 }): DomainError => {
   const denied = { action: args.action, resource: args.resource };
   const refusal = args.refusedBy(denied);
   if (refusal.denial) {
-    return authorizationDenied({ ...refusal, denied: [denied] });
+    return authorizationDenied({
+      ...refusal,
+      denied: [denied],
+      extra: args.meta,
+    });
   }
-  return new DomainError('ACTION_NOT_HELD', args.message, denied);
+  return new DomainError('ACTION_NOT_HELD', args.message, {
+    ...args.meta,
+    ...denied,
+  });
 };
 
 /** The request's credential, as the principal whose policies refused it. */
