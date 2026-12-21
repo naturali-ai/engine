@@ -9,10 +9,13 @@ import { startOrchestrationRun } from './orchestrationEngine';
 import type { MappedOrchestrationRun } from './orchestrations';
 import { isPlainObject } from './plainObject';
 import type {
+  BuiltinExecutor,
+  BuiltinExecutorType,
   JsonValue,
   PlaybookExecutor,
   PlaybookKnowledge,
 } from './playbookDefinition';
+import { resolveExecutor } from './playbookExecutorResolution';
 import { nodeKnowledgeConfig } from './playbookKnowledge';
 import { createTask } from './tasks';
 import {
@@ -38,7 +41,7 @@ export type ExecutorRunAs = {
 };
 
 type StartArgs = {
-  executor: PlaybookExecutor;
+  executor: BuiltinExecutor;
   /** The node's input values, the context its `input` mapping reads. */
   values: Record<string, JsonValue>;
   /** The executor's input: its mapping over `values`, or `values` itself. */
@@ -203,7 +206,7 @@ const startOrchestration = async (
 };
 
 const STARTERS: Record<
-  PlaybookExecutor['type'],
+  BuiltinExecutorType,
   (args: StartArgs) => Promise<ExecutorOutcome>
 > = {
   agent: startAgent,
@@ -214,18 +217,31 @@ const STARTERS: Record<
 };
 
 /**
- * The one entry point every executor is started through. A workflow task left
- * open, or an orchestration run parked on a person or a timer, answers
- * `pending`; its completion event settles the node.
+ * The one entry point every executor is started through: a registered type
+ * starts the agent its handler resolves the id to now, so one whose id names
+ * nothing any more fails. A workflow task left open, or an orchestration run
+ * parked on a person or a timer, answers `pending`; its completion event
+ * settles the node.
  */
 export const startExecutor = async (
-  args: StartArgs
+  args: Omit<StartArgs, 'executor'> & {
+    executor: PlaybookExecutor;
+    projectPublicId: string;
+  }
 ): Promise<ExecutorOutcome> => {
+  const { executor, projectPublicId, ...rest } = args;
   log(
     'startExecutor: %s %s for %s',
-    args.executor.type,
-    args.executor.id,
+    executor.type,
+    executor.id,
     args.executionPublicId
   );
-  return STARTERS[args.executor.type](args);
+  const resolved = await resolveExecutor({ executor, projectPublicId });
+  if (!resolved) {
+    throw failed(
+      `The ${executor.type} executor '${executor.id}' does not exist in the project.`,
+      { type: executor.type, id: executor.id }
+    );
+  }
+  return STARTERS[resolved.type]({ ...rest, executor: resolved });
 };

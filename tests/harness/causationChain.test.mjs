@@ -30,6 +30,8 @@ const REQUEST_SITES = {
   'lib/egressFetch.ts':
     'the guard every carrier sends through, which adds the header; and AI provider requests, where a model answers, never writes',
   'lib/admission.ts': 'the admission service answers allow or refuse',
+  'lib/playbookExecutorResolution.ts':
+    'an executor type handler answers which agent an id names',
   'lib/oauthTokenEndpoint.ts': 'an OAuth token exchange',
   'lib/oauthClientIdentity.ts': 'reads the signed-in account at a provider',
   'lib/toolAuthGcp.ts': 'a credential exchange for a tool’s auth',

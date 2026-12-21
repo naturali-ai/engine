@@ -1,7 +1,11 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import type { PlaybookExecutor } from './playbookDefinition';
+import type {
+  BuiltinExecutor,
+  BuiltinExecutorType,
+  PlaybookExecutor,
+} from './playbookDefinition';
 import { agentReferences, toolReferences } from './resourceReferences';
 import {
   isActionBound,
@@ -19,7 +23,7 @@ type Lookup = { id: string; projectId: number };
  * project, the rest are the project's own.
  */
 const RESOLVES: Record<
-  PlaybookExecutor['type'],
+  BuiltinExecutorType,
   (args: Lookup) => Promise<boolean>
 > = {
   agent: async (args) => {
@@ -166,7 +170,7 @@ export const deciderWaitProblem = async (args: {
 
 /** Whether `executor` names something a run in `projectId` could start. */
 export const executorResolves = async (args: {
-  executor: PlaybookExecutor;
+  executor: BuiltinExecutor;
   projectId: number;
 }): Promise<boolean> => {
   const { executor, projectId } = args;
