@@ -6984,7 +6984,7 @@ expect_cli_error_status 409 create-quota \
   --window rolling_1h --limit 500
 
 # Phase 2: a project cost_usd quota is a token/cost cap enforced at the
-# pre-generation check; it keeps no counter, so current_usage is null.
+# pre-generation check; current_usage totals its window's recorded spend.
 COST_QUOTA_ID=$($NATURALI_ENGINE_CLI create-quota \
   --project-id "$PROJECT_PUBLIC_ID" --scope project --metric cost_usd \
   --window calendar_month --limit 25.5 | jq -r '.id')
@@ -6992,8 +6992,8 @@ if [ -z "$COST_QUOTA_ID" ] || [ "$COST_QUOTA_ID" = "null" ]; then
   echo "ERROR: Failed to create cost_usd quota" >&2
   exit 1
 fi
-if [ "$($NATURALI_ENGINE_CLI get-quota --quota-id "$COST_QUOTA_ID" | jq -r '.current_usage')" != "null" ]; then
-  echo "ERROR: Expected null current_usage on a cost_usd quota" >&2
+if [ "$($NATURALI_ENGINE_CLI get-quota --quota-id "$COST_QUOTA_ID" | jq -r '.current_usage.count | type')" != "number" ]; then
+  echo "ERROR: Expected a numeric current_usage.count on a cost_usd quota" >&2
   exit 1
 fi
 
