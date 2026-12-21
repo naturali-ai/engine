@@ -19,7 +19,6 @@ import {
 } from './agentKnowledgeScopes';
 import { NATIVE_PROPOSAL_PREFIX } from './agentToolApproval';
 import type { ToolBinding } from './agentToolNames';
-import { isAuthorizationDenial } from './authorizationDenial';
 import type { EmbeddingBilling } from './embedding';
 import type { CollectedGuardrail } from './guardrailCollection';
 import { searchKnowledge } from './knowledge';
@@ -29,13 +28,11 @@ import {
   toKnowledgeRetrieval,
 } from './knowledgeRetrievalRecord';
 import type { KnowledgeSearchPolicy } from './knowledgeSearchPolicy';
-import { loggableError } from './loggableError';
 import { writeMemory } from './memories';
 import { findMemoryStoreIamScope, memoryStoreTarget } from './memoryStores';
 import { principalOfAuthority } from './principals';
 import { agentReferences } from './resourceReferences';
 import { projectSrn } from './srnNames';
-import { errorToolResult } from './toolErrorRelay';
 import {
   assertAllowedUnder,
   callerNamedAuthority,
@@ -253,24 +250,19 @@ const writeMemoryAsAgent = async (
     systemTags: memoryStore.systemTags,
     child: 'memory',
   });
-  try {
-    await assertAllowedUnder({
-      authority: turnAuthority(args),
-      checks: MEMORY_WRITE_ACTIONS.map((action) => {
-        return {
-          projectPublicId: memoryStore.projectPublicId,
-          action,
-          resource,
-          context,
-          systemTagBags,
-        };
-      }),
-    });
-  } catch (error) {
-    if (!isAuthorizationDenial(error)) throw error;
-    log('writeMemoryAsAgent: denied %o', loggableError(error));
-    return errorToolResult(error);
-  }
+  // A refusal is thrown, so the call's runner files it and answers it.
+  await assertAllowedUnder({
+    authority: turnAuthority(args),
+    checks: MEMORY_WRITE_ACTIONS.map((action) => {
+      return {
+        projectPublicId: memoryStore.projectPublicId,
+        action,
+        resource,
+        context,
+        systemTagBags,
+      };
+    }),
+  });
   const actorId = await resolveOwnerActorDbId({
     actorId: args.actorId,
     projectId: args.projectId,

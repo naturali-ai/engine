@@ -7,8 +7,9 @@ import type { Tool } from 'ai';
 
 import type { AgentAuthority } from './agentAuthority';
 import { ownerProjectId, type TypedAgent } from './agentGenerationTypes';
-import { reportAgentGrantRefusal } from './agentGrantRefusals';
+import { grantToolIdOf, runAgentToolCall } from './agentGrantRefusals';
 import { buildKnowledgeBindings } from './agentKnowledge';
+import { proposalToolIdOf } from './agentToolApproval';
 import { readAgentToolBindings, splitToolBindings } from './agentToolBindings';
 import { buildResolverGuardrailContext } from './agentToolGuardrail';
 import { gateAndMergeBindings } from './agentToolNames';
@@ -64,10 +65,10 @@ const untilAborted = <T>(args: {
 type TurnAgent = { agentId: string; projectId: number };
 
 /**
- * Every tool runs under the segment's abort signal. An error this API relays
- * or decides (`toolErrorAnswer`) reaches the model as the body REST answers,
- * with its `code` and `meta`, not the AI SDK's error string; one the agent's
- * own grant refused is also filed for a person.
+ * Every tool runs under the segment's abort signal, through
+ * {@link runAgentToolCall}. An error this API relays or decides
+ * (`toolErrorAnswer`) reaches the model as the body REST answers, with its
+ * `code` and `meta`, not the AI SDK's error string.
  */
 const relayErrorsAsResults = (args: {
   tools: Record<string, Tool>;
@@ -83,18 +84,23 @@ const relayErrorsAsResults = (args: {
           ...resolved,
           execute: async (...executeArgs: Parameters<typeof execute>) => {
             try {
-              return await untilAborted({
-                run: () => {
-                  return execute(...executeArgs);
+              return await runAgentToolCall({
+                call: {
+                  ...args.agent,
+                  toolId:
+                    grantToolIdOf(resolved) ??
+                    proposalToolIdOf({ toolId: null, toolName: name }),
                 },
-                signal: executeArgs[1]?.abortSignal,
+                run: () => {
+                  return untilAborted({
+                    run: () => {
+                      return execute(...executeArgs);
+                    },
+                    signal: executeArgs[1]?.abortSignal,
+                  });
+                },
               });
             } catch (error) {
-              await reportAgentGrantRefusal({
-                ...args.agent,
-                error,
-                toolName: name,
-              });
               const answer = toolErrorAnswer(error);
               if (!answer) throw error;
               return markedToolResult(answer);

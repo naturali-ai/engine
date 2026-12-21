@@ -100,12 +100,15 @@ export const resolvedActionName = (args: {
 const INLINE_PROPOSAL_PREFIX = 'inline:';
 
 /**
- * The `tool_id` a proposal from an inline (unpersisted) tool carries: there is
- * no row to name, so the marker keeps the dedup key and item formed while
- * telling resolution there is nothing to execute.
+ * The `tool_id` a call of a binding is proposed under: its row's id, or for an
+ * inline (unpersisted) tool a marker, which keeps the dedup key and item
+ * formed while telling resolution there is nothing to execute.
  */
-export const inlineProposalToolId = (args: { toolName: string }): string => {
-  return `${INLINE_PROPOSAL_PREFIX}${args.toolName}`;
+export const proposalToolIdOf = (args: {
+  toolId: string | null;
+  toolName: string;
+}): string => {
+  return args.toolId ?? `${INLINE_PROPOSAL_PREFIX}${args.toolName}`;
 };
 
 export const isInlineProposal = (toolId: string): boolean => {

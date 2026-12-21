@@ -105,7 +105,7 @@ export const toolCallError = (args: {
  * An error as a tool result the model reads: what a REST call answers, its
  * status beside its body, the shape `/mcp` answers as `structuredContent`.
  */
-export const errorToolResult = (error: DomainError) => {
+const errorToolResult = (error: DomainError) => {
   return {
     status: error.httpStatus,
     ...domainErrorBody(error),
