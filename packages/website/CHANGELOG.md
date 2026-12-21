@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.192.2](https://github.com/naturali-ai/engine/compare/v0.192.1...v0.192.2) (2026-12-21)
+
+### Bug Fixes
+
+* **server:** resolve formation project ids and check agent grants at call time ([#2629](https://github.com/naturali-ai/engine/issues/2629)) ([42d29fc](https://github.com/naturali-ai/engine/commit/42d29fc38ade2f56b7e686226696b0ad246935e3))
+
 ## [0.192.1](https://github.com/naturali-ai/engine/compare/v0.192.0...v0.192.1) (2026-12-21)
 
 ### Bug Fixes
