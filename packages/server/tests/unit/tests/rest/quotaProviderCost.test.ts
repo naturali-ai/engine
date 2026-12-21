@@ -620,4 +620,90 @@ describe('cost_usd quotas by provider and organization', () => {
       expect(captured[0].data).toMatchObject({ id: quota.body.id });
     });
   });
+
+  describe('PUT /api/v1/formations/{formation_id} — a quota selector', () => {
+    const quotaTemplate = (properties: Record<string, unknown>) => {
+      return {
+        resources: {
+          Cap: {
+            type: 'quota',
+            properties: {
+              scope: 'project',
+              metric: 'cost_usd',
+              window: 'calendar_month',
+              limit: 5,
+              ...properties,
+            },
+          },
+        },
+      };
+    };
+
+    const deployed = async (name: string) => {
+      const ctx = await fresh(name);
+      const create = await admin()
+        .post('/api/v1/formations')
+        .send({
+          project_id: ctx.projectPublicId,
+          name,
+          template: quotaTemplate({ exclude_provider_system_tags: PLATFORM }),
+        });
+      expect(create.status).toBe(201);
+      expect(create.body.status).toBe('active');
+      return {
+        formationId: create.body.id as string,
+        quotaId: create.body.resources[0].physical_resource_id as string,
+      };
+    };
+
+    const update = (
+      formationId: string,
+      properties: Record<string, unknown>
+    ) => {
+      return admin()
+        .put(`/api/v1/formations/${formationId}`)
+        .send({ template: quotaTemplate(properties) });
+    };
+
+    test('restating the selector applies the new limit', async () => {
+      const { formationId, quotaId } = await deployed('prov-fm-restate');
+
+      const res = await update(formationId, {
+        exclude_provider_system_tags: PLATFORM,
+        limit: 9,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('active');
+      const after = await admin().get(`/api/v1/quotas/${quotaId}`);
+      expect(after.body.limit).toBe(9);
+      expect(after.body.exclude_provider_system_tags).toEqual(PLATFORM);
+    });
+
+    test.each([
+      ['a changed selector', { billing_class: ['other'] }],
+      ['a cleared selector', null],
+    ])('fails on %s, leaving the quota untouched', async (_case, selector) => {
+      const { formationId, quotaId } = await deployed(
+        `prov-fm-${selector === null ? 'clear' : 'change'}`
+      );
+
+      const res = await update(formationId, {
+        exclude_provider_system_tags: selector,
+        limit: 9,
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('failed');
+      expect(res.body.error).toMatchObject({
+        code: 'VALIDATION_FAILED',
+        message: expect.stringContaining(
+          'exclude_provider_system_tags is immutable'
+        ),
+      });
+      const after = await admin().get(`/api/v1/quotas/${quotaId}`);
+      expect(after.body.limit).toBe(5);
+      expect(after.body.exclude_provider_system_tags).toEqual(PLATFORM);
+    });
+  });
 });
