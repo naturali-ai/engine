@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.192.0](https://github.com/naturali-ai/engine/compare/v0.191.0...v0.192.0) (2026-12-21)
+
+### Features
+
+* **server:** a tokens or cost_usd quota reports its window's current_usage ([#2621](https://github.com/naturali-ai/engine/issues/2621)) ([70d68a1](https://github.com/naturali-ai/engine/commit/70d68a1c71bb466fdf87fc88f0100ecf2d142ad1))
+
 # [0.191.0](https://github.com/naturali-ai/engine/compare/v0.190.0...v0.191.0) (2026-12-21)
 
 ### Bug Fixes
