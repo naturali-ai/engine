@@ -1,4 +1,5 @@
 import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { PROTOCOL_ANSWER_MAX_BYTES } from 'src/lib/requestBounds';
 
 import {
   type AgentToolTurn,
@@ -356,6 +357,22 @@ describe('Playbook executors of a registered type', () => {
       });
       expect(res.status).toBe(502);
       expect(res.body.error.code).toBe('EXECUTOR_RESOLVER_UNAVAILABLE');
+    });
+
+    test('fails closed on an answer over PROTOCOL_ANSWER_MAX_BYTES', async () => {
+      handler.replies.set('exp_found', {
+        status: 200,
+        body: {
+          agent_id: 'agt_padding',
+          padding: 'x'.repeat(PROTOCOL_ANSWER_MAX_BYTES),
+        },
+      });
+      const res = await createPlaybook({
+        definition: definitionOf({ type: TYPE, id: 'exp_found' }),
+      });
+      expect(res.status).toBe(502);
+      expect(res.body.error.code).toBe('EXECUTOR_RESOLVER_UNAVAILABLE');
+      expect(res.body.error.message).toContain('answer too large');
     });
 
     test('refuses policy_ids that do not grant the resolved agent', async () => {
