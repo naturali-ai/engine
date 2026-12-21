@@ -90,7 +90,8 @@ export const parameterDeclarationErrors = (args: {
   ];
 };
 
-const resolveEach = (
+/** Each parameter's value as `resolveParameterValues` reads it, and what it would refuse. */
+export const resolveEach = (
   template: FormationTemplate,
   provided: Record<string, string> | undefined
 ): { resolved: Map<string, unknown>; errors: ValidationError[] } => {
