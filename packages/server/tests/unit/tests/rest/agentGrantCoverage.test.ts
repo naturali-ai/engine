@@ -333,6 +333,112 @@ describe('POST /api/v1/formations/validate', () => {
   });
 });
 
+describe('POST /api/v1/formations/validate — what resolves only at apply', () => {
+  const withPolicyEntry = (entry: string) => {
+    const { resources } = grantTemplate({
+      agentName: name(),
+      action: SEARCH_ONLY,
+    });
+    const { Coach } = resources;
+    return {
+      resources: {
+        ...resources,
+        Coach: {
+          ...Coach,
+          properties: { ...Coach.properties, policy_ids: [entry] },
+        },
+      },
+    };
+  };
+
+  const withDocument = (statement: Record<string, unknown>) => {
+    const { resources } = grantTemplate({
+      agentName: name(),
+      action: SEARCH_ONLY,
+    });
+    const { SearchPolicy } = resources;
+    return {
+      parameters: { ProjectId: { type: 'string' } },
+      resources: {
+        ...resources,
+        SearchPolicy: {
+          ...SearchPolicy,
+          properties: {
+            ...SearchPolicy.properties,
+            document: { statement: [statement] },
+          },
+        },
+      },
+    };
+  };
+
+  const validate = (template: Record<string, unknown>) => {
+    return admin().post('/api/v1/formations/validate').send({ template });
+  };
+
+  test('leaves a stored policy to the apply when no project is named', async () => {
+    const res = await validate(withPolicyEntry(searchOnlyPolicyId));
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ valid: true, errors: [] });
+  });
+
+  test('leaves a document naming a literal project to the apply', async () => {
+    const res = await validate(
+      withDocument({
+        effect: 'Allow',
+        action: SEARCH_ONLY,
+        resource: [`srn:project/${projectId}/memory_store/*`],
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ valid: true, errors: [] });
+  });
+
+  test('leaves a document holding an expression to the apply', async () => {
+    const res = await validate(
+      withDocument({
+        effect: 'Allow',
+        action: SEARCH_ONLY,
+        resource: [{ sub: 'srn:project/${ProjectId}/memory_store/*' }],
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ valid: true, errors: [] });
+  });
+});
+
+describe('POST /api/v1/formations/plan', () => {
+  test('reports stored policies and tools inside the named project', async () => {
+    const res = await admin()
+      .post('/api/v1/formations/plan')
+      .send({
+        project_id: projectId,
+        template: {
+          resources: {
+            Coach: {
+              type: 'agent',
+              properties: {
+                name: name(),
+                ai_provider_id: providerId,
+                policy_ids: [searchOnlyPolicyId],
+                tool_bindings: [{ tool_id: toolId }],
+              },
+            },
+          },
+        },
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    expect(JSON.stringify(res.body.error.meta)).toContain(
+      `Tool '${toolId}' performs embeddings:CreateEmbeddings`
+    );
+  });
+});
+
 describe('POST /api/v1/formations', () => {
   const deploy = (template: Record<string, unknown>) => {
     return admin()
