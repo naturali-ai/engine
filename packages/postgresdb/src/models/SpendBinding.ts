@@ -106,6 +106,30 @@ export class SpendBinding extends Model {
   @Column({ type: DataType.BIGINT, allowNull: true })
   declare lowBalance: string | null;
 
+  /** Minor units of the ledger the binding may charge in a UTC calendar month. */
+  @Column({ type: DataType.BIGINT, allowNull: true })
+  declare monthlyLimit: string | null;
+
+  /** `enforce` refuses charged calls past `monthlyLimit`; `monitor` only reports. */
+  @Column({
+    type: DataType.STRING(16),
+    allowNull: false,
+    defaultValue: 'enforce',
+  })
+  declare monthlyLimitMode: string;
+
+  /** Minor units charged in `monthlyChargedMonth`; another month reads as zero. */
+  @Column({ type: DataType.BIGINT, allowNull: false, defaultValue: 0 })
+  declare monthlyCharged: string;
+
+  /** The UTC month `monthlyCharged` counts, as `YYYY-MM`. */
+  @Column({ type: DataType.STRING(7), allowNull: true })
+  declare monthlyChargedMonth: string | null;
+
+  /** The UTC month `spend_bindings.monthly_limit_exceeded` last fired in. */
+  @Column({ type: DataType.STRING(7), allowNull: true })
+  declare monthlyLimitReportedMonth: string | null;
+
   @Column({ type: DataType.TEXT, allowNull: true })
   declare description: string | null;
 

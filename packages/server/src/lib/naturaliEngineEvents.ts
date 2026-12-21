@@ -173,6 +173,8 @@ export const NATURALI_ENGINE_EVENTS = {
       "A charge took the binding's payer account to or below its `low_balance`; the payload carries the binding plus the account's `balance`, its `min_balance` and the `charged_project_id` whose spend was charged.",
     'spend_bindings.balance_depleted':
       "A charge took the binding's payer account to or below its `min_balance`; the payload carries the same facts as `spend_bindings.balance_low`.",
+    'spend_bindings.monthly_limit_exceeded':
+      'A charge took what the binding charged this UTC calendar month to or above its `monthly_limit`, once a month; the payload carries the binding plus `used`, `limit` and the `charged_project_id` whose spend was charged.',
     'spend_bindings.refused':
       'The binding refused new spend its payer account cannot pay; the payload carries the binding plus `balance`, `min_balance` and the `charged_project_id` whose spend was refused.',
   },

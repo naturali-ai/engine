@@ -831,6 +831,7 @@ paths:
         - SECRET_NOT_FOUND
         - SHARED_AI_PROVIDER_ERROR
         - SHARE_CAP_EXCEEDED
+        - SPEND_LIMIT_REACHED
         - SPEND_UNPAYABLE
         - TASK_NOT_FOUND
         - TASK_NOT_PAUSED
