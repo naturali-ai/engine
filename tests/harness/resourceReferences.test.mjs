@@ -96,6 +96,8 @@ pinReferences({
       'reads back the internal id of an agent already resolved',
     'lib/generationProvenance.ts':
       'reads the trust of a tool an approved call already ran',
+    'lib/generationSpender.ts':
+      'reads the agent a new turn runs, to find where it spends',
     'lib/guardrailDryRun.ts': 'reads a display name for a report',
     'lib/guardrailRuntimeMetrics.ts': 'reads display names for a report',
     'lib/guardrails.ts': "lists a project's tools and agents",
@@ -113,8 +115,6 @@ pinReferences({
     'lib/projectDependents.ts': "counts a project's dependents",
     'lib/projectPause.ts':
       'reads the project of an agent already resolved, for the pause check',
-    'lib/quotaEnforcement.ts':
-      'reads the running agent to find the quotas that apply',
     'lib/resourceGrants.ts': "reads a running agent's own grant",
     'lib/scopedIdFilters.ts': 'narrows a listing already scoped to the caller',
     'lib/sessions.ts':

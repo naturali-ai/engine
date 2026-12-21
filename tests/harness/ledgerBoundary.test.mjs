@@ -99,6 +99,8 @@ describe('ledger storage', () => {
 
 /** File → why it may debit an account below its floor. */
 const INTERNAL_CALLERS = {
+  'lib/actorSpendBindingCharges.ts':
+    "charges an actor's usage already metered, which a floor cannot refuse",
   'lib/spendBindingCharges.ts':
     'charges usage already metered, which a floor cannot refuse',
 };
@@ -106,7 +108,7 @@ const INTERNAL_CALLERS = {
 describe('spend bindings', () => {
   test('hold no ledger code: every ledger read and write is the ledgers lib', () => {
     const bindingFiles = serverFiles.filter((entry) => {
-      return /^lib\/spendBinding\w*\.ts$/.test(entry);
+      return /^lib\/(?:actorS|s)pendBinding\w*\.ts$/.test(entry);
     });
     assert.ok(bindingFiles.length > 0);
     for (const entry of bindingFiles) {

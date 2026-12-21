@@ -86,6 +86,7 @@ export { Share } from './Share';
 export { ShareAcceptance } from './ShareAcceptance';
 export { ShareCapCounter } from './ShareCapCounter';
 export { SpendBinding } from './SpendBinding';
+export { ActorSpendBinding } from './ActorSpendBinding';
 export { Task } from './Task';
 export { TaskDependency } from './TaskDependency';
 export { TaskEmbedding } from './TaskEmbedding';

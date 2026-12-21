@@ -119,7 +119,9 @@ const readProviderSystemTags = (
   return value as Record<string, string[]>;
 };
 
-const readRefuseAt = (value: unknown): SpendBindingRefuseAt | undefined => {
+export const readRefuseAt = (
+  value: unknown
+): SpendBindingRefuseAt | undefined => {
   if (value === undefined) return undefined;
   const known = SPEND_BINDING_REFUSE_AT.find((item) => {
     return item === value;
@@ -145,7 +147,8 @@ const readLowBalance = (args: {
   }).toString();
 };
 
-const assertAccount = async (args: {
+/** `key`, an account of `ledger`; refused naming `field` otherwise. */
+export const assertBindingAccount = async (args: {
   ledger: LedgerRow;
   key: string;
   field: string;
@@ -212,12 +215,16 @@ export const createSpendBinding = async (args: {
       `must name a ledger whose unit is ${BINDING_UNIT}.`
     );
   }
-  const payerKey = await assertAccount({
+  const payerKey = await assertBindingAccount({
     ledger,
     key: args.payer.key,
     field: 'payer.key',
   });
-  const toKey = await assertAccount({ ledger, key: args.to, field: 'to' });
+  const toKey = await assertBindingAccount({
+    ledger,
+    key: args.to,
+    field: 'to',
+  });
   if (payerKey === toKey) refuse('to', 'must differ from payer.key.');
   const organization = await db.Organization.findOne({
     where: { publicId: args.paysFor.id },
@@ -303,7 +310,11 @@ export const updateSpendBinding = async (args: {
   const ledger = await bindingLedger(row);
   const updates: Record<string, unknown> = {};
   if (args.to !== undefined) {
-    updates.toKey = await assertAccount({ ledger, key: args.to, field: 'to' });
+    updates.toKey = await assertBindingAccount({
+      ledger,
+      key: args.to,
+      field: 'to',
+    });
     if (updates.toKey === row.payerKey)
       refuse('to', 'must differ from payer.key.');
   }

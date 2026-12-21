@@ -1074,6 +1074,16 @@ export const ERROR_CODES = {
     description:
       "The account a spend binding charges this organization's priced usage to is at or below its floor, so a model call or embedding write the binding charges is refused; `meta` carries `balance` and `min_balance`. A deployment may register its own code for it (`organization_wallet_refusal`).",
   },
+  ACTOR_SPEND_UNPAYABLE: {
+    httpStatus: 402,
+    description:
+      "The project's actor spend binding cannot charge the actor for new spend: the actor's account (`actor:<actor_id>`) is missing, frozen, or at or below its floor; `meta` carries `actor_id`, `account_key`, `balance` and `min_balance`.",
+  },
+  ACTOR_SPEND_BINDING_CONFLICT: {
+    httpStatus: 409,
+    description:
+      'The project already has an actor spend binding; a project charges its actors through one binding.',
+  },
   SPEND_BINDING_CONFLICT: {
     httpStatus: 409,
     description:

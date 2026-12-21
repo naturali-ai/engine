@@ -51,6 +51,16 @@
         }
       ]
     },
+    "ACTOR_SPEND_BINDING_CONFLICT": {
+      "http_status": 409,
+      "hint": "Update the project’s existing actor spend binding, or delete it before creating another.",
+      "routes": []
+    },
+    "ACTOR_SPEND_UNPAYABLE": {
+      "http_status": 402,
+      "hint": "Credit the actor's account in the binding's ledger above its `min_balance` (creating the account if it has none), then retry.",
+      "routes": []
+    },
     "ACTOR_TOKEN_INVALID": {
       "http_status": 401,
       "hint": "Create a new actor token with POST /api/v1/actor-tokens once the person signs in again; a refresh token works once.",

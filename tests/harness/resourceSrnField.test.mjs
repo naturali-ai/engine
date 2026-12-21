@@ -84,6 +84,7 @@ const RESOURCE_OPERATIONS = {
   agent: ['getAgent', 'listAgents'],
   ai_provider: ['getAiProvider', 'listAiProviders'],
   spend_binding: ['getSpendBinding', 'listSpendBindings'],
+  actor_spend_binding: ['getActorSpendBinding', 'listActorSpendBindings'],
 };
 
 /** Each operation a type is read through, with its type. */

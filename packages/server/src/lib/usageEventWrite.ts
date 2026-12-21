@@ -1,6 +1,7 @@
 import { USAGE_EVENT_DURABLE_IDS } from '@naturali/engine-postgresdb';
 
 import { db } from '../db';
+import { chargeActorUsageEvent } from './actorSpendBindingCharges';
 import type { Transaction } from './dbTransaction';
 import { loggableError } from './loggableError';
 import { chargeUsageEvent } from './spendBindingCharges';
@@ -64,7 +65,8 @@ export const withDurablePublicIds = async <T extends ForeignKeyValues>(args: {
 
 /**
  * The one insert path for a usage event, idempotent on `idempotencyKey`. A
- * new event is charged to its organization's spend binding in the same
+ * new event is charged to its organization's spend binding and to its
+ * actor's account in its project's actor spend binding, in the same
  * transaction.
  */
 export const insertUsageEvent = async (args: {
@@ -81,6 +83,7 @@ export const insertUsageEvent = async (args: {
   });
   if (created) {
     await chargeUsageEvent({ event, transaction: args.transaction });
+    await chargeActorUsageEvent({ event, transaction: args.transaction });
   }
   return [event, created];
 };

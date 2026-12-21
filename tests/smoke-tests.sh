@@ -7285,6 +7285,24 @@ if [ "$LDG_BALANCE" != "5.00" ]; then
 fi
 echo "Ledgers: transfer once by external_ref, floor refusal, balance: OK"
 
+echo "=== Actor spend bindings ==="
+$NATURALI_ENGINE_CLI put-ledger-account --ledger_id "$LDG_ID" --key revenue --min_balance null > /dev/null
+ASB_RESP=$($NATURALI_ENGINE_CLI create-actor-spend-binding --project_id "$PROJECT_PUBLIC_ID" \
+  --payer '{"ledger_id":"'"$LDG_ID"'"}' --to revenue --units_per_usd 1000)
+ASB_ID=$(printf '%s\n' "$ASB_RESP" | jq -r '.id')
+if ! printf '%s\n' "$ASB_RESP" | jq -e '(.id | startswith("asb_")) and .payer.key == "actor:{actor_id}" and .units_per_usd == "1000"' >/dev/null 2>&1; then
+  echo "ERROR: create-actor-spend-binding did not return the binding" >&2
+  printf '%s\n' "$ASB_RESP" >&2
+  exit 1
+fi
+ASB_TO=$($NATURALI_ENGINE_CLI get-actor-spend-binding --actor_spend_binding_id "$ASB_ID" | jq -r '.to')
+if [ "$ASB_TO" != "revenue" ]; then
+  echo "ERROR: get-actor-spend-binding expected to=revenue, got '$ASB_TO'" >&2
+  exit 1
+fi
+$NATURALI_ENGINE_CLI delete-actor-spend-binding --actor_spend_binding_id "$ASB_ID" > /dev/null
+echo "Actor spend bindings: create, read, delete: OK"
+
 echo ""
 echo "=== Playbooks ==="
 

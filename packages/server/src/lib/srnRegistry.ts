@@ -142,6 +142,7 @@ export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
   secret: flat('secrets'),
   share: flat('shares'),
   spend_binding: flat('spend-bindings'),
+  actor_spend_binding: flat('actor-spend-bindings'),
   trace: flat('traces'),
   trigger: flat('triggers'),
   usage_threshold: def(PROJECT),

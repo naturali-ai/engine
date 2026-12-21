@@ -97,3 +97,26 @@ export const formatLedgerAmount = (args: {
   const fraction = digits.slice(digits.length - args.scale);
   return `${negative ? '-' : ''}${whole}${args.scale > 0 ? `.${fraction}` : ''}`;
 };
+
+/** The exact product of two non-negative decimal strings, as a decimal string. */
+export const multiplyLedgerDecimals = (args: {
+  value: string;
+  factor: string;
+}): string => {
+  const parts = [args.value, args.factor].map((text) => {
+    const match = DECIMAL.exec(text);
+    if (!match || match[1] === '-') {
+      throw new Error(`Not a non-negative decimal: '${text}'.`);
+    }
+    const [, , whole, fraction = ''] = match;
+    return { digits: BigInt(`${whole}${fraction}`), places: fraction.length };
+  });
+  const places = parts[0].places + parts[1].places;
+  const product = (parts[0].digits * parts[1].digits)
+    .toString()
+    .padStart(places + 1, '0');
+  const whole = product.slice(0, product.length - places);
+  return places > 0
+    ? `${whole}.${product.slice(product.length - places)}`
+    : whole;
+};

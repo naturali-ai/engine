@@ -79,6 +79,7 @@ const sidebars: SidebarsConfig = {
             'modules/collections',
             'modules/ledgers',
             'modules/spend-bindings',
+            'modules/actor-spend-bindings',
             'modules/embeddings',
             'modules/ingestion-rules',
             'modules/knowledge',

@@ -86,6 +86,8 @@ export const PROJECT_CASCADE_ORDER = [
   'Collection',
   // References its ledger.
   'SpendBinding',
+  // References its ledger.
+  'ActorSpendBinding',
   // Accounts, transfers and entries cascade at the DB level.
   'Ledger',
 

@@ -6,6 +6,7 @@ import {
   ActorAuth as ActorAuthSdk,
   ActorIssuer as ActorIssuerSdk,
   Actors as ActorsSdk,
+  ActorSpendBindings as ActorSpendBindingsSdk,
   ActorTokens as ActorTokensSdk,
   Agents as AgentsSdk,
   AgentVersions as AgentVersionsSdk,
@@ -169,6 +170,7 @@ export class NaturaliEngineClient {
   readonly sessions: typeof SessionsSdk;
   readonly shares: typeof SharesSdk;
   readonly spendBindings: typeof SpendBindingsSdk;
+  readonly actorSpendBindings: typeof ActorSpendBindingsSdk;
   readonly tasks: typeof TasksSdk;
   readonly tools: typeof ToolsSdk;
   readonly traces: typeof TracesSdk;
@@ -234,6 +236,7 @@ export class NaturaliEngineClient {
     this.sessions = bindResource(SessionsSdk, httpClient);
     this.shares = bindResource(SharesSdk, httpClient);
     this.spendBindings = bindResource(SpendBindingsSdk, httpClient);
+    this.actorSpendBindings = bindResource(ActorSpendBindingsSdk, httpClient);
     this.tasks = bindResource(TasksSdk, httpClient);
     this.tools = bindResource(ToolsSdk, httpClient);
     this.traces = bindResource(TracesSdk, httpClient);

@@ -1,5 +1,6 @@
 import { actorAuthStaticCodesFormationModule } from './formation-modules/actorAuthStaticCodesFormationModule';
 import { actorsFormationModule } from './formation-modules/actorsFormationModule';
+import { actorSpendBindingsFormationModule } from './formation-modules/actorSpendBindingsFormationModule';
 import { agentsFormationModule } from './formation-modules/agentsFormationModule';
 import { aiProvidersFormationModule } from './formation-modules/aiProvidersFormationModule';
 import { apiKeysFormationModule } from './formation-modules/apiKeysFormationModule';
@@ -87,6 +88,7 @@ registerFormationModule({ module: chatsFormationModule });
 registerFormationModule({ module: collectionsFormationModule });
 registerFormationModule({ module: ledgersFormationModule });
 registerFormationModule({ module: ledgerAccountsFormationModule });
+registerFormationModule({ module: actorSpendBindingsFormationModule });
 registerFormationModule({ module: conversationsFormationModule });
 registerFormationModule({ module: filesFormationModule });
 registerFormationModule({ module: guardrailsFormationModule });
