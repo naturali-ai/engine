@@ -1,5 +1,6 @@
 import { load } from 'js-yaml';
 
+import { conditionErrors } from './formationsConditionsValidation';
 import { buildDependencyGraph, dependencyCycles } from './formationsHelpers';
 import { parameterDeclarationErrors } from './formationsParameters';
 import { normalizeDeclaredProperties } from './formationsProperties';
@@ -414,6 +415,8 @@ export const validateFormationTemplate = (
     errors.push(...declResult.errors);
     warnings.push(...declResult.warnings);
   }
+
+  errors.push(...conditionErrors({ template: tmpl }));
 
   const outputs = getPlainObjectField(tmpl, 'outputs');
   if (outputs) {

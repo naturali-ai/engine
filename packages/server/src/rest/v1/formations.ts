@@ -18,6 +18,7 @@ import {
   updateFormation,
   validateFormationTemplateAsync,
 } from 'src/lib/formations';
+import { leftOutWarnings } from 'src/lib/formationsConditions';
 import {
   deployableTemplate,
   redeployableTemplate,
@@ -219,6 +220,15 @@ formationsRouter.post('/formations/validate', async (ctx: Context) => {
       validation.valid = false;
       validation.errors.push(...errors);
     }
+  }
+
+  if (validation.valid) {
+    validation.warnings.push(
+      ...leftOutWarnings({
+        template: parsedTemplate as FormationTemplate,
+        parameters: body.parameters,
+      })
+    );
   }
 
   ctx.body = validation;

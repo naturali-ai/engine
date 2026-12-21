@@ -9,6 +9,7 @@ import {
   assertResourceActionsAuthorized,
   collectApplyAuthorizationRequests,
 } from './formationsAuthorization';
+import { applyFormationConditions } from './formationsConditions';
 import {
   redactPlanChanges,
   redactSensitiveOutputs,
@@ -208,7 +209,10 @@ export const createFormation = async (args: {
   await assertResourceActionsAuthorized({
     authorize: args.authorize,
     requests: await collectApplyAuthorizationRequests({
-      template: args.template,
+      template: applyFormationConditions({
+        template: args.template,
+        parameters: args.parameters,
+      }).template,
       existingResources: [],
     }),
   });
@@ -341,7 +345,11 @@ export const updateFormation = async (args: {
   await assertResourceActionsAuthorized({
     authorize: args.authorize,
     requests: await collectApplyAuthorizationRequests({
-      template: args.template,
+      template: applyFormationConditions({
+        template: args.template,
+        parameters: args.parameters,
+        previous: formation.resolvedParameters,
+      }).template,
       existingResources,
     }),
   });
