@@ -410,6 +410,60 @@ describe('POST /api/v1/formations/validate — what resolves only at apply', () 
   });
 });
 
+describe('POST /api/v1/formations/validate — a project-scoped credential', () => {
+  const storedAgentTemplate = (policyId: string) => {
+    return {
+      resources: {
+        Coach: {
+          type: 'agent',
+          properties: {
+            name: name(),
+            ai_provider_id: providerId,
+            policy_ids: [policyId],
+            tool_bindings: [{ tool_id: toolId }],
+          },
+        },
+      },
+    };
+  };
+
+  let projectKey: string;
+
+  beforeAll(async () => {
+    const key = await admin()
+      .post('/api/v1/api-keys')
+      .send({ name: name(), project_id: projectId });
+    expect(key.status).toBe(201);
+    projectKey = key.body.key;
+  });
+
+  test('reports stored policies and tools inside the key project', async () => {
+    const res = await authenticatedTestClient(projectKey)
+      .post('/api/v1/formations/validate')
+      .send({ template: storedAgentTemplate(searchOnlyPolicyId) });
+
+    expect(res.status).toBe(200);
+    expect(res.body.valid).toBe(false);
+    expect(res.body.errors).toEqual([
+      expect.objectContaining({
+        path: 'resources.Coach.properties.policy_ids',
+        message: expect.stringContaining(
+          `Tool '${toolId}' performs embeddings:CreateEmbeddings`
+        ),
+      }),
+    ]);
+  });
+
+  test('accepts the agent once its stored policy allows the embedding', async () => {
+    const res = await authenticatedTestClient(projectKey)
+      .post('/api/v1/formations/validate')
+      .send({ template: storedAgentTemplate(searchAndEmbedPolicyId) });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ valid: true, errors: [] });
+  });
+});
+
 describe('POST /api/v1/formations/plan', () => {
   test('reports stored policies and tools inside the named project', async () => {
     const res = await admin()

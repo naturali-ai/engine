@@ -30,7 +30,9 @@ paths:
       description: >
         Validates a formation template without creating any resources.
         Returns a list of errors and warnings. Accepts the template as a
-        JSON object or as a YAML/JSON string.
+        JSON object or as a YAML/JSON string. With a credential scoped to one
+        project, stored resources a template names (an agent's policies and
+        tools) are read in that project.
       operationId: validateFormation
       x-raises:
         - INVALID_TOOL_CONTEXT_KEY
