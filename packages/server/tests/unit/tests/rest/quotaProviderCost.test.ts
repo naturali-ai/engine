@@ -8,7 +8,7 @@ import {
   startStubChatProvider,
   type StubChatProvider,
 } from '../../fixtures/stubChatProvider';
-import { authenticatedTestClient } from '../../testClient';
+import { authenticatedTestClient, testClient } from '../../testClient';
 
 /**
  * `cost_usd` quotas that name providers: an `ai_provider` scope caps one
@@ -618,6 +618,99 @@ describe('cost_usd quotas by provider and organization', () => {
       expect(captured).toHaveLength(1);
       expect(captured[0].projectId).toBe(ctx.projectInternalId);
       expect(captured[0].data).toMatchObject({ id: quota.body.id });
+    });
+  });
+
+  describe('GET /api/v1/quotas/{quota_id} — current_usage', () => {
+    const read = (quotaId: string) => {
+      return admin().get(`/api/v1/quotas/${quotaId}`);
+    };
+
+    test('an organization quota excluding platform reports the other providers across its projects', async () => {
+      const ctx = await fresh('prov-usage-org');
+      const other = await fresh('prov-usage-org-other');
+      const platform = await secondAgent(ctx, 'platform');
+      const organizationId = await createOrganization([
+        ctx.projectPublicId,
+        other.projectPublicId,
+      ]);
+      await seedCost({
+        projectInternalId: ctx.projectInternalId,
+        providerPublicId: ctx.aiProviderPublicId,
+        costUsd: '1.25',
+      });
+      await seedCost({
+        projectInternalId: other.projectInternalId,
+        providerPublicId: other.aiProviderPublicId,
+        costUsd: '2',
+      });
+      await seedCost({
+        projectInternalId: ctx.projectInternalId,
+        providerPublicId: platform.providerId,
+        costUsd: '7',
+      });
+      const quota = await createQuota({
+        scope: 'organization',
+        scope_ref: organizationId,
+        limit: 100,
+        exclude_provider_system_tags: PLATFORM,
+      });
+      expect(quota.status).toBe(201);
+
+      const res = await read(quota.body.id);
+      expect(res.status).toBe(200);
+      expect(res.body.current_usage).toMatchObject({ count: 3.25 });
+      expect(res.body.current_usage.window_key).toBeDefined();
+      expect(res.body.current_usage.resets_at).toBeDefined();
+    });
+
+    test("an ai_provider quota reports only its provider's spend", async () => {
+      const ctx = await fresh('prov-usage-provider');
+      const second = await secondAgent(ctx);
+      await seedCost({
+        projectInternalId: ctx.projectInternalId,
+        providerPublicId: ctx.aiProviderPublicId,
+        costUsd: '0.5',
+      });
+      await seedCost({
+        projectInternalId: ctx.projectInternalId,
+        providerPublicId: second.providerId,
+        costUsd: '4',
+      });
+      const quota = await createQuota({
+        project_id: ctx.projectPublicId,
+        scope: 'ai_provider',
+        scope_ref: ctx.aiProviderPublicId,
+      });
+      expect(quota.status).toBe(201);
+
+      const res = await read(quota.body.id);
+      expect(res.status).toBe(200);
+      expect(res.body.current_usage).toMatchObject({ count: 0.5 });
+    });
+
+    test('an actor quota without a scope_ref reports none', async () => {
+      const ctx = await fresh('prov-usage-actor');
+      const quota = await createQuota({
+        project_id: ctx.projectPublicId,
+        scope: 'actor',
+      });
+      expect(quota.status).toBe(201);
+
+      const res = await read(quota.body.id);
+      expect(res.status).toBe(200);
+      expect(res.body.current_usage).toBeNull();
+    });
+
+    test('401: no credential', async () => {
+      const ctx = await fresh('prov-usage-401');
+      const quota = await createQuota({
+        project_id: ctx.projectPublicId,
+        scope: 'project',
+      });
+      expect(quota.status).toBe(201);
+      const res = await testClient.get(`/api/v1/quotas/${quota.body.id}`);
+      expect(res.status).toBe(401);
     });
   });
 

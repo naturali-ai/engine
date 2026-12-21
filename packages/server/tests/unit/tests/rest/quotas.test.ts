@@ -209,8 +209,7 @@ describe('Quotas', () => {
       expect(res.body.mode).toBe('monitor');
       // The pricing posture defaults to block and is visible on the row.
       expect(res.body.on_unpriced).toBe('block');
-      // Token/cost quotas have no counter table in Phase 1.
-      expect(res.body.current_usage).toBeNull();
+      expect(res.body.current_usage).toMatchObject({ count: 0 });
     });
 
     test('accepts an explicit on_unpriced "allow" on a cost quota', async () => {
@@ -415,7 +414,7 @@ describe('Quotas', () => {
       expect(res.body.scope).toBe('actor');
       expect(res.body.scope_ref).toBe(actorRes.body.id);
       expect(res.body.metric).toBe('cost_usd');
-      expect(res.body.current_usage).toBeNull();
+      expect(res.body.current_usage).toMatchObject({ count: 0 });
     });
 
     test('creates an actor/tokens quota with a null scope_ref (201)', async () => {

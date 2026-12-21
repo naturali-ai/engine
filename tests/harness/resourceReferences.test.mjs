@@ -109,6 +109,8 @@ pinReferences({
     'lib/memoryRules.ts':
       'reads the type of a handler already resolved to an internal id',
     'lib/modelRouteDefaults.ts': "lists a route's dependents",
+    'lib/quotaCurrentUsage.ts':
+      "reads the internal id of the agent a stored quota ref names, validated in the quota's project at write",
     'lib/modelRoutes.ts': "lists a route's dependents",
     'lib/playbookTurnContext.ts':
       "reads the actions of tools the turn's agent already binds",
