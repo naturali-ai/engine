@@ -118,11 +118,11 @@ export class Quota extends Model {
    * value under one of these keys; NULL counts every provider. Part of the
    * quota's identity, like `meterType`.
    */
-  @Column({ type: DataType.JSONB, allowNull: true })
+  @Column({ type: DataType.JSON, allowNull: true })
   declare providerSystemTags: Record<string, string[]> | null;
 
   /** Providers whose system tags carry a listed value here are not counted. */
-  @Column({ type: DataType.JSONB, allowNull: true })
+  @Column({ type: DataType.JSON, allowNull: true })
   declare excludeProviderSystemTags: Record<string, string[]> | null;
 
   /** Webhook fire state: `quotas.exceeded` fires once per window. */

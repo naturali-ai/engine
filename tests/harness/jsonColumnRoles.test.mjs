@@ -170,6 +170,8 @@ const ROLES = {
     'PriceBook.quantity',
     'Project.contentBoundTagKeys',
     'Project.guardrailIds',
+    'Quota.excludeProviderSystemTags',
+    'Quota.providerSystemTags',
     'Session.toolContext',
     'Share.cap',
     'SpendBinding.chargesProviderSystemTags',

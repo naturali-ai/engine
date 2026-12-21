@@ -38,7 +38,7 @@ type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
 /** The events one quota evaluation is about: its projects, a window, and its scope narrowing. */
 type WindowScope = {
-  projectIds: number[];
+  spendProjectIds: number[];
   agentId: number | null;
   actorId: number | null;
   /** The meter a `cost_usd` cap answers for; null is every meter. */
@@ -50,7 +50,7 @@ const windowScopeWhere = (
   args: WindowScope
 ): Record<string | symbol, unknown> => {
   const where: Record<string | symbol, unknown> = {
-    projectId: args.projectIds,
+    projectId: args.spendProjectIds,
     createdAt: { [Op.gte]: args.windowStart },
   };
   if (args.agentId != null) where.agentId = args.agentId;
@@ -417,7 +417,7 @@ export const evaluateGenerationQuota = async (args: {
   // (see `evaluateGenerationQuotas`). Matching guarantees an actor is present.
   const scopeToActor = quota.scope === 'actor';
   const scope: WindowScope = {
-    projectIds: await quotaProjectIds({
+    spendProjectIds: await quotaProjectIds({
       quota,
       projectId: args.projectId,
     }),
