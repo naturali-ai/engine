@@ -231,6 +231,16 @@ Usable anywhere in `properties` or `outputs`:
 
 A `${Name}` token inside a `sub` may also name a resource logical ID — see [Sub Expressions](#sub-expressions).
 
+#### Pseudo-Parameters
+
+A pseudo-parameter is read like a parameter without being declared; validate, plan and deploy accept it, and plan and deploy fill it in. A declared parameter of the same name takes its place.
+
+| Name        | Value                                            |
+| ----------- | ------------------------------------------------ |
+| `ProjectId` | The id of the project the formation deploys into |
+
+A policy names its own project's resources without a literal id: `"resource": [{ "sub": "srn:project/${ProjectId}/tool/*" }]`.
+
 #### Providing Parameter Values
 
 Pass values in the `parameters` field of the validate, plan, create, or update request:
@@ -399,7 +409,7 @@ Like a ref, it is an implicit dependency, and it is valid wherever a `ref` is.
 
 `{ "sub": "..." }` interpolates values **inside** a string. A `${Name}` token resolves to:
 
-- the parameter's value, when `Name` is declared in `parameters`;
+- the parameter's value, when `Name` is declared in `parameters` or is a [pseudo-parameter](#pseudo-parameters);
 - the **physical public ID** of another resource, when `Name` is a resource logical ID (resolved at apply time, like a `ref`);
 - itself (left literal), when `Name` starts with `body.`: those are [tool-argument interpolations](./tools.md#http) resolved at tool-call time.
 

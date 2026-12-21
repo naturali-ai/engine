@@ -7,7 +7,12 @@ import {
   type SrnExpression,
   type SubExpression,
 } from './formationIntrinsics';
-import { parameterText, resolveParameterValues } from './formationsParameters';
+import { PSEUDO_PARAMETER_NAMES } from './formationPseudoParameters';
+import {
+  parameterText,
+  resolveParameterValues,
+  resolveTemplateValues,
+} from './formationsParameters';
 import type {
   FormationTemplate,
   ParameterDeclaration,
@@ -282,22 +287,22 @@ export const buildAuditableParameters = (args: {
   return Object.keys(result).length > 0 ? result : null;
 };
 
-// Runs whenever the template declares parameters, not only when values
-// resolved: an omitted `use_previous_value` parameter yields no map entry, yet
+// Runs on every template, not only when values resolved: an omitted `use_previous_value` parameter yields no map entry, yet
 // its expression must still be stripped so the existing value is preserved
 // rather than the raw expression written as the new one.
 export const resolveWorkingTemplate = (args: {
   template: FormationTemplate;
   parameters?: Record<string, string>;
+  projectPublicId: string;
 }): FormationTemplate => {
   const { template, parameters } = args;
-  const resolvedParamsMap = resolveParameterValues(template, parameters);
-  const hasParameters =
-    !!template.parameters && Object.keys(template.parameters).length > 0;
-  if (!hasParameters && resolvedParamsMap.size === 0) return template;
   return resolveParamExpressions(
     template,
-    resolvedParamsMap,
+    resolveTemplateValues({
+      template,
+      provided: parameters,
+      projectPublicId: args.projectPublicId,
+    }),
     new Set(Object.keys(template.resources))
   ) as FormationTemplate;
 };
@@ -330,7 +335,11 @@ export const getMissingParams = (
       ...collectParamRefs(template.conditions ?? {}),
     ].filter((name) => {
       // A sub token naming a resource logical id is a resource ref, not a param.
-      return !logicalIds.has(name);
+      if (logicalIds.has(name)) return false;
+      return (
+        !PSEUDO_PARAMETER_NAMES.has(name) ||
+        template.parameters?.[name] !== undefined
+      );
     })
   );
 

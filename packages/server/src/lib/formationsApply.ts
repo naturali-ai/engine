@@ -46,6 +46,7 @@ import {
   type ResourceDeclaration,
 } from './formationsTypes';
 import { loggableError } from './loggableError';
+import { findProjectPublicId } from './projects';
 
 const log = createDebug('naturali-engine:formations');
 
@@ -287,6 +288,28 @@ const finalizeSucceededFormation = async (args: {
   });
 };
 
+/** What an apply writes, and the project it writes into. */
+const workingTemplateOf = async (args: {
+  formation: InstanceType<(typeof db)['Formation']>;
+  template: FormationTemplate;
+  projectId: number;
+  parameters?: Record<string, string>;
+}): Promise<{
+  projectPublicId: string;
+  workingTemplate: FormationTemplate;
+}> => {
+  const projectPublicId = await findProjectPublicId({ id: args.projectId });
+  return {
+    projectPublicId,
+    workingTemplate: deployedWorkingTemplate({
+      template: args.template,
+      parameters: args.parameters,
+      previous: args.formation.resolvedParameters,
+      projectPublicId,
+    }),
+  };
+};
+
 export const applyFormationTemplate = async (args: {
   formation: InstanceType<(typeof db)['Formation']>;
   template: FormationTemplate;
@@ -298,11 +321,7 @@ export const applyFormationTemplate = async (args: {
 }): Promise<void> => {
   const { formation, template, existingResources, operation, parameters } =
     args;
-  const workingTemplate = deployedWorkingTemplate({
-    template,
-    parameters,
-    previous: formation.resolvedParameters,
-  });
+  const { projectPublicId, workingTemplate } = await workingTemplateOf(args);
 
   const graph = buildDependencyGraph(workingTemplate);
   const sortedOrder = topologicalSort(graph)!;
@@ -312,10 +331,10 @@ export const applyFormationTemplate = async (args: {
     })
   );
   const formationId = (formation as unknown as { id: number }).id;
-  const { resolvedIds, srnOf } = await seedResolvedNames({
+  const { resolvedIds, srnOf } = seedResolvedNames({
     existingMap,
     template: workingTemplate,
-    projectId: args.projectId,
+    projectPublicId,
   });
 
   const events: FormationEvent[] = [];

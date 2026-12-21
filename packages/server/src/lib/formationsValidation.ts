@@ -1,5 +1,6 @@
 import { load } from 'js-yaml';
 
+import { PSEUDO_PARAMETER_NAMES } from './formationPseudoParameters';
 import { conditionErrors } from './formationsConditionsValidation';
 import { buildDependencyGraph, dependencyCycles } from './formationsHelpers';
 import { parameterDeclarationErrors } from './formationsParameters';
@@ -321,7 +322,7 @@ const resolveTemplateParams = (
 ): ResolvedParams => {
   const errors: ValidationError[] = [];
   const warnings: ValidationError[] = [];
-  const paramNames = new Set<string>();
+  const paramNames = new Set<string>(PSEUDO_PARAMETER_NAMES);
 
   if (tmpl.parameters === undefined) {
     return { errors, warnings, paramNames };

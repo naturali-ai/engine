@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 import { DomainError } from 'src/errors';
 
+import { pseudoParameterValues } from './formationPseudoParameters';
 import type {
   FormationTemplate,
   ParameterDeclaration,
@@ -155,6 +156,21 @@ export const resolveParameterValues = (
       .join('; ')}`,
     { details: errors }
   );
+};
+
+/**
+ * Every value a deploy into `projectPublicId` substitutes: the
+ * pseudo-parameters, with the declared parameters' values over them.
+ */
+export const resolveTemplateValues = (args: {
+  template: FormationTemplate;
+  provided?: Record<string, string>;
+  projectPublicId: string;
+}): Map<string, unknown> => {
+  return new Map([
+    ...pseudoParameterValues(args),
+    ...resolveParameterValues(args.template, args.provided),
+  ]);
 };
 
 /** A resolved value as text: what a `sub` embeds and `resolved_parameters` records. */
