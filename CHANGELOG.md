@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.190.0](https://github.com/naturali-ai/engine/compare/v0.189.0...v0.190.0) (2026-12-21)
+
+### Features
+
+* **formations:** conditions leave a resource out of a deploy while false ([#2614](https://github.com/naturali-ai/engine/issues/2614)) ([beaa31d](https://github.com/naturali-ai/engine/commit/beaa31db7e57ed39d0950e93ab4947532e55c747))
+* **server:** a spend binding caps what it charges each calendar month ([#2613](https://github.com/naturali-ai/engine/issues/2613)) ([5d5f003](https://github.com/naturali-ai/engine/commit/5d5f003b8d7d8f171b2559868484e0ca374005d2))
+
 # [0.189.0](https://github.com/naturali-ai/engine/compare/v0.188.1...v0.189.0) (2026-12-21)
 
 ### Features
