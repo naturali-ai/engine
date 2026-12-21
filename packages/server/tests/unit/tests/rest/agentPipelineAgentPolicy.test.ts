@@ -8,10 +8,15 @@ import {
 
 const CALL_TOOLS = { effect: 'Allow', action: ['tools:CallTool'] };
 
+// Reading another document only: the write passes, every step here is refused.
 const DENY_GET_DOCUMENT = {
   statement: [
     CALL_TOOLS,
-    { effect: 'Deny', action: ['documents:GetDocument'] },
+    {
+      effect: 'Allow',
+      action: ['documents:GetDocument'],
+      resource: ['srn:project/*/document/doc_elsewhere'],
+    },
   ],
 };
 

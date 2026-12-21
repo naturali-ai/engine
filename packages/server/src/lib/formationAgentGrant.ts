@@ -1,6 +1,6 @@
 /**
  * Plans the refusal `assertAgentGrantHolds` makes at apply: an agent whose
- * `policy_ids` refuse what a bound tool performs. Policies and tools the
+ * `policy_ids` allow what a bound tool performs on no resource. Policies and tools the
  * template declares are read from their declarations; a value that resolves
  * only at apply leaves the agent to the apply's check.
  */
@@ -10,7 +10,7 @@ import { db } from '../db';
 import { DomainError } from '../errors';
 import {
   type AgentGrantTool,
-  agentPoliciesIsAllowed,
+  agentPolicies,
   findUngrantedToolAction,
   statesPolicies,
   storedAgentTools,
@@ -51,15 +51,15 @@ const declared = (args: {
     : null;
 };
 
-type AgentPolicies = { policyIds: string[]; documents: PolicyDocument[] };
+type DeclaredPolicies = { policyIds: string[]; documents: PolicyDocument[] };
 
 /** The agent's policies, or `null` when one resolves only at apply. */
-const agentPolicies = (args: {
+const declaredPolicies = (args: {
   resources: Declarations;
   entries: unknown[];
   named: boolean;
-}): AgentPolicies | null => {
-  const policies: AgentPolicies = { policyIds: [], documents: [] };
+}): DeclaredPolicies | null => {
+  const policies: DeclaredPolicies = { policyIds: [], documents: [] };
   for (const entry of args.entries) {
     if (typeof entry === 'string') {
       if (!args.named) return null;
@@ -164,7 +164,7 @@ const agentGrantError = async (args: {
   const agent = declaredAgent(args);
   if (!agent) return null;
   const { entries, bindings } = agent;
-  const policies = agentPolicies({
+  const policies = declaredPolicies({
     resources: args.resources,
     entries,
     named: project !== null,
@@ -178,7 +178,7 @@ const agentGrantError = async (args: {
   if (tools.length === 0) return null;
   const projectPublicId = project?.publicId ?? UNNAMED_PROJECT;
   const ungranted = await findUngrantedToolAction({
-    isAllowed: agentPoliciesIsAllowed({
+    policies: await agentPolicies({
       policyIds: policies.policyIds,
       projectPublicId,
       declared: policies.documents,
@@ -204,7 +204,7 @@ const formationProject = async (
   return row ? { id: row.id as number, publicId } : null;
 };
 
-/** Each declared agent whose `policy_ids` refuse what a bound tool performs. */
+/** Each declared agent whose `policy_ids` allow what a bound tool performs on no resource. */
 export const agentGrantErrors = async (args: {
   resources: Declarations;
   projectPublicId: string | null;

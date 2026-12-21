@@ -218,10 +218,20 @@ describe('Agent run_as', () => {
         });
       };
       expect(await createsTask()).toBe(true);
+      const createsAnotherTask = await turn.createPolicy({
+        statement: [
+          { effect: 'Allow', action: ['tools:CallTool'] },
+          {
+            effect: 'Allow',
+            action: ['tasks:CreateTask'],
+            resource: ['srn:project/*/task/tsk_elsewhere'],
+          },
+        ],
+      });
       const edit = await turn
         .api()
         .patch(`/api/v1/agents/${taskAgent}`)
-        .send({ policy_ids: [readDocumentsPolicy] });
+        .send({ policy_ids: [createsAnotherTask] });
       expect(edit.status).toBe(200);
       expect(await createsTask()).toBe(false);
     });
@@ -250,7 +260,14 @@ describe('Agent run_as', () => {
         tool_bindings: [{ tool_id: getDocumentTool.id }],
       });
       const callsOnly = await turn.createPolicy({
-        statement: [{ effect: 'Allow', action: ['tools:CallTool'] }],
+        statement: [
+          { effect: 'Allow', action: ['tools:CallTool'] },
+          {
+            effect: 'Allow',
+            action: ['documents:GetDocument'],
+            resource: ['srn:project/*/document/doc_elsewhere'],
+          },
+        ],
       });
       const draft = await turn
         .api()
@@ -281,7 +298,18 @@ describe('Agent run_as', () => {
       });
       const narrowAgent = await turn.createAgent({
         run_as: 'agent',
-        policy_ids: [readDocumentsPolicy],
+        policy_ids: [
+          readDocumentsPolicy,
+          await turn.createPolicy({
+            statement: [
+              {
+                effect: 'Allow',
+                action: ['files:GetFile'],
+                resource: ['srn:project/*/file/fil_elsewhere'],
+              },
+            ],
+          }),
+        ],
         tool_bindings: [{ tool_id: listFiles.id }],
       });
 

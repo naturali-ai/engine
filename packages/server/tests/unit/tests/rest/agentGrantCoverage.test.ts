@@ -2,9 +2,11 @@ import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
 /**
- * An agent's `policy_ids` allow every action its bound tools perform, and
- * what each action's route also checks: a `search-knowledge` query is
- * embedded, so it needs `embeddings:CreateEmbeddings` too.
+ * An agent's `policy_ids` allow, on some resource, every action its bound
+ * tools perform and what each action's route also checks: a
+ * `search-knowledge` query is embedded, so it needs
+ * `embeddings:CreateEmbeddings` too. A grant scoped to some resources passes
+ * the write; the turn checks the target a call names.
  */
 const SEARCH_ONLY = ['knowledge:SearchKnowledge'];
 const SEARCH_AND_EMBED = [
@@ -34,10 +36,15 @@ const document = (action: string[]) => {
   return { statement: [{ effect: 'Allow', action }] };
 };
 
-const createPolicy = async (action: string[]): Promise<string> => {
+const createPolicy = async (
+  action: string[] | { statement: Record<string, unknown>[] }
+): Promise<string> => {
   const res = await admin()
     .post('/api/v1/policies')
-    .send({ project_id: projectId, document: document(action) });
+    .send({
+      project_id: projectId,
+      document: Array.isArray(action) ? document(action) : action,
+    });
   expect(res.status).toBe(201);
   return res.body.id;
 };
@@ -123,6 +130,55 @@ describe('POST /api/v1/agents', () => {
       );
 
     expectEmbeddingsNotHeld(res);
+  });
+
+  test('creates an agent whose policies allow the embedding on one resource only', async () => {
+    const scoped = await createPolicy({
+      statement: [
+        { effect: 'Allow', action: SEARCH_ONLY },
+        {
+          effect: 'Allow',
+          action: ['embeddings:CreateEmbeddings'],
+          resource: [`srn:project/${projectId}/embedding/agc-scoped`],
+        },
+      ],
+    });
+
+    const res = await admin()
+      .post('/api/v1/agents')
+      .send(
+        agentBody({
+          policy_ids: [scoped],
+          tool_bindings: [{ tool_id: toolId }],
+        })
+      );
+
+    expect(res.status).toBe(201);
+    expect(res.body.policy_ids).toEqual([scoped]);
+  });
+
+  test('refuses an action a Deny takes back on every resource', async () => {
+    const denied = await createPolicy({
+      statement: [
+        { effect: 'Allow', action: SEARCH_AND_EMBED },
+        { effect: 'Deny', action: ['embeddings:*'], resource: ['*'] },
+      ],
+    });
+
+    const res = await admin()
+      .post('/api/v1/agents')
+      .send(
+        agentBody({
+          policy_ids: [denied],
+          tool_bindings: [{ tool_id: toolId }],
+        })
+      );
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.meta).toMatchObject({
+      action: 'embeddings:CreateEmbeddings',
+      tool_id: toolId,
+    });
   });
 
   test('refuses an inline tool, naming it', async () => {
