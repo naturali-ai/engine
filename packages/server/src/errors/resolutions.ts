@@ -276,6 +276,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Transfers are never deleted, so a ledger or account holding any stays. Freeze an account with `status: frozen` to stop its debits.',
   SPEND_UNPAYABLE:
     "Credit the spend binding's payer account above its `min_balance`, then retry.",
+  SPEND_LIMIT_REACHED:
+    'Raise or clear `monthly_limit` with {{PATCH /spend-bindings/{spend_binding_id}}}, or wait for the next UTC calendar month.',
   ACTOR_SPEND_UNPAYABLE:
     "Credit the actor's account in the binding's ledger above its `min_balance` (creating the account if it has none), then retry.",
   ACTOR_SPEND_BINDING_CONFLICT:

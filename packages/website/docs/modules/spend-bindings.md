@@ -1,5 +1,5 @@
 ---
-description: "Charge an organization's priced usage to a ledger account and refuse new spend once the account reaches its floor."
+description: "Charge an organization's priced usage to a ledger account and refuse new spend once the account reaches its floor or the month's charges reach a limit."
 ---
 
 import Tabs from '@theme/Tabs';
@@ -7,7 +7,7 @@ import TabItem from '@theme/TabItem';
 
 # Spend Bindings
 
-A Spend Binding names the [ledger](./ledgers.md) account that pays for an [organization](./organizations.md)'s priced usage, charges each priced [usage](./usage.md) event to it, and refuses new spend once the account cannot pay.
+A Spend Binding names the [ledger](./ledgers.md) account that pays for an [organization](./organizations.md)'s priced usage, charges each priced [usage](./usage.md) event to it, and refuses new spend once the account cannot pay or the month's charges reach the binding's limit.
 
 ## Overview
 
@@ -19,20 +19,23 @@ The deployment's operator writes one binding per organization. Every priced mode
 
 ### Spend Binding
 
-| Field         | Type           | Description                                                                                |
-| ------------- | -------------- | ------------------------------------------------------------------------------------------ |
-| `id`          | string         | Public identifier prefixed with `spb_`                                                     |
-| `srn`         | string         | `srn:project/<project>/spend_binding/<id>`                                                 |
-| `project_id`  | string         | The project of the payer's ledger                                                          |
-| `payer`       | object         | `{ ledger_id, key }`: the account each charge debits. Its ledger's `unit` is `USD`         |
-| `pays_for`    | object         | `{ type: "organization", id }`: whose usage is charged. One binding per organization       |
-| `to`          | string         | The account each charge credits, in the payer's ledger                                     |
-| `charges`     | object         | `{ provider_system_tags, embeddings }`; see [What is charged](#what-is-charged)            |
-| `refuse_at`   | string         | `at_floor` (default) or `below_floor`; see [Refusing spend](#refusing-spend)               |
-| `low_balance` | string \| null | Decimal string; crossing it downward fires `spend_bindings.balance_low`. `null` fires none |
-| `description` | string \| null | Free text                                                                                  |
-| `created_at`  | string         | ISO 8601 creation timestamp                                                                |
-| `updated_at`  | string         | ISO 8601 last-updated timestamp                                                            |
+| Field                | Type           | Description                                                                                                                              |
+| -------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                 | string         | Public identifier prefixed with `spb_`                                                                                                   |
+| `srn`                | string         | `srn:project/<project>/spend_binding/<id>`                                                                                               |
+| `project_id`         | string         | The project of the payer's ledger                                                                                                        |
+| `payer`              | object         | `{ ledger_id, key }`: the account each charge debits. Its ledger's `unit` is `USD`                                                       |
+| `pays_for`           | object         | `{ type: "organization", id }`: whose usage is charged. One binding per organization                                                     |
+| `to`                 | string         | The account each charge credits, in the payer's ledger                                                                                   |
+| `charges`            | object         | `{ provider_system_tags, embeddings }`; see [What is charged](#what-is-charged)                                                          |
+| `refuse_at`          | string         | `at_floor` (default) or `below_floor`; see [Refusing spend](#refusing-spend)                                                             |
+| `low_balance`        | string \| null | Decimal string; crossing it downward fires `spend_bindings.balance_low`. `null` fires none                                               |
+| `monthly_limit`      | string \| null | Decimal string: what the binding may charge in a UTC calendar month. `null` (default) sets no limit; see [Monthly limit](#monthly-limit) |
+| `monthly_limit_mode` | string         | `enforce` (default) or `monitor`                                                                                                         |
+| `monthly_charged`    | string         | Read-only: what the binding charged in the current UTC calendar month                                                                    |
+| `description`        | string \| null | Free text                                                                                                                                |
+| `created_at`         | string         | ISO 8601 creation timestamp                                                                                                              |
+| `updated_at`         | string         | ISO 8601 last-updated timestamp                                                                                                          |
 
 `payer` and `pays_for` are fixed at create; delete the binding and create another to change them.
 
@@ -70,15 +73,28 @@ A frozen or missing payer account is refused too; an unbounded account (`min_bal
 - An embedding write is refused when `charges.embeddings` is `true`. A knowledge search's query embedding is charged and never refused.
 - A tool execution runs no model of its own and is never refused; a model call it makes is asked as any other.
 
+### Monthly limit
+
+`monthly_limit` bounds what the binding charges in a UTC calendar month, whatever the payer's balance: the floor bounds what the account can pay, the limit what it means to spend.
+
+- Each charge adds its `amount` to `monthly_charged`, in the charge's transaction. The count starts again at `0` when the UTC month turns.
+- `enforce`: before a call the binding charges, the call is refused once `monthly_charged` is at or above `monthly_limit`. A call the binding does not charge runs. A running generation is never stopped, so the month's charges may pass the limit.
+- `monitor`: nothing is refused.
+- In both modes, the charge that takes `monthly_charged` to or above the limit fires `spend_bindings.monthly_limit_exceeded`, once a month.
+- Lowering the limit below `monthly_charged` refuses the next charged call; raising it or setting `null` admits it again.
+
+The refusal is `429 SPEND_LIMIT_REACHED`, with `meta.used` and `meta.limit`. A deployment registers its own refusal under `organization_spend_limit_refusal` in the IAM registrations file, in the same shape as `organization_wallet_refusal`; `meta` then carries `used` and `limit` beside the registered values. The limit is checked before the floor.
+
 ### Events
 
-Each event is delivered in the binding's project, on its `spend_binding` record, with `balance`, `min_balance` and `charged_project_id` (the project whose usage or call caused it):
+Each event is delivered in the binding's project, on its `spend_binding` record, with `charged_project_id` (the project whose usage or call caused it) and, but for `monthly_limit_exceeded`, `balance` and `min_balance`:
 
-| Event                             | Fires when                                                            |
-| --------------------------------- | --------------------------------------------------------------------- |
-| `spend_bindings.balance_low`      | A charge takes the balance from above `low_balance` to at or below it |
-| `spend_bindings.balance_depleted` | A charge takes the balance from above `min_balance` to at or below it |
-| `spend_bindings.refused`          | A call is refused                                                     |
+| Event                                   | Fires when                                                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `spend_bindings.balance_low`            | A charge takes the balance from above `low_balance` to at or below it                                                          |
+| `spend_bindings.balance_depleted`       | A charge takes the balance from above `min_balance` to at or below it                                                          |
+| `spend_bindings.refused`                | A call is refused because the payer cannot pay                                                                                 |
+| `spend_bindings.monthly_limit_exceeded` | A charge takes `monthly_charged` to or above `monthly_limit`, once a month; carries `used` and `limit` instead of the balances |
 
 ## Access Rules
 
@@ -88,11 +104,12 @@ Each event is delivered in the binding's project, on its `spend_binding` record,
 
 ## Errors
 
-| Code                     | Status | When                                                                                                                     |
-| ------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `SPEND_UNPAYABLE`        | `402`  | The payer account is at or below its floor, frozen or missing                                                            |
-| `SPEND_BINDING_CONFLICT` | `409`  | The organization already has a binding                                                                                   |
-| `VALIDATION_FAILED`      | `400`  | The ledger's unit is not `USD`, `payer.key` or `to` names no account, they are the same account, or a field is malformed |
+| Code                     | Status | When                                                                                                                                                  |
+| ------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SPEND_UNPAYABLE`        | `402`  | The payer account is at or below its floor, frozen or missing                                                                                         |
+| `SPEND_LIMIT_REACHED`    | `429`  | An `enforce` binding charged its `monthly_limit` this UTC month                                                                                       |
+| `SPEND_BINDING_CONFLICT` | `409`  | The organization already has a binding                                                                                                                |
+| `VALIDATION_FAILED`      | `400`  | The ledger's unit is not `USD`, `payer.key` or `to` names no account, they are the same account, `monthly_limit` is negative, or a field is malformed |
 
 ## Examples
 

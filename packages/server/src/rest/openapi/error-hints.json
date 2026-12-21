@@ -1453,6 +1453,16 @@
       "hint": "Update the organization’s existing spend binding, or delete it before creating another.",
       "routes": []
     },
+    "SPEND_LIMIT_REACHED": {
+      "http_status": 429,
+      "hint": "Raise or clear `monthly_limit` with PATCH /api/v1/spend-bindings/{spend_binding_id}, or wait for the next UTC calendar month.",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/spend-bindings/{spend_binding_id}"
+        }
+      ]
+    },
     "SPEND_UNPAYABLE": {
       "http_status": 402,
       "hint": "Credit the spend binding's payer account above its `min_balance`, then retry.",

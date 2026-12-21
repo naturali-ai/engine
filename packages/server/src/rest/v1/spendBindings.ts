@@ -25,6 +25,8 @@ type SpendBindingBody = {
   charges?: SpendBindingCharges;
   refuse_at?: unknown;
   low_balance?: unknown;
+  monthly_limit?: unknown;
+  monthly_limit_mode?: unknown;
   description?: string | null;
 };
 
@@ -69,6 +71,8 @@ spendBindingsRouter.post('/spend-bindings', async (ctx: Context) => {
     charges: body.charges,
     refuseAt: body.refuse_at,
     lowBalance: body.low_balance,
+    monthlyLimit: body.monthly_limit,
+    monthlyLimitMode: body.monthly_limit_mode,
     description: body.description,
   });
 });
@@ -92,6 +96,8 @@ spendBindingsRouter.patch(
       charges: body.charges,
       refuseAt: body.refuse_at,
       lowBalance: body.low_balance,
+      monthlyLimit: body.monthly_limit,
+      monthlyLimitMode: body.monthly_limit_mode,
       description: body.description,
     });
   }
