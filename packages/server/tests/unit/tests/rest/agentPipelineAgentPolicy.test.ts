@@ -4,7 +4,8 @@ import {
 } from '../../fixtures/agentToolTurn';
 
 // A pipeline bound to an agent runs its builtin steps as that agent's calls,
-// so the agent's `policy_ids` hold for every step, however nested.
+// so the agent's `policy_ids` hold for every step, however nested: a grant on
+// other documents passes the write and refuses the step when it runs.
 
 const CALL_TOOLS = { effect: 'Allow', action: ['tools:CallTool'] };
 
@@ -12,6 +13,17 @@ const DENY_GET_DOCUMENT = {
   statement: [
     CALL_TOOLS,
     { effect: 'Deny', action: ['documents:GetDocument'] },
+  ],
+};
+
+const GET_OTHER_DOCUMENT = {
+  statement: [
+    CALL_TOOLS,
+    {
+      effect: 'Allow',
+      action: ['documents:GetDocument'],
+      resource: ['srn:project/*/document/doc_other'],
+    },
   ],
 };
 
@@ -85,7 +97,7 @@ describe("an agent's policy_ids bound the builtin steps of its pipeline tools", 
   const expectRefused = async (tool: { id: string; name: string }) => {
     const { agentId, result } = await callThroughAgent({
       tool,
-      agentPolicy: DENY_GET_DOCUMENT,
+      agentPolicy: GET_OTHER_DOCUMENT,
     });
     expect(JSON.stringify(result)).toContain(
       `Forbidden: agent ${agentId}'s policies deny documents:GetDocument`
@@ -121,6 +133,38 @@ describe("an agent's policy_ids bound the builtin steps of its pipeline tools", 
     ]);
 
     await expectRefused(pipeline);
+  });
+
+  test('an inline builtin step the boundary denies everywhere refuses the write', async () => {
+    const pipeline = await pipelineTool([
+      {
+        id: 'list',
+        tool: {
+          name: turn.unique('inline-builtin'),
+          type: 'builtin',
+          actions: ['get-document'],
+        },
+        action: 'get-document',
+        input: readDocument(),
+      },
+    ]);
+
+    const res = await turn
+      .api()
+      .post('/api/v1/agents')
+      .send({
+        project_id: turn.projectId,
+        ai_provider_id: turn.providerId,
+        name: turn.unique('agent'),
+        tool_bindings: [{ tool_id: pipeline.id }],
+        policy_ids: [await turn.createPolicy(DENY_GET_DOCUMENT)],
+      });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.meta).toMatchObject({
+      action: 'documents:GetDocument',
+      tool_id: pipeline.id,
+    });
   });
 
   test('a step of a nested pipeline is refused an action the boundary denies', async () => {

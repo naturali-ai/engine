@@ -1,4 +1,3 @@
-import { agentRefusal } from '../../fixtures/agentRefusal';
 import {
   type AgentToolTurn,
   startAgentToolTurn,
@@ -411,27 +410,33 @@ describe('POST /api/v1/agents/:agent_id/generate — mcp and builtin tools', () 
 
     // Evaluated against the action's IAM permission, not the tool's action
     // name, which no `module:Operation` pattern can match.
-    test("the agent's policy_ids denies an action it does not allow", async () => {
+    test("the agent's policy_ids denying an action everywhere refuse the write", async () => {
       const tool = await builtinTool({ actions: ['list-files'] });
-      const agentId = await bindAgent([tool.id], {
-        policy_ids: [
-          await turn.createPolicy({
-            statement: [
-              { effect: 'Deny', action: ['files:GetFile'] },
-              { effect: 'Allow', action: ['tools:CallTool'] },
-            ],
-          }),
-        ],
-      });
 
-      const { results } = await turn.generate({
-        agentId,
-        calls: [{ name: `${tool.name}_list-files`, args: {} }],
-      });
+      const res = await turn
+        .api()
+        .post('/api/v1/agents')
+        .send({
+          project_id: turn.projectId,
+          ai_provider_id: turn.providerId,
+          name: turn.unique('agent'),
+          tool_bindings: [{ tool_id: tool.id }],
+          policy_ids: [
+            await turn.createPolicy({
+              statement: [
+                { effect: 'Deny', action: ['files:GetFile'] },
+                { effect: 'Allow', action: ['tools:CallTool'] },
+              ],
+            }),
+          ],
+        });
 
-      expect(results).toEqual([
-        agentRefusal({ agentId, action: 'files:GetFile' }),
-      ]);
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('ACTION_NOT_HELD');
+      expect(res.body.error.meta).toMatchObject({
+        action: 'files:GetFile',
+        tool_id: tool.id,
+      });
     });
 
     test("the agent's policy_ids lets an allowed action run", async () => {

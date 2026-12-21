@@ -3,8 +3,9 @@ import { authenticatedTestClient, testClient } from '../../testClient';
 
 /**
  * An agent's `policy_ids` allow every action its bound tools perform, and
- * what each action's route also checks: a `search-knowledge` query is
- * embedded, so it needs `embeddings:CreateEmbeddings` too.
+ * what each action's route also checks, on some resource: a
+ * `search-knowledge` query is embedded, so it needs
+ * `embeddings:CreateEmbeddings` too. A grant on some resources only passes.
  */
 const SEARCH_ONLY = ['knowledge:SearchKnowledge'];
 const SEARCH_AND_EMBED = [
@@ -34,12 +35,30 @@ const document = (action: string[]) => {
   return { statement: [{ effect: 'Allow', action }] };
 };
 
-const createPolicy = async (action: string[]): Promise<string> => {
+const postPolicy = async (body: Record<string, unknown>): Promise<string> => {
   const res = await admin()
     .post('/api/v1/policies')
-    .send({ project_id: projectId, document: document(action) });
+    .send({ project_id: projectId, document: body });
   expect(res.status).toBe(201);
   return res.body.id;
+};
+
+const createPolicy = (action: string[]): Promise<string> => {
+  return postPolicy(document(action));
+};
+
+/** Embeddings anywhere, `knowledge:SearchKnowledge` only on `resource`. */
+const createScopedSearchPolicy = (resource: string): Promise<string> => {
+  return postPolicy({
+    statement: [
+      { effect: 'Allow', action: ['embeddings:CreateEmbeddings'] },
+      {
+        effect: 'Allow',
+        action: ['knowledge:SearchKnowledge'],
+        resource: [resource],
+      },
+    ],
+  });
 };
 
 const agentBody = (body: Record<string, unknown>) => {
@@ -146,6 +165,80 @@ describe('POST /api/v1/agents', () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('ACTION_NOT_HELD');
     expect(res.body.error.meta.tool_name).toBe('agc-inline');
+  });
+
+  test('refuses policies allowing the search on no resource, naming it', async () => {
+    const res = await admin()
+      .post('/api/v1/agents')
+      .send(
+        agentBody({
+          policy_ids: [await createPolicy(['embeddings:CreateEmbeddings'])],
+          tool_bindings: [{ tool_id: toolId }],
+        })
+      );
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('ACTION_NOT_HELD');
+    expect(res.body.error.meta).toEqual({
+      action: 'knowledge:SearchKnowledge',
+      resource: `srn:project/${projectId}/document`,
+      tool_id: toolId,
+    });
+  });
+
+  test('accepts a search granted on one document only', async () => {
+    const res = await admin()
+      .post('/api/v1/agents')
+      .send(
+        agentBody({
+          policy_ids: [
+            await createScopedSearchPolicy(
+              `srn:project/${projectId}/document/doc_agcscoped`
+            ),
+          ],
+          tool_bindings: [{ tool_id: toolId }],
+        })
+      );
+
+    expect(res.status).toBe(201);
+  });
+
+  test('accepts a search granted under a path only', async () => {
+    const res = await admin()
+      .post('/api/v1/agents')
+      .send(
+        agentBody({
+          policy_ids: [
+            await createScopedSearchPolicy(
+              `srn:project/${projectId}/path/handbook/*`
+            ),
+          ],
+          tool_bindings: [{ tool_id: toolId }],
+        })
+      );
+
+    expect(res.status).toBe(201);
+  });
+
+  test('refuses a search a Deny takes back everywhere', async () => {
+    const policyId = await postPolicy({
+      statement: [
+        { effect: 'Allow', action: SEARCH_AND_EMBED },
+        { effect: 'Deny', action: ['knowledge:SearchKnowledge'] },
+      ],
+    });
+
+    const res = await admin()
+      .post('/api/v1/agents')
+      .send(
+        agentBody({
+          policy_ids: [policyId],
+          tool_bindings: [{ tool_id: toolId }],
+        })
+      );
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.meta.action).toBe('knowledge:SearchKnowledge');
   });
 
   test('leaves an agent without policy_ids unchecked', async () => {
@@ -301,6 +394,29 @@ describe('POST /api/v1/formations', () => {
 
     expect(res.body.status).not.toBe('active');
     expect(JSON.stringify(res.body)).toContain('embeddings:CreateEmbeddings');
+  });
+
+  test('deploys an agent whose policies allow the search on one document only', async () => {
+    const policyId = await createScopedSearchPolicy(
+      `srn:project/${projectId}/document/doc_agcformation`
+    );
+
+    const res = await deploy({
+      resources: {
+        Coach: {
+          type: 'agent',
+          properties: {
+            name: name(),
+            ai_provider_id: providerId,
+            policy_ids: [policyId],
+            tool_bindings: [{ tool_id: toolId }],
+          },
+        },
+      },
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('active');
   });
 
   test('deploys it once the policies allow the embedding', async () => {

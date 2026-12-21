@@ -197,6 +197,7 @@ export const startAgentToolTurn = async (args: { prefix: string }) => {
     target,
     adminToken,
     projectId,
+    providerId: project.providerId,
     api,
     unique,
     ...resourceBuilders(project),

@@ -115,7 +115,11 @@ beforeAll(async () => {
     policy_ids: [
       await turn.createPolicy({
         statement: [
-          { effect: 'Deny', action: ['triggers:CreateTrigger'] },
+          {
+            effect: 'Allow',
+            action: ['triggers:CreateTrigger'],
+            resource: [`srn:project/${turn.projectId}/trigger/trg_other`],
+          },
           { effect: 'Allow', action: ['tools:CallTool'] },
         ],
       }),

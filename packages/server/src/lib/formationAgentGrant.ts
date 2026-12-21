@@ -1,6 +1,6 @@
 /**
  * Plans the refusal `assertAgentGrantHolds` makes at apply: an agent whose
- * `policy_ids` refuse what a bound tool performs. Policies and tools the
+ * `policy_ids` allow what a bound tool performs on no resource. Policies and tools the
  * template declares are read from their declarations; a value that resolves
  * only at apply leaves the agent to the apply's check.
  */
@@ -10,7 +10,7 @@ import { db } from '../db';
 import { DomainError } from '../errors';
 import {
   type AgentGrantTool,
-  agentPoliciesIsAllowed,
+  agentPoliciesReader,
   findUngrantedToolAction,
   statesPolicies,
   storedAgentTools,
@@ -178,7 +178,7 @@ const agentGrantError = async (args: {
   if (tools.length === 0) return null;
   const projectPublicId = project?.publicId ?? UNNAMED_PROJECT;
   const ungranted = await findUngrantedToolAction({
-    isAllowed: agentPoliciesIsAllowed({
+    reader: agentPoliciesReader({
       policyIds: policies.policyIds,
       projectPublicId,
       declared: policies.documents,
@@ -204,7 +204,7 @@ const formationProject = async (
   return row ? { id: row.id as number, publicId } : null;
 };
 
-/** Each declared agent whose `policy_ids` refuse what a bound tool performs. */
+/** Each declared agent whose `policy_ids` allow what a bound tool performs on no resource. */
 export const agentGrantErrors = async (args: {
   resources: Declarations;
   projectPublicId: string | null;

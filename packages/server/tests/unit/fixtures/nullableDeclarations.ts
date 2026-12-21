@@ -81,7 +81,7 @@ export const DECLARATIONS: Record<string, Declaration[]> = {
         active_tool_ids: [fx.converterToolId],
         guardrail_ids: [fx.guardrailId],
         step_rules: [{ step: 1, active_tool_ids: [fx.converterToolId] }],
-        policy_ids: [fx.policyA],
+        policy_ids: [fx.policyA, fx.converterToolPolicy],
         temperature: 0.5,
         max_context_messages: 20,
         max_output_tokens: 512,

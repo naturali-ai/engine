@@ -1,22 +1,26 @@
+import type { ListedRows } from '@ttoss/iam';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import type { IsAllowedFn } from '../middleware/authProjectResolvers';
 import { withRuntimeNeeds } from './actionRuntimeNeeds';
 import type { AgentToolBinding } from './agentToolBindings';
 import { actionNotHeld } from './authorizationDenial';
-import { carriedResource } from './carriedResource';
+import { carriedResource, parentOf } from './carriedResource';
 import type { PolicyDocument } from './iam';
-import { policiesIsAllowed } from './policiesAllow';
+import { IAM } from './iamEngine';
+import { type PoliciesReader, policiesReader } from './policiesAllow';
 import { toolReferences } from './resourceReferences';
+import { projectSrn } from './srnNames';
+import { findSrnType, WHOLE_ROOT } from './srnRegistry';
 import { carriedActionsOfTool, type CarriedTool } from './toolCarriedActions';
+import type { CarriedAction } from './writerRule';
 
 const log = createDebug('naturali-engine:agentGrantCoverage');
 
 /** A tool bound to an agent, and how a refusal names it. */
 export type AgentGrantTool = CarriedTool & { named: Record<string, string> };
 
-/** An action a bound tool performs that the agent's policies do not allow. */
+/** An action a bound tool performs that the agent's policies allow on no resource. */
 export type UngrantedToolAction = {
   tool: AgentGrantTool;
   action: string;
@@ -28,7 +32,7 @@ const labelOf = (tool: AgentGrantTool): string => {
 };
 
 export const ungrantedMessage = (ungranted: UngrantedToolAction): string => {
-  return `Tool '${labelOf(ungranted.tool)}' performs ${ungranted.action} on ${ungranted.resource}, which the agent's policy_ids do not allow.`;
+  return `Tool '${labelOf(ungranted.tool)}' performs ${ungranted.action} on ${ungranted.resource}, which the agent's policy_ids allow on no resource.`;
 };
 
 /** Whether the agent states policies its tools' actions are checked against. */
@@ -36,41 +40,94 @@ export const statesPolicies = (policyIds: unknown): policyIds is unknown[] => {
   return Array.isArray(policyIds) && policyIds.length > 0;
 };
 
+/** The rows a type target's action reaches, rows of every parent of a nested type. */
+const listedRows = (args: {
+  projectPublicId: string;
+  target: CarriedAction;
+}): ListedRows | null => {
+  const { target } = args;
+  if (target.resourceType === WHOLE_ROOT || target.resourceId !== undefined) {
+    return null;
+  }
+  if (!findSrnType(target.resourceType)) return null;
+  const parent = parentOf(target);
+  // Every row shape a store may give, so only a grant no row can meet is `none`.
+  return {
+    root: { type: 'project', id: args.projectPublicId },
+    resourceType: target.resourceType,
+    parent,
+    hasPath: true,
+    rowTagged: true,
+    parentTagged: true,
+    rowSystemTagged: true,
+    parentSystemTagged: true,
+  };
+};
+
+/**
+ * Whether `reader` allows `target`'s action on any resource it names: the
+ * named one, else some row of its type. A grant scoped to some rows passes
+ * here and is checked on each call when the agent runs.
+ */
+const allowsSomewhere = async (args: {
+  reader: PoliciesReader;
+  projectPublicId: string;
+  target: CarriedAction;
+  resource: string;
+}): Promise<boolean> => {
+  const { reader, projectPublicId, target } = args;
+  const allowed = await reader.isAllowed({
+    projectPublicId,
+    action: target.action,
+    resource: args.resource,
+    context: target.context,
+  });
+  if (allowed) return true;
+  const list = listedRows({ projectPublicId, target });
+  if (!list) return false;
+  const [policies, links] = await Promise.all([
+    reader.getPolicies(projectPublicId),
+    reader.getSrnLinks(projectSrn({ projectId: projectPublicId })),
+  ]);
+  const filter = IAM.compileRowFilter({
+    policies,
+    action: target.action,
+    list: { ...list, links },
+    context: target.context,
+  });
+  return filter.kind !== 'none';
+};
+
 /**
  * The first action a tool performs, or a route serving it also checks
- * (`ACTION_RUNTIME_NEEDS`), that `isAllowed` refuses; `null` when it allows
- * them all.
+ * (`ACTION_RUNTIME_NEEDS`), that `reader` allows on no resource; `null` when
+ * each is allowed somewhere.
  */
 export const findUngrantedToolAction = async (args: {
-  isAllowed: IsAllowedFn;
+  reader: PoliciesReader;
   projectPublicId: string;
   tools: AgentGrantTool[];
 }): Promise<UngrantedToolAction | null> => {
   for (const tool of args.tools) {
-    for (const carried of withRuntimeNeeds(carriedActionsOfTool(tool))) {
+    for (const target of withRuntimeNeeds(carriedActionsOfTool(tool))) {
       const resource = await carriedResource({
         projectPublicId: args.projectPublicId,
-        target: carried,
+        target,
       });
-      const allowed = await args.isAllowed({
-        projectPublicId: args.projectPublicId,
-        action: carried.action,
-        resource,
-        context: carried.context,
-      });
-      if (!allowed) return { tool, action: carried.action, resource };
+      const allowed = await allowsSomewhere({ ...args, target, resource });
+      if (!allowed) return { tool, action: target.action, resource };
     }
   }
   return null;
 };
 
 /** The agent's policies, with any a template declares, as its turns read them. */
-export const agentPoliciesIsAllowed = (args: {
+export const agentPoliciesReader = (args: {
   policyIds: string[];
   projectPublicId: string;
   declared?: readonly PolicyDocument[];
-}): IsAllowedFn => {
-  return policiesIsAllowed({ carrier: 'agentRunAsAgent', ...args });
+}): PoliciesReader => {
+  return policiesReader({ carrier: 'agentRunAsAgent', ...args });
 };
 
 /**
@@ -126,8 +183,9 @@ const boundTools = async (args: {
 
 /**
  * An agent's turns run its tools under its `policy_ids`, so a write stating
- * policies that refuse an action a bound tool performs is refused rather than
- * failing every call of that tool. An agent stating none is not checked.
+ * policies that allow an action a bound tool performs on no resource is
+ * refused rather than failing every call of that tool. An agent stating none
+ * is not checked.
  */
 export const assertAgentGrantHolds = async (args: {
   projectId: number;
@@ -146,19 +204,19 @@ export const assertAgentGrantHolds = async (args: {
     rejectOnEmpty: true,
   });
   const projectPublicId = project.publicId as string;
-  const isAllowed = agentPoliciesIsAllowed({
+  const reader = agentPoliciesReader({
     policyIds: policyIds.map(String),
     projectPublicId,
   });
   const ungranted = await findUngrantedToolAction({
-    isAllowed,
+    reader,
     projectPublicId,
     tools,
   });
   if (!ungranted) return;
   log('assertAgentGrantHolds: refused %s', ungranted.action);
   throw actionNotHeld({
-    refusedBy: isAllowed.refusedBy,
+    refusedBy: reader.isAllowed.refusedBy,
     action: ungranted.action,
     resource: ungranted.resource,
     message: ungrantedMessage(ungranted),

@@ -162,7 +162,11 @@ describe('authorization denials', () => {
       policy_ids: [
         await turn.createPolicy({
           statement: [
-            { effect: 'Deny', action: ['files:GetFile'] },
+            {
+              effect: 'Allow',
+              action: ['files:GetFile'],
+              resource: [`srn:project/${turn.projectId}/file/fil_other`],
+            },
             { effect: 'Allow', action: ['tools:CallTool'] },
           ],
         }),

@@ -507,30 +507,32 @@ describe('POST /api/v1/agents/:agent_id/generate — resolved message content', 
         };
       };
 
-      test("is refused when the agent's boundary does not allow the action", async () => {
-        const agentId = await createAgent({
-          toolIds: [toolIds.getStore],
-          agentPolicy: {
-            statement: [
-              {
-                effect: 'Allow',
-                action: ['documents:GetDocument'],
-                resource: ['*'],
-              },
+      test('refuses the agent when its boundary allows the action nowhere', async () => {
+        const res = await asAdmin()
+          .post('/api/v1/agents')
+          .send({
+            project_id: projectId,
+            ai_provider_id: providerId,
+            name: `content-agent-${Math.random().toString(36).slice(2)}`,
+            tool_bindings: [{ tool_id: toolIds.getStore }],
+            policy_ids: [
+              await create('/api/v1/policies', {
+                document: {
+                  statement: [
+                    {
+                      effect: 'Allow',
+                      action: ['documents:GetDocument'],
+                      resource: ['*'],
+                    },
+                  ],
+                },
+              }),
             ],
-          },
-        });
+          });
 
-        const res = await generate({
-          agentId,
-          content: toolOutput({
-            tool: 'getStore',
-            action: 'get-memory-store',
-            input: { memory_store_id: scopedStoreId },
-          }),
-        });
-
-        expectAgentDenied(res, agentId);
+        expect(res.status).toBe(403);
+        expect(res.body.error.code).toBe('ACTION_NOT_HELD');
+        expect(res.body.error.meta.tool_id).toBe(toolIds.getStore);
       });
 
       // The caller-driven door reaches the same builtin actions the model

@@ -2,11 +2,12 @@ import { db } from '../db';
 import { buildAuthority, type Grant } from '../middleware/authority';
 import type { IsAllowedFn } from '../middleware/authProjectResolvers';
 import { ownPoliciesGrant } from '../middleware/authScopedBoundary';
-import { ownedBy, type PolicyDocument } from './iam';
+import { ownedBy, type PolicyDocument, type PolicySets } from './iam';
 import { compileKnowledgeSearchPolicy } from './knowledgeSearchPolicy';
 import type { GrantCarrier } from './policyCarrierRoles';
 import { policySetsCoverPattern } from './policyGrantCoverage';
 import { readScopePolicySets } from './scopePolicySets';
+import type { SrnLink } from './srnEvaluation';
 
 /** `grant` with `documents` beside its stored policies, owned by the pinned project. */
 const withDeclared = (args: {
@@ -62,17 +63,25 @@ const policiesAuthority = (args: {
   });
 };
 
+/** What `policyIds`, with any `declared` documents, allow inside one project. */
+export type PoliciesReader = {
+  isAllowed: IsAllowedFn;
+  getPolicies: (projectPublicId: string) => Promise<PolicySets>;
+  getSrnLinks: (name: string) => Promise<SrnLink[]>;
+};
+
 /**
- * The check `policyIds`, with any `declared` documents, answer inside one
- * project, read as {@link policiesAllow} reads them.
+ * `policyIds`, with any `declared` documents, inside one project, read as
+ * {@link policiesAllow} reads them.
  */
-export const policiesIsAllowed = (args: {
+export const policiesReader = (args: {
   carrier: GrantCarrier;
   policyIds: readonly string[] | null;
   projectPublicId: string;
   declared?: readonly PolicyDocument[];
-}): IsAllowedFn => {
-  return policiesAuthority(args).isAllowed;
+}): PoliciesReader => {
+  const { isAllowed, getPolicies, getSrnLinks } = policiesAuthority(args);
+  return { isAllowed, getPolicies, getSrnLinks };
 };
 
 /**

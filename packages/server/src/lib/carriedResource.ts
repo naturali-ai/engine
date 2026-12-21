@@ -17,7 +17,7 @@ export type CarriedTarget = {
  * The parent a target names: its own, else, for a type that sits only under
  * one other type, every parent of that type (`…/agent/<any>/session`).
  */
-const parentOf = (target: CarriedTarget): SrnParent | undefined => {
+export const parentOf = (target: CarriedTarget): SrnParent | undefined => {
   if (target.parent) return target.parent;
   const parents = findSrnType(target.resourceType)?.parents ?? [];
   const [only] = parents;

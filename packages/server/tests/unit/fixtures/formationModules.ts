@@ -20,6 +20,8 @@ export type FormationModuleFixtures = {
   approvalDeciderId: string;
   policyA: string;
   policyB: string;
+  /** Allows what the converter tool performs, for an agent binding it. */
+  converterToolPolicy: string;
   datasetId: string;
 };
 
@@ -92,6 +94,7 @@ export const setupFormationModuleFixtures = async (args: {
     }),
     policyA: await policy('agents:CreateAgentGeneration'),
     policyB: await policy('agents:GetAgent'),
+    converterToolPolicy: await policy('tools:ListTools'),
     datasetId: await created('datasets', {
       project_id: projectId,
       name: `${args.prefix} Suite`,
