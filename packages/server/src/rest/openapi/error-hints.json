@@ -385,6 +385,11 @@
       "hint": "Check the id and the project the credential can see, then retry. Listing the collection confirms whether the resource exists.",
       "routes": []
     },
+    "EXECUTOR_RESOLVER_UNAVAILABLE": {
+      "http_status": 502,
+      "hint": "An upstream dependency failed rather than this server itself. Retry with backoff and check that dependency.",
+      "routes": []
+    },
     "EXPIRED_TOKEN": {
       "http_status": 401,
       "hint": "Ask for a new code with POST /api/v1/actor-auth/code, or POST /api/v1/actor-auth/link/code for a link code.",

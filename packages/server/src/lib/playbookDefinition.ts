@@ -3,8 +3,23 @@ export type JsonValue =
 
 export type PlaybookNodeKind = 'collect' | 'execute' | 'decision' | 'upstream';
 
-export type PlaybookExecutorType =
-  'agent' | 'tool' | 'decider' | 'workflow' | 'orchestration';
+export const BUILTIN_EXECUTOR_TYPES = [
+  'agent',
+  'tool',
+  'decider',
+  'workflow',
+  'orchestration',
+] as const;
+
+export type BuiltinExecutorType = (typeof BUILTIN_EXECUTOR_TYPES)[number];
+
+export const isBuiltinExecutorType = (
+  type: string
+): type is BuiltinExecutorType => {
+  return BUILTIN_EXECUTOR_TYPES.some((builtin) => {
+    return builtin === type;
+  });
+};
 
 export type JsonSchema = { [key: string]: JsonValue };
 
@@ -45,14 +60,21 @@ export type PlaybookInput = {
 /** A generation's per-call `knowledge_config`, in the wire casing. */
 export type PlaybookKnowledge = { [field: string]: JsonValue };
 
+/**
+ * `type` is a built-in type or one the deployment registers
+ * (`playbookExecutorTypes.ts`); only a `BuiltinExecutor` is started or
+ * checked, so a registered one is resolved first (`resolveExecutor`).
+ */
 export type PlaybookExecutor = {
-  type: PlaybookExecutorType;
+  type: string;
   id: string;
   /** A `tool` executor's action on a multi-action (`mcp`, `builtin`) tool. */
   operation_id?: string;
   /** JSON Logic over the node's inputs, as an orchestration's `input_mapping`. */
   input?: Record<string, JsonValue>;
 };
+
+export type BuiltinExecutor = PlaybookExecutor & { type: BuiltinExecutorType };
 
 /** The content type an export of each format must carry. */
 export const PLAYBOOK_EXPORT_FORMATS = {

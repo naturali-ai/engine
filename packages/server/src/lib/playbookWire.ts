@@ -8,7 +8,6 @@ import {
   PLAYBOOK_EXPORT_FORMATS,
   type PlaybookDefinition,
   type PlaybookExecutor,
-  type PlaybookExecutorType,
   type PlaybookInput,
   type PlaybookInputSource,
   type PlaybookKnowledge,
@@ -18,6 +17,10 @@ import {
   type PlaybookUpstream,
   type PlaybookUpstreamRef,
 } from './playbookDefinition';
+import {
+  isPlaybookExecutorType,
+  listPlaybookExecutorTypes,
+} from './playbookExecutorTypes';
 import { readPlaybookKnowledge } from './playbookKnowledge';
 import { readRequired } from './playbookRequired';
 import { readPlaybookSubject } from './playbookSubject';
@@ -41,14 +44,6 @@ const NODE_KINDS: ReadonlySet<string> = new Set([
   'execute',
   'decision',
   'upstream',
-]);
-
-const EXECUTOR_TYPES: ReadonlySet<string> = new Set([
-  'agent',
-  'tool',
-  'decider',
-  'workflow',
-  'orchestration',
 ]);
 
 const invalid = (message: string): DomainError => {
@@ -176,9 +171,12 @@ const readExecutor = (args: {
   const { path, executor } = args;
   if (executor === undefined) return undefined;
   if (!isPlainObject(executor)) throw invalid(`${path} must be an object.`);
-  if (typeof executor.type !== 'string' || !EXECUTOR_TYPES.has(executor.type)) {
+  if (
+    typeof executor.type !== 'string' ||
+    !isPlaybookExecutorType(executor.type)
+  ) {
     throw invalid(
-      `${path}.type must be one of agent, tool, decider, workflow or orchestration.`
+      `${path}.type must be one of ${listPlaybookExecutorTypes().join(', ')}.`
     );
   }
   if (!isNonEmptyString(executor.id)) {
@@ -187,7 +185,7 @@ const readExecutor = (args: {
   const operationId = readOperationId({ path, executor });
   const input = readExecutorInput({ path, executor });
   return {
-    type: executor.type as PlaybookExecutorType,
+    type: executor.type,
     id: executor.id,
     ...(operationId !== undefined && { operation_id: operationId }),
     ...(input && { input }),

@@ -5,6 +5,7 @@ import { initEventRegistrations } from './eventRegistrations';
 import { initFormationResourceTypes } from './formationsRegistry';
 import { initIamRegistrations } from './iamRegistrations';
 import { initMcpToolRegistrations } from './mcpToolRegistrations';
+import { initPlaybookExecutorTypes } from './playbookExecutorTypes';
 
 /**
  * Loads every deployment registration file, in every process that serves or
@@ -18,6 +19,7 @@ export const initDeploymentRegistrations = (): void => {
   initMcpToolRegistrations();
   initBuiltinActionCatalog();
   initFormationResourceTypes();
+  initPlaybookExecutorTypes();
   initAdmission();
   initErrorHintOverrides({ env: process.env });
 };

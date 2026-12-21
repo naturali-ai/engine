@@ -587,6 +587,11 @@ export const ERROR_CODES = {
     description:
       "The deployment's registered admission service is asked about this write and did not answer: it was unreachable, timed out, answered a status outside 2xx and 4xx, or refused with a body outside the protocol. The write did not happen. `meta.action` names the write.",
   },
+  EXECUTOR_RESOLVER_UNAVAILABLE: {
+    httpStatus: 502,
+    description:
+      "A playbook node's executor names a type the deployment registers, and its handler did not resolve the executor's `id`: it was unreachable, timed out, or answered outside the protocol. Nothing was written or started. `meta.type` and `meta.id` name the executor.",
+  },
   DATABASE_UNAVAILABLE: {
     httpStatus: 503,
     description:

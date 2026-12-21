@@ -114,6 +114,7 @@ paths:
         - AGENT_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - DECIDER_WAITS_ON_PERSON
+        - EXECUTOR_RESOLVER_UNAVAILABLE
         - FORBIDDEN
         - NAME_CONFLICT
         - PLAYBOOK_VALIDATION_FAILED
@@ -207,6 +208,7 @@ paths:
         - AGENT_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - DECIDER_WAITS_ON_PERSON
+        - EXECUTOR_RESOLVER_UNAVAILABLE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
@@ -361,6 +363,7 @@ paths:
         - DECISION_ANSWER_INVALID
         - DECISION_INVALID_EDIT
         - EMBEDDING_NOT_CONFIGURED
+        - EXECUTOR_RESOLVER_UNAVAILABLE
         - EXPRESSION_FAILED
         - FILE_CONSUMED
         - FILE_NOT_FOUND
@@ -680,6 +683,7 @@ paths:
         - DECISION_ANSWER_INVALID
         - DECISION_INVALID_EDIT
         - EMBEDDING_NOT_CONFIGURED
+        - EXECUTOR_RESOLVER_UNAVAILABLE
         - EXPRESSION_FAILED
         - FILE_CONSUMED
         - FILE_NOT_FOUND
@@ -838,6 +842,7 @@ paths:
         - DECISION_ANSWER_INVALID
         - DECISION_INVALID_EDIT
         - EMBEDDING_NOT_CONFIGURED
+        - EXECUTOR_RESOLVER_UNAVAILABLE
         - EXPRESSION_FAILED
         - FILE_CONSUMED
         - FILE_NOT_FOUND
@@ -996,6 +1001,7 @@ paths:
         - DECISION_ANSWER_INVALID
         - DECISION_INVALID_EDIT
         - EMBEDDING_NOT_CONFIGURED
+        - EXECUTOR_RESOLVER_UNAVAILABLE
         - EXPRESSION_FAILED
         - FILE_CONSUMED
         - FILE_NOT_FOUND
@@ -1186,6 +1192,7 @@ paths:
         - DECISION_ANSWER_INVALID
         - DECISION_INVALID_EDIT
         - EMBEDDING_NOT_CONFIGURED
+        - EXECUTOR_RESOLVER_UNAVAILABLE
         - EXPRESSION_FAILED
         - FILE_CONSUMED
         - FILE_NOT_FOUND
@@ -1591,6 +1598,7 @@ paths:
         - DECISION_ANSWER_INVALID
         - DECISION_INVALID_EDIT
         - EMBEDDING_NOT_CONFIGURED
+        - EXECUTOR_RESOLVER_UNAVAILABLE
         - EXPRESSION_FAILED
         - FILE_CONSUMED
         - FILE_NOT_FOUND
@@ -2029,6 +2037,7 @@ paths:
         - DECISION_ANSWER_INVALID
         - DECISION_INVALID_EDIT
         - EMBEDDING_NOT_CONFIGURED
+        - EXECUTOR_RESOLVER_UNAVAILABLE
         - EXPRESSION_FAILED
         - FILE_CONSUMED
         - FILE_NOT_FOUND
@@ -2660,6 +2669,7 @@ paths:
         - DECISION_ANSWER_INVALID
         - DECISION_INVALID_EDIT
         - EMBEDDING_NOT_CONFIGURED
+        - EXECUTOR_RESOLVER_UNAVAILABLE
         - EXPRESSION_FAILED
         - FILE_CONSUMED
         - FILE_NOT_FOUND
@@ -2966,6 +2976,7 @@ paths:
         - DECISION_ANSWER_INVALID
         - DECISION_INVALID_EDIT
         - EMBEDDING_NOT_CONFIGURED
+        - EXECUTOR_RESOLVER_UNAVAILABLE
         - EXPRESSION_FAILED
         - FILE_CONSUMED
         - FILE_NOT_FOUND
@@ -3237,15 +3248,19 @@ components:
       properties:
         type:
           type: string
-          enum:
-            - agent
-            - tool
-            - decider
-            - workflow
-            - orchestration
+          pattern: '^[a-z][a-z0-9_]*$'
+          description: >-
+            `agent`, `tool`, `decider`, `workflow`, `orchestration`, or a type
+            the deployment registers. A registered type's handler resolves
+            `id` to an agent of the project, which the node then runs as an
+            `agent` executor; a type neither built in nor registered is
+            `400 VALIDATION_FAILED`.
+          example: agent
         id:
           type: string
-          description: The ID of the agent, tool, decider, workflow or orchestration
+          description: >-
+            The ID of the agent, tool, decider, workflow or orchestration, or
+            the ID a registered type's handler resolves
           example: dcd_V1StGXR8Z5jdHi6B
         operation_id:
           type: string
@@ -3260,6 +3275,44 @@ components:
             JSON Logic over the node's inputs, as an orchestration's
             `input_mapping`: each key is a field of the executor's input. Absent,
             the executor receives the node's input values as they are.
+    PlaybookExecutorResolutionRequest:
+      type: object
+      additionalProperties: false
+      description: >-
+        What the runtime `POST`s, signed with `X-Naturali-Engine-Signature`, to
+        the handler of a registered executor type, on every write and
+        validation that names one and every start of its node. The handler
+        answers `200` with a `PlaybookExecutorResolution`, or `404` when `id`
+        names nothing in the project; any other answer fails the write or the
+        execution with `502 EXECUTOR_RESOLVER_UNAVAILABLE`.
+      required:
+        - type
+        - id
+        - project_id
+      properties:
+        type:
+          type: string
+          description: The registered type the node's executor names
+          example: expert
+        id:
+          type: string
+          description: The ID the node's executor names
+          example: V1StGXR8Z5jdHi6B
+        project_id:
+          type: string
+          description: The project the playbook is in
+          example: proj_V1StGXR8Z5jdHi6B
+    PlaybookExecutorResolution:
+      type: object
+      description: A registered type's handler's answer to a resolved `id`.
+      required:
+        - agent_id
+      properties:
+        agent_id:
+          type: string
+          minLength: 1
+          description: The agent of the project the node runs
+          example: agent_V1StGXR8Z5jdHi6B
     PlaybookTransformation:
       type: object
       additionalProperties: false
@@ -4285,19 +4338,16 @@ components:
         executor:
           type: object
           nullable: true
-          description: What ran; null for a `collect` node
+          description: What ran, as the node names it; null for a `collect` node
           properties:
             type:
               type: string
-              enum:
-                - agent
-                - tool
-                - decider
-                - workflow
-                - orchestration
+              description: >-
+                `agent`, `tool`, `decider`, `workflow`, `orchestration`, or a
+                type the deployment registers
             id:
               type: string
-              description: The ID of the agent, tool, decider, workflow or orchestration
+              description: The ID the node's executor names
               example: agent_V1StGXR8Z5jdHi6B
         status:
           type: string

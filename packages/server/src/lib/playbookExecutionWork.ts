@@ -126,6 +126,7 @@ export const executeClaimed = async (args: {
         input: execution.input as Record<string, unknown>,
         knowledge: { playbook: definition.knowledge, node: node.knowledge },
         projectId: row.projectId,
+        projectPublicId: row.project.publicId,
         executionPublicId: execution.publicId,
         title: `${row.subject} · ${node.title}`,
         runAs: await resolveRunAs({
