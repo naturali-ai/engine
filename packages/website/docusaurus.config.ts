@@ -255,9 +255,11 @@ const config: Config = {
 
   themeConfig: {
     image: 'img/social-card.jpg',
+    // Every page is dark; with the switch off, a stored light choice is ignored.
     colorMode: {
       defaultMode: 'dark',
-      respectPrefersColorScheme: true,
+      disableSwitch: true,
+      respectPrefersColorScheme: false,
     },
     navbar: {
       items: [
@@ -391,13 +393,11 @@ const config: Config = {
       ],
       copyright: `Copyright © ${new Date().getFullYear()} Triangulos Tecnologia LTDA, the company behind naturali.`,
     },
-    // Diagrams follow the site color mode (the site defaults to dark).
     mermaid: {
-      theme: { light: 'neutral', dark: 'dark' },
+      theme: { light: 'dark', dark: 'dark' },
     },
     prism: {
       theme: naturaliPrismTheme,
-      darkTheme: naturaliPrismTheme,
       additionalLanguages: ['bash', 'shell-session', 'json'],
     },
   } satisfies Preset.ThemeConfig,
