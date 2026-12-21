@@ -2,9 +2,8 @@ import type { PrismTheme } from 'prism-react-renderer';
 
 /**
  * Code highlighting in the naturali roles. Prism paints tokens with inline
- * styles, so the colours are the theme's CSS variables (`src/css/custom.css`)
- * and resolve per color mode: what runs reads Ink, what is passed reads the
- * link colour, notes read Quiet.
+ * styles, so the colours are the theme's CSS variables (`src/css/custom.css`):
+ * what runs reads Ink, what is passed reads the link colour, notes read Quiet.
  */
 export const naturaliPrismTheme: PrismTheme = {
   plain: { color: 'var(--nat-body)', backgroundColor: 'var(--nat-surface)' },

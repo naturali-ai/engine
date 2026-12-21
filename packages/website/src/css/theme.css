@@ -1,8 +1,7 @@
 /**
  * The naturali docs theme: the design system (brand/book) mapped onto Infima,
- * the same in every naturali docs set. Night is the default; the light theme
- * takes the book's light-page roles. Running text takes Body. Signal marks the
- * page you are on and the links in running text. Needs the brand tokens and
+ * the same in every naturali docs set. Every page is dark. Running text takes
+ * Body. Signal marks the page you are on and the links in running text. Needs the brand tokens and
  * the Instrument Sans and JetBrains Mono faces, which each site loads.
  */
 
@@ -20,21 +19,19 @@
 }
 
 :root {
-  /* Light page roles: Ink is the field, Field the text. */
-  --nat-field: var(--naturali-ink);
-  --nat-surface: #e4e2dc;
-  --nat-line: #d9d6cf;
-  --nat-line-strong: #c4c0b8;
-  --nat-text: var(--naturali-field);
-  --nat-body: var(--naturali-field);
-  --nat-soft: #57534c;
-  --nat-signal: var(--naturali-signal-on-light);
-  --nat-link: var(--naturali-signal-text-on-light);
+  --nat-field: var(--naturali-field);
+  --nat-surface: var(--naturali-surface);
+  --nat-line: var(--naturali-line);
+  --nat-line-strong: var(--naturali-line-strong);
+  --nat-text: var(--naturali-ink);
+  --nat-body: var(--naturali-body);
+  --nat-soft: var(--naturali-soft);
+  --nat-signal: var(--naturali-signal);
+  --nat-link: var(--naturali-signal);
 
-  /* The filled action: Field on light pages, Ink on night, label the other. */
-  --nat-action: var(--naturali-field);
-  --nat-action-hover: var(--naturali-line-strong);
-  --nat-on-action: var(--naturali-ink);
+  --nat-action: var(--naturali-ink);
+  --nat-action-hover: var(--naturali-body);
+  --nat-on-action: var(--naturali-field);
 
   --ifm-font-family-base:
     'Instrument Sans', 'Instrument Sans Fallback', system-ui, sans-serif;
@@ -57,13 +54,13 @@
   --ifm-navbar-shadow: none;
   --ifm-navbar-height: 4rem;
 
-  --ifm-color-primary: #000101;
-  --ifm-color-primary-dark: #000101;
-  --ifm-color-primary-darker: #000101;
-  --ifm-color-primary-darkest: #000101;
-  --ifm-color-primary-light: #24262a;
-  --ifm-color-primary-lighter: #3a3c40;
-  --ifm-color-primary-lightest: #57534c;
+  --ifm-color-primary: #ecebe7;
+  --ifm-color-primary-dark: #dcdad4;
+  --ifm-color-primary-darker: #cfccc5;
+  --ifm-color-primary-darkest: #a7a49e;
+  --ifm-color-primary-light: #f2f1ee;
+  --ifm-color-primary-lighter: #f6f5f3;
+  --ifm-color-primary-lightest: #ffffff;
 
   --ifm-background-color: var(--nat-field);
   --ifm-background-surface-color: var(--nat-field);
@@ -95,30 +92,6 @@
   --ifm-breadcrumb-item-background-active: var(--nat-surface);
 
   --openapi-input-border: var(--nat-line-strong);
-}
-
-[data-theme='dark'] {
-  --nat-field: var(--naturali-field);
-  --nat-surface: var(--naturali-surface);
-  --nat-line: var(--naturali-line);
-  --nat-line-strong: var(--naturali-line-strong);
-  --nat-text: var(--naturali-ink);
-  --nat-body: var(--naturali-body);
-  --nat-soft: var(--naturali-soft);
-  --nat-signal: var(--naturali-signal);
-  --nat-link: var(--naturali-signal);
-
-  --nat-action: var(--naturali-ink);
-  --nat-action-hover: var(--naturali-body);
-  --nat-on-action: var(--naturali-field);
-
-  --ifm-color-primary: #ecebe7;
-  --ifm-color-primary-dark: #dcdad4;
-  --ifm-color-primary-darker: #cfccc5;
-  --ifm-color-primary-darkest: #a7a49e;
-  --ifm-color-primary-light: #f2f1ee;
-  --ifm-color-primary-lighter: #f6f5f3;
-  --ifm-color-primary-lightest: #ffffff;
 
   --ifm-scrollbar-track-background-color: var(--nat-field);
   --ifm-scrollbar-thumb-background-color: var(--nat-line-strong);
@@ -451,7 +424,7 @@ pre code,
   background: color-mix(in srgb, var(--nat-text) 4%, transparent);
 }
 
-/* Primary is Ink on night and Field on light, so its label takes the other. */
+/* Primary is Ink, so its label takes Field. */
 .badge--primary {
   color: var(--nat-field);
 }
@@ -501,17 +474,8 @@ pre code,
 }
 
 /* API method badges: functional colours, each label at 4.5:1. The API theme
-   declares these on :root in a stylesheet that loads later, so the light fills
-   need the more specific selector. */
-html[data-theme='light'] {
-  --openapi-code-green: #047857;
-  --openapi-code-red: #b91c1c;
-  --openapi-code-blue: #1d4ed8;
-  --openapi-code-orange: #9a3412;
-  --openapi-code-neutral: #57534c;
-  --nat-method-fg: #ecebe7;
-}
-
+   declares these on :root in a stylesheet that loads later, so they need the
+   more specific selector. */
 html[data-theme='dark'] {
   --openapi-code-green: #4ade80;
   --openapi-code-red: #f87171;

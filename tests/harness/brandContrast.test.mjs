@@ -164,7 +164,6 @@ const worstRatio = (args) => {
 
 const THEMES = {
   website: {
-    light: { vars: [':root', "html[data-theme='light']"], prefix: null },
     dark: {
       vars: [':root', "[data-theme='dark']", "html[data-theme='dark']"],
       prefix: "html[data-theme='dark']",
@@ -215,7 +214,7 @@ const failures = (pairs) => {
 };
 
 describe('website brand contrast', () => {
-  for (const theme of ['light', 'dark']) {
+  for (const theme of ['dark']) {
     test(`website API method badges are legible (${theme})`, () => {
       const baseText = websiteValue({
         theme,
@@ -270,14 +269,14 @@ describe('website brand contrast', () => {
 
   /**
    * `docusaurus-theme-openapi-docs` declares its own `--openapi-code-*` on
-   * `:root` in a stylesheet that loads after `custom.css`, so a light value
-   * declared on `:root` here never reaches the page. The light fills win only
-   * from a more specific selector.
+   * `:root` in a stylesheet that loads after `custom.css`, so a value declared
+   * on `:root` here never reaches the page. The fills win only from a more
+   * specific selector.
    */
-  test('website light method fills outrank the API theme defaults', () => {
-    const lightBlock = declarationsFor({
+  test('website method fills outrank the API theme defaults', () => {
+    const block = declarationsFor({
       rules: readRules(WEBSITE_CSS),
-      selectors: ["html[data-theme='light']"],
+      selectors: ["html[data-theme='dark']"],
     });
     const missing = [
       '--openapi-code-green',
@@ -285,7 +284,7 @@ describe('website brand contrast', () => {
       '--openapi-code-blue',
       '--openapi-code-orange',
     ].filter((name) => {
-      return lightBlock[name] === undefined;
+      return block[name] === undefined;
     });
 
     assert.deepEqual(missing, []);
