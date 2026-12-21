@@ -36,6 +36,7 @@ import { admitAuthorized } from 'src/middleware/admission';
 import { recordAuthorizationDecision } from 'src/middleware/audit';
 
 import {
+  credentialProjectPublicId,
   parsePagination,
   requestPrincipalFromCtx,
   requireAuth,
@@ -201,7 +202,7 @@ formationsRouter.post('/formations/validate', async (ctx: Context) => {
   const parsedTemplate = parseFormationTemplateInput(body.template);
   const validation = await validateFormationTemplateAsync({
     template: parsedTemplate,
-    projectPublicId: null,
+    projectPublicId: credentialProjectPublicId(ctx.authUser) ?? null,
   });
 
   if (validation.valid && body.parameters !== undefined) {
