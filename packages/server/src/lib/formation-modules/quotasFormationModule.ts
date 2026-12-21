@@ -36,6 +36,8 @@ export const quotasFormationModule = defineFormationModule({
         'limit',
         'on_unpriced',
         'meter_type',
+        'provider_system_tags',
+        'exclude_provider_system_tags',
       ],
       check: () => {
         return validateQuotaShape({
@@ -46,6 +48,8 @@ export const quotasFormationModule = defineFormationModule({
           limit: properties.limit,
           onUnpriced: toOptionalString(properties.on_unpriced),
           meterType: toOptionalString(properties.meter_type),
+          providerSystemTags: properties.provider_system_tags,
+          excludeProviderSystemTags: properties.exclude_provider_system_tags,
         });
       },
     });
@@ -62,6 +66,8 @@ export const quotasFormationModule = defineFormationModule({
       mode: toOptionalString(properties.mode) ?? undefined,
       onUnpriced: toOptionalString(properties.on_unpriced) ?? undefined,
       meterType: toOptionalString(properties.meter_type) ?? undefined,
+      providerSystemTags: properties.provider_system_tags,
+      excludeProviderSystemTags: properties.exclude_provider_system_tags,
     });
   },
 
@@ -81,6 +87,8 @@ export const quotasFormationModule = defineFormationModule({
       metric: toOptionalString(properties.metric),
       window: toOptionalString(properties.window),
       meterType: toOptionalString(properties.meter_type),
+      providerSystemTags: properties.provider_system_tags,
+      excludeProviderSystemTags: properties.exclude_provider_system_tags,
       // Distinguish "omitted" from an explicit null: only a declared value is
       // asserted against the stored ref, so a template that leaves the nullable
       // `scope_ref` out is not treated as clearing it.

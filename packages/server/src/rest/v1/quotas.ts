@@ -95,6 +95,9 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
       window: body.window as string,
       limit: body.limit,
       mode: parseStringOrUndefined(body.mode),
+      onUnpriced: parseStringOrUndefined(body.on_unpriced),
+      providerSystemTags: body.provider_system_tags,
+      excludeProviderSystemTags: body.exclude_provider_system_tags,
     });
     return;
   }
@@ -115,6 +118,8 @@ quotasRouter.post('/quotas', async (ctx: Context) => {
     mode: parseStringOrUndefined(body.mode),
     onUnpriced: parseStringOrUndefined(body.on_unpriced),
     meterType: parseStringOrUndefined(body.meter_type),
+    providerSystemTags: body.provider_system_tags,
+    excludeProviderSystemTags: body.exclude_provider_system_tags,
   });
 
   ctx.status = 201;

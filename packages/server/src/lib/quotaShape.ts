@@ -9,6 +9,7 @@
 
 import { validateMeterType } from './quotaMeterScope';
 import { validateOnUnpriced } from './quotaPricingPosture';
+import { validateProviderSelector } from './quotaProviderSelector';
 import { QUOTA_WINDOWS, STOCK_QUOTA_WINDOW } from './quotaWindows';
 
 export const QUOTA_SCOPES = [
@@ -17,6 +18,7 @@ export const QUOTA_SCOPES = [
   'agent',
   'actor',
   'organization',
+  'ai_provider',
 ] as const;
 export const QUOTA_METRICS = [
   'requests',
@@ -88,6 +90,8 @@ export const validateQuotaLimit = (args: {
  * - `tokens` / `cost_usd` aggregate the usage meter, which carries project,
  *   agent, and end-user (actor) attribution — but no API-key attribution, so
  *   `api_key` is excluded.
+ * - `cost_usd` also sums an organization's projects, and one provider
+ *   (`ai_provider`), which the meter records on every model call.
  * - `storage_bytes` reads the storage snapshot, which measures each
  *   **project** and nothing narrower: a stored byte carries no agent, actor or
  *   api-key attribution. `organization` sums the snapshots of the
@@ -103,15 +107,18 @@ export const validateQuotaLimit = (args: {
 const SCOPES_BY_METRIC: Record<QuotaMetric, readonly QuotaScope[]> = {
   requests: ['project', 'api_key'],
   tokens: ['project', 'agent', 'actor'],
-  cost_usd: ['project', 'agent', 'actor'],
+  cost_usd: ['project', 'agent', 'actor', 'organization', 'ai_provider'],
   storage_bytes: ['project', 'organization'],
   runs: ['project', 'organization'],
   triggers: ['project', 'organization'],
 };
 
+/** The organization metrics whose breach is found in a project's work, and recorded there. */
+const ORGANIZATION_MONITORED_METRICS = ['runs', 'cost_usd'];
+
 /**
- * An organization's `runs` quota delivers its `quotas.exceeded` event and
- * monitor audit entry in the project whose run crossed it. Any other
+ * An organization's `runs` or `cost_usd` quota delivers its `quotas.exceeded`
+ * event and monitor audit entry in the project whose work crossed it. Any other
  * organization quota has no project to record a breach in, so a `monitor`
  * one would record nothing. A `triggers` quota records no breach anywhere.
  */
@@ -124,7 +131,8 @@ export const validateQuotaMode = (args: {
   if (args.metric === 'triggers') {
     return 'mode must be "enforce" for metric "triggers".';
   }
-  return args.scope === 'organization' && args.metric !== 'runs'
+  return args.scope === 'organization' &&
+    !ORGANIZATION_MONITORED_METRICS.includes(args.metric)
     ? `mode must be "enforce" for scope "organization" and metric "${args.metric}".`
     : null;
 };
@@ -164,6 +172,8 @@ export const validateQuotaShape = (args: {
   limit: unknown;
   onUnpriced?: unknown;
   meterType?: unknown;
+  providerSystemTags?: unknown;
+  excludeProviderSystemTags?: unknown;
 }): string | null => {
   if (!isOneOf(QUOTA_SCOPES, args.scope)) {
     return `scope must be one of ${QUOTA_SCOPES.join(' / ')}.`;
@@ -198,5 +208,12 @@ export const validateQuotaShape = (args: {
     meterType: args.meterType,
   });
   if (meterTypeError) return meterTypeError;
+  const selectorError = validateProviderSelector({
+    scope: args.scope,
+    metric: args.metric,
+    providerSystemTags: args.providerSystemTags,
+    excludeProviderSystemTags: args.excludeProviderSystemTags,
+  });
+  if (selectorError) return selectorError;
   return validateQuotaLimit({ metric: args.metric, limit: args.limit });
 };

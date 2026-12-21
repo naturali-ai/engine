@@ -22,14 +22,6 @@ export const QUOTA_EXCEEDED_EVENT = 'quotas.exceeded';
 
 type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
-/** The project a `cost_usd` quota's triage item is filed in: its own. */
-const eventProjectId = (quota: QuotaInstance): number => {
-  if (quota.projectId === null) {
-    throw new Error(`Quota ${quota.publicId} belongs to no project.`);
-  }
-  return quota.projectId;
-};
-
 /**
  * Files a `quota_unpriced` exception for a `cost_usd` quota whose window metered
  * usage no price row covered.
@@ -56,6 +48,8 @@ const eventProjectId = (quota: QuotaInstance): number => {
 export const reportUnpricedCostQuota = async (args: {
   quota: QuotaInstance;
   coverage: PricingCoverage;
+  /** The project whose work met the gap; an organization's quota files there. */
+  projectId: number;
 }): Promise<void> => {
   const { quota, coverage } = args;
 
@@ -69,7 +63,7 @@ export const reportUnpricedCostQuota = async (args: {
   );
 
   await fileException({
-    projectId: eventProjectId(quota),
+    projectId: args.projectId,
     kind: 'quota_unpriced',
     title: `Cost quota ${quota.publicId} cannot be enforced: the window metered usage no price row covered`,
     dedupKey: `quota_unpriced:${quota.publicId}`,

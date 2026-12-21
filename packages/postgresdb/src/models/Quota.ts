@@ -72,11 +72,11 @@ export class Quota extends Model {
   )
   declare organization: Organization | null;
 
-  /** `project` | `api_key` | `agent` | `actor` | `organization`. */
+  /** `project` | `api_key` | `agent` | `actor` | `organization` | `ai_provider`. */
   @Column({ type: DataType.STRING, allowNull: false })
   declare scope: string;
 
-  /** Public id of the key/agent; NULL = all entities of that scope type. */
+  /** Public id of the key/agent/actor/provider; NULL = all entities of that scope type. */
   @Column({ type: DataType.STRING, allowNull: true })
   declare scopeRef: string | null;
 
@@ -112,6 +112,18 @@ export class Quota extends Model {
    */
   @Column({ type: DataType.STRING, allowNull: true })
   declare meterType: string | null;
+
+  /**
+   * A `cost_usd` cap counts only providers whose system tags carry a listed
+   * value under one of these keys; NULL counts every provider. Part of the
+   * quota's identity, like `meterType`.
+   */
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare providerSystemTags: Record<string, string[]> | null;
+
+  /** Providers whose system tags carry a listed value here are not counted. */
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare excludeProviderSystemTags: Record<string, string[]> | null;
 
   /** Webhook fire state: `quotas.exceeded` fires once per window. */
   @Column({ type: DataType.STRING, allowNull: true })

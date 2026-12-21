@@ -34,6 +34,7 @@ import { limitsFor, type ModelInputLimits } from './inputLimits';
 import { declaredFor, type ModelInputModalities } from './inputModalityGate';
 import { withInputBoundary } from './modelInputBoundary';
 import { getEffectivePrice } from './priceBook';
+import { assertProviderSpendWithinQuota } from './quotaProviderSpend';
 import { assertSpendPayable } from './spendBindingCharges';
 
 const log = createDebug('naturali-engine:model-pricing-gate');
@@ -147,14 +148,16 @@ export const buildPricedModels = async (args: {
   bindings: ModelBinding[];
 }): Promise<LanguageModel[]> => {
   await assertBindingsPriced(args);
+  const aiProviderIds = args.bindings.map((binding) => {
+    return binding.aiProvider.id;
+  });
+  await assertProviderSpendWithinQuota({
+    projectId: args.spendProjectId,
+    aiProviderIds,
+  });
   await assertSpendPayable({
     projectId: args.spendProjectId,
-    subject: {
-      kind: 'model',
-      aiProviderIds: args.bindings.map((binding) => {
-        return binding.aiProvider.id;
-      }),
-    },
+    subject: { kind: 'model', aiProviderIds },
   });
   return args.bindings.map((binding) => {
     return withInputBoundary({

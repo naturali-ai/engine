@@ -2,10 +2,11 @@
  * The refusal an organization's quota or spend binding answers with, as a
  * deployment registers it in the IAM registrations file
  * (`organization_storage_refusal`, `organization_runs_refusal`,
- * `organization_triggers_refusal`, `organization_wallet_refusal`,
- * `organization_spend_limit_refusal`): `{ code, status, hint, meta? }`.
- * Unregistered, a storage breach is `409 QUOTA_STORAGE_EXCEEDED`, a runs or
- * triggers breach `429 QUOTA_EXCEEDED`, an unpayable spend
+ * `organization_cost_refusal`, `organization_triggers_refusal`,
+ * `organization_wallet_refusal`, `organization_spend_limit_refusal`):
+ * `{ code, status, hint, meta? }`. Unregistered, a storage breach is
+ * `409 QUOTA_STORAGE_EXCEEDED`, a runs, cost or triggers breach
+ * `429 QUOTA_EXCEEDED`, an unpayable spend
  * `402 SPEND_UNPAYABLE` and a reached monthly limit `429 SPEND_LIMIT_REACHED`.
  */
 import { ERROR_CODES } from './codes';
@@ -19,6 +20,7 @@ const BREACH_META_KEYS = ['used', 'limit', 'metric', 'balance', 'min_balance'];
 export const ORGANIZATION_REFUSAL_KEYS = {
   storage_bytes: 'organization_storage_refusal',
   runs: 'organization_runs_refusal',
+  cost_usd: 'organization_cost_refusal',
   triggers: 'organization_triggers_refusal',
   wallet: 'organization_wallet_refusal',
   spend_limit: 'organization_spend_limit_refusal',
@@ -40,6 +42,7 @@ export type OrganizationQuotaRefusals = Readonly<
 const NONE: OrganizationQuotaRefusals = {
   storage_bytes: null,
   runs: null,
+  cost_usd: null,
   triggers: null,
   wallet: null,
   spend_limit: null,
@@ -120,6 +123,10 @@ export const parseOrganizationQuotaRefusals = (args: {
       key: ORGANIZATION_REFUSAL_KEYS.storage_bytes,
     }),
     runs: parseRefusal({ ...args, key: ORGANIZATION_REFUSAL_KEYS.runs }),
+    cost_usd: parseRefusal({
+      ...args,
+      key: ORGANIZATION_REFUSAL_KEYS.cost_usd,
+    }),
     triggers: parseRefusal({
       ...args,
       key: ORGANIZATION_REFUSAL_KEYS.triggers,

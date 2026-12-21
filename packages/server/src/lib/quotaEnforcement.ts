@@ -12,6 +12,7 @@ import {
 } from './generationSpender';
 import type { WindowedQuotaBreach } from './quotaBreach';
 import { fireQuotaExceeded, reportUnpricedCostQuota } from './quotaEvents';
+import { countedProviderIds, targetsProviders } from './quotaProviderSelector';
 import { evaluateRunQuotas } from './quotaRuns';
 import type { QuotaWindow } from './quotas';
 import {
@@ -35,9 +36,9 @@ export {
 
 type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
-/** The events one quota evaluation is about: a project, a window, and its scope narrowing. */
+/** The events one quota evaluation is about: its projects, a window, and its scope narrowing. */
 type WindowScope = {
-  projectId: number;
+  spendProjectIds: number[];
   agentId: number | null;
   actorId: number | null;
   /** The meter a `cost_usd` cap answers for; null is every meter. */
@@ -49,7 +50,7 @@ const windowScopeWhere = (
   args: WindowScope
 ): Record<string | symbol, unknown> => {
   const where: Record<string | symbol, unknown> = {
-    projectId: args.projectId,
+    projectId: args.spendProjectIds,
     createdAt: { [Op.gte]: args.windowStart },
   };
   if (args.agentId != null) where.agentId = args.agentId;
@@ -62,10 +63,11 @@ const windowScopeWhere = (
 // wins. `actor` outranks `agent` because it names one end user, the most
 // actionable thing to tell a caller who was just blocked.
 const scopeRank = (scope: string): number => {
-  if (scope === 'actor') return 4;
-  if (scope === 'agent') return 3;
-  if (scope === 'api_key') return 2;
-  return 1;
+  if (scope === 'actor') return 5;
+  if (scope === 'agent') return 4;
+  if (scope === 'api_key' || scope === 'ai_provider') return 3;
+  if (scope === 'organization') return 1;
+  return 2;
 };
 
 /**
@@ -266,23 +268,25 @@ const FULLY_MEASURED: PricingCoverage = {
  * agent. Aggregating the meter at check time — rather than keeping a separate
  * counter — is what keeps quotas and metering from ever disagreeing.
  */
-const aggregateGenerationMetric = async (args: {
-  metric: 'tokens' | 'cost_usd';
-  projectId: number;
-  agentId: number | null;
-  actorId: number | null;
-  meterType: string | null;
-  windowStart: Date;
-}): Promise<WindowAggregate> => {
+const aggregateGenerationMetric = async (
+  args: WindowScope & { quota: QuotaInstance }
+): Promise<WindowAggregate> => {
   const where = windowScopeWhere(args);
 
-  if (args.metric === 'cost_usd') {
+  if (args.quota.metric === 'cost_usd') {
     // The components ride along on the one read: `costEnforceability` reads the
     // pricing gap per component, and a second query for them could select a
     // different set of rows than the total was summed from.
-    const events = await db.UsageEvent.findAll({
+    const read = await db.UsageEvent.findAll({
       where,
-      attributes: ['costUsd', 'meterType', 'source', 'provider', 'model'],
+      attributes: [
+        'costUsd',
+        'meterType',
+        'source',
+        'provider',
+        'model',
+        'aiProviderId',
+      ],
       include: [
         {
           model: db.UsageComponent,
@@ -290,6 +294,15 @@ const aggregateGenerationMetric = async (args: {
           attributes: ['component', 'quantity', 'billable', 'costUsd'],
         },
       ],
+    });
+    const counted = await countedProviderIds({
+      quota: args.quota,
+      aiProviderIds: read.map((event) => {
+        return event.aiProviderId;
+      }),
+    });
+    const events = read.filter((event) => {
+      return counted.has(event.aiProviderId);
     });
     return {
       // Every priced meter the quota's scope admits is real spend and belongs
@@ -370,12 +383,29 @@ const blackoutBreach = (args: {
   });
 };
 
+/** The projects a quota sums: its organization's, or the one it is in. */
+const quotaProjectIds = async (args: {
+  quota: QuotaInstance;
+  projectId: number;
+}): Promise<number[]> => {
+  const { organizationId } = args.quota;
+  if (organizationId === null) return [args.projectId];
+  const projects = await db.Project.findAll({
+    where: { organizationId },
+    attributes: ['id'],
+  });
+  return projects.map((project) => {
+    return project.id as number;
+  });
+};
+
 // Fires `quotas.exceeded` once per window in both modes, but returns the breach
 // only for `enforce` — a `monitor` breach webhooks without blocking.
-const evaluateGenerationQuota = async (args: {
+export const evaluateGenerationQuota = async (args: {
   quota: QuotaInstance;
   agentInternalId: number | null;
   actorInternalId: number | null;
+  /** The project whose work is being admitted, where a breach is recorded. */
   projectId: number;
   now: Date;
 }): Promise<WindowedQuotaBreach | null> => {
@@ -387,14 +417,17 @@ const evaluateGenerationQuota = async (args: {
   // (see `evaluateGenerationQuotas`). Matching guarantees an actor is present.
   const scopeToActor = quota.scope === 'actor';
   const scope: WindowScope = {
-    projectId: args.projectId,
+    spendProjectIds: await quotaProjectIds({
+      quota,
+      projectId: args.projectId,
+    }),
     agentId: scopeToAgent ? args.agentInternalId : null,
     actorId: scopeToActor ? args.actorInternalId : null,
     meterType: quota.meterType,
     windowStart: windowStartsAt({ window, now }),
   };
   const { total, coverage } = await aggregateGenerationMetric({
-    metric: quota.metric as 'tokens' | 'cost_usd',
+    quota,
     ...scope,
   });
 
@@ -403,7 +436,11 @@ const evaluateGenerationQuota = async (args: {
   // and nothing else reports that. It is the whole of the answer for a
   // partly-priced window — the refusal below is a blackout's alone.
   if (coverage.hasUnpricedUsage) {
-    await reportUnpricedCostQuota({ quota, coverage });
+    await reportUnpricedCostQuota({
+      quota,
+      coverage,
+      projectId: args.projectId,
+    });
   }
 
   // A cost cap over an entirely unpriced window aggregates to 0, so the limit
@@ -424,8 +461,24 @@ const evaluateGenerationQuota = async (args: {
     now,
   });
   return quota.mode === 'enforce'
-    ? buildBreach({ quota, window, now, reason: 'limit_exceeded' })
+    ? {
+        ...buildBreach({ quota, window, now, reason: 'limit_exceeded' }),
+        used: total,
+      }
     : null;
+};
+
+/**
+ * The most specific breach answers: a project's before its organization's,
+ * and among a project's, the narrowest scope.
+ */
+export const firstBreach = (
+  breaches: WindowedQuotaBreach[]
+): WindowedQuotaBreach | null => {
+  if (breaches.length === 0) return null;
+  return [...breaches].sort((a, b) => {
+    return scopeRank(b.scope) - scopeRank(a.scope);
+  })[0];
 };
 
 export const evaluateSpendQuotas = async (args: {
@@ -436,11 +489,22 @@ export const evaluateSpendQuotas = async (args: {
   const now = new Date();
   const { projectId, agent, actor } = args;
 
+  const project = await db.Project.findByPk(projectId, {
+    attributes: ['organizationId'],
+  });
+  const owners: Array<Record<string, number>> = [{ projectId }];
+  if (project?.organizationId != null) {
+    owners.push({ organizationId: project.organizationId });
+  }
   const quotas = (await db.Quota.findAll({
-    where: { projectId, metric: ['tokens', 'cost_usd'] },
+    where: { metric: ['tokens', 'cost_usd'], [Op.or]: owners },
   })) as QuotaInstance[];
 
+  // A quota counting only some providers is asked where the model call names
+  // its providers (`evaluateProviderSpendQuotas`).
   const matching = quotas.filter((quota) => {
+    if (targetsProviders(quota)) return false;
+    if (quota.scope === 'organization') return true;
     if (quota.scope === 'project') return quota.scopeRef == null;
     if (quota.scope === 'agent') {
       if (!agent) return false;
@@ -465,12 +529,7 @@ export const evaluateSpendQuotas = async (args: {
     if (breach) breaches.push(breach);
   }
 
-  if (breaches.length === 0) return null;
-
-  breaches.sort((a, b) => {
-    return scopeRank(b.scope) - scopeRank(a.scope);
-  });
-  return breaches[0];
+  return firstBreach(breaches);
 };
 
 /**

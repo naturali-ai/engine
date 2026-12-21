@@ -7,6 +7,7 @@ import { projectScopeWhere } from './projectScope';
 import { type CurrentUsage, loadCurrentUsage } from './quotaCurrentUsage';
 import { validateQuotaImmutableFields } from './quotaImmutability';
 import { resolveOnUnpriced, validateOnUnpriced } from './quotaPricingPosture';
+import { findSameQuota, storedSelectors } from './quotaProviderSelector';
 import {
   isOneOf,
   QUOTA_MODES,
@@ -21,7 +22,7 @@ import {
   makeResourceAccessor,
   type ResourceAccessor,
 } from './resourceAccessor';
-import { agentReferences } from './resourceReferences';
+import { agentReferences, aiProviderReferences } from './resourceReferences';
 
 const log = createDebug('naturali-engine:quotas');
 
@@ -86,6 +87,9 @@ export const mapQuota = (quota: QuotaInstance, currentUsage: CurrentUsage) => {
     mode: quota.mode,
     // Null is every meter.
     meter_type: quota.meterType,
+    // Null counts every provider.
+    provider_system_tags: quota.providerSystemTags ?? null,
+    exclude_provider_system_tags: quota.excludeProviderSystemTags ?? null,
     // Resolved for display so a null column reads as the posture it is held
     // to; metrics with no pricing dependency stay null.
     on_unpriced:
@@ -142,6 +146,16 @@ const SCOPE_REF_TARGETS: Record<
       return db.Actor.findOne({ where, attributes: ['id'] });
     },
   },
+  ai_provider: {
+    label: 'an AI provider',
+    find: (where) => {
+      return aiProviderReferences.find({
+        id: String(where.publicId),
+        projectId: Number(where.projectId),
+        reach: 'shares',
+      });
+    },
+  },
 };
 
 /**
@@ -162,7 +176,15 @@ const assertScopeRefValid = async (args: {
     );
   }
 
-  if (args.scopeRef == null) return;
+  if (args.scopeRef == null) {
+    if (args.scope === 'ai_provider') {
+      throw new DomainError(
+        'VALIDATION_FAILED',
+        'scope "ai_provider" takes a scope_ref naming the provider.'
+      );
+    }
+    return;
+  }
 
   if (args.scope === 'project') {
     throw new DomainError(
@@ -221,6 +243,8 @@ export const createQuota = async (args: {
   mode?: string;
   onUnpriced?: string;
   meterType?: string | null;
+  providerSystemTags?: unknown;
+  excludeProviderSystemTags?: unknown;
 }): Promise<ReturnType<typeof mapQuota>> => {
   const mode = args.mode ?? 'enforce';
   log(
@@ -232,18 +256,12 @@ export const createQuota = async (args: {
     mode
   );
 
-  const shapeError = validateQuotaShape({
-    scope: args.scope,
-    metric: args.metric,
-    window: args.window,
-    mode,
-    limit: args.limit,
-    onUnpriced: args.onUnpriced,
-    meterType: args.meterType,
-  });
+  const shapeError = validateQuotaShape({ ...args, mode });
   if (shapeError) {
     throw new DomainError('VALIDATION_FAILED', shapeError);
   }
+  const { providerSystemTags, excludeProviderSystemTags } =
+    storedSelectors(args);
 
   const scopeRef = args.scopeRef ?? null;
   await assertScopeRefValid({
@@ -253,12 +271,11 @@ export const createQuota = async (args: {
   });
 
   // Duplicate = pure redundancy under the all-enforce precedence rule. A quota
-  // is uniquely identified by
-  // (project, scope, scope_ref, metric, window, meter_type). The meter scope is
-  // part of it because two caps over the same window measuring different meters
-  // are two budgets, not one restated.
+  // is uniquely identified by (project, scope, scope_ref, metric, window,
+  // meter_type, provider selector): two caps over the same window measuring
+  // different meters or providers are two budgets, not one restated.
   const meterType = args.meterType ?? null;
-  const existing = await db.Quota.findOne({
+  const existing = await findSameQuota({
     where: {
       projectId: args.projectId,
       scope: args.scope,
@@ -267,12 +284,13 @@ export const createQuota = async (args: {
       window: args.window,
       meterType,
     },
-    attributes: ['id'],
+    providerSystemTags,
+    excludeProviderSystemTags,
   });
   if (existing) {
     throw new DomainError(
       'QUOTA_CONFLICT',
-      'A quota with the same scope, scope_ref, metric, window, and meter_type already exists in this project.'
+      'A quota with the same scope, scope_ref, metric, window, meter_type and provider selector already exists in this project.'
     );
   }
 
@@ -289,6 +307,8 @@ export const createQuota = async (args: {
     onUnpriced:
       args.metric === 'cost_usd' ? resolveOnUnpriced(args.onUnpriced) : null,
     meterType,
+    providerSystemTags,
+    excludeProviderSystemTags,
   });
 
   log('createQuota: created id=%s', quota.publicId);
@@ -354,6 +374,8 @@ export const updateQuota = async (args: {
   metric?: unknown;
   window?: unknown;
   meterType?: unknown;
+  providerSystemTags?: unknown;
+  excludeProviderSystemTags?: unknown;
 }): Promise<ReturnType<typeof mapQuota>> => {
   log('updateQuota: id=%s', args.id);
 
@@ -371,6 +393,8 @@ export const updateQuota = async (args: {
       metric: args.metric,
       window: args.window,
       meterType: args.meterType,
+      providerSystemTags: args.providerSystemTags,
+      excludeProviderSystemTags: args.excludeProviderSystemTags,
     },
     current: {
       scope: quota.scope,
@@ -378,6 +402,8 @@ export const updateQuota = async (args: {
       metric: quota.metric,
       window: quota.window,
       meterType: quota.meterType,
+      providerSystemTags: quota.providerSystemTags,
+      excludeProviderSystemTags: quota.excludeProviderSystemTags,
     },
   });
   if (immutableError) {
