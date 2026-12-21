@@ -15,7 +15,6 @@ import {
   type FormationEvent,
   type FormationTemplate,
 } from './formationsTypes';
-import { findProjectPublicId } from './projects';
 import type { StoredError } from './storedError';
 
 type ResourceRow = InstanceType<(typeof db)['FormationResource']>;
@@ -38,11 +37,11 @@ export const isCreateChange = (existing: ResourceRow | undefined): boolean => {
  * The physical ids an apply starts from, the resources that already exist,
  * and the SRNs `srn` expressions read from them as the apply fills them in.
  */
-export const seedResolvedNames = async (args: {
+export const seedResolvedNames = (args: {
   existingMap: Map<string, ResourceRow>;
   template: FormationTemplate;
-  projectId: number;
-}): Promise<{ resolvedIds: Map<string, string>; srnOf: FormationSrnOf }> => {
+  projectPublicId: string;
+}): { resolvedIds: Map<string, string>; srnOf: FormationSrnOf } => {
   const resolvedIds = new Map<string, string>();
   for (const [lid, existing] of args.existingMap.entries()) {
     if (!isCreateChange(existing) && args.template.resources[lid]) {
@@ -52,7 +51,7 @@ export const seedResolvedNames = async (args: {
   const srnOf = formationSrnOf({
     template: args.template,
     resolvedIds,
-    projectPublicId: await findProjectPublicId({ id: args.projectId }),
+    projectPublicId: args.projectPublicId,
   });
   return { resolvedIds, srnOf };
 };

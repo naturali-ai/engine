@@ -42,6 +42,7 @@ export const EXCEPTION_KINDS = [
   'event_trigger_loop',
   'chain_limit',
   'mcp_definition_drift',
+  'agent_grant_refused',
   'manual',
 ] as const;
 export type ExceptionKind = (typeof EXCEPTION_KINDS)[number];
@@ -57,7 +58,9 @@ export type ExceptionKind = (typeof EXCEPTION_KINDS)[number];
  * a causal chain, and a continuation chain that spent its generation budget, are
  * loops running unattended — the guard worked, and the wiring still needs a
  * human (`warning`); an MCP action withheld because its definition drifted
- * from its pin is the guard working, and still needs a review (`warning`).
+ * from its pin is the guard working, and still needs a review (`warning`); a
+ * tool call the agent's own grant refused fails every call until someone
+ * edits its policies (`warning`).
  */
 const DEFAULT_SEVERITY_BY_KIND: Record<ExceptionKind, ExceptionSeverity> = {
   run_failed: 'critical',
@@ -67,6 +70,7 @@ const DEFAULT_SEVERITY_BY_KIND: Record<ExceptionKind, ExceptionSeverity> = {
   event_trigger_loop: 'warning',
   chain_limit: 'warning',
   mcp_definition_drift: 'warning',
+  agent_grant_refused: 'warning',
   manual: 'warning',
 };
 

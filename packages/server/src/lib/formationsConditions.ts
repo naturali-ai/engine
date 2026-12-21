@@ -320,9 +320,11 @@ export const deployedWorkingTemplate = (args: {
   template: FormationTemplate;
   parameters?: Record<string, string>;
   previous?: Record<string, string> | null;
+  projectPublicId: string;
 }): FormationTemplate => {
   return resolveWorkingTemplate({
     template: applyFormationConditions(args).template,
     parameters: args.parameters,
+    projectPublicId: args.projectPublicId,
   });
 };

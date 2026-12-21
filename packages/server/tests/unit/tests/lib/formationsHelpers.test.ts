@@ -482,7 +482,10 @@ describe('formationsHelpers', () => {
           },
         },
       } as unknown as FormationTemplate;
-      const resolved = resolveWorkingTemplate({ template });
+      const resolved = resolveWorkingTemplate({
+        template,
+        projectPublicId: 'proj_test',
+      });
       const toolProps = resolved.resources.MyTool.properties as {
         name: unknown;
         execute: { headers: { Authorization: unknown } };
@@ -733,11 +736,13 @@ describe('formationsHelpers', () => {
   // ── resolveWorkingTemplate ────────────────────────────────────────────────
 
   describe('resolveWorkingTemplate', () => {
-    test('returns the template unchanged when it declares no parameters', () => {
+    test('returns the template unchanged when it holds no expression', () => {
       const template: FormationTemplate = {
         resources: { M: { type: 'memory_store', properties: { name: 'lit' } } },
       };
-      expect(resolveWorkingTemplate({ template })).toBe(template);
+      expect(
+        resolveWorkingTemplate({ template, projectPublicId: 'proj_test' })
+      ).toEqual(template);
     });
 
     test('substitutes provided parameter values', () => {
@@ -750,6 +755,7 @@ describe('formationsHelpers', () => {
       const result = resolveWorkingTemplate({
         template,
         parameters: { Name: 'resolved' },
+        projectPublicId: 'proj_test',
       });
       expect(result.resources.M.properties.name).toBe('resolved');
     });
@@ -765,7 +771,10 @@ describe('formationsHelpers', () => {
         },
       };
       // No value supplied for Secret — it is declared use_previous_value.
-      const result = resolveWorkingTemplate({ template });
+      const result = resolveWorkingTemplate({
+        template,
+        projectPublicId: 'proj_test',
+      });
       // The raw `{ param: ... }` must not survive — it resolves to undefined so
       // the field is dropped and the stored value is preserved.
       expect(result.resources.S.properties.value).toBeUndefined();

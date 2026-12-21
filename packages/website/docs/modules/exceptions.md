@@ -32,7 +32,7 @@ Exceptions are **auto-filed** (or filed as `manual`); there is no public create 
 | `project_id` | string | Owning project |
 | `status` | string | `open`, `acknowledged`, `resolved` |
 | `severity` | string | `info`, `warning`, `critical` |
-| `kind` | string | `run_failed`, `guardrail_tripwire`, `decision_expired`, `quota_unpriced`, `event_trigger_loop`, `chain_limit`, `mcp_definition_drift`, `manual` |
+| `kind` | string | `run_failed`, `guardrail_tripwire`, `decision_expired`, `quota_unpriced`, `event_trigger_loop`, `chain_limit`, `mcp_definition_drift`, `agent_grant_refused`, `manual` |
 | `title` | string | Human-readable one-line summary |
 | `detail` | object \| null | Structured context (tool, error, guardrail version) |
 | `occurrence_count` | integer | Times this exact failure was observed while open |
@@ -64,6 +64,7 @@ Severity is keyed to actionability. Each `kind` has a default a producer may ove
 | `event_trigger_loop` | `warning` | The causation guard stopped a self-feeding [event trigger](./triggers.md#loops-and-cost); the wiring still needs a human |
 | `chain_limit` | `warning` | A [continuation chain](./chains.md) spent its generation budget — the guard stopped it, and an agent that cannot terminate on its own still needs a human |
 | `mcp_definition_drift` | `warning` | An MCP action was withheld because its definition differs from its pin — the guard worked; someone reviews the change and re-pins |
+| `agent_grant_refused` | `warning` | Every call of the tool fails until someone edits the agent's `policy_ids` |
 | `manual` | `warning` | Author-chosen |
 
 ### Occurrence dedup
@@ -89,6 +90,8 @@ Producers subscribe to platform events: `run_failed` rides `orchestration_runs.f
 `chain_limit` is filed when a [continuation chain](./chains.md) is refused for spending its generation budget. It rides `generations.chain_limit` and is deduped on the chain's **root generation**, the id every refusal in a chain shares. `detail` carries the root, the initiator of the refused turn, the chain's size, the budget hit, and `limit_source`: `agent` ([`max_chain_generations`](./agents.md#stop-conditions) on the agent), `project` ([`max_chain_generations`](./projects.md) on the project), or `platform` (the deployment ceiling). The refusal itself is recorded on a trace and returned to a caller that is usually a background sweep; the exception is what reaches a human.
 
 `mcp_definition_drift` is filed inline when an agent turn withholds an action of an `mcp` tool with [`pin_definitions`](./tools.md#pinning-mcp-definitions), in the tool's project. Deduped on tool, action, pinned digest and live digest, so `occurrence_count` is how many turns ran without it; `detail` carries `tool_id`, `tool_name`, `action`, `pinned_digest` (`null` for an action that was never pinned) and `live_digest`. A filing error never fails the turn.
+
+`agent_grant_refused` is filed inline when a tool call in an agent turn is refused under the agent's own grant: its `policy_ids`, or what an action's route also checks (a knowledge search with a `query` needs `embeddings:CreateEmbeddings`) — an agent's grant is [checked at call time](./agents.md#execution-identity), never when the agent is written. It is filed in the agent's project, deduped on agent, tool and action, so `occurrence_count` is how many calls were refused; `title` names the missing action and `detail` carries `tool_name`, `action` and `resource`. `actor_id` is `null`: the grant is the agent's, whoever the turn runs for. The model still reads the refusal as the tool's error; a filing error never fails the turn.
 
 `quota_unpriced` is filed inline from the [quota](./quotas.md#token-and-cost-enforcement) pre-generation check, the only place that knows a cost cap evaluated against a window whose usage was not fully priced. Nothing priced and partly priced file the same item (the fix is the price rows named in `unpriced_rows`), deduped on the quota, so `occurrence_count` is the number of generations run under the degraded cap. The check fails open; a filing error never blocks a generation.
 

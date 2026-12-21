@@ -81,6 +81,7 @@ paths:
                 event_trigger_loop,
                 chain_limit,
                 mcp_definition_drift,
+                agent_grant_refused,
                 manual,
               ]
         - name: actor_id
@@ -362,6 +363,7 @@ components:
               event_trigger_loop,
               chain_limit,
               mcp_definition_drift,
+              agent_grant_refused,
               manual,
             ]
           description: How the exception was filed

@@ -7,7 +7,7 @@ import {
 import { deployedResourceOf } from './formationsComparison';
 import { applyFormationConditions } from './formationsConditions';
 import { buildDependencyGraph, topologicalSort } from './formationsHelpers';
-import { resolveParameterValues } from './formationsParameters';
+import { resolveTemplateValues } from './formationsParameters';
 import {
   computeOrphanedPlanChanges,
   planResourceChange,
@@ -69,7 +69,11 @@ export const planFormation = async (args: {
   const template = conditioned.template;
   const graph = buildDependencyGraph(template);
   const sortedOrder = topologicalSort(graph) ?? [];
-  const resolvedParams = resolveParameterValues(template, args.parameters);
+  const resolvedParams = resolveTemplateValues({
+    template,
+    provided: args.parameters,
+    projectPublicId: args.projectPublicId,
+  });
   const templateResourceKeys = new Set(Object.keys(template.resources));
 
   const changes: PlanChange[] = await Promise.all(

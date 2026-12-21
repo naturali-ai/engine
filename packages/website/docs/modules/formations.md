@@ -140,7 +140,7 @@ The template is stored and returned **verbatim**; keys are never rewritten.
   - what is already stored: a name already taken, an update to a quota's immutable fields, a memory's `expected_version`, a dataset item moved to another dataset;
   - the project's settings and quotas: a project's trace content floor, storage and spend caps, an AI provider's credential;
   - the caller: holding every grant a carrier's `policy_ids` attach, writing a policy statement `denial`.
-- **An agent's `policy_ids` are checked against what its tools perform at validation** ([Agents](./agents.md)): a held action's missing need is an error, a tool action allowed on no resource a warning. On plan, and on [`POST /api/v1/formations/validate`](/docs/api/formations/validate-formation) with a credential scoped to one project, stored policies and tools are read in that project. With any other credential, validate checks only what the template declares.
+- **An agent's `policy_ids` are not checked against what its tools perform**, at validation, plan or apply: each call is checked when it runs ([Agents](./agents.md#execution-identity)).
 - **A value built with an expression is checked once it resolves.** A property holding a `ref`, `srn`, `param`, `sub` or `ref_attr` at any depth (a policy `resource: [{ "sub": "srn:project/${ProjectId}/tool" }]`) passes validation and plan on its resource-specific rules; the deploy checks the resolved value and fails the resource when it is invalid. A literal value is checked at validation. A credential slot is the exception: a `param` or `sub` there is refused at validation ([Secrets in Templates](#secrets-in-templates)). A key is literal even when its value is an expression: a `builtin` tool's `preset_parameters` or `preset_parameters_by_action` key that one of its actions does not declare is refused at validation and plan.
 - **Logical IDs, parameter names, and output names** are preserved exactly, in any case. A `--parameter` override (or a key in the request's top-level `parameters` bag) must match the declared name exactly (`--parameter aiProviderName=…` matches `aiProviderName`, not `ai_provider_name`).
 
@@ -230,6 +230,16 @@ Usable anywhere in `properties` or `outputs`:
 | `{ "sub": "text ${ParamName}" }` | String interpolation — embeds the parameter value inside a larger string |
 
 A `${Name}` token inside a `sub` may also name a resource logical ID — see [Sub Expressions](#sub-expressions).
+
+#### Pseudo-Parameters
+
+A pseudo-parameter is read like a parameter without being declared; validate, plan and deploy accept it, and plan and deploy fill it in. A declared parameter of the same name takes its place.
+
+| Name        | Value                                            |
+| ----------- | ------------------------------------------------ |
+| `ProjectId` | The id of the project the formation deploys into |
+
+A policy names its own project's resources without a literal id: `"resource": [{ "sub": "srn:project/${ProjectId}/tool/*" }]`.
 
 #### Providing Parameter Values
 
@@ -399,7 +409,7 @@ Like a ref, it is an implicit dependency, and it is valid wherever a `ref` is.
 
 `{ "sub": "..." }` interpolates values **inside** a string. A `${Name}` token resolves to:
 
-- the parameter's value, when `Name` is declared in `parameters`;
+- the parameter's value, when `Name` is declared in `parameters` or is a [pseudo-parameter](#pseudo-parameters);
 - the **physical public ID** of another resource, when `Name` is a resource logical ID (resolved at apply time, like a `ref`);
 - itself (left literal), when `Name` starts with `body.`: those are [tool-argument interpolations](./tools.md#http) resolved at tool-call time.
 

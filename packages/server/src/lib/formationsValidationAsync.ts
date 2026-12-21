@@ -1,8 +1,7 @@
 /**
- * The half of template validation that reads stored state or leaves the
- * process: an agent's grant against its tools (`formationAgentGrant.ts`), and
- * a registration declaring the `validate` capability, which gets a plan-time
- * round trip to its handler for the checks a JSON Schema cannot express.
+ * The half of template validation that leaves the process: a registration
+ * declaring the `validate` capability gets a plan-time round trip to its
+ * handler for the checks a JSON Schema cannot express.
  *
  * Beside `formationsValidation.ts` rather than inside it so that file stays
  * synchronous: `validateFormationTemplate` is called from tests, the plan
@@ -10,7 +9,6 @@
  * would ripple through all of them.
  */
 
-import { agentGrantChecks } from './formationAgentGrant';
 import { normalizeDeclaredProperties } from './formationsProperties';
 import { getFormationModule } from './formationsRegistry';
 import { assertNoReservedToolContextKeysInTemplate } from './formationsToolContext';
@@ -48,8 +46,8 @@ const validateDeclaration = async (args: {
 };
 
 /**
- * The template's own validation, plus its agents' grants and whatever its
- * resource types want to ask an external handler.
+ * The template's own validation, plus whatever its resource types want to
+ * ask an external handler.
  *
  * The handler pass runs **only** on a template that already validates locally.
  * A template with a malformed resource has nothing coherent to ask a handler
@@ -76,16 +74,11 @@ export const validateFormationTemplateAsync = async (args: {
       ? template.resources
       : {};
 
-  const grant = await agentGrantChecks({
-    resources,
-    projectPublicId: args.projectPublicId,
-  });
-  const errors: ValidationError[] = [...grant.errors];
-  const warnings = [...result.warnings, ...grant.warnings];
+  const errors: ValidationError[] = [];
   for (const [logicalId, declRaw] of Object.entries(resources)) {
     errors.push(...(await validateDeclaration({ logicalId, declRaw })));
   }
 
-  if (errors.length === 0) return { ...result, warnings };
-  return { valid: false, errors, warnings };
+  if (errors.length === 0) return result;
+  return { valid: false, errors, warnings: result.warnings };
 };
