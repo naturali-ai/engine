@@ -261,14 +261,15 @@ export const chargeUsageEvent = async (args: {
   );
 };
 
-const unpayable = (args: {
-  binding: SpendBindingRow;
+/** Whether a payer at `floor` refuses new spend under `refuseAt`. */
+export const unpayable = (args: {
+  refuseAt: string;
   floor: AccountFloor;
 }): boolean => {
   const { balance, minBalance } = args.floor;
   if (args.floor.frozen) return true;
   if (balance === null || minBalance === null) return false;
-  return args.binding.refuseAt === 'below_floor'
+  return args.refuseAt === 'below_floor'
     ? balance < minBalance
     : balance <= minBalance;
 };
@@ -306,7 +307,7 @@ export const assertSpendPayable = async (args: {
     ledgerId: binding.ledgerId,
     key: binding.payerKey,
   });
-  if (floor && !unpayable({ binding, floor })) return;
+  if (floor && !unpayable({ refuseAt: binding.refuseAt, floor })) return;
   log(
     'assertSpendPayable: refused project=%d binding=%s',
     args.projectId,

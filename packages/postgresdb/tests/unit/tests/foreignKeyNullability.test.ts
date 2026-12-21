@@ -82,6 +82,8 @@ const NOT_NULL_FOREIGN_KEYS = [
   'ledger_transfers.to_account_id',
   'ledgers.project_id',
   'spend_bindings.ledger_id',
+  'actor_spend_bindings.ledger_id',
+  'actor_spend_bindings.project_id',
   'spend_bindings.organization_id',
   'spend_bindings.project_id',
   'memories.content_id',

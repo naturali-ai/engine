@@ -11,7 +11,7 @@ A Spend Binding names the [ledger](./ledgers.md) account that pays for an [organ
 
 ## Overview
 
-The deployment's operator writes one binding per organization. Every priced model call of a project in that organization, embeddings included, debits the payer account by its `cost_usd`, in the same transaction that records the usage event. Before a model call or an embedding write the binding charges starts, the payer's balance is read against its floor, and the call is refused when it cannot pay. A running generation is never stopped: its charges may take the account below its floor.
+The deployment's operator writes one binding per organization. Every priced model call of a project in that organization, embeddings included, debits the payer account by its `cost_usd`, in the same transaction that records the usage event. Before a model call or an embedding write the binding charges starts, the payer's balance is read against its floor, and the call is refused when it cannot pay. A running generation is never stopped: its charges may take the account below its floor. To charge each of a project's actors from its own account, in any unit, see [Actor Spend Bindings](./actor-spend-bindings.md).
 
 > See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 

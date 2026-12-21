@@ -26,6 +26,7 @@ export const PUBLIC_ID_PREFIXES = {
   ledger: 'ldg_',
   ledgerTransfer: 'ltr_',
   spendBinding: 'spb_',
+  actorSpendBinding: 'asb_',
   agent: 'agent_',
   agentVersion: 'agver_',
   user: 'user_',

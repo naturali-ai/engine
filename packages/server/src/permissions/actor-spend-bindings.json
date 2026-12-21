@@ -1,0 +1,30 @@
+{
+  "module": "actor-spend-bindings",
+  "operations": [
+    {
+      "operationId": "listActorSpendBindings",
+      "action": "actor-spend-bindings:ListActorSpendBindings",
+      "description": "List the actor spend bindings in a project"
+    },
+    {
+      "operationId": "createActorSpendBinding",
+      "action": "actor-spend-bindings:CreateActorSpendBinding",
+      "description": "Create an actor spend binding that charges each actor's priced usage to its ledger account"
+    },
+    {
+      "operationId": "getActorSpendBinding",
+      "action": "actor-spend-bindings:GetActorSpendBinding",
+      "description": "Get an actor spend binding by ID"
+    },
+    {
+      "operationId": "updateActorSpendBinding",
+      "action": "actor-spend-bindings:UpdateActorSpendBinding",
+      "description": "Update an actor spend binding"
+    },
+    {
+      "operationId": "deleteActorSpendBinding",
+      "action": "actor-spend-bindings:DeleteActorSpendBinding",
+      "description": "Delete an actor spend binding"
+    }
+  ]
+}

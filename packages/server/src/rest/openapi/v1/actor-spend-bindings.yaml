@@ -1,0 +1,419 @@
+openapi: 3.0.3
+info:
+  title: naturali engine Actor Spend Bindings API
+  version: 1.0.0
+  description:
+    "Actor spend bindings: a project's ledger that pays each actor's priced
+    usage from that actor's own account, `actor:<actor_id>`. Each priced
+    meter row attributed to an actor is a transfer from its account; new spend
+    by an actor whose account cannot pay is refused."
+  contact:
+    name: naturali engine Team
+    url: https://github.com/naturali-ai/engine
+servers:
+  - url: '{baseUrl}'
+    description:
+      Base URL of your naturali engine deployment (e.g. https://your-naturali-engine.com
+      or http://localhost:5047)
+    variables:
+      baseUrl:
+        description: The base URL of your naturali engine deployment
+        default: http://localhost:5047
+tags:
+  - name: Actor Spend Bindings
+    description: Charge each actor's priced usage to its own ledger account
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/actor-spend-bindings:
+    get:
+      tags:
+        - Actor Spend Bindings
+      summary: List actor spend bindings
+      description: Returns the actor spend bindings in scope, oldest first.
+      operationId: listActorSpendBindings
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: actor-spend-bindings:ListActorSpendBindings
+      x-iam-resource-type: actor_spend_binding
+      parameters:
+        - name: project_id
+          in: query
+          required: false
+          description: Project public ID (proj_ prefix)
+          schema:
+            type: string
+            example: proj_V1StGXR8Z5jdHi6B
+        - $ref: ./pagination.yaml#/components/parameters/Limit
+        - $ref: ./pagination.yaml#/components/parameters/Cursor
+      responses:
+        '200':
+          description: The actor spend bindings in scope
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: ./pagination.yaml#/components/schemas/Page
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ActorSpendBinding'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+    post:
+      tags:
+        - Actor Spend Bindings
+      summary: Create an actor spend binding
+      description:
+        "Charges each actor's priced usage in the project to the actor's
+        account `actor:<actor_id>` of `payer.ledger_id`, a ledger of the
+        project in any unit, crediting `to`. A charge is the meter's USD cost
+        times `units_per_usd`, rounded up to the ledger's scale. A new turn by
+        an actor whose account is missing, frozen or at its floor is refused
+        with `402 ACTOR_SPEND_UNPAYABLE`. A project has at most one binding."
+      operationId: createActorSpendBinding
+      x-raises:
+        - ACTOR_SPEND_BINDING_CONFLICT
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: actor-spend-bindings:CreateActorSpendBinding
+      x-iam-resource-type: actor_spend_binding
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateActorSpendBindingRequest'
+      responses:
+        '201':
+          description: Actor spend binding created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActorSpendBinding'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '409':
+          description: The project already has an actor spend binding (`ACTOR_SPEND_BINDING_CONFLICT`)
+          content:
+            application/json:
+              schema:
+                $ref: ./errors.yaml#/components/schemas/ErrorResponse
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/actor-spend-bindings/{actor_spend_binding_id}:
+    get:
+      tags:
+        - Actor Spend Bindings
+      summary: Get an actor spend binding
+      description: Returns one actor spend binding.
+      operationId: getActorSpendBinding
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: actor-spend-bindings:GetActorSpendBinding
+      x-iam-resource-type: actor_spend_binding
+      parameters:
+        - $ref: '#/components/parameters/ActorSpendBindingId'
+      responses:
+        '200':
+          description: The actor spend binding
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActorSpendBinding'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+    patch:
+      tags:
+        - Actor Spend Bindings
+      summary: Update an actor spend binding
+      description: 'Replaces `to`, `units_per_usd`, `refuse_at` or
+        `description`. `payer` is not accepted: every actor account lives in
+        the binding''s ledger.'
+      operationId: updateActorSpendBinding
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: actor-spend-bindings:UpdateActorSpendBinding
+      x-iam-resource-type: actor_spend_binding
+      parameters:
+        - $ref: '#/components/parameters/ActorSpendBindingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateActorSpendBindingRequest'
+      responses:
+        '200':
+          description: Actor spend binding updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActorSpendBinding'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+    delete:
+      tags:
+        - Actor Spend Bindings
+      summary: Delete an actor spend binding
+      description: "Stops charging and refusing the project's actors. The
+        transfers it wrote stay in the ledger."
+      operationId: deleteActorSpendBinding
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: actor-spend-bindings:DeleteActorSpendBinding
+      x-iam-resource-type: actor_spend_binding
+      parameters:
+        - $ref: '#/components/parameters/ActorSpendBindingId'
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    ActorSpendBindingId:
+      name: actor_spend_binding_id
+      in: path
+      required: true
+      description: Actor spend binding public ID (asb_ prefix)
+      schema:
+        type: string
+        example: asb_V1StGXR8Z5jdHi6B
+  schemas:
+    ActorSpendRefuseAt:
+      type: string
+      enum: [at_floor, below_floor]
+      description:
+        "`at_floor` refuses an actor's new spend once its account's balance is
+        at or below its `min_balance`; `below_floor` once it is below."
+    UnitsPerUsd:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,17})(\.[0-9]{1,18})?$'
+      description:
+        "Ledger units charged per US dollar of priced usage, a decimal string
+        above zero: a charge is the meter's `cost_usd` times it, rounded up to
+        the ledger's scale."
+      example: '1000'
+    ActorSpendBinding:
+      type: object
+      required:
+        - id
+        - srn
+        - project_id
+        - payer
+        - to
+        - units_per_usd
+        - refuse_at
+        - description
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          example: asb_V1StGXR8Z5jdHi6B
+        srn:
+          $ref: ./srn.yaml#/components/schemas/ResourceSrn
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: proj_V1StGXR8Z5jdHi6B
+        payer:
+          type: object
+          required: [ledger_id, key]
+          properties:
+            ledger_id:
+              type: string
+              example: ldg_V1StGXR8Z5jdHi6B
+            key:
+              type: string
+              description: The account each actor pays from, by its actor id
+              enum: ['actor:{actor_id}']
+              example: 'actor:{actor_id}'
+        to:
+          type: string
+          description: The account each charge credits
+          example: revenue
+        units_per_usd:
+          $ref: '#/components/schemas/UnitsPerUsd'
+        refuse_at:
+          $ref: '#/components/schemas/ActorSpendRefuseAt'
+        description:
+          type: string
+          nullable: true
+          example: Credits sold to end users
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateActorSpendBindingRequest:
+      type: object
+      additionalProperties: false
+      required: [payer, to, units_per_usd]
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          description:
+            Project the binding charges the actors of. Optional for a
+            project-scoped API key, which supplies it.
+          example: proj_V1StGXR8Z5jdHi6B
+        payer:
+          type: object
+          description: The ledger each actor pays from, fixed at create
+          additionalProperties: false
+          required: [ledger_id]
+          properties:
+            ledger_id:
+              type: string
+              description: A ledger of the project, in any unit
+              example: ldg_V1StGXR8Z5jdHi6B
+        to:
+          type: string
+          description:
+            "The account each charge credits, in the payer's ledger; never an
+            `actor:` account"
+          example: revenue
+        units_per_usd:
+          $ref: '#/components/schemas/UnitsPerUsd'
+        refuse_at:
+          description: When new spend is refused; `at_floor` by default
+          allOf:
+            - $ref: '#/components/schemas/ActorSpendRefuseAt'
+          default: at_floor
+        description:
+          type: string
+          nullable: true
+          description: Free text
+          example: Credits sold to end users
+    UpdateActorSpendBindingRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        to:
+          type: string
+          description:
+            "The account each charge credits, in the payer's ledger; never an
+            `actor:` account"
+          example: revenue
+        units_per_usd:
+          $ref: '#/components/schemas/UnitsPerUsd'
+        refuse_at:
+          $ref: '#/components/schemas/ActorSpendRefuseAt'
+        description:
+          type: string
+          nullable: true
+          description: Free text
+          example: Credits sold to end users

@@ -4,6 +4,7 @@ export { ActorAuthStaticCode } from './ActorAuthStaticCode';
 export { ActorIdentity } from './ActorIdentity';
 export { ActorSignInCode } from './ActorSignInCode';
 export { ActorSignInRequest } from './ActorSignInRequest';
+export { ActorSpendBinding } from './ActorSpendBinding';
 export { ActorToken } from './ActorToken';
 export { ActorTokenRefreshToken } from './ActorTokenRefreshToken';
 export { Agent } from './Agent';

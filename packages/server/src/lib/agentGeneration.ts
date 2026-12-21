@@ -5,6 +5,7 @@ import {
 import createDebug from 'debug';
 import type { AuthUser } from 'src/Context';
 
+import { assertGenerationSpendPayable } from './actorSpendBindingCharges';
 import { actingAgentOf } from './agentAuthority';
 import type { CreateGenerationArgs } from './agentGenerationArgs';
 import {
@@ -261,6 +262,13 @@ const admitWithinQuota = async (args: CreateGenerationArgs): Promise<void> => {
     actorId: args.actorId,
   });
   if (quotaBreach) throw quotaBreachError(quotaBreach);
+  await assertGenerationSpendPayable({
+    agentId: args.agentId,
+    projectIds: args.projectIds,
+    runProjectId: args.runProjectId,
+    sessionId: args.sessionId,
+    actorId: args.actorId,
+  });
   if (args.runProjectId !== undefined) {
     await admitSharedCall({
       resourceType: 'agent',

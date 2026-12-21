@@ -26,6 +26,19 @@ export const setupNullableFixtures = async (
     expect(res.status).toBe(201);
     return res.body.id;
   };
+  /** A ledger holding `revenue`, which an actor spend binding credits. */
+  const ledgerWithRevenue = async (): Promise<string> => {
+    const ledgerId = await created('ledgers', {
+      name: 'nullable-ledger',
+      unit: 'BRL',
+      scale: 2,
+    });
+    const account = await client
+      .put(`/api/v1/ledgers/${ledgerId}/accounts/revenue`)
+      .send({ min_balance: null });
+    expect(account.status).toBe(201);
+    return ledgerId;
+  };
   return {
     ...fx,
     chatId: await created('chats', { ai_provider_id: fx.aiProviderId }),
@@ -34,11 +47,7 @@ export const setupNullableFixtures = async (
       name: 'Nullable Guardrail',
       document: { class: 'execute' },
     }),
-    ledgerId: await created('ledgers', {
-      name: 'nullable-ledger',
-      unit: 'BRL',
-      scale: 2,
-    }),
+    ledgerId: await ledgerWithRevenue(),
     secretId: await created('secrets', { name: 'nullable', value: 'v' }),
   };
 };
@@ -409,6 +418,16 @@ export const DECLARATIONS: Record<string, Declaration[]> = {
         scale: 2,
         description: 'a ledger',
         metadata: { plan: 'pro' },
+      };
+    },
+  ],
+  actor_spend_binding: [
+    (fx) => {
+      return {
+        payer: { ledger_id: fx.ledgerId },
+        to: 'revenue',
+        units_per_usd: '1000',
+        description: 'credits sold to end users',
       };
     },
   ],

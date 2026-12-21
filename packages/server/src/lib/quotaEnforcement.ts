@@ -6,8 +6,10 @@ import {
   pricingCoverage,
   type UnpricedRow,
 } from './costEnforceability';
-import { resolveGenerationEndUser } from './generationAttribution';
-import { projectScopeWhere } from './projectScope';
+import {
+  type GenerationSpendRequest,
+  resolveGenerationSpender,
+} from './generationSpender';
 import type { WindowedQuotaBreach } from './quotaBreach';
 import { fireQuotaExceeded, reportUnpricedCostQuota } from './quotaEvents';
 import { evaluateRunQuotas } from './quotaRuns';
@@ -495,43 +497,19 @@ export const evaluateSpendQuotas = async (args: {
  * what a `project` quota expresses, so pooling all actors would make the
  * combination a duplicate with a misleading name.
  */
-export const evaluateGenerationQuotas = async (args: {
-  agentId: string;
-  projectIds?: number[];
-  runProjectId?: number;
-  sessionId?: string;
-  actorId?: string;
-}): Promise<WindowedQuotaBreach | null> => {
-  // A turn run in a named project is capped by that project's quotas, whoever
-  // owns the agent; the context builder settles whether it may run there.
-  const agentWhere: Record<string, unknown> = { publicId: args.agentId };
-  if (args.runProjectId === undefined) {
-    Object.assign(
-      agentWhere,
-      projectScopeWhere({ projectIds: args.projectIds })
-    );
-  }
-  const agent = await db.Agent.findOne({
-    where: agentWhere,
-    attributes: ['id', 'projectId', 'publicId'],
-  });
-  if (!agent) return null;
-  const projectId = args.runProjectId ?? agent.projectId;
-
-  // Scoped to the agent's project so an id from another tenant can never pull
-  // an actor into this project's enforcement; no end user matches no actor quota.
-  const { actor } = await resolveGenerationEndUser({
-    projectId,
-    sessionId: args.sessionId,
-    actorId: args.actorId,
-  });
+export const evaluateGenerationQuotas = async (
+  args: GenerationSpendRequest
+): Promise<WindowedQuotaBreach | null> => {
+  const spender = await resolveGenerationSpender(args);
+  if (!spender) return null;
+  const { projectId } = spender;
 
   const runsBreach = await evaluateRunQuotas({ projectId });
   if (runsBreach) return runsBreach;
 
   return evaluateSpendQuotas({
     projectId,
-    agent: { id: agent.id, publicId: agent.publicId },
-    actor: actor ? { id: actor.id, publicId: actor.publicId } : null,
+    agent: spender.agent,
+    actor: spender.actor,
   });
 };
