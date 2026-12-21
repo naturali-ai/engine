@@ -3,7 +3,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import type { IsAllowedFn } from '../middleware/authProjectResolvers';
-import { withRuntimeNeeds } from './actionRuntimeNeeds';
+import { runtimeNeedsOf } from './actionRuntimeNeeds';
 import type { AgentToolBinding } from './agentToolBindings';
 import { resolveCarriedPolicies } from './attachedPolicies';
 import { actionNotHeld } from './authorizationDenial';
@@ -12,17 +12,23 @@ import type { PolicyDocument } from './iam';
 import { policiesIsAllowed } from './policiesAllow';
 import { toolReferences } from './resourceReferences';
 import { carriedActionsOfTool, type CarriedTool } from './toolCarriedActions';
+import type { CarriedAction } from './writerRule';
 
 const log = createDebug('naturali-engine:agentGrantCoverage');
 
 /** A tool bound to an agent, and how a refusal names it. */
 export type AgentGrantTool = CarriedTool & { named: Record<string, string> };
 
-/** An action a bound tool performs that the agent's policies allow on no resource. */
+/**
+ * An action the agent's policies allow on no resource: one a bound tool
+ * performs (`action`), or one a route serving a held action also checks
+ * (`need`, naming that action in `neededBy`).
+ */
 export type UngrantedToolAction = {
   tool: AgentGrantTool;
   action: string;
   resource: string;
+  neededBy: string | null;
 };
 
 const labelOf = (tool: AgentGrantTool): string => {
@@ -30,7 +36,11 @@ const labelOf = (tool: AgentGrantTool): string => {
 };
 
 export const ungrantedMessage = (ungranted: UngrantedToolAction): string => {
-  return `Tool '${labelOf(ungranted.tool)}' performs ${ungranted.action}, which the agent's policy_ids allow on no resource.`;
+  const tool = `Tool '${labelOf(ungranted.tool)}'`;
+  if (ungranted.neededBy) {
+    return `${tool} performs ${ungranted.neededBy}, which needs ${ungranted.action}: the agent's policy_ids allow ${ungranted.action} on no resource.`;
+  }
+  return `${tool} performs ${ungranted.action}, which the agent's policy_ids allow on no resource: its calls are refused until a policy allows it.`;
 };
 
 /** Whether the agent states policies its tools' actions are checked against. */
@@ -79,43 +89,74 @@ export type AgentPolicies = {
   documents: readonly PolicyDocument[];
 };
 
+const ungrantedResource = async (args: {
+  policies: AgentPolicies;
+  projectPublicId: string;
+  carried: CarriedAction;
+}): Promise<string | null> => {
+  const { policies, carried } = args;
+  const resource = await carriedResource({
+    projectPublicId: args.projectPublicId,
+    target: carried,
+  });
+  const allowed = await policies.isAllowed({
+    projectPublicId: args.projectPublicId,
+    action: carried.action,
+    resource,
+    context: carried.context,
+  });
+  if (allowed) return null;
+  if (
+    grantsOnSomeResource({
+      documents: policies.documents,
+      action: carried.action,
+    })
+  ) {
+    return null;
+  }
+  return resource;
+};
+
 /**
- * The first action a tool performs, or a route serving it also checks
- * (`ACTION_RUNTIME_NEEDS`), that the agent's policies allow on no resource;
- * `null` otherwise. An action refused only on the resource a call may target
- * passes: the turn checks the target it names.
+ * Each action the agent's tools perform, or a route serving a held one also
+ * checks (`ACTION_RUNTIME_NEEDS`), that its policies allow on no resource. An
+ * action refused only on the resource a call may target is held: the turn
+ * checks the target it names. A need of an action not held is not reported.
  */
-export const findUngrantedToolAction = async (args: {
+export const ungrantedToolActions = async (args: {
   policies: AgentPolicies;
   projectPublicId: string;
   tools: AgentGrantTool[];
-}): Promise<UngrantedToolAction | null> => {
-  const { policies } = args;
+}): Promise<UngrantedToolAction[]> => {
+  const found: UngrantedToolAction[] = [];
   for (const tool of args.tools) {
-    for (const carried of withRuntimeNeeds(carriedActionsOfTool(tool))) {
-      const resource = await carriedResource({
-        projectPublicId: args.projectPublicId,
-        target: carried,
-      });
-      const allowed = await policies.isAllowed({
-        projectPublicId: args.projectPublicId,
-        action: carried.action,
-        resource,
-        context: carried.context,
-      });
-      if (allowed) continue;
-      if (
-        grantsOnSomeResource({
-          documents: policies.documents,
-          action: carried.action,
-        })
-      ) {
+    for (const carried of carriedActionsOfTool(tool)) {
+      const resource = await ungrantedResource({ ...args, carried });
+      if (resource !== null) {
+        found.push({ tool, action: carried.action, resource, neededBy: null });
         continue;
       }
-      return { tool, action: carried.action, resource };
+      for (const need of runtimeNeedsOf(carried.action)) {
+        const needResource = await ungrantedResource({
+          ...args,
+          carried: need,
+        });
+        if (needResource === null) continue;
+        found.push({
+          tool,
+          action: need.action,
+          resource: needResource,
+          neededBy: carried.action,
+        });
+      }
     }
   }
-  return null;
+  return found;
+};
+
+/** Whether an agent write is refused for it: a held action's missing need. */
+export const refusesWrite = (ungranted: UngrantedToolAction): boolean => {
+  return ungranted.neededBy !== null;
 };
 
 /** The agent's policies, with any a template declares, as its turns read them. */
@@ -194,9 +235,9 @@ const boundTools = async (args: {
 
 /**
  * An agent's turns run its tools under its `policy_ids`, so a write stating
- * policies that allow an action a bound tool performs on no resource is
- * refused rather than failing every call of that tool. An agent stating none
- * is not checked.
+ * policies that hold an action but not what its route also checks is refused
+ * rather than failing every call of that tool. An action held on no resource
+ * passes: validation warns of it. An agent stating none is not checked.
  */
 export const assertAgentGrantHolds = async (args: {
   projectId: number;
@@ -219,11 +260,9 @@ export const assertAgentGrantHolds = async (args: {
     policyIds: policyIds.map(String),
     projectPublicId,
   });
-  const ungranted = await findUngrantedToolAction({
-    policies,
-    projectPublicId,
-    tools,
-  });
+  const ungranted = (
+    await ungrantedToolActions({ policies, projectPublicId, tools })
+  ).find(refusesWrite);
   if (!ungranted) return;
   log('assertAgentGrantHolds: refused %s', ungranted.action);
   throw actionNotHeld({

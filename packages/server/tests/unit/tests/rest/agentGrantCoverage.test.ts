@@ -2,11 +2,11 @@ import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
 /**
- * An agent's `policy_ids` allow, on some resource, every action its bound
- * tools perform and what each action's route also checks: a
- * `search-knowledge` query is embedded, so it needs
- * `embeddings:CreateEmbeddings` too. A grant scoped to some resources passes
- * the write; the turn checks the target a call names.
+ * An agent write is refused when its `policy_ids` allow an action a bound tool
+ * performs but not what that action's route also checks: a `search-knowledge`
+ * query is embedded, so it needs `embeddings:CreateEmbeddings` too. An action
+ * allowed on no resource passes the write, and validation warns of it. A grant
+ * scoped to some resources passes; the turn checks the target a call names.
  */
 const SEARCH_ONLY = ['knowledge:SearchKnowledge'];
 const SEARCH_AND_EMBED = [
@@ -21,6 +21,7 @@ let providerId: string;
 let toolId: string;
 let searchOnlyPolicyId: string;
 let searchAndEmbedPolicyId: string;
+let answerToolId: string;
 let counter = 0;
 
 const admin = () => {
@@ -99,6 +100,16 @@ beforeAll(async () => {
     });
   expect(tool.status).toBe(201);
   toolId = tool.body.id;
+  const answerTool = await admin()
+    .post('/api/v1/tools')
+    .send({
+      project_id: projectId,
+      name: 'agc-answer',
+      type: 'builtin',
+      actions: ['answer-decision'],
+    });
+  expect(answerTool.status).toBe(201);
+  answerToolId = answerTool.body.id;
   searchOnlyPolicyId = await createPolicy(SEARCH_ONLY);
   searchAndEmbedPolicyId = await createPolicy(SEARCH_AND_EMBED);
 });
@@ -181,6 +192,40 @@ describe('POST /api/v1/agents', () => {
     });
   });
 
+  test('creates an agent whose policies allow a bound tool action on no resource', async () => {
+    const res = await admin()
+      .post('/api/v1/agents')
+      .send(
+        agentBody({
+          policy_ids: [searchAndEmbedPolicyId],
+          tool_bindings: [{ tool_id: toolId }, { tool_id: answerToolId }],
+        })
+      );
+
+    expect(res.status).toBe(201);
+    expect(res.body.policy_ids).toEqual([searchAndEmbedPolicyId]);
+  });
+
+  test('creates an agent whose Deny takes back the action itself on every resource', async () => {
+    const denied = await createPolicy({
+      statement: [
+        { effect: 'Allow', action: SEARCH_ONLY },
+        { effect: 'Deny', action: ['knowledge:*'], resource: ['*'] },
+      ],
+    });
+
+    const res = await admin()
+      .post('/api/v1/agents')
+      .send(
+        agentBody({
+          policy_ids: [denied],
+          tool_bindings: [{ tool_id: toolId }],
+        })
+      );
+
+    expect(res.status).toBe(201);
+  });
+
   test('refuses an inline tool, naming it', async () => {
     const res = await admin()
       .post('/api/v1/agents')
@@ -257,6 +302,20 @@ describe('PATCH /api/v1/agents/{agent_id}', () => {
     expectEmbeddingsNotHeld(res);
   });
 
+  test('accepts policies allowing a bound tool action on no resource', async () => {
+    const res = await admin()
+      .post('/api/v1/agents')
+      .send(agentBody({ tool_bindings: [{ tool_id: answerToolId }] }));
+    expect(res.status).toBe(201);
+
+    const patched = await admin()
+      .patch(`/api/v1/agents/${res.body.id}`)
+      .send({ policy_ids: [searchOnlyPolicyId] });
+
+    expect(patched.status).toBe(200);
+    expect(patched.body.policy_ids).toEqual([searchOnlyPolicyId]);
+  });
+
   test('accepts policies holding the embedding too', async () => {
     const agentId = await createdAgentId();
 
@@ -269,7 +328,11 @@ describe('PATCH /api/v1/agents/{agent_id}', () => {
   });
 });
 
-const grantTemplate = (args: { agentName: string; action: string[] }) => {
+const grantTemplate = (args: {
+  agentName: string;
+  action: string[];
+  toolActions?: string[];
+}) => {
   return {
     resources: {
       SearchPolicy: {
@@ -284,7 +347,7 @@ const grantTemplate = (args: { agentName: string; action: string[] }) => {
         properties: {
           name: `${args.agentName}-tool`,
           type: 'builtin',
-          actions: ['search-knowledge'],
+          actions: args.toolActions ?? ['search-knowledge'],
         },
       },
       Coach: {
@@ -313,8 +376,52 @@ describe('POST /api/v1/formations/validate', () => {
     expect(res.body.errors).toEqual([
       {
         path: 'resources.Coach.properties.policy_ids',
-        message: expect.stringContaining('embeddings:CreateEmbeddings'),
+        message:
+          "Tool 'SearchTool' performs knowledge:SearchKnowledge, which needs embeddings:CreateEmbeddings: the agent's policy_ids allow embeddings:CreateEmbeddings on no resource.",
       },
+    ]);
+  });
+
+  test('warns of a tool action the declared policy allows on no resource', async () => {
+    const res = await admin()
+      .post('/api/v1/formations/validate')
+      .send({
+        template: grantTemplate({
+          agentName: name(),
+          action: SEARCH_AND_EMBED,
+          toolActions: ['search-knowledge', 'answer-decision'],
+        }),
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.valid).toBe(true);
+    expect(res.body.warnings).toEqual([
+      {
+        path: 'resources.Coach.properties.policy_ids',
+        message:
+          "Tool 'SearchTool' performs deciders:AnswerDecision, which the agent's policy_ids allow on no resource: its calls are refused until a policy allows it.",
+      },
+    ]);
+  });
+
+  test('warns of the action alone when neither it nor its need is allowed', async () => {
+    const res = await admin()
+      .post('/api/v1/formations/validate')
+      .send({
+        template: grantTemplate({
+          agentName: name(),
+          action: ['deciders:AnswerDecision'],
+        }),
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.valid).toBe(true);
+    expect(res.body.warnings).toEqual([
+      expect.objectContaining({
+        message: expect.stringContaining(
+          'performs knowledge:SearchKnowledge, which the agent'
+        ),
+      }),
     ]);
   });
 
@@ -448,7 +555,7 @@ describe('POST /api/v1/formations/validate — a project-scoped credential', () 
       expect.objectContaining({
         path: 'resources.Coach.properties.policy_ids',
         message: expect.stringContaining(
-          `Tool '${toolId}' performs embeddings:CreateEmbeddings`
+          `Tool '${toolId}' performs knowledge:SearchKnowledge, which needs embeddings:CreateEmbeddings`
         ),
       }),
     ]);
@@ -488,7 +595,7 @@ describe('POST /api/v1/formations/plan', () => {
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_FAILED');
     expect(JSON.stringify(res.body.error.meta)).toContain(
-      `Tool '${toolId}' performs embeddings:CreateEmbeddings`
+      `Tool '${toolId}' performs knowledge:SearchKnowledge, which needs embeddings:CreateEmbeddings`
     );
   });
 });
@@ -517,6 +624,19 @@ describe('POST /api/v1/formations', () => {
 
     expect(res.body.status).not.toBe('active');
     expect(JSON.stringify(res.body)).toContain('embeddings:CreateEmbeddings');
+  });
+
+  test('deploys an agent whose policies allow a bound tool action on no resource', async () => {
+    const res = await deploy(
+      grantTemplate({
+        agentName: name(),
+        action: SEARCH_AND_EMBED,
+        toolActions: ['search-knowledge', 'answer-decision'],
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('active');
   });
 
   test('deploys it once the policies allow the embedding', async () => {

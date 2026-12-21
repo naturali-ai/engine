@@ -3,7 +3,7 @@
   "codes": {
     "ACTION_NOT_HELD": {
       "http_status": 403,
-      "hint": "Name a target or action you may perform yourself (`meta.action` on `meta.resource`), or have a caller who holds it make the change. For an agent naming a tool (`meta.tool_id`), add `meta.action` to a policy in its `policy_ids`, or unbind the tool.",
+      "hint": "Name a target or action you may perform yourself (`meta.action` on `meta.resource`), or have a caller who holds it make the change. For an agent naming a tool (`meta.tool_id`), add `meta.action`, which the tool action needs, to a policy in its `policy_ids`, or unbind the tool.",
       "routes": []
     },
     "ACTOR_ISSUER_NOT_CONFIGURED": {
