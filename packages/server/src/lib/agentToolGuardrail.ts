@@ -5,7 +5,7 @@ import createDebug from 'debug';
 import {
   computeToolCallDedupKey,
   injectApprovalJustificationSchema,
-  inlineProposalToolId,
+  proposalToolIdOf,
   resolvedActionName,
   stripApprovalJustification,
 } from './agentToolApproval';
@@ -276,8 +276,7 @@ const heldCallOfGate = async (args: {
   justification: Justification;
 }): Promise<HeldCall> => {
   const { gate } = args;
-  const proposalToolId =
-    gate.toolId ?? inlineProposalToolId({ toolName: gate.toolName });
+  const proposalToolId = proposalToolIdOf(gate);
   return {
     projectId: gate.context.projectId,
     // Non-null on the agent path, the only caller of requireDecision.

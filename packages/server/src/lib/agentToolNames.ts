@@ -1,6 +1,7 @@
 import type { Tool } from 'ai';
 
-import { resolvedActionName } from './agentToolApproval';
+import { markGrantToolId } from './agentGrantRefusals';
+import { proposalToolIdOf, resolvedActionName } from './agentToolApproval';
 import {
   gateResolvedToolsWithGuardrails,
   type ResolverGuardrailContext,
@@ -164,8 +165,9 @@ const countEnteringResults = (args: {
 
 /**
  * The only way a turn's bindings become its tool set: every binding passes the
- * guardrail gate under the project and agent guardrails plus its own, and
- * every result it returns is counted where it came from.
+ * guardrail gate under the project and agent guardrails plus its own, every
+ * result it returns is counted where it came from, and each tool carries the
+ * `tool_id` a refusal of its call is filed under.
  */
 export const gateAndMergeBindings = (args: {
   bindings: ToolBinding[];
@@ -175,22 +177,25 @@ export const gateAndMergeBindings = (args: {
     bindings: args.bindings.map(({ bindingName, tools, gate }) => {
       return {
         bindingName,
-        tools: gateResolvedToolsWithGuardrails({
-          tools: countEnteringResults({
-            tools,
-            gate,
-            provenance: args.guardrail.provenance,
+        tools: markGrantToolId({
+          toolId: proposalToolIdOf(gate),
+          tools: gateResolvedToolsWithGuardrails({
+            tools: countEnteringResults({
+              tools,
+              gate,
+              provenance: args.guardrail.provenance,
+            }),
+            toolId: gate.toolId,
+            toolType: gate.toolType,
+            toolName: gate.toolName,
+            guardrails: [
+              ...args.guardrail.baseGuardrails,
+              ...gate.toolGuardrails,
+            ],
+            presetParameters: gate.presetParameters,
+            rawParameters: gate.rawParameters,
+            context: args.guardrail,
           }),
-          toolId: gate.toolId,
-          toolType: gate.toolType,
-          toolName: gate.toolName,
-          guardrails: [
-            ...args.guardrail.baseGuardrails,
-            ...gate.toolGuardrails,
-          ],
-          presetParameters: gate.presetParameters,
-          rawParameters: gate.rawParameters,
-          context: args.guardrail,
         }),
       };
     }),

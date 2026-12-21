@@ -12,6 +12,7 @@ import {
   reportsExpiryToAgent,
   resolveContinuationAuthority,
 } from './agentDecisionContinuation';
+import { runAgentToolCall } from './agentGrantRefusals';
 import {
   runApprovedWriteMemory,
   WRITE_MEMORY_TOOL_ID,
@@ -204,42 +205,16 @@ const executeApprovedNativeAction = async (args: {
   });
 };
 
-/**
- * Executes the frozen (or edited) proposed action at resolution time and returns
- * its output as the decision `result`. A persisted tool runs through
- * `callTool`, which re-applies preset parameters and output mapping; a native
- * tool runs through its {@link NATIVE_TOOLS} entry. An inline tool has nothing to
- * execute against, so it carries a structured note instead of a result.
- */
-const executeApprovedAction = async (args: {
+/** An approved call of a persisted tool, through `callTool`. */
+const executeApprovedStoredAction = async (args: {
   item: HeldApproval;
-  editedArgs: object | null;
+  proposed: { toolId: string; action?: string; arguments: object };
+  input: Record<string, unknown>;
   projectInternalId: number;
   authority: WorkAuthority | null;
   toolContext?: Record<string, string>;
-}): Promise<object | null> => {
-  const proposed = args.item.proposedAction;
-  if (!proposed?.toolId || isInlineProposal(proposed.toolId)) {
-    return {
-      error:
-        'The approved action targets an inline tool and cannot be executed at resolution time.',
-    };
-  }
-  const input = (args.editedArgs ?? proposed.arguments ?? {}) as Record<
-    string,
-    unknown
-  >;
-
-  if (isNativeProposal(proposed.toolId)) {
-    return executeApprovedNativeAction({
-      toolId: proposed.toolId,
-      item: args.item,
-      projectInternalId: args.projectInternalId,
-      input,
-      authority: args.authority,
-    });
-  }
-
+}): Promise<object> => {
+  const { proposed } = args;
   log(
     'executeApprovedAction: id=%s toolId=%s action=%s',
     args.item.id,
@@ -257,7 +232,7 @@ const executeApprovedAction = async (args: {
     reach: 'shares',
     id: proposed.toolId,
     action: proposed.action,
-    input,
+    input: args.input,
     // The approved action runs as the chain's principal too, not just the
     // continuation that reports it — a proposed `builtin` call is executed here,
     // and without the credential it reaches the loopback unauthenticated.
@@ -283,6 +258,54 @@ const executeApprovedAction = async (args: {
   });
 
   return isPlainObject(rawResult) ? rawResult : { output: rawResult };
+};
+
+/**
+ * Executes the frozen (or edited) proposed action at resolution time, through
+ * {@link runAgentToolCall}, and returns its output as the decision `result`. A
+ * persisted tool runs through `callTool`, which re-applies preset parameters
+ * and output mapping; a native tool runs through its {@link NATIVE_TOOLS}
+ * entry. An inline tool has nothing to execute against, so it carries a
+ * structured note instead of a result.
+ */
+const executeApprovedAction = async (args: {
+  item: HeldApproval;
+  editedArgs: object | null;
+  projectInternalId: number;
+  authority: WorkAuthority | null;
+  toolContext?: Record<string, string>;
+}): Promise<object | null> => {
+  const proposed = args.item.proposedAction;
+  if (!proposed?.toolId || isInlineProposal(proposed.toolId)) {
+    return {
+      error:
+        'The approved action targets an inline tool and cannot be executed at resolution time.',
+    };
+  }
+  const input = (args.editedArgs ?? proposed.arguments ?? {}) as Record<
+    string,
+    unknown
+  >;
+
+  return runAgentToolCall({
+    call: {
+      agentId: args.item.agentId,
+      projectId: args.projectInternalId,
+      toolId: proposed.toolId,
+    },
+    run: () => {
+      if (isNativeProposal(proposed.toolId)) {
+        return executeApprovedNativeAction({
+          toolId: proposed.toolId,
+          item: args.item,
+          projectInternalId: args.projectInternalId,
+          input,
+          authority: args.authority,
+        });
+      }
+      return executeApprovedStoredAction({ ...args, proposed, input });
+    },
+  });
 };
 
 /**
