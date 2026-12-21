@@ -91,6 +91,7 @@ export class ExceptionItem extends Model {
       'event_trigger_loop',
       'chain_limit',
       'mcp_definition_drift',
+      'agent_grant_refused',
       'manual'
     ),
     allowNull: false,
@@ -103,6 +104,7 @@ export class ExceptionItem extends Model {
     | 'event_trigger_loop'
     | 'chain_limit'
     | 'mcp_definition_drift'
+    | 'agent_grant_refused'
     | 'manual';
 
   @Column({ type: DataType.TEXT, allowNull: false })

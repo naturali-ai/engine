@@ -26,7 +26,7 @@ export type EmbeddingSpender = {
 }[keyof Needs];
 
 /** What `action`'s route checks on its caller beyond the action. */
-export const runtimeNeedsOf = (action: string): readonly CarriedAction[] => {
+const runtimeNeedsOf = (action: string): readonly CarriedAction[] => {
   return Object.hasOwn(ACTION_RUNTIME_NEEDS, action)
     ? ACTION_RUNTIME_NEEDS[action as keyof Needs]
     : [];

@@ -1,58 +1,29 @@
 import { db } from '../db';
-import { buildAuthority, type Grant } from '../middleware/authority';
-import type { IsAllowedFn } from '../middleware/authProjectResolvers';
+import { buildAuthority } from '../middleware/authority';
 import { ownPoliciesGrant } from '../middleware/authScopedBoundary';
-import { ownedBy, type PolicyDocument } from './iam';
 import { compileKnowledgeSearchPolicy } from './knowledgeSearchPolicy';
 import type { GrantCarrier } from './policyCarrierRoles';
 import { policySetsCoverPattern } from './policyGrantCoverage';
 import { readScopePolicySets } from './scopePolicySets';
 
-/** `grant` with `documents` beside its stored policies, owned by the pinned project. */
-const withDeclared = (args: {
-  grant: Grant;
-  documents: readonly PolicyDocument[];
-}): Grant => {
-  const { grant, documents } = args;
-  const { bound } = grant;
-  if (documents.length === 0 || bound.allows !== 'policies') return grant;
-  return {
-    ...grant,
-    bound: {
-      allows: 'policies',
-      load: async (pinned) => {
-        const [stored = []] = await bound.load(pinned);
-        return [
-          [...stored, ...ownedBy({ owner: pinned, documents: [...documents] })],
-        ];
-      },
-    },
-  };
-};
-
 const policiesAuthority = (args: {
   carrier: GrantCarrier;
   policyIds: readonly string[] | null;
   projectPublicId: string;
-  /** Documents a template declares and no stored policy holds yet. */
-  declared?: readonly PolicyDocument[];
 }) => {
   const caller = { type: 'caller', id: null } as const;
   return buildAuthority({
     terms: {
       credential: caller,
       pinned: args.projectPublicId,
-      grant: withDeclared({
-        grant: ownPoliciesGrant({
-          carrier: args.carrier,
-          principal: caller,
-          policyIds: async () => {
-            return args.policyIds;
-          },
-          actorId: null,
-          owner: 'stored',
-        }),
-        documents: args.declared ?? [],
+      grant: ownPoliciesGrant({
+        carrier: args.carrier,
+        principal: caller,
+        policyIds: async () => {
+          return args.policyIds;
+        },
+        actorId: null,
+        owner: 'stored',
       }),
       caps: [],
       replayed: false,
@@ -60,19 +31,6 @@ const policiesAuthority = (args: {
     db,
     callerContext: {},
   });
-};
-
-/**
- * The check `policyIds`, with any `declared` documents, answer inside one
- * project, read as {@link policiesAllow} reads them.
- */
-export const policiesIsAllowed = (args: {
-  carrier: GrantCarrier;
-  policyIds: readonly string[] | null;
-  projectPublicId: string;
-  declared?: readonly PolicyDocument[];
-}): IsAllowedFn => {
-  return policiesAuthority(args).isAllowed;
 };
 
 /**

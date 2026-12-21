@@ -10,7 +10,6 @@ import {
   type AgentUpdateFields,
   buildAgentUpdates,
 } from './agentConfigFields';
-import { assertAgentGrantHolds } from './agentGrantCoverage';
 import {
   type AgentRunAs,
   assertRunAsHasPolicies,
@@ -183,12 +182,6 @@ export const createAgent = async (
     isAllowed: args.writer.isAllowed,
   });
 
-  await assertAgentGrantHolds({
-    projectId: args.projectId,
-    policyIds: args.policyIds,
-    toolBindings,
-  });
-
   const agent = await db.Agent.create({
     ...AGENT_CREATE_DEFAULTS,
     ...buildAgentUpdates(args),
@@ -354,15 +347,6 @@ export const updateAgent = async (
     projectId: agent.projectId,
     toolBindings: args.toolBindings,
     isAllowed: args.writer.isAllowed,
-  });
-
-  await assertAgentGrantHolds({
-    projectId: agent.projectId,
-    policyIds: args.policyIds === undefined ? agent.policyIds : args.policyIds,
-    toolBindings:
-      bindingsUpdate === undefined
-        ? readAgentToolBindings(agent)
-        : bindingsUpdate,
   });
 
   const updates = buildAgentUpdates(args);

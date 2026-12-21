@@ -7,6 +7,7 @@ import type { Tool } from 'ai';
 
 import type { AgentAuthority } from './agentAuthority';
 import { ownerProjectId, type TypedAgent } from './agentGenerationTypes';
+import { reportAgentGrantRefusal } from './agentGrantRefusals';
 import { buildKnowledgeBindings } from './agentKnowledge';
 import { readAgentToolBindings, splitToolBindings } from './agentToolBindings';
 import { buildResolverGuardrailContext } from './agentToolGuardrail';
@@ -59,13 +60,18 @@ const untilAborted = <T>(args: {
   });
 };
 
+/** The agent whose turn runs the tools, and the project its grant lives in. */
+type TurnAgent = { agentId: string; projectId: number };
+
 /**
  * Every tool runs under the segment's abort signal. An error this API relays
  * or decides (`toolErrorAnswer`) reaches the model as the body REST answers,
- * with its `code` and `meta`, not the AI SDK's error string.
+ * with its `code` and `meta`, not the AI SDK's error string; one the agent's
+ * own grant refused is also filed for a person.
  */
 const relayErrorsAsResults = (args: {
   tools: Record<string, Tool>;
+  agent: TurnAgent;
 }): Record<string, Tool> => {
   return Object.fromEntries(
     Object.entries(args.tools).map(([name, resolved]) => {
@@ -84,6 +90,11 @@ const relayErrorsAsResults = (args: {
                 signal: executeArgs[1]?.abortSignal,
               });
             } catch (error) {
+              await reportAgentGrantRefusal({
+                ...args.agent,
+                error,
+                toolName: name,
+              });
               const answer = toolErrorAnswer(error);
               if (!answer) throw error;
               return markedToolResult(answer);
@@ -101,8 +112,10 @@ const servedTools = (args: {
   turnProjectId: number;
   generationId: string;
   authority: WorkAuthority | null;
+  agent: TurnAgent;
 }): Record<string, Tool> => {
   return relayErrorsAsResults({
+    agent: args.agent,
     tools: withReadableFileOutputs({
       tools: gateAndMergeBindings(args.merge),
       turnProjectId: args.turnProjectId,
@@ -219,6 +232,7 @@ export const resolveAgentToolSurface = async (args: {
       turnProjectId: projectId,
       generationId: args.generationId,
       authority: turnAuthority(args),
+      agent: { agentId: args.agentId, projectId: ownerId },
     }),
     unavailableTools: unavailable.tools,
   };
