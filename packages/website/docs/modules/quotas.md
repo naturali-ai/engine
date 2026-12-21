@@ -54,19 +54,21 @@ Counting scope mirrors [API-request metering](./usage.md#api-request-metering) e
 | --------------- | ------- | --------------------------------------------------------------------------------- |
 | `id`            | string  | Public identifier (e.g. `quota_…`)                                                |
 | `project_id`    | string  | ID of the owning project; `null` for an [organization quota](#organization-storage-quota) |
-| `scope`         | string  | `project` \| `api_key` \| `agent` \| `actor` \| `organization`                     |
-| `scope_ref`     | string  | Public id of the api key / agent / [actor](./actors.md) / [organization](./organizations.md); `null` = all entities of that scope type (for `actor`, one budget *per* actor — see [Actor scope](#actor-scope)) |
+| `scope`         | string  | `project` \| `api_key` \| `agent` \| `actor` \| `organization` \| `ai_provider` |
+| `scope_ref`     | string  | Public id of the api key / agent / [actor](./actors.md) / [organization](./organizations.md) / [AI provider](./ai-providers.md); `null` = all entities of that scope type (for `actor`, one budget *per* actor — see [Actor scope](#actor-scope)) |
 | `metric`        | string  | `requests` \| `tokens` \| `cost_usd` \| `storage_bytes` \| `runs` \| `triggers`  |
 | `window`        | string  | `rolling_1m` \| `rolling_1h` \| `rolling_24h` \| `calendar_month` \| `current` (`storage_bytes` and `triggers` only — see [Storage enforcement](#storage-enforcement), [Trigger enforcement](#trigger-enforcement)) |
 | `limit`         | number  | The cap (> 0); bytes for `storage_bytes`, runs for `runs`, triggers for `triggers` |
 | `mode`          | string  | `enforce` (block with `429`, or `409` for `storage_bytes`) \| `monitor` (observe and report, never block — see [Monitor mode](#monitor-mode)) |
 | `meter_type`    | string  | The meter a `cost_usd` cap answers for (see [Meter scope](#meter-scope)); `null` = every priced meter |
+| `provider_system_tags` | object | A `cost_usd` cap counts only providers whose system tags carry a listed value (see [Provider scope](#provider-scope)); `null` = every provider |
+| `exclude_provider_system_tags` | object | Providers whose system tags carry a listed value are left out of a `cost_usd` cap; `null` = none |
 | `on_unpriced`   | string  | `block` \| `allow` — what an `enforce` `cost_usd` quota does over a pricing blackout (see [Unpriced usage](#unpriced-usage)). Defaults to `block`; `null` for metrics with no pricing dependency |
 | `current_usage` | object  | Current fixed-window usage for `requests` and `runs` (`window_key`, `count`, `resets_at`), and the trigger count for `triggers` (`window_key: current`, `resets_at: null`); `null` for token/cost quotas (they aggregate the meter at check time), `null` for `storage_bytes` (a stored total has no window and no counter — read the footprint from the [storage meter](./usage.md#storage-metering)), and `null` in list responses |
 | `created_at`    | string  | ISO 8601 creation timestamp                                                       |
 | `updated_at`    | string  | ISO 8601 last-updated timestamp                                                   |
 
-Identity is `(project_id, scope, scope_ref, metric, window, meter_type)`; a duplicate returns `409 QUOTA_CONFLICT`. An organization quota's identity is `(organization, metric, window)`. `scope_ref` must reference an api key / agent / actor in the same project at create time; it is a soft reference: when the entity is deleted the quota goes inert (not cascade-deleted), still visible and deletable.
+Identity is `(project_id, scope, scope_ref, metric, window, meter_type)` plus the provider selector; a duplicate returns `409 QUOTA_CONFLICT`. An organization quota's identity is `(organization, metric, window)` plus the provider selector. `scope_ref` must reference an api key / agent / actor in the same project, or an AI provider of the project or shared with it, at create time; it is a soft reference: when the entity is deleted the quota goes inert (not cascade-deleted), still visible and deletable.
 
 ## Key Concepts
 
@@ -78,7 +80,7 @@ A quota is accepted only for a scope the metric can be aggregated by; anything e
 | --- | --- |
 | `requests` | `project`, `api_key` |
 | `tokens` | `project`, `agent`, `actor` |
-| `cost_usd` | `project`, `agent`, `actor` |
+| `cost_usd` | `project`, `agent`, `actor`, `organization`, `ai_provider` |
 | `storage_bytes` | `project`, `organization` |
 | `runs` | `project`, `organization` |
 | `triggers` | `project`, `organization` |
@@ -90,6 +92,8 @@ Each metric is scoped by what measures it: the request middleware sees API key a
 ### Token and cost enforcement
 
 `tokens` and `cost_usd` quotas are checked **before a generation starts**, aggregating the current window from the [usage meter](./usage.md): `cost_usd` sums the priced event cost, `tokens` sums the billable token components (uncached input + output + cached; the non-billable `reasoning_tokens` detail is excluded). At or over the limit, the generation is blocked with `429 QUOTA_EXCEEDED` and nothing is metered for it. Session and conversation `generate` answer that `429` only with `wait=true`; a background call is accepted before the check.
+
+A `cost_usd` quota with `scope: organization` sums every project of the [organization](./organizations.md) `scope_ref` names, and is checked with the project's own. Only an unrestricted credential writes one, as for the [organization storage quota](#organization-storage-quota). It may be `monitor`: its breach fires `quotas.exceeded` and writes the `quotas:MonitorBreach` audit entry in the project whose call crossed it. Its `enforce` breach is the deployment's refusal: unregistered, `429 QUOTA_EXCEEDED`; a deployment registers `organization_cost_refusal` in the IAM registrations file, in the shape of [`organization_storage_refusal`](#organization-storage-quota). Either way `meta` carries `used`, `limit`, `metric`, `window` and `resets_at`, and names no quota.
 
 ### Run enforcement
 
@@ -182,7 +186,7 @@ Delete content ([files](./files.md), [documents](./documents.md), [memories](./m
 A `storage_bytes` quota with `scope: organization` caps every project of the [organization](./organizations.md) `scope_ref` names **together**: the newest [`storage` event](./usage.md#storage-metering) of each project in it, summed, plus the request's own delta. It acts on every path in [Where the cap acts](#where-the-cap-acts) in any of those projects, formations included, except dataset items: the evaluations corpus counts toward the footprint, and the organization's cap refuses none of its writes. A project's own `storage_bytes` quota is checked first and answers with its own breach.
 
 - **Only an unrestricted credential** creates, reads, updates and deletes one: [`POST /api/v1/quotas`](/docs/api/quotas/create-quota) with `scope: organization`, `scope_ref` the organization and no `project_id`. Any other credential, the organization's own keys and its projects' keys included, is `403` on a write and `404` on a read, and its lists leave it out. A [formation](./formations.md) cannot declare one.
-- **Always `enforce`**: it has no project to deliver a `quotas.exceeded` event or a monitor audit entry in, so `mode: monitor` is `400` (an organization's [`runs` quota](#run-enforcement) takes it).
+- **Always `enforce`**: it has no project to deliver a `quotas.exceeded` event or a monitor audit entry in, so `mode: monitor` is `400` (an organization's [`runs`](#run-enforcement) and [`cost_usd`](#token-and-cost-enforcement) quotas take it).
 - **The refusal is the deployment's.** Unregistered, a breach is `409 QUOTA_STORAGE_EXCEEDED`. A deployment registers its own in the IAM registrations file, beside [`denial_codes`](./iam.md):
 
 ```json
@@ -279,6 +283,30 @@ A `cost_usd` quota sums every priced meter by default, so a newly priced platfor
 - Only `cost_usd` takes it; on any other metric the write is `400`.
 
 `meter_type` is part of the quota's **identity**: an AI cap, a storage cap and an unscoped cap over the same scope and window are three distinct budgets. Immutable; replace the quota to change it.
+
+### Provider scope
+
+A `cost_usd` quota can count only some [AI providers](./ai-providers.md):
+
+- **`scope: ai_provider`** caps one provider in the project: `scope_ref` names it, the project's own or one [shared](./shares.md) with it.
+- **`provider_system_tags`** counts only providers whose [system tags](./ai-providers.md) carry a listed value under one of its keys, the shape of a [spend binding](./spend-bindings.md)'s `charges.provider_system_tags`.
+- **`exclude_provider_system_tags`** leaves out providers whose system tags carry a listed value, so a cap can count every provider but the ones a deployment bills itself:
+
+```json
+{
+  "scope": "organization",
+  "scope_ref": "org_V1StGXR8Z5jdHi6B",
+  "metric": "cost_usd",
+  "window": "calendar_month",
+  "limit": 50,
+  "exclude_provider_system_tags": { "billing_class": ["platform"] }
+}
+```
+
+- The selector applies to `project` and `organization` scope only; elsewhere the write is `400`.
+- Such a quota sums only the spend of the providers it counts, and is checked **on every model call** to one of them, where the call names its providers: a generation, each internal step, a [chat completion](./chats.md), an evaluation judge. A route is refused when any target is counted. A call on any other provider is never refused by it.
+- Spend on no provider (an embedding) counts toward no provider-targeted quota.
+- The selector is part of the quota's **identity**, so a cap on every provider and a cap on some can share a scope and window. Immutable; replace the quota to change it.
 
 ### Actor scope
 

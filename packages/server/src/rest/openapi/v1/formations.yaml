@@ -2552,8 +2552,9 @@ components:
         Creates a quota — a project-scoped cap that blocks (`enforce`) or reports
         (`monitor`) when a windowed aggregate is exceeded. `requests` quotas are
         enforced by the request middleware; `tokens`/`cost_usd` quotas at the
-        pre-generation check. Mirrors the quotas REST contract; `scope`,
-        `metric`, `window`, and `meter_type` are immutable after creation (only
+        pre-generation check, provider-targeted `cost_usd` quotas at each model
+        call. Mirrors the quotas REST contract; `scope`, `metric`, `window`,
+        `meter_type` and the provider selector are immutable after creation (only
         `limit`, `mode`, and `on_unpriced` update). An organization's quota
         belongs to no project, so no template declares `scope: organization`.
       type: object
@@ -2566,13 +2567,14 @@ components:
       properties:
         scope:
           type: string
-          enum: [project, api_key, agent, actor]
+          enum: [project, api_key, agent, actor, ai_provider]
           description: The scope the quota applies to
         scope_ref:
           type: string
           nullable: true
           description: >-
-            Public id of the api key / agent / actor the quota applies to. For
+            Public id of the api key / agent / actor / AI provider the quota
+            applies to. For
             `api_key` and `agent` scope, NULL means all entities of that scope
             type in the project. For `actor` scope, NULL means one budget *per*
             actor rather than a pooled total across all actors.
@@ -2620,6 +2622,20 @@ components:
           description: >-
             Only for metric cost_usd. The meter this cap answers for; omit it
             and the cap sums every priced meter. See the quotas REST contract.
+        provider_system_tags:
+          description: >-
+            Only for metric cost_usd at scope project. Counts only providers
+            whose system tags carry a listed value. See the quotas REST
+            contract.
+          allOf:
+            - $ref: './quotas.yaml#/components/schemas/ProviderTagSelector'
+        exclude_provider_system_tags:
+          description: >-
+            Only for metric cost_usd at scope project. Leaves out providers
+            whose system tags carry a listed value. See the quotas REST
+            contract.
+          allOf:
+            - $ref: './quotas.yaml#/components/schemas/ProviderTagSelector'
 
     GuardrailResourceProperties:
       description: >-

@@ -6,6 +6,8 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { resolveOnUnpriced } from './quotaPricingPosture';
+import { findSameQuota, storedSelectors } from './quotaProviderSelector';
 import { mapQuota, quotas } from './quotas';
 import { validateQuotaShape } from './quotaShape';
 
@@ -18,6 +20,9 @@ export const createOrganizationQuota = async (args: {
   window: string;
   limit: unknown;
   mode?: string;
+  onUnpriced?: string;
+  providerSystemTags?: unknown;
+  excludeProviderSystemTags?: unknown;
 }): Promise<ReturnType<typeof mapQuota>> => {
   const mode = args.mode ?? 'enforce';
   log(
@@ -33,6 +38,9 @@ export const createOrganizationQuota = async (args: {
     window: args.window,
     mode,
     limit: args.limit,
+    onUnpriced: args.onUnpriced,
+    providerSystemTags: args.providerSystemTags,
+    excludeProviderSystemTags: args.excludeProviderSystemTags,
   });
   if (shapeError) {
     throw new DomainError('VALIDATION_FAILED', shapeError);
@@ -52,18 +60,21 @@ export const createOrganizationQuota = async (args: {
     );
   }
 
-  const existing = await db.Quota.findOne({
+  const { providerSystemTags, excludeProviderSystemTags } =
+    storedSelectors(args);
+  const existing = await findSameQuota({
     where: {
       organizationId: organization.id,
       metric: args.metric,
       window: args.window,
     },
-    attributes: ['id'],
+    providerSystemTags,
+    excludeProviderSystemTags,
   });
   if (existing) {
     throw new DomainError(
       'QUOTA_CONFLICT',
-      'A quota with the same metric and window already exists for this organization.'
+      'A quota with the same metric, window and provider selector already exists for this organization.'
     );
   }
 
@@ -76,8 +87,11 @@ export const createOrganizationQuota = async (args: {
     window: args.window,
     limit: String(Number(args.limit)),
     mode,
-    onUnpriced: null,
+    onUnpriced:
+      args.metric === 'cost_usd' ? resolveOnUnpriced(args.onUnpriced) : null,
     meterType: null,
+    providerSystemTags,
+    excludeProviderSystemTags,
   });
 
   log('createOrganizationQuota: created id=%s', quota.publicId);

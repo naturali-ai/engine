@@ -86,15 +86,30 @@ paths:
       summary: Create a quota
       description: >-
         Creates a quota. `requests` is valid for `scope:
-        project`/`api_key`; `tokens` and `cost_usd` are valid for `scope:
-        project`/`agent`/`actor`; `storage_bytes`, `runs` and `triggers` are
+        project`/`api_key`; `tokens` is valid for `scope:
+        project`/`agent`/`actor`; `cost_usd` for those and
+        `organization`/`ai_provider`; `storage_bytes`, `runs` and `triggers` are
         valid for `scope: project`/`organization`. Any other scope/metric pair is rejected with
         400 (no attribution exists to enforce it). An `actor` quota caps one end user's spend,
         matched from the generation's session; a null `scope_ref` means one
         budget *per* actor rather than a pooled project total. A `cost_usd`
         quota may name one `meter_type` to cap; omitting it caps every priced
         meter. A duplicate quota (same project, scope, scope_ref, metric,
-        window, meter_type) is rejected with 409.
+        window, meter_type, provider selector) is rejected with 409.
+
+
+        A `cost_usd` quota can count only some providers: `scope: ai_provider`
+        names one provider of the project (or shared with it) in `scope_ref`,
+        and `provider_system_tags` / `exclude_provider_system_tags` narrow a
+        `project` or `organization` quota by the providers' system tags. Such
+        a quota sums only the spend of the providers it counts and is checked
+        on every model call to one of them: a turn, an internal step, a chat
+        completion or an evaluation judge. A call on any other provider is not
+        refused by it. An organization's `cost_usd` quota sums every project of
+        the organization, may be `monitor` (its breach fires `quotas.exceeded`
+        in the project whose call crossed it), and its `enforce` breach is the
+        deployment's registered refusal, else `429 QUOTA_EXCEEDED`, carrying
+        `meta.used`, `meta.limit` and `meta.metric`.
 
 
         `storage_bytes` caps a stored total rather than a windowed one, so it
@@ -168,18 +183,19 @@ paths:
                   example: proj_V1StGXR8Z5jdHi6B
                 scope:
                   type: string
-                  enum: [project, api_key, agent, actor, organization]
+                  enum: [project, api_key, agent, actor, organization, ai_provider]
                   description: The scope the quota applies to
                 scope_ref:
                   type: string
                   nullable: true
                   description: >-
-                    Public id of the api key / agent / actor / organization the
-                    quota applies to. For `api_key` and `agent` scope, NULL
+                    Public id of the api key / agent / actor / organization /
+                    AI provider the quota applies to. For `api_key` and `agent` scope, NULL
                     means all entities of that scope type in the project. For
                     `actor` scope, NULL means one budget *per* actor — each end
                     user gets their own allowance — rather than a pooled total
-                    across all actors. Required for `organization` scope.
+                    across all actors. Required for `organization` and
+                    `ai_provider` scope.
                   example: key_V1StGXR8Z5jdHi6B
                 metric:
                   type: string
@@ -245,13 +261,30 @@ paths:
                   description: >-
                     Only for metric cost_usd (400 on any other metric). The
                     meter this cap answers for. Omit it and the cap sums every
-                    priced meter, which is the existing behaviour; name one and
-                    only that meter's cost counts, so an AI spend cap is not
+                    priced meter; name one and only that meter's cost counts, so an AI spend cap is not
                     consumed by platform meters the operator prices (and vice
                     versa). Part of the quota's identity, so two meter scopes
                     can share a scope/metric/window and neither conflicts with
                     an unscoped cap. Immutable after creation — replace the
                     quota to change it.
+                provider_system_tags:
+                  description: >-
+                    Only for metric cost_usd at scope project or organization
+                    (400 otherwise). Counts only providers whose system tags
+                    carry a listed value under one of these keys. Part of the
+                    quota's identity; immutable after creation.
+                  allOf:
+                    - $ref: '#/components/schemas/ProviderTagSelector'
+                exclude_provider_system_tags:
+                  description: >-
+                    Only for metric cost_usd at scope project or organization
+                    (400 otherwise). Leaves out providers whose system tags
+                    carry a listed value under one of these keys, such as
+                    `{"billing_class": ["platform"]}` to cap only the providers on
+                    your own keys. Part of the quota's identity; immutable
+                    after creation.
+                  allOf:
+                    - $ref: '#/components/schemas/ProviderTagSelector'
       responses:
         '201':
           description: Quota created successfully
@@ -510,6 +543,19 @@ paths:
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
 components:
   schemas:
+    ProviderTagSelector:
+      type: object
+      description: >-
+        Provider system tag keys, each with the values that match it; a
+        provider matches when its tag under any key carries a listed value.
+      additionalProperties:
+        type: array
+        minItems: 1
+        items:
+          type: string
+          minLength: 1
+      example:
+        billing_class: [platform]
     Quota:
       type: object
       required:
@@ -528,13 +574,13 @@ components:
             The project the quota caps; null for `scope: organization`.
         scope:
           type: string
-          enum: [project, api_key, agent, actor, organization]
+          enum: [project, api_key, agent, actor, organization, ai_provider]
         scope_ref:
           type: string
           nullable: true
           description: >-
-            Public id of the api key / agent / actor / organization the quota
-            applies to. For `api_key` and `agent` scope, NULL means all entities
+            Public id of the api key / agent / actor / organization / AI
+            provider the quota applies to. For `api_key` and `agent` scope, NULL means all entities
             of that scope type in the project. For `actor` scope, NULL means one
             budget *per* actor rather than a pooled total across all actors.
         metric:
@@ -560,6 +606,20 @@ components:
           description: >-
             The meter a cost_usd cap answers for. Null is every priced meter,
             which is what a quota created without one carries.
+        provider_system_tags:
+          nullable: true
+          description: >-
+            The system tags a cost_usd cap counts providers by; null counts
+            every provider.
+          allOf:
+            - $ref: '#/components/schemas/ProviderTagSelector'
+        exclude_provider_system_tags:
+          nullable: true
+          description: >-
+            The system tags that leave a provider out of a cost_usd cap; null
+            leaves none out.
+          allOf:
+            - $ref: '#/components/schemas/ProviderTagSelector'
         on_unpriced:
           type: string
           enum: [block, allow, null]

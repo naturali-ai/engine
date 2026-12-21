@@ -142,6 +142,7 @@ type SeedUsageEventOptions = {
   projectInternalId: number;
   agentInternalId?: number | null;
   actorInternalId?: number | null;
+  aiProviderInternalId?: number | null;
   tokens?: TokenQuantities;
   costUsd?: string | null;
   createdAt?: Date;
@@ -161,6 +162,7 @@ const eventAttributes = (opts: SeedUsageEventOptions) => {
     projectId: opts.projectInternalId,
     agentId: opts.agentInternalId ?? null,
     actorId: opts.actorInternalId ?? null,
+    aiProviderId: opts.aiProviderInternalId ?? null,
     meterType: opts.meterType ?? 'llm_tokens',
     source: opts.source ?? null,
     provider: opts.provider ?? 'ollama',

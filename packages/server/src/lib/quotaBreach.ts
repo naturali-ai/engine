@@ -93,14 +93,21 @@ const organizationStorageError = (breach: StorageQuotaBreach): DomainError => {
 };
 
 /**
- * An organization's runs breach: the deployment's registered refusal when it
- * registers one, else `QUOTA_EXCEEDED`. It names no quota either.
+ * An organization's runs or cost breach: the deployment's registered refusal
+ * when it registers one, else `QUOTA_EXCEEDED`. It names no quota either.
  */
-const organizationRunsError = (breach: WindowedQuotaBreach): DomainError => {
-  const refusal = organizationQuotaRefusal({ metric: 'runs' });
+const organizationWindowedError = (
+  breach: WindowedQuotaBreach
+): DomainError => {
+  const cost = breach.metric === 'cost_usd';
+  const refusal = organizationQuotaRefusal({
+    metric: cost ? 'cost_usd' : 'runs',
+  });
   return new DomainError(
     'QUOTA_EXCEEDED',
-    `The organization has used its ${breach.limit} runs for this window.`,
+    cost
+      ? `The organization has spent its ${breach.limit} USD for this window.`
+      : `The organization has used its ${breach.limit} runs for this window.`,
     {
       ...refusal?.meta,
       metric: breach.metric,
@@ -141,6 +148,31 @@ const countError = (breach: CountQuotaBreach): DomainError => {
 };
 
 /**
+ * A cost cap over a window it priced none of. An organization's names no
+ * quota, which no project's credential can read.
+ */
+const unpricedError = (breach: WindowedQuotaBreach): DomainError => {
+  const organization = breach.scope === 'organization';
+  return new DomainError(
+    'QUOTA_UNENFORCEABLE',
+    `${
+      organization
+        ? "The organization's cost quota"
+        : `Cost quota ${breach.quotaId}`
+    } cannot be enforced: the current window metered usage but priced none of it.`,
+    {
+      ...(organization ? {} : { quota_id: breach.quotaId }),
+      metric: breach.metric,
+      limit: breach.limit,
+      window: breach.window,
+      // The operator's next action is to price exactly these. Without them
+      // the refusal reports that a price is missing but not which.
+      unpriced_rows: breach.unpricedRows ?? [],
+    }
+  );
+};
+
+/**
  * The DomainError for a breach — the shared source of the response body across
  * every enforcement point (the request middleware and the token/cost generation
  * gate). Error meta keys are snake_case to match the external REST contract.
@@ -172,23 +204,11 @@ export const quotaBreachError = (breach: QuotaBreach): DomainError => {
     );
   }
 
-  if (breach.reason === 'unpriced_usage') {
-    return new DomainError(
-      'QUOTA_UNENFORCEABLE',
-      `Cost quota ${breach.quotaId} cannot be enforced: the current window metered usage but priced none of it.`,
-      {
-        quota_id: breach.quotaId,
-        metric: breach.metric,
-        limit: breach.limit,
-        window: breach.window,
-        // The operator's next action is to price exactly these. Without them
-        // the refusal reports that a price is missing but not which.
-        unpriced_rows: breach.unpricedRows ?? [],
-      }
-    );
-  }
+  if (breach.reason === 'unpriced_usage') return unpricedError(breach);
 
-  if (breach.scope === 'organization') return organizationRunsError(breach);
+  if (breach.scope === 'organization') {
+    return organizationWindowedError(breach);
+  }
 
   return new DomainError(
     'QUOTA_EXCEEDED',

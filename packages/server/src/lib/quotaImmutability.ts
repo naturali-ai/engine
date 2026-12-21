@@ -6,10 +6,19 @@
  * never drift apart on what "immutable" means.
  */
 
+import {
+  canonicalSelector,
+  type ProviderTagSelector,
+} from './quotaProviderSelector';
+
+const isSelector = (value: unknown): value is ProviderTagSelector => {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+};
+
 /**
  * The fields fixed at creation. `limit` and `mode` are the only mutable ones: a
- * quota's identity is
- * `(project, scope, scope_ref, metric, window, meter_type)` and its window
+ * quota's identity is `(project, scope, scope_ref, metric, window,
+ * meter_type)` plus its provider selector (`SELECTOR_FIELDS`), and its window
  * counters are keyed to that identity, so changing any of it in place would
  * silently re-point live counters at what is really a different cap.
  * `PATCH /quotas/{id}` accepts only `limit`/`mode`, so this is also exactly the
@@ -22,6 +31,34 @@ export const QUOTA_IMMUTABLE_FIELDS = [
   'window',
   'meterType',
 ] as const;
+
+/** The selector half of a quota's identity, compared by value. */
+const SELECTOR_FIELDS = {
+  providerSystemTags: 'provider_system_tags',
+  excludeProviderSystemTags: 'exclude_provider_system_tags',
+} as const;
+
+/** The selector half: a declared selector must list what the stored one lists. */
+const validateSelectorFields = (args: {
+  next: Partial<Record<keyof typeof SELECTOR_FIELDS, unknown>>;
+  current: Partial<
+    Record<keyof typeof SELECTOR_FIELDS, ProviderTagSelector | null>
+  >;
+}): string | null => {
+  for (const [field, wireName] of Object.entries(SELECTOR_FIELDS) as Array<
+    [keyof typeof SELECTOR_FIELDS, string]
+  >) {
+    const next = args.next[field];
+    if (next === undefined) continue;
+    const declared = isSelector(next) ? next : null;
+    if (
+      canonicalSelector(declared) !== canonicalSelector(args.current[field])
+    ) {
+      return `${wireName} is immutable and cannot be changed after creation. Replace the quota instead.`;
+    }
+  }
+  return null;
+};
 
 const WIRE_NAMES: Record<(typeof QUOTA_IMMUTABLE_FIELDS)[number], string> = {
   scope: 'scope',
@@ -55,6 +92,8 @@ export const validateQuotaImmutableFields = (args: {
     metric?: unknown;
     window?: unknown;
     meterType?: unknown;
+    providerSystemTags?: unknown;
+    excludeProviderSystemTags?: unknown;
   };
   current: {
     scope: string;
@@ -62,8 +101,12 @@ export const validateQuotaImmutableFields = (args: {
     metric: string;
     window: string;
     meterType: string | null;
+    providerSystemTags?: ProviderTagSelector | null;
+    excludeProviderSystemTags?: ProviderTagSelector | null;
   };
 }): string | null => {
+  const selectorError = validateSelectorFields(args);
+  if (selectorError) return selectorError;
   for (const field of QUOTA_IMMUTABLE_FIELDS) {
     const next = args.next[field];
     if (next === undefined) continue;
