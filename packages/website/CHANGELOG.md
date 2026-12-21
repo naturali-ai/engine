@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.191.0](https://github.com/naturali-ai/engine/compare/v0.190.0...v0.191.0) (2026-12-21)
+
+### Bug Fixes
+
+* **server:** refuse an agent whose policy_ids grant a tool's action on no resource ([#2617](https://github.com/naturali-ai/engine/issues/2617)) ([b1cfcbb](https://github.com/naturali-ai/engine/commit/b1cfcbb51bb49a55d9ea86b7299483966cdacf99))
+
+### Features
+
+* **quotas:** cost_usd quotas at organization and ai_provider scope, filtered by provider tags ([#2618](https://github.com/naturali-ai/engine/issues/2618)) ([c1e228f](https://github.com/naturali-ai/engine/commit/c1e228f3a21067b26db37341989f089a193a8e46))
+
 # [0.190.0](https://github.com/naturali-ai/engine/compare/v0.189.0...v0.190.0) (2026-12-21)
 
 ### Features
