@@ -25,20 +25,12 @@ export type EmbeddingSpender = {
     : K;
 }[keyof Needs];
 
-/** What `action`'s route checks on its caller beyond the action. */
-const runtimeNeedsOf = (action: string): readonly CarriedAction[] => {
-  return Object.hasOwn(ACTION_RUNTIME_NEEDS, action)
-    ? ACTION_RUNTIME_NEEDS[action as keyof Needs]
-    : [];
-};
-
-/** The embedding spend `action`'s route checks, as the table declares it. */
+/**
+ * The embedding spend `action`'s route checks, as the table declares it. A
+ * spender listing another need first fails typecheck here.
+ */
 export const embeddingSpendOf = (
   action: EmbeddingSpender
 ): typeof EMBEDDING_SPEND => {
-  const spend = runtimeNeedsOf(action).find((need) => {
-    return need.action === EMBEDDING_SPEND.action;
-  });
-  if (!spend) throw new Error(`${action} declares no embedding spend.`);
-  return EMBEDDING_SPEND;
+  return ACTION_RUNTIME_NEEDS[action][0];
 };
