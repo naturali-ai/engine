@@ -18,11 +18,11 @@ import {
   type DeployedResource,
   deployedResourceOf,
 } from './formationsComparison';
+import { deployedWorkingTemplate } from './formationsConditions';
 import {
   buildAuditableParameters,
   buildDependencyGraph,
   type FormationSrnOf,
-  resolveWorkingTemplate,
   topologicalSort,
 } from './formationsHelpers';
 import {
@@ -298,7 +298,11 @@ export const applyFormationTemplate = async (args: {
 }): Promise<void> => {
   const { formation, template, existingResources, operation, parameters } =
     args;
-  const workingTemplate = resolveWorkingTemplate({ template, parameters });
+  const workingTemplate = deployedWorkingTemplate({
+    template,
+    parameters,
+    previous: formation.resolvedParameters,
+  });
 
   const graph = buildDependencyGraph(workingTemplate);
   const sortedOrder = topologicalSort(graph)!;

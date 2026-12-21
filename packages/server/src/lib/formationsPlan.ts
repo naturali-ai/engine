@@ -5,6 +5,7 @@ import {
   collectAuthorizationDenials,
 } from './formationsAuthorization';
 import { deployedResourceOf } from './formationsComparison';
+import { applyFormationConditions } from './formationsConditions';
 import { buildDependencyGraph, topologicalSort } from './formationsHelpers';
 import { resolveParameterValues } from './formationsParameters';
 import {
@@ -20,6 +21,34 @@ import type {
   PlanResult,
 } from './formationsTypes';
 
+/** The formation a plan compares against, and what its ledger holds. */
+const deployedStateOf = async (args: {
+  projectId: number;
+  formationId?: string;
+}) => {
+  const existingMap = new Map<string, string>();
+  const lastAppliedMap = new Map<string, Record<string, unknown> | null>();
+  const deployedFormation = args.formationId
+    ? await db.Formation.findOne({
+        where: { publicId: args.formationId, projectId: args.projectId },
+      })
+    : null;
+  const existingResources = deployedFormation
+    ? await db.FormationResource.findAll({
+        where: { formationId: deployedFormation.id as number },
+      })
+    : [];
+  for (const r of existingResources) {
+    if (r.physicalResourceId)
+      existingMap.set(r.logicalId, r.physicalResourceId);
+    lastAppliedMap.set(
+      r.logicalId,
+      r.lastAppliedProperties as Record<string, unknown> | null
+    );
+  }
+  return { existingMap, lastAppliedMap, existingResources, deployedFormation };
+};
+
 export const planFormation = async (args: {
   projectId: number;
   projectPublicId: string;
@@ -28,43 +57,26 @@ export const planFormation = async (args: {
   parameters?: Record<string, string>;
   authorize: FormationAuthorizer;
 }): Promise<PlanResult> => {
-  const graph = buildDependencyGraph(args.template);
+  const { existingMap, lastAppliedMap, existingResources, deployedFormation } =
+    await deployedStateOf(args);
+
+  // What this deploy would apply: the resources its parameters hold true.
+  const conditioned = applyFormationConditions({
+    template: args.template,
+    parameters: args.parameters,
+    previous: deployedFormation?.resolvedParameters,
+  });
+  const template = conditioned.template;
+  const graph = buildDependencyGraph(template);
   const sortedOrder = topologicalSort(graph) ?? [];
-
-  const existingMap = new Map<string, string>();
-  const lastAppliedMap = new Map<string, Record<string, unknown> | null>();
-  let existingResources: InstanceType<(typeof db)['FormationResource']>[] = [];
-  let deployedFormation: InstanceType<(typeof db)['Formation']> | null = null;
-  if (args.formationId) {
-    const formation = await db.Formation.findOne({
-      where: { publicId: args.formationId, projectId: args.projectId },
-    });
-    if (formation) {
-      deployedFormation = formation;
-      existingResources = await db.FormationResource.findAll({
-        where: {
-          formationId: formation.id as number,
-        },
-      });
-      for (const r of existingResources) {
-        if (r.physicalResourceId)
-          existingMap.set(r.logicalId, r.physicalResourceId);
-        lastAppliedMap.set(
-          r.logicalId,
-          r.lastAppliedProperties as Record<string, unknown> | null
-        );
-      }
-    }
-  }
-
-  const resolvedParams = resolveParameterValues(args.template, args.parameters);
-  const templateResourceKeys = new Set(Object.keys(args.template.resources));
+  const resolvedParams = resolveParameterValues(template, args.parameters);
+  const templateResourceKeys = new Set(Object.keys(template.resources));
 
   const changes: PlanChange[] = await Promise.all(
     sortedOrder.map((logicalId) => {
       return planResourceChange({
         logicalId,
-        decl: args.template.resources[logicalId],
+        decl: template.resources[logicalId],
         physicalResourceId: existingMap.get(logicalId),
         projectId: args.projectId,
         resolvedParams,
@@ -96,7 +108,7 @@ export const planFormation = async (args: {
   const unauthorizedActions = await collectAuthorizationDenials({
     authorize: args.authorize,
     requests: await collectApplyAuthorizationRequests({
-      template: args.template,
+      template,
       existingResources,
     }),
   });
@@ -112,5 +124,6 @@ export const planFormation = async (args: {
     changes: redactPlanChanges({ changes: [...changes, ...orphanedChanges] }),
     ...(unauthorizedActions.length > 0 ? { unauthorizedActions } : {}),
     ...(deployedTemplateErrors.length > 0 ? { deployedTemplateErrors } : {}),
+    ...(conditioned.leftOut.length > 0 ? { leftOut: conditioned.leftOut } : {}),
   };
 };

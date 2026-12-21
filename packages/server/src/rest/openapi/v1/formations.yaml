@@ -913,6 +913,26 @@ components:
             default must be supplied in the `parameters` field of the deploy
             request.
           nullable: true
+        conditions:
+          type: object
+          additionalProperties: true
+          nullable: true
+          description: >
+            Named boolean expressions over the template's parameters, each one
+            object of `equals` (two operands, each a literal or `{ "param":
+            "Name" }`), `not` (an expression), `and` / `or` (a non-empty list
+            of expressions) or `condition` (another condition's name). A
+            resource naming a condition that is false is left out of the
+            deploy, with every list entry, `depends_on` entry and output that
+            names it; a deploy that makes it true creates the resource, and one
+            that makes it false again deletes it. A condition may not read a
+            `no_echo` parameter, whose value is never recorded; an omitted
+            `use_previous_value` parameter reads the value the last deploy
+            recorded.
+          example:
+            HasClient:
+              not:
+                equals: [{ param: ClientId }, '']
         resources:
           type: object
           additionalProperties:
@@ -2814,6 +2834,13 @@ components:
             type: string
           description: Explicit dependency list. In addition to implicit `ref` dependencies.
           nullable: true
+        condition:
+          type: string
+          description: >
+            The name of one of the template's `conditions`. While it is false
+            the resource is left out of the deploy, and a single reference to it
+            from another resource (outside a list) is refused with 400
+            VALIDATION_FAILED: give that resource the same condition.
         deletion_policy:
           type: string
           enum:
@@ -3085,6 +3112,21 @@ components:
             reports it. Absent when it validates or no formation is compared.
           items:
             $ref: '#/components/schemas/ValidationError'
+        left_out:
+          type: array
+          description: >-
+            The resources a false condition leaves out of this deploy, which
+            `changes` therefore does not plan. Absent when none.
+          items:
+            type: object
+            required: [logical_id, condition]
+            properties:
+              logical_id:
+                type: string
+                example: LinkedInClient
+              condition:
+                type: string
+                example: HasClient
 
     UnauthorizedFormationAction:
       type: object

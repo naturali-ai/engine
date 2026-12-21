@@ -5,7 +5,8 @@ info:
   description:
     "Spend bindings: a ledger account that pays an organization's priced
     usage. Each priced meter row the binding charges is a transfer from its
-    payer; new spend its payer cannot pay is refused."
+    payer; new spend its payer cannot pay, or past its monthly limit, is
+    refused."
   contact:
     name: naturali engine Team
     url: https://github.com/naturali-ai/engine
@@ -181,7 +182,9 @@ paths:
         - Spend Bindings
       summary: Update a spend binding
       description: 'Replaces `to`, `charges` (each key given), `refuse_at`,
-        `low_balance` or `description`. `payer` and `pays_for` are not
+        `low_balance`, `monthly_limit`, `monthly_limit_mode` or
+        `description`. A limit below what the binding charged this month
+        refuses its next charged call. `payer` and `pays_for` are not
         accepted: a binding pays for one organization from one account.
         Unrestricted credential only.'
       operationId: updateSpendBinding
@@ -317,6 +320,21 @@ components:
         "A decimal in the ledger's scale: a charge taking the payer to or
         below it fires `spend_bindings.balance_low`; `null` fires none."
       example: '5.00'
+    MonthlyLimit:
+      type: string
+      nullable: true
+      description:
+        "A non-negative decimal in the ledger's scale: what the binding may
+        charge in a UTC calendar month; `null` sets no limit."
+      example: '100.00'
+    MonthlyLimitMode:
+      type: string
+      enum: [enforce, monitor]
+      description:
+        "`enforce` refuses a call the binding charges once the month's
+        charges reach `monthly_limit`; `monitor` refuses nothing. Both fire
+        `spend_bindings.monthly_limit_exceeded` once a month when the
+        charges reach it."
     SpendBinding:
       type: object
       required:
@@ -329,6 +347,9 @@ components:
         - charges
         - refuse_at
         - low_balance
+        - monthly_limit
+        - monthly_limit_mode
+        - monthly_charged
         - description
         - created_at
         - updated_at
@@ -386,6 +407,16 @@ components:
           $ref: '#/components/schemas/RefuseAt'
         low_balance:
           $ref: '#/components/schemas/LowBalance'
+        monthly_limit:
+          $ref: '#/components/schemas/MonthlyLimit'
+        monthly_limit_mode:
+          $ref: '#/components/schemas/MonthlyLimitMode'
+        monthly_charged:
+          type: string
+          description:
+            "What the binding charged in the current UTC calendar month, a
+            decimal in the ledger's scale"
+          example: '42.50'
         description:
           type: string
           nullable: true
@@ -441,6 +472,13 @@ components:
           default: at_floor
         low_balance:
           $ref: '#/components/schemas/LowBalance'
+        monthly_limit:
+          $ref: '#/components/schemas/MonthlyLimit'
+        monthly_limit_mode:
+          description: How `monthly_limit` applies; `enforce` by default
+          allOf:
+            - $ref: '#/components/schemas/MonthlyLimitMode'
+          default: enforce
         description:
           type: string
           nullable: true
@@ -460,6 +498,10 @@ components:
           $ref: '#/components/schemas/RefuseAt'
         low_balance:
           $ref: '#/components/schemas/LowBalance'
+        monthly_limit:
+          $ref: '#/components/schemas/MonthlyLimit'
+        monthly_limit_mode:
+          $ref: '#/components/schemas/MonthlyLimitMode'
         description:
           type: string
           nullable: true

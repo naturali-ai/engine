@@ -6,7 +6,9 @@ import {
   declareDenialCodes,
   declareOrganizationQuotaRefusals,
   isDeclaredDenialCode,
+  ORGANIZATION_REFUSAL_KEYS,
   organizationQuotaRefusal,
+  type OrganizationRefusalMetric,
   parseDenialCodes,
   parseOrganizationQuotaRefusals,
 } from 'src/errors';
@@ -608,11 +610,11 @@ describe('parseDenialCodes', () => {
   });
 });
 
-describe.each([
-  ['storage_bytes', 'organization_storage_refusal'],
-  ['runs', 'organization_runs_refusal'],
-  ['triggers', 'organization_triggers_refusal'],
-] as const)('parseOrganizationQuotaRefusals: %s', (metric, key) => {
+describe.each(
+  Object.entries(ORGANIZATION_REFUSAL_KEYS) as Array<
+    [OrganizationRefusalMetric, string]
+  >
+)('parseOrganizationQuotaRefusals: %s', (metric, key) => {
   const parseRefusal = (config: unknown) => {
     return parseOrganizationQuotaRefusals({ config, source: 'cfg' })[metric];
   };

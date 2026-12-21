@@ -320,7 +320,57 @@ Rules:
 - **`properties`** — resource-specific properties (snake_case, matching the REST API body fields)
 - **`depends_on`** — explicit dependencies in addition to implicit `ref` and `ref_attr` dependencies
 - **`deletion_policy`** — what happens to the physical resource when it is removed from the stack: `delete` (default) deletes it; `retain` keeps it alive and only removes the formation record
+- **`condition`** — the name of one of the template's [`conditions`](#conditions): while it is false the resource is left out of the deploy
 - **`metadata`** — arbitrary key/value stored on the resource record
+
+### Conditions
+
+`conditions` names boolean expressions over the parameters; a resource whose
+`condition` is false is left out of the deploy. Declare an integration before
+its credentials exist, and turn it on by setting the parameter:
+
+```yaml
+parameters:
+  ClientId: { type: string, default: '', use_previous_value: true }
+conditions:
+  HasClient:
+    not: { equals: [{ param: ClientId }, ''] }
+resources:
+  Client:
+    type: oauth_client
+    condition: HasClient
+    properties: { name: linkedin, client_id: { param: ClientId }, ... }
+  Profile:
+    type: tool
+    condition: HasClient
+    properties: { ..., auth: { type: oauth_connection, oauth_client_id: { ref: Client } } }
+  Agent:
+    type: agent
+    properties:
+      tool_bindings:
+        - tool_id: { ref: Profile }   # dropped while HasClient is false
+outputs:
+  client_id: { ref: Client }          # dropped while HasClient is false
+```
+
+| Expression | True when |
+| --- | --- |
+| `{ equals: [a, b] }` | the two operands are equal; each is a literal or `{ param: Name }` |
+| `{ not: e }` | `e` is false |
+| `{ and: [e, ...] }` / `{ or: [e, ...] }` | every / any `e` is true |
+| `{ condition: Name }` | the condition `Name` is true |
+
+- A false condition leaves out its resources and every list entry, `depends_on`
+  entry and output that names one (by `ref`, `srn`, `ref_attr` or a `sub`
+  token). Any other reference to it is `400 VALIDATION_FAILED`: give its holder
+  the same condition.
+- The stored template keeps every condition: a deploy that makes one true
+  creates its resources, one that makes it false again deletes them.
+- An omitted `use_previous_value` parameter reads the value the last deploy
+  recorded. A condition may not read a `no_echo` parameter, whose value is
+  never recorded.
+- `validate` warns which resources the given parameters (or the defaults) leave
+  out; `plan` lists them in `left_out` and plans no change for them.
 
 ### Ref Expressions
 

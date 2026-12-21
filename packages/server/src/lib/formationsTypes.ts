@@ -35,10 +35,14 @@ export type ResourceDeclaration = {
   depends_on?: string[];
   metadata?: Record<string, unknown>;
   deletion_policy?: 'delete' | 'retain';
+  /** A name in the template's `conditions`: false leaves the resource out of the deploy. */
+  condition?: string;
 };
 
 export type FormationTemplate = {
   parameters?: Record<string, ParameterDeclaration>;
+  /** Named boolean expressions over the parameters (`formationsConditions.ts`). */
+  conditions?: Record<string, unknown>;
   resources: Record<string, ResourceDeclaration>;
   outputs?: Record<string, RefExpression | unknown>;
   metadata?: Record<string, unknown>;
@@ -495,6 +499,8 @@ export type PlanResult = {
   unauthorizedActions?: FormationAuthorizationDenial[];
   /** What the compared formation's stored template breaks; omitted when none. */
   deployedTemplateErrors?: ValidationError[];
+  /** The resources a false condition leaves out of this deploy; omitted when none. */
+  leftOut?: { logicalId: string; condition: string }[];
 };
 
 export type FormationEvent = {
@@ -564,6 +570,7 @@ export type PlanResultWire = {
   changes: PlanChangeWire[];
   unauthorized_actions?: FormationAuthorizationDenialWire[];
   deployed_template_errors?: ValidationError[];
+  left_out?: { logical_id: string; condition: string }[];
 };
 
 export type FormationEventWire = {
@@ -606,6 +613,13 @@ export const planResultToWire = (plan: PlanResult): PlanResultWire => {
       : {}),
     ...(plan.deployedTemplateErrors
       ? { deployed_template_errors: plan.deployedTemplateErrors }
+      : {}),
+    ...(plan.leftOut
+      ? {
+          left_out: plan.leftOut.map((entry) => {
+            return { logical_id: entry.logicalId, condition: entry.condition };
+          }),
+        }
       : {}),
   };
 };

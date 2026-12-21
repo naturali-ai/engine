@@ -1074,6 +1074,11 @@ export const ERROR_CODES = {
     description:
       "The account a spend binding charges this organization's priced usage to is at or below its floor, so a model call or embedding write the binding charges is refused; `meta` carries `balance` and `min_balance`. A deployment may register its own code for it (`organization_wallet_refusal`).",
   },
+  SPEND_LIMIT_REACHED: {
+    httpStatus: 429,
+    description:
+      "The organization's spend binding has charged its `monthly_limit` this UTC calendar month and its `monthly_limit_mode` is `enforce`, so a model call or embedding write the binding charges is refused until the month turns or the limit is raised; `meta` carries `used` and `limit`. A deployment may register its own code for it (`organization_spend_limit_refusal`).",
+  },
   ACTOR_SPEND_UNPAYABLE: {
     httpStatus: 402,
     description:
