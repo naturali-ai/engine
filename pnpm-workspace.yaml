@@ -5,9 +5,9 @@ packages:
 #   no-downgrade trust policy below (possible package takeover). Keep the CLI at
 #   its current version rather than weakening the trust guard; revisit once
 #   spectral ships a release without the flagged rollup.
-# - typescript@7.x (tsgo native port) breaks the toolchain: @hey-api/openapi-ts
-#   (SDK generator) and @typescript-eslint/typescript-estree both fail against
-#   it. Stay on 6.x until those support TS 7.
+# - typescript: every package compiles with 7. The root's 6 serves the tools that
+#   read the compiler API 7 does not expose: @hey-api/openapi-ts (the SDK
+#   generator), typescript-eslint and tests/harness.
 updateConfig:
   ignoreDependencies:
     - '@stoplight/spectral-cli'
