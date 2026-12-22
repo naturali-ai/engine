@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: Cite this software with the metadata below.
+title: '@naturali/control'
+abstract: Supervisory control in closed loop, derived from Malha 1.0.
+type: software
+license: Apache-2.0
+authors:
+  - given-names: Ennio
+    family-names: Politi Lopes

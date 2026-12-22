@@ -1,0 +1,321 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {
+  authorize,
+  type JsonObject,
+  type JsonValue,
+  type Kind,
+  validateConfig,
+  validateKind,
+} from 'src/index';
+
+type Refusal = {
+  name: string;
+  kind: string;
+  set?: Record<string, JsonValue>;
+  remove?: string[];
+  problem: { code: string; at: string };
+};
+
+const readJson = (file: string) => {
+  return JSON.parse(
+    fs.readFileSync(path.join(__dirname, '../../../conformance', file), 'utf-8')
+  );
+};
+
+const kindJson = (name: string): JsonObject => {
+  return readJson(`kinds/${name}.json`);
+};
+
+const refusals: Refusal[] = readJson('kind-refusals.json');
+
+/** The object or list that holds what a pointer names, and its last step. */
+const locate = (root: JsonObject, pointer: string) => {
+  const steps = pointer.split('/').slice(1);
+  const last = steps.pop() ?? '';
+  let holder = root;
+  for (const step of steps) {
+    const next = (holder[step] ??= {});
+    holder = next as JsonObject;
+  }
+  return { holder, last };
+};
+
+const change = (args: {
+  kind: string;
+  set?: Record<string, JsonValue>;
+  remove?: string[];
+}): JsonObject => {
+  const kind = kindJson(args.kind);
+  for (const [pointer, value] of Object.entries(args.set ?? {})) {
+    const { holder, last } = locate(kind, pointer);
+    holder[last] = value;
+  }
+  for (const pointer of args.remove ?? []) {
+    const { holder, last } = locate(kind, pointer);
+    delete holder[last];
+  }
+  return kind;
+};
+
+const found = (kind: JsonValue) => {
+  return validateKind(kind).problems.map(({ code, at }) => {
+    return { code, at };
+  });
+};
+
+const accepted = (json: JsonValue): Kind => {
+  const { kind, problems } = validateKind(json);
+  expect(problems).toEqual([]);
+  if (!kind) throw new Error('the kind was refused');
+  return kind;
+};
+
+const bind = (id: string, type = 'user') => {
+  return [{ type, id }];
+};
+
+const RESTOCK_CONFIG = {
+  subject: 'store:1',
+  min: 5,
+  restock_level: 10,
+  target: 20,
+  lead_time: 3600,
+  max_silence: 600,
+  roles: {
+    meter: bind('m', 'service'),
+    buyer: bind('b', 'agent'),
+    reviewer: bind('r'),
+    provisioner: bind('p'),
+  },
+};
+
+const FOUR_EYES_CONFIG = {
+  subject: 'repo:1',
+  n: 2,
+  ttl: 60,
+  confirm_within: 60,
+  roles: {
+    proposer: bind('ana'),
+    approver: [...bind('ana'), ...bind('bia')],
+    executor: bind('x', 'agent'),
+    meter: bind('m', 'service'),
+    provisioner: bind('p'),
+  },
+};
+
+describe('validateKind', () => {
+  test.each(['restock', 'four-eyes'])('accepts %s', (name) => {
+    accepted(kindJson(name));
+  });
+
+  test.each(refusals)('refuses $name', ({ problem, ...edit }) => {
+    expect(found(change(edit))).toContainEqual(problem);
+    expect(validateKind(change(edit)).kind).toBeNull();
+  });
+
+  test('every refusal says what is wrong', () => {
+    for (const { problem, ...edit } of refusals) {
+      const { problems } = validateKind(change(edit));
+      const said = problems.find(({ at }) => {
+        return at === problem.at;
+      });
+      expect(said?.message).toMatch(/\w/);
+    }
+  });
+
+  test('refuses both kinds when no person can settle', () => {
+    const settle = ['/machine/default/settle', '/events/settle'];
+    const restock = change({
+      kind: 'restock',
+      set: { '/roles/reviewer/events': ['resolve'] },
+      remove: [...settle, '/machine/states/review_overdue/on/settle'],
+    });
+    const fourEyes = change({
+      kind: 'four-eyes',
+      set: { '/roles/approver/events': ['approve'] },
+      remove: [...settle, '/machine/states/review/on/settle'],
+    });
+    expect(found(restock)).toContainEqual({
+      code: 'bad_settle',
+      at: '/machine/states/review_overdue',
+    });
+    expect(found(fourEyes)).toContainEqual({
+      code: 'bad_settle',
+      at: '/machine/states/review',
+    });
+  });
+
+  test('keeps the extension and ignores what is in it', () => {
+    accepted(change({ kind: 'restock', set: { '/x': { any: [1] } } }));
+  });
+
+  test('refuses a handler that costs too much', () => {
+    const row = (index: number): JsonObject => {
+      return {
+        id: `row-${index}`,
+        when: { some: [[], { '==': [{ var: 'item.a' }, 1] }] },
+        status: 'OK',
+        reason: 'level_ok',
+      };
+    };
+    const at = '/machine/states/normal/on/tick';
+    const rows = Array.from({ length: 127 }, (_, index) => {
+      return row(index);
+    });
+    const kind = change({
+      kind: 'restock',
+      set: { [`${at}/rows`]: [...rows, { ...row(127), when: true }] },
+    });
+    expect(found(kind)).toEqual([{ code: 'too_costly', at }]);
+  });
+
+  test('refuses a kind over 256 KiB', () => {
+    const kind = change({
+      kind: 'restock',
+      set: { '/x': 'é'.repeat(130 * 1024) },
+    });
+    expect(found(kind)).toEqual([{ code: 'too_large', at: '/' }]);
+  });
+
+  test.each<JsonValue>([
+    null,
+    1,
+    'x',
+    [],
+    {},
+    { format: 'kind/1' },
+    { x: 1 / 0 },
+  ])('refuses %j without throwing', (value) => {
+    expect(found(value)).not.toEqual([]);
+  });
+});
+
+describe('validateConfig', () => {
+  const check = (config: JsonValue, name = 'restock') => {
+    const { memory, problems } = validateConfig({
+      kind: accepted(kindJson(name)),
+      config,
+    });
+    const places = problems.map(({ code, at }) => {
+      return { code, at };
+    });
+    return { memory, places };
+  };
+
+  test('answers the initial memory', () => {
+    expect(check(RESTOCK_CONFIG)).toEqual({ memory: {}, places: [] });
+    expect(check(FOUR_EYES_CONFIG, 'four-eyes')).toEqual({
+      memory: { proposer: '', proposal: 0, approvers: [] },
+      places: [],
+    });
+  });
+
+  test.each([
+    ['a missing field', { min: undefined }, 'bad_value', '/min'],
+    ['a field nobody declared', { extra: 1 }, 'bad_value', '/extra'],
+    ['a value of another type', { min: '5' }, 'bad_value', '/min'],
+    ['an empty subject', { subject: '' }, 'bad_value', '/subject'],
+    ['an invariant', { min: 10 }, 'invariant_violated', '/config_invariants/0'],
+  ])('refuses %s', (_name, edit, code, at) => {
+    const config = JSON.parse(JSON.stringify({ ...RESTOCK_CONFIG, ...edit }));
+    expect(check(config)).toEqual({ memory: null, places: [{ code, at }] });
+  });
+
+  test.each([
+    ['nobody', { reviewer: [] }, '/roles/reviewer'],
+    ['a name alone', { reviewer: 'r' }, '/roles/reviewer'],
+    ['no id', { reviewer: [{ type: 'user' }] }, '/roles/reviewer/0'],
+    [
+      'more than who it is',
+      { reviewer: [{ type: 'user', id: 'r', kind: 'human' }] },
+      '/roles/reviewer/0',
+    ],
+    ['a role nobody declared', { boss: bind('z') }, '/roles/boss'],
+  ])('refuses a role bound to %s', (_name, edit, at) => {
+    const roles = { ...RESTOCK_CONFIG.roles, ...edit };
+    expect(check({ ...RESTOCK_CONFIG, roles })).toEqual({
+      memory: null,
+      places: [{ code: 'bad_role', at }],
+    });
+  });
+
+  test('refuses an initial memory outside its schema or its size', () => {
+    const start = (edit: Record<string, JsonValue>) => {
+      const kind = accepted(change({ kind: 'four-eyes', set: edit }));
+      return validateConfig({ kind, config: FOUR_EYES_CONFIG }).problems;
+    };
+    expect(start({ '/memory/initial/proposal': -1 })).toMatchObject([
+      { code: 'bad_memory', at: '/memory/initial/proposal' },
+    ]);
+    expect(
+      start({ '/memory/initial/proposal': { '-': ['a', 1] } })
+    ).toMatchObject([{ code: 'bad_memory', at: '/memory/initial/proposal' }]);
+    expect(start({ '/memory/max_bytes': 8 })).toMatchObject([
+      { code: 'bad_memory', at: '/memory/max_bytes' },
+    ]);
+  });
+
+  test.each<JsonValue>([null, [], 'x', { subject: '\ud800' }])(
+    'refuses %j without throwing',
+    (config) => {
+      expect(check(config).memory).toBeNull();
+    }
+  );
+
+  test('does not take an inherited name for a value', () => {
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: { '/config/required/7': 'constructor' },
+      })
+    );
+    expect(
+      validateConfig({ kind, config: RESTOCK_CONFIG }).problems
+    ).toMatchObject([{ code: 'bad_value', at: '/constructor' }]);
+  });
+});
+
+describe('authorize', () => {
+  const ask = (
+    type: string,
+    principal: { type: string; id: string; kind: 'agent' | 'human' | 'service' }
+  ) => {
+    return authorize({
+      kind: accepted(kindJson('four-eyes')),
+      config: FOUR_EYES_CONFIG,
+      type,
+      principal,
+    });
+  };
+  const person = (id: string) => {
+    return { type: 'user', id, kind: 'human' as const };
+  };
+
+  test.each([
+    ['propose', person('ana'), 'allowed'],
+    ['approve', person('bia'), 'allowed'],
+    ['close', person('p'), 'allowed'],
+    ['propose', person('bia'), 'forbidden'],
+    ['close', person('ana'), 'forbidden'],
+    ['approve', person('p'), 'forbidden'],
+    ['approve', person('nobody'), 'forbidden'],
+    ['propose', { type: 'agent', id: 'ana', kind: 'human' }, 'forbidden'],
+    ['propose', { type: 'user', id: 'ana', kind: 'agent' }, 'forbidden'],
+    ['tick', person('ana'), 'forbidden'],
+    ['tick', { type: 'service', id: 'm', kind: 'service' }, 'forbidden'],
+    ['unknown', person('ana'), 'forbidden'],
+    ['constructor', person('ana'), 'forbidden'],
+  ] as const)('%s by %j is %s', (type, principal, answer) => {
+    expect(ask(type, principal)).toBe(answer);
+  });
+
+  test('a config with no roles authorizes nobody', () => {
+    const kind = accepted(kindJson('four-eyes'));
+    const principal = person('ana');
+    expect(authorize({ kind, config: {}, type: 'propose', principal })).toBe(
+      'forbidden'
+    );
+  });
+});

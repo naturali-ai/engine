@@ -47,3 +47,58 @@ can visit. It does not look inside a part it refuses. It refuses:
 
 `conformance/expr.json` holds the rules of meaning as data, for any other
 implementation to run.
+
+## Kinds
+
+A kind is the rule of a line, as data: a state machine in the format `kind/1`.
+Each state declares how evidence leaves it (`confirm`), its deadline
+(`timeout`) and what every event decides (`on`, or `default`).
+`conformance/kinds` holds two: `restock` and `four-eyes`.
+
+`validateKind(json)` runs at publication and answers `{ kind, problems }`: the
+kind and no problems, or `null` and each problem with its `code`, its place as a
+JSON Pointer and a message. The flow of the machine is read once every name and
+expression is accepted. It follows the machine without reading its conditions,
+so for any config and any evidence:
+
+- no state where the clock can answer `WAIT` and stay depends on evidence alone
+  to be left: it has a timeout, or an event that only people send;
+- an action leads to another state that has a timeout, and none is decided while
+  another is open;
+- an open action ends by evidence (`confirm`), or by a person, in a row with
+  `settle` of an event whose input requires `outcome`, `done` or `cancelled`.
+  Deadlines and people alone always lead to such a row.
+
+It does not prove that a condition is ever true, nor that a `confirm` reads good
+evidence.
+
+A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
+`type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
+`additionalProperties` (a boolean), `items`, `minItems`, `maxItems`,
+`minLength`, `maxLength`, `minimum`, `maximum`, `exclusiveMinimum` and
+`exclusiveMaximum`. So does the schema of the memory.
+
+`validateConfig({ kind, config })` runs when a line is created. It answers the
+declared memory the line starts with, or the problems. Every role of the kind is
+bound to at least one `{ type, id }`.
+
+`authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
+Only a provisioner sends `close`, and nobody sends a clock. The host takes
+`principal` from the credential, never from the request.
+
+`conformance/kind-refusals.json` holds one invalid kind for each refusal, as an
+edit of one of the two kinds.
+
+## Digests
+
+`digest(value)` is the SHA-256 of the canonical JSON, for what names nobody.
+`commit({ value, salt })` puts 16 random bytes first, for what a person wrote or
+is: without the salt, a value with few possibilities is found by trying each.
+`requestDigest` commits a request, and `genesis` is what the first record of a
+line follows.
+
+## Boundary
+
+The source imports `ajv`, `node:crypto` and itself. A host imports
+`@naturali/control` and no file inside it. `tests/harness/controlBoundary.test.mjs`
+holds both, the exact version of `ajv`, and the authorship credit in `NOTICE`.

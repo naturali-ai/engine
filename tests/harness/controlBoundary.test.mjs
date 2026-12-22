@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { stripComments } from './sourceText.mjs';
+
+const packagesDir = fileURLToPath(new URL('../../packages', import.meta.url));
+const controlDir = path.join(packagesDir, 'control');
+
+const coreDir = path.join(controlDir, 'src');
+
+const CREDIT = 'Derived from Malha 1.0. Copyright 2026 Ennio Politi Lopes';
+
+const read = (...segments) => {
+  return fs.readFileSync(path.join(...segments), 'utf-8');
+};
+
+/** Every module a source names: `from`, a bare import, `import()`, `require`. */
+const specifiersOf = (source) => {
+  return [
+    ...stripComments(source).matchAll(
+      /(?:\bfrom|\bimport|\brequire)\s*\(?\s*(['"`])([^'"`]+)\1/g
+    ),
+  ].map(([, , specifier]) => {
+    return specifier;
+  });
+};
+
+/** What would make the same input answer differently, or reach the world. */
+const IMPURE =
+  /\bDate\.now\b|\bnew Date\(\s*\)|\bMath\.random\b|\b(?:process|globalThis|fetch|setTimeout|setInterval|performance)\b/g;
+
+/** The hash and the schema validator; the rest is the package's own. */
+const ALLOWED = new Set(['ajv/dist/2020.js', 'node:crypto']);
+
+const coreOffences = ({ file, source }) => {
+  const imports = specifiersOf(source).filter((specifier) => {
+    if (!specifier.startsWith('.')) return !ALLOWED.has(specifier);
+    const target = path.resolve(path.dirname(file), specifier);
+    return !target.startsWith(`${coreDir}${path.sep}`);
+  });
+  const globals = stripComments(source).match(IMPURE) ?? [];
+  return [...imports, ...globals];
+};
+
+/** Only the public entry: never a file inside the package. */
+const hostOffences = (source) => {
+  return specifiersOf(source).filter((specifier) => {
+    return (
+      /^@naturali\/control\/./.test(specifier) ||
+      /(?:^|\/)packages\/control(?:\/|$)/.test(specifier) ||
+      /^\.\.?\/(?:.*\/)?control\/(?:src|dist)(?:\/|$)/.test(specifier)
+    );
+  });
+};
+
+const sourcesUnder = (dir) => {
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { recursive: true })
+    .filter((entry) => {
+      return (
+        /\.(?:[cm]?[jt]sx?)$/.test(entry) && !entry.includes('node_modules')
+      );
+    })
+    .map((entry) => {
+      return path.join(dir, entry);
+    });
+};
+
+describe('control core', () => {
+  test('the matcher sees a planted import and a planted clock', () => {
+    assert.deepEqual(
+      coreOffences({
+        file: path.join(coreDir, 'index.ts'),
+        source: `
+        import fs from 'node:fs';
+        import { db } from '../../../server/src/db';
+        import type { X } from "@naturali/engine-postgresdb";
+        import 'dotenv';
+        await import('node:net');
+        const at = Date.now() + Math.random() + new Date();
+        import { digest } from './digest';
+        import { db } from '../../server/src/db';
+        import { digest } from './kind/../digest';
+        import { createHash } from 'node:crypto';
+      `,
+      }),
+      [
+        'node:fs',
+        '../../../server/src/db',
+        '@naturali/engine-postgresdb',
+        'dotenv',
+        'node:net',
+        '../../server/src/db',
+        'Date.now',
+        'Math.random',
+        'new Date()',
+      ]
+    );
+  });
+
+  test('imports only itself, the hash and the schema validator', () => {
+    const files = sourcesUnder(coreDir);
+    assert.ok(files.length > 0);
+    for (const file of files) {
+      assert.deepEqual(coreOffences({ file, source: read(file) }), [], file);
+    }
+  });
+
+  test('has one runtime dependency, in an exact version', () => {
+    const manifest = JSON.parse(read(controlDir, 'package.json'));
+    assert.deepEqual(manifest.dependencies, { ajv: '8.20.0' });
+    assert.equal(manifest.peerDependencies, undefined);
+    assert.equal(manifest.optionalDependencies, undefined);
+  });
+});
+
+describe('control hosts', () => {
+  test('the matcher sees a planted import of an inner file', () => {
+    assert.deepEqual(
+      hostOffences(`
+        import { digest } from '@naturali/control/dist/digest.mjs';
+        import { digest } from '../../control/src/digest';
+        import { digest } from '@naturali/control';
+        import { x } from '../control';
+      `),
+      ['@naturali/control/dist/digest.mjs', '../../control/src/digest']
+    );
+  });
+
+  test('import only the public entry', () => {
+    const hosts = fs.readdirSync(packagesDir).filter((name) => {
+      return name !== 'control';
+    });
+    const files = [];
+    for (const name of hosts) {
+      files.push(...sourcesUnder(path.join(packagesDir, name, 'src')));
+      files.push(...sourcesUnder(path.join(packagesDir, name, 'tests')));
+    }
+    assert.ok(files.length > 0);
+    for (const file of files) {
+      assert.deepEqual(hostOffences(read(file)), [], file);
+    }
+  });
+});
+
+describe('control authorship', () => {
+  test('the packed package carries the credit', () => {
+    const [{ files }] = JSON.parse(
+      execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+        cwd: controlDir,
+        encoding: 'utf-8',
+      })
+    );
+    assert.ok(
+      files.some((file) => {
+        return file.path === 'NOTICE';
+      })
+    );
+    assert.ok(read(controlDir, 'NOTICE').includes(CREDIT));
+    assert.ok(read(packagesDir, '../NOTICE').includes(CREDIT));
+    assert.equal(
+      JSON.parse(read(controlDir, 'package.json')).author,
+      'Ennio Politi Lopes'
+    );
+  });
+});

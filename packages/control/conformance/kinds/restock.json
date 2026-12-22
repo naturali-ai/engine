@@ -1,0 +1,507 @@
+{
+  "format": "kind/1",
+  "key": "restock",
+  "version": 1,
+  "evaluator": "control/1",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "subject",
+      "roles",
+      "min",
+      "restock_level",
+      "target",
+      "lead_time",
+      "max_silence"
+    ],
+    "properties": {
+      "subject": {
+        "type": "string"
+      },
+      "min": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "restock_level": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "target": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "lead_time": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "max_silence": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "roles": {
+        "type": "object",
+        "required": ["meter", "buyer", "reviewer", "provisioner"]
+      }
+    }
+  },
+  "config_invariants": [
+    {
+      "<": [
+        {
+          "var": "config.min"
+        },
+        {
+          "var": "config.restock_level"
+        }
+      ]
+    },
+    {
+      "<=": [
+        {
+          "var": "config.restock_level"
+        },
+        {
+          "var": "config.target"
+        }
+      ]
+    }
+  ],
+  "roles": {
+    "meter": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "buyer": {
+      "class": "executor"
+    },
+    "reviewer": {
+      "class": "actor",
+      "events": ["resolve", "settle"],
+      "principal_kind": ["human"]
+    },
+    "provisioner": {
+      "class": "provisioner"
+    }
+  },
+  "events": {
+    "tick": {
+      "class": "clock"
+    },
+    "settle": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome", "note"],
+        "properties": {
+          "outcome": {
+            "enum": ["done", "cancelled"]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      }
+    },
+    "resolve": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["note"],
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      }
+    }
+  },
+  "statuses": ["OK", "ACT", "WAIT", "REVIEW"],
+  "reasons": {
+    "level_ok": "The level is at the minimum or above",
+    "below_min": "The level fell below the minimum",
+    "no_reading": "There is no valid reading of the level",
+    "awaiting_delivery": "Ordered, and the delivery is still on time",
+    "restocked": "A count confirmed the delivery",
+    "delivery_overdue": "The delivery did not arrive in time",
+    "sensor_silent": "The meter was silent for longer than tolerated",
+    "sensor_back": "The meter is back and the level is good",
+    "in_review": "Waiting for a person to decide",
+    "resolved": "A person closed the review",
+    "nothing_to_resolve": "There is no open review",
+    "settled": "A person said how the order ended",
+    "nothing_to_settle": "There is no overdue order to settle"
+  },
+  "inputs": [
+    {
+      "name": "level",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "stock.level"
+      },
+      "observer": "meter",
+      "after": "last_settle",
+      "max_age": 3600,
+      "pick": "latest"
+    }
+  ],
+  "memory": {
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "initial": {},
+    "max_bytes": 1024
+  },
+  "machine": {
+    "initial": "normal",
+    "states": {
+      "normal": {
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading",
+              "to": "blind"
+            },
+            "rows": [
+              {
+                "id": "below-min",
+                "when": {
+                  "<": [
+                    {
+                      "var": "inputs.level.value.qty"
+                    },
+                    {
+                      "var": "config.min"
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "below_min",
+                "to": "ordered",
+                "action": {
+                  "order_qty": {
+                    "-": [
+                      {
+                        "var": "config.target"
+                      },
+                      {
+                        "var": "inputs.level.value.qty"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "id": "ok",
+                "when": true,
+                "status": "OK",
+                "reason": "level_ok"
+              }
+            ]
+          }
+        }
+      },
+      "blind": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "back",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.level.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    ">=": [
+                      {
+                        "var": "inputs.level.value.qty"
+                      },
+                      {
+                        "var": "config.min"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "level_ok",
+              "to": "normal"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.max_silence"
+          },
+          "status": "REVIEW",
+          "reason": "sensor_silent",
+          "to": "review_silent"
+        },
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading"
+            },
+            "rows": [
+              {
+                "id": "below-min",
+                "when": true,
+                "status": "ACT",
+                "reason": "below_min",
+                "to": "ordered",
+                "action": {
+                  "order_qty": {
+                    "-": [
+                      {
+                        "var": "config.target"
+                      },
+                      {
+                        "var": "inputs.level.value.qty"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "ordered": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "restocked",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.level.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    ">=": [
+                      {
+                        "var": "inputs.level.value.qty"
+                      },
+                      {
+                        "var": "config.restock_level"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "restocked",
+              "to": "normal"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.lead_time"
+          },
+          "status": "REVIEW",
+          "reason": "delivery_overdue",
+          "to": "review_overdue"
+        },
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading"
+            },
+            "rows": [
+              {
+                "id": "awaiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_delivery"
+              }
+            ]
+          }
+        }
+      },
+      "review_overdue": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "restocked",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.level.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    ">=": [
+                      {
+                        "var": "inputs.level.value.qty"
+                      },
+                      {
+                        "var": "config.restock_level"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "restocked",
+              "to": "normal"
+            }
+          ]
+        },
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "in_review"
+            },
+            "rows": [
+              {
+                "id": "in-review",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "settle": {
+            "rows": [
+              {
+                "id": "settled",
+                "when": true,
+                "status": "OK",
+                "reason": "settled",
+                "to": "normal",
+                "settle": true
+              }
+            ]
+          }
+        }
+      },
+      "review_silent": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "sensor-back",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.level.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    ">=": [
+                      {
+                        "var": "inputs.level.value.qty"
+                      },
+                      {
+                        "var": "config.min"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "sensor_back",
+              "to": "normal"
+            }
+          ]
+        },
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "in_review"
+            },
+            "rows": [
+              {
+                "id": "below-min",
+                "when": true,
+                "status": "ACT",
+                "reason": "below_min",
+                "to": "ordered",
+                "action": {
+                  "order_qty": {
+                    "-": [
+                      {
+                        "var": "config.target"
+                      },
+                      {
+                        "var": "inputs.level.value.qty"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "resolved",
+                "when": true,
+                "status": "OK",
+                "reason": "resolved",
+                "to": "normal"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "default": {
+      "settle": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_settle"
+          }
+        ]
+      },
+      "resolve": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_resolve"
+          }
+        ]
+      }
+    }
+  }
+}

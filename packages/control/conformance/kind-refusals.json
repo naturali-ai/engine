@@ -1,0 +1,935 @@
+[
+  {
+    "name": "a key outside the format",
+    "kind": "restock",
+    "set": {
+      "/priority": 1
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/priority"
+    }
+  },
+  {
+    "name": "a row key outside the format",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/color": "red"
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/machine/states/normal/on/tick/rows/0/color"
+    }
+  },
+  {
+    "name": "another format",
+    "kind": "restock",
+    "set": {
+      "/format": "kind/2"
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/format"
+    }
+  },
+  {
+    "name": "another evaluator",
+    "kind": "restock",
+    "set": {
+      "/evaluator": "control/2"
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/evaluator"
+    }
+  },
+  {
+    "name": "a key that is not kebab-case",
+    "kind": "restock",
+    "set": {
+      "/key": "Restock_1"
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/key"
+    }
+  },
+  {
+    "name": "a version below one",
+    "kind": "restock",
+    "set": {
+      "/version": 0
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/version"
+    }
+  },
+  {
+    "name": "a missing machine",
+    "kind": "restock",
+    "remove": ["/machine"],
+    "problem": {
+      "code": "bad_format",
+      "at": "/machine"
+    }
+  },
+  {
+    "name": "a reason without a description",
+    "kind": "restock",
+    "set": {
+      "/reasons/level_ok": ""
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/reasons/level_ok"
+    }
+  },
+  {
+    "name": "a confirm that acts",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/confirm/tick/0/action": {
+        "order_qty": 1
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/machine/states/ordered/confirm/tick/0/action"
+    }
+  },
+  {
+    "name": "a confirm that sets memory",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/confirm/tick/0/set": {}
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/machine/states/ordered/confirm/tick/0/set"
+    }
+  },
+  {
+    "name": "a refusal that acts",
+    "kind": "four-eyes",
+    "set": {
+      "/machine/states/proposed/on/approve/refuse/0/action": {
+        "a": 1
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/machine/states/proposed/on/approve/refuse/0/action"
+    }
+  },
+  {
+    "name": "memory above the limit",
+    "kind": "restock",
+    "set": {
+      "/memory/max_bytes": 65537
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/memory/max_bytes"
+    }
+  },
+  {
+    "name": "an actor without events",
+    "kind": "restock",
+    "remove": ["/roles/reviewer/events"],
+    "problem": {
+      "code": "bad_format",
+      "at": "/roles/reviewer/events"
+    }
+  },
+  {
+    "name": "an observer with events",
+    "kind": "restock",
+    "set": {
+      "/roles/meter/events": ["resolve"]
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/roles/meter/events"
+    }
+  },
+  {
+    "name": "the reserved event",
+    "kind": "restock",
+    "set": {
+      "/events/close": {
+        "class": "actor"
+      }
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/events/close"
+    }
+  },
+  {
+    "name": "a schema keyword outside the subset",
+    "kind": "restock",
+    "set": {
+      "/config/properties/subject/pattern": "^a"
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/config/properties/subject/pattern"
+    }
+  },
+  {
+    "name": "a config without roles",
+    "kind": "restock",
+    "remove": ["/config/properties/roles"],
+    "problem": {
+      "code": "bad_format",
+      "at": "/config/properties/roles"
+    }
+  },
+  {
+    "name": "an unknown destination",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/to": "nowhere"
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/normal/on/tick/rows/0/to"
+    }
+  },
+  {
+    "name": "an unknown initial state",
+    "kind": "restock",
+    "set": {
+      "/machine/initial": "nowhere"
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/initial"
+    }
+  },
+  {
+    "name": "a status not declared",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/1/status": "FINE"
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/normal/on/tick/rows/1/status"
+    }
+  },
+  {
+    "name": "a reason not declared",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/1/reason": "fine"
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/normal/on/tick/rows/1/reason"
+    }
+  },
+  {
+    "name": "a refusal reason not declared",
+    "kind": "four-eyes",
+    "set": {
+      "/machine/states/proposed/on/approve/refuse/0/reason": "nope"
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/proposed/on/approve/refuse/0/reason"
+    }
+  },
+  {
+    "name": "an observer role not declared",
+    "kind": "restock",
+    "set": {
+      "/inputs/0/observer": "nobody"
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/inputs/0/observer"
+    }
+  },
+  {
+    "name": "an input not declared",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/needs": ["weight"]
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/normal/on/tick/needs/0"
+    }
+  },
+  {
+    "name": "a role event not declared",
+    "kind": "restock",
+    "set": {
+      "/roles/reviewer/events/0": "approve"
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/roles/reviewer/events/0"
+    }
+  },
+  {
+    "name": "a handled event not declared",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/later": {
+        "rows": [
+          {
+            "id": "x",
+            "when": true,
+            "status": "OK",
+            "reason": "level_ok"
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/normal/on/later"
+    }
+  },
+  {
+    "name": "a memory key not declared",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/1/set": {
+        "count": 1
+      }
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/normal/on/tick/rows/1/set/count"
+    }
+  },
+  {
+    "name": "a name every object has",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/to": "constructor"
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/normal/on/tick/rows/0/to"
+    }
+  },
+  {
+    "name": "a reserved status",
+    "kind": "restock",
+    "set": {
+      "/statuses": ["OK", "ACT", "WAIT", "REVIEW", "CONTROL_INVALID"]
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/statuses/4"
+    }
+  },
+  {
+    "name": "a reserved reason",
+    "kind": "restock",
+    "set": {
+      "/reasons/candidates_exceeded": "x"
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/reasons/candidates_exceeded"
+    }
+  },
+  {
+    "name": "a reserved memory key declared",
+    "kind": "restock",
+    "set": {
+      "/memory/schema/properties/state": {
+        "type": "string"
+      }
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/memory/schema/properties/state"
+    }
+  },
+  {
+    "name": "a reserved memory key written",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/1/set": {
+        "open_action": 0
+      }
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/machine/states/normal/on/tick/rows/1/set/open_action"
+    }
+  },
+  {
+    "name": "an input observed by a role that acts",
+    "kind": "restock",
+    "set": {
+      "/inputs/0/observer": "reviewer"
+    },
+    "problem": {
+      "code": "bad_role",
+      "at": "/inputs/0/observer"
+    }
+  },
+  {
+    "name": "an actor that sends the clock",
+    "kind": "restock",
+    "set": {
+      "/roles/reviewer/events/0": "tick"
+    },
+    "problem": {
+      "code": "bad_role",
+      "at": "/roles/reviewer/events/0"
+    }
+  },
+  {
+    "name": "an action with no executor",
+    "kind": "restock",
+    "remove": ["/roles/buyer"],
+    "problem": {
+      "code": "bad_role",
+      "at": "/roles"
+    }
+  },
+  {
+    "name": "two executors",
+    "kind": "restock",
+    "set": {
+      "/roles/second": {
+        "class": "executor"
+      }
+    },
+    "problem": {
+      "code": "bad_role",
+      "at": "/roles"
+    }
+  },
+  {
+    "name": "no provisioner",
+    "kind": "restock",
+    "remove": ["/roles/provisioner"],
+    "problem": {
+      "code": "bad_role",
+      "at": "/roles"
+    }
+  },
+  {
+    "name": "a cause confirmed by an agent",
+    "kind": "four-eyes",
+    "set": {
+      "/roles/meter/principal_kind": ["service", "agent"]
+    },
+    "problem": {
+      "code": "bad_role",
+      "at": "/roles/meter/principal_kind"
+    }
+  },
+  {
+    "name": "a cause confirmed by anybody",
+    "kind": "four-eyes",
+    "remove": ["/roles/meter/principal_kind"],
+    "problem": {
+      "code": "bad_role",
+      "at": "/roles/meter/principal_kind"
+    }
+  },
+  {
+    "name": "two clocks",
+    "kind": "restock",
+    "set": {
+      "/events/tock": {
+        "class": "clock"
+      }
+    },
+    "problem": {
+      "code": "bad_clock",
+      "at": "/events"
+    }
+  },
+  {
+    "name": "an input with no clock",
+    "kind": "restock",
+    "set": {
+      "/events/tick": {
+        "class": "actor"
+      }
+    },
+    "problem": {
+      "code": "bad_clock",
+      "at": "/events"
+    }
+  },
+  {
+    "name": "a repeated id",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/1/id": "below-min"
+    },
+    "problem": {
+      "code": "repeated_id",
+      "at": "/machine/states/normal/on/tick/rows/1/id"
+    }
+  },
+  {
+    "name": "a confirm id repeated in the handler",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/on/tick/rows/0/id": "restocked"
+    },
+    "problem": {
+      "code": "repeated_id",
+      "at": "/machine/states/ordered/on/tick/rows/0/id"
+    }
+  },
+  {
+    "name": "a repeated input",
+    "kind": "restock",
+    "set": {
+      "/inputs/1": {
+        "observation": {
+          "subject": "a",
+          "name": "stock.level"
+        },
+        "name": "level",
+        "observer": "meter",
+        "after": "line_opened",
+        "pick": "latest"
+      }
+    },
+    "problem": {
+      "code": "repeated_id",
+      "at": "/inputs/1/name"
+    }
+  },
+  {
+    "name": "an unconditional row before the end",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": true
+    },
+    "problem": {
+      "code": "bad_rows",
+      "at": "/machine/states/normal/on/tick/rows/0/when"
+    }
+  },
+  {
+    "name": "a last row with a condition",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/1/when": {
+        "==": [1, 1]
+      }
+    },
+    "problem": {
+      "code": "bad_rows",
+      "at": "/machine/states/normal/on/tick/rows/1/when"
+    }
+  },
+  {
+    "name": "a clock handler that names no needs",
+    "kind": "restock",
+    "remove": ["/machine/states/blind/on/tick/needs"],
+    "problem": {
+      "code": "needs_missing",
+      "at": "/machine/states/blind/on/tick"
+    }
+  },
+  {
+    "name": "needs without on_missing",
+    "kind": "restock",
+    "remove": ["/machine/states/blind/on/tick/on_missing"],
+    "problem": {
+      "code": "needs_missing",
+      "at": "/machine/states/blind/on/tick"
+    }
+  },
+  {
+    "name": "an event with no handler",
+    "kind": "restock",
+    "remove": ["/machine/default/settle"],
+    "problem": {
+      "code": "handler_missing",
+      "at": "/machine/states/normal/on/settle"
+    }
+  },
+  {
+    "name": "a confirm that stays",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/confirm/tick/0/to": "ordered"
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/ordered/confirm/tick/0/to"
+    }
+  },
+  {
+    "name": "a timeout that stays",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/to": "ordered"
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/ordered/timeout/to"
+    }
+  },
+  {
+    "name": "a wait with only evidence to leave",
+    "kind": "restock",
+    "remove": ["/machine/states/blind/timeout"],
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/blind"
+    }
+  },
+  {
+    "name": "an action that stays",
+    "kind": "restock",
+    "remove": ["/machine/states/normal/on/tick/rows/0/to"],
+    "problem": {
+      "code": "bad_action",
+      "at": "/machine/states/normal/on/tick/rows/0/to"
+    }
+  },
+  {
+    "name": "an action to a state with no deadline",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/to": "review_overdue"
+    },
+    "problem": {
+      "code": "bad_action",
+      "at": "/machine/states/normal/on/tick/rows/0/to"
+    }
+  },
+  {
+    "name": "an action while another is open",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/on/tick/rows/0/action": {
+        "order_qty": 1
+      },
+      "/machine/states/ordered/on/tick/rows/0/to": "blind"
+    },
+    "problem": {
+      "code": "bad_action",
+      "at": "/machine/states/ordered/on/tick/rows/0/action"
+    }
+  },
+  {
+    "name": "a settle no person sends",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_overdue/on/tick/rows/0/settle": true
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue/on/tick/rows/0/settle"
+    }
+  },
+  {
+    "name": "a settle an agent may send",
+    "kind": "restock",
+    "set": {
+      "/roles/reviewer/principal_kind": ["human", "agent"]
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue/on/settle/rows/0/settle"
+    }
+  },
+  {
+    "name": "a settle without its outcome",
+    "kind": "restock",
+    "set": {
+      "/events/settle/input/required": ["note"]
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue/on/settle/rows/0/settle"
+    }
+  },
+  {
+    "name": "a settle with nothing open",
+    "kind": "restock",
+    "set": {
+      "/machine/default/settle/rows/0/settle": true
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/default/settle/rows/0/settle"
+    }
+  },
+  {
+    "name": "an open action nobody can settle",
+    "kind": "restock",
+    "remove": ["/machine/states/review_overdue/on/settle/rows/0/settle"],
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue"
+    }
+  },
+  {
+    "name": "a path not declared",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "<": [
+          {
+            "var": "inputs.level.value.qty"
+          },
+          {
+            "var": "config.minimum"
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/normal/on/tick/rows/0/when/</1"
+    }
+  },
+  {
+    "name": "an input not declared in a path",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "is_null": [
+          {
+            "var": "inputs.weight.value"
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/normal/on/tick/rows/0/when/is_null/0"
+    }
+  },
+  {
+    "name": "the input of another event",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "is_null": [
+          {
+            "var": "event.input.note"
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/normal/on/tick/rows/0/when/is_null/0"
+    }
+  },
+  {
+    "name": "an unknown operator",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "like": ["a", "b"]
+      }
+    },
+    "problem": {
+      "code": "unknown_operator",
+      "at": "/machine/states/normal/on/tick/rows/0/when"
+    }
+  },
+  {
+    "name": "a deadline that reads an input",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/after": {
+        "var": "inputs.level.value.days"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/ordered/timeout/after"
+    }
+  },
+  {
+    "name": "an invariant that reads memory",
+    "kind": "restock",
+    "set": {
+      "/config_invariants/0": {
+        "is_null": [
+          {
+            "var": "memory.state"
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "a subject that reads the evidence",
+    "kind": "restock",
+    "set": {
+      "/inputs/0/observation/subject": {
+        "var": "inputs.level.value.x"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/inputs/0/observation/subject"
+    }
+  },
+  {
+    "name": "an initial memory that is not declared",
+    "kind": "restock",
+    "set": {
+      "/memory/initial/count": 0
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/memory/initial/count"
+    }
+  },
+  {
+    "name": "a config schema that is not an object",
+    "kind": "restock",
+    "set": {
+      "/config/type": "string"
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/config/type"
+    }
+  },
+  {
+    "name": "a row that acts and settles",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/settle": true
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/machine/states/normal/on/tick/rows/0"
+    }
+  },
+  {
+    "name": "a name that is not plain",
+    "kind": "restock",
+    "set": {
+      "/machine/states/a b": {
+        "on": {}
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/machine/states/a b"
+    }
+  },
+  {
+    "name": "the status of a stopped line",
+    "kind": "restock",
+    "set": {
+      "/statuses": ["OK", "ACT", "WAIT", "REVIEW", "HELD"]
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/statuses/4"
+    }
+  },
+  {
+    "name": "a confirm with no condition",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/confirm/tick/0/when": true
+    },
+    "problem": {
+      "code": "bad_rows",
+      "at": "/machine/states/ordered/confirm/tick/0/when"
+    }
+  },
+  {
+    "name": "a refusal in a kind that has no WAIT",
+    "kind": "four-eyes",
+    "set": {
+      "/statuses": ["OK", "ACT", "REVIEW"]
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/proposed/on/approve/refuse"
+    }
+  },
+  {
+    "name": "an open action whose settle only a rule reaches",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/to": "review_silent"
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/ordered"
+    }
+  },
+  {
+    "name": "a settle no person sends, in an event named rows",
+    "kind": "restock",
+    "set": {
+      "/events/rows": {
+        "class": "actor"
+      },
+      "/roles/buyer-agent": {
+        "class": "actor",
+        "events": ["rows"]
+      },
+      "/machine/default/rows": {
+        "rows": [
+          {
+            "id": "x",
+            "when": true,
+            "status": "OK",
+            "reason": "settled",
+            "settle": true
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/default/rows/rows/0/settle"
+    }
+  },
+  {
+    "name": "a schema that compares every item with every other",
+    "kind": "restock",
+    "set": {
+      "/config/properties/list": {
+        "type": "array",
+        "uniqueItems": true
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/config/properties/list/uniqueItems"
+    }
+  },
+  {
+    "name": "a timeout with no clock",
+    "kind": "four-eyes",
+    "set": {
+      "/events/tick": {
+        "class": "actor"
+      },
+      "/inputs": []
+    },
+    "problem": {
+      "code": "bad_clock",
+      "at": "/events"
+    }
+  }
+]

@@ -4,6 +4,7 @@
   "version": "0.194.3",
   "description": "Supervisory control in closed loop: a pure core that decides from observations and records why",
   "license": "Apache-2.0",
+  "author": "Ennio Politi Lopes",
   "type": "module",
   "exports": {
     ".": {
@@ -13,11 +14,18 @@
       }
     }
   },
+  "files": [
+    "dist",
+    "NOTICE"
+  ],
   "scripts": {
     "build": "tsdown",
     "lint": "eslint src tests",
     "test": "jest --projects tests/unit",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests/tsconfig.json"
+  },
+  "dependencies": {
+    "ajv": "8.20.0"
   },
   "devDependencies": {
     "@ttoss/config": "^4.0.1",
