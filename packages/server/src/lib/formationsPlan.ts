@@ -12,6 +12,7 @@ import {
   computeOrphanedPlanChanges,
   planResourceChange,
 } from './formationsPlanHelpers';
+import { findFormationResources } from './formationsResources';
 import { redactPlanChanges } from './formationsSensitive';
 import { storedTemplateErrors } from './formationsStoredTemplate';
 import type {
@@ -34,8 +35,8 @@ const deployedStateOf = async (args: {
       })
     : null;
   const existingResources = deployedFormation
-    ? await db.FormationResource.findAll({
-        where: { formationId: deployedFormation.id as number },
+    ? await findFormationResources({
+        formationId: deployedFormation.id as number,
       })
     : [];
   for (const r of existingResources) {
