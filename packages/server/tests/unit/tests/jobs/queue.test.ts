@@ -20,7 +20,7 @@ import {
   stopQueueWorker,
 } from 'src/lib/queue';
 
-import { pollUntil } from '../../fixtures/poll';
+import { holdsThroughout, pollUntil } from '../../fixtures/poll';
 
 const LEASE_TTL_MS = 60_000;
 const RETRY_DELAY_MS = 30_000;
@@ -314,6 +314,78 @@ describe('claim and lease', () => {
   });
 });
 
+describe('a renewal while the handler runs', () => {
+  const leaseOf = async (id: number | null) => {
+    return (await rowOf(id))?.leaseExpiresAt?.getTime() ?? 0;
+  };
+
+  /** An item whose handler runs until `work` opens, its lease 300 ms. */
+  const startSlow = async () => {
+    leaseTtlMs = 300;
+    const work = gate();
+    handle = () => {
+      return work.opened;
+    };
+    const { id } = await add();
+    const draining = drainQueue({ queue: repeating });
+    const claimedUntil = await pollUntil({
+      read: () => {
+        return leaseOf(id);
+      },
+      done: (at) => {
+        return at > 0;
+      },
+    });
+    return { id, work, draining, claimedUntil };
+  };
+
+  test('that fails is tried again at the next beat', async () => {
+    const { id, work, draining, claimedUntil } = await startSlow();
+    const renewals = jest
+      .spyOn(db.QueueItem, 'update')
+      .mockRejectedValueOnce(new Error('database unavailable'));
+    await pollUntil({
+      read: () => {
+        return renewals.mock.calls.length;
+      },
+      done: (beats) => {
+        return beats >= 2;
+      },
+    });
+    renewals.mockRestore();
+    await pollUntil({
+      read: () => {
+        return leaseOf(id);
+      },
+      done: (at) => {
+        return at > claimedUntil;
+      },
+    });
+    work.open();
+    await draining;
+    expect(await rowOf(id)).toBeNull();
+  });
+
+  test('stops once another worker took the item, leaving that lease alone', async () => {
+    const { id, work, draining } = await startSlow();
+    leaseTtlMs = LEASE_TTL_MS;
+    const [taken] = await claim({ now: later(LEASE_TTL_MS) });
+    expect(taken.id).toBe(id);
+    const takenUntil = await leaseOf(id);
+    await holdsThroughout({
+      read: () => {
+        return leaseOf(id);
+      },
+      check: (at) => {
+        expect(at).toBe(takenUntil);
+      },
+    });
+    work.open();
+    await draining;
+    expect((await rowOf(id))?.attempts).toBe(taken.attempts);
+  });
+});
+
 describe('attempts', () => {
   test('a failure waits its delay, and the second one runs the last handler', async () => {
     handle = async () => {
@@ -436,6 +508,22 @@ describe('threads', () => {
     expect(numbers(await claim({ now: later(RETRY_DELAY_MS + 1000) }))).toEqual(
       [1]
     );
+  });
+
+  test('items of several threads enqueued together keep each order', async () => {
+    await enqueueMany({
+      queue: repeating,
+      items: [
+        { payload: { n: 1 }, thread: 'a' },
+        { payload: { n: 2 }, thread: 'b' },
+        { payload: { n: 3 }, thread: 'a' },
+        { payload: { n: 4 }, thread: 'b' },
+      ],
+    });
+    const heads = await claim({});
+    expect(numbers(heads)).toEqual([1, 2]);
+    for (const item of heads) await completeItem({ item });
+    expect(numbers(await claim({}))).toEqual([3, 4]);
   });
 
   test('a delayed item holds back the ones enqueued after it', async () => {
