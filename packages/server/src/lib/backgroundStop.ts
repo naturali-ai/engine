@@ -11,7 +11,10 @@ import { stopQueueWorker } from './queues';
 
 const log = createDebug('naturali-engine:worker');
 
-const SHUTDOWN_TIMEOUT_MS = 30_000;
+// Container runtimes kill a process soon after `SIGTERM` (30 s by default on
+// ECS and Kubernetes): what is left of that window is for releasing the items
+// still running and storing the audit results.
+const SHUTDOWN_TIMEOUT_MS = 20_000;
 
 /**
  * Stops the background work of this process: nothing new is claimed, what is
