@@ -1,5 +1,6 @@
 import {
   canonicalJson,
+  CanonicalJsonError,
   isJsonObject,
   type JsonObject,
   type JsonValue,
@@ -93,12 +94,24 @@ const memberOf = (args: { item: JsonValue; key: string }): JsonValue => {
   return object[args.key];
 };
 
+const canonicalIdentity = (value: JsonValue): string => {
+  try {
+    return canonicalJson(value);
+  } catch (error) {
+    if (!(error instanceof CanonicalJsonError)) throw error;
+    throw new ExpressionError({
+      reason: 'not_canonical',
+      message: error.message,
+    });
+  }
+};
+
 /** What makes two items the same: the whole value, or the named keys. */
 const identityOf = (keys?: JsonValue) => {
-  if (keys === undefined) return canonicalJson;
+  if (keys === undefined) return canonicalIdentity;
   const names = asList(keys).map(asText);
   return (item: JsonValue) => {
-    return canonicalJson(
+    return canonicalIdentity(
       names.map((key) => {
         return memberOf({ item, key });
       })

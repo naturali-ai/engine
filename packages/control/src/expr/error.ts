@@ -1,6 +1,7 @@
 export type ExpressionErrorReason =
   | 'list_too_long'
   | 'missing_key'
+  | 'not_canonical'
   | 'not_finite'
   | 'null_compared'
   | 'type_mismatch'

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { OPERATORS } from 'src/expr/operators';
 import {
   canonicalJson,
   checkExpression,
@@ -25,6 +26,12 @@ const { scope, vectors }: { scope: JsonObject; vectors: Vector[] } = JSON.parse(
     'utf-8'
   )
 );
+
+const nested = (depth: number) => {
+  let value: JsonValue = 1;
+  for (let level = 0; level < depth; level += 1) value = [value];
+  return value;
+};
 
 const reasonOf = (run: () => unknown) => {
   try {
@@ -74,6 +81,46 @@ describe('evaluate', () => {
     expect(evaluate({ expression, scope: { list: list.slice(1) } })).toBe(true);
   });
 
+  test('answers JSON or throws ExpressionError for every operator and argument', () => {
+    const values: JsonObject = {
+      nothing: null,
+      yes: true,
+      number: 2,
+      largest: Number.MAX_VALUE,
+      text: 'a',
+      malformed: '\ud800',
+      time: '9999-12-31T23:59:59.999Z',
+      empty: [],
+      mixed: [1, 'a', null, { a: 1 }],
+      malformedList: ['\ud800'],
+      deepList: [nested(5000)],
+      object: { a: 1 },
+    };
+    const paths = Object.keys(values).map((path) => {
+      return { var: path };
+    });
+    const answers = (expression: JsonValue) => {
+      let value: JsonValue;
+      try {
+        value = evaluate({ expression, scope: values });
+      } catch (error) {
+        expect(error).toBeInstanceOf(ExpressionError);
+        return;
+      }
+      expect(value).not.toBeUndefined();
+      expect([Infinity, -Infinity, NaN]).not.toContain(value);
+    };
+    for (const [operator, { min, max }] of Object.entries(OPERATORS)) {
+      for (const first of paths) {
+        if (min === 1) answers({ [operator]: [first] });
+        for (const second of min > 1 || max !== 1 ? paths : []) {
+          answers({ [operator]: [first, second] });
+          if (max === 3) answers({ [operator]: [first, second, ['a']] });
+        }
+      }
+    }
+  });
+
   test('leaves the scope unchanged', () => {
     const before = structuredClone(scope);
     for (const { expression } of vectors) {
@@ -91,6 +138,7 @@ describe('checkExpression', () => {
     'config.roles.meter',
     'inputs.level.value.qty',
     'memory.approvers',
+    'inputs.level',
     'now',
   ])('accepts the path %s', (path) => {
     expect(codesOf({ var: path })).toEqual([]);
@@ -178,7 +226,13 @@ describe('checkExpression', () => {
     expect(codesOf({ some: [list, { some: [list, body] }] })).toEqual([
       'nested_iterator',
     ]);
-    expect(codesOf({ some: [{ filter: [list, body] }, body] })).toEqual([]);
+    // An iterator over another's answer could double a value at each step.
+    expect(codesOf({ some: [{ filter: [list, body] }, body] })).toEqual([
+      'nested_iterator',
+    ]);
+    expect(codesOf({ '>': [{ len: [{ filter: [list, body] }] }, 1] })).toEqual(
+      []
+    );
   });
 
   test('costs one per node and the item limit times the body of an iterator', () => {
@@ -197,6 +251,18 @@ describe('checkExpression', () => {
       return 1;
     });
     expect(checkExpression({ expression, roots }).cost).toBe(200_001);
+  });
+
+  test('accepts 32 levels and refuses 33', () => {
+    const notTimes = (times: number) => {
+      let expression: JsonValue = true;
+      for (let level = 0; level < times; level += 1) {
+        expression = { '!': [expression] };
+      }
+      return expression;
+    };
+    expect(codesOf(notTimes(31))).toEqual([]);
+    expect(codesOf(notTimes(32))).toEqual(['too_deep']);
   });
 
   test('refuses an expression deeper than the limit without exhausting the stack', () => {
@@ -222,6 +288,17 @@ describe('canonicalJson', () => {
     ).toBe(
       '{"\\r":2,"1":3,"numbers":[333333333.3333333,1e+30,4.5,0.002,1e-27,0],"\u20ac":1,"\u{1f600}":4,"\ufb33":5}'
     );
+  });
+
+  test('nests at most 64 levels, however deep the value is', () => {
+    expect(canonicalJson(nested(64))).toBe(
+      `${'['.repeat(64)}1${']'.repeat(64)}`
+    );
+    for (const depth of [65, 100_000]) {
+      expect(() => {
+        return canonicalJson(nested(depth));
+      }).toThrow(/canonical JSON nests/);
+    }
   });
 
   test.each([Number.NaN, Number.POSITIVE_INFINITY, '\ud800'])(

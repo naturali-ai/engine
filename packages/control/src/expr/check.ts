@@ -39,7 +39,7 @@ type Visit = {
   at: string;
   depth: number;
   roots: Roots;
-  inItem: boolean;
+  inIterator: boolean;
   /** How many times one evaluation can reach this node. */
   times: number;
 };
@@ -63,7 +63,7 @@ const childOf = (args: {
 const refusalOfCall = (args: {
   operator: string;
   args: JsonValue;
-  inItem: boolean;
+  inIterator: boolean;
 }): Refusal | undefined => {
   const { operator } = args;
   const count = Array.isArray(args.args) ? args.args.length : -1;
@@ -74,10 +74,10 @@ const refusalOfCall = (args: {
       message: `${operator} has the wrong arguments`,
     };
   }
-  if (args.inItem && isIterator(operator)) {
+  if (args.inIterator && isIterator(operator)) {
     return {
       code: 'nested_iterator',
-      message: 'an iterator cannot hold another',
+      message: 'an iterator holds no other iterator',
     };
   }
   return undefined;
@@ -98,11 +98,11 @@ const childrenOfCall = (args: {
   if (!isIterator(args.operator)) return children;
   const [list, body] = children;
   return [
-    list,
+    { ...list, inIterator: true },
     {
       ...body,
       roots: { ...body.roots, item: 'any' },
-      inItem: true,
+      inIterator: true,
       times: body.times * MAX_ITERATED_ITEMS,
     },
   ];
@@ -136,14 +136,19 @@ const readVisit = (visit: Visit): Refusal | Visit[] => {
   }
   if (node.type === 'literal') return [];
   const { operator, args } = node;
-  const refusal = refusalOfCall({ operator, args, inItem: visit.inItem });
+  const refusal = refusalOfCall({
+    operator,
+    args,
+    inIterator: visit.inIterator,
+  });
   if (refusal || !Array.isArray(args)) return refusal ?? [];
   return childrenOfCall({ visit, operator, args });
 };
 
 /**
  * What publication refuses, and the most nodes one evaluation can visit. The
- * cost holds because evaluation refuses a list over `MAX_ITERATED_ITEMS`.
+ * cost holds because evaluation refuses a list over `MAX_ITERATED_ITEMS`, and
+ * an answer stays small because no iterator reads another's.
  */
 export const checkExpression = (args: {
   expression: JsonValue;
@@ -151,7 +156,7 @@ export const checkExpression = (args: {
 }): { problems: ExpressionProblem[]; cost: number } => {
   const problems: ExpressionProblem[] = [];
   const pending: Visit[] = [
-    { ...args, at: '', depth: 1, inItem: false, times: 1 },
+    { ...args, at: '', depth: 1, inIterator: false, times: 1 },
   ];
   let cost = 0;
   for (let visit = pending.pop(); visit; visit = pending.pop()) {
