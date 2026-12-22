@@ -322,6 +322,7 @@ describe('naturali engine in-process dispatch', () => {
     });
 
     const result = await callTool({
+      toolContext: undefined,
       attribution: {},
       guardrails: 'apply',
       projectId: project!.id as number,
@@ -363,6 +364,7 @@ describe('naturali engine in-process dispatch', () => {
     });
     await expect(
       callTool({
+        toolContext: undefined,
         attribution: {},
         guardrails: 'apply',
         projectId: project!.id as number,

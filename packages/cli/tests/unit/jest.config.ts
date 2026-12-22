@@ -1,5 +1,4 @@
 import { jestUnitConfig } from '@ttoss/config';
-import { getTransformIgnorePatterns } from '@ttoss/test-utils';
 
 export default jestUnitConfig({
   coverageThreshold: {
@@ -15,12 +14,6 @@ export default jestUnitConfig({
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
-  transformIgnorePatterns: getTransformIgnorePatterns({
-    esmModules: [
-      '@naturali/engine-sdk',
-      '@inquirer/input',
-      '@inquirer/password',
-      'commander',
-    ],
-  }),
+  // Every dependency is transformed: several ship ES modules only.
+  transformIgnorePatterns: [],
 });

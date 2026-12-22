@@ -267,7 +267,9 @@ export const createSpendBinding = async (args: {
   return mapSpendBinding(await spendBindings.reload(row));
 };
 
-const getBindingRow = async (id: string): Promise<SpendBindingRow> => {
+export const getSpendBindingRow = async (
+  id: string
+): Promise<SpendBindingRow> => {
   const row = await db.SpendBinding.findOne({
     where: { publicId: id },
     include: bindingIncludes(),
@@ -279,7 +281,7 @@ const getBindingRow = async (id: string): Promise<SpendBindingRow> => {
 export const getSpendBinding = async (args: {
   id: string;
 }): Promise<MappedSpendBinding> => {
-  return mapSpendBinding(await getBindingRow(args.id));
+  return mapSpendBinding(await getSpendBindingRow(args.id));
 };
 
 export const listSpendBindings = async (args: {
@@ -325,7 +327,7 @@ export const updateSpendBinding = async (args: {
   description?: string | null;
 }): Promise<MappedSpendBinding> => {
   log('updateSpendBinding: id=%s', args.id);
-  const row = await getBindingRow(args.id);
+  const row = await getSpendBindingRow(args.id);
   const ledger = await bindingLedger(row);
   const updates: Record<string, unknown> = {};
   if (args.to !== undefined) {
@@ -362,7 +364,7 @@ export const deleteSpendBinding = async (args: {
   id: string;
 }): Promise<void> => {
   log('deleteSpendBinding: id=%s', args.id);
-  const row = await getBindingRow(args.id);
+  const row = await getSpendBindingRow(args.id);
   await row.destroy();
 };
 

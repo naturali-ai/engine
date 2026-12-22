@@ -241,10 +241,11 @@ type CallResolvedToolArgs = {
   authority: WorkAuthority | null;
   remainingDepth?: number;
   idempotencyKey?: string;
-  // The caller's `tool_context` — an orchestration run's bag on a `tool`/`poll`
-  // node, the parent call's on a pipeline step. It resolves `{{context:}}` in
-  // this tool's headers and presets, and is forwarded as context headers.
-  toolContext?: Record<string, string>;
+  // The caller's `tool_context` — a turn's, an orchestration run's on a
+  // `tool`/`poll` node, the parent call's on a pipeline step. It resolves
+  // `{{context:}}` in this tool's headers and presets, and is forwarded as
+  // context headers.
+  toolContext: Record<string, string> | undefined;
   // Who the call's executions are metered against; a pipeline's steps inherit it.
   attribution: ToolCallAttribution;
   signedOff?: SignedOffCall;

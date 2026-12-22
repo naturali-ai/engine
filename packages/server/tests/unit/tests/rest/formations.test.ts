@@ -1973,6 +1973,29 @@ resources:
       expect(memoryStoreResource.status).toBe('updated');
     });
 
+    test('answers the resources in creation order however the rows are stored', async () => {
+      await db.sequelize.query(
+        'CREATE INDEX formation_resources_reversed ON formation_resources (id DESC)'
+      );
+      await db.sequelize.query(
+        'CLUSTER formation_resources USING formation_resources_reversed'
+      );
+
+      const res = await authenticatedTestClient(userToken).get(
+        `/api/v1/formations/${optionalPropsFormationId}`
+      );
+
+      expect(
+        res.body.resources.map((resource: { logical_id: string }) => {
+          return resource.logical_id;
+        })
+      ).toEqual([
+        'MemoryStoreWithDescription',
+        'ToolWithOptions',
+        'WebhookWithEvents',
+      ]);
+    });
+
     test('deletes formation with optional properties', async () => {
       const res = await authenticatedTestClient(userToken).delete(
         `/api/v1/formations/${optionalPropsFormationId}`

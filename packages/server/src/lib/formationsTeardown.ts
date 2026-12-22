@@ -29,6 +29,7 @@ import {
   applyDeleteResource,
   findResourceDeletionBlocker,
 } from './formationsResourceHandlers';
+import { findFormationResources } from './formationsResources';
 import {
   buildFormationError,
   type FormationActor,
@@ -267,8 +268,8 @@ export const deleteFormation = async (args: {
   });
   if (!formation) throw notFound({ noun: 'Formation', id: args.id });
 
-  const existingResources = await db.FormationResource.findAll({
-    where: { formationId: formation.id as number },
+  const existingResources = await findFormationResources({
+    formationId: formation.id as number,
   });
 
   const orderedResources = buildDeleteOrder(

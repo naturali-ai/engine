@@ -145,3 +145,21 @@ const setup = await setupProjectWithUsers({
 All in `tests/unit/tests/rest/mcp.test.ts`, grouped by module under comment
 headers; use `mcpCall` and `parseResult`; same coverage as REST. Test every new
 or changed tool.
+
+## Live scenarios (`tests/eval/live/`)
+
+- For a defect only a real model shows (what an agent says, not what it is
+  sent). `*.live.ts` runs this engine on its test database and relays the
+  model's turns to a naturali project (`modelRelay.ts`). It costs money and no
+  CI job runs it; the unit test on what the model is sent stays the gate.
+- Script the turns before the one measured, act outside the conversation
+  through REST, and count over `LIVE_RUNS` (default 20) before and after the
+  change; the pull request states both counts.
+
+```bash
+NATURALI_TOKEN=… NATURALI_PROJECT_ID=… NATURALI_AI_PROVIDER_ID=… \
+  LIVE_MODEL=… pnpm --filter @naturali/engine-server eval:live
+```
+
+`LIVE_INSTRUCTIONS` runs an agent's own instructions; `LIVE_JUDGE_MODEL`
+another judge. Every answer is printed with its verdict, before the counts.

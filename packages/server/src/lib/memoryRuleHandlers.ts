@@ -196,6 +196,7 @@ const runToolHandler = async (args: {
       conversation_id: args.turn.conversationPublicId ?? null,
       transcript: args.turn.transcript,
     },
+    toolContext: undefined,
     attribution: {
       generationId: args.turn.generationPublicId,
       agentId: args.turn.agentPublicId,

@@ -207,6 +207,7 @@ export const runToolScorerCall = async (args: {
     action:
       typeof args.scorer.action === 'string' ? args.scorer.action : undefined,
     input: { ...presetParameters, ...args.context },
+    toolContext: undefined,
     attribution: { source: SCORER_USAGE_SOURCE },
   });
 

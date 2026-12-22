@@ -13,7 +13,7 @@ import {
   linkIdentityInTransaction,
 } from './actorIdentityStore';
 import type { Transaction } from './dbTransaction';
-import type { ResourceIncludes } from './modelIncludes';
+import { orderedHasMany, type ResourceIncludes } from './modelIncludes';
 import { emptyPage, paginatedList } from './pagination';
 import {
   type CompiledPolicy,
@@ -72,15 +72,7 @@ export const actorIncludes = (): ResourceIncludes => {
     { model: db.Project, as: 'project' },
     { model: db.Agent, as: 'agent' },
     { model: db.Chat, as: 'chat' },
-    {
-      model: db.ActorIdentity,
-      as: 'identities',
-      separate: true,
-      order: [
-        ['createdAt', 'ASC'],
-        ['id', 'ASC'],
-      ],
-    },
+    orderedHasMany({ model: db.ActorIdentity, as: 'identities' }),
   ];
 };
 

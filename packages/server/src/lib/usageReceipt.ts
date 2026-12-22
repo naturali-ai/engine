@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { orderedHasMany } from './modelIncludes';
 import { orchestrationRuns } from './orchestrationAccessor';
 import { sumComponentCostUsd } from './priceCompute';
 import { projectScopeWhere } from './projectScope';
@@ -117,13 +118,16 @@ const loadLineItems = async (
   const events = await db.UsageEvent.findAll({
     where,
     include: [
-      {
+      orderedHasMany({
         model: db.UsageComponent,
         as: 'components',
         include: [{ model: db.PriceBook, as: 'price' }],
-      },
+      }),
     ],
-    order: [['createdAt', 'ASC']],
+    order: [
+      ['createdAt', 'ASC'],
+      ['id', 'ASC'],
+    ],
   });
 
   return events.map((event) => {

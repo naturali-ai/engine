@@ -32,6 +32,7 @@ import {
   getDecision,
 } from 'src/lib/decisions';
 import { parseMetadataBag } from 'src/lib/metadataBag';
+import { writingGenerationOf } from 'src/lib/onBehalfOf';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import { projectSrn } from 'src/lib/srnNames';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
@@ -460,6 +461,7 @@ decidersRouter.post('/decisions/:decision_id/answer', async (ctx: Context) => {
     id,
     answers: body.answers,
     principal: requestPrincipalFromCtx(ctx),
+    generationId: writingGenerationOf(ctx.authUser),
     toolContext: parseToolContextBody({
       raw: body.tool_context,
       reservedPrefix: 'refuse',

@@ -989,6 +989,13 @@ components:
             redirect. A call without it, an agent turn included, or toward an
             unlisted origin fails with `TOOL_AUTH_FAILED` and sends nothing.
 
+            - `tool_assertion` — signs the request with the deployment's tool
+            assertion, a 60-second JWT over the exact body, in the
+            `X-Naturali-Engine-Tool-Assertion` header: the receiver learns which
+            tool of which project called it and holds no secret. Takes nothing.
+            Incompatible with `body_mode: multipart`; a deployment with no signing
+            key fails the call with `TOOL_AUTH_FAILED` and sends nothing.
+
 
             Credential fields accept `{{secret:...}}` references and should use
             them — a tool is readable by anyone who can `GET /tools`, and the
@@ -1596,6 +1603,13 @@ components:
         redirect. A call without it, an agent turn included, or toward an
         unlisted origin fails with `TOOL_AUTH_FAILED` and sends nothing.
 
+        - `tool_assertion` — signs the request with the deployment's tool
+        assertion, a 60-second JWT over the exact body, in the
+        `X-Naturali-Engine-Tool-Assertion` header: the receiver learns which
+        tool of which project called it and holds no secret. Takes nothing.
+        Incompatible with `body_mode: multipart`; a deployment with no signing
+        key fails the call with `TOOL_AUTH_FAILED` and sends nothing.
+
 
         Credential fields accept `{{secret:...}}` references and should use
         them — a tool is readable by anyone who can `GET /tools`, and the
@@ -1652,7 +1666,7 @@ components:
             - null
           description: >-
             Request body encoding. Incompatible with
-            `auth.type: aws_sigv4`.
+            `auth.type: aws_sigv4` and `tool_assertion`.
         response_mode:
           type: string
           nullable: true
@@ -1691,7 +1705,7 @@ components:
         `region`, `service`, `access_key_id` and `secret_access_key`;
         `gcp_service_account` requires `credentials` and `scopes`;
         `oauth_connection` requires `oauth_client_id`; `actor_token` requires
-        `audience`; `caller_token` takes nothing. Every credential field
+        `audience`; `caller_token` and `tool_assertion` take nothing. Every credential field
         takes a `{{secret:...}}` reference; a literal is refused with
         `400 LITERAL_CREDENTIAL`.
       required:
@@ -1705,6 +1719,7 @@ components:
             - oauth_connection
             - actor_token
             - caller_token
+            - tool_assertion
           description: Which credential is computed.
         region:
           type: string

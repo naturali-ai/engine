@@ -113,6 +113,7 @@ export const answerWithTool = async (args: {
     guardrails: 'apply',
     input: { input: args.input, questions: args.questions },
     authority: args.authority,
+    toolContext: undefined,
     attribution: { source: args.source },
   });
   return parseToolAnswers({ questions: args.questions, raw });

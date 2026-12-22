@@ -271,6 +271,7 @@ const fetchContextTool = async (args: {
         // top-level `action` off its input as the operation to run.
         input: { call: args.call },
         authority: args.authority,
+        toolContext: undefined,
         attribution: {},
       }),
       contextToolTimeoutMs()

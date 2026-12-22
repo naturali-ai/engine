@@ -501,6 +501,20 @@ strictly 5-field, evaluated in **UTC**; an invalid one is rejected with
 `400 INVALID_CRON_EXPRESSION`. `* * * * *` fires every minute, within the
 poller's interval, unless the project sets a floor.
 
+The day fields take these beside numbers, names, ranges, steps and lists:
+
+| Token | Field | Meaning | Example |
+| --- | --- | --- | --- |
+| `?` | either | no restriction: the other day field alone decides | `0 0 15 * ?` fires on the 15th |
+| `L` | day of month | the last day | `0 0 L * *` |
+| `LW` | day of month | the last weekday, Monday to Friday | `0 0 LW * *` |
+| `<n>W` | day of month | the weekday nearest day `n` | `0 0 15W * *` |
+| `<d>#<n>` | day of week | the `n`th such weekday of the month | `0 0 * * MON#1` |
+| `<d>L` | day of week | the last such weekday of the month | `0 0 * * 5L` |
+
+`L` and `LW` stand alone or in a list (`L,LW`); joined to a day of month (`5L`)
+they are refused. With both day fields restricted, a day matching either fires.
+
 **Interval floor:** a project's `min_trigger_interval_seconds` (set by an
 admin; see [Projects](./projects.md)) refuses a `schedule` trigger whose `cron`
 leaves less than that many seconds between its two closest firings, with

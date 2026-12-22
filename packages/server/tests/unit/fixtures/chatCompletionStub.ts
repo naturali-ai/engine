@@ -22,13 +22,15 @@ export type ChatRequestMessage = {
 export type ChatRequest = {
   model?: string;
   messages: ChatRequestMessage[];
-  tools?: Array<{ function: { name: string } }>;
+  tools?: Array<{
+    function: { name: string; description?: string; parameters?: object };
+  }>;
 };
 
 export type ChatReply =
   | { content: string }
   | {
-      toolCalls: Array<{ name: string; arguments: Record<string, unknown> }>;
+      toolCalls: ScriptedToolCall[];
     }
   /** A `400`, which the SDK does not retry: the provider refusing the call. */
   | { error: string };
@@ -51,7 +53,7 @@ const completionBody = (args: {
           content: null,
           tool_calls: args.reply.toolCalls.map((call, index) => {
             return {
-              id: `call_${args.callIndex}_${index}`,
+              id: call.id ?? `call_${args.callIndex}_${index}`,
               type: 'function',
               function: {
                 name: call.name,
@@ -77,7 +79,7 @@ const completionBody = (args: {
 };
 
 export const startChatCompletionStub = async (args: {
-  reply: (request: ChatRequest) => ChatReply;
+  reply: (request: ChatRequest) => ChatReply | Promise<ChatReply>;
 }): Promise<ChatCompletionStub> => {
   const requests: ChatRequest[] = [];
   const server: Server = createServer((req, res) => {
@@ -85,10 +87,10 @@ export const startChatCompletionStub = async (args: {
     req.on('data', (chunk) => {
       raw += String(chunk);
     });
-    req.on('end', () => {
+    req.on('end', async () => {
       const request = JSON.parse(raw) as ChatRequest;
       requests.push(request);
-      const reply = args.reply(request);
+      const reply = await args.reply(request);
       if ('error' in reply) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(
@@ -136,7 +138,12 @@ export const toolResultsOf = (request: ChatRequest): string[] => {
     });
 };
 
-type ScriptedToolCall = { name: string; arguments: Record<string, unknown> };
+export type ScriptedToolCall = {
+  /** The call's id on the wire; the stub numbers it when omitted. */
+  id?: string;
+  name: string;
+  arguments: Record<string, unknown>;
+};
 
 const carriesMarker = (args: { request: ChatRequest; marker: string }) => {
   return JSON.stringify(args.request.messages).includes(args.marker);

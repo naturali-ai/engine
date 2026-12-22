@@ -3,6 +3,38 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.194.3](https://github.com/naturali-ai/engine/compare/v0.194.2...v0.194.3) (2026-12-22)
+
+### Bug Fixes
+
+* **playbooks:** keep naming an outside change after the turn that reported it ([#2654](https://github.com/naturali-ai/engine/issues/2654)) ([cbfb3aa](https://github.com/naturali-ai/engine/commit/cbfb3aafb847832177cc1402d96f7853c827de66))
+* **tools:** a pipeline tool an agent calls receives the turn's tool_context ([#2667](https://github.com/naturali-ai/engine/issues/2667)) ([6e21ddc](https://github.com/naturali-ai/engine/commit/6e21ddc91e9e368ef1831d84f7d61161555a8594))
+
+## [0.194.2](https://github.com/naturali-ai/engine/compare/v0.194.1...v0.194.2) (2026-12-22)
+
+### Bug Fixes
+
+* **formations:** answer joined rows in creation order ([#2650](https://github.com/naturali-ai/engine/issues/2650)) ([aa92e3c](https://github.com/naturali-ai/engine/commit/aa92e3c68d6364978a463a9c01a217b313b22a70))
+
+## [0.194.1](https://github.com/naturali-ai/engine/compare/v0.194.0...v0.194.1) (2026-12-22)
+
+### Bug Fixes
+
+* **playbooks:** tell a turn what changed in its cases outside the conversation ([#2646](https://github.com/naturali-ai/engine/issues/2646)) ([5451589](https://github.com/naturali-ai/engine/commit/5451589cc74a3b999b84dff36a00a601156d9b99))
+
+# [0.194.0](https://github.com/naturali-ai/engine/compare/v0.193.3...v0.194.0) (2026-12-22)
+
+### Features
+
+* **spend-bindings:** charge and check spend the operator metered itself ([#2643](https://github.com/naturali-ai/engine/issues/2643)) ([c1db391](https://github.com/naturali-ai/engine/commit/c1db39161d1ab0ccee31c7bdbb379aa8d6dd8954))
+* **tools:** sign an http tool's request with the tool assertion ([#2642](https://github.com/naturali-ai/engine/issues/2642)) ([7a10d7d](https://github.com/naturali-ai/engine/commit/7a10d7dba6621f1c29026ffcb41cce2ba4add98a))
+
+## [0.193.3](https://github.com/naturali-ai/engine/compare/v0.193.2...v0.193.3) (2026-12-22)
+
+### Bug Fixes
+
+* **playbooks:** name each turn case's playbook by its id beside the name ([#2639](https://github.com/naturali-ai/engine/issues/2639)) ([9026356](https://github.com/naturali-ai/engine/commit/9026356e7d17a6b0860d684f5bd77ed4c378151e))
+
 ## [0.193.2](https://github.com/naturali-ai/engine/compare/v0.193.1...v0.193.2) (2026-12-22)
 
 ### Bug Fixes
