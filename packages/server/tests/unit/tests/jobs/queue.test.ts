@@ -482,6 +482,7 @@ describe('threads', () => {
     let running = 0;
     let most = 0;
     let failOnce = true;
+    let round = 0;
     handle = async ({ item }) => {
       running += 1;
       most = Math.max(most, running);
@@ -503,10 +504,13 @@ describe('threads', () => {
     });
     await pollUntil({
       read: async () => {
-        const now = later(2 * RETRY_DELAY_MS);
+        // One clock for both: apart by a lease, each would find the other's
+        // live claim lapsed.
+        round += 1;
+        const now = later(round * (RETRY_DELAY_MS + 1000));
         await Promise.all([
           drainQueue({ queue: repeating, now }),
-          drainQueue({ queue: repeating, now: later(4 * RETRY_DELAY_MS) }),
+          drainQueue({ queue: repeating, now }),
         ]);
         return seen.length;
       },
