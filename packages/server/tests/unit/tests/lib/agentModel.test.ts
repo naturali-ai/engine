@@ -854,3 +854,86 @@ describe('buildModel — anthropic with no linked secret', () => {
     );
   });
 });
+
+describe('Claude Opus 5.6 and Sonnet 5.6', () => {
+  /** The body a built model sends, read where it would leave for the vendor. */
+  const sentBody = async (args: {
+    provider: 'anthropic' | 'bedrock';
+    model: string;
+    call: Record<string, unknown>;
+  }) => {
+    const model = asConfigured(
+      buildUnaliasedModel({
+        provider: args.provider,
+        secretValue:
+          args.provider === 'bedrock'
+            ? JSON.stringify({ apiKey: 'bedrock-key' })
+            : 'sk-ant-test',
+        model: args.model,
+      })
+    );
+    const bodies: Record<string, unknown>[] = [];
+    model.config.fetch = async (_url: string, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body));
+      return new Response('{}', { status: 400 });
+    };
+    await expect(
+      model.doGenerate({
+        prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+        ...args.call,
+      })
+    ).rejects.toThrow();
+    expect(bodies).toHaveLength(1);
+    return bodies[0];
+  };
+
+  const FORCED_TOOL = {
+    tools: [
+      {
+        type: 'function',
+        name: 'lookup',
+        inputSchema: { type: 'object', properties: {} },
+      },
+    ],
+    toolChoice: { type: 'tool', toolName: 'lookup' },
+  };
+
+  const MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6'];
+
+  test.each(MODELS)('%s is never sent a forced tool choice', async (model) => {
+    const direct = await sentBody({
+      provider: 'anthropic',
+      model,
+      call: FORCED_TOOL,
+    });
+    expect(direct.tools).toMatchObject([{ name: 'lookup' }]);
+    expect(direct.tool_choice).not.toMatchObject({ type: 'tool' });
+
+    const converse = await sentBody({
+      provider: 'bedrock',
+      model: `us.anthropic.${model}`,
+      call: FORCED_TOOL,
+    });
+    expect(JSON.stringify(converse.toolConfig)).toContain('lookup');
+    expect(converse.toolConfig).not.toHaveProperty('toolChoice.tool');
+  });
+
+  test.each(MODELS)('%s is never sent disabled thinking', async (model) => {
+    const body = await sentBody({
+      provider: 'anthropic',
+      model,
+      call: { reasoning: 'none' },
+    });
+    expect(body.thinking).not.toMatchObject({ type: 'disabled' });
+  });
+
+  test.each(MODELS)(
+    '%s drops the thinking an edited history orphans',
+    async (model) => {
+      const body = await sentBody({ provider: 'anthropic', model, call: {} });
+      expect(body.thinking).toMatchObject({
+        block_binding: { prefix_mismatch_behavior: 'drop_block' },
+      });
+    }
+  );
+});
