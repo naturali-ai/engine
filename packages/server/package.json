@@ -64,7 +64,7 @@
     "@ttoss/iam": "^0.7.0",
     "@ttoss/iam-postgresdb": "^0.3.2",
     "@ttoss/oauth-client": "^0.10.4",
-    "@ttoss/postgresdb": "^0.14.1",
+    "@ttoss/postgresdb": "^0.17.1",
     "ai": "^7.1.9",
     "ajv": "^8.20.0",
     "bcryptjs": "^3.0.3",
