@@ -1,0 +1,782 @@
+{
+  "scope": {
+    "config": {
+      "min": 3,
+      "name": "a",
+      "open": null
+    },
+    "list": [1, 2, 3],
+    "items": [
+      {
+        "id": "x",
+        "n": 1
+      },
+      {
+        "id": "y",
+        "n": 2
+      },
+      {
+        "id": "x",
+        "n": 3
+      }
+    ],
+    "now": "2026-01-01T10:00:00.000Z",
+    "text": "order",
+    "swapped": [
+      {
+        "n": 1,
+        "id": "x"
+      }
+    ],
+    "only_x": [
+      {
+        "id": "x"
+      }
+    ],
+    "without_id": [
+      {
+        "n": 1
+      }
+    ]
+  },
+  "vectors": [
+    {
+      "name": "a literal is itself",
+      "expression": "a",
+      "value": "a"
+    },
+    {
+      "name": "a list evaluates its items",
+      "expression": [
+        1,
+        {
+          "+": [1, 1]
+        }
+      ],
+      "value": [1, 2]
+    },
+    {
+      "name": "var reads a path",
+      "expression": {
+        "var": "config.min"
+      },
+      "value": 3
+    },
+    {
+      "name": "var of an absent key is null",
+      "expression": {
+        "var": "config.max"
+      },
+      "value": null
+    },
+    {
+      "name": "var under null is null",
+      "expression": {
+        "var": "config.open.deep"
+      },
+      "value": null
+    },
+    {
+      "name": "var never enters a scalar",
+      "expression": {
+        "var": "config.min.deep"
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "var never enters a list",
+      "expression": {
+        "var": "list.0"
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "var never reads the prototype",
+      "expression": {
+        "var": "config.constructor"
+      },
+      "value": null
+    },
+    {
+      "name": "== on numbers",
+      "expression": {
+        "==": [
+          {
+            "var": "config.min"
+          },
+          3
+        ]
+      },
+      "value": true
+    },
+    {
+      "name": "!= on strings",
+      "expression": {
+        "!=": ["a", "b"]
+      },
+      "value": true
+    },
+    {
+      "name": "== refuses null",
+      "expression": {
+        "==": [
+          {
+            "var": "config.open"
+          },
+          null
+        ]
+      },
+      "error": "null_compared"
+    },
+    {
+      "name": "!= refuses null",
+      "expression": {
+        "!=": [null, 1]
+      },
+      "error": "null_compared"
+    },
+    {
+      "name": "== refuses two types",
+      "expression": {
+        "==": [1, "1"]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "== refuses lists",
+      "expression": {
+        "==": [[1], [1]]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "order of numbers",
+      "expression": {
+        "<": [1, 2]
+      },
+      "value": true
+    },
+    {
+      "name": "<= includes the edge",
+      "expression": {
+        "<=": [2, 2]
+      },
+      "value": true
+    },
+    {
+      "name": "> of numbers",
+      "expression": {
+        ">": [2, 1]
+      },
+      "value": true
+    },
+    {
+      "name": ">= includes the edge",
+      "expression": {
+        ">=": [2, 2]
+      },
+      "value": true
+    },
+    {
+      "name": "order of canonical times",
+      "expression": {
+        "<": [
+          {
+            "var": "now"
+          },
+          "2026-01-01T10:00:00.001Z"
+        ]
+      },
+      "value": true
+    },
+    {
+      "name": "order refuses plain strings",
+      "expression": {
+        "<": ["a", "b"]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "order refuses a time without milliseconds",
+      "expression": {
+        "<": [
+          {
+            "var": "now"
+          },
+          "2026-01-01T10:00:01Z"
+        ]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "order refuses an impossible date",
+      "expression": {
+        "<": [
+          {
+            "var": "now"
+          },
+          "2026-02-30T10:00:00.000Z"
+        ]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "order refuses a number against a time",
+      "expression": {
+        "<": [
+          1,
+          {
+            "var": "now"
+          }
+        ]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "order refuses null",
+      "expression": {
+        "<": [null, 1]
+      },
+      "error": "null_compared"
+    },
+    {
+      "name": "and stops at the first false",
+      "expression": {
+        "and": [
+          false,
+          {
+            "<": [null, 1]
+          }
+        ]
+      },
+      "value": false
+    },
+    {
+      "name": "or stops at the first true",
+      "expression": {
+        "or": [
+          true,
+          {
+            "<": [null, 1]
+          }
+        ]
+      },
+      "value": true
+    },
+    {
+      "name": "and refuses a truthy number",
+      "expression": {
+        "and": [1, true]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "or refuses null",
+      "expression": {
+        "or": [null, true]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "and checks its last item",
+      "expression": {
+        "and": [true, 1]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "! negates",
+      "expression": {
+        "!": [false]
+      },
+      "value": true
+    },
+    {
+      "name": "! refuses a number",
+      "expression": {
+        "!": [0]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "if evaluates one branch",
+      "expression": {
+        "if": [
+          true,
+          1,
+          {
+            "<": [null, 1]
+          }
+        ]
+      },
+      "value": 1
+    },
+    {
+      "name": "if refuses a string condition",
+      "expression": {
+        "if": ["yes", 1, 2]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "is_null of null",
+      "expression": {
+        "is_null": [
+          {
+            "var": "config.open"
+          }
+        ]
+      },
+      "value": true
+    },
+    {
+      "name": "is_null of a value",
+      "expression": {
+        "is_null": [0]
+      },
+      "value": false
+    },
+    {
+      "name": "+ adds every item",
+      "expression": {
+        "+": [1, 2, 3]
+      },
+      "value": 6
+    },
+    {
+      "name": "- subtracts",
+      "expression": {
+        "-": [5, 2]
+      },
+      "value": 3
+    },
+    {
+      "name": "+ refuses text",
+      "expression": {
+        "+": [1, "2"]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "+ refuses an infinite result",
+      "expression": {
+        "+": [1.7976931348623157e308, 1.7976931348623157e308]
+      },
+      "error": "not_finite"
+    },
+    {
+      "name": "in finds an item",
+      "expression": {
+        "in": [
+          2,
+          {
+            "var": "list"
+          }
+        ]
+      },
+      "value": true
+    },
+    {
+      "name": "in misses an item",
+      "expression": {
+        "in": [
+          9,
+          {
+            "var": "list"
+          }
+        ]
+      },
+      "value": false
+    },
+    {
+      "name": "in never matches a substring",
+      "expression": {
+        "in": ["ord", "ordered"]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "in refuses null",
+      "expression": {
+        "in": [null, [1]]
+      },
+      "error": "null_compared"
+    },
+    {
+      "name": "in refuses a list of another type",
+      "expression": {
+        "in": [
+          "1",
+          {
+            "var": "list"
+          }
+        ]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "len counts",
+      "expression": {
+        "len": [
+          {
+            "var": "list"
+          }
+        ]
+      },
+      "value": 3
+    },
+    {
+      "name": "len refuses text",
+      "expression": {
+        "len": ["abc"]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "append adds one item",
+      "expression": {
+        "append": [
+          {
+            "var": "list"
+          },
+          4
+        ]
+      },
+      "value": [1, 2, 3, 4]
+    },
+    {
+      "name": "append refuses a scalar",
+      "expression": {
+        "append": [1, 2]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "time_add moves a time",
+      "expression": {
+        "time_add": [
+          {
+            "var": "now"
+          },
+          90
+        ]
+      },
+      "value": "2026-01-01T10:01:30.000Z"
+    },
+    {
+      "name": "time_add refuses a fraction",
+      "expression": {
+        "time_add": [
+          {
+            "var": "now"
+          },
+          0.5
+        ]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "time_add refuses to leave the calendar",
+      "expression": {
+        "time_add": ["9999-12-31T23:59:59.000Z", 1]
+      },
+      "error": "not_finite"
+    },
+    {
+      "name": "set_difference of values",
+      "expression": {
+        "set_difference": [[1, 2, 2, 3], [1]]
+      },
+      "value": [2, 3]
+    },
+    {
+      "name": "set_difference by keys",
+      "expression": {
+        "set_difference": [
+          {
+            "var": "items"
+          },
+          {
+            "var": "only_x"
+          },
+          ["id"]
+        ]
+      },
+      "value": [
+        {
+          "id": "y",
+          "n": 2
+        }
+      ]
+    },
+    {
+      "name": "set_difference needs the key",
+      "expression": {
+        "set_difference": [
+          {
+            "var": "items"
+          },
+          {
+            "var": "without_id"
+          },
+          ["id"]
+        ]
+      },
+      "error": "missing_key"
+    },
+    {
+      "name": "set_union keeps the first",
+      "expression": {
+        "set_union": [
+          [2, 1],
+          [1, 3]
+        ]
+      },
+      "value": [2, 1, 3]
+    },
+    {
+      "name": "set_intersection",
+      "expression": {
+        "set_intersection": [
+          [3, 1],
+          [1, 3, 4]
+        ]
+      },
+      "value": [3, 1]
+    },
+    {
+      "name": "distinct_by keeps the first",
+      "expression": {
+        "distinct_by": [
+          {
+            "var": "items"
+          },
+          "id"
+        ]
+      },
+      "value": [
+        {
+          "id": "x",
+          "n": 1
+        },
+        {
+          "id": "y",
+          "n": 2
+        }
+      ]
+    },
+    {
+      "name": "keys are in canonical order",
+      "expression": {
+        "keys": [
+          {
+            "var": "config"
+          }
+        ]
+      },
+      "value": ["min", "name", "open"]
+    },
+    {
+      "name": "keys refuses a list",
+      "expression": {
+        "keys": [
+          {
+            "var": "list"
+          }
+        ]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "first_of follows the order",
+      "expression": {
+        "first_of": [
+          ["ok", "failed"],
+          ["failed", "ok"]
+        ]
+      },
+      "value": "failed"
+    },
+    {
+      "name": "first_of of nothing is null",
+      "expression": {
+        "first_of": [["ok"], ["failed"]]
+      },
+      "value": null
+    },
+    {
+      "name": "filter keeps what matches",
+      "expression": {
+        "filter": [
+          {
+            "var": "items"
+          },
+          {
+            ">": [
+              {
+                "var": "item.n"
+              },
+              1
+            ]
+          }
+        ]
+      },
+      "value": [
+        {
+          "id": "y",
+          "n": 2
+        },
+        {
+          "id": "x",
+          "n": 3
+        }
+      ]
+    },
+    {
+      "name": "map reads outside the item",
+      "expression": {
+        "map": [
+          {
+            "var": "list"
+          },
+          {
+            "+": [
+              {
+                "var": "item"
+              },
+              {
+                "var": "config.min"
+              }
+            ]
+          }
+        ]
+      },
+      "value": [4, 5, 6]
+    },
+    {
+      "name": "some of nothing is false",
+      "expression": {
+        "some": [[], true]
+      },
+      "value": false
+    },
+    {
+      "name": "all of nothing is true",
+      "expression": {
+        "all": [[], false]
+      },
+      "value": true
+    },
+    {
+      "name": "some",
+      "expression": {
+        "some": [
+          {
+            "var": "list"
+          },
+          {
+            "==": [
+              {
+                "var": "item"
+              },
+              2
+            ]
+          }
+        ]
+      },
+      "value": true
+    },
+    {
+      "name": "all",
+      "expression": {
+        "all": [
+          {
+            "var": "list"
+          },
+          {
+            ">": [
+              {
+                "var": "item"
+              },
+              1
+            ]
+          }
+        ]
+      },
+      "value": false
+    },
+    {
+      "name": "filter refuses a number as answer",
+      "expression": {
+        "filter": [
+          {
+            "var": "list"
+          },
+          1
+        ]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "an iterator refuses text",
+      "expression": {
+        "map": ["abc", 1]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "an unknown operator",
+      "expression": {
+        "cat": ["a", "b"]
+      },
+      "error": "unknown_operator"
+    },
+    {
+      "name": "two operators in one object",
+      "expression": {
+        "+": [1],
+        "-": [1]
+      },
+      "error": "unknown_operator"
+    },
+    {
+      "name": "an empty object",
+      "expression": {},
+      "error": "unknown_operator"
+    },
+    {
+      "name": "an inherited name is no operator",
+      "expression": {
+        "toString": [1]
+      },
+      "error": "unknown_operator"
+    },
+    {
+      "name": "sets compare objects in any key order",
+      "expression": {
+        "set_union": [
+          {
+            "var": "items"
+          },
+          {
+            "var": "swapped"
+          }
+        ]
+      },
+      "value": [
+        {
+          "id": "x",
+          "n": 1
+        },
+        {
+          "id": "y",
+          "n": 2
+        },
+        {
+          "id": "x",
+          "n": 3
+        }
+      ]
+    }
+  ]
+}
