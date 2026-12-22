@@ -446,6 +446,21 @@ describe('the turn after an approval', () => {
     expect(await items()).toHaveLength(0);
   });
 
+  test("a tool's output waits for its turn encrypted", async () => {
+    const OUTPUT = secretSentinel({ label: 'output' });
+    refund = () => {
+      return { body: { receipt: OUTPUT } };
+    };
+    const { session, decisionId } = await propose();
+    await answer({ id: decisionId, approved: true });
+    expect(await drain()).toBe(1);
+    const waiting = await items();
+    expect(waiting).toHaveLength(1);
+    expect(JSON.stringify(waiting)).not.toContain(OUTPUT);
+    await drainAll();
+    expect((await texts(session)).join()).toContain(OUTPUT);
+  });
+
   test('an item kept as failed keeps no tool_context', async () => {
     const { session, decisionId } = await propose();
     await answer({

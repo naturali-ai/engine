@@ -68,6 +68,11 @@ export const openToolContext = (
   return bag;
 };
 
+/** What a continuation turn tells its agent. */
+export const openMessage = (payload: Record<string, unknown>): string => {
+  return decryptValue(String(payload.message));
+};
+
 /** What a failed item keeps: which work it was, not what the work carried. */
 export const withoutPrivateFields = (
   payload: Record<string, unknown>
@@ -168,7 +173,12 @@ export const leaveContinuationTurn = async (args: {
       queue: sessionTurns,
       thread: item.thread ?? undefined,
       transaction,
-      payload: { ...item.payload, kind: 'continuation_turn', message },
+      payload: {
+        ...item.payload,
+        kind: 'continuation_turn',
+        // It may carry a tool's output, which an agent may retain nowhere.
+        message: encryptValue(message),
+      },
     });
   });
   kickQueue({ queue: sessionTurns });

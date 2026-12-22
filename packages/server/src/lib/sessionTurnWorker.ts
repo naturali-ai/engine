@@ -34,6 +34,7 @@ import { generateSessionResponse } from './sessionOperations';
 import {
   causationChainOf,
   leaveContinuationTurn,
+  openMessage,
   openToolContext,
   sessionTurns,
   toolCallOf,
@@ -181,8 +182,7 @@ const runSettledDecision = async (item: QueueItem): Promise<void> => {
 
 const runContinuationTurn = async (item: QueueItem): Promise<void> => {
   const row = await settledDecisionOf(item);
-  const { message } = item.payload;
-  if (!row?.sourceAgentId || typeof message !== 'string') return;
+  if (!row?.sourceAgentId) return;
   const { sourceAgentId: agentPublicId } = row;
   await runTurn({
     item,
@@ -192,7 +192,7 @@ const runContinuationTurn = async (item: QueueItem): Promise<void> => {
         projectInternalId: row.projectId,
         sessionPublicId: row.sourceSessionId,
         initiatorGenerationId: row.sourceId,
-        message,
+        message: openMessage(item.payload),
         messageKey: `continuation:${row.publicId}`,
         authority: await resolveContinuationAuthority({ item: workOf(row) }),
         toolContext: openToolContext(item.payload),
