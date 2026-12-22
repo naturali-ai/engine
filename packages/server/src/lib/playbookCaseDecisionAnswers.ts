@@ -51,7 +51,11 @@ const answererOf = (row: DecisionRow): RecordedPrincipal | null => {
  * and the case advances. An answer to inputs that moved since the decision
  * opened writes nothing; the advance opens a decision on the new ones.
  */
-const applyAnswer = async (row: DecisionRow): Promise<void> => {
+const applyAnswer = async (args: {
+  row: DecisionRow;
+  generationId: string | null;
+}): Promise<void> => {
+  const { row } = args;
   const answer = approvalAnswerOf(row.answers);
   if (row.status !== 'completed' || !answer || !row.sourceId) return;
   const node = row.sourceNode;
@@ -85,7 +89,7 @@ const applyAnswer = async (row: DecisionRow): Promise<void> => {
       await appendEntries({
         locked,
         transaction,
-        generationId: null,
+        generationId: args.generationId,
         entries: [
           {
             node,
@@ -105,11 +109,11 @@ const applyAnswer = async (row: DecisionRow): Promise<void> => {
 };
 
 // The decision is already settled, so a failure is logged, never thrown into the answer.
-registerDecisionSettledHandler(async ({ row }) => {
+registerDecisionSettledHandler(async ({ row, answeringGenerationId }) => {
   if (row.sourceType !== PLAYBOOK_DECISION_SOURCE) return;
   log('applyAnswer: decision=%s status=%s', row.publicId, row.status);
   try {
-    await applyAnswer(row);
+    await applyAnswer({ row, generationId: answeringGenerationId ?? null });
   } catch (error) {
     log(
       'applyAnswer: decision=%s failed %o',

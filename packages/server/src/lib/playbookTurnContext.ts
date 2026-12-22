@@ -26,6 +26,7 @@ import { playbookCaseFrontier } from './playbookCaseReads';
 import type { PlaybookCaseRow } from './playbookCaseStore';
 import { nodeKnowledgeConfig } from './playbookKnowledge';
 import { deniedKnowledgeNote } from './playbookKnowledgeGrant';
+import { outsideCaseChanges, standingChanges } from './playbookTurnCaseChanges';
 import {
   askingFirst,
   type TurnCase,
@@ -69,28 +70,34 @@ const offersCaseMissing = async (typedAgent: TypedAgent): Promise<boolean> => {
   });
 };
 
+const sessionDbIdOf = async (
+  sessionId: string | null | undefined
+): Promise<number | null> => {
+  if (!sessionId) return null;
+  const session = await db.Session.findOne({
+    where: { publicId: sessionId },
+    attributes: ['id'],
+  });
+  return (session?.id as number | undefined) ?? null;
+};
+
 /** The cases the turn's messages name and those the session wrote. */
 const touchedCases = async (args: {
   messages: Array<{ role: string; content: unknown }>;
-  sessionId?: string | null;
+  sessionDbId: number | null;
   actorId: string;
 }): Promise<PlaybookCaseRow[]> => {
   const named = [
     ...new Set(JSON.stringify(args.messages).match(CASE_ID_PATTERN) ?? []),
   ];
-  const session = args.sessionId
-    ? await db.Session.findOne({
-        where: { publicId: args.sessionId },
-        attributes: ['id'],
-      })
-    : null;
-  const written = session
-    ? await db.PlaybookEntry.findAll({
-        where: { sessionId: session.id },
-        attributes: ['caseId'],
-        group: ['caseId'],
-      })
-    : [];
+  const written =
+    args.sessionDbId === null
+      ? []
+      : await db.PlaybookEntry.findAll({
+          where: { sessionId: args.sessionDbId },
+          attributes: ['caseId'],
+          group: ['caseId'],
+        });
   const writtenIds = written.map((entry) => {
     return entry.caseId;
   });
@@ -139,6 +146,43 @@ const readableBy = (authority: WorkAuthority | null) => {
       }),
     });
   };
+};
+
+/** The cases the turn works on and may read, the ones that ask first. */
+const turnCases = async (args: {
+  authority: WorkAuthority | null;
+  messages: Array<{ role: string; content: unknown }>;
+  sessionId?: string | null;
+  actorId: string;
+}): Promise<TurnCase[]> => {
+  const sessionDbId = await sessionDbIdOf(args.sessionId);
+  const rows = await touchedCases({
+    messages: args.messages,
+    sessionDbId,
+    actorId: args.actorId,
+  });
+  const changes = await outsideCaseChanges({
+    sessionDbId,
+    caseDbIds: rows.map((row) => {
+      return row.id as number;
+    }),
+  });
+  const readable = readableBy(args.authority);
+  const cases: TurnCase[] = [];
+  for (const row of rows) {
+    if (!(await readable(row))) continue;
+    const frontier = await playbookCaseFrontier({ caseDbId: row.id as number });
+    cases.push({
+      row,
+      changes: standingChanges({
+        changes: changes.get(row.id as number) ?? [],
+        views: frontier.views,
+      }),
+      ...frontier,
+    });
+  }
+  log('turnCases: touched=%d readable=%d', rows.length, cases.length);
+  return askingFirst(cases);
 };
 
 /** The cases' instructions, then the knowledge their grants deny. */
@@ -291,6 +335,7 @@ const lastUserQuery = (
  * What a turn of an agent bound to a case tool starts with: for the session
  * actor's cases the turn names or the session wrote, the instructions of each
  * case's frontier and its playbook, or where a case with no frontier stands,
+ * what others changed in it since the session's last answer,
  * and one knowledge search over the frontier nodes' knowledge, read under each
  * playbook version's policies.
  */
@@ -312,20 +357,7 @@ export const buildPlaybookCaseContext = async (args: {
   const { actorId } = args;
   if (!actorId || !(await offersCaseMissing(args.typedAgent))) return none;
 
-  const rows = await touchedCases({ ...args, actorId });
-  const readable = readableBy(args.authority);
-  const cases: TurnCase[] = [];
-  for (const row of rows) {
-    if (!(await readable(row))) continue;
-    const frontier = await playbookCaseFrontier({ caseDbId: row.id as number });
-    cases.push({ row, ...frontier });
-  }
-  const frontiers = askingFirst(cases);
-  log(
-    'buildPlaybookCaseContext: cases=%d frontiers=%d',
-    rows.length,
-    frontiers.length
-  );
+  const frontiers = await turnCases({ ...args, actorId });
   if (frontiers.length === 0) return none;
 
   const query = lastUserQuery(args.messages);

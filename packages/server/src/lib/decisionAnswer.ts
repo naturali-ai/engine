@@ -216,6 +216,8 @@ export const answerDecision = async (args: {
   id: string;
   answers: unknown;
   principal: RequestPrincipal;
+  /** The generation whose tool call answers; null outside one. */
+  generationId: string | null;
   /**
    * The bag the action an approval runs carries, held only for that run. The
    * action runs outside any generation, so a forged `session_id` is stripped.
@@ -260,6 +262,7 @@ export const answerDecision = async (args: {
   await announceDecision({
     decisionDbId: row.id as number,
     toolContext,
+    answeringGenerationId: args.generationId,
   });
   return mapDecision(await decisions.reload(row));
 };
