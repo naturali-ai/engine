@@ -1,0 +1,182 @@
+import createDebug from 'debug';
+
+import { outliveCaller } from '../callerSignal';
+import { loggableError } from '../loggableError';
+import { runAsJob } from '../requestCorrelation';
+import { createScheduler } from '../scheduler';
+import { claimItems } from './claim';
+import { consumerOf, registeredConsumers } from './registry';
+import { runItem } from './run';
+import { retryItem } from './settle';
+import type { Queue, QueueConsumer, QueueItem } from './types';
+
+const log = createDebug('naturali-engine:queue');
+
+type Held = { consumer: QueueConsumer; item: QueueItem };
+
+const held = new Set<Held>();
+const drains = new Set<Promise<number>>();
+/** Slots a claim in progress may fill, counted so concurrent drains share the cap. */
+const reserved = new Map<string, number>();
+const schedulers: Array<ReturnType<typeof createScheduler>> = [];
+let stopping = false;
+
+/** The items of `queue` this process holds. */
+export const heldItemCount = (args: { queue: Queue }): number => {
+  return [...held].filter((entry) => {
+    return entry.consumer.queue === args.queue;
+  }).length;
+};
+
+/**
+ * What a drain may claim: the batch, within what `concurrency` leaves beside
+ * the items already in flight.
+ */
+export const effectiveClaimLimit = (args: {
+  batch: number;
+  concurrency: number | undefined;
+  inFlight: number;
+}): number => {
+  if (args.concurrency === undefined) return args.batch;
+  return Math.max(0, Math.min(args.batch, args.concurrency - args.inFlight));
+};
+
+type DrainArgs = {
+  queue: Queue;
+  limit?: number;
+  now?: Date;
+  /** Called as each item settles, before the rest of the batch does. */
+  onSettled?: (args: { item: QueueItem }) => void;
+};
+
+const claimBatch = async (args: DrainArgs): Promise<Held[]> => {
+  const { queue } = args;
+  const consumer = consumerOf(queue);
+  const claiming = reserved.get(queue.name) ?? 0;
+  const limit = effectiveClaimLimit({
+    batch: args.limit ?? consumer.worker.batch(),
+    concurrency: consumer.worker.concurrency?.(),
+    inFlight: heldItemCount({ queue }) + claiming,
+  });
+  reserved.set(queue.name, claiming + limit);
+  try {
+    const items = await claimItems({ queue, limit, now: args.now });
+    consumer.onPolled?.({ at: (args.now ?? new Date()).getTime() });
+    const batch = items.map((item) => {
+      return { consumer, item };
+    });
+    for (const entry of batch) held.add(entry);
+    return batch;
+  } catch (error) {
+    log('claimBatch: queue=%s failed %o', queue.name, loggableError(error));
+    return [];
+  } finally {
+    reserved.set(queue.name, (reserved.get(queue.name) ?? 0) - limit);
+  }
+};
+
+const drainBatch = async (args: DrainArgs): Promise<number> => {
+  const batch = await claimBatch(args);
+  await Promise.all(
+    batch.map(async (entry) => {
+      await runAsJob(() => {
+        return runItem({ ...entry, now: args.now });
+      });
+      held.delete(entry);
+      args.onSettled?.({ item: entry.item });
+    })
+  );
+  return batch.length;
+};
+
+/**
+ * Claims one batch and drives each item to its outcome, together. Returns how
+ * many it claimed. A failed claim or handler never rejects it.
+ */
+export const drainQueue = async (args: DrainArgs): Promise<number> => {
+  if (stopping) return 0;
+  const drain = drainBatch(args);
+  drains.add(drain);
+  try {
+    return await drain;
+  } finally {
+    drains.delete(drain);
+  }
+};
+
+/** A drain that goes on with each thread it frees, rather than at the next tick. */
+const workQueue = (queue: Queue): Promise<number> => {
+  return drainQueue({
+    queue,
+    onSettled: ({ item }) => {
+      if (item.thread !== null) void workQueue(queue);
+    },
+  });
+};
+
+/**
+ * Drains `queue` now rather than at the next tick, detached from the caller.
+ * Call it once the enqueue has committed.
+ */
+export const kickQueue = (args: { queue: Queue }): void => {
+  const { disabledEnv } = consumerOf(args.queue).worker;
+  if (disabledEnv && process.env[disabledEnv] === 'true') return;
+  outliveCaller(() => {
+    void workQueue(args.queue);
+  });
+};
+
+/** Starts the one worker: a drain per registered queue, each on its interval. */
+export const startQueueWorker = (): void => {
+  stopping = false;
+  if (schedulers.length > 0) return;
+  for (const { queue, worker } of registeredConsumers()) {
+    if (worker.active && !worker.active()) continue;
+    const scheduler = createScheduler({
+      log,
+      defaultIntervalMs: worker.intervalMs,
+      envVar: worker.intervalEnv,
+      disabledEnvVar: worker.disabledEnv,
+      sweeps: [
+        () => {
+          return workQueue(queue);
+        },
+      ],
+    });
+    schedulers.push(scheduler);
+    scheduler.start();
+  }
+};
+
+const settledWithin = async (timeoutMs: number): Promise<void> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs);
+  });
+  await Promise.race([Promise.allSettled([...drains]), timeout]);
+  clearTimeout(timer);
+};
+
+/**
+ * Stops claiming and waits up to `timeoutMs` for what is running. Items still
+ * running then are released for another worker where the queue repeats an
+ * interrupted item, and left to their lease where it does not. Returns how many
+ * were still running.
+ */
+export const stopQueueWorker = async (args: {
+  timeoutMs: number;
+}): Promise<number> => {
+  stopping = true;
+  for (const scheduler of schedulers.splice(0)) scheduler.stop();
+  await settledWithin(args.timeoutMs);
+
+  const remaining = [...held];
+  await Promise.all(
+    remaining.map(async ({ consumer, item }) => {
+      if (consumer.queue.onInterrupted !== 'repeat') return;
+      await retryItem({ item, availableAt: new Date() });
+    })
+  );
+  log('stopQueueWorker: %d item(s) still running', remaining.length);
+  return remaining.length;
+};

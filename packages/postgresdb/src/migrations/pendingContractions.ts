@@ -12,4 +12,11 @@ export type PendingContraction = {
   shims: string[];
 };
 
-export const PENDING_CONTRACTIONS: PendingContraction[] = [];
+export const PENDING_CONTRACTIONS: PendingContraction[] = [
+  {
+    expand: '2026-12-22-queue-items',
+    oldShape:
+      'the orchestration_run_tasks and eval_run_tasks views, their insert triggers and functions, and the enum_orchestration_run_tasks_kind type',
+    shims: [],
+  },
+];

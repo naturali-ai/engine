@@ -1,0 +1,226 @@
+import { Op } from '@ttoss/postgresdb';
+import createDebug from 'debug';
+
+import { db } from '../../db';
+import { lockForTransaction } from '../advisoryLocks';
+import type { Transaction } from '../dbTransaction';
+import { leaseExpiry } from '../leases';
+import type { StoredError } from '../storedError';
+import type { Queue, QueueCap, QueueItem } from './types';
+
+const log = createDebug('naturali-engine:queue');
+
+const INTERRUPTED: StoredError = {
+  code: 'INTERRUPTED',
+  message: 'The worker running the item stopped before it finished.',
+};
+
+type CandidateRow = {
+  id: number;
+  available_at: Date;
+  cap_key: number | null;
+  cap_limit: number | null;
+  cap_slot: string | null;
+};
+
+type ClaimContext = {
+  queue: Queue;
+  transaction: Transaction;
+  now: Date;
+};
+
+/**
+ * Locks the due items. `SKIP LOCKED` makes concurrent claimers partition the
+ * due set. An item is due once available, unclaimed or past its holder's lease,
+ * with no earlier pending item in its thread: a running, waiting or retrying
+ * one keeps its place, so the thread runs one at a time and in order.
+ */
+const selectDue = async (
+  args: ClaimContext & { limit: number }
+): Promise<CandidateRow[]> => {
+  const { queue } = args;
+  const { cap } = queue;
+  const [rows] = await db.sequelize.query(
+    `SELECT t."id", t."available_at",
+            ${cap ? cap.key : 'NULL::integer'} AS cap_key,
+            ${cap ? cap.limit : 'NULL::integer'} AS cap_limit,
+            ${cap ? cap.slot : 'NULL::text'} AS cap_slot
+       FROM "queue_items" t
+       ${queue.join ?? ''}
+      WHERE t."queue" = :queue
+        AND t."failed_at" IS NULL
+        AND t."available_at" <= :now
+        AND (t."claimed_at" IS NULL OR t."lease_expires_at" < :now)
+        AND (t."thread" IS NULL OR NOT EXISTS (
+              SELECT 1 FROM "queue_items" e
+               WHERE e."queue" = t."queue" AND e."thread" = t."thread"
+                 AND e."failed_at" IS NULL AND e."id" < t."id"))
+        ${queue.due ? `AND (${queue.due})` : ''}
+      ORDER BY t."available_at" ASC, t."id" ASC
+      LIMIT :limit
+      FOR UPDATE OF t SKIP LOCKED`,
+    {
+      replacements: { queue: queue.name, now: args.now, limit: args.limit },
+      transaction: args.transaction,
+    }
+  );
+  return rows as CandidateRow[];
+};
+
+/**
+ * Slots in use per limited key: the distinct slots of items held under a valid
+ * lease. Each key's lock is taken first, in ascending order, so that reading
+ * the slots and claiming is atomic per key across processes: row locks alone
+ * only keep two workers off the same item. Unlimited keys take no lock.
+ */
+const loadOccupancy = async (
+  args: ClaimContext & { cap: QueueCap; keys: number[] }
+): Promise<Map<number, number>> => {
+  const { cap, queue, transaction } = args;
+  for (const id of args.keys) {
+    await lockForTransaction({
+      sequelize: db.sequelize,
+      transaction,
+      namespace: cap.lock,
+      id,
+    });
+  }
+  const [rows] = await db.sequelize.query(
+    `SELECT ${cap.key} AS cap_key, COUNT(DISTINCT ${cap.slot}) AS used
+       FROM "queue_items" t
+       ${queue.join ?? ''}
+      WHERE t."queue" = :queue
+        AND t."claimed_at" IS NOT NULL
+        AND t."lease_expires_at" > :now
+        AND ${cap.key} IN (:keys)
+      GROUP BY 1`,
+    {
+      replacements: { queue: queue.name, now: args.now, keys: args.keys },
+      transaction,
+    }
+  );
+  return new Map(
+    (rows as Array<{ cap_key: number; used: string }>).map((row) => {
+      return [row.cap_key, Number(row.used)];
+    })
+  );
+};
+
+/**
+ * The candidates their key has a slot for, oldest first; the rest stay due,
+ * uncounted. A slot granted in this batch is shared by its other items, so work
+ * that queues more of itself never blocks on itself.
+ */
+const withinCap = async (
+  args: ClaimContext & { candidates: CandidateRow[] }
+): Promise<CandidateRow[]> => {
+  const { cap } = args.queue;
+  const keys = new Set<number>();
+  for (const { cap_key: key, cap_limit: limit } of args.candidates) {
+    if (key !== null && limit !== null) keys.add(key);
+  }
+  if (!cap || keys.size === 0) return args.candidates;
+
+  const occupancy = await loadOccupancy({
+    ...args,
+    cap,
+    keys: [...keys].sort((a, b) => {
+      return a - b;
+    }),
+  });
+  const granted = new Map<number, Set<string | null>>();
+  return args.candidates.filter((row) => {
+    if (row.cap_key === null || row.cap_limit === null) return true;
+    const slots = granted.get(row.cap_key) ?? new Set();
+    granted.set(row.cap_key, slots);
+    if (slots.has(row.cap_slot)) return true;
+    const used = (occupancy.get(row.cap_key) ?? 0) + slots.size;
+    if (used >= row.cap_limit) return false;
+    slots.add(row.cap_slot);
+    return true;
+  });
+};
+
+const toItem = (row: InstanceType<typeof db.QueueItem>): QueueItem => {
+  return {
+    id: row.id as number,
+    publicId: row.publicId,
+    group: row.groupKey,
+    thread: row.thread,
+    payload: row.payload,
+    attempts: row.attempts,
+    failures: row.failures,
+    error: row.error,
+  };
+};
+
+/** Failures an interruption leaves: all of them where the queue never repeats. */
+const failuresAfterInterruption = (queue: Queue): string => {
+  return queue.attempts !== 'unlimited' && queue.onInterrupted === 'fail'
+    ? `GREATEST("failures" + 1, ${queue.attempts})`
+    : '"failures" + 1';
+};
+
+const markClaimed = async (
+  args: ClaimContext & { ids: number[] }
+): Promise<QueueItem[]> => {
+  const { now, queue, transaction } = args;
+  const interrupted = (value: string, otherwise: string) => {
+    return db.sequelize.literal(
+      `CASE WHEN "claimed_at" IS NULL THEN ${otherwise} ELSE ${value} END`
+    );
+  };
+  const [, rows] = await db.QueueItem.update(
+    {
+      claimedAt: now,
+      leaseExpiresAt: leaseExpiry({
+        ttlMs: queue.leaseTtlMs(),
+        now: now.getTime(),
+      }),
+      attempts: db.sequelize.literal('"attempts" + 1'),
+      failures: interrupted(failuresAfterInterruption(queue), '"failures"'),
+      error: interrupted(
+        `${db.sequelize.escape(JSON.stringify(INTERRUPTED))}::json`,
+        '"error"'
+      ),
+    },
+    { where: { id: { [Op.in]: args.ids } }, transaction, returning: true }
+  );
+  const byId = new Map(
+    rows.map((row) => {
+      return [row.id as number, toItem(row)];
+    })
+  );
+  return args.ids.flatMap((id) => {
+    return byId.get(id) ?? [];
+  });
+};
+
+/**
+ * Leases up to `limit` due items to the caller, oldest first. An item found
+ * past its lease was interrupted, which counts as a failed attempt.
+ */
+export const claimItems = async (args: {
+  queue: Queue;
+  limit: number;
+  now?: Date;
+}): Promise<QueueItem[]> => {
+  const { queue } = args;
+  const now = args.now ?? new Date();
+  const claimed = await db.sequelize.transaction(async (transaction) => {
+    const context = { queue, transaction, now };
+    const candidates = await selectDue({ ...context, limit: args.limit });
+    const chosen = await withinCap({ ...context, candidates });
+    if (chosen.length === 0) return { chosen, items: [] };
+    const ids = chosen.map((row) => {
+      return row.id;
+    });
+    return { chosen, items: await markClaimed({ ...context, ids }) };
+  });
+  for (const row of claimed.chosen) {
+    const waitedMs = now.getTime() - new Date(row.available_at).getTime();
+    queue.onClaimed?.({ at: now.getTime(), waitedMs: Math.max(0, waitedMs) });
+  }
+  log('claimItems: queue=%s claimed=%d', queue.name, claimed.items.length);
+  return claimed.items;
+};

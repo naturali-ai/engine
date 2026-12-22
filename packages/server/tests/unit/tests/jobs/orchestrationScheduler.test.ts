@@ -13,6 +13,7 @@ import { drainQueueOnce } from 'src/lib/orchestrationWorker';
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { drainOnceEnqueued } from '../../fixtures/orchestrationDrain';
 import { pollUntil } from '../../fixtures/poll';
+import { runTaskRows } from '../../fixtures/queuedTasks';
 import { authenticatedTestClient } from '../../testClient';
 
 /**
@@ -77,7 +78,7 @@ const reload = async (run: RunInstance): Promise<RunInstance> => {
 };
 
 const tasksOf = (run: RunInstance) => {
-  return db.OrchestrationRunTask.count({
+  return runTaskRows.count({
     where: { orchestrationRunId: run.id as number },
   });
 };
@@ -492,7 +493,7 @@ describe('the worker', () => {
 
   test('a claim that fails drains nothing', async () => {
     jest
-      .spyOn(postgresQueueDriver, 'claim')
+      .spyOn(db.sequelize, 'transaction')
       .mockRejectedValueOnce(new Error('queue unavailable'));
 
     expect(await drainQueueOnce()).toBe(0);
@@ -512,7 +513,7 @@ describe('the worker', () => {
     expect(await drainQueueOnce()).toBe(1);
 
     expect(await tasksOf(run)).toBe(1);
-    await db.OrchestrationRunTask.destroy({
+    await runTaskRows.destroy({
       where: { orchestrationRunId: run.id as number },
     });
     await (await reload(run)).update({ status: 'cancelled' });

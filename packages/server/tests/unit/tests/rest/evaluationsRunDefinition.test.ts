@@ -4,6 +4,7 @@ import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { pollUntil } from '../../fixtures/poll';
+import { evalTaskRows } from '../../fixtures/queuedTasks';
 import { mockCreateGeneration } from '../../setupTestsAfterEnv';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
@@ -448,7 +449,7 @@ describe('Evaluations — a run records its agent and definition', () => {
 
   test('two items of a run whose agent was deleted, drained in parallel, leave it failed', async () => {
     // An earlier run's leftover task would take a slot of the two-task claim.
-    await db.EvalRunTask.destroy({ where: {} });
+    await evalTaskRows.destroy({ where: {} });
     const doomedAgentId = await createAgent('Definition Parallel Doomed Agent');
     const evalId = await createEval({ agent_id: doomedAgentId });
     const runId = await startQueuedRun(evalId);

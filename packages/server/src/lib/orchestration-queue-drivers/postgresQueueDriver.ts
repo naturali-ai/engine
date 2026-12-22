@@ -4,37 +4,31 @@ import {
   enqueueRunTask,
   extendRunTaskLease,
   retryRunTask,
-  type RunTaskInstance,
+  type RunTask,
 } from '../orchestrationQueue';
 import { getPostgresQueueStats } from '../orchestrationQueueStats';
-import type {
-  ClaimedTask,
-  OrchestrationQueueDriver,
-  RunTaskKind,
-} from './types';
+import type { ClaimedTask, OrchestrationQueueDriver } from './types';
 
-/**
- * Maps a claimed `orchestration_run_tasks` row onto the driver-neutral shape.
- * The public id is the human-readable identity; the numeric row id is the
- * opaque handle `ack`/`retry` address the delivery by.
- */
-const toClaimedTask = (task: RunTaskInstance): ClaimedTask => {
+const toClaimedTask = (task: RunTask): ClaimedTask => {
   return {
     id: task.publicId,
-    handle: String(task.id as number),
-    orchestrationRunId: task.orchestrationRunId as number,
-    kind: task.kind as RunTaskKind,
-    attempts: task.attempts as number,
+    handle: String(task.id),
+    orchestrationRunId: task.orchestrationRunId,
+    kind: task.kind,
+    attempts: task.attempts,
   };
 };
 
+/** The claim a delivery settles by: its row, fenced by its delivery count. */
+const claimOf = (task: ClaimedTask) => {
+  return { id: Number(task.handle), attempts: task.attempts };
+};
+
 /**
- * The default driver: the `orchestration_run_tasks` table claimed with
- * `SELECT … FOR UPDATE SKIP LOCKED`. It requires no infrastructure beyond the
- * database the server already needs, and it is the only driver that can honour
- * a project's `max_concurrent_runs` at claim time — the claim is a SQL join
- * over tasks → runs → projects, so the limit is evaluated in the same
- * transaction that leases the task.
+ * The default driver: the engine's internal queue (`lib/queue`). It requires no
+ * infrastructure beyond the database the server already needs, and it is the
+ * only driver that can honour a project's `max_concurrent_runs`, which it
+ * evaluates in the transaction that leases the task.
  */
 export const postgresQueueDriver: OrchestrationQueueDriver = {
   name: 'postgres',
@@ -50,19 +44,16 @@ export const postgresQueueDriver: OrchestrationQueueDriver = {
   },
 
   ack: async (args) => {
-    await ackRunTask({ id: Number(args.task.handle) });
+    await ackRunTask(claimOf(args.task));
   },
 
   extendLease: async (args) => {
-    await extendRunTaskLease({
-      id: Number(args.task.handle),
-      now: args.now,
-    });
+    await extendRunTaskLease({ task: claimOf(args.task), now: args.now });
   },
 
   retry: async (args) => {
     await retryRunTask({
-      id: Number(args.task.handle),
+      ...claimOf(args.task),
       availableAt: args.availableAt,
     });
   },
