@@ -27,7 +27,7 @@ type ReportRow = {
   failed: string;
 };
 
-/** One report per registered queue, or per queue given. */
+/** One report per registered queue, or per queue given, ordered by name. */
 export const queueStats = async (args?: {
   queues?: Queue[];
   now?: Date;
@@ -47,10 +47,10 @@ export const queueStats = async (args?: {
             COUNT(*) FILTER (WHERE ${RUNNING}) AS running,
             MIN(t."available_at") FILTER (WHERE ${WAITING}) AS oldest,
             COUNT(t."failed_at") AS failed
-       FROM unnest(ARRAY[:names]::text[]) WITH ORDINALITY AS q(name, position)
+       FROM unnest(ARRAY[:names]::text[]) AS q(name)
        LEFT JOIN "queue_items" t ON t."queue" = q.name
-      GROUP BY q.name, q.position
-      ORDER BY q.position`,
+      GROUP BY q.name
+      ORDER BY q.name`,
     { replacements: { names, now } }
   );
   return (rows as ReportRow[]).map((row) => {
