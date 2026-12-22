@@ -9,16 +9,11 @@ packages:
 #   (SDK generator) and @typescript-eslint/typescript-estree both fail against
 #   it. Stay on 6.x until those support TS 7.
 # - eslint held at 9.x: 10.x is not adopted yet in this repo's config stack.
-# - google-auth-library held at 10.x: `@ai-sdk/google-vertex` asks for ^10.6.2,
-#   and `vertexAwsCredentials.ts` hands it an `AuthClient` built here. A second
-#   copy in the graph is both a type error and an `instanceof` hazard at
-#   runtime, so this tracks whatever the Vertex provider depends on.
 updateConfig:
   ignoreDependencies:
     - '@stoplight/spectral-cli'
     - 'typescript'
     - 'eslint'
-    - 'google-auth-library'
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - '@ttoss/*'
