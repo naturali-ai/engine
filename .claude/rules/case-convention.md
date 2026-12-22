@@ -70,10 +70,3 @@ Both middlewares derive fields from the specs via `deriveSchemaFields`, which
 has no key-transform hook. Permission helpers type a project-owned resource as
 `ProjectOwned` (`rest/v1/helpers.ts`) — required but possibly `undefined` — not
 `project_id?: string`.
-
-## Adding a field
-
-1. camelCase on the model and lib args.
-2. snake_case in the OpenAPI YAML.
-3. snake_case in the lib mapper.
-4. snake_case read in the handler.

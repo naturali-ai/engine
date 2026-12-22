@@ -1,6 +1,7 @@
 ---
 paths:
   - "packages/server/src/middleware/**"
+  - "packages/server/src/oauth/**"
   - "packages/server/src/lib/**"
   - "packages/server/src/rest/v1/**"
   - "packages/postgresdb/src/models/**"

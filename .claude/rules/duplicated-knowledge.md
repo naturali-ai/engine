@@ -4,8 +4,8 @@ A rule in N places is enforced N ways; the copies drift, and defects cluster
 where one question is answered more than once.
 
 **Consolidate it whenever you find it**, in the current change or a task of
-its own. Whether to consolidate is not an open choice (`open-questions.md`);
-only a behavior change it implies may be (item 4 below).
+its own. Whether to consolidate is not an open choice; only a behavior change
+it implies may be (item 4 below).
 
 ## Recognising it
 

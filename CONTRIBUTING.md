@@ -91,9 +91,10 @@ PR titles are conventional commits, linted in CI:
 ```
 
 `type` is one of `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`,
-`ci`, `chore`, `revert`, `style`. Add `!` before the colon for a breaking
-change. Pull requests are squash-merged, so the title becomes the commit subject
-on `main` and determines the version bump.
+`ci`, `chore`, `revert`, `style`. Pull requests are squash-merged: the title
+becomes the commit subject on `main`, the commit messages its body, and both
+determine the version bump. A breaking change needs both a `!` before the colon
+and a `BREAKING CHANGE: <what breaks>` footer in a commit message.
 
 CI runs docs lint, build, a four-way sharded server test matrix with merged
 coverage thresholds, smoke tests, and tutorials tests. All of them must pass.

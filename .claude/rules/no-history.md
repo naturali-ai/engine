@@ -26,9 +26,7 @@
 | Instead of | Write |
 |---|---|
 | The corpus used to read module docs, which made the baseline move | The corpus is self-contained, so a docs edit does not move the baseline |
-| Never a third ranked list: a per-store list is the defect #1272 measured | Never a third ranked list: a per-store list lets a store claim slots by position rather than by what its rows are worth |
 | This used to be `403`; #1029 changed it to `404` | A refusal is `404` when the caller's policies name no project |
-| It used to hold the twins apart — measured false | The twins share one store, which makes the kind a test of ranking, not of scope |
 
 ## A present-tense reason is not history
 
@@ -54,5 +52,4 @@
 | `.claude/rules/**`, `CLAUDE.md` | A direct instruction only: no provenance, decision ids, task links, PR numbers, history, measurements or narrative. Track holds the record |
 | Commit messages, PR descriptions | History belongs here, and only here |
 
-Naming an existing file, test or constant (`pinned by
-`moduleCeiling.test.mjs``) is not history; naming a ticket is.
+Naming an existing file, test or constant is not history; naming a ticket is.

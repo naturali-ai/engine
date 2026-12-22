@@ -17,7 +17,7 @@ Validate every tutorial end-to-end against a live dev server via the CLI
 - Prerequisites link to [Quick Start](/docs/getting-started),
   [Key Concepts](/docs/getting-started/concepts),
   [Configuration](/docs/self-hosting/configuration) and any third-party tooling;
-  no install or bootstrap steps (the dev `.env` already defines the admin).
+  no install or bootstrap steps (`packages/server/.env.example` defines the admin).
 - Env block: `export NATURALI_ENGINE_BASE_URL=http://localhost:5047` for CLI and curl;
   `new NaturaliEngineClient({ baseUrl: 'http://localhost:5047', token })` for the SDK.
   Never append `/api/v1`; never `NATURALI_ENGINE_URL`.
@@ -27,7 +27,8 @@ Validate every tutorial end-to-end against a live dev server via the CLI
   the next step reads.
 - Every step links at least one doc (`/docs/modules/<module>`, a subsection
   anchor, or a third-party doc). Link a concept once, where it is introduced.
-- A step creating a local Ollama provider points to
+- The Ollama chat model is `qwen2.5:0.5b`, the only one CI pulls. A step
+  creating a local Ollama provider points to
   [Connect Third-Party LLMs](/docs/tutorials/connect-third-party-llms).
 
 ## Read the spec first
@@ -38,26 +39,22 @@ Validate every tutorial end-to-end against a live dev server via the CLI
   `packages/server/src/rest/v1/<resource>.ts`.
 - CLI flags are kebab-case of spec names (`project_id` → `--project-id`);
   confirm in `packages/cli/src/generated/routes.ts`.
-- SDK: `naturali-engine.<module>.<operation>({ path, body })`, snake_case throughout.
+- SDK: `naturaliEngine.<module>.<operation>({ path, body })`, snake_case
+  fields.
 
 ## Shell quoting (the runner replays CLI blocks)
 
-`tests/tutorials-tests.sh` extracts `<TabItem value="cli">` bash blocks and
-joins multi-line commands by counting single quotes. Double-quoted multi-line
-strings are not handled.
-
 - JSON arguments are single-quoted: `--document '{"statement":[...]}'`.
 - Interpolate with `'"$VAR"'`: `--policy-ids '["'"$POLICY_ID"'"]'`.
-- Multi-line single-quoted JSON is fine.
 
 ## SRN format
 
-- `naturali-engine:<projectId>:<resourceType>:<resourceId>`: exactly 4 colon-separated
-  segments (`/^naturali-engine:[^:]+:[^:]+:[^:]+$/`), singular type (`document`, not
-  `documents`), id or path (`/notes/public/*`), `*` wildcards.
-- In CLI JSON: `"naturali-engine:'"$PROJECT_ID"':document:/notes/public/*"`.
+- `srn:project/<project_id>/<type>/<id>`, singular type (`document`, not
+  `documents`), or a path, `srn:project/<project_id>/path/notes/public/*`;
+  grammar in `packages/server/src/lib/srn.ts`.
+- In CLI JSON: `"srn:project/'"$PROJECT_ID"'/path/notes/public/*"`.
 - Always include `resource` in project-scoped examples; omitting it means
-  `["*"]`.
+  `["*"]` outside a project policy.
 
 ## Validation
 
@@ -82,25 +79,3 @@ On a failing command (a spec, handler, SDK or CLI bug): fix the source (rebuild
 the CLI with `pnpm turbo run build --filter @naturali/engine-cli`), add a regression test
 (`tests/unit/tests/rest/permissionsFlow.test.ts` or the module file), then
 update the tutorial.
-
-## Common mistakes
-
-| Wrong | Right |
-|---|---|
-| `files:ListFiles` | `files:GetFile` covers list and get |
-| `POST` to attach policies | `PUT /users/{userId}/policies` (replaces the list) |
-| `--id` on user commands | `--user-id` |
-| `baseUrl: 'http://localhost:5047/api/v1'` | `baseUrl: 'http://localhost:5047'` |
-| `--type` / `--model` for AI providers | `--provider` / `--default-model` |
-| any other Ollama model | `qwen2.5:0.5b` (the only one CI pulls) |
-| `attachUserPolicy` | `attachUserPolicies` (`user_id`, `policy_ids` array) |
-
-## Checklist
-
-- [ ] Every CLI command ran against a live server; output ids are real
-- [ ] Step numbering consistent; every step links a doc
-- [ ] CLI, SDK, curl tabs present
-- [ ] `NATURALI_ENGINE_BASE_URL` without `/api/v1`; SDK `baseUrl` is the host only
-- [ ] Single-quoted JSON with `'"$VAR"'`; SRNs have 4 segments
-- [ ] Action names match the handler
-- [ ] Tutorial runner exits 0; `pnpm run build` clean

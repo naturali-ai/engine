@@ -40,15 +40,13 @@ import TabItem from '@theme/TabItem';
 ```
 
 - Put every call on any handwritten page in a `<Tabs groupId="client">` with
-  `cli`, `sdk`, `curl` tabs in that order; enforced by
-  `pnpm --filter @naturali/engine-website check-client-examples` (in `docs-lint`), page
-  exemptions in `EXEMPT` there.
+  `cli`, `sdk`, `curl` tabs in that order.
 - Mark a call only one client can make with
   `{/* single-client: <reason> */}` above its fence (blank lines allowed).
 
 Overview ends with:
 
-> See the [Permissions Reference](./permissions.md) for the IAM action strings for this module.
+> See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
 
 - No `## Permissions` section.
 - Never reproduce another module's data model or rules; link it (tool types →
@@ -80,20 +78,13 @@ default, limit, unit, endpoint link, heading text (anchors) or code block.
 ## Permissions page is generated
 
 - Actions live in `packages/server/src/permissions/<module>.json`.
-- Regenerate `docs/modules/permissions.md` with
+- Regenerate `docs/permissions.md` with
   `pnpm --filter @naturali/engine-website generate-permissions-page`; never edit it.
 - `iam.md` explains the format and links there; it lists no actions.
 
 ## Drift guardrails (CI)
 
-- `pnpm docs-lint` (`scripts/docs-lint.mjs`): `as any` / `as unknown`,
-  camelCase path params (use `{param_name}`), stale-term denylist. To
-  reintroduce a term legitimately, remove its denylist entry.
-- `tests/unit/tests/lib/openapiExamplePrefixes.test.ts`: every id example in
-  the specs uses a `PUBLIC_ID_PREFIXES` prefix
-  (`packages/postgresdb/src/utils/publicId.ts`); so must docs (`agent_`,
-  `actor_`, `trace_`, `mem_`).
-
+- `pnpm run docs-lint` refuses stale terms. To reintroduce one legitimately,
+  remove its denylist entry (`scripts/docs-lint.mjs`).
 - Never document an action, endpoint, field or behavior absent from a router,
   spec or permissions JSON.
-- Keep the Docusaurus build clean.

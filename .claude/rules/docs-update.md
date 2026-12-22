@@ -9,12 +9,9 @@ paths:
 Any module behavior change updates `packages/website/docs/modules/<module>.md`
 in the same change:
 
-| Change | Docs |
-|---|---|
-| Field added / removed / renamed | Data Model table row |
-| New behavior | Key Concepts section |
-| New error code | When and why it is returned |
-| New runtime env var | `## Configuration` section |
+- A field added, removed or renamed: its Data Model row.
+- New behavior: Key Concepts. A new error code: when and why it is returned.
+- A new runtime env var: `## Configuration`.
 
 ## Endpoint mentions link to the reference
 

@@ -12,8 +12,9 @@ Server unit tests: `tests.md`.
 ## Smoke tests (`tests/smoke-tests.sh`)
 
 - `pnpm run -w smoke-tests`; POSIX `sh` (`[ ]`, not `[[ ]]`); `set -e`.
-- Every operation goes through `$NATURALI_ENGINE_CLI`; the only `curl` is the `/mcp`
-  JSON-RPC check. Missing CLI support → add it to the CLI first.
+- Every operation goes through `$NATURALI_ENGINE_CLI`; `curl` only for what is
+  no CLI command (`/mcp`, `/.well-known/*`, `/app`) and for asserting a raw HTTP
+  status. Missing CLI support → add it to the CLI first.
 - Cover only what tutorials do not: a module no tutorial reaches, and what only
   the full stack shows (MCP tools over HTTP, SSE streaming, model-route
   failover, idempotent retries, prompt caching). A step a tutorial already
@@ -26,13 +27,11 @@ Server unit tests: `tests.md`.
 - LLM steps: assert structure/status only, poll `running` with a bounded
   loop, wrap stallable flows in a timeout; `requires_action` flow submits a
   synthetic result to `tool-outputs` then asserts `completed`.
-- The job is not sharded (fixed cost ~4 min; Ollama ~30%, the ~800 CLI calls
-  the rest). To speed it up, in order: cut CLI invocations, cut fixed
-  overhead, bound or reduce generations. `MAX_COMPLETION_TOKENS` on the proxy
-  caps output at 256.
+- The job is not sharded. To speed it up, in order: cut CLI invocations, cut
+  fixed overhead, bound or reduce generations.
 - Compare smoke or tutorials timings only between runs on the same Ollama
-  backend (logged: `libggml-cpu-icelake`, `libggml-cpu-haswell`; LLM steps run
-  ~2× slower on Haswell).
+  backend (logged: `libggml-cpu-icelake`, `libggml-cpu-haswell`; Haswell runs
+  LLM steps slower).
 
 ## Tutorials tests
 
@@ -43,12 +42,10 @@ TUTORIAL_SHARD=1/2 pnpm run tutorials-tests        # CI shard 1 of 2
 docker compose -f tests/docker-compose.tutorials.yml down --volumes
 ```
 
-`tests/run-tutorials.sh` discovers `*.md`, skips `tests/.tutorialsignore`,
-bootstraps admin, and calls `tests/tutorials-tests.sh` per file, which runs
-`<TabItem value="cli">` bash blocks in one shell (`eval`; trusted files only).
-CI runs a two-shard matrix, each shard with its own stack and Ollama. Harness
-tests: `tests/harness/` (`pnpm run test:harness`); annotation changes need a
-test there first.
+`tests/run-tutorials.sh` runs every `*.md` not in `tests/.tutorialsignore`
+through `tests/tutorials-tests.sh`, which runs its `<TabItem value="cli">` bash
+blocks in one shell (`eval`; trusted files only). An annotation change needs a
+test in `tests/harness/` first.
 
 Put annotations on their own line immediately **before** the command (inline or
 after is silently wrong):
