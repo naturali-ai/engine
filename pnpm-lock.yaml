@@ -213,8 +213,8 @@ importers:
         specifier: ^3.0.1
         version: 3.0.1(@testing-library/dom@10.4.2)(@typescript-eslint/utils@8.76.0(eslint@10.12.0(jiti@2.7.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3))(eslint@10.12.0(jiti@2.7.0)(supports-color@8.1.1))(jest@30.5.2(@types/node@26.6.12)(supports-color@8.1.1))(prettier@3.10.3)(supports-color@8.1.1)
       '@ttoss/monorepo':
-        specifier: ^1.31.0
-        version: 1.31.0
+        specifier: ^3.0.1
+        version: 3.0.1
       eslint:
         specifier: ^10.12.0
         version: 10.12.0(jiti@2.7.0)(supports-color@8.1.1)
@@ -5035,8 +5035,8 @@ packages:
   '@ttoss/logger@0.10.0':
     resolution: {integrity: sha512-1a/Zo7VZ1srwFgzVflM56MyFL3SRerk5gBf+LjgYV0mT6524z0DJHPUesRi48NSxVhtBz8cR1lXMlJnZpfFLRQ==}
 
-  '@ttoss/monorepo@1.31.0':
-    resolution: {integrity: sha512-brpHOKKEjK5plef0X2FyfNUMlNOXDVKdJZIvWvSAXB6opsov2faaH1Wt/dfOxIde06dnl5WA4wKFsdq1CSBOdA==}
+  '@ttoss/monorepo@3.0.1':
+    resolution: {integrity: sha512-UO4wjIdiyAdmRWjBSyNxbMPIKpp+K8E0bLRy3jtypmMB02ArBEbnAQ0GpDxKyu9cEMjl/JOLqzvqz2aV5f4VTw==}
     hasBin: true
 
   '@ttoss/oauth-client@0.10.4':
@@ -18956,9 +18956,9 @@ snapshots:
 
   '@ttoss/logger@0.10.0': {}
 
-  '@ttoss/monorepo@1.31.0':
+  '@ttoss/monorepo@3.0.1':
     dependencies:
-      commander: 14.0.3
+      commander: 15.1.0
 
   '@ttoss/oauth-client@0.10.4': {}
 
