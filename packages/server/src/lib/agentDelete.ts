@@ -12,6 +12,7 @@ import { DomainError } from '../errors';
 import { agents } from './agentAccessor';
 import { mapAgent } from './agents';
 import { agentVersionStore } from './agentVersionSnapshot';
+import { countChannelActions } from './channelActionDependents';
 import { countConverterRules } from './converterRuleDependents';
 import type { Transaction } from './dbTransaction';
 import { countBackendDeciders } from './deciderDependents';
@@ -141,28 +142,36 @@ const countAgentDependents = async (args: {
   traceCount: number;
   acceptedShareCount: number;
   ingestionRuleCount: number;
+  channelActionCount: number;
 }> => {
   const { agent } = args;
   const own = { agentId: agent.id as number, projectId: agent.projectId };
-  const [generationCount, traceCount, acceptedShareCount, ingestionRuleCount] =
-    await Promise.all([
-      db.Generation.count({ where: own }),
-      db.Trace.count({ where: own }),
-      countAcceptedShares({
-        resourceType: 'agent',
-        resourceId: agent.publicId,
-      }),
-      countConverterRules({
-        converter: { agentId: own.agentId },
-        projectId: own.projectId,
-        excludingPublicIds: args.excludingPublicIds,
-      }),
-    ]);
+  const [
+    generationCount,
+    traceCount,
+    acceptedShareCount,
+    ingestionRuleCount,
+    channelActionCount,
+  ] = await Promise.all([
+    db.Generation.count({ where: own }),
+    db.Trace.count({ where: own }),
+    countAcceptedShares({
+      resourceType: 'agent',
+      resourceId: agent.publicId,
+    }),
+    countConverterRules({
+      converter: { agentId: own.agentId },
+      projectId: own.projectId,
+      excludingPublicIds: args.excludingPublicIds,
+    }),
+    countChannelActions(own),
+  ]);
   return {
     generationCount,
     traceCount,
     acceptedShareCount,
     ingestionRuleCount,
+    channelActionCount,
   };
 };
 
@@ -234,12 +243,14 @@ export const findAgentDeletionBlocker = async (args: {
     message:
       `Agent '${args.id}' has ${String(counts.generationCount)} dependent generation(s), ` +
       `${String(counts.traceCount)} trace(s), ${String(counts.acceptedShareCount)} accepted ` +
-      `share(s) and ${String(counts.ingestionRuleCount)} ingestion rule(s), so it cannot be deleted.`,
+      `share(s), ${String(counts.ingestionRuleCount)} ingestion rule(s) and ` +
+      `${String(counts.channelActionCount)} channel action(s), so it cannot be deleted.`,
     meta: {
       generation_count: counts.generationCount,
       trace_count: counts.traceCount,
       accepted_share_count: counts.acceptedShareCount,
       ingestion_rule_count: counts.ingestionRuleCount,
+      channel_action_count: counts.channelActionCount,
     },
   };
 };
@@ -266,12 +277,13 @@ export const deleteAgent = async (args: {
   if (!args.force && hasDependents(counts)) {
     throw new DomainError(
       'AGENT_HAS_DEPENDENTS',
-      `Agent '${args.id}' has dependent generations, traces, accepted shares or ingestion rules and cannot be deleted without force=true.`,
+      `Agent '${args.id}' has dependent generations, traces, accepted shares, ingestion rules or channel actions and cannot be deleted without force=true.`,
       {
         generation_count: generationCount,
         trace_count: traceCount,
         accepted_share_count: counts.acceptedShareCount,
         ingestion_rule_count: counts.ingestionRuleCount,
+        channel_action_count: counts.channelActionCount,
       }
     );
   }

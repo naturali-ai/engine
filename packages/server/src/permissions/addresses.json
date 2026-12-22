@@ -1,0 +1,30 @@
+{
+  "module": "addresses",
+  "operations": [
+    {
+      "operationId": "listAddresses",
+      "action": "addresses:ListAddresses",
+      "description": "List addresses in a project"
+    },
+    {
+      "operationId": "createAddress",
+      "action": "addresses:CreateAddress",
+      "description": "Find or create an address"
+    },
+    {
+      "operationId": "getAddress",
+      "action": "addresses:GetAddress",
+      "description": "Get an address by ID"
+    },
+    {
+      "operationId": "updateAddress",
+      "action": "addresses:UpdateAddress",
+      "description": "Update an address, its actor included"
+    },
+    {
+      "operationId": "deleteAddress",
+      "action": "addresses:DeleteAddress",
+      "description": "Delete an address and its conversations"
+    }
+  ]
+}

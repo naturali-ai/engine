@@ -222,6 +222,8 @@ Grant a **user** (JWT) a project with `resource: ["srn:project/proj_ABC"]`. API 
 | `quota`          | `quota_`         | Quotas          |
 | `model_route`    | `route_`         | Model Routes    |
 | `ingestion_rule` | `igr_`           | Ingestion Rules |
+| `channel`        | `chan_`          | Channels        |
+| `address`        | `addr_`          | Addresses       |
 | `audit`          | `audit_`         | Audit Log       |
 | `usage`          | `uthr_`          | Usage           |
 | `share`          | `shr_`           | Shares          |
@@ -237,6 +239,7 @@ A child resource is named under its parent, so a grant or `Deny` on the parent r
 | `trigger_firing`    | `trigger`       | `srn:project/proj_ABC/trigger/trg_1/trigger_firing/trg_fire_1`           |
 | `playbook_case`     | `playbook`      | `srn:project/proj_ABC/playbook/pbk_1/playbook_case/pbk_case_1`           |
 | `session`           | `agent`         | `srn:project/proj_ABC/agent/agent_1/session/sess_1`                      |
+| `channel_route`     | `channel`       | `srn:project/proj_ABC/channel/chan_1/channel_route/chrt_1`               |
 
 - A list of one parent's children, or a create in it, is checked on that parent's collection: `srn:project/proj_ABC/workflow/wf_1/task`.
 - A list across parents ([`GET /api/v1/tasks`](/docs/api/tasks/list-tasks) without `workflow_id`) is checked on the collection of every parent, `*` as the parent id: `srn:project/proj_ABC/workflow/*/task`. `srn:project/proj_ABC/workflow/*/task` and `srn:project/proj_ABC/workflow` reach it; a grant on one workflow does not.
@@ -280,12 +283,12 @@ A caller may invoke an operation iff the resolved policy grants the action, on a
 
 ### Deployment-registered Actions
 
-A deployment fronting naturali engine with routes of its own registers their actions and resource types in the file `IAM_REGISTRATIONS_CONFIG` names (see [Configuration](#configuration)). Policies may then name them like built-in ones (`channels:GetChannel`, `channels:*`, `srn:project/<project_id>/channel/<id>`), and the deployment asks the engine before serving its own route with [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission):
+A deployment fronting naturali engine with routes of its own registers their actions and resource types in the file `IAM_REGISTRATIONS_CONFIG` names (see [Configuration](#configuration)). Policies may then name them like built-in ones (`relays:GetRelay`, `relays:*`, `srn:project/<project_id>/relay/<id>`), and the deployment asks the engine before serving its own route with [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission):
 
 ```json
 {
-  "action": "channels:GetChannel",
-  "resource": "srn:project/proj_V1StGXR8Z5jdHi6B/channel/ch_1",
+  "action": "relays:GetRelay",
+  "resource": "srn:project/proj_V1StGXR8Z5jdHi6B/relay/rly_1",
   "context": { "tags": { "team": "red" } }
 }
 ```
@@ -310,12 +313,12 @@ A module may also register organization actions in `organization_actions`, each 
 ```
 
 - The boot fails on a module named like a built-in one (`organizations`, `agents`), an action of another module or declared twice, a type that is neither built in nor declared in `types`, an organization type a built-in organization action is checked on (`api_key`, `statement`) or that another module registered.
-- The boot fails on a `types` entry naming a built-in type (`agent`) or one declared twice, a name outside the SRN type grammar (`[a-z][a-z0-9_]*`, so never `channelRoute`), a parent that is no type, or a field other than `type`, `parents`, `cardinality` and `tagged`.
+- The boot fails on a `types` entry naming a built-in type (`agent`) or one declared twice, a name outside the SRN type grammar (`[a-z][a-z0-9_]*`, so never `relayRoute`), a parent that is no type, or a field other than `type`, `parents`, `cardinality` and `tagged`.
 - A policy naming an action no module registered and no built-in module serves is `400`.
 
 - The answer is `200 { "allowed": true | false }`, never `403`: the caller's own policies (owner, key or OAuth boundary, project scope), evaluated as for a built-in route.
 - `action` must be a registered `module:Operation` or a built-in action (`agents:DeleteAgent`); an unknown action or a wildcard is `400 VALIDATION_FAILED`.
-- The SRN's type must be one the action's module registered, or for a built-in action one its module's routes check it on (`agent` or `session` for `agents:*`); any other type is `400 VALIDATION_FAILED`. Each operation's spec names the type its route checks its action on in `x-iam-resource-type` (`agents:SendSessionMessage` → `session`), beside `x-iam-action`. A route that also checks the action on other types, each needed for the whole answer, lists them in `x-iam-also-checked-on`, each with the parameter that names the resources it is checked on (`pinned_by`; absent is any): `knowledge:SearchKnowledge` on `document`, then `memory`, whose denial leaves the memory half out. `projects:*` is checked on the whole project, `srn:project/<project_id>`, as the project's own routes check it; `users:*` is an admin gate, not a policy, so it is always `400`. A type alone as the last step names the collection, for a create or a list. Every step must be a registered type under a parent the registry places it under (`srn:project/<project_id>/agent/<id>/channel/<id>` is `400 VALIDATION_FAILED` when `channel` sits under `project`). The project and resource are not looked up.
+- The SRN's type must be one the action's module registered, or for a built-in action one its module's routes check it on (`agent` or `session` for `agents:*`); any other type is `400 VALIDATION_FAILED`. Each operation's spec names the type its route checks its action on in `x-iam-resource-type` (`agents:SendSessionMessage` → `session`), beside `x-iam-action`. A route that also checks the action on other types, each needed for the whole answer, lists them in `x-iam-also-checked-on`, each with the parameter that names the resources it is checked on (`pinned_by`; absent is any): `knowledge:SearchKnowledge` on `document`, then `memory`, whose denial leaves the memory half out. `projects:*` is checked on the whole project, `srn:project/<project_id>`, as the project's own routes check it; `users:*` is an admin gate, not a policy, so it is always `400`. A type alone as the last step names the collection, for a create or a list. Every step must be a registered type under a parent the registry places it under (`srn:project/<project_id>/agent/<id>/relay/<id>` is `400 VALIDATION_FAILED` when `relay` sits under `project`). The project and resource are not looked up.
 - `context.keys` holds the [action keys](#action-keys) the check supplies (`{ "tasks:Transition": "start" }`), each one `action` declares, with a string value; any other is `400 VALIDATION_FAILED`. An omitted key is absent.
 - `context.tags` holds one bag per tagged node of the name, root first (`srn:project/<project_id>/memory_store/<id>/memory/<id>` takes two: the store's, then the memory's), and each node's evaluation must allow: a tag `Deny` on a memory store hides its memories. A type the deployment declares with `tagged: true` carries tags. Any other count is `400 VALIDATION_FAILED`; omitted, every node is untagged. `iam:ResourceType` is the leaf's type.
 - An [organization action](./organizations.md#organization-actions), built-in or registered, is checked on a name in its organization, `srn:organization/<organization_id>/<type>[/<id>]` or the whole organization `srn:organization/<organization_id>`, and nowhere else. A credential pinned to a project is never allowed one.
@@ -323,7 +326,7 @@ A module may also register organization actions in `organization_actions`, each 
 
 ### The writer rule
 
-A resource that acts after the write that made it does no more than whoever writes it. Every create and every edit of an agent, trigger, webhook, user, [organization](./organizations.md), API key, orchestration, share, decider, eval, guardrail, ingestion rule, memory rule, playbook version, tool or [registered formation resource](./formations.md#what-a-write-performs) is checked against the resource as the write leaves it, whichever fields the request names:
+A resource that acts after the write that made it does no more than whoever writes it. Every create and every edit of an agent, trigger, webhook, user, [organization](./organizations.md), API key, orchestration, share, decider, eval, guardrail, [channel](./channels.md), [channel route](./channel-routes.md), [address](./addresses.md), ingestion rule, memory rule, playbook version, tool or [registered formation resource](./formations.md#what-a-write-performs) is checked against the resource as the write leaves it, whichever fields the request names:
 
 | The resource         | The writer must hold                                                                                                                                                                              | Refusal                     |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
@@ -333,7 +336,25 @@ A resource that acts after the write that made it does no more than whoever writ
 | calls actions        | each action calling it performs: a [`builtin` tool](./tools.md#who-may-write-a-tool)'s, or what a [registered MCP server](#registered-mcp-servers) declares for each of an `mcp` tool's `actions` | `403 ACTION_NOT_HELD`       |
 | sends a secret       | `secrets:UseSecret` on it                                                                                                                                                                         | `403 FORBIDDEN`             |
 
-For `policy_ids`, a conditioned `Deny` in the [organization](./organizations.md)'s attached policies withholds no grant: those policies cap every check the resource's work makes, which decides the condition then; an unconditioned one does. An `ACTION_NOT_HELD` refused by a `Deny` carrying a [`denial`](#denial-codes) answers that denial instead. A version restore or a release is an edit. A deployment's own resource deployed through a formation is checked by the runtime from its registration (`writer`, see [Formations](./formations.md#what-a-write-performs)); written through the deployment's own routes, the deployment asks the same of its writer with [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission), from the same declaration.
+For `policy_ids`, a conditioned `Deny` in the [organization](./organizations.md)'s attached policies withholds no grant: those policies cap every check the resource's work makes, which decides the condition then; an unconditioned one does. An `ACTION_NOT_HELD` refused by a `Deny` carrying a [`denial`](#denial-codes) answers that denial instead. A version restore or a release is an edit. A deployment's own resource deployed through a formation is checked by the runtime from its registration (`writer`, see [Formations](./formations.md#what-a-write-performs)); written through the deployment's own routes, the deployment asks the same of its writer with [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission), from the same declaration, and records the policies it carries.
+
+#### Policies a deployment's own resource carries
+
+A deployment that stores `policy_ids` on a resource of its own, of a [registered type](#deployment-registered-actions), records them with [`PUT /api/v1/iam/policy-attachments`](/docs/api/iam/attach-iam-policies), on the writer's credential, at every write of the resource:
+
+```json
+{
+  "action": "relays:UpdateRelay",
+  "resource": "srn:project/proj_V1StGXR8Z5jdHi6B/relay/rly_1",
+  "policy_ids": ["pol_V1StGXR8Z5jdHi6B"]
+}
+```
+
+- The caller must be allowed `action`, a registered one, on `resource` (`403 FORBIDDEN`), and hold every grant of every policy (`403 POLICY_GRANT_NOT_HELD`), whether or not the list changed. `context` is read as by `iam/check`.
+- A tool server or a formation handler sends the assertion it received as [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call), so the caller checked is whoever the call acts for.
+- While recorded, an edit of the policy is checked against its editor's own grants, and deleting it is `409 POLICY_HAS_DEPENDENTS` with `meta.policy_attachments` and the resources' names in `meta.policy_attachment_sample`.
+- An empty list removes the record and needs only `action`. Send it when the resource is deleted.
+- The record grants nothing: the deployment acts under the policies with an [IAM token](#iam-tokens) naming them.
 
 ### Registered MCP servers
 
@@ -395,7 +416,7 @@ A deployment that gates runtime writes for its own reasons (a plan limit, a cap)
 
 `project_id` is the project the write lands in: the one the request names, else a project-scoped credential's own. `resource_chain` is the SRN the write was authorized on, step by step from the top (`null` when it named none, or a path), and `resource_id` its last id: the resource an edit targets (`null` on a create); `body` is the write as it will be applied: the request body, or a formation resource's properties once resolved.
 
-`principal.type` is one of `user`, `api_key`, `actor`, `trigger`, `eval`, `decider`, `ingestion_rule`, `memory_rule`, `playbook_version` (`ActingPrincipalType`). The question is the `AdmissionRequest` schema and a refusal's body the `AdmissionRefusal` schema, both in the spec `GET /api/v1/openapi.json` serves (source: `admission.yaml`).
+`principal.type` is one of `user`, `api_key`, `actor`, `trigger`, `eval`, `decider`, `ingestion_rule`, `memory_rule`, `playbook_version`, `channel` (`ActingPrincipalType`). The question is the `AdmissionRequest` schema and a refusal's body the `AdmissionRefusal` schema, both in the spec `GET /api/v1/openapi.json` serves (source: `admission.yaml`).
 
 - A `2xx` admits the write.
 - A `4xx` with `{ "error": { "code", "message", "hint"?, "meta"? } }` refuses it: the caller receives that status, `code`, `message`, `hint` and `meta` as sent (without a `hint`, the `ADMISSION_REFUSED` one), and a `docs_url` anchoring that `code`, on every write the service can be asked about (each documents it as its `4XX` response). `code` is any identifier matching `^[A-Za-z_][A-Za-z0-9_]{0,63}$`, so a service's own lowercase codes pass unchanged.
@@ -657,6 +678,14 @@ An **unrestricted** credential holds the unrestricted grant with no cap and no p
 
 A request narrowed beyond its key's own `policy_ids` (any token, a token with no bound included, or `On-Behalf-Of`) creates no API key, and only a credential no cap narrows consents to an OAuth client: `403 CREDENTIAL_NARROWED`. A credential never outlives the narrowing it was made under.
 
+### Derived grants
+
+A resource with no field for policies acts under a grant read, at each start, from what it names. Nothing sets it directly, and a target the resource stops naming leaves it at once.
+
+| Resource | Holds |
+| --- | --- |
+| [Channel](./channels.md#what-a-channel-may-do) | `agents:CreateAgentGeneration` on each agent it, its active routes and the addresses of its kind name |
+
 ### Policy Resolution by Caller Type
 
 | Caller type                 | Policies used                                                                                     |
@@ -864,11 +893,11 @@ GET /api/v1/<resources>?tags=env:prod&tags=team:finance
 
 ### System tags
 
-Every tagged resource, and every [AI provider](ai-providers.md), [formation](formations.md), [ingestion rule](ingestion-rules.md), [policy](policies.md), [workflow](workflows.md) and [task](workflows.md#task), also returns `system_tags`: pairs only the platform writes, beside the tenant's `tags`. A [conversation](conversations.md#what-a-turn-is-stamped-with) turn and a fact a [memory rule](memories.md#memory-rules) learned from one carry `conversation`, `actor`, `agent` and `role`; a resource the platform stamped nothing on reads `{}`.
+Every tagged resource, and every [AI provider](ai-providers.md), [formation](formations.md), [ingestion rule](ingestion-rules.md), [channel](channels.md), [policy](policies.md), [workflow](workflows.md) and [task](workflows.md#task), also returns `system_tags`: pairs only the platform writes, beside the tenant's `tags`. A [conversation](conversations.md#what-a-turn-is-stamped-with) turn and a fact a [memory rule](memories.md#memory-rules) learned from one carry `conversation`, `actor`, `agent` and `role`; a resource the platform stamped nothing on reads `{}`.
 
 - No create or update body accepts `system_tags`, except an [AI provider](ai-providers.md#system-tags)'s create from an unrestricted credential: any other create, update or [formation](formations.md) template naming it is `400 VALIDATION_FAILED`.
 - A deployment names a key prefix of its own (`NATURALI_ENGINE_SYSTEM_TAG_PREFIX`, see [Configuration](#configuration)); an unrestricted credential writes keys under it on each of these records through `PUT` (replace) or `PATCH` (merge) on `/api/v1/<resource>/:id/system-tags`, which answers the resulting `system_tags`. A key outside the prefix, or any key when the deployment names none, is `400 VALIDATION_FAILED` (`meta.keys`); keys outside the prefix, the platform's own among them, are kept by both. Any other credential is `403 FORBIDDEN`.
-- Every check of an action on one such record reads its `system_tags`: [`GET`](/docs/api/formations/get-formation), [`PUT`](/docs/api/formations/update-formation) and [`DELETE /api/v1/formations/{formation_id}`](/docs/api/formations/delete-formation), and the same routes of an AI provider, an ingestion rule or a policy (an organization policy's as its `organizations:*` action; a global policy is written by the unrestricted credential only, and a read of one is not checked on the policy). A formation's create, update or delete asks each resource's action with that resource's `system_tags`, and its parent's for a child (a memory's store), so an update that changes a stamped resource, or a delete that removes it, is refused before anything is applied.
+- Every check of an action on one such record reads its `system_tags`: [`GET`](/docs/api/formations/get-formation), [`PUT`](/docs/api/formations/update-formation) and [`DELETE /api/v1/formations/{formation_id}`](/docs/api/formations/delete-formation), and the same routes of an AI provider, an ingestion rule, a channel or a policy (an organization policy's as its `organizations:*` action; a global policy is written by the unrestricted credential only, and a read of one is not checked on the policy). A formation's create, update or delete asks each resource's action with that resource's `system_tags`, and its parent's for a child (a memory's store), so an update that changes a stamped resource, or a delete that removes it, is refused before anything is applied.
 - A resource inherits the operator's keys (those under the prefix) of what it is created under: every resource a formation's apply creates, a replacement included, takes its formation's, and every task takes its workflow's when it is created, over REST, by a builtin tool, a trigger, an orchestration or a playbook alike. A workflow a stamped formation declares therefore stamps every task created on it. The keys are copied once, on create; with no prefix configured nothing is inherited.
 - The checks on a workflow, and on a task by id (its read, update, delete and transitions, and a workflow migration moving it), read its `system_tags`.
 - A stamped record and a `Deny` on `iam:SystemTag/<key>` in an organization's `control_policy_ids` keep tenants from changing what a product manages: the organization caps every credential and every resource's own `policy_ids` acting in it, so no project policy re-allows the call, over REST, a builtin tool or a trigger alike. A `denial` on that statement answers its [code](#denial-codes); without one the refusal is `403 FORBIDDEN`. The unrestricted credential is capped by no organization's policies, `control_policy_ids` included, so it still writes the record.
@@ -906,7 +935,7 @@ Every tagged resource, and every [AI provider](ai-providers.md), [formation](for
 }
 ```
 
-A listing does not compile a `system_tags` condition of a formation, an ingestion rule, a policy, a workflow or a task.
+A listing does not compile a `system_tags` condition of a formation, an ingestion rule, a channel, a policy, a workflow or a task.
 
 ### Tag keys are stored verbatim
 
@@ -1069,17 +1098,17 @@ For user identity management, roles, authentication, and bootstrap, see the [Use
 
 ```json
 {
-  "types": [{ "type": "channel", "parents": ["project"], "tagged": true }],
+  "types": [{ "type": "relay", "parents": ["project"], "tagged": true }],
   "modules": [
     {
-      "module": "channels",
-      "resource_types": ["channel"],
+      "module": "relays",
+      "resource_types": ["relay"],
       "actions": [
         {
-          "action": "channels:CreateChannel",
-          "description": "Create a channel"
+          "action": "relays:CreateRelay",
+          "description": "Create a relay"
         },
-        { "action": "channels:GetChannel", "description": "Get a channel" }
+        { "action": "relays:GetRelay", "description": "Get a relay" }
       ]
     }
   ],
@@ -1102,7 +1131,7 @@ For user identity management, roles, authentication, and bootstrap, see the [Use
       "url": "https://platform.internal/mcp",
       "tools": {
         "send-note": [
-          { "action": "channels:CreateChannel", "resource_type": "channel" }
+          { "action": "relays:CreateRelay", "resource_type": "relay" }
         ]
       }
     }

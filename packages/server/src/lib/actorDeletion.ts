@@ -4,6 +4,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import type { ACTOR_REFERENCES } from './actorReferences';
 import { actors } from './actors';
+import { eraseAddressConversations } from './channelErasure';
 import { deleteConversation } from './conversations';
 import { destroyConversationMessage } from './conversationTurnDocuments';
 import { deleteMemory } from './memories';
@@ -54,12 +55,50 @@ const casesInDeletionOrder = async (args: { actorDbId: number }) => {
   return ordered;
 };
 
+/**
+ * Deletes the addresses the actor speaks as, with their conversations on every
+ * channel, and those it was minted for. `mintedActors` are the other people's
+ * those conversations minted.
+ */
+const eraseChannelData = async (args: { actorDbId: number }) => {
+  const addresses = await db.Address.findAll({
+    where: { actorId: args.actorDbId },
+  });
+  let erased = 0;
+  const mintedActors = new Set<string>();
+  for (const address of addresses) {
+    const { conversations, mintedActors: minted } =
+      await eraseAddressConversations({
+        id: address.id as number,
+        publicId: address.publicId,
+        projectId: address.projectId,
+      });
+    erased += conversations;
+    await address.destroy();
+    for (const id of minted) mintedActors.add(id);
+  }
+  const own = await db.ChannelConversation.destroy({
+    where: { actorId: args.actorDbId },
+  });
+  return {
+    mintedActors,
+    removed: {
+      addresses: addresses.length,
+      channel_conversations: erased + own,
+    },
+  };
+};
+
 export const deleteActor = async (args: {
   id: string;
 }): Promise<{ id: string; removed: ActorRemovals }> => {
   log('deleteActor: id=%s', args.id);
   const actor = await actors.getByPublicId({ id: args.id });
   const actorDbId = actor.id as number;
+
+  const channelData = await eraseChannelData({ actorDbId });
+  channelData.mintedActors.delete(args.id);
+  for (const id of channelData.mintedActors) await deleteActor({ id });
 
   const cases = await casesInDeletionOrder({ actorDbId });
   for (const id of cases) await deletePlaybookCase({ id });
@@ -118,6 +157,7 @@ export const deleteActor = async (args: {
     oauth_connections: connections.length,
     actor_tokens: actorTokens,
     identities,
+    ...channelData.removed,
   };
   log('deleteActor: id=%s removed=%o', args.id, removed);
   return { id: args.id, removed };

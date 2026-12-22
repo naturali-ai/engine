@@ -15,6 +15,7 @@ type SystemTaggedModel = {
 const SYSTEM_TAGGED_TYPES = [
   'actor',
   'ai_provider',
+  'channel',
   'conversation',
   'document',
   'file',
@@ -42,6 +43,7 @@ const systemTaggedModels = (): Record<SystemTaggedType, SystemTaggedModel> => {
   return {
     actor: db.Actor,
     ai_provider: db.AiProvider,
+    channel: db.Channel,
     conversation: db.Conversation,
     document: db.Document,
     file: db.File,

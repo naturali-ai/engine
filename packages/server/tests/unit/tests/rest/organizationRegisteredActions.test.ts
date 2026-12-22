@@ -9,7 +9,7 @@ import { authenticatedTestClient } from '../../testClient';
 
 const TYPES = [
   { type: 'top_up', parents: ['organization'] },
-  { type: 'channel', parents: ['project'] },
+  { type: 'relay', parents: ['project'] },
 ];
 
 const BILLING = {
@@ -20,10 +20,10 @@ const BILLING = {
   ],
 };
 
-const CHANNELS = {
-  module: 'channels',
-  resource_types: ['channel'],
-  actions: [{ action: 'channels:GetChannel' }],
+const RELAYS = {
+  module: 'relays',
+  resource_types: ['relay'],
+  actions: [{ action: 'relays:GetRelay' }],
 };
 
 describe('organization actions a deployment registers', () => {
@@ -67,7 +67,7 @@ describe('organization actions a deployment registers', () => {
   beforeAll(async () => {
     registerIamRegistrations({
       registrations: parseIamRegistrationConfig({
-        config: { types: TYPES, modules: [BILLING, CHANNELS] },
+        config: { types: TYPES, modules: [BILLING, RELAYS] },
         source: 'test',
       }),
     });
@@ -92,8 +92,8 @@ describe('organization actions a deployment registers', () => {
 
   afterAll(() => {
     unregisterIamRegistrations({
-      modules: ['billing', 'channels'],
-      types: ['top_up', 'channel'],
+      modules: ['billing', 'relays'],
+      types: ['top_up', 'relay'],
     });
   });
 
@@ -221,9 +221,9 @@ describe('organization actions a deployment registers', () => {
       ],
       [
         'a registered project action on an organization SRN',
-        'channels:GetChannel',
+        'relays:GetRelay',
         () => {
-          return groupSrn('channel');
+          return groupSrn('relay');
         },
       ],
       [

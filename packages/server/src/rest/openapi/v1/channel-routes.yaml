@@ -1,0 +1,691 @@
+openapi: 3.0.3
+info:
+  title: naturali engine Channel Routes API
+  version: 1.0.0
+  description: >-
+    Decide what answers a message by where it was written and who wrote it.
+  contact:
+    name: naturali engine Team
+    url: https://github.com/naturali-ai/engine
+servers:
+  - url: '{baseUrl}'
+    description: Base URL of your naturali engine deployment (e.g. https://your-naturali-engine.com or http://localhost:5047)
+    variables:
+      baseUrl:
+        description: The base URL of your naturali engine deployment
+        default: http://localhost:5047
+tags:
+  - name: Channel Routes
+    description: What answers each of a channel's messages
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/channel-routes:
+    get:
+      tags:
+        - Channel Routes
+      summary: List channel routes
+      description: >-
+        Returns the routes of one channel, or of every channel the credential
+        reads, newest first.
+      operationId: listChannelRoutes
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - VALIDATION_FAILED
+      x-iam-action: channel-routes:ListChannelRoutes
+      x-iam-resource-type: channel_route
+      parameters:
+        - name: channel_id
+          in: query
+          description: Only this channel's
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
+        - name: project_id
+          in: query
+          description: Only this project's; every project the credential reads when omitted
+          schema:
+            type: string
+            example: 'proj_V1StGXR8Z5jdHi6B'
+        - $ref: './pagination.yaml#/components/parameters/Limit'
+        - $ref: './pagination.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of channel routes
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './pagination.yaml#/components/schemas/Page'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ChannelRoute'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Channel not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    post:
+      tags:
+        - Channel Routes
+      summary: Create a channel route
+      description: >-
+        Adds a route to a channel. An address's own action comes first; then
+        the active route that matches with the most predicates, a named
+        `surface` before none, then the higher `priority`, then the older;
+        then the channel's default.
+      operationId: createChannelRoute
+      x-raises:
+        - ACTION_NOT_HELD
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
+        - RESOURCE_NOT_FOUND
+        - ROUTE_CONFLICT
+        - SENDER_ROUTE_AGENT_MISMATCH
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - UNKNOWN_CONFIG_KEY
+        - UNKNOWN_PREDICATE
+        - UNKNOWN_SURFACE
+        - VALIDATION_FAILED
+      x-iam-action: channel-routes:CreateChannelRoute
+      x-iam-resource-type: channel_route
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelRouteCreate'
+      responses:
+        '201':
+          description: Channel route created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelRoute'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Channel not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: An active route already has this surface and match
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/channel-routes/{channel_route_id}:
+    get:
+      tags:
+        - Channel Routes
+      summary: Get a channel route
+      description: >-
+        Returns a channel route.
+      operationId: getChannelRoute
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - VALIDATION_FAILED
+      x-iam-action: channel-routes:GetChannelRoute
+      x-iam-resource-type: channel_route
+      parameters:
+        - name: channel_route_id
+          in: path
+          required: true
+          description: Channel route ID
+          schema:
+            type: string
+            example: 'chrt_V1StGXR8Z5jdHi6B'
+        - name: channel_id
+          in: query
+          required: false
+          description: >-
+            The channel the route must be of. A route of another channel is the
+            `404` of a route that does not exist.
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
+      responses:
+        '200':
+          description: The channel route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelRoute'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Channel route not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    patch:
+      tags:
+        - Channel Routes
+      summary: Update a channel route
+      description: >-
+        Changes the fields sent. A new `action` drops the stored fields it
+        does not read.
+      operationId: updateChannelRoute
+      x-raises:
+        - ACTION_NOT_HELD
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
+        - RESOURCE_NOT_FOUND
+        - ROUTE_CONFLICT
+        - SENDER_ROUTE_AGENT_MISMATCH
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - UNKNOWN_CONFIG_KEY
+        - UNKNOWN_PREDICATE
+        - UNKNOWN_SURFACE
+        - VALIDATION_FAILED
+      x-iam-action: channel-routes:UpdateChannelRoute
+      x-iam-resource-type: channel_route
+      parameters:
+        - name: channel_route_id
+          in: path
+          required: true
+          description: Channel route ID
+          schema:
+            type: string
+            example: 'chrt_V1StGXR8Z5jdHi6B'
+        - name: channel_id
+          in: query
+          required: false
+          description: >-
+            The channel the route must be of. A route of another channel is the
+            `404` of a route that does not exist.
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelRouteUpdate'
+      responses:
+        '200':
+          description: Channel route updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelRoute'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Channel route not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: An active route already has this surface and match
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    delete:
+      tags:
+        - Channel Routes
+      summary: Delete a channel route
+      description: >-
+        Deletes a route; what it answered falls to the next route that
+        matches, or to the channel's default.
+      operationId: deleteChannelRoute
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - SENDER_ROUTE_AGENT_MISMATCH
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - VALIDATION_FAILED
+      x-iam-action: channel-routes:DeleteChannelRoute
+      x-iam-resource-type: channel_route
+      parameters:
+        - name: channel_route_id
+          in: path
+          required: true
+          description: Channel route ID
+          schema:
+            type: string
+            example: 'chrt_V1StGXR8Z5jdHi6B'
+        - name: channel_id
+          in: query
+          required: false
+          description: >-
+            The channel the route must be of. A route of another channel is the
+            `404` of a route that does not exist.
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
+      responses:
+        '204':
+          description: Channel route deleted
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Channel route not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: JWT token or sk_ api key
+  schemas:
+    ChannelRoute:
+      type: object
+      required:
+        - id
+        - srn
+        - project_id
+        - channel_id
+        - surface
+        - match
+        - priority
+        - active
+        - action
+        - agent_id
+        - text
+        - repeat
+        - language
+        - config
+        - warnings
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          example: 'chrt_V1StGXR8Z5jdHi6B'
+        srn:
+          $ref: './srn.yaml#/components/schemas/ResourceSrn'
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: 'proj_V1StGXR8Z5jdHi6B'
+        channel_id:
+          x-naturali-engine-ref: channels
+          type: string
+          description: The channel it routes.
+          example: 'chan_V1StGXR8Z5jdHi6B'
+        surface:
+          type: string
+          nullable: true
+          description: The surface it matches, as `GET /api/v1/channel-kinds` names it; null matches every one.
+          example: dm
+        match:
+          type: object
+          additionalProperties: true
+          description: The predicates that must all hold; `{}` matches every message.
+          example: { address_known: false }
+        priority:
+          type: integer
+          description: Decides between two routes equally specific; the higher first.
+          example: 0
+        active:
+          type: boolean
+          description: Whether it answers messages.
+          example: true
+        action:
+          type: string
+          enum: [agent, oneshot, message, silence]
+          description: >-
+            What a message becomes. `agent` is a dialogue: each address keeps a
+            session with the agent. `oneshot` runs the agent once per message and
+            keeps nothing. `message` sends a fixed `text`. `silence` answers
+            nothing.
+          example: agent
+        agent_id:
+          x-naturali-engine-ref: agents
+          type: string
+          nullable: true
+          description: >-
+            The agent that answers: required by `agent` and `oneshot`. Give it
+            `run_as: agent` with the `policy_ids` it needs: a channel has no
+            caller whose permissions its tools could use.
+          example: 'agent_V1StGXR8Z5jdHi6B'
+        text:
+          type: string
+          nullable: true
+          description: What a `message` action sends.
+          example: 'We answer from 9:00 to 18:00.'
+        repeat:
+          description: How often a `message` action answers one address; `every` message when omitted.
+          nullable: true
+          oneOf:
+            - type: string
+              enum: [every, once]
+            - type: object
+              additionalProperties: false
+              required: [after_seconds]
+              properties:
+                after_seconds:
+                  type: integer
+                  minimum: 1
+                  example: 86400
+        language:
+          type: string
+          nullable: true
+          description: The language the agent is asked to answer in.
+          example: pt-BR
+        config:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: >-
+            The keys the channel's kind reads for this action, as
+            `GET /api/v1/channel-kinds` lists them, each under its `namespace`.
+          example: { connection_notice: true }
+        warnings:
+          type: array
+          description: What is stored but will not work as its writer may expect.
+          items:
+            $ref: './channels.yaml#/components/schemas/ChannelWarning'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ChannelRouteCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - channel_id
+        - action
+      properties:
+        channel_id:
+          x-naturali-engine-ref: channels
+          type: string
+          description: The channel it routes.
+          example: 'chan_V1StGXR8Z5jdHi6B'
+        surface:
+          type: string
+          nullable: true
+          description: The surface it matches, as `GET /api/v1/channel-kinds` names it; null matches every one.
+          example: dm
+        match:
+          type: object
+          additionalProperties: true
+          description: The predicates that must all hold; `{}` matches every message.
+          example: { address_known: false }
+        priority:
+          type: integer
+          description: Decides between two routes equally specific; the higher first.
+          example: 0
+        active:
+          type: boolean
+          description: Whether it answers messages.
+          example: true
+        action:
+          type: string
+          enum: [agent, oneshot, message, silence]
+          description: >-
+            What a message becomes. `agent` is a dialogue: each address keeps a
+            session with the agent. `oneshot` runs the agent once per message and
+            keeps nothing. `message` sends a fixed `text`. `silence` answers
+            nothing.
+          example: agent
+        agent_id:
+          x-naturali-engine-ref: agents
+          type: string
+          nullable: true
+          description: >-
+            The agent that answers: required by `agent` and `oneshot`. Give it
+            `run_as: agent` with the `policy_ids` it needs: a channel has no
+            caller whose permissions its tools could use.
+          example: 'agent_V1StGXR8Z5jdHi6B'
+        text:
+          type: string
+          nullable: true
+          description: What a `message` action sends.
+          example: 'We answer from 9:00 to 18:00.'
+        repeat:
+          description: How often a `message` action answers one address; `every` message when omitted.
+          nullable: true
+          oneOf:
+            - type: string
+              enum: [every, once]
+            - type: object
+              additionalProperties: false
+              required: [after_seconds]
+              properties:
+                after_seconds:
+                  type: integer
+                  minimum: 1
+                  example: 86400
+        language:
+          type: string
+          nullable: true
+          description: The language the agent is asked to answer in.
+          example: pt-BR
+        config:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: >-
+            The keys the channel's kind reads for this action, as
+            `GET /api/v1/channel-kinds` lists them, each under its `namespace`.
+          example: { connection_notice: true }
+    ChannelRouteUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        surface:
+          type: string
+          nullable: true
+          description: The surface it matches, as `GET /api/v1/channel-kinds` names it; null matches every one.
+          example: dm
+        match:
+          type: object
+          additionalProperties: true
+          description: The predicates that must all hold; `{}` matches every message.
+          example: { address_known: false }
+        priority:
+          type: integer
+          description: Decides between two routes equally specific; the higher first.
+          example: 0
+        active:
+          type: boolean
+          description: Whether it answers messages.
+          example: true
+        action:
+          type: string
+          enum: [agent, oneshot, message, silence]
+          description: >-
+            What a message becomes. `agent` is a dialogue: each address keeps a
+            session with the agent. `oneshot` runs the agent once per message and
+            keeps nothing. `message` sends a fixed `text`. `silence` answers
+            nothing.
+          example: agent
+        agent_id:
+          x-naturali-engine-ref: agents
+          type: string
+          nullable: true
+          description: >-
+            The agent that answers: required by `agent` and `oneshot`. Give it
+            `run_as: agent` with the `policy_ids` it needs: a channel has no
+            caller whose permissions its tools could use.
+          example: 'agent_V1StGXR8Z5jdHi6B'
+        text:
+          type: string
+          nullable: true
+          description: What a `message` action sends.
+          example: 'We answer from 9:00 to 18:00.'
+        repeat:
+          description: How often a `message` action answers one address; `every` message when omitted.
+          nullable: true
+          oneOf:
+            - type: string
+              enum: [every, once]
+            - type: object
+              additionalProperties: false
+              required: [after_seconds]
+              properties:
+                after_seconds:
+                  type: integer
+                  minimum: 1
+                  example: 86400
+        language:
+          type: string
+          nullable: true
+          description: The language the agent is asked to answer in.
+          example: pt-BR
+        config:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: >-
+            The keys the channel's kind reads for this action, as
+            `GET /api/v1/channel-kinds` lists them, each under its `namespace`.
+          example: { connection_notice: true }

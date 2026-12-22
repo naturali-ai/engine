@@ -4,6 +4,7 @@ import { registerSrnTypes, unregisterSrnTypes } from 'src/lib/srnRegistry';
 import { listPins } from 'src/rest/v1/resourcePins';
 
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
+import { connectFixtureKinds } from '../../fixtures/channels/connectedKinds';
 import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { authenticatedTestClient } from '../../testClient';
 
@@ -91,6 +92,7 @@ let adminToken: string;
 let projectId: string;
 let ownerId: string;
 let noPermToken: string;
+let kinds: ReturnType<typeof connectFixtureKinds>;
 let seq = 0;
 
 const asAdmin = () => {
@@ -151,7 +153,33 @@ const replaceIds = (template: string, id: string) => {
   return template.replace(/\{[a-z_]+\}/, id);
 };
 
+const createChannel = async () => {
+  seq += 1;
+  return created('/api/v1/channels', {
+    project_id: projectId,
+    kind: 'telegram',
+    credentials: { bot_token: `${seq}:parent-pins` },
+    default: { action: 'silence' },
+  });
+};
+
 const OWNERS: Record<string, Owner> = {
+  listChannelRoutes: {
+    create: async () => {
+      const parent = await createChannel();
+      const other = await createChannel();
+      const id = await created('/api/v1/channel-routes', {
+        channel_id: parent,
+        action: 'silence',
+      });
+      return { id, parent, other };
+    },
+    path: replaceIds,
+    itemPath: (id) => {
+      return `/api/v1/channel-routes/${id}`;
+    },
+    bodies: { 'update-channel-route': { priority: 1 } },
+  },
   listPlaybookCases: {
     create: async () => {
       const parent = await createPlaybook();
@@ -266,6 +294,7 @@ const call = (args: {
 
 beforeAll(async () => {
   process.env.PLAYBOOK_WORKER_DISABLED = 'true';
+  kinds = connectFixtureKinds();
   const setup = await setupProjectWithUsers({
     prefix: 'parentpins',
     policyActions: [],
@@ -277,6 +306,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  kinds.disconnect();
   delete process.env.PLAYBOOK_WORKER_DISABLED;
 });
 

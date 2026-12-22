@@ -32,14 +32,14 @@ import { findSrnType, srnPlacementError } from 'src/lib/srnRegistry';
 // Parsed once at boot, where every rejection is a hard failure: a `lib/` test
 // per the keep-list rule.
 
-const CHANNELS = {
-  module: 'channels',
-  resource_types: ['channel'],
-  actions: [{ action: 'channels:CreateChannel', description: 'Create one' }],
+const RELAYS = {
+  module: 'relays',
+  resource_types: ['relay'],
+  actions: [{ action: 'relays:CreateRelay', description: 'Create one' }],
 };
 
 const TYPES = [
-  { type: 'channel', parents: ['project'], tagged: true },
+  { type: 'relay', parents: ['project'], tagged: true },
   { type: 'top_up', parents: ['organization'] },
 ];
 
@@ -53,13 +53,11 @@ const parse = (modules: unknown[]) => {
 
 describe('parseIamRegistrationConfig', () => {
   test('returns one registration per module', () => {
-    const [registration] = parse([CHANNELS]);
+    const [registration] = parse([RELAYS]);
 
-    expect(registration.module).toBe('channels');
-    expect([...registration.resourceTypes]).toEqual(['channel']);
-    expect(registration.actions.get('channels:CreateChannel')).toBe(
-      'Create one'
-    );
+    expect(registration.module).toBe('relays');
+    expect([...registration.resourceTypes]).toEqual(['relay']);
+    expect(registration.actions.get('relays:CreateRelay')).toBe('Create one');
   });
 
   test.each<[string, unknown]>([
@@ -72,47 +70,47 @@ describe('parseIamRegistrationConfig', () => {
   });
 
   test.each<[string, unknown[], string]>([
-    ['a bad module name', [{ ...CHANNELS, module: 'Chan' }], '`module`'],
+    ['a bad module name', [{ ...RELAYS, module: 'Chan' }], '`module`'],
     [
       'a built-in module name',
-      [{ ...CHANNELS, module: 'secrets', actions: [] }],
+      [{ ...RELAYS, module: 'secrets', actions: [] }],
       'a built-in module',
     ],
-    ['a duplicate module', [CHANNELS, CHANNELS], 'already declared'],
+    ['a duplicate module', [RELAYS, RELAYS], 'already declared'],
     [
       'missing resource types',
-      [{ ...CHANNELS, resource_types: [] }],
+      [{ ...RELAYS, resource_types: [] }],
       '`resource_types`',
     ],
     [
       'a bad resource type',
-      [{ ...CHANNELS, resource_types: ['Channel'] }],
-      "resource type 'Channel' must be an SRN type name",
+      [{ ...RELAYS, resource_types: ['Relay'] }],
+      "resource type 'Relay' must be an SRN type name",
     ],
     [
       'a resource type no registry or file type is',
-      [{ ...CHANNELS, resource_types: ['address'] }],
-      "resource type 'address' is no SRN type; declare it in `types`",
+      [{ ...RELAYS, resource_types: ['parcel'] }],
+      "resource type 'parcel' is no SRN type; declare it in `types`",
     ],
-    ['missing actions', [{ ...CHANNELS, actions: [] }], '`actions`'],
+    ['missing actions', [{ ...RELAYS, actions: [] }], '`actions`'],
     [
       'an action of another module',
-      [{ ...CHANNELS, actions: [{ action: 'secrets:GetSecret' }] }],
-      'must be channels:<Operation>',
+      [{ ...RELAYS, actions: [{ action: 'secrets:GetSecret' }] }],
+      'must be relays:<Operation>',
     ],
     [
       'a wildcard action',
-      [{ ...CHANNELS, actions: [{ action: 'channels:*' }] }],
-      'must be channels:<Operation>',
+      [{ ...RELAYS, actions: [{ action: 'relays:*' }] }],
+      'must be relays:<Operation>',
     ],
     [
       'a duplicate action',
       [
         {
-          ...CHANNELS,
+          ...RELAYS,
           actions: [
-            { action: 'channels:GetChannel' },
-            { action: 'channels:GetChannel' },
+            { action: 'relays:GetRelay' },
+            { action: 'relays:GetRelay' },
           ],
         },
       ],
@@ -155,17 +153,17 @@ describe('organization_actions', () => {
   test('a module may declare both', () => {
     const [registration] = parse([
       {
-        ...CHANNELS,
+        ...RELAYS,
         organization_actions: [
-          { action: 'channels:ListGroupChannels', resource_types: ['top_up'] },
+          { action: 'relays:ListGroupRelays', resource_types: ['top_up'] },
         ],
       },
     ]);
 
-    expect(registration.actions.has('channels:CreateChannel')).toBe(true);
-    expect(
-      registration.organizationActions.has('channels:ListGroupChannels')
-    ).toBe(true);
+    expect(registration.actions.has('relays:CreateRelay')).toBe(true);
+    expect(registration.organizationActions.has('relays:ListGroupRelays')).toBe(
+      true
+    );
   });
 
   test.each<[string, unknown[], string]>([
@@ -250,9 +248,9 @@ describe('organization_actions', () => {
       'an action declared on both scopes',
       [
         {
-          ...CHANNELS,
+          ...RELAYS,
           organization_actions: [
-            { action: 'channels:CreateChannel', resource_types: ['channel'] },
+            { action: 'relays:CreateRelay', resource_types: ['relay'] },
           ],
         },
       ],
@@ -269,10 +267,10 @@ describe('types', () => {
   test('parses each type with its placement', () => {
     const { types } = parseConfig({
       types: [
-        { type: 'channel', parents: ['project'], tagged: true },
+        { type: 'relay', parents: ['project'], tagged: true },
         {
-          type: 'channel_route',
-          parents: ['channel'],
+          type: 'relay_route',
+          parents: ['relay'],
           cardinality: 'collection',
         },
         { type: 'plan', parents: ['organization'], cardinality: 'singleton' },
@@ -281,10 +279,10 @@ describe('types', () => {
     });
 
     expect(types).toEqual([
-      { type: 'channel', parents: ['project'], tagged: true },
+      { type: 'relay', parents: ['project'], tagged: true },
       {
-        type: 'channel_route',
-        parents: ['channel'],
+        type: 'relay_route',
+        parents: ['relay'],
         cardinality: 'collection',
       },
       { type: 'plan', parents: ['organization'], cardinality: 'singleton' },
@@ -297,44 +295,44 @@ describe('types', () => {
 
   test.each<[string, unknown, string]>([
     ['types not an array', {}, '`types` must be an array'],
-    ['an entry not an object', ['channel'], 'types[0]: must be an object'],
+    ['an entry not an object', ['relay'], 'types[0]: must be an object'],
     [
       'a camelCase type',
-      [{ type: 'channelRoute', parents: ['project'] }],
-      "`type` 'channelRoute' must be an SRN type name",
+      [{ type: 'relayRoute', parents: ['project'] }],
+      "`type` 'relayRoute' must be an SRN type name",
     ],
     [
       'no parents',
-      [{ type: 'channel', parents: [] }],
+      [{ type: 'relay', parents: [] }],
       '`parents` must be a non-empty array',
     ],
     [
       'a parent no type is',
-      [{ type: 'channel', parents: ['workspace'] }],
+      [{ type: 'relay', parents: ['workspace'] }],
       "parent 'workspace' is no SRN type",
     ],
     [
       'an unknown cardinality',
-      [{ type: 'channel', parents: ['project'], cardinality: 'many' }],
+      [{ type: 'relay', parents: ['project'], cardinality: 'many' }],
       '`cardinality` must be one of',
     ],
     [
       'a tagged that is not a boolean',
-      [{ type: 'channel', parents: ['project'], tagged: 'yes' }],
+      [{ type: 'relay', parents: ['project'], tagged: 'yes' }],
       '`tagged` must be a boolean',
     ],
     [
       'an unknown field',
-      [{ type: 'channel', parents: ['project'], overrides_builtin: true }],
+      [{ type: 'relay', parents: ['project'], overrides_builtin: true }],
       '`overrides_builtin` is not a type field',
     ],
     [
       'a type declared twice',
       [
-        { type: 'channel', parents: ['project'] },
-        { type: 'channel', parents: ['project'] },
+        { type: 'relay', parents: ['project'] },
+        { type: 'relay', parents: ['project'] },
       ],
-      "types[1]: type 'channel' is declared more than once",
+      "types[1]: type 'relay' is declared more than once",
     ],
   ])('rejects %s', (_label, types, message) => {
     expect(() => {
@@ -346,8 +344,8 @@ describe('types', () => {
 describe('registerIamRegistrations', () => {
   afterEach(() => {
     unregisterIamRegistrations({
-      modules: ['channels', 'billing', 'models', 'devanity', 'experts'],
-      types: ['channel', 'top_up'],
+      modules: ['relays', 'billing', 'models', 'devanity', 'experts'],
+      types: ['relay', 'top_up'],
     });
   });
 
@@ -356,7 +354,7 @@ describe('registerIamRegistrations', () => {
       registrations: parseConfig({
         types: TYPES,
         modules: [
-          CHANNELS,
+          RELAYS,
           {
             module: 'billing',
             organization_actions: [
@@ -367,23 +365,23 @@ describe('registerIamRegistrations', () => {
       }),
     });
 
-    expect(findSrnType('channel')).toMatchObject({
+    expect(findSrnType('relay')).toMatchObject({
       parents: ['project'],
       cardinality: 'collection',
       tagged: true,
-      checkedBy: ['channels'],
+      checkedBy: ['relays'],
     });
-    const name = parseSrn('srn:project/proj_1/channel/ch_1');
+    const name = parseSrn('srn:project/proj_1/relay/ch_1');
     if (!name.ok) throw new Error(name.error);
     expect(srnPlacementError(name.value)).toBeNull();
-    expect(findActionResourceTypes('channels:CreateChannel')).toEqual({
+    expect(findActionResourceTypes('relays:CreateRelay')).toEqual({
       registered: true,
-      types: new Set(['channel']),
+      types: new Set(['relay']),
     });
     expect(findOrganizationActionResourceTypes('billing:TopUp')).toEqual(
       new Set(['top_up'])
     );
-    expect(IAM.catalog.isKnownAction('channels:CreateChannel')).toBe(true);
+    expect(IAM.catalog.isKnownAction('relays:CreateRelay')).toBe(true);
     expect(IAM.catalog.isKnownAction('billing:TopUp')).toBe(true);
   });
 
@@ -450,37 +448,37 @@ describe('registerIamRegistrations', () => {
           types: TYPES,
           modules: [
             {
-              module: 'channels',
+              module: 'relays',
               organization_actions: [
                 {
-                  action: 'channels:ListGroupChannels',
-                  resource_types: ['channel'],
+                  action: 'relays:ListGroupRelays',
+                  resource_types: ['relay'],
                 },
               ],
             },
           ],
         }),
       });
-    }).toThrow("type 'channel' does not sit under an organization");
+    }).toThrow("type 'relay' does not sit under an organization");
     expect(
-      findOrganizationActionResourceTypes('channels:ListGroupChannels')
+      findOrganizationActionResourceTypes('relays:ListGroupRelays')
     ).toBeUndefined();
   });
 
   test('unregistering withdraws the types and the actions on them', () => {
     registerIamRegistrations({
-      registrations: parseConfig({ types: TYPES, modules: [CHANNELS] }),
+      registrations: parseConfig({ types: TYPES, modules: [RELAYS] }),
     });
     unregisterIamRegistrations({
-      modules: ['channels'],
+      modules: ['relays'],
       types: TYPES.map(({ type }) => {
         return type;
       }),
     });
 
-    expect(findSrnType('channel')).toBeUndefined();
-    expect(findActionResourceTypes('channels:CreateChannel')).toBeUndefined();
-    expect(IAM.catalog.isKnownAction('channels:*')).toBe(false);
+    expect(findSrnType('relay')).toBeUndefined();
+    expect(findActionResourceTypes('relays:CreateRelay')).toBeUndefined();
+    expect(IAM.catalog.isKnownAction('relays:*')).toBe(false);
   });
 });
 
@@ -495,10 +493,7 @@ describe('loadIamRegistrationConfig', () => {
   test('reads the file the variable names', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iam-reg-'));
     const file = path.join(dir, 'iam.json');
-    fs.writeFileSync(
-      file,
-      JSON.stringify({ types: TYPES, modules: [CHANNELS] })
-    );
+    fs.writeFileSync(file, JSON.stringify({ types: TYPES, modules: [RELAYS] }));
 
     const {
       modules: [registration],
@@ -506,7 +501,7 @@ describe('loadIamRegistrationConfig', () => {
       env: { [IAM_REGISTRATIONS_CONFIG_ENV]: file },
     });
 
-    expect(registration.module).toBe('channels');
+    expect(registration.module).toBe('relays');
   });
 
   // The smoke stack mounts both files at boot, where a refusal stops the server.
@@ -661,8 +656,8 @@ describe('initIamRegistrations', () => {
   afterEach(() => {
     delete process.env[IAM_REGISTRATIONS_CONFIG_ENV];
     unregisterIamRegistrations({
-      modules: ['channels'],
-      types: ['channel', 'top_up'],
+      modules: ['relays'],
+      types: ['relay', 'top_up'],
     });
     declareDenialCodes({ codes: new Map() });
     declareOrganizationQuotaRefusals({ refusals: {} });
@@ -675,7 +670,7 @@ describe('initIamRegistrations', () => {
       file,
       JSON.stringify({
         types: TYPES,
-        modules: [CHANNELS],
+        modules: [RELAYS],
         denial_codes: [{ code: 'PLAN_REQUIRED', hint: 'Upgrade the plan.' }],
         organization_storage_refusal: {
           code: 'PLAN_LIMIT_REACHED',
@@ -694,7 +689,7 @@ describe('initIamRegistrations', () => {
 
     initIamRegistrations();
 
-    expect(IAM.catalog.isKnownAction('channels:*')).toBe(true);
+    expect(IAM.catalog.isKnownAction('relays:*')).toBe(true);
     expect(isDeclaredDenialCode('PLAN_REQUIRED')).toBe(true);
     expect(organizationQuotaRefusal({ metric: 'storage_bytes' })?.code).toBe(
       'PLAN_LIMIT_REACHED'

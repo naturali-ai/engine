@@ -97,6 +97,12 @@ export const PROJECT_CASCADE_ORDER = [
   'Generation',
   'Trace',
 
+  // Before Session, Actor and Agent, which their FKs point at; their inbound,
+  // deliveries, conversations and connections cascade at the DB level.
+  'ChannelRoute',
+  'Channel',
+  'Address',
+
   'Conversation',
   'Session',
   'ActorSignInCode',
@@ -147,6 +153,8 @@ export const PROJECT_CASCADE_ORDER = [
   'Policy',
   // Cascades from Project; names principals by opaque id, not by foreign key.
   'PrincipalRevocation',
+  // Cascades from Project; records what a front end's resource acts under.
+  'PolicyAttachment',
 
   // UsageComponent cascades from UsageEvent at the DB level; force=true is the
   // deliberate opt-in to erase billing history.
@@ -173,8 +181,10 @@ type ProjectScopedModelName = (typeof PROJECT_CASCADE_ORDER)[number];
 export const PROJECT_COUNTED_MODELS = [
   'ActivityEntry',
   'Actor',
+  'Address',
   'Agent',
   'AiProvider',
+  'Channel',
   'Chat',
   'Collection',
   'Conversation',

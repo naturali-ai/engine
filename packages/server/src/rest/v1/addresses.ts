@@ -1,0 +1,135 @@
+import { Router } from '@ttoss/http-server';
+import type { Context } from 'src/Context';
+import {
+  type AddressBody,
+  addressRecords,
+  deleteAddress,
+  findOrCreateAddress,
+  getAddress,
+  listAddresses,
+  updateAddress,
+} from 'src/lib/addresses';
+import { emptyPage } from 'src/lib/pagination';
+import { readsShowing } from 'src/lib/permissionCatalog';
+import { projectSrn } from 'src/lib/srnNames';
+import { setAuditResourceHint } from 'src/middleware/audit';
+
+import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
+import { resolveListScope } from './listScope';
+import { compileReadPolicy } from './readPolicy';
+import { makeItemRouteAuthorizer } from './resourceAccess';
+
+const addressesRouter = new Router<Context>();
+
+const addressAccess = makeItemRouteAuthorizer({
+  findScope: addressRecords.findScope,
+  resourceType: 'address',
+  shownBy: readsShowing({ module: 'addresses', noun: 'Address' }),
+  param: 'address_id',
+  label: 'Address',
+});
+
+type UpdateBody = AddressBody['action'] & {
+  display_name?: string | null;
+  actor_id?: string | null;
+};
+
+type CreateBody = UpdateBody & { project_id?: string; identifier: string };
+
+const addressBody = (body: UpdateBody): AddressBody => {
+  const { display_name: displayName, actor_id: actorId, ...action } = body;
+  return { displayName, actorId, action };
+};
+
+addressesRouter.get('/addresses', async (ctx: Context) => {
+  requireAuth(ctx);
+  const { projectIds, projectPublicId } = await resolveListScope({
+    ctx,
+    action: 'addresses:ListAddresses',
+    resourceType: 'address',
+    projectSelector: 'optional',
+  });
+  const { where: policyWhere, hasAccess } = await compileReadPolicy({
+    ctx,
+    projectPublicId,
+    projectIds,
+    action: 'addresses:ListAddresses',
+    resourceType: 'address',
+  });
+  ctx.body = hasAccess
+    ? await listAddresses({
+        projectIds,
+        identifier: ctx.query.identifier as string | undefined,
+        actorId: ctx.query.actor_id as string | undefined,
+        policyWhere,
+        ...parsePagination(ctx),
+      })
+    : emptyPage(parsePagination(ctx));
+});
+
+addressesRouter.post('/addresses', async (ctx: Context) => {
+  requireAuth(ctx);
+  const {
+    project_id: projectPublicId,
+    identifier,
+    ...body
+  } = ctx.request.body as CreateBody;
+  const projectId = await resolveWriteProjectId({
+    ctx,
+    projectPublicId,
+    action: 'addresses:CreateAddress',
+    resourceType: 'address',
+  });
+  const { address, created } = await findOrCreateAddress({
+    ...addressBody(body),
+    projectId: Number(projectId),
+    identifier,
+    writer: ctx.authUser,
+  });
+  ctx.status = created ? 201 : 200;
+  ctx.body = address;
+});
+
+addressesRouter.get('/addresses/:address_id', async (ctx: Context) => {
+  const { projectIds } = await addressAccess.authorizeRead({
+    ctx,
+    action: 'addresses:GetAddress',
+  });
+  ctx.body = await getAddress({ projectIds, id: ctx.params.address_id });
+});
+
+addressesRouter.patch('/addresses/:address_id', async (ctx: Context) => {
+  requireAuth(ctx);
+  const { projectIds } = await addressAccess.authorizeWrite({
+    ctx,
+    action: 'addresses:UpdateAddress',
+  });
+  ctx.body = await updateAddress({
+    ...addressBody(ctx.request.body as UpdateBody),
+    projectIds,
+    id: ctx.params.address_id,
+    writer: ctx.authUser,
+  });
+});
+
+addressesRouter.delete('/addresses/:address_id', async (ctx: Context) => {
+  const { projectIds, projectPublicId } = await addressAccess.authorizeWrite({
+    ctx,
+    action: 'addresses:DeleteAddress',
+  });
+  const id: string = ctx.params.address_id;
+  // A `204` leaves the audit middleware no body to read the resource from.
+  setAuditResourceHint(ctx, {
+    projectPublicId,
+    resourceSrn: projectSrn({
+      projectId: projectPublicId,
+      type: 'address',
+      id,
+    }),
+    resourcePublicId: id,
+  });
+  await deleteAddress({ projectIds, id });
+  ctx.status = 204;
+});
+
+export { addressesRouter };

@@ -1,0 +1,682 @@
+openapi: 3.0.3
+info:
+  title: naturali engine Addresses API
+  version: 1.0.0
+  description: >-
+    The people and places that write to the project's channels.
+  contact:
+    name: naturali engine Team
+    url: https://github.com/naturali-ai/engine
+servers:
+  - url: '{baseUrl}'
+    description: Base URL of your naturali engine deployment (e.g. https://your-naturali-engine.com or http://localhost:5047)
+    variables:
+      baseUrl:
+        description: The base URL of your naturali engine deployment
+        default: http://localhost:5047
+tags:
+  - name: Addresses
+    description: Who and where the project's channels answer
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/addresses:
+    get:
+      tags:
+        - Addresses
+      summary: List addresses
+      description: >-
+        Returns the project's addresses, newest first.
+      operationId: listAddresses
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: addresses:ListAddresses
+      x-iam-resource-type: address
+      parameters:
+        - name: identifier
+          in: query
+          description: Only the one with this identifier
+          schema:
+            type: string
+            example: 'whatsapp:dm:5511999999999'
+        - name: actor_id
+          in: query
+          description: Only those that speak as this actor
+          schema:
+            type: string
+            example: 'actor_V1StGXR8Z5jdHi6B'
+        - name: project_id
+          in: query
+          description: Only this project's; every project the credential reads when omitted
+          schema:
+            type: string
+            example: 'proj_V1StGXR8Z5jdHi6B'
+        - $ref: './pagination.yaml#/components/parameters/Limit'
+        - $ref: './pagination.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of addresses
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './pagination.yaml#/components/schemas/Page'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Address'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    post:
+      tags:
+        - Addresses
+      summary: Find or create an address
+      description: >-
+        Returns the project's address with this identifier, creating it when
+        there is none: `201` for a new one, `200` for one already there, left
+        unchanged. A message from an identifier creates its address on its
+        own.
+      operationId: createAddress
+      x-raises:
+        - ACTION_NOT_HELD
+        - ACTOR_MINTED_FOR_ADDRESS
+        - ACTOR_NOT_FOUND
+        - AGENT_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - UNKNOWN_CONFIG_KEY
+        - VALIDATION_FAILED
+      x-iam-action: addresses:CreateAddress
+      x-iam-resource-type: address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddressCreate'
+      responses:
+        '201':
+          description: Address created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+        '200':
+          description: The address already there, unchanged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: The actor was created for another address
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/addresses/{address_id}:
+    get:
+      tags:
+        - Addresses
+      summary: Get an address
+      description: >-
+        Returns an address.
+      operationId: getAddress
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: addresses:GetAddress
+      x-iam-resource-type: address
+      parameters:
+        - name: address_id
+          in: path
+          required: true
+          description: Address ID
+          schema:
+            type: string
+            example: 'addr_V1StGXR8Z5jdHi6B'
+      responses:
+        '200':
+          description: The address
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Address not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    patch:
+      tags:
+        - Addresses
+      summary: Update an address
+      description: >-
+        Changes the fields sent. Giving it another `actor_id` erases its
+        conversations on every channel: what one person said is never carried
+        on as another.
+      operationId: updateAddress
+      x-raises:
+        - ACTION_NOT_HELD
+        - ACTOR_MINTED_FOR_ADDRESS
+        - ACTOR_NOT_FOUND
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FILE_HAS_DEPENDENTS
+        - FILE_STORAGE_MISCONFIGURED
+        - FORBIDDEN
+        - INTERNAL_ERROR
+        - PLAYBOOK_CASE_HAS_DEPENDENTS
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
+        - RESOURCE_NOT_FOUND
+        - SECRET_NOT_FOUND
+        - TOOL_EGRESS_BLOCKED
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - UNKNOWN_CONFIG_KEY
+        - VALIDATION_FAILED
+        - VERSION_CONFLICT
+      x-iam-action: addresses:UpdateAddress
+      x-iam-resource-type: address
+      parameters:
+        - name: address_id
+          in: path
+          required: true
+          description: Address ID
+          schema:
+            type: string
+            example: 'addr_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddressUpdate'
+      responses:
+        '200':
+          description: Address updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Address not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: The actor was created for another address
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    delete:
+      tags:
+        - Addresses
+      summary: Delete an address
+      description: >-
+        Deletes the address with its conversations on every channel, their
+        sessions and the actors created for them. An actor of your own bound
+        to it stays.
+      operationId: deleteAddress
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FILE_HAS_DEPENDENTS
+        - FILE_STORAGE_MISCONFIGURED
+        - FORBIDDEN
+        - INTERNAL_ERROR
+        - PLAYBOOK_CASE_HAS_DEPENDENTS
+        - RESOURCE_NOT_FOUND
+        - SECRET_NOT_FOUND
+        - TOOL_EGRESS_BLOCKED
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+        - VERSION_CONFLICT
+      x-iam-action: addresses:DeleteAddress
+      x-iam-resource-type: address
+      parameters:
+        - name: address_id
+          in: path
+          required: true
+          description: Address ID
+          schema:
+            type: string
+            example: 'addr_V1StGXR8Z5jdHi6B'
+      responses:
+        '204':
+          description: Address deleted
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Address not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: JWT token or sk_ api key
+  schemas:
+    Address:
+      type: object
+      required:
+        - id
+        - srn
+        - project_id
+        - kind
+        - identifier
+        - display_name
+        - actor_id
+        - action
+        - agent_id
+        - text
+        - repeat
+        - language
+        - config
+        - warnings
+        - last_message_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          example: 'addr_V1StGXR8Z5jdHi6B'
+        srn:
+          $ref: './srn.yaml#/components/schemas/ResourceSrn'
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: 'proj_V1StGXR8Z5jdHi6B'
+        kind:
+          type: string
+          description: One of the kinds `GET /api/v1/channel-kinds` lists.
+          example: whatsapp
+        identifier:
+          type: string
+          maxLength: 255
+          description: >-
+            `<kind>:<place_prefix>:<place>`, unique in the project; the place is
+            the provider's own id for the person or the thread.
+          example: 'whatsapp:dm:5511999999999'
+        display_name:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: The name shown for it, the provider's own unless one is set.
+          example: Ana
+        actor_id:
+          x-naturali-engine-ref: actors
+          type: string
+          nullable: true
+          description: >-
+            The actor its messages are said by. Bind your own to give the person
+            the memories and identities it holds; without one, an actor is
+            created at the first message and deleted with the address.
+          example: 'actor_V1StGXR8Z5jdHi6B'
+        action:
+          type: string
+          nullable: true
+          enum: [agent, oneshot, message, silence, null]
+          description: >-
+            The address's own action, ahead of every route; null leaves it to
+            them. `agent` is a dialogue: each address keeps a
+            session with the agent. `oneshot` runs the agent once per message and
+            keeps nothing. `message` sends a fixed `text`. `silence` answers
+            nothing.
+          example: agent
+        agent_id:
+          x-naturali-engine-ref: agents
+          type: string
+          nullable: true
+          description: >-
+            The agent that answers: required by `agent` and `oneshot`. Give it
+            `run_as: agent` with the `policy_ids` it needs: a channel has no
+            caller whose permissions its tools could use.
+          example: 'agent_V1StGXR8Z5jdHi6B'
+        text:
+          type: string
+          nullable: true
+          description: What a `message` action sends.
+          example: 'We answer from 9:00 to 18:00.'
+        repeat:
+          description: How often a `message` action answers one address; `every` message when omitted.
+          nullable: true
+          oneOf:
+            - type: string
+              enum: [every, once]
+            - type: object
+              additionalProperties: false
+              required: [after_seconds]
+              properties:
+                after_seconds:
+                  type: integer
+                  minimum: 1
+                  example: 86400
+        language:
+          type: string
+          nullable: true
+          description: The language the agent is asked to answer in.
+          example: pt-BR
+        config:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: >-
+            The keys the channel's kind reads for this action, as
+            `GET /api/v1/channel-kinds` lists them, each under its `namespace`.
+          example: { connection_notice: true }
+        warnings:
+          type: array
+          description: What is stored but will not work as its writer may expect.
+          items:
+            $ref: './channels.yaml#/components/schemas/ChannelWarning'
+        last_message_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When a `message` action last answered it.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AddressCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - identifier
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          description: Project ID (required if not using project key auth)
+          example: 'proj_V1StGXR8Z5jdHi6B'
+        identifier:
+          type: string
+          maxLength: 255
+          description: >-
+            `<kind>:<place_prefix>:<place>`, unique in the project; the place is
+            the provider's own id for the person or the thread.
+          example: 'whatsapp:dm:5511999999999'
+        display_name:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: The name shown for it, the provider's own unless one is set.
+          example: Ana
+        actor_id:
+          x-naturali-engine-ref: actors
+          type: string
+          nullable: true
+          description: >-
+            The actor its messages are said by. Bind your own to give the person
+            the memories and identities it holds; without one, an actor is
+            created at the first message and deleted with the address.
+          example: 'actor_V1StGXR8Z5jdHi6B'
+        action:
+          type: string
+          nullable: true
+          enum: [agent, oneshot, message, silence, null]
+          description: >-
+            The address's own action, ahead of every route; null leaves it to
+            them. `agent` is a dialogue: each address keeps a
+            session with the agent. `oneshot` runs the agent once per message and
+            keeps nothing. `message` sends a fixed `text`. `silence` answers
+            nothing.
+          example: agent
+        agent_id:
+          x-naturali-engine-ref: agents
+          type: string
+          nullable: true
+          description: >-
+            The agent that answers: required by `agent` and `oneshot`. Give it
+            `run_as: agent` with the `policy_ids` it needs: a channel has no
+            caller whose permissions its tools could use.
+          example: 'agent_V1StGXR8Z5jdHi6B'
+        text:
+          type: string
+          nullable: true
+          description: What a `message` action sends.
+          example: 'We answer from 9:00 to 18:00.'
+        repeat:
+          description: How often a `message` action answers one address; `every` message when omitted.
+          nullable: true
+          oneOf:
+            - type: string
+              enum: [every, once]
+            - type: object
+              additionalProperties: false
+              required: [after_seconds]
+              properties:
+                after_seconds:
+                  type: integer
+                  minimum: 1
+                  example: 86400
+        language:
+          type: string
+          nullable: true
+          description: The language the agent is asked to answer in.
+          example: pt-BR
+        config:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: >-
+            The keys the channel's kind reads for this action, as
+            `GET /api/v1/channel-kinds` lists them, each under its `namespace`.
+          example: { connection_notice: true }
+    AddressUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: The name shown for it, the provider's own unless one is set.
+          example: Ana
+        actor_id:
+          x-naturali-engine-ref: actors
+          type: string
+          nullable: true
+          description: >-
+            The actor its messages are said by. Bind your own to give the person
+            the memories and identities it holds; without one, an actor is
+            created at the first message and deleted with the address.
+          example: 'actor_V1StGXR8Z5jdHi6B'
+        action:
+          type: string
+          nullable: true
+          enum: [agent, oneshot, message, silence, null]
+          description: >-
+            The address's own action, ahead of every route; null leaves it to
+            them. `agent` is a dialogue: each address keeps a
+            session with the agent. `oneshot` runs the agent once per message and
+            keeps nothing. `message` sends a fixed `text`. `silence` answers
+            nothing.
+          example: agent
+        agent_id:
+          x-naturali-engine-ref: agents
+          type: string
+          nullable: true
+          description: >-
+            The agent that answers: required by `agent` and `oneshot`. Give it
+            `run_as: agent` with the `policy_ids` it needs: a channel has no
+            caller whose permissions its tools could use.
+          example: 'agent_V1StGXR8Z5jdHi6B'
+        text:
+          type: string
+          nullable: true
+          description: What a `message` action sends.
+          example: 'We answer from 9:00 to 18:00.'
+        repeat:
+          description: How often a `message` action answers one address; `every` message when omitted.
+          nullable: true
+          oneOf:
+            - type: string
+              enum: [every, once]
+            - type: object
+              additionalProperties: false
+              required: [after_seconds]
+              properties:
+                after_seconds:
+                  type: integer
+                  minimum: 1
+                  example: 86400
+        language:
+          type: string
+          nullable: true
+          description: The language the agent is asked to answer in.
+          example: pt-BR
+        config:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: >-
+            The keys the channel's kind reads for this action, as
+            `GET /api/v1/channel-kinds` lists them, each under its `namespace`.
+          example: { connection_notice: true }

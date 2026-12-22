@@ -74,6 +74,7 @@ const PRINCIPAL_LABELS: Record<DeniedPrincipal['type'], string> = {
   ingestion_rule: 'ingestion rule',
   memory_rule: 'memory rule',
   playbook_version: 'playbook version',
+  channel: 'channel',
 };
 
 const LABELS: Readonly<Record<string, string>> = PRINCIPAL_LABELS;

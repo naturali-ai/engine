@@ -1,3 +1,4 @@
+import { CHANNEL_RESOLUTIONS } from './channelResolutions';
 import { ERROR_CODES } from './codes';
 import { denialCodeHint } from './denialCodes';
 import { docsBaseUrl } from './docsBaseUrl';
@@ -34,14 +35,13 @@ export const errorCodesDocsUrl = (): string => {
  */
 export const ERROR_RESOLUTIONS: Record<string, string> = {
   ...SIGN_IN_RESOLUTIONS,
+  ...CHANNEL_RESOLUTIONS,
   ORCHESTRATION_DECISION_REJECTED:
     'Add a `condition: "rejected"` edge from the node named in `error.meta.node_id` to handle the refusal, or start a new run once the proposal can be approved.',
   ORCHESTRATION_NODE_OUTCOME_UNKNOWN:
     'Check with the service the tool calls whether the request under `error.meta.idempotency_key` took effect; add a `condition: "unknown"` edge from the node in `error.meta.node_id` to route this case in the graph.',
   ORCHESTRATION_DECISION_EXPIRED:
     'Add a `condition: "expired"` edge from the node named in `error.meta.node_id` to handle the expiry, or answer the next decision before it expires (a guardrail or node `expires_in` sets the window).',
-  ACTOR_MISMATCH:
-    'Pass `actor_id` as `meta.actor_id`, the actor the request serves, or omit it on a listing.',
   ACTOR_TOKEN_INVALID:
     'Create a new actor token with {{POST /actor-tokens}} once the person signs in again; a refresh token works once.',
   OAUTH_CONNECTION_REQUIRED:
@@ -119,7 +119,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   POLICY_OUTSIDE_PROJECT:
     "Name a policy whose `project_id` is this resource's project, whose `organization_id` is this organization or this key's, or a global one, in place of `meta.policy_id`.",
   POLICY_HAS_DEPENDENTS:
-    'Remove the policy from the `policy_ids` of the triggers `meta.sample` lists (`{{PATCH /triggers/{trigger_id}}}`), the agents `meta.agent_sample` lists (`{{PATCH /agents/{agent_id}}}`) the webhooks `meta.webhook_sample` lists (`{{PUT /webhooks/{webhook_id}}}`), the users `meta.user_sample` lists (`{{PUT /users/{user_id}/policies}}`), the organizations `meta.organization_sample` lists (`{{PATCH /organizations/{organization_id}}}`) and the API keys `meta.api_key_sample` lists (`{{PATCH /api-keys/{api_key_id}}}`), or delete them, then delete the policy.',
+    'Remove the policy from the `policy_ids` of the triggers `meta.sample` lists (`{{PATCH /triggers/{trigger_id}}}`), the agents `meta.agent_sample` lists (`{{PATCH /agents/{agent_id}}}`) the webhooks `meta.webhook_sample` lists (`{{PUT /webhooks/{webhook_id}}}`), the users `meta.user_sample` lists (`{{PUT /users/{user_id}/policies}}`), the organizations `meta.organization_sample` lists (`{{PATCH /organizations/{organization_id}}}`) and the API keys `meta.api_key_sample` lists (`{{PATCH /api-keys/{api_key_id}}}`), or delete them, and record the resources `meta.policy_attachment_sample` lists without it (`{{PUT /iam/policy-attachments}}`), then delete the policy.',
   ORGANIZATION_HAS_PROJECTS:
     'Take each project out of the organization (`{{DELETE /organizations/{organization_id}/projects/{project_id}}}`), then delete the organization.',
   SHARE_CAP_EXCEEDED:
@@ -352,7 +352,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   FORMATION_REMOVED_RESOURCE_NOT_DELETED:
     'Resolve what refused each delete in `meta.failures` (its `error`) and deploy again, or keep the resource: declare it again with `deletion_policy: retain`, deploy, then remove it.',
   AGENT_HAS_DEPENDENTS:
-    'Delete the deciders that name the agent (`meta.decider_count`), or point them at another agent with `{{PATCH /deciders/{decider_id}}}`; they block deletion even under `force=true`. Generations, traces, accepted shares and ingestion rules block only until `force=true`.',
+    'Delete the deciders that name the agent (`meta.decider_count`), or point them at another agent with `{{PATCH /deciders/{decider_id}}}`; they block deletion even under `force=true`. Generations, traces, accepted shares, ingestion rules and channel actions block only until `force=true`.',
   AI_PROVIDER_HAS_DEPENDENTS:
     'Delete or repoint the agents, chats, model routes and forwarding AI providers that reference the provider, then delete it; `force` does not override them. Price overrides, usage records and accepted shares (`meta.forcible`) block only until `force=true`, which drops the overrides, unlinks usage history and revokes the shares.',
   FILE_NOT_INGESTIBLE:

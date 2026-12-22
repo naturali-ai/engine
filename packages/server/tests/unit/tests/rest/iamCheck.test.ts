@@ -7,14 +7,14 @@ import {
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
-const TYPES = [{ type: 'channel', parents: ['project'], tagged: true }];
+const TYPES = [{ type: 'relay', parents: ['project'], tagged: true }];
 
-const CHANNELS = {
-  module: 'channels',
-  resource_types: ['channel'],
+const RELAYS = {
+  module: 'relays',
+  resource_types: ['relay'],
   actions: [
-    { action: 'channels:CreateChannel', description: 'Create a channel' },
-    { action: 'channels:GetChannel', description: 'Get a channel' },
+    { action: 'relays:CreateRelay', description: 'Create a relay' },
+    { action: 'relays:GetRelay', description: 'Get a relay' },
   ],
 };
 
@@ -64,7 +64,7 @@ describe('POST /api/v1/iam/check', () => {
   beforeAll(async () => {
     registerIamRegistrations({
       registrations: parseIamRegistrationConfig({
-        config: { types: TYPES, modules: [CHANNELS, ...PRODUCTS] },
+        config: { types: TYPES, modules: [RELAYS, ...PRODUCTS] },
         source: 'test',
       }),
     });
@@ -81,14 +81,14 @@ describe('POST /api/v1/iam/check', () => {
 
   afterAll(() => {
     unregisterIamRegistrations({
-      modules: ['channels', 'devanity', 'experts'],
-      types: ['channel'],
+      modules: ['relays', 'devanity', 'experts'],
+      types: ['relay'],
     });
   });
 
   test('a policy may name a registered action', async () => {
     await createPolicy([
-      { effect: 'Allow', action: ['channels:GetChannel', 'channels:*'] },
+      { effect: 'Allow', action: ['relays:GetRelay', 'relays:*'] },
     ]);
   });
 
@@ -96,15 +96,15 @@ describe('POST /api/v1/iam/check', () => {
     const policyId = await createPolicy([
       {
         effect: 'Allow',
-        action: ['channels:GetChannel'],
-        resource: [`srn:project/${projectId}/channel/ch_1`],
+        action: ['relays:GetRelay'],
+        resource: [`srn:project/${projectId}/relay/ch_1`],
       },
     ]);
     const key = await mintKey({ policyIds: [policyId] });
 
     const res = await check(key, {
-      action: 'channels:GetChannel',
-      resource: `srn:project/${projectId}/channel/ch_1`,
+      action: 'relays:GetRelay',
+      resource: `srn:project/${projectId}/relay/ch_1`,
     });
 
     expect(res.status).toBe(200);
@@ -115,23 +115,23 @@ describe('POST /api/v1/iam/check', () => {
     const policyId = await createPolicy([
       {
         effect: 'Allow',
-        action: ['channels:GetChannel'],
-        resource: [`srn:project/${projectId}/channel/ch_1`],
+        action: ['relays:GetRelay'],
+        resource: [`srn:project/${projectId}/relay/ch_1`],
       },
     ]);
     const key = await mintKey({ policyIds: [policyId] });
 
-    const otherChannel = await check(key, {
-      action: 'channels:GetChannel',
-      resource: `srn:project/${projectId}/channel/ch_2`,
+    const otherRelay = await check(key, {
+      action: 'relays:GetRelay',
+      resource: `srn:project/${projectId}/relay/ch_2`,
     });
     const otherAction = await check(key, {
-      action: 'channels:CreateChannel',
-      resource: `srn:project/${projectId}/channel`,
+      action: 'relays:CreateRelay',
+      resource: `srn:project/${projectId}/relay`,
     });
 
-    expect(otherChannel.status).toBe(200);
-    expect(otherChannel.body).toEqual({ allowed: false });
+    expect(otherRelay.status).toBe(200);
+    expect(otherRelay.body).toEqual({ allowed: false });
     expect(otherAction.status).toBe(200);
     expect(otherAction.body).toEqual({ allowed: false });
   });
@@ -259,8 +259,8 @@ describe('POST /api/v1/iam/check', () => {
 
   test('a caller with no policies is denied', async () => {
     const res = await check(noPermToken, {
-      action: 'channels:GetChannel',
-      resource: `srn:project/${projectId}/channel/ch_1`,
+      action: 'relays:GetRelay',
+      resource: `srn:project/${projectId}/relay/ch_1`,
     });
 
     expect(res.status).toBe(200);
@@ -271,25 +271,25 @@ describe('POST /api/v1/iam/check', () => {
     const policyId = await createPolicy([
       {
         effect: 'Allow',
-        action: ['channels:GetChannel'],
+        action: ['relays:GetRelay'],
         condition: { StringEquals: { 'iam:ResourceTag/team': 'red' } },
       },
     ]);
     const key = await mintKey({ policyIds: [policyId] });
-    const resource = `srn:project/${projectId}/channel/ch_1`;
+    const resource = `srn:project/${projectId}/relay/ch_1`;
 
     const red = await check(key, {
-      action: 'channels:GetChannel',
+      action: 'relays:GetRelay',
       resource,
       context: { tags: [{ team: 'red' }] },
     });
     const blue = await check(key, {
-      action: 'channels:GetChannel',
+      action: 'relays:GetRelay',
       resource,
       context: { tags: [{ team: 'blue' }] },
     });
     const untagged = await check(key, {
-      action: 'channels:GetChannel',
+      action: 'relays:GetRelay',
       resource,
     });
 
@@ -300,18 +300,18 @@ describe('POST /api/v1/iam/check', () => {
 
   test('a Deny wins over an Allow', async () => {
     const policyId = await createPolicy([
-      { effect: 'Allow', action: ['channels:*'] },
+      { effect: 'Allow', action: ['relays:*'] },
       {
         effect: 'Deny',
-        action: ['channels:GetChannel'],
-        resource: [`srn:project/${projectId}/channel/ch_secret`],
+        action: ['relays:GetRelay'],
+        resource: [`srn:project/${projectId}/relay/ch_secret`],
       },
     ]);
     const key = await mintKey({ policyIds: [policyId] });
 
     const res = await check(key, {
-      action: 'channels:GetChannel',
-      resource: `srn:project/${projectId}/channel/ch_secret`,
+      action: 'relays:GetRelay',
+      resource: `srn:project/${projectId}/relay/ch_secret`,
     });
 
     expect(res.body).toEqual({ allowed: false });
@@ -319,17 +319,17 @@ describe('POST /api/v1/iam/check', () => {
 
   test('a project-scoped key is denied in another project', async () => {
     const policyId = await createPolicy([
-      { effect: 'Allow', action: ['channels:*'] },
+      { effect: 'Allow', action: ['relays:*'] },
     ]);
     const key = await mintKey({ policyIds: [policyId] });
 
     const own = await check(key, {
-      action: 'channels:GetChannel',
-      resource: `srn:project/${projectId}/channel/ch_1`,
+      action: 'relays:GetRelay',
+      resource: `srn:project/${projectId}/relay/ch_1`,
     });
     const other = await check(key, {
-      action: 'channels:GetChannel',
-      resource: `srn:project/${otherProjectId}/channel/ch_1`,
+      action: 'relays:GetRelay',
+      resource: `srn:project/${otherProjectId}/relay/ch_1`,
     });
 
     expect(own.body).toEqual({ allowed: true });
@@ -339,8 +339,8 @@ describe('POST /api/v1/iam/check', () => {
 
   test('an admin is allowed', async () => {
     const res = await check(adminToken, {
-      action: 'channels:CreateChannel',
-      resource: `srn:project/${projectId}/channel`,
+      action: 'relays:CreateRelay',
+      resource: `srn:project/${projectId}/relay`,
     });
 
     expect(res.body).toEqual({ allowed: true });
@@ -348,14 +348,14 @@ describe('POST /api/v1/iam/check', () => {
 
   test('records no audit entry, since nothing was performed', async () => {
     const res = await check(adminToken, {
-      action: 'channels:GetChannel',
-      resource: `srn:project/${projectId}/channel/ch_audit`,
+      action: 'relays:GetRelay',
+      resource: `srn:project/${projectId}/relay/ch_audit`,
     });
     expect(res.status).toBe(200);
 
     const entries = await authenticatedTestClient(adminToken)
       .get('/api/v1/audit-log')
-      .query({ action: 'channels:GetChannel' });
+      .query({ action: 'relays:GetRelay' });
 
     expect(entries.status).toBe(200);
     expect(entries.body.data).toEqual([]);
@@ -363,8 +363,8 @@ describe('POST /api/v1/iam/check', () => {
 
   test('returns 401 without a credential', async () => {
     const res = await testClient.post('/api/v1/iam/check').send({
-      action: 'channels:GetChannel',
-      resource: `srn:project/${projectId}/channel/ch_1`,
+      action: 'relays:GetRelay',
+      resource: `srn:project/${projectId}/relay/ch_1`,
     });
 
     expect(res.status).toBe(401);
@@ -375,15 +375,15 @@ describe('POST /api/v1/iam/check', () => {
       [
         'a missing action',
         () => {
-          return { resource: `srn:project/${projectId}/channel/ch_1` };
+          return { resource: `srn:project/${projectId}/relay/ch_1` };
         },
       ],
       [
         'an action no deployment registered',
         () => {
           return {
-            action: 'channels:DeleteEverything',
-            resource: `srn:project/${projectId}/channel/ch_1`,
+            action: 'relays:DeleteEverything',
+            resource: `srn:project/${projectId}/relay/ch_1`,
           };
         },
       ],
@@ -455,29 +455,29 @@ describe('POST /api/v1/iam/check', () => {
         'a wildcard action',
         () => {
           return {
-            action: 'channels:*',
-            resource: `srn:project/${projectId}/channel/ch_1`,
+            action: 'relays:*',
+            resource: `srn:project/${projectId}/relay/ch_1`,
           };
         },
       ],
       [
         'a missing resource',
         () => {
-          return { action: 'channels:GetChannel' };
+          return { action: 'relays:GetRelay' };
         },
       ],
       [
         'a resource that is not an SRN',
         () => {
-          return { action: 'channels:GetChannel', resource: '*' };
+          return { action: 'relays:GetRelay', resource: '*' };
         },
       ],
       [
         'a wildcard project',
         () => {
           return {
-            action: 'channels:GetChannel',
-            resource: 'srn:project/*/channel/ch_1',
+            action: 'relays:GetRelay',
+            resource: 'srn:project/*/relay/ch_1',
           };
         },
       ],
@@ -485,8 +485,8 @@ describe('POST /api/v1/iam/check', () => {
         'an unregistered type in a step above the leaf',
         () => {
           return {
-            action: 'channels:GetChannel',
-            resource: `srn:project/${projectId}/bogus/b_1/channel/ch_1`,
+            action: 'relays:GetRelay',
+            resource: `srn:project/${projectId}/bogus/b_1/relay/ch_1`,
           };
         },
       ],
@@ -494,8 +494,8 @@ describe('POST /api/v1/iam/check', () => {
         'a step under a parent the registry does not place it under',
         () => {
           return {
-            action: 'channels:GetChannel',
-            resource: `srn:project/${projectId}/agent/agt_1/channel/ch_1`,
+            action: 'relays:GetRelay',
+            resource: `srn:project/${projectId}/agent/agt_1/relay/ch_1`,
           };
         },
       ],
@@ -503,7 +503,7 @@ describe('POST /api/v1/iam/check', () => {
         'a resource type the action module does not register',
         () => {
           return {
-            action: 'channels:GetChannel',
+            action: 'relays:GetRelay',
             resource: `srn:project/${projectId}/secret/sec_1`,
           };
         },
@@ -512,8 +512,8 @@ describe('POST /api/v1/iam/check', () => {
         'tags that are not strings',
         () => {
           return {
-            action: 'channels:GetChannel',
-            resource: `srn:project/${projectId}/channel/ch_1`,
+            action: 'relays:GetRelay',
+            resource: `srn:project/${projectId}/relay/ch_1`,
             context: { tags: [{ team: 1 }] },
           };
         },
@@ -532,8 +532,8 @@ describe('POST /api/v1/iam/check', () => {
         'tags that are not one bag per tagged node',
         () => {
           return {
-            action: 'channels:GetChannel',
-            resource: `srn:project/${projectId}/channel/ch_1`,
+            action: 'relays:GetRelay',
+            resource: `srn:project/${projectId}/relay/ch_1`,
             context: { tags: { team: 'a' } },
           };
         },
@@ -542,8 +542,8 @@ describe('POST /api/v1/iam/check', () => {
         'an unknown context key',
         () => {
           return {
-            action: 'channels:GetChannel',
-            resource: `srn:project/${projectId}/channel/ch_1`,
+            action: 'relays:GetRelay',
+            resource: `srn:project/${projectId}/relay/ch_1`,
             context: { actor_id: 'act_1' },
           };
         },
@@ -559,15 +559,15 @@ describe('POST /api/v1/iam/check', () => {
 
     test('for a tag bag per node that miscounts the tagged nodes, naming them', async () => {
       const res = await check(adminToken, {
-        action: 'channels:GetChannel',
-        resource: `srn:project/${projectId}/channel/ch_1`,
+        action: 'relays:GetRelay',
+        resource: `srn:project/${projectId}/relay/ch_1`,
         context: { tags: [{ team: 'a' }, { team: 'b' }] },
       });
 
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_FAILED');
       expect(res.body.error.message).toBe(
-        'context.tags holds one bag per tagged node of the resource, root first: 1 here (channel)'
+        'context.tags holds one bag per tagged node of the resource, root first: 1 here (relay)'
       );
     });
   });
