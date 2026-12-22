@@ -24,10 +24,13 @@ import {
 } from './knowledgeRetrievalRecord';
 import { playbookCaseFrontier } from './playbookCaseReads';
 import type { PlaybookCaseRow } from './playbookCaseStore';
-import type { PlaybookDefinition } from './playbookDefinition';
 import { nodeKnowledgeConfig } from './playbookKnowledge';
 import { deniedKnowledgeNote } from './playbookKnowledgeGrant';
-import { missingInstructions } from './playbookMissingInstructions';
+import {
+  askingFirst,
+  type TurnCase,
+  turnCasesText,
+} from './playbookTurnCaseText';
 import { DEFAULT_KNOWLEDGE_SEARCH_TOP_K } from './requestBounds';
 import { resourceWorkAuthority } from './resourceWork';
 import { projectSrn } from './srnNames';
@@ -45,9 +48,6 @@ export const MAX_TURN_CASES = 10;
 
 /** At most this many knowledge results a turn's cases inject. */
 export const MAX_TURN_CASE_KNOWLEDGE = 50;
-
-/** At most this many characters of case instructions a turn injects. */
-export const MAX_TURN_CASE_INSTRUCTIONS = 20_000;
 
 const CASE_ID_PATTERN = new RegExp(
   `${PUBLIC_ID_PREFIXES.playbookCase}[0-9A-Za-z]{16}`,
@@ -141,51 +141,13 @@ const readableBy = (authority: WorkAuthority | null) => {
   };
 };
 
-type CaseFrontier = {
-  row: PlaybookCaseRow;
-  nodes: { case_id: string; node_id: string }[];
-  definitions: Map<string, PlaybookDefinition>;
-};
-
-const instructionsText = (frontiers: CaseFrontier[]): string | null => {
-  const sections = frontiers.map(({ row, nodes, definitions }) => {
-    const lines = missingInstructions({
-      caseId: row.publicId,
-      waves: [nodes],
-      definitions,
-    }).map((instruction) => {
-      const where = instruction.node_id
-        ? `node ${instruction.node_id}`
-        : 'playbook';
-      return `[${instruction.case_id} ${where}]\n${instruction.text}`;
-    });
-    const next = nodes
-      .map((node) => {
-        return `${node.case_id}/${node.node_id}`;
-      })
-      .join(', ');
-    return [
-      `Case ${row.publicId} (playbook ${row.playbook.name}, subject ${row.subject}) needs now: ${next}`,
-      ...lines,
-    ].join('\n\n');
-  });
-  if (sections.length === 0) return null;
-  const text =
-    'The playbook cases this conversation works on, what each needs now, ' +
-    'and the instructions to follow while you work on them:\n\n' +
-    `<playbook_cases>\n${sections.join('\n\n')}\n</playbook_cases>`;
-  return text.length > MAX_TURN_CASE_INSTRUCTIONS
-    ? `${text.slice(0, MAX_TURN_CASE_INSTRUCTIONS)}\n[truncated]`
-    : text;
-};
-
 /** The cases' instructions, then the knowledge their grants deny. */
 const systemText = (args: {
-  frontiers: CaseFrontier[];
+  frontiers: TurnCase[];
   denied: Parameters<typeof deniedKnowledgeNote>[0];
 }): string | null => {
   const parts = [
-    instructionsText(args.frontiers),
+    turnCasesText(args.frontiers),
     deniedKnowledgeNote(args.denied),
   ].filter((text): text is string => {
     return text !== null;
@@ -194,7 +156,7 @@ const systemText = (args: {
 };
 
 /** Each frontier node's knowledge, the node's merged over its playbook's. */
-const frontierConfigs = (frontier: CaseFrontier): KnowledgeConfig[] => {
+const frontierConfigs = (frontier: TurnCase): KnowledgeConfig[] => {
   return frontier.nodes.flatMap((node) => {
     const definition = frontier.definitions.get(node.case_id);
     const declared = definition?.nodes.find((candidate) => {
@@ -217,7 +179,7 @@ const frontierConfigs = (frontier: CaseFrontier): KnowledgeConfig[] => {
 const caseScopes = async (args: {
   /** The case's actor: only the session actor's cases are read. */
   actorId: string;
-  frontier: CaseFrontier;
+  frontier: TurnCase;
   configs: KnowledgeConfig[];
   query?: string;
 }): Promise<{ scopes: KnowledgeScope[]; denied: boolean }> => {
@@ -267,7 +229,7 @@ const caseScopes = async (args: {
 /** Every case's scopes, and the cases whose grant denies their knowledge. */
 const frontierScopes = async (args: {
   actorId: string;
-  frontiers: CaseFrontier[];
+  frontiers: TurnCase[];
   configs: KnowledgeConfig[][];
   query?: string;
 }) => {
@@ -328,8 +290,9 @@ const lastUserQuery = (
 /**
  * What a turn of an agent bound to a case tool starts with: for the session
  * actor's cases the turn names or the session wrote, the instructions of each
- * case's frontier and its playbook, and one knowledge search over the
- * frontier nodes' knowledge, read under each playbook version's policies.
+ * case's frontier and its playbook, or where a case with no frontier stands,
+ * and one knowledge search over the frontier nodes' knowledge, read under each
+ * playbook version's policies.
  */
 export const buildPlaybookCaseContext = async (args: {
   typedAgent: TypedAgent;
@@ -351,12 +314,13 @@ export const buildPlaybookCaseContext = async (args: {
 
   const rows = await touchedCases({ ...args, actorId });
   const readable = readableBy(args.authority);
-  const frontiers: CaseFrontier[] = [];
+  const cases: TurnCase[] = [];
   for (const row of rows) {
     if (!(await readable(row))) continue;
     const frontier = await playbookCaseFrontier({ caseDbId: row.id as number });
-    if (frontier.nodes.length > 0) frontiers.push({ row, ...frontier });
+    cases.push({ row, ...frontier });
   }
+  const frontiers = askingFirst(cases);
   log(
     'buildPlaybookCaseContext: cases=%d frontiers=%d',
     rows.length,

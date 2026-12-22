@@ -167,11 +167,16 @@ const awaitingDecision = (states: CaseStates): PlaybookFrontierNode[] => {
 /**
  * What a case needs now, nothing later: the first wave of its missing read
  * toward each final node, across bound upstream cases, and the decision nodes
- * whose decision a person can answer. Empty for a case with nothing left to ask.
+ * whose decision a person can answer. No nodes means nothing to ask, never that
+ * the case is done: `views` says where each of its own nodes stands.
  */
 export const playbookCaseFrontier = async (args: {
   caseDbId: number;
-}): Promise<{ nodes: PlaybookFrontierNode[]; definitions: Definitions }> => {
+}): Promise<{
+  nodes: PlaybookFrontierNode[];
+  definitions: Definitions;
+  views: CaseStates['views'];
+}> => {
   const states = await caseStates({ caseDbId: args.caseDbId });
   const definitions: Definitions = new Map();
   const finals = states.definition.nodes.filter((node) => {
@@ -197,7 +202,7 @@ export const playbookCaseFrontier = async (args: {
       return [{ case_id: input.case_id, node_id: input.node_id }];
     }
   );
-  return { nodes, definitions };
+  return { nodes, definitions, views: states.views };
 };
 
 const mapEntry = (row: InstanceType<(typeof db)['PlaybookEntry']>) => {
