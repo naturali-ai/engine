@@ -74,7 +74,7 @@
     "google-auth-library": "^11.4.1",
     "json-logic-engine": "^5.0.10",
     "pg": "^8.23.1",
-    "unpdf": "^1.9.1"
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@jest/test-sequencer": "^30.5.2",
