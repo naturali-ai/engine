@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.194.2](https://github.com/naturali-ai/engine/compare/v0.194.1...v0.194.2) (2026-12-22)
+
+### Bug Fixes
+
+* **formations:** answer joined rows in creation order ([#2650](https://github.com/naturali-ai/engine/issues/2650)) ([aa92e3c](https://github.com/naturali-ai/engine/commit/aa92e3c68d6364978a463a9c01a217b313b22a70))
+
 ## [0.194.1](https://github.com/naturali-ai/engine/compare/v0.194.0...v0.194.1) (2026-12-22)
 
 ### Bug Fixes
