@@ -522,7 +522,7 @@ The listing is newest-first; without the filter, finding live work means paging 
 
 ### Concurrency limits
 
-- **Per project.** [`max_concurrent_runs`](./projects.md) caps runs actively driven at once, enforced at queue **claim time**: excess tasks stay `queued` (never failed) until a slot frees. `null` (default) is unlimited. A run parked `sleeping` or `awaiting_input` holds no task or slot; a run never blocks on itself. **Postgres** driver only.
+- **Per project.** [`max_concurrent_runs`](./projects.md) caps runs actively driven at once, enforced at queue **claim time**: excess tasks stay `queued` (never failed) until a slot frees, and hold back no other project's. `null` (default) is unlimited. A run parked `sleeping` or `awaiting_input` holds no task or slot; a run never blocks on itself. **Postgres** driver only.
 - **Global (per worker).** `ORCHESTRATION_WORKER_CONCURRENCY` caps claimed-and-unacked tasks per worker process; `ORCHESTRATION_WORKER_BATCH` is the per-tick claim size, so each tick claims `min(BATCH, CONCURRENCY − in-flight)`. P workers bound global parallelism at `P × CONCURRENCY`.
 
 ### Queue metrics
