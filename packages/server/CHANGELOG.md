@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.193.0](https://github.com/naturali-ai/engine/compare/v0.192.2...v0.193.0) (2026-12-21)
+
+### Bug Fixes
+
+* **server:** file every agent grant refusal at one chokepoint ([#2632](https://github.com/naturali-ai/engine/issues/2632)) ([20eef10](https://github.com/naturali-ai/engine/commit/20eef10793eeadf6e1fb44e70c57fa6780a2a112))
+
+### Features
+
+* **server:** register playbook executor types that resolve to an agent ([#2631](https://github.com/naturali-ai/engine/issues/2631)) ([b69856c](https://github.com/naturali-ai/engine/commit/b69856c9a0c1644eb88fd86b86bbda4f35e14fd8))
+
 ## [0.192.2](https://github.com/naturali-ai/engine/compare/v0.192.1...v0.192.2) (2026-12-21)
 
 ### Bug Fixes
