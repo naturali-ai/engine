@@ -57,7 +57,7 @@
     "@ttoss/openapi-codegen": "^0.10.2",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "camelcase": "^9.0.0",
+    "camelcase": "^10.0.1",
     "docusaurus-plugin-llms": "^0.7.0",
     "js-yaml": "^5.6.1",
     "tsx": "^4.23.16",
