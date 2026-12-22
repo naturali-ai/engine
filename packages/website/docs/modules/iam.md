@@ -283,12 +283,12 @@ A caller may invoke an operation iff the resolved policy grants the action, on a
 
 ### Deployment-registered Actions
 
-A deployment fronting naturali engine with routes of its own registers their actions and resource types in the file `IAM_REGISTRATIONS_CONFIG` names (see [Configuration](#configuration)). Policies may then name them like built-in ones (`channels:GetChannel`, `channels:*`, `srn:project/<project_id>/channel/<id>`), and the deployment asks the engine before serving its own route with [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission):
+A deployment fronting naturali engine with routes of its own registers their actions and resource types in the file `IAM_REGISTRATIONS_CONFIG` names (see [Configuration](#configuration)). Policies may then name them like built-in ones (`relays:GetRelay`, `relays:*`, `srn:project/<project_id>/relay/<id>`), and the deployment asks the engine before serving its own route with [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission):
 
 ```json
 {
-  "action": "channels:GetChannel",
-  "resource": "srn:project/proj_V1StGXR8Z5jdHi6B/channel/ch_1",
+  "action": "relays:GetRelay",
+  "resource": "srn:project/proj_V1StGXR8Z5jdHi6B/relay/rly_1",
   "context": { "tags": { "team": "red" } }
 }
 ```
@@ -313,12 +313,12 @@ A module may also register organization actions in `organization_actions`, each 
 ```
 
 - The boot fails on a module named like a built-in one (`organizations`, `agents`), an action of another module or declared twice, a type that is neither built in nor declared in `types`, an organization type a built-in organization action is checked on (`api_key`, `statement`) or that another module registered.
-- The boot fails on a `types` entry naming a built-in type (`agent`) or one declared twice, a name outside the SRN type grammar (`[a-z][a-z0-9_]*`, so never `channelRoute`), a parent that is no type, or a field other than `type`, `parents`, `cardinality` and `tagged`.
+- The boot fails on a `types` entry naming a built-in type (`agent`) or one declared twice, a name outside the SRN type grammar (`[a-z][a-z0-9_]*`, so never `relayRoute`), a parent that is no type, or a field other than `type`, `parents`, `cardinality` and `tagged`.
 - A policy naming an action no module registered and no built-in module serves is `400`.
 
 - The answer is `200 { "allowed": true | false }`, never `403`: the caller's own policies (owner, key or OAuth boundary, project scope), evaluated as for a built-in route.
 - `action` must be a registered `module:Operation` or a built-in action (`agents:DeleteAgent`); an unknown action or a wildcard is `400 VALIDATION_FAILED`.
-- The SRN's type must be one the action's module registered, or for a built-in action one its module's routes check it on (`agent` or `session` for `agents:*`); any other type is `400 VALIDATION_FAILED`. Each operation's spec names the type its route checks its action on in `x-iam-resource-type` (`agents:SendSessionMessage` → `session`), beside `x-iam-action`. A route that also checks the action on other types, each needed for the whole answer, lists them in `x-iam-also-checked-on`, each with the parameter that names the resources it is checked on (`pinned_by`; absent is any): `knowledge:SearchKnowledge` on `document`, then `memory`, whose denial leaves the memory half out. `projects:*` is checked on the whole project, `srn:project/<project_id>`, as the project's own routes check it; `users:*` is an admin gate, not a policy, so it is always `400`. A type alone as the last step names the collection, for a create or a list. Every step must be a registered type under a parent the registry places it under (`srn:project/<project_id>/agent/<id>/channel/<id>` is `400 VALIDATION_FAILED` when `channel` sits under `project`). The project and resource are not looked up.
+- The SRN's type must be one the action's module registered, or for a built-in action one its module's routes check it on (`agent` or `session` for `agents:*`); any other type is `400 VALIDATION_FAILED`. Each operation's spec names the type its route checks its action on in `x-iam-resource-type` (`agents:SendSessionMessage` → `session`), beside `x-iam-action`. A route that also checks the action on other types, each needed for the whole answer, lists them in `x-iam-also-checked-on`, each with the parameter that names the resources it is checked on (`pinned_by`; absent is any): `knowledge:SearchKnowledge` on `document`, then `memory`, whose denial leaves the memory half out. `projects:*` is checked on the whole project, `srn:project/<project_id>`, as the project's own routes check it; `users:*` is an admin gate, not a policy, so it is always `400`. A type alone as the last step names the collection, for a create or a list. Every step must be a registered type under a parent the registry places it under (`srn:project/<project_id>/agent/<id>/relay/<id>` is `400 VALIDATION_FAILED` when `relay` sits under `project`). The project and resource are not looked up.
 - `context.keys` holds the [action keys](#action-keys) the check supplies (`{ "tasks:Transition": "start" }`), each one `action` declares, with a string value; any other is `400 VALIDATION_FAILED`. An omitted key is absent.
 - `context.tags` holds one bag per tagged node of the name, root first (`srn:project/<project_id>/memory_store/<id>/memory/<id>` takes two: the store's, then the memory's), and each node's evaluation must allow: a tag `Deny` on a memory store hides its memories. A type the deployment declares with `tagged: true` carries tags. Any other count is `400 VALIDATION_FAILED`; omitted, every node is untagged. `iam:ResourceType` is the leaf's type.
 - An [organization action](./organizations.md#organization-actions), built-in or registered, is checked on a name in its organization, `srn:organization/<organization_id>/<type>[/<id>]` or the whole organization `srn:organization/<organization_id>`, and nowhere else. A credential pinned to a project is never allowed one.
@@ -344,8 +344,8 @@ A deployment that stores `policy_ids` on a resource of its own, of a [registered
 
 ```json
 {
-  "action": "channels:UpdateChannel",
-  "resource": "srn:project/proj_V1StGXR8Z5jdHi6B/channel/ch_1",
+  "action": "relays:UpdateRelay",
+  "resource": "srn:project/proj_V1StGXR8Z5jdHi6B/relay/rly_1",
   "policy_ids": ["pol_V1StGXR8Z5jdHi6B"]
 }
 ```
@@ -1098,17 +1098,17 @@ For user identity management, roles, authentication, and bootstrap, see the [Use
 
 ```json
 {
-  "types": [{ "type": "channel", "parents": ["project"], "tagged": true }],
+  "types": [{ "type": "relay", "parents": ["project"], "tagged": true }],
   "modules": [
     {
-      "module": "channels",
-      "resource_types": ["channel"],
+      "module": "relays",
+      "resource_types": ["relay"],
       "actions": [
         {
-          "action": "channels:CreateChannel",
-          "description": "Create a channel"
+          "action": "relays:CreateRelay",
+          "description": "Create a relay"
         },
-        { "action": "channels:GetChannel", "description": "Get a channel" }
+        { "action": "relays:GetRelay", "description": "Get a relay" }
       ]
     }
   ],
@@ -1131,7 +1131,7 @@ For user identity management, roles, authentication, and bootstrap, see the [Use
       "url": "https://platform.internal/mcp",
       "tools": {
         "send-note": [
-          { "action": "channels:CreateChannel", "resource_type": "channel" }
+          { "action": "relays:CreateRelay", "resource_type": "relay" }
         ]
       }
     }
