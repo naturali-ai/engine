@@ -48,15 +48,3 @@ allowBuilds:
   protobufjs: true
   ssh2: true
   unrs-resolver: true
-# Each pin is the last release the resolver may take, held here rather than in
-# `trustPolicyExclude` so the trust guard stays in force. Drop an entry once
-# the named upstream ships a release that no longer needs it.
-overrides:
-  # 7.4.6 is a 7.x backport published after 8.x began shipping provenance, so
-  # it reads as a trust downgrade. Waits on docusaurus moving to 8.
-  webpack-dev-middleware: 7.4.5
-  # 6.3.3 carries no trust evidence where 6.3.2 had provenance; the plugin that
-  # pulls it asks for ^6.0.0.
-  openapi-to-postmanv2: 6.3.2
-  # 3.34.1 carries no trust evidence where earlier releases had a publisher.
-  cytoscape: 3.34.0
