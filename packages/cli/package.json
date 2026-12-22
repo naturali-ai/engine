@@ -1,6 +1,6 @@
 {
   "name": "@naturali/engine-cli",
-  "version": "0.194.1",
+  "version": "0.194.2",
   "description": "CLI for naturali engine. The self-hosted backend for AI applications. Ship the product, not the plumbing.",
   "keywords": [
     "ai-agents",
@@ -38,7 +38,6 @@
   "devDependencies": {
     "@ttoss/config": "^4.0.1",
     "@ttoss/openapi-codegen": "^0.10.2",
-    "@ttoss/test-utils": "^4.5.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.4",
     "jest": "^30.5.2",

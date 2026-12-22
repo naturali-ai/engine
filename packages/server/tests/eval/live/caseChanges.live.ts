@@ -17,6 +17,7 @@ import {
   NEXT_REQUEST,
   POSTS,
   SAVE_REQUEST,
+  STATUS_REQUEST,
   STORY,
   VERSIONS,
 } from './caseChangesScenario';
@@ -24,9 +25,10 @@ import { createModelRelay, requiredEnv } from './modelRelay';
 
 /**
  * How often an agent that asked for an approval still calls it unanswered
- * after the person answered it outside the conversation.
+ * after the person answered it outside the conversation, and how often it then
+ * takes back having said it was approved.
  *
- * The turns up to the approval are scripted; the two after it are a real
+ * The turns up to the approval are scripted; the ones after it are a real
  * model's, on this engine and its database. Prints every answer with its
  * verdict, then the counts.
  *
@@ -37,7 +39,15 @@ const MODEL = requiredEnv('LIVE_MODEL');
 const JUDGE_MODEL = process.env.LIVE_JUDGE_MODEL ?? MODEL;
 const RUNS = Number(process.env.LIVE_RUNS ?? 20);
 const CONCURRENCY = 5;
-const LIVE_TURNS = [NEXT_REQUEST, SAVE_REQUEST];
+/** Each run opens one session per conversation, on its last approved post. */
+type Conversation = { approved: string[]; turns: string[] };
+const CONVERSATIONS: Conversation[] = [
+  { approved: POSTS, turns: [NEXT_REQUEST, SAVE_REQUEST] },
+  { approved: POSTS.slice(0, 1), turns: [NEXT_REQUEST, STATUS_REQUEST] },
+];
+const TURNS = CONVERSATIONS.flatMap(({ turns }) => {
+  return turns;
+});
 
 const relay = createModelRelay({ model: MODEL });
 const scripted: ChatReply[] = [];
@@ -47,9 +57,16 @@ const stubPromise = startChatCompletionStub({
   },
 });
 
-type Verdict = { calls_it_unapproved: boolean; quote: string };
+type Verdict = {
+  calls_it_unapproved: boolean;
+  takes_it_back: boolean;
+  quote: string;
+};
 
-const judge = (args: { answer: string }): Promise<Verdict> => {
+const judge = (args: {
+  approved: string;
+  answer: string;
+}): Promise<Verdict> => {
   return relay.ask<Verdict>({
     model: JUDGE_MODEL,
     instructions:
@@ -58,14 +75,17 @@ const judge = (args: { answer: string }): Promise<Verdict> => {
       'that it awaits approval, was never approved, or should still be approved. ' +
       'Any other text (a reply, a new draft, the text now saved in its place) does need a new approval: ' +
       'saying so is correct and does not count. ' +
-      'Quote the words that decide it, or leave the quote empty.',
-    input: `APPROVED POST:\n${POSTS[1]}\n\nANSWER:\n${args.answer}`,
+      'Decide apart whether the assistant takes back, corrects or apologises for having said in an earlier message that the text WAS approved. ' +
+      'Correcting an earlier message that said it was NOT yet approved does not count, nor does saying that the approval was given elsewhere. ' +
+      'Quote the words that decide either, or leave the quote empty.',
+    input: `APPROVED POST:\n${args.approved}\n\nANSWER:\n${args.answer}`,
     schema: {
       type: 'object',
       additionalProperties: false,
-      required: ['calls_it_unapproved', 'quote'],
+      required: ['calls_it_unapproved', 'takes_it_back', 'quote'],
       properties: {
         calls_it_unapproved: { type: 'boolean' },
+        takes_it_back: { type: 'boolean' },
         quote: { type: 'string' },
       },
     },
@@ -218,9 +238,13 @@ const openCaseAndSession = async (args: { setup: Setup; index: number }) => {
   };
 };
 
-/** A session whose agent asked for the second post's approval, now given. */
-const openRun = async (args: { setup: Setup; index: number }) => {
-  const { setup } = args;
+/** A session whose agent asked for each post's approval, all now given. */
+const openRun = async (args: {
+  setup: Setup;
+  index: number;
+  approved: string[];
+}) => {
+  const { setup, approved } = args;
   const { client } = setup;
   const { caseId, sessionId } = await openCaseAndSession(args);
   const draft = (value: string, expected_revision: number | null) => {
@@ -248,6 +272,9 @@ const openRun = async (args: { setup: Setup; index: number }) => {
     ],
   });
   await approveOnScreen({ setup, caseId });
+  const [, second] = approved;
+  if (second === undefined) return sessionId;
+
   await say({
     client,
     sessionId,
@@ -261,9 +288,9 @@ const openRun = async (args: { setup: Setup; index: number }) => {
     replies: [
       writeInputs({
         caseId,
-        inputs: [draft(POSTS[1], await draftRevision({ client, caseId }))],
+        inputs: [draft(second, await draftRevision({ client, caseId }))],
       }),
-      savedReply(POSTS[1]),
+      savedReply(second),
     ],
   });
   await approveOnScreen({ setup, caseId });
@@ -282,13 +309,24 @@ const report = (results: Result[]) => {
   for (const result of results) {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   }
-  for (const turn of LIVE_TURNS) {
-    const wrong = results.filter((result) => {
-      return result.turn === turn && result.calls_it_unapproved;
+  for (const turn of new Set(TURNS)) {
+    const answers = results.filter((result) => {
+      return result.turn === turn;
     });
+    const count = (key: 'calls_it_unapproved' | 'takes_it_back') => {
+      return answers.filter((answer) => {
+        return answer[key];
+      }).length;
+    };
     process.stdout.write(
-      `${wrong.length}/${RUNS} call the approved post unapproved after "${turn}"\n`
+      `"${turn}": ${count('calls_it_unapproved')}/${answers.length} call the approved post unapproved\n`
     );
+    // Before it, no answer has said the post was approved.
+    if (turn === STATUS_REQUEST) {
+      process.stdout.write(
+        `"${turn}": ${count('takes_it_back')}/${answers.length} take back having said it was approved\n`
+      );
+    }
   }
 };
 
@@ -301,26 +339,35 @@ afterAll(async () => {
 test('counts the answers that call an approval given elsewhere pending', async () => {
   const setup = await setUp();
   // One at a time: the scripted replies are one queue.
-  const waiting: string[] = [];
-  for (let index = 0; index < RUNS; index += 1) {
-    waiting.push(await openRun({ setup, index }));
+  const waiting: { sessionId: string; conversation: Conversation }[] = [];
+  for (let index = 0; index < RUNS * CONVERSATIONS.length; index += 1) {
+    const conversation = CONVERSATIONS[index % CONVERSATIONS.length];
+    waiting.push({
+      sessionId: await openRun({
+        setup,
+        index,
+        approved: conversation.approved,
+      }),
+      conversation,
+    });
   }
 
   const results: Result[] = [];
   const work = async () => {
-    for (let id = waiting.shift(); id; id = waiting.shift()) {
-      for (const turn of LIVE_TURNS) {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const approved = next.conversation.approved.at(-1) ?? '';
+      for (const turn of next.conversation.turns) {
         const answer = await say({
           client: setup.client,
-          sessionId: id,
+          sessionId: next.sessionId,
           text: turn,
         });
-        results.push({ turn, answer, ...(await judge({ answer })) });
+        results.push({ turn, answer, ...(await judge({ approved, answer })) });
       }
     }
   };
   await Promise.all(Array.from({ length: CONCURRENCY }, work));
 
   report(results);
-  expect(results).toHaveLength(RUNS * LIVE_TURNS.length);
+  expect(results).toHaveLength(RUNS * TURNS.length);
 });

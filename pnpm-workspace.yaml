@@ -8,12 +8,10 @@ packages:
 # - typescript@7.x (tsgo native port) breaks the toolchain: @hey-api/openapi-ts
 #   (SDK generator) and @typescript-eslint/typescript-estree both fail against
 #   it. Stay on 6.x until those support TS 7.
-# - eslint held at 9.x: 10.x is not adopted yet in this repo's config stack.
 updateConfig:
   ignoreDependencies:
     - '@stoplight/spectral-cli'
     - 'typescript'
-    - 'eslint'
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - '@ttoss/*'
@@ -54,9 +52,6 @@ allowBuilds:
 # `trustPolicyExclude` so the trust guard stays in force. Drop an entry once
 # the named upstream ships a release that no longer needs it.
 overrides:
-  # eslint-plugin-formatjs imports `.../Binary_Property/*/regex.js` but ranges
-  # on `2`, and 2.0.7 ships .mjs only, so eslint fails to load. Same tables.
-  '@unicode/unicode-17.0.0': 2.0.6
   # 7.4.6 is a 7.x backport published after 8.x began shipping provenance, so
   # it reads as a trust downgrade. Waits on docusaurus moving to 8.
   webpack-dev-middleware: 7.4.5
