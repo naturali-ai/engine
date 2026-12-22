@@ -22,32 +22,37 @@ const isChangeKind = (kind: string): kind is ChangeKind => {
   return kind in VERB_OF;
 };
 
-/** The latest value of a field that others wrote since the last answer. */
+/** The latest value of a field, written by others since the first answer. */
 export type TurnCaseChange = {
   node: string;
   input: string | null;
   verb: (typeof VERB_OF)[ChangeKind];
   value: unknown;
   at: Date;
+  /** After the last answer; an earlier one was already in a turn's block. */
+  isNew: boolean;
 };
 
 /**
- * When the session's last answered turn started: that turn read its cases
- * then, so a later write is one the conversation has not seen. Null before
- * the first answer.
+ * When one of the session's answered turns started: it read its cases then,
+ * so a later write is one it has not seen. Null before the first answer.
  */
-const lastAnsweredTurn = async (sessionDbId: number): Promise<Date | null> => {
+const answeredTurnStart = async (args: {
+  sessionDbId: number;
+  turn: 'first' | 'last';
+}): Promise<Date | null> => {
   const generation = await db.Generation.findOne({
-    where: { sessionId: sessionDbId, status: 'completed' },
+    where: { sessionId: args.sessionDbId, status: 'completed' },
     attributes: ['startedAt'],
-    order: [['startedAt', 'DESC']],
+    order: [['startedAt', args.turn === 'first' ? 'ASC' : 'DESC']],
   });
   return generation?.startedAt ?? null;
 };
 
 /**
- * What changed in each case since the session's last answer and was not
- * written by the session, by the case's id.
+ * What changed in each case since the session's first answer and was not
+ * written by the session, by the case's id. No block is kept in the
+ * conversation, so a change is named on every turn after it.
  */
 export const outsideCaseChanges = async (args: {
   sessionDbId: number | null;
@@ -56,14 +61,17 @@ export const outsideCaseChanges = async (args: {
   const { sessionDbId, caseDbIds } = args;
   const changes = new Map<number, TurnCaseChange[]>();
   if (sessionDbId === null || caseDbIds.length === 0) return changes;
-  const since = await lastAnsweredTurn(sessionDbId);
-  if (!since) return changes;
+  const [first, last] = await Promise.all([
+    answeredTurnStart({ sessionDbId, turn: 'first' }),
+    answeredTurnStart({ sessionDbId, turn: 'last' }),
+  ]);
+  if (!first || !last) return changes;
 
   const entries = await db.PlaybookEntry.findAll({
     where: {
       caseId: caseDbIds,
       kind: Object.keys(VERB_OF),
-      createdAt: { [Op.gt]: since },
+      createdAt: { [Op.gt]: first },
     },
     order: [['revision', 'DESC']],
   });
@@ -82,6 +90,7 @@ export const outsideCaseChanges = async (args: {
         verb: VERB_OF[entry.kind],
         value: entry.value,
         at: entry.createdAt,
+        isNew: entry.createdAt > last,
       },
     ]);
   }
@@ -112,20 +121,35 @@ const quoted = (value: unknown): string => {
     : json;
 };
 
-/** The case's section on its outside changes; null when it has none. */
-export const caseChangesText = (args: {
+const NEW_CHANGES =
+  'Changed outside this conversation since your last answer, by someone ' +
+  'allowed to. Each one stands without being said here, and what you said ' +
+  'about it before is out of date:';
+
+const EARLIER_CHANGES =
+  'Changed outside this conversation before your last answer. That is where ' +
+  'you learned it, though the conversation does not show it: what you said ' +
+  'from it was right, and it still stands:';
+
+/**
+ * The case's sections on its outside changes; empty when it has none. An
+ * earlier change carries no value: the case holds it, and every turn pays it.
+ */
+export const caseChangesTexts = (args: {
   casePublicId: string;
   changes: TurnCaseChange[];
-}): string | null => {
-  if (args.changes.length === 0) return null;
-  const lines = args.changes.map(({ node, input, verb, value, at }) => {
-    const what = `${args.casePublicId}/${node}${input === null ? '' : ` input ${input}`}`;
-    return `- ${what}: ${verb} at ${at.toISOString()}: ${quoted(value)}`;
-  });
-  return [
-    'Changed outside this conversation since your last answer, by someone ' +
-      'allowed to. Each one stands without being said here, and what you said ' +
-      'about it before is out of date:',
-    ...lines,
-  ].join('\n');
+}): string[] => {
+  const section = (heading: string, isNew: boolean): string[] => {
+    const lines = args.changes
+      .filter((change) => {
+        return change.isNew === isNew;
+      })
+      .map(({ node, input, verb, value, at }) => {
+        const what = `${args.casePublicId}/${node}${input === null ? '' : ` input ${input}`}`;
+        const line = `- ${what}: ${verb} at ${at.toISOString()}`;
+        return isNew ? `${line}: ${quoted(value)}` : line;
+      });
+    return lines.length === 0 ? [] : [[heading, ...lines].join('\n')];
+  };
+  return [...section(NEW_CHANGES, true), ...section(EARLIER_CHANGES, false)];
 };
