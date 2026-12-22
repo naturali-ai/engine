@@ -145,6 +145,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   await flushTaskAutomations();
+  // A backoff left waiting would come due in a later test's advanced clock.
+  await db.QueueItem.destroy({ where: { queue: taskDispatchQueue.name } });
 });
 
 /** A task in `idle` of a workflow whose `working` state enters with `onEnter`. */
