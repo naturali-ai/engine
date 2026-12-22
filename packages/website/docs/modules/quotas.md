@@ -68,7 +68,7 @@ Counting scope mirrors [API-request metering](./usage.md#api-request-metering) e
 | `created_at`    | string  | ISO 8601 creation timestamp                                                       |
 | `updated_at`    | string  | ISO 8601 last-updated timestamp                                                   |
 
-Identity is `(project_id, scope, scope_ref, metric, window, meter_type)` plus the provider selector; a duplicate returns `409 QUOTA_CONFLICT`. An organization quota's identity is `(organization, metric, window)` plus the provider selector. `scope_ref` must reference an api key / agent / actor in the same project, or an AI provider of the project or shared with it, at create time; it is a soft reference: when the entity is deleted the quota goes inert (not cascade-deleted), still visible and deletable.
+Identity is `(project_id, scope, scope_ref, metric, window, meter_type)` plus the provider selector; a duplicate returns `409 QUOTA_CONFLICT`, and of concurrent creates of one quota exactly one succeeds. An organization quota's identity is `(organization, metric, window)` plus the provider selector. `scope_ref` must reference an api key / agent / actor in the same project, or an AI provider of the project or shared with it, at create time; it is a soft reference: when the entity is deleted the quota goes inert (not cascade-deleted), still visible and deletable.
 
 ## Key Concepts
 

@@ -4,10 +4,11 @@ import { db } from '../db';
 import { DomainError } from '../errors';
 import { type Page, paginatedList } from './pagination';
 import { projectScopeWhere } from './projectScope';
+import { insertUniqueQuota } from './quotaCreation';
 import { type CurrentUsage, loadCurrentUsage } from './quotaCurrentUsage';
 import { validateQuotaImmutableFields } from './quotaImmutability';
 import { resolveOnUnpriced, validateOnUnpriced } from './quotaPricingPosture';
-import { findSameQuota, storedSelectors } from './quotaProviderSelector';
+import { storedSelectors } from './quotaProviderSelector';
 import {
   isOneOf,
   QUOTA_MODES,
@@ -270,45 +271,34 @@ export const createQuota = async (args: {
     scopeRef,
   });
 
-  // Duplicate = pure redundancy under the all-enforce precedence rule. A quota
-  // is uniquely identified by (project, scope, scope_ref, metric, window,
-  // meter_type, provider selector): two caps over the same window measuring
-  // different meters or providers are two budgets, not one restated.
+  // Duplicate = pure redundancy under the all-enforce precedence rule: two
+  // caps over the same window measuring different meters or providers are two
+  // budgets, not one restated.
   const meterType = args.meterType ?? null;
-  const existing = await findSameQuota({
-    where: {
+  const quota = await insertUniqueQuota({
+    identity: {
       projectId: args.projectId,
+      scope: args.scope,
+      scopeRef,
+      meterType,
+    },
+    values: {
       scope: args.scope,
       scopeRef,
       metric: args.metric,
       window: args.window,
+      limit: String(Number(args.limit)),
+      mode,
+      // Stored resolved for cost caps so the posture is legible on the row
+      // itself; other metrics have no pricing dependency and stay null.
+      onUnpriced:
+        args.metric === 'cost_usd' ? resolveOnUnpriced(args.onUnpriced) : null,
       meterType,
+      providerSystemTags,
+      excludeProviderSystemTags,
     },
-    providerSystemTags,
-    excludeProviderSystemTags,
-  });
-  if (existing) {
-    throw new DomainError(
-      'QUOTA_CONFLICT',
-      'A quota with the same scope, scope_ref, metric, window, meter_type and provider selector already exists in this project.'
-    );
-  }
-
-  const quota = await db.Quota.create({
-    projectId: args.projectId,
-    scope: args.scope,
-    scopeRef,
-    metric: args.metric,
-    window: args.window,
-    limit: String(Number(args.limit)),
-    mode,
-    // Stored resolved for cost caps so the posture is legible on the row
-    // itself; other metrics have no pricing dependency and stay null.
-    onUnpriced:
-      args.metric === 'cost_usd' ? resolveOnUnpriced(args.onUnpriced) : null,
-    meterType,
-    providerSystemTags,
-    excludeProviderSystemTags,
+    conflictMessage:
+      'A quota with the same scope, scope_ref, metric, window, meter_type and provider selector already exists in this project.',
   });
 
   log('createQuota: created id=%s', quota.publicId);
