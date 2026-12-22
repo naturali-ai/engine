@@ -26,6 +26,8 @@ const PERMISSIONLESS_OPERATIONS = new Map([
   ['bootstrapUser', 'unauthenticated: creates the first admin'],
   ['getCurrentUser', 'self-scoped: reads the caller behind the token'],
   ['checkIamPermission', "self-scoped: evaluates the caller's own policies"],
+  ['getIamCaller', 'self-scoped: reads whom the caller acts for'],
+  ['attachIamPolicies', 'checks the registered action its body names'],
   ['uploadFileWithToken', 'the upload token is the credential'],
   ['putFileWithToken', 'the upload token is the credential'],
   ['completeIngestionCallback', 'internal ingestion callback'],

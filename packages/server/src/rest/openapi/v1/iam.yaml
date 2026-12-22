@@ -251,6 +251,96 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/iam/caller:
+    get:
+      tags:
+        - IAM
+      summary: Read whom the calling credential acts for
+      description: >-
+        The opaque principal the request acts for: the `principal` of its IAM
+        token, else the one the work behind its `On-Behalf-Of` assertion acts
+        for, whichever tool sent it. A tool server calling back reads who
+        started the chain it was called in.
+      operationId: getIamCaller
+      x-raises:
+        - UNAUTHORIZED
+      x-naturali-engine-agent-exclude: true
+      responses:
+        '200':
+          description: Whom the request acts for
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IamCaller'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+  /api/v1/iam/policy-attachments:
+    put:
+      tags:
+        - IAM
+      summary: Record the policies of a deployment's own resource
+      description: >-
+        Records the policies a resource the deployment stores acts under, as
+        its write leaves them, so the writer rule holds for it as for a
+        built-in resource. The caller must be allowed `action` on `resource`
+        and hold every grant of each policy; the whole list is checked at
+        every call. While recorded, an edit of one of the policies is checked
+        against its editor's own grants, and its delete is refused. An empty
+        list removes the record: call it when the resource is deleted.
+      operationId: attachIamPolicies
+      x-raises:
+        - ACTION_NOT_HELD
+        - FORBIDDEN
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-naturali-engine-agent-exclude: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IamPolicyAttachmentRequest'
+      responses:
+        '200':
+          description: The policies recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IamPolicyAttachment'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
 components:
   securitySchemes:
     bearerAuth:
@@ -258,6 +348,62 @@ components:
       scheme: bearer
       description: JWT token or sk_ api key
   schemas:
+    IamCaller:
+      type: object
+      required:
+        - acts_for
+      properties:
+        acts_for:
+          nullable: true
+          description: The principal the request acts for, or `null`.
+          allOf:
+            - $ref: '#/components/schemas/IamPrincipal'
+    IamPolicyAttachmentRequest:
+      type: object
+      required:
+        - action
+        - resource
+        - policy_ids
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          description: >-
+            The registered `module:Operation` action the write performs, which
+            the caller must be allowed on `resource`; a built-in one is `400`.
+          example: channels:UpdateChannel
+        resource:
+          type: string
+          description: >-
+            The resource, by its id, of a type the action's module registered.
+          maxLength: 1024
+          example: srn:project/proj_V1StGXR8Z5jdHi6B/channel/ch_1
+        context:
+          $ref: '#/components/schemas/IamCheckContext'
+        policy_ids:
+          type: array
+          description: >-
+            Every policy the resource acts under, each global or of its
+            project.
+          items:
+            type: string
+          example: [pol_V1StGXR8Z5jdHi6B]
+    IamPolicyAttachment:
+      type: object
+      required:
+        - resource
+        - policy_ids
+      properties:
+        resource:
+          type: string
+          description: The resource.
+          example: srn:project/proj_V1StGXR8Z5jdHi6B/channel/ch_1
+        policy_ids:
+          type: array
+          description: The policies recorded.
+          items:
+            type: string
+          example: [pol_V1StGXR8Z5jdHi6B]
     IamCheckRequest:
       type: object
       required:
@@ -287,32 +433,34 @@ components:
             organization `srn:organization/<organization_id>`.
           example: srn:project/proj_V1StGXR8Z5jdHi6B/channel/ch_1
         context:
+          $ref: '#/components/schemas/IamCheckContext'
+    IamCheckContext:
+      type: object
+      description: What the conditions of a policy statement read.
+      additionalProperties: false
+      properties:
+        tags:
+          type: array
+          description: >-
+            One tag bag per tagged node of the resource's name, root
+            first, read by `iam:ResourceTag/<key>` conditions; each
+            node's evaluation must allow. Exactly as many bags as the name
+            has tagged nodes (`400` otherwise); omitted, every node is
+            untagged.
+          items:
+            $ref: './tags.yaml#/components/schemas/TagBag'
+        keys:
           type: object
-          description: What the conditions of a policy statement read.
-          additionalProperties: false
-          properties:
-            tags:
-              type: array
-              description: >-
-                One tag bag per tagged node of the resource's name, root
-                first, read by `iam:ResourceTag/<key>` conditions; each
-                node's evaluation must allow. Exactly as many bags as the name
-                has tagged nodes (`400` otherwise); omitted, every node is
-                untagged.
-              items:
-                $ref: './tags.yaml#/components/schemas/TagBag'
-            keys:
-              type: object
-              description: >-
-                The action keys the check supplies, read by conditions naming
-                them (`tasks:Transition`): each one `action` declares in the
-                Permissions Reference, or `400`. An omitted key is absent: a
-                `Deny` conditioned on it applies, an `Allow` conditioned on it
-                grants nothing.
-              additionalProperties:
-                type: string
-              example:
-                tasks:Transition: start
+          description: >-
+            The action keys the check supplies, read by conditions naming
+            them (`tasks:Transition`): each one `action` declares in the
+            Permissions Reference, or `400`. An omitted key is absent: a
+            `Deny` conditioned on it applies, an `Allow` conditioned on it
+            grants nothing.
+          additionalProperties:
+            type: string
+          example:
+            tasks:Transition: start
     IamCheckResult:
       type: object
       required:

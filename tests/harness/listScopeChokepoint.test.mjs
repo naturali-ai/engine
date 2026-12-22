@@ -16,6 +16,7 @@ const routesDir = fileURLToPath(
  * (`rest/v1/listScope.ts`).
  */
 const NOT_PROJECT_SCOPED = {
+  'iam.ts /iam/caller': 'reads whom the caller acts for',
   'actorIssuer.ts /actor-issuer': "one project's issuer, not a list",
   'actorIssuer.ts /actor-issuer/.well-known/jwks.json':
     "public: one project's issuer key set",
