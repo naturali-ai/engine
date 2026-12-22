@@ -20,7 +20,10 @@ import {
   writeOnlyAsDeployed,
 } from './formationsComparison';
 import { mergeWithPrevious } from './formationsProperties';
-import { clearablePropertiesOf } from './formationsRegistry';
+import {
+  clearablePropertiesOf,
+  ownAppliedProperties,
+} from './formationsRegistry';
 import {
   applyDeleteResource,
   applyUpdateResource,
@@ -248,10 +251,10 @@ const mergeWithLastApplied = (args: {
   /** The write-only properties `merged` sends, at the value the last deploy left. */
   previousWriteOnly: Record<string, unknown>;
 } => {
-  const lastApplied = (args.existing.lastAppliedProperties ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const lastApplied = ownAppliedProperties({
+    resourceType: args.resourceType,
+    lastApplied: args.existing.lastAppliedProperties,
+  });
   const merge = mergeWithPrevious({
     resolved: args.resolvedProperties,
     lastApplied,

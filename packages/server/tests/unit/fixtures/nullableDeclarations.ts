@@ -234,6 +234,17 @@ export const DECLARATIONS: Record<string, Declaration[]> = {
       };
     },
   ],
+  channel: [
+    (_fx, seed) => {
+      return {
+        kind: 'telegram',
+        credentials: { bot_token: `${seed.slice(1)}:token` },
+        default: { action: 'silence' },
+        max_context_messages: 20,
+        session_inactivity_ttl_seconds: 600,
+      };
+    },
+  ],
   trigger: [
     (fx, seed) => {
       return {

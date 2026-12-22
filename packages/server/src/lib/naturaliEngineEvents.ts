@@ -33,6 +33,12 @@ export const NATURALI_ENGINE_EVENTS = {
   audit: {
     'audit_entries.created': 'An audit entry was recorded.',
   },
+  channel: {
+    'channels.message_received':
+      'A channel accepted a message, before anything answers it; the payload carries the channel plus `surface`, `address_id`, `session_id` (null when no dialogue is kept) and `message_id`, the provider id. The text is read from the session.',
+    'channels.delivery_failed':
+      'An answer was resent until the channel gave up, and never reached the contact; the payload carries the channel plus `surface`, `address_id`, `session_id`, the `message_id` it answered, `attempts` and the `error`.',
+  },
   conversation: {
     'conversations.created': 'A conversation was created.',
     'conversations.updated': 'A conversation was updated.',

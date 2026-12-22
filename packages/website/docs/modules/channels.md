@@ -89,6 +89,24 @@ A warning never refuses the write.
 
 A provider account connects one channel of the deployment, in any project: a second is `409 CHANNEL_ALREADY_CONNECTED`.
 
+### How many may be active
+
+A [`channels` quota](./quotas.md#channel-enforcement) caps the active channels of a project or an organization. Creating a channel or enabling a disabled one past it is `429 QUOTA_EXCEEDED`, or the refusal the deployment registers, before the provider is asked for anything. A channel created with `active: false` takes no slot until it is enabled.
+
+### In a formation
+
+A `channel` [formation resource](./formations.md#resource-declaration) takes the fields [`POST /channels`](/docs/api/channels/create-channel) does, except `project_id`. `kind` is fixed once deployed, and `credentials` is write-only: masked on every read, and sent to the provider again when the channel is updated. A template that leaves `active` out keeps a disabled channel disabled.
+
+### Events
+
+| Event | When |
+| --- | --- |
+| `channels.message_received` | The channel accepted a message, before anything answers it |
+| `channels.delivery_failed` | An answer was resent until the channel gave up |
+| `sessions.created` | A new dialogue opened: its session names the channel and the address in `system_tags.channel` and `system_tags.address` |
+
+A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a failed delivery adds `attempts` and `error`. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
+
 ### Deleting a channel
 
 [`DELETE /channels/{channel_id}`](/docs/api/channels/delete-channel) disconnects it at the provider and deletes its routes, its conversations with their sessions, the actors created for them and the messages stored from the provider. Addresses stay: they belong to the project.
@@ -97,7 +115,7 @@ A provider account connects one channel of the deployment, in any project: a sec
 
 | Environment Variable | Required | Description |
 | --- | --- | --- |
-| `NATURALI_ENGINE_CHANNELS_ENABLED` | No | `true` builds in channels, channel routes and addresses. Unset or `false`, their endpoints, MCP tools, actions and resource types are absent, and the deployment may [register](./iam.md#deployment-registered-actions) modules of its own under those names. Any other value fails the boot |
+| `NATURALI_ENGINE_CHANNELS_ENABLED` | No | `true` builds in channels, channel routes and addresses. Unset or `false`, their endpoints, MCP tools, actions, resource types, formation type and events are absent, and the deployment may [register](./iam.md#deployment-registered-actions) modules of its own under those names. Any other value fails the boot |
 
 ## Examples
 
