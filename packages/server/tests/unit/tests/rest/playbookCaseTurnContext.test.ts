@@ -1,5 +1,6 @@
 import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
 
+import { approvalAnswer } from '../../fixtures/approvalDecisions';
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
 import {
   type ChatRequest,
@@ -13,8 +14,9 @@ import { authenticatedTestClient } from '../../testClient';
 /**
  * A turn of an agent bound to a case tool starts knowing what the session's
  * cases need next: the instructions of each case's frontier nodes and their
- * playbook, and one knowledge search over those nodes' knowledge. Nodes past
- * the frontier, done cases and another actor's cases add nothing.
+ * playbook, and one knowledge search over those nodes' knowledge. A case with
+ * no frontier states where its nodes stand and its playbook's instructions.
+ * Nodes past the frontier and another actor's cases add nothing.
  */
 const script = createTurnScript();
 const stubPromise = startChatCompletionStub({ reply: script.reply });
@@ -199,6 +201,22 @@ describe('Playbook case context on an agent turn', () => {
       .join('\n');
   };
 
+  /** The system message holding the turn's cases; empty when there is none. */
+  const casesBlock = (request: ChatRequest): string => {
+    const found = request.messages.find((message) => {
+      return (
+        message.role === 'system' &&
+        String(message.content).includes('<playbook_cases>')
+      );
+    });
+    return found ? String(found.content) : '';
+  };
+
+  const finish = async (caseId: string) => {
+    await write({ caseId, node: 'regime', name: 'regime', value: 'simples' });
+    await write({ caseId, node: 'margin', name: 'margin', value: '20%' });
+  };
+
   const knowledgeText = (request: ChatRequest): string => {
     return request.messages
       .map((message) => {
@@ -305,15 +323,77 @@ describe('Playbook case context on an agent turn', () => {
     expect(knowledge).not.toContain('REGIMES');
   });
 
-  test('a done case adds nothing', async () => {
+  test('a done case states nothing is missing and its done nodes', async () => {
     const caseId = await newCase({ actorId: actorA });
-    await write({ caseId, node: 'regime', name: 'regime', value: 'simples' });
-    await write({ caseId, node: 'margin', name: 'margin', value: '20%' });
+    await finish(caseId);
 
     const request = await turn({ actorId: actorA, caseId });
 
-    expect(systemText(request)).not.toContain('PLAYBOOK-INSTRUCTIONS');
+    const block = casesBlock(request);
+    expect(block).toContain(`Case ${caseId} `);
+    expect(block).toContain('is finished: nothing is missing.');
+    expect(block).toContain(`Done: ${caseId}/regime, ${caseId}/margin.`);
+    expect(block).not.toContain('Not done:');
+    expect(block).toContain(`[${caseId} playbook]`);
+    expect(block).toContain('PLAYBOOK-INSTRUCTIONS');
+    expect(block).not.toContain('REGIME-INSTRUCTIONS');
+    expect(block).not.toContain('MARGIN-INSTRUCTIONS');
     expect(knowledgeText(request)).toBe('');
+  });
+
+  test('a case with inputs missing comes before a finished one changed later', async () => {
+    const open = await newCase({ actorId: actorA });
+    const done = await newCase({ actorId: actorA });
+    await finish(done);
+
+    const block = casesBlock(
+      await turn({ actorId: actorA, caseId: `${done} and ${open}` })
+    );
+
+    expect(block).toContain(`needs now: ${open}/regime`);
+    expect(block.indexOf(`Case ${open} `)).toBeLessThan(
+      block.indexOf(`Case ${done} `)
+    );
+  });
+
+  test('at most 10 cases are in the block, finished ones counted', async () => {
+    const cases: string[] = [];
+    for (let index = 0; index < 11; index += 1) {
+      const caseId = await newCase({ actorId: actorA });
+      await finish(caseId);
+      cases.push(caseId);
+    }
+
+    const block = casesBlock(
+      await turn({ actorId: actorA, caseId: cases.join(' ') })
+    );
+
+    const shown = cases.filter((caseId) => {
+      return block.includes(`Case ${caseId} `);
+    });
+    expect(shown).toEqual(cases.slice(1));
+  });
+
+  test('the block is cut at its limit from the finished cases', async () => {
+    const long = await create('/api/v1/playbooks', {
+      policy_ids: await testGrant({ token: adminToken }),
+      name: 'turn-context-long',
+      definition: { ...definition(), instructions: 'L'.repeat(20_000) },
+    });
+    const open = await newCase({ actorId: actorA });
+    const done = await newCase({ actorId: actorA, playbook: long });
+    await finish(done);
+
+    const request = await turn({
+      actorId: actorA,
+      caseId: `${done} and ${open}`,
+    });
+
+    const text = casesBlock(request);
+    expect(text).toContain('REGIME-INSTRUCTIONS');
+    expect(text).toContain(`Case ${done} `);
+    expect(text).toHaveLength(20_000 + '\n[truncated]'.length);
+    expect(text.endsWith('\n[truncated]')).toBe(true);
   });
 
   test("another actor's case adds nothing", async () => {
@@ -429,5 +509,223 @@ describe('Playbook case context on an agent turn', () => {
 
     expect(systemText(request)).toContain(`${caseId}/approve`);
     expect(systemText(request)).toContain('APPROVE-INSTRUCTIONS');
+  });
+
+  describe('a case that asks for nothing and is not finished', () => {
+    const regimeInput = {
+      name: 'regime',
+      schema: { type: 'string' },
+      required: true,
+      source: { node_id: 'regime', field: 'output.regime' },
+    };
+
+    const [regimeNode, approveNode] = decisionDefinition.nodes;
+
+    const newPlaybookWith = async (body: Record<string, unknown>) => {
+      seq += 1;
+      return create('/api/v1/playbooks', {
+        policy_ids: await testGrant({ token: adminToken }),
+        name: `turn-context-unfinished-${seq}`,
+        definition: { instructions: 'PLAYBOOK-INSTRUCTIONS', ...body },
+      });
+    };
+
+    /** A case whose final node runs a tool nothing listens behind. */
+    const newQuoteCase = async () => {
+      const tool = await create('/api/v1/tools', {
+        name: `quote-${crypto.randomUUID().slice(0, 8)}`,
+        type: 'http',
+        description: 'Quotes',
+        parameters: { type: 'object', properties: {} },
+        execute: { url: 'http://127.0.0.1:9/quote', method: 'POST' },
+      });
+      return newCase({
+        actorId: actorA,
+        playbook: await newPlaybookWith({
+          nodes: [
+            regimeNode,
+            {
+              id: 'quote',
+              title: 'Quote',
+              kind: 'execute',
+              final: true,
+              inputs: [regimeInput],
+              executor: {
+                type: 'tool',
+                id: tool,
+                input: { value: { var: 'regime' } },
+              },
+            },
+          ],
+        }),
+      });
+    };
+
+    const fillRegime = async (caseId: string) => {
+      await write({ caseId, node: 'regime', name: 'regime', value: 'simples' });
+      await flushPlaybookExecutions();
+    };
+
+    const answerApproval = async (args: {
+      caseId: string;
+      approved: boolean;
+    }) => {
+      const read = await asAdmin().get(`/api/v1/playbook-cases/${args.caseId}`);
+      const { decision_id: id } = read.body.nodes.find(
+        (node: { id: string }) => {
+          return node.id === 'approve';
+        }
+      );
+      const res = await asAdmin()
+        .post(`/api/v1/decisions/${id}/answer`)
+        .send(approvalAnswer({ approved: args.approved, reason: 'No.' }));
+      expect(res.status).toBe(200);
+      await flushPlaybookExecutions();
+    };
+
+    test.each([
+      {
+        approved: true,
+        states: 'is finished: nothing is missing.',
+        nodes: (caseId: string) => {
+          return `Done: ${caseId}/regime, ${caseId}/approve.`;
+        },
+      },
+      {
+        approved: false,
+        states: 'but is not finished.',
+        nodes: (caseId: string) => {
+          return `Not done: ${caseId}/approve (rejected). Done: ${caseId}/regime.`;
+        },
+      },
+    ])(
+      "a decision answered outside the conversation ($approved) is in the session's next turn",
+      async ({ approved, states, nodes }) => {
+        const caseId = await newCase({
+          actorId: actorA,
+          playbook: await newPlaybookWith(decisionDefinition),
+        });
+        const session = await asAdmin()
+          .post('/api/v1/sessions')
+          .send({ agent_id: caseAgentId, actor_id: actorA });
+        const sessionId = session.body.id as string;
+        await sessionTurn({
+          sessionId,
+          text: 'Regime is simples.',
+          calls: [
+            {
+              name: `${caseToolName}_write-playbook-case-inputs`,
+              arguments: {
+                case_id: caseId,
+                inputs: [
+                  {
+                    node_id: 'regime',
+                    name: 'regime',
+                    value: 'simples',
+                    expected_revision: null,
+                  },
+                ],
+              },
+            },
+          ],
+        });
+        await flushPlaybookExecutions();
+        const before = await sessionTurn({ sessionId, text: 'And now?' });
+        expect(casesBlock(before)).toContain(`needs now: ${caseId}/approve`);
+        await answerApproval({ caseId, approved });
+
+        const block = casesBlock(
+          await sessionTurn({ sessionId, text: 'What next?' })
+        );
+
+        expect(block).toContain(states);
+        expect(block).toContain(nodes(caseId));
+        expect(block).toContain('PLAYBOOK-INSTRUCTIONS');
+      }
+    );
+
+    test('a failed node is named, never reported as finished', async () => {
+      const caseId = await newQuoteCase();
+      await fillRegime(caseId);
+
+      const block = casesBlock(await turn({ actorId: actorA, caseId }));
+
+      expect(block).toContain(
+        `has no final node waiting on an input or an answer, but is not finished. Not done: ${caseId}/quote (failed). Done: ${caseId}/regime.`
+      );
+      expect(block).not.toContain('nothing is missing');
+    });
+
+    test('a paused case says so beside the node it holds', async () => {
+      const caseId = await newQuoteCase();
+      const paused = await asAdmin().post(
+        `/api/v1/playbook-cases/${caseId}/pause`
+      );
+      expect(paused.status).toBe(200);
+      await fillRegime(caseId);
+
+      const block = casesBlock(await turn({ actorId: actorA, caseId }));
+
+      expect(block).toContain(`Not done: ${caseId}/regime (ready)`);
+      expect(block).toContain('The case is paused: no node runs.');
+      expect(block).not.toContain('nothing is missing');
+    });
+
+    test('a node held by an upstream case names what blocks it', async () => {
+      const upstreamPlaybook = await newPlaybookWith({
+        nodes: [regimeNode, approveNode],
+      });
+      const upstreamCase = await newCase({
+        actorId: actorA,
+        playbook: upstreamPlaybook,
+      });
+      await fillRegime(upstreamCase);
+      const res = await createPlaybookCase({
+        client: asAdmin(),
+        playbookId: await newPlaybookWith({
+          upstreams: [{ name: 'client', playbook_id: upstreamPlaybook }],
+          nodes: [
+            {
+              id: 'client_regime',
+              title: 'Client regime',
+              kind: 'upstream',
+              final: true,
+              upstream: { name: 'client', node_id: 'approve' },
+              inputs: [],
+            },
+          ],
+        }),
+        body: {
+          subject: 'held',
+          actor_id: actorA,
+          upstreams: { client: upstreamCase },
+        },
+      });
+      expect(res.status).toBe(201);
+      const caseId = res.body.id as string;
+
+      const block = casesBlock(await turn({ actorId: actorA, caseId }));
+
+      expect(block).toContain(
+        `Not done: ${caseId}/client_regime (blocked: waits on client.approve).`
+      );
+      expect(block).not.toContain('nothing is missing');
+    });
+
+    test('a playbook with no final node is finished once every node is done', async () => {
+      const caseId = await newCase({
+        actorId: actorA,
+        playbook: await newPlaybookWith({ nodes: [regimeNode] }),
+      });
+
+      const empty = casesBlock(await turn({ actorId: actorA, caseId }));
+      await fillRegime(caseId);
+      const filled = casesBlock(await turn({ actorId: actorA, caseId }));
+
+      expect(empty).toContain(
+        `but is not finished. Not done: ${caseId}/regime (blocked: missing regime).`
+      );
+      expect(filled).toContain('is finished: nothing is missing.');
+    });
   });
 });
