@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
+    "@hey-api/openapi-ts": "^0.99.0",
     "@lerna-lite/changed": "^5.9.2",
     "@lerna-lite/cli": "^5.9.2",
     "@lerna-lite/list": "^5.9.2",
