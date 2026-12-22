@@ -1,0 +1,9 @@
+/**
+ * Every queue of the engine. A module that registers one is imported here, so
+ * that each process running the worker, the API or the standalone one, runs it
+ * (`tests/harness/queueBoundary.test.mjs`).
+ */
+import './evaluationWorker';
+import './orchestrationWorker';
+
+export { queueStats, startQueueWorker, stopQueueWorker } from './queue';

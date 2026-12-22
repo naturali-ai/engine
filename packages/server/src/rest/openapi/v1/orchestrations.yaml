@@ -1609,6 +1609,42 @@ components:
             window_seconds:
               type: integer
               example: 300
+        queues:
+          type: array
+          nullable: true
+          description: >-
+            Every background queue the server keeps in its database, one row
+            each. `null` for a project-scoped caller: the figures are
+            deployment-wide.
+          items:
+            $ref: '#/components/schemas/InternalQueueStats'
+    InternalQueueStats:
+      type: object
+      description: One background queue of the server.
+      properties:
+        name:
+          type: string
+          example: eval_items
+        queue_depth:
+          type: integer
+          description: Items waiting to be claimed now, past their `available_at`.
+          example: 4
+        claimed_items:
+          type: integer
+          description: Items a worker holds with a valid lease.
+          example: 1
+        oldest_queued_age_seconds:
+          type: number
+          nullable: true
+          description: >-
+            Age in seconds of the oldest item waiting to be claimed, or `null`
+            when none is.
+          example: 4.2
+        failed_items:
+          type: integer
+          description: >-
+            Items whose attempts ended without success, kept as a record.
+          example: 0
     QueueProjectStats:
       type: object
       description: One project's share of the orchestration run queue.

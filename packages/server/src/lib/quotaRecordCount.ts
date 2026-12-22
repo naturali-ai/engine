@@ -9,7 +9,10 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { lockForTransaction } from './advisoryLocks';
+import {
+  type AdvisoryLockNamespace,
+  lockForTransaction,
+} from './advisoryLocks';
 import type { Transaction } from './dbTransaction';
 import { type CountQuotaBreach, quotaBreachError } from './quotaBreach';
 import type { RecordCountMetric } from './quotaShape';
@@ -39,8 +42,8 @@ const recordsOf = (owner: Owner) => {
 
 type RecordCount = {
   count: (args: { owner: Owner; transaction?: Transaction }) => Promise<number>;
-  projectLock: Parameters<typeof lockForTransaction>[0]['namespace'];
-  organizationLock: Parameters<typeof lockForTransaction>[0]['namespace'];
+  projectLock: AdvisoryLockNamespace;
+  organizationLock: AdvisoryLockNamespace;
 };
 
 const RECORD_COUNTS: Record<RecordCountMetric, RecordCount> = {

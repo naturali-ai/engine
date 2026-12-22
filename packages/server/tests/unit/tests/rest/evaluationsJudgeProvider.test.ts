@@ -1,6 +1,5 @@
-import { db } from 'src/db';
-
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
+import { evalTaskRows } from '../../fixtures/queuedTasks';
 import {
   startStubChatProvider,
   type StubChatProvider,
@@ -97,7 +96,7 @@ describe('POST /api/v1/evals/:eval_id/runs — llm_judge provider resolution', (
     // Shared spy: clear, never restore.
     jest.clearAllMocks();
     judgedModels = [];
-    await db.EvalRunTask.destroy({ where: {}, truncate: true });
+    await evalTaskRows.destroy({ where: {} });
   });
 
   const runJudged = async (scorer: Record<string, unknown>) => {

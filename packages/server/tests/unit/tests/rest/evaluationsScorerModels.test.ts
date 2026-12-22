@@ -2,6 +2,7 @@ import { db } from 'src/db';
 import { drainEvalQueueOnce } from 'src/lib/evaluationWorker';
 
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
+import { evalTaskRows } from '../../fixtures/queuedTasks';
 import {
   startStubChatProvider,
   type StubChatProvider,
@@ -154,7 +155,7 @@ describe('eval runs — scorer_models', () => {
   afterEach(async () => {
     jest.clearAllMocks();
     judgedModels = [];
-    await db.EvalRunTask.destroy({ where: {}, truncate: true });
+    await evalTaskRows.destroy({ where: {} });
   });
 
   test("a judge pinning no provider pins the project's default route", async () => {

@@ -12,6 +12,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { validateCriteria } from './evaluationCriteria';
+import { discardTasksOfEvals } from './evaluationQueue';
 import { evalStarts } from './evaluationScorerReferences';
 import {
   assertValid,
@@ -445,5 +446,11 @@ export const deleteEval = async (args: {
     id: args.id,
     projectIds: args.projectIds,
   });
-  await evaluation.destroy();
+  await db.sequelize.transaction(async (transaction) => {
+    await discardTasksOfEvals({
+      evals: { id: evaluation.id as number },
+      transaction,
+    });
+    await evaluation.destroy({ transaction });
+  });
 };

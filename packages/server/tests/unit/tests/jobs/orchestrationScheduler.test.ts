@@ -1,7 +1,7 @@
 import { db } from 'src/db';
 import * as eventBusModule from 'src/lib/eventBus';
 import { postgresQueueDriver } from 'src/lib/orchestration-queue-drivers/postgresQueueDriver';
-import { enqueueRunTask } from 'src/lib/orchestrationQueue';
+import { enqueueRunTask, orchestrationQueue } from 'src/lib/orchestrationQueue';
 import {
   reapOrphanedRuns,
   startOrchestrationScheduler,
@@ -9,10 +9,12 @@ import {
   wakeDueRuns,
 } from 'src/lib/orchestrationScheduler';
 import { drainQueueOnce } from 'src/lib/orchestrationWorker';
+import { discardItems, enqueue } from 'src/lib/queue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { drainOnceEnqueued } from '../../fixtures/orchestrationDrain';
 import { pollUntil } from '../../fixtures/poll';
+import { runTaskRows } from '../../fixtures/queuedTasks';
 import { authenticatedTestClient } from '../../testClient';
 
 /**
@@ -77,7 +79,7 @@ const reload = async (run: RunInstance): Promise<RunInstance> => {
 };
 
 const tasksOf = (run: RunInstance) => {
-  return db.OrchestrationRunTask.count({
+  return runTaskRows.count({
     where: { orchestrationRunId: run.id as number },
   });
 };
@@ -492,10 +494,28 @@ describe('the worker', () => {
 
   test('a claim that fails drains nothing', async () => {
     jest
-      .spyOn(postgresQueueDriver, 'claim')
+      .spyOn(db.sequelize, 'transaction')
       .mockRejectedValueOnce(new Error('queue unavailable'));
 
     expect(await drainQueueOnce()).toBe(0);
+  });
+
+  test('a task of a kind this release does not know is left, and the others run', async () => {
+    const run = await startInBackground(chainOrchestrationId);
+    await enqueue({
+      queue: orchestrationQueue,
+      group: String(run.id),
+      payload: { kind: 'from_a_later_release' },
+    });
+
+    expect(await drainQueueOnce()).toBe(2);
+
+    expect((await reload(run)).status).toBe('completed');
+    expect(await tasksOf(run)).toBe(1);
+    await discardItems({
+      queue: orchestrationQueue,
+      groups: [String(run.id)],
+    });
   });
 
   test('a drive that throws leaves its task for redelivery and the start answers queued', async () => {
@@ -512,7 +532,7 @@ describe('the worker', () => {
     expect(await drainQueueOnce()).toBe(1);
 
     expect(await tasksOf(run)).toBe(1);
-    await db.OrchestrationRunTask.destroy({
+    await runTaskRows.destroy({
       where: { orchestrationRunId: run.id as number },
     });
     await (await reload(run)).update({ status: 'cancelled' });
