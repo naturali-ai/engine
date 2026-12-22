@@ -386,8 +386,8 @@ importers:
         specifier: ^0.9.0
         version: 0.9.0
       '@ttoss/postgresdb':
-        specifier: ^0.14.1
-        version: 0.14.1(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)
+        specifier: ^0.17.1
+        version: 0.17.1(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)
     devDependencies:
       '@testcontainers/postgresql':
         specifier: ^12.2.3
@@ -396,8 +396,8 @@ importers:
         specifier: ^4.0.1
         version: 4.0.1(supports-color@8.1.1)
       '@ttoss/postgresdb-cli':
-        specifier: ^0.5.1
-        version: 0.5.1(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)
+        specifier: ^0.9.0
+        version: 0.9.0(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)
       '@ttoss/test-utils':
         specifier: ^4.5.0
         version: 4.5.0(@types/jest@30.0.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(jest@30.5.2(@types/node@26.6.12)(supports-color@8.1.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)
@@ -520,8 +520,8 @@ importers:
         specifier: ^0.10.4
         version: 0.10.4
       '@ttoss/postgresdb':
-        specifier: ^0.14.1
-        version: 0.14.1(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)
+        specifier: ^0.17.1
+        version: 0.17.1(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)
       ai:
         specifier: ^7.1.9
         version: 7.1.9(zod@4.6.7)
@@ -5045,12 +5045,12 @@ packages:
   '@ttoss/openapi-codegen@0.10.2':
     resolution: {integrity: sha512-QO9sacdiFczChG0+SEnQ47SYcqwplzj6NSfGxJPMMmooCEcYssSIddx8n+ivtsWOVn42KGUTRPc3lc2tpAk8zg==}
 
-  '@ttoss/postgresdb-cli@0.5.1':
-    resolution: {integrity: sha512-S47tWhtqtefBrxv5M1Vw7/33lOzJPSkJcM7e84ZlFkyVlJr/IthvPytcu87C+TdSE8HtY56Txqf5tT1WSn/N+A==}
+  '@ttoss/postgresdb-cli@0.9.0':
+    resolution: {integrity: sha512-XCi6ZYcEsdNTKtqtAZI6bFDP5yDDy9MbM30vRlOp1+S1fV5wizkKgFJAy6MJlIzhMjOmzC1lGHBiT17gE6pwyA==}
     hasBin: true
 
-  '@ttoss/postgresdb@0.14.1':
-    resolution: {integrity: sha512-rJEwRUslFAQ44Z32zA5JeCew2gdC+NhHz0PzkaMetVGBSpqEQqmhj7AbKK9HMxMN8GohLO8qEBS8XqWlyuQYwg==}
+  '@ttoss/postgresdb@0.17.1':
+    resolution: {integrity: sha512-0AuLKOVxOctyBJ/SNNqU4ioaQGp/wmyvCNdfIQONC6F4erPnkfl/zHfZGIKFYJJIJbkO8dok64lUoYWHKRdCYg==}
 
   '@ttoss/test-utils@4.5.0':
     resolution: {integrity: sha512-/NaBdMaVswPSBiOvuIL/9RxsislAZHS1XdBSU4mmC5FQTu0EuUbhSTTeZsyepNsEB6MI1AO7o2v8KGXc1y1zvw==}
@@ -10227,9 +10227,9 @@ packages:
   pgpass@1.0.5:
     resolution: {integrity: sha512-FdW9r/jQZhSeohs1Z3sI1yxFQNFvMcnmfuj4WBMUTxOrAyLMaTcE1aAMBiTlbMNaXvBCQuVi0R7hd8udDSP7ug==}
 
-  pgvector@0.2.1:
-    resolution: {integrity: sha512-nKaQY9wtuiidwLMdVIce1O3kL0d+FxrigCVzsShnoqzOSaWWWOvuctb/sYwlai5cTwwzRSNa+a/NtN2kVZGNJw==}
-    engines: {node: '>= 18'}
+  pgvector@0.3.1:
+    resolution: {integrity: sha512-POqnLYO9ZwdvUS/jsqDbOpaWAt1VfpKsoiZM7LHPB3RjSrVPEJYICL5pNju5GRhWZHKzNbQyjF1PyC21zi3gnA==}
+    engines: {node: '>=22'}
 
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
@@ -18966,11 +18966,11 @@ snapshots:
     dependencies:
       js-yaml: 5.6.1
 
-  '@ttoss/postgresdb-cli@0.5.1(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)':
+  '@ttoss/postgresdb-cli@0.9.0(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)':
     dependencies:
-      '@ttoss/postgresdb': 0.14.1(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)
-      commander: 14.0.3
-      dotenv: 17.4.2
+      '@ttoss/postgresdb': 0.17.1(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)
+      commander: 15.1.0
+      dotenv: 18.0.10
       esbuild: 0.28.2
       sequelize-erd: 1.3.1
     transitivePeerDependencies:
@@ -18988,10 +18988,10 @@ snapshots:
       - supports-color
       - tedious
 
-  '@ttoss/postgresdb@0.14.1(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)':
+  '@ttoss/postgresdb@0.17.1(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(supports-color@8.1.1)':
     dependencies:
       pg: 8.23.1
-      pgvector: 0.2.1
+      pgvector: 0.3.1
       sequelize: 6.37.8(pg@8.23.1)(supports-color@8.1.1)
       sequelize-typescript: 2.1.6(@types/node@26.6.12)(@types/validator@13.15.11)(reflect-metadata@0.2.2)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))
     transitivePeerDependencies:
@@ -25081,7 +25081,7 @@ snapshots:
     dependencies:
       split2: 4.2.0
 
-  pgvector@0.2.1: {}
+  pgvector@0.3.1: {}
 
   picocolors@1.1.1: {}
 
