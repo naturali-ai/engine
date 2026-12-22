@@ -23,6 +23,8 @@ const ADVISORY_LOCK_NAMESPACES = {
   organizationTriggerCount: 0x50a7_c009,
   projectQuotaIdentity: 0x50a7_c00a,
   organizationQuotaIdentity: 0x50a7_c00b,
+  projectChannelCount: 0x50a7_c00c,
+  organizationChannelCount: 0x50a7_c00d,
 } as const;
 
 /**

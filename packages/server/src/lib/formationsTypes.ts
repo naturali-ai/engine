@@ -427,6 +427,13 @@ export type FormationModule = {
    * template is sent as `null`; any other dropped property keeps its value.
    */
   clearableProperties?: () => ReadonlySet<string>;
+  /** Every property the type's schema declares; absent, any may be one. */
+  declarableProperties?: () => ReadonlySet<string>;
+  /**
+   * Object properties a read answers with keys of the resource's own beside
+   * the declared ones. Drift compares the declared keys alone.
+   */
+  extendedProperties?: readonly string[];
   /**
    * Masks credential material nested inside a property every read must
    * return — a tool's `execute`/`mcp` headers, an agent's inline bindings —

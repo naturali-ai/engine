@@ -5,8 +5,9 @@
  */
 import { db } from '../db';
 import { quotaWindowAggregate } from './quotaEnforcement';
+import { usedRecords } from './quotaRecordCount';
 import { RUNS_METRIC, usedRuns } from './quotaRunCount';
-import { TRIGGERS_METRIC, usedTriggers } from './quotaTriggers';
+import { isRecordCountMetric } from './quotaShape';
 import {
   type QuotaWindow,
   STOCK_QUOTA_WINDOW,
@@ -77,14 +78,15 @@ export const loadCurrentUsage = async (args: {
   quota: QuotaInstance;
   now: Date;
 }): Promise<CurrentUsage> => {
-  if (args.quota.metric === TRIGGERS_METRIC) {
+  const { metric } = args.quota;
+  if (isRecordCountMetric(metric)) {
     return {
       windowKey: STOCK_QUOTA_WINDOW,
-      count: await usedTriggers(args),
+      count: await usedRecords({ metric, quota: args.quota }),
       resetsAt: null,
     };
   }
-  if (args.quota.metric === RUNS_METRIC) {
+  if (metric === RUNS_METRIC) {
     const { windowKey, used } = await usedRuns(args);
     const window = args.quota.window as QuotaWindow;
     return {
@@ -93,8 +95,8 @@ export const loadCurrentUsage = async (args: {
       resetsAt: windowResetsAt({ ...args, window }),
     };
   }
-  if (SPEND_METRICS.has(args.quota.metric)) return windowTotal(args);
-  if (args.quota.metric !== 'requests') return null;
+  if (SPEND_METRICS.has(metric)) return windowTotal(args);
+  if (metric !== 'requests') return null;
 
   const windowKey = windowKeyFor({
     window: args.quota.window as QuotaWindow,

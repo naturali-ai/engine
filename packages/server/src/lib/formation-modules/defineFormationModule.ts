@@ -172,6 +172,8 @@ export type FormationModuleDefinition<TResource> = {
    * rather than each surface remembering.
    */
   writeOnlyProperties?: readonly string[];
+  /** See `FormationModule.extendedProperties`. */
+  extendedProperties?: readonly string[];
   /** See `FormationModule.maskCredentials`. */
   maskCredentials?: (
     properties: Record<string, unknown>
@@ -404,6 +406,7 @@ const buildOptionalMembers = <TResource>(
     sensitiveAttributes,
     maskCredentials,
     deletionBlocker,
+    extendedProperties,
   } = definition;
   return {
     ...(deletionBlocker ? { findDeletionBlocker: deletionBlocker } : {}),
@@ -431,6 +434,7 @@ const buildOptionalMembers = <TResource>(
       : {}),
     ...(sensitiveAttributes ? { sensitiveAttributes } : {}),
     ...(maskCredentials ? { maskCredentials } : {}),
+    ...(extendedProperties ? { extendedProperties } : {}),
   };
 };
 
@@ -529,6 +533,10 @@ export const defineFormationModule = <TResource>(
 
     clearableProperties: () => {
       return nullableFields(loadModuleSpec({ schemaName }));
+    },
+
+    declarableProperties: () => {
+      return loadModuleSpec({ schemaName }).allowedFields;
     },
 
     ...buildOptionalMembers(definition),

@@ -7,7 +7,7 @@ import { DomainError } from '../errors';
 import { servedActsFor } from './actsFor';
 import { type EventFilterArgs, storedEventFilter } from './eventMatching';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
-import { insertWithinTriggerQuotas } from './quotaTriggers';
+import { writeWithinRecordQuotas } from './quotaRecordCount';
 import {
   decryptStoredSecret,
   encryptValue,
@@ -335,9 +335,13 @@ export const createTrigger = async (args: CreateTriggerArgs) => {
   });
   await assertNameAvailable({ projectId: args.projectId, name: args.name });
 
-  const trigger = await insertWithinTriggerQuotas({
+  const trigger = await writeWithinRecordQuotas({
+    metric: 'triggers',
     projectId: args.projectId,
-    insert: (transaction) => {
+    adds: async () => {
+      return true;
+    },
+    write: (transaction) => {
       return db.Trigger.create(
         {
           ...buildCreateAttributes({ ...args, toolContext }),
