@@ -1,4 +1,12 @@
-export type RunTaskKind = 'continue' | 'wake' | 'resume';
+const RUN_TASK_KINDS = ['continue', 'wake', 'resume'] as const;
+
+export type RunTaskKind = (typeof RUN_TASK_KINDS)[number];
+
+export const isRunTaskKind = (value: unknown): value is RunTaskKind => {
+  return RUN_TASK_KINDS.some((kind) => {
+    return kind === value;
+  });
+};
 
 /** The queue backends a deployment can select with `ORCHESTRATION_QUEUE_DRIVER`. */
 export type QueueDriverName = 'postgres' | 'sqs';

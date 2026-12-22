@@ -17,6 +17,7 @@ import {
   setupProjectWithUsers,
 } from '../../fixtures/bootstrap';
 import { holdsThroughout, pollUntil } from '../../fixtures/poll';
+import { evalTaskRows } from '../../fixtures/queuedTasks';
 import { mockCreateGeneration } from '../../setupTestsAfterEnv';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
@@ -229,7 +230,7 @@ describe('Evaluations', () => {
     jest.clearAllMocks();
     // The queue is shared process state, so an undrained run hands its tasks to
     // the next test's drain and eats its generation mocks.
-    await db.EvalRunTask.destroy({ where: {}, truncate: true });
+    await evalTaskRows.destroy({ where: {} });
   });
 
   // ── Datasets ─────────────────────────────────────────────────────────────
@@ -1776,7 +1777,7 @@ describe('Evaluations', () => {
       });
 
       expect(
-        await db.EvalRunTask.count({
+        await evalTaskRows.count({
           where: { evalRunId: runRow!.id as number },
         })
       ).toBe(2);
@@ -1846,7 +1847,7 @@ describe('Evaluations', () => {
       const replayedItemId = scored.datasetItemId as number;
 
       // Re-enqueue that item — exactly what an expired lease redelivers.
-      await db.EvalRunTask.create({
+      await evalTaskRows.create({
         evalRunId: runDbId,
         datasetItemId: replayedItemId,
         availableAt: new Date(),
@@ -1919,7 +1920,7 @@ describe('Evaluations', () => {
 
       const runRow = await db.EvalRun.findOne({ where: { publicId: run.id } });
       expect(
-        await db.EvalRunTask.count({
+        await evalTaskRows.count({
           where: { evalRunId: runRow!.id as number },
         })
       ).toBe(0);
@@ -2037,7 +2038,7 @@ describe('Evaluations', () => {
 
       // A worker settles the run between the cancel's read and its write.
       let settled = false;
-      db.EvalRunTask.addHook('beforeBulkDestroy', 'workerSettles', async () => {
+      db.QueueItem.addHook('beforeBulkDestroy', 'workerSettles', async () => {
         if (settled) return;
         settled = true;
         await db.EvalRun.update(
@@ -2051,7 +2052,7 @@ describe('Evaluations', () => {
           `/api/v1/evals/${evalId}/runs/${run.id}/cancel`
         );
       } finally {
-        db.EvalRunTask.removeHook('beforeBulkDestroy', 'workerSettles');
+        db.QueueItem.removeHook('beforeBulkDestroy', 'workerSettles');
       }
 
       expect(settled).toBe(true);
@@ -2853,7 +2854,7 @@ describe('Evaluations', () => {
       const [result] = await db.EvalResult.findAll({
         where: { evalRunId: runDbId },
       });
-      await db.EvalRunTask.create({
+      await evalTaskRows.create({
         evalRunId: runDbId,
         datasetItemId: result.datasetItemId as number,
         availableAt: new Date(),
@@ -2871,9 +2872,9 @@ describe('Evaluations', () => {
         1
       );
       // The task was still acked rather than left to redeliver forever.
-      expect(
-        await db.EvalRunTask.count({ where: { evalRunId: runDbId } })
-      ).toBe(0);
+      expect(await evalTaskRows.count({ where: { evalRunId: runDbId } })).toBe(
+        0
+      );
     });
 
     // The guard that makes "exactly once per terminal run" a property of the

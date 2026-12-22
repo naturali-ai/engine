@@ -3,6 +3,7 @@ import type { Context } from 'src/Context';
 import { getOrchestrationQueueDriver } from 'src/lib/orchestration-queue-drivers';
 import type { QueueStats } from 'src/lib/orchestration-queue-drivers/types';
 import { pageOf } from 'src/lib/pagination';
+import { queueStats } from 'src/lib/queues';
 
 import { parsePagination, requireAuth } from './helpers';
 import { resolveListScope } from './listScope';
@@ -40,6 +41,20 @@ const mapQueueStats = (args: { stats: QueueStats; restricted: boolean }) => {
   };
 };
 
+/** Every internal queue: deployment-wide, so an unrestricted caller's only. */
+const listQueueReports = async () => {
+  const reports = await queueStats();
+  return reports.map((report) => {
+    return {
+      name: report.queue,
+      queue_depth: report.waiting,
+      claimed_items: report.running,
+      oldest_queued_age_seconds: report.oldestWaitingSeconds,
+      failed_items: report.failed,
+    };
+  });
+};
+
 const queueStatsFor = async (ctx: Context) => {
   requireAuth(ctx);
   const { projectIds } = await resolveListScope({
@@ -68,7 +83,11 @@ export const orchestrationQueueRouter = new Router<Context>();
 orchestrationQueueRouter.get(
   '/orchestrations/queue/stats',
   async (ctx: Context) => {
-    ctx.body = mapQueueStats(await queueStatsFor(ctx));
+    const snapshot = await queueStatsFor(ctx);
+    ctx.body = {
+      ...mapQueueStats(snapshot),
+      queues: snapshot.restricted ? null : await listQueueReports(),
+    };
   }
 );
 

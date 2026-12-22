@@ -15,11 +15,12 @@ import {
   recordClaimLatency,
 } from '../orchestrationQueueMetrics';
 import { taskLeaseTtlMs } from './config';
-import type {
-  ClaimedTask,
-  OrchestrationQueueDriver,
-  QueueStats,
-  RunTaskKind,
+import {
+  type ClaimedTask,
+  isRunTaskKind,
+  type OrchestrationQueueDriver,
+  type QueueStats,
+  type RunTaskKind,
 } from './types';
 
 const log = createDebug('naturali-engine:orchestrations');
@@ -28,17 +29,9 @@ const log = createDebug('naturali-engine:orchestrations');
 const SQS_MAX_RECEIVE = 10;
 const SQS_MAX_DELAY_SECONDS = 900;
 
-const RUN_TASK_KINDS: readonly RunTaskKind[] = ['continue', 'wake', 'resume'];
-
 /** The message body the driver writes and reads back — the queue carries only
  * the run reference, never run state (state lives in Postgres). */
 type SqsTaskBody = { orchestrationRunId: number; kind: RunTaskKind };
-
-const isRunTaskKind = (value: unknown): value is RunTaskKind => {
-  return (
-    typeof value === 'string' && RUN_TASK_KINDS.includes(value as RunTaskKind)
-  );
-};
 
 /**
  * Parses a message body back into a task reference. A body that is not the

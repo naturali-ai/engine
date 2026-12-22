@@ -23,7 +23,10 @@ const ADVISORY_LOCK_NAMESPACES = {
   organizationTriggerCount: 0x50a7_c009,
   projectQuotaIdentity: 0x50a7_c00a,
   organizationQuotaIdentity: 0x50a7_c00b,
+  queueThread: 0x50a7_c00c,
 } as const;
+
+export type AdvisoryLockNamespace = keyof typeof ADVISORY_LOCK_NAMESPACES;
 
 /**
  * Blocks until this transaction holds the lock on `id` within `namespace`;
@@ -32,7 +35,7 @@ const ADVISORY_LOCK_NAMESPACES = {
 export const lockForTransaction = async (args: {
   sequelize: SequelizeInstance;
   transaction: Transaction;
-  namespace: keyof typeof ADVISORY_LOCK_NAMESPACES;
+  namespace: AdvisoryLockNamespace;
   id: number;
 }): Promise<void> => {
   log('lockForTransaction: namespace=%s id=%d', args.namespace, args.id);

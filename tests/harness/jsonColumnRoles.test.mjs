@@ -182,6 +182,8 @@ const ROLES = {
     'PriceBook.quantity',
     'Project.contentBoundTagKeys',
     'Project.guardrailIds',
+    'QueueItem.error',
+    'QueueItem.payload',
     'Quota.excludeProviderSystemTags',
     'Quota.providerSystemTags',
     'Session.toolContext',

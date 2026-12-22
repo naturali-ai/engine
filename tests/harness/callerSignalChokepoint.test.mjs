@@ -26,7 +26,7 @@ const sources = () => {
 };
 
 const IMPORT =
-  /import\s*\{([^}]*)\}\s*from\s*'(?:\.\/|\.\.\/lib\/|src\/lib\/)callerSignal'/;
+  /import\s*\{([^}]*)\}\s*from\s*'(?:\.\/|(?:\.\.\/)+(?:lib\/)?|src\/lib\/)callerSignal'/;
 
 const importedNames = (text) => {
   const match = IMPORT.exec(text);
@@ -59,11 +59,11 @@ const ALLOWED = {
     'lib/agentToolApprovalContinuation.ts',
     'lib/decisions.ts',
     'lib/documentIngestion.ts',
-    'lib/evaluationWorker.ts',
     'lib/eventBus.ts',
     'lib/generationEvents.ts',
     'lib/orchestrationWorker.ts',
     'lib/playbookExecutions.ts',
+    'lib/queue/worker.ts',
   ],
 };
 

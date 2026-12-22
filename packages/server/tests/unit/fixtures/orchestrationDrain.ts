@@ -1,7 +1,7 @@
-import { db } from 'src/db';
 import { drainQueueOnce } from 'src/lib/orchestrationWorker';
 
 import { pollUntil } from './poll';
+import { runTaskRows } from './queuedTasks';
 
 /**
  * A sweep (`wakeDueRuns`, `reapOrphanedRuns`) enqueues its task detached from
@@ -14,7 +14,7 @@ export const drainOnceEnqueued = async (args: {
 }) => {
   await pollUntil({
     read: () => {
-      return db.OrchestrationRunTask.count({
+      return runTaskRows.count({
         where: { orchestrationRunId: args.orchestrationRunId },
       });
     },
