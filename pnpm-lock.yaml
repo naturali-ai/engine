@@ -4104,11 +4104,11 @@ packages:
   '@redocly/ajv@8.18.3':
     resolution: {integrity: sha512-l42u0of3hY98sN2A+M4qTX1O/KrpgGH32Hu9kP2GtHyD5Dfqq86PKFLe5dwaD8DEnNmlOlll2BAmeEtf0DaySg==}
 
-  '@redocly/config@0.91.1':
-    resolution: {integrity: sha512-sIl0BRxuwZkZhxyML60hIuTquSigvxgoQE0IbSNwyx6N0j53C5Imr2BpMDtVNqMn8vl51feZ453V07PBvSjAoA==}
+  '@redocly/config@0.92.0':
+    resolution: {integrity: sha512-BFpLVLAP33D9VEI1aWpA1n4g61rJOFW2Nj6GDkHEbtIdXfzXw72EF0za+V770OGnZs7n0+XGkdvVyA4Z+Sb5AQ==}
 
-  '@redocly/openapi-core@2.97.0':
-    resolution: {integrity: sha512-3sI8IB3TOY9lj+M48spe13B8B1KHLmhrnoGIL21CQJhd5T7dtBsEY4jw3KT/Z5tiyVgxVUFPBweMHResXVk/4w==}
+  '@redocly/openapi-core@2.98.0':
+    resolution: {integrity: sha512-D4DwW6N5XxrxuP1ZsSswz30TAVAzp8F0iKjVgIumqgLom5SqDLuZxGc0XHbyxo3r1wEXada9NmiJVY8g3010XA==}
     engines: {node: '>=22.13.0', npm: '>=10'}
 
   '@reduxjs/toolkit@2.16.0':
@@ -8948,8 +8948,8 @@ packages:
     resolution: {integrity: sha512-eQQBjBnsVtGacsG9uJNB8qOr3yA8rga4wAaGG1qRcBzSIvfhERLrWxMAM1hp5fcS6Abo8M4+bUBTekYR0qTPQw==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  jwa@2.0.1:
-    resolution: {integrity: sha512-hRF04fqJIP8Abbkq5NKGN0Bbr3JxlQ+qhZufXVr0DvujKy93ZCbXZMHDL4EOtodSbCWxOqR8MS1tXA5hwqCXDg==}
+  jwa@2.0.2:
+    resolution: {integrity: sha512-mDU7wIfQ2BLa8FpQfK96Kj+yzTGklqQSVMv8lE4xxffUPtPU/IDPIAgvl+x8alQ0+/mqKmQYaQOHSB7WQO3HMg==}
 
   jws@4.0.1:
     resolution: {integrity: sha512-EKI/M/yqPncGUUh44xz0PxSidXFr/+r0pA70+gIYhjv+et7yxM+s29Y+VGDkovRofQem0fs7Uvf4+YmAdyRduA==}
@@ -17667,14 +17667,14 @@ snapshots:
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
 
-  '@redocly/config@0.91.1':
+  '@redocly/config@0.92.0':
     dependencies:
       picomatch: 4.0.7
 
-  '@redocly/openapi-core@2.97.0':
+  '@redocly/openapi-core@2.98.0':
     dependencies:
       '@redocly/ajv': 8.18.3
-      '@redocly/config': 0.91.1
+      '@redocly/config': 0.92.0
       ajv: '@redocly/ajv@8.18.3'
       ajv-formats: 3.0.1(@redocly/ajv@8.18.3)
       colorette: 2.0.20
@@ -20756,7 +20756,7 @@ snapshots:
       '@docusaurus/plugin-content-docs': 3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.16.32)(@swc/html@1.16.32)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(svgo@3.3.5)(uglify-js@3.19.3))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(postcss@8.5.35)(svgo@3.3.5)(uglify-js@3.19.3))(@mdx-js/react@3.1.1(@types/react@19.3.4)(react@19.3.1))(@rspack/core@1.7.12)(@swc/core@1.16.32)(@swc/html@1.16.32)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(debug@4.4.3(supports-color@8.1.1))(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(svgo@3.3.5)(typescript@6.0.3)(uglify-js@3.19.3)
       '@docusaurus/utils': 3.10.2(@swc/core@1.16.32)(@swc/html@1.16.32)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(svgo@3.3.5)(uglify-js@3.19.3)
       '@docusaurus/utils-validation': 3.10.2(@swc/core@1.16.32)(@swc/html@1.16.32)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(svgo@3.3.5)(uglify-js@3.19.3)
-      '@redocly/openapi-core': 2.97.0
+      '@redocly/openapi-core': 2.98.0
       allof-merge: 0.6.8
       chalk: 5.6.2
       clsx: 2.1.1
@@ -23237,7 +23237,7 @@ snapshots:
 
   jsx-ast-utils-x@0.1.0: {}
 
-  jwa@2.0.1:
+  jwa@2.0.2:
     dependencies:
       buffer-equal-constant-time: 1.0.1
       ecdsa-sig-formatter: 1.0.11
@@ -23245,7 +23245,7 @@ snapshots:
 
   jws@4.0.1:
     dependencies:
-      jwa: 2.0.1
+      jwa: 2.0.2
       safe-buffer: 5.2.1
 
   keygrip@1.1.0:
