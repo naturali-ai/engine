@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.194.0](https://github.com/naturali-ai/engine/compare/v0.193.3...v0.194.0) (2026-12-22)
+
+### Features
+
+* **spend-bindings:** charge and check spend the operator metered itself ([#2643](https://github.com/naturali-ai/engine/issues/2643)) ([c1db391](https://github.com/naturali-ai/engine/commit/c1db39161d1ab0ccee31c7bdbb379aa8d6dd8954))
+* **tools:** sign an http tool's request with the tool assertion ([#2642](https://github.com/naturali-ai/engine/issues/2642)) ([7a10d7d](https://github.com/naturali-ai/engine/commit/7a10d7dba6621f1c29026ffcb41cce2ba4add98a))
+
 ## [0.193.3](https://github.com/naturali-ai/engine/compare/v0.193.2...v0.193.3) (2026-12-22)
 
 ### Bug Fixes
