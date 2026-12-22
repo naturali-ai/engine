@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.193.3](https://github.com/naturali-ai/engine/compare/v0.193.2...v0.193.3) (2026-12-22)
+
+### Bug Fixes
+
+* **playbooks:** name each turn case's playbook by its id beside the name ([#2639](https://github.com/naturali-ai/engine/issues/2639)) ([9026356](https://github.com/naturali-ai/engine/commit/9026356e7d17a6b0860d684f5bd77ed4c378151e))
+
 ## [0.193.2](https://github.com/naturali-ai/engine/compare/v0.193.1...v0.193.2) (2026-12-22)
 
 ### Bug Fixes
