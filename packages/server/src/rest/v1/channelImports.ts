@@ -15,7 +15,7 @@ import { requireAdmin, requireAuth } from './helpers';
 const channelImportsRouter = new Router<Context>();
 
 type ImportBody = {
-  project_id: string;
+  project_id?: string;
   kind: string;
   connection: {
     routing_key: string;
@@ -130,10 +130,16 @@ channelImportsRouter.put(
     await requireAdmin(ctx, 'channel-imports:ImportChannel', null);
     const id: string = ctx.params.channel_id;
     const body = ctx.request.body as ImportBody;
+    const { project_id: projectId } = body;
+    if (!projectId) {
+      throw new DomainError('VALIDATION_FAILED', '`project_id` is required.', {
+        field: 'project_id',
+      });
+    }
     setAuditResourceHint(ctx, {
-      projectPublicId: body.project_id,
+      projectPublicId: projectId,
       resourceSrn: projectSrn({
-        projectId: body.project_id,
+        projectId,
         type: 'channel',
         id,
       }),
@@ -141,7 +147,7 @@ channelImportsRouter.put(
     });
     ctx.body = await importChannel({
       id,
-      projectId: body.project_id,
+      projectId,
       kind: body.kind,
       connection: connectionOf(body.connection),
       default: body.default,

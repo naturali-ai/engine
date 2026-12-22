@@ -124,7 +124,6 @@ components:
       type: object
       additionalProperties: false
       required:
-        - project_id
         - kind
         - connection
         - default
@@ -132,6 +131,7 @@ components:
         project_id:
           x-naturali-engine-ref: projects
           type: string
+          description: The project the channel goes to. Always sent, as the credential names none.
           example: 'proj_V1StGXR8Z5jdHi6B'
         kind:
           type: string

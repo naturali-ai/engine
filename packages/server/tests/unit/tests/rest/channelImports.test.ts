@@ -724,6 +724,19 @@ describe('PUT /channel-imports/{channel_id}', () => {
       expect(stored).toBe(404);
     });
 
+    test('a body that names no project', async () => {
+      const { error, status, stored } = await refusal(
+        importOf({ project_id: undefined })
+      );
+
+      expect(status).toBe(400);
+      expect(error).toMatchObject({
+        code: 'VALIDATION_FAILED',
+        meta: { field: 'project_id' },
+      });
+      expect(stored).toBe(404);
+    });
+
     test('a project that does not exist', async () => {
       const res = await send({
         id: next('chan_'),
