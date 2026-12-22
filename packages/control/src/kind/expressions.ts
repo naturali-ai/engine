@@ -14,7 +14,8 @@ type Roots = Record<string, PathShape>;
 type Group = {
   at: string;
   roots: Roots;
-  expressions: { at: string; expression: JsonValue }[];
+  /** `roots` of its own where one reads more than the rest of the group. */
+  expressions: { at: string; expression: JsonValue; roots?: Roots }[];
 };
 
 const leaves = (names: string[]): PathShape => {
@@ -88,27 +89,30 @@ const conditionsOf = (at: string, rows: { when: JsonValue }[] | undefined) => {
   });
 };
 
-const configGroups = (kind: Kind, roots: Roots): Group[] => {
-  return [
-    {
-      at: '/config_invariants',
-      roots,
-      expressions: (kind.config_invariants ?? []).map((expression, index) => {
+/** All that `validateConfig` evaluates. */
+const configGroup = (kind: Kind, roots: ReturnType<typeof rootsOf>): Group => {
+  const { config_invariants = [], machine, memory } = kind;
+  return {
+    at: '/config',
+    roots: roots.config,
+    expressions: [
+      ...config_invariants.map((expression, index) => {
         return { at: `/config_invariants/${index}`, expression };
       }),
-    },
-    {
-      at: '/memory/initial',
-      roots,
-      expressions: entriesOf('/memory/initial', kind.memory.initial),
-    },
-  ];
+      ...entriesOf('/memory/initial', memory.initial),
+      ...Object.entries(machine.states).flatMap(([name, { timeout }]) => {
+        if (!timeout) return [];
+        const at = `/machine/states/${name}/timeout/after`;
+        return [{ at, expression: timeout.after, roots: roots.deadline }];
+      }),
+    ],
+  };
 };
 
 const groupsOf = (kind: Kind): Group[] => {
   const roots = rootsOf(kind);
   return [
-    ...configGroups(kind, roots.config),
+    configGroup(kind, roots),
     {
       at: '/inputs',
       roots: roots.query,
@@ -116,18 +120,6 @@ const groupsOf = (kind: Kind): Group[] => {
         const { name: _name, ...queries } = observation;
         return entriesOf(`/inputs/${index}/observation`, queries);
       }),
-    },
-    {
-      // Together: the config is checked against every deadline.
-      at: '/machine/states',
-      roots: roots.deadline,
-      expressions: Object.entries(kind.machine.states).flatMap(
-        ([name, { timeout }]) => {
-          if (!timeout) return [];
-          const at = `/machine/states/${name}/timeout/after`;
-          return [{ at, expression: timeout.after }];
-        }
-      ),
     },
     ...confirmsOf(kind).map(({ at, rows }) => {
       const expressions = conditionsOf(at, rows);
@@ -155,8 +147,8 @@ const groupsOf = (kind: Kind): Group[] => {
 const groupProblems = ({ at, roots, expressions }: Group): KindProblem[] => {
   const problems: KindProblem[] = [];
   let total = 0;
-  for (const { at: place, expression } of expressions) {
-    const checked = checkExpression({ expression, roots });
+  for (const { at: place, expression, roots: wider } of expressions) {
+    const checked = checkExpression({ expression, roots: wider ?? roots });
     total += checked.cost;
     for (const problem of checked.problems) {
       const inside = problem.at === '/' ? '' : problem.at;

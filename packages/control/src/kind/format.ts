@@ -267,7 +267,7 @@ const KIND: JsonObject = {
   },
 };
 
-const readKind = compileSchema<Kind>(KIND);
+const readKind = compileSchema<Kind>(KIND, { allErrors: true });
 
 /** The kind as its format reads it, or every place where it is not `kind/1`. */
 export const readFormat = (

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -71,18 +72,18 @@ const hostOffences = ({ file, source }) => {
 };
 
 /** Every source of the other packages, new ones too, wherever it is. */
-const hostSources = () => {
+const hostSources = (dir) => {
   return execFileSync(
     'git',
-    ['ls-files', '--cached', '--others', '--exclude-standard'],
-    { cwd: packagesDir, encoding: 'utf-8', maxBuffer: 2 ** 26 }
+    ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+    { cwd: dir, encoding: 'utf-8', maxBuffer: 2 ** 26 }
   )
-    .split('\n')
+    .split('\0')
     .filter((entry) => {
       return /\.(?:[cm]?[jt]sx?)$/.test(entry) && !entry.startsWith('control/');
     })
     .map((entry) => {
-      return path.join(packagesDir, entry);
+      return path.join(dir, entry);
     })
     .filter((file) => {
       return fs.existsSync(file);
@@ -187,8 +188,26 @@ describe('control hosts', () => {
     );
   });
 
+  test('a source is read whatever its name', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hosts-'));
+    try {
+      execFileSync('git', ['init', '--quiet'], { cwd: dir });
+      for (const name of ['ação.ts', 'with space.ts', 'notes.md']) {
+        fs.writeFileSync(path.join(dir, name), '');
+      }
+      assert.deepEqual(
+        hostSources(dir),
+        ['ação.ts', 'with space.ts'].map((name) => {
+          return path.join(dir, name);
+        })
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true });
+    }
+  });
+
   test('import only the public entry', () => {
-    const files = hostSources();
+    const files = hostSources(packagesDir);
     assert.ok(files.length > 0);
     for (const file of files) {
       assert.deepEqual(hostOffences({ file, source: read(file) }), [], file);

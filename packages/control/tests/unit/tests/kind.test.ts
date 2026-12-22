@@ -177,6 +177,29 @@ describe('validateKind', () => {
     }
   );
 
+  test.each(['tick', 'resolve'])('a confirm of %s that ends', (event) => {
+    const state = (to: string) => {
+      const status = event === 'tick' ? 'OK' : 'WAIT';
+      const row = { id: 'c', when: { '==': [1, 1] }, status };
+      return {
+        confirm: { [event]: [{ ...row, reason: 'in_review', to }] },
+        on: {
+          tick: {
+            needs: [],
+            rows: [{ id: 'o', when: true, status: 'OK', reason: 'level_ok' }],
+          },
+        },
+      };
+    };
+    const states = '/machine/states';
+    accepted(
+      change({
+        kind: 'restock',
+        set: { [`${states}/pa`]: state('pb'), [`${states}/pb`]: state('pa') },
+      })
+    );
+  });
+
   test('keeps the extension and ignores what is in it', () => {
     accepted(change({ kind: 'restock', set: { '/x': { any: [1] } } }));
   });
@@ -344,6 +367,23 @@ describe('validateConfig', () => {
     expect(check(config).places).toEqual([{ code: 'too_large', at: '' }]);
   });
 
+  test('names one mismatch, however many a value has', () => {
+    const names = Array.from({ length: 256 }, (_, index) => {
+      return `n${index}`;
+    });
+    const items = { type: 'array', items: { required: names } };
+    const kind = accepted(
+      change({ kind: 'restock', set: { '/config/properties/x': items } })
+    );
+    const x = Array.from({ length: 20_000 }, () => {
+      return {};
+    });
+    const config = { ...RESTOCK_CONFIG, x };
+    expect(validateConfig({ kind, config }).problems).toMatchObject([
+      { code: 'bad_value', at: '/x/0/n0' },
+    ]);
+  });
+
   test('refuses an initial memory that cannot be written', () => {
     const kind = accepted(
       change({
@@ -374,6 +414,11 @@ describe('validateConfig', () => {
     expect(
       start({ '/memory/initial/proposal': { '-': ['a', 1] } })
     ).toMatchObject([{ code: 'bad_memory', at: '/memory/initial/proposal' }]);
+    const bytes = canonicalJson({ proposer: '', proposal: 0, approvers: [] });
+    expect(start({ '/memory/max_bytes': bytes.length })).toEqual([]);
+    expect(
+      start({ '/memory/max_bytes': 8, '/memory/initial/proposal': -1 })
+    ).toMatchObject([{ code: 'bad_memory', at: '/memory/max_bytes' }]);
     const accents = { '/memory/initial/proposer': 'é'.repeat(20) };
     expect(start({ ...accents, '/memory/max_bytes': 75 })).toMatchObject([
       { code: 'bad_memory', at: '/memory/max_bytes' },
@@ -458,6 +503,14 @@ describe('authorize', () => {
       const kind = accepted(kindJson('four-eyes'));
       const request = { kind, config: FOUR_EYES_CONFIG, type: 'close' };
       expect(authorize({ ...request, principal } as never)).toBe('forbidden');
+    }
+  );
+
+  test.each(['agent', 'human', 'service'] as const)(
+    'a role that names no kind of principal takes the %s',
+    (kind) => {
+      const principal = { type: 'user', id: 'p', kind };
+      expect(ask('close', principal)).toBe('allowed');
     }
   );
 

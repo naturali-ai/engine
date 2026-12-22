@@ -61,8 +61,9 @@ JSON Pointer and a message. The flow of the machine is read once every name and
 expression is accepted. It follows the machine without reading its conditions,
 so for any config and any evidence:
 
-- the clock cannot answer `WAIT` forever, in a state or among several, where no
-  timeout leads out and no event that only people send, and that needs no input;
+- the clock cannot answer `WAIT` forever, in a state or among several. Out of a
+  wait there is a timeout with another status, or an event that only people send
+  and that needs no input;
 - an action leads to another state that has a timeout, and none is decided while
   another is open;
 - an open action ends by evidence (`confirm`), or by a person, in a row with
@@ -71,7 +72,8 @@ so for any config and any evidence:
   input.
 
 A `confirm` cannot read `event`: what the sender says is no evidence. It can read
-the memory, where a row may have kept what a sender said.
+the memory, where a row may have kept what a sender said, and an input whose query
+read the event.
 
 It does not prove that a condition is ever true, nor that a `confirm` reads good
 evidence. It knows a wait by the status `WAIT`, and by no other.
@@ -84,7 +86,8 @@ A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 memory.
 
 `validateConfig({ kind, config })` runs when a line is created. It answers the
-declared memory the line starts with, or the problems. A config has at most 64
+declared memory the line starts with, or the problems, where a schema names its
+first mismatch only. A config has at most 64
 KiB, and binds every role of the kind to at least one `{ type, id }`.
 
 A deadline is a whole number of seconds, from 1 to 10^9. A constant one is

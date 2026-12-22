@@ -1399,7 +1399,7 @@
     },
     "problem": {
       "code": "too_costly",
-      "at": "/config_invariants"
+      "at": "/config"
     }
   },
   {
@@ -1707,7 +1707,142 @@
     },
     "problem": {
       "code": "too_costly",
-      "at": "/machine/states"
+      "at": "/config"
+    }
+  },
+  {
+    "name": "two states whose deadlines wait for each other",
+    "kind": "restock",
+    "set": {
+      "/machine/states/pa": {
+        "timeout": {
+          "after": 60,
+          "status": "WAIT",
+          "reason": "in_review",
+          "to": "pb"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/pb": {
+        "timeout": {
+          "after": 60,
+          "status": "WAIT",
+          "reason": "in_review",
+          "to": "pa"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/pa"
+    }
+  },
+  {
+    "name": "an invariant and a deadline that compare too many lists together",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "==": [
+            {
+              "len": [
+                [
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  }
+                ]
+              ]
+            },
+            9
+          ]
+        }
+      ],
+      "/machine/states/ordered/timeout/after": {
+        "len": [
+          [
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            }
+          ]
+        ]
+      }
+    },
+    "problem": {
+      "code": "too_costly",
+      "at": "/config"
     }
   }
 ]

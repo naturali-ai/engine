@@ -134,6 +134,7 @@ const startMemory = (
   }
   if (size.bytes > max_bytes) {
     refuse('/max_bytes', `the initial memory has more than ${max_bytes} bytes`);
+    return { memory, problems };
   }
   for (const { at, message } of compileSchema(schema)(memory).mismatches) {
     refuse(`/initial${at}`, message);

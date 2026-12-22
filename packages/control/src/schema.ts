@@ -4,9 +4,9 @@ import type { PathShape } from './expr/check';
 import { isJsonObject, type JsonObject, type JsonValue } from './json';
 
 /** `ownProperties`: a name every object inherits is never a value it has. */
-const createAjv = (): Ajv2020 => {
+const createAjv = (allErrors: boolean): Ajv2020 => {
   return new Ajv2020({
-    allErrors: true,
+    allErrors,
     ownProperties: true,
     strict: false,
     validateSchema: false,
@@ -30,8 +30,15 @@ const readError = (error: ErrorObject): Mismatch => {
   };
 };
 
-export const compileSchema = <T = unknown>(schema: JsonObject) => {
-  const validate = createAjv().compile<T>(schema);
+/**
+ * Answers the first mismatch: a small value may have millions, one for each
+ * item and name. `allErrors` is for a schema that bounds them itself.
+ */
+export const compileSchema = <T = unknown>(
+  schema: JsonObject,
+  { allErrors = false }: { allErrors?: boolean } = {}
+) => {
+  const validate = createAjv(allErrors).compile<T>(schema);
   return (
     value: unknown
   ): { value: T; mismatches: [] } | { value: null; mismatches: Mismatch[] } => {

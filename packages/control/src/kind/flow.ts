@@ -118,7 +118,7 @@ const stepsOf = (kind: Kind, state: string): Step[] => {
           to: timeout.to,
           effect: 'keeps',
           assured: true,
-          waits: false,
+          waits: timeout.status === 'WAIT',
         },
       ]
     : [];
@@ -173,7 +173,8 @@ const settleable = (steps: Step[]): Set<string> => {
 const waitingForever = (kind: Kind, steps: Step[]): Set<string> => {
   const states = new Set(Object.keys(kind.machine.states));
   for (const step of steps) {
-    if (step.assured && step.to !== step.from) states.delete(step.from);
+    const leaves = step.assured && !step.waits && step.to !== step.from;
+    if (leaves) states.delete(step.from);
   }
   for (let size = -1; size !== states.size;) {
     size = states.size;
