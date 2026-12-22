@@ -6,6 +6,8 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import ts from 'typescript';
+
 import { stripComments } from './sourceText.mjs';
 
 const packagesDir = fileURLToPath(new URL('../../packages', import.meta.url));
@@ -19,15 +21,27 @@ const read = (...segments) => {
   return fs.readFileSync(path.join(...segments), 'utf-8');
 };
 
-/** Every module a text names. No specifier has a space, and prose may. */
-const specifiersOf = (text) => {
-  return [
-    ...text.matchAll(
-      /(?:\bfrom|\bimport(?:\.\w+)?|\brequire(?:\.resolve)?)(?:\s|\/\*[^]*?\*\/|\/\/.*\n)*\(?(?:\s|\/\*[^]*?\*\/|\/\/.*\n)*(['"`])([^'"`\s]+)\1/g
-    ),
-  ].map(([, , specifier]) => {
-    return specifier;
-  });
+const isImportCall = (node) => {
+  return (
+    ts.isCallExpression(node) &&
+    /^(?:import|require)\b/.test(node.expression.getText())
+  );
+};
+
+/** Every module a source names, as TypeScript reads it: JSX and comments too. */
+const specifiersOf = ({ file, source }) => {
+  const found = [];
+  const visit = (node) => {
+    const named =
+      node.moduleSpecifier ??
+      node.moduleReference?.expression ??
+      (ts.isImportTypeNode(node) ? node.argument.literal : undefined) ??
+      (isImportCall(node) ? node.arguments[0] : undefined);
+    if (named && ts.isStringLiteralLike(named)) found.push(named.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true));
+  return found;
 };
 
 /** What would make the same input answer differently, or reach the world. */
@@ -40,13 +54,14 @@ const HASH = /import \{ createHash \} from 'node:crypto';/g;
 const VALIDATOR = 'ajv/dist/2020.js';
 
 const coreOffences = ({ file, source }) => {
-  const imports = specifiersOf(stripComments(source).replace(HASH, '')).filter(
-    (specifier) => {
-      if (!specifier.startsWith('.')) return specifier !== VALIDATOR;
-      const target = path.resolve(path.dirname(file), specifier);
-      return !target.startsWith(`${coreDir}${path.sep}`);
-    }
-  );
+  const imports = specifiersOf({
+    file,
+    source: source.replace(HASH, ''),
+  }).filter((specifier) => {
+    if (!specifier.startsWith('.')) return specifier !== VALIDATOR;
+    const target = path.resolve(path.dirname(file), specifier);
+    return !target.startsWith(`${coreDir}${path.sep}`);
+  });
   const globals = stripComments(source).match(IMPURE) ?? [];
   return [...imports, ...globals];
 };
@@ -61,10 +76,9 @@ const targetOf = ({ file, specifier }) => {
 };
 
 /**
- * Its comments are read too: in JSX, a text may look like the start of one.
  * Only the public entry: never a file inside the package. */
 const hostOffences = ({ file, source }) => {
-  return specifiersOf(source).filter((specifier) => {
+  return specifiersOf({ file, source }).filter((specifier) => {
     const target = targetOf({ file, specifier });
     return (
       /^@naturali\/control\/./.test(specifier) ||
@@ -173,7 +187,7 @@ describe('control hosts', () => {
   test('the matcher sees a planted import of an inner file', () => {
     assert.deepEqual(
       hostOffences({
-        file: path.join(packagesDir, 'server/src/lib/host.ts'),
+        file: path.join(packagesDir, 'server/src/lib/host.tsx'),
         source: `
         import { digest } from '@naturali/control/dist/digest.mjs';
         import { digest } from '../../../control/src/digest';
@@ -188,6 +202,7 @@ describe('control hosts', () => {
         const Files = () => <p>packages/*</p>;
         lazy(() => import('../../../control/src/lazy'));
         import(/* a name */ '../../../control/src/named');
+        type T = import('../../../control/src/type').T;
       `,
       }),
       [
@@ -200,6 +215,7 @@ describe('control hosts', () => {
         '../../../control',
         '../../../control/src/lazy',
         '../../../control/src/named',
+        '../../../control/src/type',
       ]
     );
   });
