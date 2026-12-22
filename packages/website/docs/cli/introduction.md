@@ -10,6 +10,8 @@ slug: /cli
 
 ## Installation
 
+Needs Node.js `^22.22.2`, `^24.15.0` or `>=26.0.0`.
+
 ```bash
 npm install -g @naturali/engine-cli
 # or
