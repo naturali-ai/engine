@@ -144,6 +144,8 @@ export const PROJECT_CASCADE_ORDER = [
   'Policy',
   // Cascades from Project; names principals by opaque id, not by foreign key.
   'PrincipalRevocation',
+  // Cascades from Project; records what a front end's resource acts under.
+  'PolicyAttachment',
 
   // UsageComponent cascades from UsageEvent at the DB level; force=true is the
   // deliberate opt-in to erase billing history.

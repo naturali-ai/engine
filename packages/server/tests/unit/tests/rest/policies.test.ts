@@ -607,6 +607,8 @@ describe('Policies', () => {
         playbook_sample: [],
         projects: 0,
         project_sample: [],
+        policy_attachments: 0,
+        policy_attachment_sample: [],
       });
 
       const other = await client.post('/api/v1/policies').send(sendDoc());

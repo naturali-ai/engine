@@ -53,6 +53,7 @@ const READS_EMPTINESS_OUTSIDE_AUTHORITY = {
   'lib/memoryRules.ts': 'renders `policy_ids`',
   'lib/playbooks.ts': 'renders `policy_ids`',
   'lib/policies.ts': 'lists the policies a user carries',
+  'lib/policyAttachments.ts': 'a list written empty removes the record',
   'lib/policyGrantCoverage.ts': 'a write attaching none has nothing to cover',
   'lib/principalBound.ts': 'a bound read back must name policies',
   'lib/triggers.ts': 'renders and writes `policy_ids`',

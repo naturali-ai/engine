@@ -248,6 +248,7 @@ const ROLES = {
     'MemoryStore.tags',
     'Playbook.policyIds',
     'Policy.systemTags',
+    'PolicyAttachment.policyIds',
     'Project.actorPolicyIds',
     'Project.agentPolicyIds',
     'Session.systemTags',
