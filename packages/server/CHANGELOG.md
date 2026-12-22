@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.193.2](https://github.com/naturali-ai/engine/compare/v0.193.1...v0.193.2) (2026-12-22)
+
+### Bug Fixes
+
+* **quotas:** serialize concurrent creates of one quota ([#2637](https://github.com/naturali-ai/engine/issues/2637)) ([a45a3c6](https://github.com/naturali-ai/engine/commit/a45a3c6781b1dd41ab3324f8c7ea62a5e471756d))
+
 ## [0.193.1](https://github.com/naturali-ai/engine/compare/v0.193.0...v0.193.1) (2026-12-22)
 
 ### Bug Fixes
