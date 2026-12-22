@@ -104,6 +104,8 @@ export const WRITER_RULE_CARRIERS = {
     policiesRequired:
       'policy_ids must name at least one policy: the grant every execution of the version acts under.',
   },
+  // It acts under the agents it names (`RESOURCE_GRANT_READINGS`).
+  channels: { models: ['Channel', 'ChannelRoute', 'Address'] },
   tools: { models: ['Tool'] },
   // A registered formation type's resources live behind its handler, no model.
   registeredResources: { models: [] },

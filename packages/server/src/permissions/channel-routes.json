@@ -1,0 +1,30 @@
+{
+  "module": "channel-routes",
+  "operations": [
+    {
+      "operationId": "listChannelRoutes",
+      "action": "channel-routes:ListChannelRoutes",
+      "description": "List channel routes"
+    },
+    {
+      "operationId": "createChannelRoute",
+      "action": "channel-routes:CreateChannelRoute",
+      "description": "Create a channel route"
+    },
+    {
+      "operationId": "getChannelRoute",
+      "action": "channel-routes:GetChannelRoute",
+      "description": "Get a channel route by ID"
+    },
+    {
+      "operationId": "updateChannelRoute",
+      "action": "channel-routes:UpdateChannelRoute",
+      "description": "Update a channel route"
+    },
+    {
+      "operationId": "deleteChannelRoute",
+      "action": "channel-routes:DeleteChannelRoute",
+      "description": "Delete a channel route"
+    }
+  ]
+}

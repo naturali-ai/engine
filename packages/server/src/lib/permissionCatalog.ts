@@ -21,6 +21,7 @@ import {
 import createDebug from 'debug';
 
 import { loggableError } from './loggableError';
+import { isModuleBuiltIn } from './optionalModules';
 
 const log = createDebug('naturali-engine:permission-catalog');
 
@@ -72,7 +73,7 @@ const isPermissionFile = (value: unknown): value is PermissionFile => {
 };
 
 /**
- * Every well-formed permission file on disk, in filename order.
+ * Every well-formed permission file of a built-in module, in filename order.
  *
  * A file that cannot be parsed is skipped rather than thrown from: the catalog
  * backs the consent screen and the policy-authoring typo check, and both are
@@ -112,7 +113,7 @@ const readPermissionFiles = (): PermissionFile[] => {
       log('readPermissionFiles: skipping malformed file=%s', file);
       continue;
     }
-    parsed.push(raw);
+    if (isModuleBuiltIn(raw.module)) parsed.push(raw);
   }
   return parsed;
 };

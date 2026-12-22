@@ -1,0 +1,948 @@
+openapi: 3.0.3
+info:
+  title: naturali engine Channels API
+  version: 1.0.0
+  description: >-
+    Connect a messaging surface, such as WhatsApp or Discord, to the project's
+    agents.
+  contact:
+    name: naturali engine Team
+    url: https://github.com/naturali-ai/engine
+servers:
+  - url: '{baseUrl}'
+    description: Base URL of your naturali engine deployment (e.g. https://your-naturali-engine.com or http://localhost:5047)
+    variables:
+      baseUrl:
+        description: The base URL of your naturali engine deployment
+        default: http://localhost:5047
+tags:
+  - name: Channels
+    description: Messaging surfaces the project answers on
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/channel-kinds:
+    get:
+      tags:
+        - Channels
+      summary: List channel kinds
+      description: >-
+        The kinds of channel this deployment connects: each one's surfaces,
+        the predicates its routes match on and the `config` keys its actions
+        read.
+      operationId: listChannelKinds
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: channels:ListChannelKinds
+      x-iam-resource-type: channel
+      parameters:
+        - name: project_id
+          in: query
+          description: The project the credential reads channels of
+          schema:
+            type: string
+            example: 'proj_V1StGXR8Z5jdHi6B'
+      responses:
+        '200':
+          description: The kinds
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelKindList'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/channels:
+    get:
+      tags:
+        - Channels
+      summary: List channels
+      description: >-
+        Returns the project's channels, newest first.
+      operationId: listChannels
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: channels:ListChannels
+      x-iam-resource-type: channel
+      parameters:
+        - name: project_id
+          in: query
+          description: Only this project's; every project the credential reads when omitted
+          schema:
+            type: string
+            example: 'proj_V1StGXR8Z5jdHi6B'
+        - $ref: './pagination.yaml#/components/parameters/Limit'
+        - $ref: './pagination.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of channels
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './pagination.yaml#/components/schemas/Page'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Channel'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    post:
+      tags:
+        - Channels
+      summary: Connect a channel
+      description: >-
+        Connects a provider account and says what answers it by default. The
+        credentials are checked with the provider, stored encrypted and never
+        returned.
+      operationId: createChannel
+      x-raises:
+        - ACTION_NOT_HELD
+        - AGENT_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - CHANNEL_ALREADY_CONNECTED
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - UNKNOWN_CONFIG_KEY
+        - VALIDATION_FAILED
+      x-iam-action: channels:CreateChannel
+      x-iam-resource-type: channel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelCreate'
+      responses:
+        '201':
+          description: Channel connected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Channel'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: A channel is already connected to the account
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/channels/{channel_id}:
+    get:
+      tags:
+        - Channels
+      summary: Get a channel
+      description: >-
+        Returns a channel. Its credentials are never returned.
+      operationId: getChannel
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: channels:GetChannel
+      x-iam-resource-type: channel
+      parameters:
+        - name: channel_id
+          in: path
+          required: true
+          description: Channel ID
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
+      responses:
+        '200':
+          description: The channel
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Channel'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Channel not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    patch:
+      tags:
+        - Channels
+      summary: Update a channel
+      description: >-
+        Changes the fields sent. `default` is replaced whole. An open
+        conversation keeps its history and is answered as the channel now
+        says.
+      operationId: updateChannel
+      x-raises:
+        - ACTION_NOT_HELD
+        - AGENT_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - CHANNEL_ALREADY_CONNECTED
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - SENDER_ROUTE_AGENT_MISMATCH
+        - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - UNKNOWN_CONFIG_KEY
+        - VALIDATION_FAILED
+      x-iam-action: channels:UpdateChannel
+      x-iam-resource-type: channel
+      parameters:
+        - name: channel_id
+          in: path
+          required: true
+          description: Channel ID
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelUpdate'
+      responses:
+        '200':
+          description: Channel updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Channel'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Channel not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: A channel is already connected to the account
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    delete:
+      tags:
+        - Channels
+      summary: Delete a channel
+      description: >-
+        Disconnects the account and erases the channel's routes, conversations
+        and stored provider messages. Its addresses stay in the project.
+      operationId: deleteChannel
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: channels:DeleteChannel
+      x-iam-resource-type: channel
+      parameters:
+        - name: channel_id
+          in: path
+          required: true
+          description: Channel ID
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
+      responses:
+        '204':
+          description: Channel deleted
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Channel not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/channels/{channel_id}/system-tags:
+    put:
+      tags:
+        - Channels
+      summary: Replace channel system tags
+      description: >-
+        Replaces the keys under the deployment's system tag prefix in the
+        channel's `system_tags`; keys outside it are kept. Unrestricted
+        credential only.
+      operationId: replaceChannelSystemTags
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: channels:UpdateChannelSystemTags
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: channel
+      parameters:
+        - name: channel_id
+          in: path
+          required: true
+          description: Channel ID
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './tags.yaml#/components/schemas/SystemTagWrite'
+      responses:
+        '200':
+          description: System tags replaced
+          content:
+            application/json:
+              schema:
+                $ref: './tags.yaml#/components/schemas/SystemTagBag'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Channel not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    patch:
+      tags:
+        - Channels
+      summary: Merge channel system tags
+      description: >-
+        Merges keys under the deployment's system tag prefix into the
+        channel's `system_tags`. Unrestricted credential only.
+      operationId: mergeChannelSystemTags
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: channels:UpdateChannelSystemTags
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: channel
+      parameters:
+        - name: channel_id
+          in: path
+          required: true
+          description: Channel ID
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './tags.yaml#/components/schemas/SystemTagWrite'
+      responses:
+        '200':
+          description: System tags merged
+          content:
+            application/json:
+              schema:
+                $ref: './tags.yaml#/components/schemas/SystemTagBag'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Channel not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: JWT token or sk_ api key
+  schemas:
+    Channel:
+      type: object
+      required:
+        - id
+        - srn
+        - project_id
+        - kind
+        - status
+        - config
+        - has_credential
+        - credentials_expire_at
+        - default
+        - max_context_messages
+        - session_inactivity_ttl_seconds
+        - system_tags
+        - warnings
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          example: 'chan_V1StGXR8Z5jdHi6B'
+        srn:
+          $ref: './srn.yaml#/components/schemas/ResourceSrn'
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: 'proj_V1StGXR8Z5jdHi6B'
+        kind:
+          type: string
+          description: One of the kinds `GET /api/v1/channel-kinds` lists.
+          example: whatsapp
+        status:
+          type: string
+          enum: [active, disabled]
+          description: A disabled one answers nothing.
+          example: active
+        config:
+          type: object
+          additionalProperties: true
+          description: The fields the kind connects with, none of them secret.
+          example: {}
+        has_credential:
+          type: boolean
+          description: Whether credentials are stored. They are never returned.
+          example: true
+        credentials_expire_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the provider stops accepting the credentials, if it says.
+        default:
+          $ref: '#/components/schemas/ChannelDefault'
+        max_context_messages:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Messages of history each turn reads; the session default when null.
+          example: 40
+        session_inactivity_ttl_seconds:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: >-
+            How long a conversation's session stays open without a message; the
+            next one after that starts afresh. Null keeps it open.
+          example: 86400
+        system_tags:
+          $ref: './tags.yaml#/components/schemas/SystemTagBag'
+        warnings:
+          type: array
+          description: What is stored but will not work as its writer may expect.
+          items:
+            $ref: './channels.yaml#/components/schemas/ChannelWarning'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ChannelCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - default
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          description: Project ID (required if not using project key auth)
+          example: 'proj_V1StGXR8Z5jdHi6B'
+        kind:
+          type: string
+          description: One of the kinds `GET /api/v1/channel-kinds` lists.
+          example: whatsapp
+        config:
+          type: object
+          additionalProperties: true
+          description: The fields the kind connects with, none of them secret.
+          example: {}
+        credentials:
+          type: object
+          additionalProperties: true
+          writeOnly: true
+          description: The secrets the kind connects with. Write-only.
+          example: {}
+        default:
+          $ref: '#/components/schemas/ChannelDefaultWrite'
+        status:
+          type: string
+          enum: [active, disabled]
+          description: A disabled one answers nothing.
+          example: active
+        max_context_messages:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Messages of history each turn reads; the session default when null.
+          example: 40
+        session_inactivity_ttl_seconds:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: >-
+            How long a conversation's session stays open without a message; the
+            next one after that starts afresh. Null keeps it open.
+          example: 86400
+    ChannelUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        config:
+          type: object
+          additionalProperties: true
+          description: The fields the kind connects with, none of them secret.
+          example: {}
+        credentials:
+          type: object
+          additionalProperties: true
+          writeOnly: true
+          description: The secrets the kind connects with. Write-only.
+          example: {}
+        default:
+          $ref: '#/components/schemas/ChannelDefaultWrite'
+        status:
+          type: string
+          enum: [active, disabled]
+          description: A disabled one answers nothing.
+          example: active
+        max_context_messages:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Messages of history each turn reads; the session default when null.
+          example: 40
+        session_inactivity_ttl_seconds:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: >-
+            How long a conversation's session stays open without a message; the
+            next one after that starts afresh. Null keeps it open.
+          example: 86400
+    ChannelDefault:
+      type: object
+      description: What answers a message no address and no route decides.
+      required:
+        - action
+        - agent_id
+        - text
+        - repeat
+        - language
+        - config
+        - on_error_text
+      properties:
+        action:
+          type: string
+          enum: [agent, oneshot, message, silence]
+          description: >-
+            What a message becomes. `agent` is a dialogue: each address keeps a
+            session with the agent. `oneshot` runs the agent once per message and
+            keeps nothing. `message` sends a fixed `text`. `silence` answers
+            nothing.
+          example: agent
+        agent_id:
+          x-naturali-engine-ref: agents
+          type: string
+          nullable: true
+          description: >-
+            The agent that answers: required by `agent` and `oneshot`. Give it
+            `run_as: agent` with the `policy_ids` it needs: a channel has no
+            caller whose permissions its tools could use.
+          example: 'agent_V1StGXR8Z5jdHi6B'
+        text:
+          type: string
+          nullable: true
+          description: What a `message` action sends.
+          example: 'We answer from 9:00 to 18:00.'
+        repeat:
+          description: How often a `message` action answers one address; `every` message when omitted.
+          nullable: true
+          oneOf:
+            - type: string
+              enum: [every, once]
+            - type: object
+              additionalProperties: false
+              required: [after_seconds]
+              properties:
+                after_seconds:
+                  type: integer
+                  minimum: 1
+                  example: 86400
+        language:
+          type: string
+          nullable: true
+          description: The language the agent is asked to answer in.
+          example: pt-BR
+        config:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: >-
+            The keys the channel's kind reads for this action, as
+            `GET /api/v1/channel-kinds` lists them, each under its `namespace`.
+          example: { connection_notice: true }
+        on_error_text:
+          type: string
+          nullable: true
+          description: Sent when a turn fails, in place of the neutral line.
+          example: 'Something went wrong. Please try again.'
+    ChannelDefaultWrite:
+      type: object
+      description: What answers a message no address and no route decides.
+      additionalProperties: false
+      required:
+        - action
+      properties:
+        action:
+          type: string
+          enum: [agent, oneshot, message, silence]
+          description: >-
+            What a message becomes. `agent` is a dialogue: each address keeps a
+            session with the agent. `oneshot` runs the agent once per message and
+            keeps nothing. `message` sends a fixed `text`. `silence` answers
+            nothing.
+          example: agent
+        agent_id:
+          x-naturali-engine-ref: agents
+          type: string
+          nullable: true
+          description: >-
+            The agent that answers: required by `agent` and `oneshot`. Give it
+            `run_as: agent` with the `policy_ids` it needs: a channel has no
+            caller whose permissions its tools could use.
+          example: 'agent_V1StGXR8Z5jdHi6B'
+        text:
+          type: string
+          nullable: true
+          description: What a `message` action sends.
+          example: 'We answer from 9:00 to 18:00.'
+        repeat:
+          description: How often a `message` action answers one address; `every` message when omitted.
+          nullable: true
+          oneOf:
+            - type: string
+              enum: [every, once]
+            - type: object
+              additionalProperties: false
+              required: [after_seconds]
+              properties:
+                after_seconds:
+                  type: integer
+                  minimum: 1
+                  example: 86400
+        language:
+          type: string
+          nullable: true
+          description: The language the agent is asked to answer in.
+          example: pt-BR
+        config:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: >-
+            The keys the channel's kind reads for this action, as
+            `GET /api/v1/channel-kinds` lists them, each under its `namespace`.
+          example: { connection_notice: true }
+        on_error_text:
+          type: string
+          nullable: true
+          description: Sent when a turn fails, in place of the neutral line.
+          example: 'Something went wrong. Please try again.'
+    ChannelWarning:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          enum: [agent_without_tools, unreachable_surface]
+          description: >-
+            `agent_without_tools`: the agent has tools and runs as its caller, so
+            it answers on a channel without them; set its `run_as` to `agent`.
+            `unreachable_surface`: the channel's `config` delivers no message of
+            the route's surface.
+          example: agent_without_tools
+        message:
+          type: string
+          example: "Agent 'agent_V1StGXR8Z5jdHi6B' runs as its caller."
+    ChannelKindList:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelKind'
+    ChannelKind:
+      type: object
+      required:
+        - kind
+        - title
+        - surfaces
+        - predicates
+        - config_keys
+      properties:
+        kind:
+          type: string
+          example: whatsapp
+        title:
+          type: string
+          example: WhatsApp
+        surfaces:
+          type: array
+          description: The conversations the kind has, one per name.
+          items:
+            type: object
+            required: [name, title, audience, place_prefix]
+            properties:
+              name:
+                type: string
+                example: dm
+              title:
+                type: string
+                example: Direct message
+              audience:
+                type: string
+                enum: [one, many]
+                description: >-
+                  `one`: the address is a person. `many`: it is a place several
+                  people write in.
+              place_prefix:
+                type: string
+                description: The middle of its identifiers, `<kind>:<place_prefix>:<place>`.
+                example: dm
+        predicates:
+          type: array
+          description: What a route's `match` may name.
+          items:
+            type: object
+            required: [name, type, reads]
+            properties:
+              name:
+                type: string
+                example: address_known
+              type:
+                type: string
+                enum: [boolean, string]
+              reads:
+                type: string
+                enum: [conversation, sender]
+                description: Whether it reads the conversation or who sent the message.
+        config_keys:
+          type: array
+          description: What an action's `config` may hold.
+          items:
+            type: object
+            required: [namespace, name, schema, actions]
+            properties:
+              namespace:
+                type: string
+                nullable: true
+                description: The key of `config` it goes under; null for the top.
+                example: null
+              name:
+                type: string
+                example: connection_notice
+              schema:
+                type: object
+                additionalProperties: true
+                description: The JSON Schema of its value.
+              actions:
+                type: array
+                description: The actions that read it.
+                items:
+                  type: string
+                  enum: [agent, oneshot, message, silence]

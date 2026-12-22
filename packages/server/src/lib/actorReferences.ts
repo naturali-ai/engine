@@ -25,6 +25,11 @@ export const ACTOR_REFERENCES = {
     fate: 'deleted',
     reported: 'oauth_connections',
   },
+  'Address.actorId': { fate: 'deleted', reported: 'addresses' },
+  'ChannelConversation.actorId': {
+    fate: 'deleted',
+    reported: 'channel_conversations',
+  },
   'ActorToken.actorId': { fate: 'cascades', reported: 'actor_tokens' },
   'ActorIdentity.actorId': { fate: 'cascades', reported: 'identities' },
   'OauthSignInCode.actorId': { fate: 'cascades' },

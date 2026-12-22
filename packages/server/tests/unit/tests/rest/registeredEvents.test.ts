@@ -19,7 +19,7 @@ import { authenticatedTestClient, testClient } from '../../testClient';
 const CONFIG = {
   types: [
     { type: 'repository', parents: ['project'] },
-    { type: 'channel', parents: ['project'] },
+    { type: 'relay', parents: ['project'] },
   ],
   modules: [
     {
@@ -28,9 +28,9 @@ const CONFIG = {
       actions: [{ action: 'repositories:GetRepository' }],
     },
     {
-      module: 'channels',
-      resource_types: ['channel', 'session'],
-      actions: [{ action: 'channels:GetChannelConversation' }],
+      module: 'relays',
+      resource_types: ['relay', 'session'],
+      actions: [{ action: 'relays:GetRelayConversation' }],
     },
   ],
   events: [
@@ -49,8 +49,8 @@ const CONFIG = {
     },
     {
       resource_type: 'session',
-      read_action: 'channels:GetChannelConversation',
-      events: [{ event: 'channels.message_received' }],
+      read_action: 'relays:GetRelayConversation',
+      events: [{ event: 'relays.message_received' }],
     },
   ],
 };
@@ -59,7 +59,7 @@ const REGISTERED = [
   'repositories.pull_request_opened',
   'repositories.pull_request_merged',
   'conversations.started',
-  'channels.message_received',
+  'relays.message_received',
 ];
 
 const CAUSATION_HEADER = 'x-naturali-engine-causation';
@@ -200,8 +200,8 @@ describe('Registered events', () => {
   afterAll(() => {
     unregisterEvents({ events: REGISTERED });
     unregisterIamRegistrations({
-      modules: ['repositories', 'channels'],
-      types: ['repository', 'channel'],
+      modules: ['repositories', 'relays'],
+      types: ['repository', 'relay'],
     });
   });
 
@@ -277,7 +277,7 @@ describe('Registered events', () => {
     test('names a child type event under the parent_id it is published with (200)', async () => {
       const res = await publish({
         body: {
-          event: 'channels.message_received',
+          event: 'relays.message_received',
           resource_id: 'sess_one',
           parent_id: 'agent_one',
           data: { text: 'hi' },
@@ -286,7 +286,7 @@ describe('Registered events', () => {
 
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({
-        event: 'channels.message_received',
+        event: 'relays.message_received',
         resource_type: 'session',
         resource_id: 'sess_one',
         srn: `srn:project/${projectId}/agent/agent_one/session/sess_one`,
@@ -295,7 +295,7 @@ describe('Registered events', () => {
 
     test('refuses a child type event without parent_id (400)', async () => {
       const res = await publish({
-        body: { event: 'channels.message_received', resource_id: 'sess_one' },
+        body: { event: 'relays.message_received', resource_id: 'sess_one' },
       });
 
       expect(res.status).toBe(400);
@@ -306,7 +306,7 @@ describe('Registered events', () => {
     test('refuses a parent_id no SRN step can hold (400)', async () => {
       const res = await publish({
         body: {
-          event: 'channels.message_received',
+          event: 'relays.message_received',
           resource_id: 'sess_one',
           parent_id: 'agent/one',
         },
@@ -463,19 +463,19 @@ describe('Registered events', () => {
         { effect: 'Allow', action: ['orchestrations:StartRun'] },
         {
           effect: 'Allow',
-          action: ['channels:GetChannelConversation'],
+          action: ['relays:GetRelayConversation'],
           resource: [`srn:project/${projectId}/agent/agent_a/session/*`],
         },
       ]);
       const triggerId = await createdTrigger({
-        events: ['channels.message_received'],
+        events: ['relays.message_received'],
         event_resources: [`srn:project/${projectId}/agent/agent_a/session/*`],
         policy_ids: [policyId],
       });
 
       const other = await publish({
         body: {
-          event: 'channels.message_received',
+          event: 'relays.message_received',
           resource_id: 'sess_b',
           parent_id: 'agent_b',
         },
@@ -483,7 +483,7 @@ describe('Registered events', () => {
       expect(other.status).toBe(200);
       const own = await publish({
         body: {
-          event: 'channels.message_received',
+          event: 'relays.message_received',
           resource_id: 'sess_a',
           parent_id: 'agent_a',
         },
@@ -510,13 +510,13 @@ describe('Registered events', () => {
         { effect: 'Allow', action: ['orchestrations:StartRun'] },
         {
           effect: 'Allow',
-          action: ['channels:GetChannelConversation'],
+          action: ['relays:GetRelayConversation'],
           resource: [`srn:project/${projectId}/agent/agent_a/session/*`],
         },
       ]);
 
       const res = await createTrigger({
-        events: ['channels.message_received'],
+        events: ['relays.message_received'],
         event_resources: [`srn:project/${projectId}/agent/agent_b/session/*`],
         policy_ids: [policyId],
       });
