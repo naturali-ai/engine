@@ -4,6 +4,7 @@ import {
   isJsonObject,
   type JsonObject,
   type JsonValue,
+  MAX_CANONICAL_LENGTH,
 } from '../json';
 import { addSeconds, isCanonicalTime } from '../time';
 import { ExpressionError, mismatch } from './error';
@@ -15,8 +16,17 @@ type Operator = {
   apply: (args: JsonValue[]) => JsonValue;
 };
 
-const asList = (value: JsonValue): JsonValue[] => {
+/** Every observed list fits. A longer one would outrun the static cost. */
+export const MAX_LIST_ITEMS = 256;
+
+export const asList = (value: JsonValue): JsonValue[] => {
   if (!Array.isArray(value)) throw mismatch('a list');
+  if (value.length > MAX_LIST_ITEMS) {
+    throw new ExpressionError({
+      reason: 'list_too_long',
+      message: `an operator reads a list of at most ${MAX_LIST_ITEMS} items`,
+    });
+  }
   return value;
 };
 
@@ -106,29 +116,42 @@ const canonicalIdentity = (value: JsonValue): string => {
   }
 };
 
-/** What makes two items the same: the whole value, or the named keys. */
+/**
+ * What makes two items the same: the whole value, or the named keys. One
+ * operator writes at most `MAX_CANONICAL_LENGTH` over all the items it reads.
+ */
 const identityOf = (keys?: JsonValue) => {
-  if (keys === undefined) return canonicalIdentity;
-  const names = asList(keys).map(asText);
+  const names = keys === undefined ? undefined : asList(keys).map(asText);
+  let written = 0;
   return (item: JsonValue) => {
-    return canonicalIdentity(
-      names.map((key) => {
+    const compared =
+      names?.map((key) => {
         return memberOf({ item, key });
-      })
-    );
+      }) ?? item;
+    const identity = canonicalIdentity(compared);
+    written += identity.length;
+    if (written > MAX_CANONICAL_LENGTH) {
+      throw new ExpressionError({
+        reason: 'not_canonical',
+        message: `the compared items have over ${MAX_CANONICAL_LENGTH} characters`,
+      });
+    }
+    return identity;
   };
 };
 
 const uniqueBy = (args: {
   list: JsonValue[];
   identity: (item: JsonValue) => string;
+  keeps?: (id: string) => boolean;
 }): JsonValue[] => {
+  const { list, identity, keeps } = args;
   const seen = new Set<string>();
-  return args.list.filter((item) => {
-    const id = args.identity(item);
+  return list.filter((item) => {
+    const id = identity(item);
     if (seen.has(id)) return false;
     seen.add(id);
-    return true;
+    return keeps?.(id) ?? true;
   });
 };
 
@@ -139,8 +162,12 @@ const selectAgainst = (args: {
   const [left, right, keys] = args.values;
   const identity = identityOf(keys);
   const others = new Set(asList(right).map(identity));
-  return uniqueBy({ list: asList(left), identity }).filter((item) => {
-    return others.has(identity(item)) === args.keepShared;
+  return uniqueBy({
+    list: asList(left),
+    identity,
+    keeps: (id) => {
+      return others.has(id) === args.keepShared;
+    },
   });
 };
 
@@ -252,7 +279,7 @@ export const OPERATORS: Record<string, Operator> = {
     min: 1,
     max: 1,
     apply: ([object]) => {
-      return Object.keys(asObject(object)).sort();
+      return asList(Object.keys(asObject(object)).sort());
     },
   },
   time_add: {

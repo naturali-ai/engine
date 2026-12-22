@@ -1,9 +1,6 @@
 import { isJsonObject, type JsonValue } from '../json';
 import { OPERATORS } from './operators';
 
-/** Every observed list fits; a longer list fails instead of outrunning the cost. */
-export const MAX_ITERATED_ITEMS = 256;
-
 /** Evaluated only as far as the answer needs, so they own their arguments. */
 const LAZY_ARITY: Record<string, { min: number; max?: number }> = {
   if: { min: 3, max: 3 },

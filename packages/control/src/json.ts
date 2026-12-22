@@ -15,14 +15,14 @@ export class CanonicalJsonError extends TypeError {
 const MAX_DEPTH = 64;
 
 /** Far above any observation or memory, and far below what a string can hold. */
-const MAX_LENGTH = 2 ** 20;
+export const MAX_CANONICAL_LENGTH = 2 ** 20;
 
 type Writer = { text: string };
 
 const reserve = (args: { writer: Writer; length: number }): void => {
-  if (args.writer.text.length + args.length > MAX_LENGTH) {
+  if (args.writer.text.length + args.length > MAX_CANONICAL_LENGTH) {
     throw new CanonicalJsonError(
-      `canonical JSON has at most ${MAX_LENGTH} characters`
+      `canonical JSON has at most ${MAX_CANONICAL_LENGTH} characters`
     );
   }
 };

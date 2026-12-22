@@ -1,10 +1,6 @@
 import type { JsonValue } from '../json';
-import {
-  isIterator,
-  MAX_ITERATED_ITEMS,
-  readNode,
-  type SyntaxRefusal,
-} from './syntax';
+import { MAX_LIST_ITEMS } from './operators';
+import { isIterator, readNode, type SyntaxRefusal } from './syntax';
 
 /** `leaf` ends a path; `any` is a value nobody declared the inside of. */
 export type PathShape = 'any' | 'leaf' | { [key: string]: PathShape };
@@ -18,12 +14,15 @@ export type ExpressionProblem = {
 
 const MAX_DEPTH = 32;
 
+const MAX_PATH_LENGTH = 1024;
+
 const SEGMENT = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 
 type Roots = Record<string, PathShape>;
 
 const isAllowedPath = (args: { path: JsonValue; roots: Roots }): boolean => {
   if (typeof args.path !== 'string') return false;
+  if (args.path.length > MAX_PATH_LENGTH) return false;
   let shape: PathShape = args.roots;
   for (const segment of args.path.split('.')) {
     if (!SEGMENT.test(segment) || shape === 'leaf') return false;
@@ -80,7 +79,7 @@ const childrenOfCall = (args: {
       ...body,
       roots: { ...body.roots, item: 'any' },
       inIterator: true,
-      times: body.times * MAX_ITERATED_ITEMS,
+      times: body.times * MAX_LIST_ITEMS,
     },
   ];
 };
@@ -118,9 +117,9 @@ const readVisit = (visit: Visit): Refusal | Visit[] => {
 };
 
 /**
- * What publication refuses, and the most nodes one evaluation can visit. The
- * cost holds because evaluation refuses a list over `MAX_ITERATED_ITEMS`, and
- * no iterator reads another's answer, which would multiply it at each step.
+ * What publication refuses, and the most nodes one evaluation can visit. Work
+ * and memory stay in proportion to that cost: an operator reads lists of at most
+ * `MAX_LIST_ITEMS`, and no iterator reads another's answer.
  */
 export const checkExpression = (args: {
   expression: JsonValue;

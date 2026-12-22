@@ -1,7 +1,7 @@
 import { isJsonObject, type JsonObject, type JsonValue } from '../json';
 import { ExpressionError, mismatch } from './error';
-import { asBoolean, OPERATORS } from './operators';
-import { isIterator, MAX_ITERATED_ITEMS, readNode } from './syntax';
+import { asBoolean, asList, OPERATORS } from './operators';
+import { isIterator, readNode } from './syntax';
 
 type Evaluate = (args: {
   expression: JsonValue;
@@ -43,14 +43,7 @@ const evaluateLazy = (args: Call): JsonValue => {
 const evaluateIterator = (args: Call): JsonValue => {
   const { evaluate } = args;
   const [source, body] = args.args;
-  const list = evaluate({ expression: source, scope: args.scope });
-  if (!Array.isArray(list)) throw mismatch('a list');
-  if (list.length > MAX_ITERATED_ITEMS) {
-    throw new ExpressionError({
-      reason: 'list_too_long',
-      message: `an iterated list has at most ${MAX_ITERATED_ITEMS} items`,
-    });
-  }
+  const list = asList(evaluate({ expression: source, scope: args.scope }));
   const answer = (item: JsonValue) => {
     return evaluate({ expression: body, scope: { ...args.scope, item } });
   };
@@ -63,8 +56,8 @@ const evaluateIterator = (args: Call): JsonValue => {
 };
 
 /**
- * The answer of a checked expression, or an `ExpressionError`: never a coerced
- * value. An absent value reads as `null`, which only `is_null` accepts.
+ * The answer of a checked expression over a scope that `canonicalJson` accepts,
+ * or an `ExpressionError`: never a coerced value. An absent value reads as `null`, which only `is_null` accepts.
  */
 export const evaluate: Evaluate = ({ expression, scope }) => {
   const node = readNode(expression);

@@ -4,12 +4,13 @@ import path from 'node:path';
 import { OPERATORS } from 'src/expr/operators';
 import {
   canonicalJson,
+  CanonicalJsonError,
   checkExpression,
   evaluate,
   ExpressionError,
   type JsonObject,
   type JsonValue,
-  MAX_ITERATED_ITEMS,
+  MAX_LIST_ITEMS,
   type PathShape,
 } from 'src/index';
 
@@ -69,7 +70,7 @@ describe('evaluate', () => {
   });
 
   test('refuses to iterate a list longer than the static cost assumes', () => {
-    const list = Array.from({ length: MAX_ITERATED_ITEMS + 1 }, () => {
+    const list = Array.from({ length: MAX_LIST_ITEMS + 1 }, () => {
       return 1;
     });
     const expression = { all: [{ var: 'list' }, true] };
@@ -138,7 +139,7 @@ describe('evaluate', () => {
       text: 'a',
       long: 'x'.repeat(16_384),
       time: '2026-01-31T23:59:59.999Z',
-      list: Array.from({ length: MAX_ITERATED_ITEMS }, (_item, index) => {
+      list: Array.from({ length: MAX_LIST_ITEMS }, (_item, index) => {
         return index % 7;
       }),
       rows: [
@@ -192,7 +193,7 @@ describe('evaluate', () => {
   });
 
   test('refuses to compare an item with no practical canonical form', () => {
-    const list = Array.from({ length: MAX_ITERATED_ITEMS }, () => {
+    const list = Array.from({ length: MAX_LIST_ITEMS }, () => {
       return 1;
     });
     const expression = {
@@ -204,6 +205,29 @@ describe('evaluate', () => {
           expression,
           scope: { list, big: 'x'.repeat(2_100_000) },
         });
+      })
+    ).toBe('not_canonical');
+  });
+
+  test('compares at most one mebibyte of text in one operator', () => {
+    const rows = (count: number) => {
+      return Array.from({ length: count }, (_item, index) => {
+        return { a: `${'x'.repeat(100)}${index}` };
+      });
+    };
+    const names = Array.from({ length: 256 }, () => {
+      return 'a';
+    });
+    const union = (count: number) => {
+      return evaluate({
+        expression: { set_union: [{ var: 'rows' }, [], { var: 'names' }] },
+        scope: { rows: rows(count), names },
+      });
+    };
+    expect(union(30)).toHaveLength(30);
+    expect(
+      reasonOf(() => {
+        return union(256);
       })
     ).toBe('not_canonical');
   });
@@ -346,7 +370,7 @@ describe('checkExpression', () => {
     expect(cost(1)).toBe(1);
     expect(cost({ '<': [{ var: 'config.min' }, 2] })).toBe(3);
     expect(cost({ some: [{ var: 'memory.approvers' }, true] })).toBe(
-      2 + MAX_ITERATED_ITEMS
+      2 + MAX_LIST_ITEMS
     );
   });
 
@@ -417,6 +441,9 @@ describe('canonicalJson', () => {
       return canonicalJson(huge);
     }).toThrow(/canonical JSON has at most/);
     expect(codesOf({ var: huge })).toEqual(['bad_path']);
+    expect(codesOf({ var: 'now'.padEnd(150_000_000, '.') })).toEqual([
+      'bad_path',
+    ]);
   });
 
   test('nests at most 64 levels, however deep the value is', () => {
@@ -435,7 +462,7 @@ describe('canonicalJson', () => {
     (value) => {
       expect(() => {
         return canonicalJson({ value });
-      }).toThrow(/canonical JSON/);
+      }).toThrow(CanonicalJsonError);
     }
   );
 });
