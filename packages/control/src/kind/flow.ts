@@ -20,16 +20,18 @@ type Step = {
 
 type Position = { state: string; open: boolean };
 
-const isHuman = (kind: Kind, event: string): boolean => {
-  const senders = Object.values(kind.roles).filter((role) => {
-    return role.events?.includes(event);
-  });
-  return (
-    senders.length > 0 &&
-    senders.every(({ principal_kind }) => {
-      return principal_kind?.length === 1 && principal_kind[0] === 'human';
-    })
-  );
+/** The events that only people send. */
+const humanEvents = (kind: Kind): Set<string> => {
+  const human = new Set<string>();
+  const others = new Set<string>();
+  for (const { events = [], principal_kind: kinds } of Object.values(
+    kind.roles
+  )) {
+    const isHuman = kinds?.length === 1 && kinds[0] === 'human';
+    for (const event of events) (isHuman ? human : others).add(event);
+  }
+  for (const event of others) human.delete(event);
+  return human;
 };
 
 const OUTCOMES = ['cancelled', 'done'];
@@ -59,10 +61,11 @@ const effectOf = (row: Row): Step['effect'] => {
 
 const handlerSteps = (args: {
   kind: Kind;
+  human: Set<string>;
   state: string;
   event: string;
 }): Step[] => {
-  const { kind, state, event } = args;
+  const { kind, human, state, event } = args;
   const placed = handlerIn(args);
   if (!placed) return [];
   const { at, handler } = placed;
@@ -78,7 +81,7 @@ const handlerSteps = (args: {
       from: state,
       to: outcome.to ?? state,
       effect,
-      assured: isHuman(kind, event) && !handler.needs?.length,
+      assured: human.has(event) && !handler.needs?.length,
       waits: isClock && outcome.status === 'WAIT',
     };
   };
@@ -95,7 +98,12 @@ const handlerSteps = (args: {
   ];
 };
 
-const stepsOf = (kind: Kind, state: string): Step[] => {
+const stepsOf = (args: {
+  kind: Kind;
+  human: Set<string>;
+  state: string;
+}): Step[] => {
+  const { kind, human, state } = args;
   const { confirm, timeout } = kind.machine.states[state];
   const at = `/machine/states/${state}`;
   const exits = Object.entries(confirm ?? {}).flatMap(([event, rows]) => {
@@ -126,7 +134,7 @@ const stepsOf = (kind: Kind, state: string): Step[] => {
     ...exits,
     ...deadline,
     ...Object.keys(kind.events).flatMap((event) => {
-      return handlerSteps({ kind, state, event });
+      return handlerSteps({ kind, human, state, event });
     }),
   ];
 };
@@ -170,27 +178,38 @@ const settleable = (steps: Step[]): Set<string> => {
 };
 
 /**
- * The states from where the clock may wait forever. A deadline ends the wait of
- * a state that stays, and starts again when a wait moves to another.
+ * Where each state may go on waiting. A deadline ends the wait of a state that
+ * stays, and starts again when a wait moves to another.
  */
-const waitingForever = (kind: Kind, steps: Step[]): Set<string> => {
-  const states = new Set(Object.keys(kind.machine.states));
-  for (const { assured, event, from, to } of steps) {
-    if (assured && event !== undefined && to !== from) states.delete(from);
+const waitsOf = (kind: Kind, steps: Step[]): Map<string, Set<string>> => {
+  const next = new Map(
+    Object.keys(kind.machine.states).map((state) => {
+      return [state, new Set<string>()];
+    })
+  );
+  for (const { from, to, waits } of steps) {
+    const isEnded = to === from && !!kind.machine.states[from].timeout;
+    if (waits && !isEnded) next.get(from)?.add(to);
   }
-  const waits = steps.filter(({ from, to, waits }) => {
-    return waits && (to !== from || !kind.machine.states[from].timeout);
-  });
-  for (let size = -1; size !== states.size;) {
-    size = states.size;
-    for (const state of states) {
-      const goesOn = waits.some(({ from, to }) => {
-        return from === state && states.has(to);
+  return next;
+};
+
+/** The states from where the clock may wait forever. */
+const waitingForever = (kind: Kind, steps: Step[]): Set<string> => {
+  const next = waitsOf(kind, steps);
+  for (const { assured, event, from, to } of steps) {
+    if (assured && event !== undefined && to !== from) next.delete(from);
+  }
+  for (let size = -1; size !== next.size;) {
+    size = next.size;
+    for (const [state, targets] of next) {
+      const goesOn = [...targets].some((target) => {
+        return next.has(target);
       });
-      if (!goesOn) states.delete(state);
+      if (!goesOn) next.delete(state);
     }
   }
-  return states;
+  return new Set(next.keys());
 };
 
 const exitProblems = (kind: Kind, steps: Step[]): KindProblem[] => {
@@ -216,10 +235,15 @@ const exitProblems = (kind: Kind, steps: Step[]): KindProblem[] => {
   return [...stays, ...stuck];
 };
 
-const actionProblems = (kind: Kind, steps: Step[]): KindProblem[] => {
+const actionProblems = (args: {
+  kind: Kind;
+  human: Set<string>;
+  steps: Step[];
+}): KindProblem[] => {
+  const { kind, human, steps } = args;
   const settles = new Set(
     Object.keys(kind.events).filter((event) => {
-      return isHuman(kind, event) && asksOutcome(kind, event);
+      return human.has(event) && asksOutcome(kind, event);
     })
   );
   return steps.flatMap((step): KindProblem[] => {
@@ -297,16 +321,17 @@ const openProblems = (args: {
 
 /** Follows the machine without reading its conditions. */
 export const flowProblems = (kind: Kind): KindProblem[] => {
+  const human = humanEvents(kind);
   const steps = new Map(
     Object.keys(kind.machine.states).map((state) => {
-      return [state, stepsOf(kind, state)];
+      return [state, stepsOf({ kind, human, state })];
     })
   );
   const all = [...steps.values()].flat();
   const positions = reach({ initial: kind.machine.initial, steps });
   return [
     ...exitProblems(kind, all),
-    ...actionProblems(kind, all),
+    ...actionProblems({ kind, human, steps: all }),
     ...openProblems({ positions, steps }),
   ];
 };

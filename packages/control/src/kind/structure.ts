@@ -168,7 +168,7 @@ const schemaProblems = (kind: Kind): KindProblem[] => {
     })
     .map(({ at }) => {
       return {
-        code: 'bad_format' as const,
+        code: 'too_costly' as const,
         at,
         message: `a schema holds at most ${MAX_SCHEMAS} schemas, with itself`,
       };

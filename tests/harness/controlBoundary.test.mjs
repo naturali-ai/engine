@@ -23,7 +23,7 @@ const read = (...segments) => {
 const specifiersOf = (text) => {
   return [
     ...text.matchAll(
-      /(?:\bfrom|\bimport(?:\.\w+)?|\brequire(?:\.resolve)?)\s*\(?\s*(['"`])([^'"`\s]+)\1/g
+      /(?:\bfrom|\bimport(?:\.\w+)?|\brequire(?:\.resolve)?)(?:\s|\/\*[^]*?\*\/|\/\/.*\n)*\(?(?:\s|\/\*[^]*?\*\/|\/\/.*\n)*(['"`])([^'"`\s]+)\1/g
     ),
   ].map(([, , specifier]) => {
     return specifier;
@@ -32,7 +32,7 @@ const specifiersOf = (text) => {
 
 /** What would make the same input answer differently, or reach the world. */
 const IMPURE =
-  /\bDate\.now\b|\bnew Date\b(?!\s*\(\s*[^)\s])|(?<!new )\bDate\(|\bimport\s*\(\s*[^'"`\s]|\bMath\.random\b|\b(?:process|globalThis|fetch|setTimeout|setInterval|performance)\b/g;
+  /(?<!\bnew )\bDate\b(?!\.(?:parse|UTC)\b)|\bnew Date\b(?!\s*\(\s*[^)\s])|\bTemporal\b|(?<!node:)\bcrypto\b|\bimport\s*\(\s*[^'"`\s]|\bMath\.random\b|\b(?:process|globalThis|fetch|setTimeout|setInterval|performance)\b/g;
 
 /** The only thing the core takes from `node:crypto`, which also has chance. */
 const HASH = /import \{ createHash \} from 'node:crypto';/g;
@@ -61,7 +61,7 @@ const targetOf = ({ file, specifier }) => {
 };
 
 /**
- * In its comments too: in JSX, a text may look like the start of one.
+ * Its comments are read too: in JSX, a text may look like the start of one.
  * Only the public entry: never a file inside the package. */
 const hostOffences = ({ file, source }) => {
   return specifiersOf(source).filter((specifier) => {
@@ -121,6 +121,10 @@ describe('control core', () => {
         await import('node:net');
         const at = Date.now() + Math.random() + new Date() + new Date + Date();
         await import(name);
+        const { now } = Date;
+        Temporal.Now.instant();
+        crypto.randomUUID();
+        const fine = new Date(Date.parse(text) + 1) - Date.UTC(2026);
         import { digest } from './digest';
         import { db } from '../../server/src/db';
         import { digest } from './kind/../digest';
@@ -136,12 +140,15 @@ describe('control core', () => {
         'node:net',
         '../../server/src/db',
         'node:crypto',
-        'Date.now',
+        'Date',
         'Math.random',
         'new Date',
         'new Date',
-        'Date(',
+        'Date',
         'import(n',
+        'Date',
+        'Temporal',
+        'crypto',
       ]
     );
   });
@@ -180,6 +187,7 @@ describe('control hosts', () => {
         import.defer('../../../control');
         const Files = () => <p>packages/*</p>;
         lazy(() => import('../../../control/src/lazy'));
+        import(/* a name */ '../../../control/src/named');
       `,
       }),
       [
@@ -191,6 +199,7 @@ describe('control hosts', () => {
         'src/../../control/src/alias',
         '../../../control',
         '../../../control/src/lazy',
+        '../../../control/src/named',
       ]
     );
   });

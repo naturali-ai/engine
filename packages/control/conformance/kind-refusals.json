@@ -4023,7 +4023,7 @@
       }
     },
     "problem": {
-      "code": "bad_format",
+      "code": "too_costly",
       "at": "/config"
     }
   },
@@ -5318,7 +5318,7 @@
       }
     },
     "problem": {
-      "code": "bad_format",
+      "code": "too_costly",
       "at": "/events/settle/input"
     }
   },
@@ -6613,7 +6613,7 @@
       }
     },
     "problem": {
-      "code": "bad_format",
+      "code": "too_costly",
       "at": "/memory/schema"
     }
   },
