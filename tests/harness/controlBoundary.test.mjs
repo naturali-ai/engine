@@ -28,15 +28,17 @@ const isImportCall = (node) => {
   );
 };
 
+const specifierOf = (node) => {
+  if (ts.isImportTypeNode(node)) return node.argument.literal;
+  if (isImportCall(node)) return node.arguments[0];
+  return node.moduleSpecifier ?? node.moduleReference?.expression;
+};
+
 /** Every module a source names, as TypeScript reads it: JSX and JSDoc too. */
 const specifiersOf = ({ file, source }) => {
   const found = [];
   const visit = (node) => {
-    const named =
-      node.moduleSpecifier ??
-      node.moduleReference?.expression ??
-      (ts.isImportTypeNode(node) ? node.argument.literal : undefined) ??
-      (isImportCall(node) ? node.arguments[0] : undefined);
+    const named = specifierOf(node);
     if (named && ts.isStringLiteralLike(named)) found.push(named.text);
     ts.forEachChild(node, visit);
     for (const doc of node.jsDoc ?? []) visit(doc);
