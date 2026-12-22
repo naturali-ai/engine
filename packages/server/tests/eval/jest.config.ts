@@ -1,5 +1,4 @@
 import { jestE2EConfig } from '@ttoss/config';
-import { getTransformIgnorePatterns } from '@ttoss/test-utils';
 
 /**
  * The retrieval eval runs as a Jest project of its own, alongside `tests/unit`
@@ -19,16 +18,6 @@ export default jestE2EConfig({
   globalTeardown: '<rootDir>/../unit/globalTeardown.ts',
   setupFiles: ['<rootDir>/setupTests.ts'],
   setupFilesAfterEnv: ['<rootDir>/setupTestsAfterEnv.ts'],
-  transformIgnorePatterns: getTransformIgnorePatterns({
-    // AI SDK v7 packages (and their transitive deps) are ESM-only (no CJS
-    // `require` export condition).
-    esmModules: [
-      '@ttoss/postgresdb',
-      '@ttoss/http-server-mcp',
-      'ai',
-      '@ai-sdk/.+',
-      '@workflow/.+',
-      '@vercel/oidc',
-    ],
-  }),
+  // Every dependency is transformed: several ship ES modules only.
+  transformIgnorePatterns: [],
 });
