@@ -374,10 +374,11 @@ export const callTool = async (args: {
   // Forwarded to an HTTP tool as the `Idempotency-Key` request header (D7),
   // so a redelivered orchestration node call can be deduped downstream.
   idempotencyKey?: string;
-  // An orchestration `tool`/`poll` node passes the run's bag, so a tool reached
-  // with no agent in between still resolves its `{{context:}}` tokens. A
-  // direct `POST /tools/{id}/call` passes none.
-  toolContext?: Record<string, string>;
+  /**
+   * The `tool_context` the call carries, `undefined` for one that carries
+   * none. Required so a dispatch site cannot drop the bag by omission.
+   */
+  toolContext: Record<string, string> | undefined;
   /**
    * Who the call is metered against. Required so every dispatch site states
    * the ids it holds rather than dropping them by omission.

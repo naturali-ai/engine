@@ -176,6 +176,7 @@ const invokeToolConverter = async (args: {
       id: args.rule.tool_id!,
       action: args.rule.action ?? undefined,
       input,
+      toolContext: undefined,
       attribution: {
         sessionId: args.endUser.sessionId,
         actorId: args.endUser.actorId,
