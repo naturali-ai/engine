@@ -1,16 +1,16 @@
 import type { JsonValue } from '../json';
-import { arityOf, isIterator, MAX_ITERATED_ITEMS, readNode } from './syntax';
+import {
+  isIterator,
+  MAX_ITERATED_ITEMS,
+  readNode,
+  type SyntaxRefusal,
+} from './syntax';
 
 /** `leaf` ends a path; `any` is a value nobody declared the inside of. */
 export type PathShape = 'any' | 'leaf' | { [key: string]: PathShape };
 
 export type ExpressionProblem = {
-  code:
-    | 'bad_arity'
-    | 'bad_path'
-    | 'nested_iterator'
-    | 'too_deep'
-    | 'unknown_operator';
+  code: SyntaxRefusal['code'] | 'bad_path' | 'nested_iterator' | 'too_deep';
   /** Where in the expression, as `/operator/argument`. */
   at: string;
   message: string;
@@ -60,29 +60,6 @@ const childOf = (args: {
   };
 };
 
-const refusalOfCall = (args: {
-  operator: string;
-  args: JsonValue;
-  inIterator: boolean;
-}): Refusal | undefined => {
-  const { operator } = args;
-  const count = Array.isArray(args.args) ? args.args.length : -1;
-  const { min = 0, max = count } = arityOf(operator) ?? {};
-  if (count < min || count > max) {
-    return {
-      code: 'bad_arity',
-      message: `${operator} has the wrong arguments`,
-    };
-  }
-  if (args.inIterator && isIterator(operator)) {
-    return {
-      code: 'nested_iterator',
-      message: 'an iterator holds no other iterator',
-    };
-  }
-  return undefined;
-};
-
 const childrenOfCall = (args: {
   visit: Visit;
   operator: string;
@@ -116,12 +93,7 @@ const readVisit = (visit: Visit): Refusal | Visit[] => {
     };
   }
   const node = readNode(visit.expression);
-  if (node.type === 'unknown') {
-    return {
-      code: 'unknown_operator',
-      message: 'an object must be exactly one known operator',
-    };
-  }
+  if (node.type === 'refused') return node.refusal;
   if (node.type === 'var') {
     if (isAllowedPath({ path: node.path, roots: visit.roots })) return [];
     return {
@@ -136,19 +108,19 @@ const readVisit = (visit: Visit): Refusal | Visit[] => {
   }
   if (node.type === 'literal') return [];
   const { operator, args } = node;
-  const refusal = refusalOfCall({
-    operator,
-    args,
-    inIterator: visit.inIterator,
-  });
-  if (refusal || !Array.isArray(args)) return refusal ?? [];
+  if (visit.inIterator && isIterator(operator)) {
+    return {
+      code: 'nested_iterator',
+      message: 'an iterator holds no other iterator',
+    };
+  }
   return childrenOfCall({ visit, operator, args });
 };
 
 /**
  * What publication refuses, and the most nodes one evaluation can visit. The
  * cost holds because evaluation refuses a list over `MAX_ITERATED_ITEMS`, and
- * an answer stays small because no iterator reads another's.
+ * no iterator reads another's answer, which would multiply it at each step.
  */
 export const checkExpression = (args: {
   expression: JsonValue;

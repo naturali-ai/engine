@@ -8,45 +8,78 @@ export const isJsonObject = (value: unknown): value is JsonObject => {
 };
 
 /** The value has no canonical form, so it cannot be compared or digested. */
-export class CanonicalJsonError extends TypeError {}
+export class CanonicalJsonError extends TypeError {
+  override readonly name = 'CanonicalJsonError';
+}
 
 const MAX_DEPTH = 64;
 
-const canonicalText = (value: string): string => {
-  if (!value.isWellFormed()) {
-    throw new CanonicalJsonError('canonical JSON has no lone surrogate');
+/** Far above any observation or memory, and far below what a string can hold. */
+const MAX_LENGTH = 2 ** 20;
+
+type Writer = { text: string };
+
+const append = (args: { writer: Writer; text: string }): void => {
+  const { writer, text } = args;
+  if (writer.text.length + text.length > MAX_LENGTH) {
+    throw new CanonicalJsonError(
+      `canonical JSON has at most ${MAX_LENGTH} characters`
+    );
   }
-  return JSON.stringify(value);
+  writer.text += text;
 };
 
-const write = (args: { value: JsonValue; depth: number }): string => {
-  const { value } = args;
-  const depth = args.depth + 1;
-  if (typeof value === 'string') return canonicalText(value);
+const writeScalar = (args: {
+  writer: Writer;
+  value: null | boolean | number | string;
+}): void => {
+  const { writer, value } = args;
+  if (typeof value === 'string' && !value.isWellFormed()) {
+    throw new CanonicalJsonError('canonical JSON has no lone surrogate');
+  }
   if (typeof value === 'number' && !Number.isFinite(value)) {
     throw new CanonicalJsonError('canonical JSON has only finite numbers');
   }
-  if (typeof value !== 'object' || value === null) return JSON.stringify(value);
+  append({ writer, text: JSON.stringify(value) });
+};
+
+const write = (args: {
+  writer: Writer;
+  value: JsonValue;
+  depth: number;
+}): void => {
+  const { writer, value, depth } = args;
+  if (typeof value !== 'object' || value === null) {
+    writeScalar({ writer, value });
+    return;
+  }
   if (depth > MAX_DEPTH) {
     throw new CanonicalJsonError(
       `canonical JSON nests at most ${MAX_DEPTH} levels`
     );
   }
   if (Array.isArray(value)) {
-    const items = value.map((item) => {
-      return write({ value: item, depth });
-    });
-    return `[${items.join(',')}]`;
+    append({ writer, text: '[' });
+    for (const [index, item] of value.entries()) {
+      if (index > 0) append({ writer, text: ',' });
+      write({ writer, value: item, depth: depth + 1 });
+    }
+    append({ writer, text: ']' });
+    return;
   }
-  const members = Object.keys(value)
-    .sort()
-    .map((key) => {
-      return `${canonicalText(key)}:${write({ value: value[key], depth })}`;
-    });
-  return `{${members.join(',')}}`;
+  append({ writer, text: '{' });
+  for (const [index, key] of Object.keys(value).sort().entries()) {
+    if (index > 0) append({ writer, text: ',' });
+    writeScalar({ writer, value: key });
+    append({ writer, text: ':' });
+    write({ writer, value: value[key], depth: depth + 1 });
+  }
+  append({ writer, text: '}' });
 };
 
 /** RFC 8785: the one byte sequence of a JSON value. */
 export const canonicalJson = (value: JsonValue): string => {
-  return write({ value, depth: 0 });
+  const writer: Writer = { text: '' };
+  write({ writer, value, depth: 1 });
+  return writer.text;
 };

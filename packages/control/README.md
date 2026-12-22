@@ -20,11 +20,11 @@ coerces a value.
 - `filter`, `map`, `some` and `all` name the current item `item`; the rest of
   the scope stays readable in the body.
 
-The scope holds JSON values: finite numbers, well-formed text and at most 64
-levels, which is what `canonicalJson` accepts.
+The scope holds JSON values: finite numbers, well-formed text, at most 64
+levels and one mebibyte of text, which is what `canonicalJson` accepts.
 
 `checkExpression({ expression, roots })` runs at publication. It answers every
-problem with its place (undeclared `var` paths, unknown operators, wrong
+problem with its place (undeclared `var` paths, numbers that are not finite, malformed text, unknown operators, wrong
 arguments, an iterator inside another) and the most nodes one evaluation can visit.
 
 `conformance/expr.json` holds one vector per rule, as data, for any other

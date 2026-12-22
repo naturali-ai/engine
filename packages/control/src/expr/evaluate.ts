@@ -15,13 +15,6 @@ type Call = {
   evaluate: Evaluate;
 };
 
-const unknownOperator = (): ExpressionError => {
-  return new ExpressionError({
-    reason: 'unknown_operator',
-    message: 'an object must be exactly one known operator',
-  });
-};
-
 const readPath = (args: { path: JsonValue; scope: JsonObject }): JsonValue => {
   if (typeof args.path !== 'string') throw mismatch('a literal path');
   let value: JsonValue = args.scope;
@@ -77,13 +70,15 @@ export const evaluate: Evaluate = ({ expression, scope }) => {
   const node = readNode(expression);
   if (node.type === 'literal') return node.value;
   if (node.type === 'var') return readPath({ path: node.path, scope });
-  if (node.type === 'unknown') throw unknownOperator();
+  if (node.type === 'refused') {
+    const { code: reason, message } = node.refusal;
+    throw new ExpressionError({ reason, message });
+  }
   if (node.type === 'list') {
     return node.items.map((item) => {
       return evaluate({ expression: item, scope });
     });
   }
-  if (!Array.isArray(node.args)) throw mismatch('a list of arguments');
   const call = { operator: node.operator, args: node.args, scope, evaluate };
   if (isIterator(node.operator)) return evaluateIterator(call);
   if (!Object.hasOwn(OPERATORS, node.operator)) return evaluateLazy(call);

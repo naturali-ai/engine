@@ -121,6 +121,110 @@ describe('evaluate', () => {
     }
   });
 
+  test('stays total when operators compose', () => {
+    // A linear congruential generator, so that a failure repeats.
+    let seed = 20;
+    const below = (limit: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % limit;
+    };
+    const pick = <Item>(items: Item[]) => {
+      return items[below(items.length)];
+    };
+    const values: JsonObject = {
+      nothing: null,
+      yes: true,
+      number: 2,
+      text: 'a',
+      long: 'x'.repeat(16_384),
+      time: '2026-01-31T23:59:59.999Z',
+      list: Array.from({ length: MAX_ITERATED_ITEMS }, (_item, index) => {
+        return index % 7;
+      }),
+      rows: [
+        { id: 'a', n: 1 },
+        { id: 'b', n: 2 },
+      ],
+    };
+    const leaves: JsonValue[] = [
+      ...Object.keys(values).map((name) => {
+        return { var: name };
+      }),
+      ...[true, 1, 'id', JSON.parse('1e400')],
+    ];
+    const iterators = ['filter', 'map', 'some', 'all'];
+    const operators = [...Object.keys(OPERATORS), 'if', 'and', 'or'];
+    const generate = (depth: number, inItem: boolean): JsonValue => {
+      if (depth === 0 || below(4) === 0) {
+        return inItem && below(2) ? { var: 'item' } : pick(leaves);
+      }
+      if (below(5) === 0) return [generate(depth - 1, inItem)];
+      if (!inItem && below(3) === 0) {
+        const list = pick([{ var: 'list' }, { var: 'rows' }]);
+        return { [pick(iterators)]: [list, generate(depth - 1, true)] };
+      }
+      const operator = pick(operators);
+      const { min } = OPERATORS[operator] ?? { min: operator === 'if' ? 3 : 2 };
+      return {
+        [operator]: Array.from({ length: min }, () => {
+          return generate(depth - 1, inItem);
+        }),
+      };
+    };
+    const shapes = Object.fromEntries(
+      Object.keys(values).map((name): [string, PathShape] => {
+        return [name, 'any'];
+      })
+    );
+
+    let answered = 0;
+    for (let round = 0; round < 3000; round += 1) {
+      const expression = generate(4, false);
+      const { problems } = checkExpression({ expression, roots: shapes });
+      if (problems.length > 0) continue;
+      const reason = reasonOf(() => {
+        const answer = evaluate({ expression, scope: values });
+        expect(JSON.parse(JSON.stringify(answer))).toEqual(answer);
+      });
+      answered += reason === undefined ? 1 : 0;
+    }
+    expect(answered).toBeGreaterThan(300);
+  });
+
+  test('refuses to compare an item with no practical canonical form', () => {
+    const list = Array.from({ length: MAX_ITERATED_ITEMS }, () => {
+      return 1;
+    });
+    const expression = {
+      set_union: [[{ map: [{ var: 'list' }, { var: 'big' }] }], []],
+    };
+    expect(
+      reasonOf(() => {
+        return evaluate({
+          expression,
+          scope: { list, big: 'x'.repeat(2_100_000) },
+        });
+      })
+    ).toBe('not_canonical');
+  });
+
+  test.each<[string, string]>([
+    ['{"+":[]}', 'bad_arity'],
+    ['{"if":[true]}', 'bad_arity'],
+    ['{"and":true}', 'bad_arity'],
+    ['1e400', 'bad_literal'],
+    ['{"if":[true,-1e400,1]}', 'bad_literal'],
+    ['{"==":["\\ud800","a"]}', 'bad_literal'],
+  ])('refuses %s at publication and at evaluation', (text, code) => {
+    const expression: JsonValue = JSON.parse(text);
+    expect(codesOf(expression)).toEqual([code]);
+    expect(
+      reasonOf(() => {
+        return evaluate({ expression, scope });
+      })
+    ).toBe(code);
+  });
+
   test('leaves the scope unchanged', () => {
     const before = structuredClone(scope);
     for (const { expression } of vectors) {
@@ -288,6 +392,22 @@ describe('canonicalJson', () => {
     ).toBe(
       '{"\\r":2,"1":3,"numbers":[333333333.3333333,1e+30,4.5,0.002,1e-27,0],"\u20ac":1,"\u{1f600}":4,"\ufb33":5}'
     );
+  });
+
+  test('writes at most one mebibyte of text, however it is made up', () => {
+    const limit = 2 ** 20;
+    expect(canonicalJson('x'.repeat(limit - 2))).toHaveLength(limit);
+    for (const value of [
+      'x'.repeat(limit - 1),
+      Array.from({ length: limit / 2 }, () => {
+        return 1;
+      }),
+      { ['x'.repeat(limit)]: 1 },
+    ]) {
+      expect(() => {
+        return canonicalJson(value);
+      }).toThrow(/canonical JSON has at most/);
+    }
   });
 
   test('nests at most 64 levels, however deep the value is', () => {
