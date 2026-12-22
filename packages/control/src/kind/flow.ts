@@ -99,14 +99,14 @@ const stepsOf = (kind: Kind, state: string): Step[] => {
   const { confirm, timeout } = kind.machine.states[state];
   const at = `/machine/states/${state}`;
   const exits = Object.entries(confirm ?? {}).flatMap(([event, rows]) => {
-    return rows.map(({ to }, index): Step => {
+    return rows.map(({ to, status }, index): Step => {
       return {
         at: `${at}/confirm/${event}/${index}`,
         from: state,
         to,
         effect: 'confirms',
         assured: false,
-        waits: false,
+        waits: kind.events[event].class === 'clock' && status === 'WAIT',
       };
     });
   });

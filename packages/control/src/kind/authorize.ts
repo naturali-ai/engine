@@ -9,6 +9,8 @@ export type Principal = { type: string; id: string; kind: PrincipalKind };
 /** The one event no kind declares: it ends the line. */
 const CLOSE = 'close';
 
+const PRINCIPAL_KINDS = ['agent', 'human', 'service'];
+
 const rolesThatSend = (kind: Kind, type: string): string[] => {
   return Object.keys(kind.roles).filter((name) => {
     const role = kind.roles[name];
@@ -28,6 +30,9 @@ export const authorize = (args: {
   principal: Principal;
 }): 'allowed' | 'forbidden' => {
   const { kind, config, type, principal } = args;
+  if (!isJsonObject(principal) || !PRINCIPAL_KINDS.includes(principal.kind)) {
+    return 'forbidden';
+  }
   const bindings = own(config, 'roles');
   const allowed = rolesThatSend(kind, type).some((name) => {
     const kinds = kind.roles[name].principal_kind;

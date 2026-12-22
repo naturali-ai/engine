@@ -165,6 +165,18 @@ describe('validateKind', () => {
     );
   });
 
+  test.each<JsonValue>([1, 10 ** 9, { var: 'memory.open_action' }])(
+    'accepts a deadline of %j',
+    (after) => {
+      accepted(
+        change({
+          kind: 'restock',
+          set: { '/machine/states/ordered/timeout/after': after },
+        })
+      );
+    }
+  );
+
   test('keeps the extension and ignores what is in it', () => {
     accepted(change({ kind: 'restock', set: { '/x': { any: [1] } } }));
   });
@@ -281,6 +293,8 @@ describe('validateConfig', () => {
       '/roles/reviewer/0',
     ],
     ['a role nobody declared', { boss: bind('z') }, '/roles/boss'],
+    ['an inherited name', { toString: bind('z') }, '/roles/toString'],
+    ['a name with a slash', { 'a/b~c': bind('z') }, '/roles/a~1b~0c'],
   ])('refuses a role bound to %s', (_name, edit, at) => {
     const roles = { ...RESTOCK_CONFIG.roles, ...edit };
     expect(check({ ...RESTOCK_CONFIG, roles })).toEqual({
@@ -312,6 +326,17 @@ describe('validateConfig', () => {
     expect(
       validateConfig({ kind, config: RESTOCK_CONFIG }).problems
     ).toMatchObject([{ code: 'invariant_violated' }]);
+  });
+
+  test('accepts exactly 64 KiB', () => {
+    const sized = (length: number) => {
+      return { ...RESTOCK_CONFIG, subject: 'a'.repeat(length) };
+    };
+    const room = 64 * 1024 - canonicalJson(sized(0)).length;
+    expect(check(sized(room)).places).toEqual([]);
+    expect(check(sized(room + 1)).places).toEqual([
+      { code: 'too_large', at: '' },
+    ]);
   });
 
   test('refuses a config over 64 KiB', () => {
@@ -426,6 +451,15 @@ describe('authorize', () => {
       ).toBe('forbidden');
     }
   });
+
+  test.each([null, undefined, {}, { type: 'user', id: 'p' }, 'p'])(
+    'the principal %j is nobody',
+    (principal) => {
+      const kind = accepted(kindJson('four-eyes'));
+      const request = { kind, config: FOUR_EYES_CONFIG, type: 'close' };
+      expect(authorize({ ...request, principal } as never)).toBe('forbidden');
+    }
+  );
 
   test('a config with no roles authorizes nobody', () => {
     const kind = accepted(kindJson('four-eyes'));

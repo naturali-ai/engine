@@ -450,7 +450,14 @@ describe('checkExpression', () => {
     expect(cost({ some: [{ var: 'memory.approvers' }, true] })).toBe(
       2 + MAX_LIST_ITEMS
     );
-    expect(cost({ set_union: [[], []] })).toBe(2 + MAX_LIST_ITEMS);
+    for (const operator of [
+      'set_union',
+      'set_difference',
+      'set_intersection',
+    ]) {
+      expect(cost({ [operator]: [[], []] })).toBe(2 + 4096);
+    }
+    expect(cost({ distinct_by: [[], 'id'] })).toBe(2 + 4096);
   });
 
   test('checks a list as long as a kind can hold', () => {

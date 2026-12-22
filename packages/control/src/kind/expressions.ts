@@ -117,12 +117,18 @@ const groupsOf = (kind: Kind): Group[] => {
         return entriesOf(`/inputs/${index}/observation`, queries);
       }),
     },
-    ...Object.entries(kind.machine.states).flatMap(([name, { timeout }]) => {
-      if (!timeout) return [];
-      const at = `/machine/states/${name}/timeout/after`;
-      const expressions = [{ at, expression: timeout.after }];
-      return [{ at, roots: roots.deadline, expressions }];
-    }),
+    {
+      // Together: the config is checked against every deadline.
+      at: '/machine/states',
+      roots: roots.deadline,
+      expressions: Object.entries(kind.machine.states).flatMap(
+        ([name, { timeout }]) => {
+          if (!timeout) return [];
+          const at = `/machine/states/${name}/timeout/after`;
+          return [{ at, expression: timeout.after }];
+        }
+      ),
+    },
     ...confirmsOf(kind).map(({ at, rows }) => {
       const expressions = conditionsOf(at, rows);
       return { at, roots: roots.evidence, expressions };

@@ -18,11 +18,11 @@ const read = (...segments) => {
   return fs.readFileSync(path.join(...segments), 'utf-8');
 };
 
-/** Every module a source names: `from`, a bare import, `import()`, `require`. */
+/** Every module a source names. No specifier has a space, and a text may. */
 const specifiersOf = (source) => {
   return [
     ...stripComments(source).matchAll(
-      /(?:\bfrom|\bimport|\brequire(?:\.resolve)?)\s*\(?\s*(['"`])([^'"`]+)\1/g
+      /(?:\bfrom|\bimport(?:\.\w+)?|\brequire(?:\.resolve)?)\s*\(?\s*(['"`])([^'"`\s]+)\1/g
     ),
   ].map(([, , specifier]) => {
     return specifier;
@@ -48,18 +48,45 @@ const coreOffences = ({ file, source }) => {
   return [...imports, ...globals];
 };
 
+/** What a specifier names on disk: relative, or by the `src/*` alias. */
+const targetOf = ({ file, specifier }) => {
+  if (specifier.startsWith('.')) {
+    return path.resolve(path.dirname(file), specifier);
+  }
+  const [name] = path.relative(packagesDir, file).split(path.sep);
+  return path.resolve(packagesDir, name, specifier);
+};
+
 /** Only the public entry: never a file inside the package. */
 const hostOffences = ({ file, source }) => {
   return specifiersOf(source).filter((specifier) => {
+    const target = targetOf({ file, specifier });
     return (
       /^@naturali\/control\/./.test(specifier) ||
       /(?:^|\/)packages\/control(?:\/|$)/.test(specifier) ||
-      (specifier.startsWith('.') &&
-        path
-          .resolve(path.dirname(file), specifier)
-          .startsWith(`${controlDir}${path.sep}`))
+      target === controlDir ||
+      target.startsWith(`${controlDir}${path.sep}`)
     );
   });
+};
+
+/** Every source of the other packages, new ones too, wherever it is. */
+const hostSources = () => {
+  return execFileSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard'],
+    { cwd: packagesDir, encoding: 'utf-8', maxBuffer: 2 ** 26 }
+  )
+    .split('\n')
+    .filter((entry) => {
+      return /\.(?:[cm]?[jt]sx?)$/.test(entry) && !entry.startsWith('control/');
+    })
+    .map((entry) => {
+      return path.join(packagesDir, entry);
+    })
+    .filter((file) => {
+      return fs.existsSync(file);
+    });
 };
 
 const sourcesUnder = (dir) => {
@@ -142,6 +169,10 @@ describe('control hosts', () => {
         require.resolve('../../../control//src/digest');
         import { digest } from '@naturali/control';
         import { x } from '../control';
+        const label = 'read from ';
+        export { digest } from '../../../control/src/label';
+        import { digest } from 'src/../../control/src/alias';
+        import.defer('../../../control');
       `,
       }),
       [
@@ -149,19 +180,15 @@ describe('control hosts', () => {
         '../../../control/src/digest',
         '../../../control/./conformance/kinds/restock.json',
         '../../../control//src/digest',
+        '../../../control/src/label',
+        'src/../../control/src/alias',
+        '../../../control',
       ]
     );
   });
 
   test('import only the public entry', () => {
-    const hosts = fs.readdirSync(packagesDir).filter((name) => {
-      return name !== 'control';
-    });
-    const files = [];
-    for (const name of hosts) {
-      files.push(...sourcesUnder(path.join(packagesDir, name, 'src')));
-      files.push(...sourcesUnder(path.join(packagesDir, name, 'tests')));
-    }
+    const files = hostSources();
     assert.ok(files.length > 0);
     for (const file of files) {
       assert.deepEqual(hostOffences({ file, source: read(file) }), [], file);

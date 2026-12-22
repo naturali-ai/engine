@@ -6,7 +6,7 @@ import {
   type JsonValue,
   measureJson,
 } from '../json';
-import { compileSchema } from '../schema';
+import { compileSchema, pointerStep } from '../schema';
 import { deadlineProblems } from './deadline';
 import { own } from './machine';
 import type { Kind } from './types';
@@ -51,7 +51,7 @@ const roleProblems = (kind: Kind, config: JsonObject): ConfigProblem[] => {
   }
   for (const role of Object.keys(roles)) {
     if (!Object.hasOwn(kind.roles, role)) {
-      refuse(`/${role}`, 'the kind declares no such role');
+      refuse(pointerStep(role), 'the kind declares no such role');
     }
   }
   for (const role of Object.keys(kind.roles)) {

@@ -34,7 +34,7 @@ more than 2^20 characters.
 
 `checkExpression({ expression, roots })` runs at publication. It answers the
 problems it finds, each with its place, and a bound on the nodes one evaluation
-can visit, where a set operator or `distinct_by` counts as 256. It does not look inside a part it refuses. It refuses:
+can visit, where a set operator or `distinct_by` counts as 4096. It does not look inside a part it refuses. It refuses:
 
 - a `var` that is not a literal, declared path of at most 1024 characters, made
   of names (`[A-Za-z_][A-Za-z0-9_-]*`) joined by dots, or that names a whole

@@ -121,14 +121,14 @@ const needsProblems = (kind: Kind): KindProblem[] => {
   return handlersOf(kind).flatMap(({ at, event, handler }) => {
     const isClock = own(kind.events, event)?.class === 'clock';
     const isSilent = isClock && kind.inputs.length > 0 && !handler.needs;
-    const isLost = !!handler.needs?.length && !handler.on_missing;
-    if (!isSilent && !isLost) return [];
+    const isOdd = !!handler.needs?.length !== !!handler.on_missing;
+    if (!isSilent && !isOdd) return [];
     return [
       {
         code: 'needs_missing' as const,
         at,
         message:
-          'a clock handler names its `needs`, or `[]`, and `on_missing` says what it decides without them',
+          'a clock handler names its `needs`, or `[]`; `on_missing` says what a handler with needs decides without them',
       },
     ];
   });

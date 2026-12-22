@@ -1,4 +1,4 @@
-import type { JsonValue } from '../json';
+import { type JsonValue, MAX_CANONICAL_LENGTH } from '../json';
 import { COMPARES_ITEMS, MAX_LIST_ITEMS } from './operators';
 import { isIterator, readNode, type SyntaxRefusal } from './syntax';
 
@@ -84,11 +84,14 @@ const childrenOfCall = (args: {
   ];
 };
 
+/** One node for each 256 characters such an operator may write. */
+const COMPARISON_COST = MAX_CANONICAL_LENGTH / 256;
+
 const weightOf = (expression: JsonValue): number => {
   const node = readNode(expression);
   const compares =
     node.type === 'call' && COMPARES_ITEMS.includes(node.operator);
-  return compares ? MAX_LIST_ITEMS : 1;
+  return compares ? COMPARISON_COST : 1;
 };
 
 const readVisit = (visit: Visit): Refusal | Visit[] => {

@@ -1423,5 +1423,291 @@
       "code": "bad_settle",
       "at": "/machine/states/review_overdue/on/settle/rows/0/settle"
     }
+  },
+  {
+    "name": "an on_missing with nothing to miss",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_overdue/on/settle/on_missing": {
+        "status": "OK",
+        "reason": "resolved",
+        "to": "normal"
+      }
+    },
+    "problem": {
+      "code": "needs_missing",
+      "at": "/machine/states/review_overdue/on/settle"
+    }
+  },
+  {
+    "name": "two states that wait for each other by evidence",
+    "kind": "restock",
+    "set": {
+      "/machine/states/pa": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "c",
+              "when": {
+                "==": [1, 1]
+              },
+              "status": "WAIT",
+              "reason": "in_review",
+              "to": "pb"
+            }
+          ]
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "OK",
+                "reason": "level_ok"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/pb": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "c",
+              "when": {
+                "==": [1, 1]
+              },
+              "status": "WAIT",
+              "reason": "in_review",
+              "to": "pa"
+            }
+          ]
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "OK",
+                "reason": "level_ok"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/pa"
+    }
+  },
+  {
+    "name": "a deadline that has no answer",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/after": {
+        "+": ["a", 1]
+      }
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/machine/states/ordered/timeout/after"
+    }
+  },
+  {
+    "name": "a deadline one second too long",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/after": 1000000001
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/machine/states/ordered/timeout/after"
+    }
+  },
+  {
+    "name": "a query that reads the time",
+    "kind": "restock",
+    "set": {
+      "/inputs/0/observation/subject": {
+        "var": "now"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/inputs/0/observation/subject"
+    }
+  },
+  {
+    "name": "the time of a list of readings",
+    "kind": "restock",
+    "set": {
+      "/inputs/0/pick": "all",
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "is_null": [
+          {
+            "var": "inputs.level.observed_at"
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/normal/on/tick/rows/0/when/is_null/0"
+    }
+  },
+  {
+    "name": "a path inside a scalar",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            {
+              "var": "config.min.x"
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "a role of no kind of principal",
+    "kind": "restock",
+    "set": {
+      "/roles/meter/principal_kind": []
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/roles/meter/principal_kind"
+    }
+  },
+  {
+    "name": "the reason action_too_large of the core",
+    "kind": "restock",
+    "set": {
+      "/reasons/action_too_large": "x"
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/reasons/action_too_large"
+    }
+  },
+  {
+    "name": "the reason evaluation_failed of the core",
+    "kind": "restock",
+    "set": {
+      "/reasons/evaluation_failed": "x"
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/reasons/evaluation_failed"
+    }
+  },
+  {
+    "name": "the reason memory_invalid of the core",
+    "kind": "restock",
+    "set": {
+      "/reasons/memory_invalid": "x"
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/reasons/memory_invalid"
+    }
+  },
+  {
+    "name": "the reason memory_too_large of the core",
+    "kind": "restock",
+    "set": {
+      "/reasons/memory_too_large": "x"
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/reasons/memory_too_large"
+    }
+  },
+  {
+    "name": "deadlines that compare too many lists together",
+    "kind": "restock",
+    "set": {
+      "/machine/states/blind/timeout/after": {
+        "len": [
+          [
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            }
+          ]
+        ]
+      },
+      "/machine/states/ordered/timeout/after": {
+        "len": [
+          [
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            }
+          ]
+        ]
+      }
+    },
+    "problem": {
+      "code": "too_costly",
+      "at": "/machine/states"
+    }
   }
 ]

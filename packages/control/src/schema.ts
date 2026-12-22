@@ -15,7 +15,7 @@ const createAjv = (): Ajv2020 => {
 
 export type Mismatch = { at: string; message: string };
 
-const pointerStep = (name: string): string => {
+export const pointerStep = (name: string): string => {
   return `/${name.replaceAll('~', '~0').replaceAll('/', '~1')}`;
 };
 
