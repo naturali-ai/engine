@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.195.0](https://github.com/naturali-ai/engine/compare/v0.194.3...v0.195.0) (2026-12-22)
+
+### Features
+
+* **server:** record the policies a deployment's own resource carries ([#2673](https://github.com/naturali-ai/engine/issues/2673)) ([f8c9331](https://github.com/naturali-ai/engine/commit/f8c9331d2cceb2cea1642600147713c4f97559fe))
+
 ## [0.194.3](https://github.com/naturali-ai/engine/compare/v0.194.2...v0.194.3) (2026-12-22)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
