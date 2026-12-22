@@ -12,10 +12,13 @@ Private to this workspace.
 semantics. For an expression that `checkExpression` accepts and a scope that
 `canonicalJson` accepts, it answers or throws an `ExpressionError` with a
 `reason`. It never coerces a value. The host makes both checks before calling:
-without them, `evaluate` promises nothing.
+without them it still refuses an unknown operator, wrong arguments and a bad
+literal, with the same code as the check, and promises nothing else.
 
-- An absent value reads as `null`. Comparing `null` is an error; test it with
-  `is_null`.
+- An absent value reads as `null`. Comparing `null` (`==`, `!=`, an order, the
+  first argument of `in`) is an error; test it with `is_null`.
+- The set operators and `distinct_by` compare items by their canonical JSON, so
+  there two `null` are the same.
 - Order compares two numbers or two times written `YYYY-MM-DDTHH:MM:SS.sssZ`.
 - `if`, `and` and `or` stop at the answer and accept only booleans.
 - `in` searches a list, never a text.
@@ -32,7 +35,9 @@ more than 2^20 characters.
 `checkExpression({ expression, roots })` runs at publication. It answers every
 problem with its place, and the most nodes one evaluation can visit. It refuses:
 
-- a `var` that is not a literal, declared path of at most 1024 characters;
+- a `var` that is not a literal, declared path of at most 1024 characters, made
+  of names (`[A-Za-z_][A-Za-z0-9_-]*`) joined by dots, or that names a whole
+  root with declared members;
 - a number that is not finite, or a text that is malformed or over 4096
   characters;
 - an unknown operator, or one with the wrong arguments;

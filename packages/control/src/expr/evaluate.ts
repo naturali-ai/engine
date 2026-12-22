@@ -60,7 +60,7 @@ const evaluateIterator = (args: Call): JsonValue => {
 
 /**
  * The answer of a checked expression over a scope that `canonicalJson` accepts,
- * or an `ExpressionError`: never a coerced value. An absent value reads as `null`, which only `is_null` accepts.
+ * or an `ExpressionError`: never a coerced value. An absent value reads as `null`, which no comparison accepts.
  */
 export const evaluate: Evaluate = ({ expression, scope }) => {
   const node = readNode(expression);

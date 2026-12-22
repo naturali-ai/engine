@@ -271,6 +271,18 @@ describe('evaluate', () => {
     ).toBe('list_too_long');
   });
 
+  test('refuses a path over 1024 characters', () => {
+    const open: Record<string, PathShape> = { a: 'any' };
+    const problemsOf = (length: number) => {
+      return checkExpression({
+        expression: { var: 'a.'.padEnd(length, 'b') },
+        roots: open,
+      }).problems;
+    };
+    expect(problemsOf(1024)).toEqual([]);
+    expect(problemsOf(1025)).toHaveLength(1);
+  });
+
   test('refuses a text literal over 4096 characters', () => {
     expect(codesOf('x'.repeat(4096))).toEqual([]);
     expect(codesOf('x'.repeat(4097))).toEqual(['bad_literal']);
@@ -297,6 +309,22 @@ describe('evaluate', () => {
       MAX_LIST_ITEMS
     );
     expect(reads).toBe(1);
+  });
+
+  test('binds item only in the body, over an item of the host', () => {
+    const list = { var: 'list' };
+    const item = { var: 'item' };
+    expect(
+      evaluate({
+        expression: [
+          item,
+          { map: [list, item] },
+          { map: [[item], item] },
+          item,
+        ],
+        scope: { item: 'host', list: [1, 2] },
+      })
+    ).toEqual(['host', [1, 2], ['host'], 'host']);
   });
 
   test('leaves the scope unchanged', () => {
