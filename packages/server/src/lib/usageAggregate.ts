@@ -333,8 +333,11 @@ export const rollUpUsageTotals = async (
   filter: EventFilter,
   options?: { transaction?: Transaction }
 ): Promise<UsageTotals> => {
+  const totals = loadWindowTotals(filter, options);
+  // A transaction's one connection runs one query at a time.
+  if (options?.transaction) await totals;
   const [windowTotals, components] = await Promise.all([
-    loadWindowTotals(filter, options),
+    totals,
     loadWindowComponents(filter, options),
   ]);
   const bucket = totalsFrom({

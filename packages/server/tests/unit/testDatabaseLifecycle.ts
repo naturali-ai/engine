@@ -5,6 +5,7 @@ import { app } from 'src/app';
 import { initializeDatabase } from 'src/db';
 import { closeGenerationWakeup } from 'src/lib/generationWakeup';
 import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { stopQueueWorker } from 'src/lib/queue';
 
 import {
   createTestDatabase,
@@ -12,6 +13,9 @@ import {
   readTemplateDatabase,
   readTestDatabaseConnection,
 } from './testDatabase';
+
+/** Bounds the wait for an item a test left blocked. */
+const QUEUE_STOP_MS = 5000;
 
 /**
  * Registers the per-file database lifecycle on the surrounding suite: clone the
@@ -58,9 +62,10 @@ export const installTestDatabase = (args?: {
   });
 
   afterAll(async () => {
-    // A cascade a request started may still be draining; let it finish
-    // before its connection goes.
+    // A cascade or a queue drain a request started may still be running; let it
+    // finish before its connection goes.
     await flushPlaybookExecutions();
+    await stopQueueWorker({ timeoutMs: QUEUE_STOP_MS });
     await closeGenerationWakeup();
     await sequelize?.close();
 
