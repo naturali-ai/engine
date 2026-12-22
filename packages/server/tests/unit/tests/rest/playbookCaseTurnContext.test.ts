@@ -25,6 +25,7 @@ import { authenticatedTestClient } from '../../testClient';
 const script = createTurnScript();
 /** Opens a case's list of what others changed in it. */
 const OUTSIDE = 'Changed outside this conversation since your last answer';
+const EARLIER = 'Changed outside this conversation before your last answer';
 const stubPromise = startChatCompletionStub({ reply: script.reply });
 
 const manual = (name: string) => {
@@ -693,7 +694,7 @@ describe('Playbook case context on an agent turn', () => {
       expect(block).not.toContain('"real"');
     });
 
-    test('a change is named once, on the first turn after it', async () => {
+    test('a change is new on the first turn after it, and earlier on the next ones', async () => {
       const { caseId, sessionId } = await askedForApproval();
       await approveDecision({
         token: adminToken,
@@ -701,8 +702,47 @@ describe('Playbook case context on an agent turn', () => {
       });
       await flushPlaybookExecutions();
 
-      expect(await nextBlock(sessionId)).toContain(OUTSIDE);
-      expect(await nextBlock(sessionId)).not.toContain(OUTSIDE);
+      const { created_at } = await lastEntry(caseId);
+
+      const first = await nextBlock(sessionId);
+      expect(first).toContain(OUTSIDE);
+      expect(first).not.toContain(EARLIER);
+      for (const block of [
+        await nextBlock(sessionId),
+        await nextBlock(sessionId),
+      ]) {
+        expect(block).not.toContain(OUTSIDE);
+        expect(block).toContain(EARLIER);
+        expect(block).toMatch(
+          new RegExp(`- ${caseId}/approve: approved at ${created_at}$`, 'm')
+        );
+      }
+    });
+
+    test('an earlier approval of a value replaced since is not named', async () => {
+      const { caseId, sessionId } = await askedForApproval();
+      await approveDecision({
+        token: adminToken,
+        id: await pendingDecision(caseId),
+      });
+      await flushPlaybookExecutions();
+      expect(await nextBlock(sessionId)).toContain('approved at');
+      const replaced = await asAdmin()
+        .post(`/api/v1/playbook-cases/${caseId}/inputs`)
+        .send({
+          inputs: [
+            {
+              node_id: 'regime',
+              name: 'regime',
+              value: 'real',
+              expected_revision: 1,
+            },
+          ],
+        });
+      expect(replaced.status).toBe(200);
+      await flushPlaybookExecutions();
+
+      expect(await nextBlock(sessionId)).not.toContain('approved at');
     });
 
     test('an input the conversation wrote is not an outside one', async () => {
@@ -741,6 +781,7 @@ describe('Playbook case context on an agent turn', () => {
 
       expect(block).toContain('is finished');
       expect(block).not.toContain(OUTSIDE);
+      expect(block).not.toContain(EARLIER);
       expect(await lastEntry(caseId)).toMatchObject({
         kind: 'confirmation',
         session_id: sessionId,
