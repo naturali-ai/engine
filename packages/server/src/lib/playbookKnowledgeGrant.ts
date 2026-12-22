@@ -65,11 +65,15 @@ export const knowledgeGrantProblems = async (args: {
  * case whose playbook version's grant denies reading its knowledge.
  */
 export const deniedKnowledgeNote = (
-  denied: { caseId: string; playbook: string; version: number }[]
+  denied: {
+    caseId: string;
+    playbook: { name: string; publicId: string };
+    version: number;
+  }[]
 ): string | null => {
   if (denied.length === 0) return null;
   const lines = denied.map(({ caseId, playbook, version }) => {
-    return `- Case ${caseId}: playbook ${playbook} (version ${version}) declares knowledge, but its policy_ids do not allow ${KNOWLEDGE_ACTION}.`;
+    return `- Case ${caseId}: playbook ${playbook.name} (playbook_id ${playbook.publicId}, version ${version}) declares knowledge, but its policy_ids do not allow ${KNOWLEDGE_ACTION}.`;
   });
   return [
     'This knowledge was not read for this turn:',
