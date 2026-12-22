@@ -1,11 +1,10 @@
-import { flushTaskAutomations } from 'src/lib/tasks';
-
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import {
   type ChatRequest,
   createTurnScript,
   startChatCompletionStub,
 } from '../../fixtures/chatCompletionStub';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient } from '../../testClient';
 
 /**

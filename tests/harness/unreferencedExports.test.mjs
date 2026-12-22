@@ -50,7 +50,6 @@ const TEST_SEAMS = [
   'packages/server/src/lib/runStatus.ts RUN_STATUSES',
   'packages/server/src/lib/projectDependents.ts PROJECT_PARENT_SCOPED_MODELS',
   'packages/server/src/lib/projectPauseActions.ts flushProjectResumes',
-  'packages/server/src/lib/tasks.ts flushTaskAutomations',
   'packages/server/src/lib/traceContentPolicy.ts GENERATION_PROGRESS_COLUMNS',
   'packages/server/src/lib/usageRequests.ts resetRequestCounters',
   'packages/server/src/lib/vertexAwsCredentials.ts resetAwsExternalAccountAuthClientCache',

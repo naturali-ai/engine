@@ -6,12 +6,8 @@ import { DomainError } from 'src/errors';
 import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
 import * as orchestrationEngineModule from 'src/lib/orchestrationEngine';
 import { wakeDueRuns } from 'src/lib/orchestrationScheduler';
-import { flushTaskAutomations } from 'src/lib/tasks';
 import * as tasksAutomationModule from 'src/lib/tasksAutomation';
-import {
-  reconcileOrphanedDispatches,
-  sweepStalledTasks,
-} from 'src/lib/tasksScheduler';
+import { queueUnheardDispatches } from 'src/lib/tasksUnqueuedWork';
 
 import { expectAdminListSpansProjects } from '../../fixtures/adminUnscopedList';
 import {
@@ -21,6 +17,10 @@ import {
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { asWire, captureEvents } from '../../fixtures/eventCapture';
 import { pollGet, pollUntil } from '../../fixtures/poll';
+import {
+  flushTaskAutomations,
+  passDueDeadlines,
+} from '../../fixtures/taskAutomations';
 import { mockCreateGeneration } from '../../setupTestsAfterEnv';
 import {
   authenticatedTestClient,
@@ -81,6 +81,11 @@ const pollHistory = (args: {
     },
     predicate: args.predicate,
   });
+};
+
+/** A clock past the grace a settled run is given to be routed on its own. */
+const pastGrace = () => {
+  return new Date(Date.now() + 120_000);
 };
 
 describe('Tasks', () => {
@@ -2756,12 +2761,9 @@ describe('Tasks', () => {
       expect(settled.status).toBe('closed');
     });
 
-    test('a dispatched run that settled while no in-process awaiter existed is reconciled and routed (restart recovery)', async () => {
-      // The run survives a restart because the scheduler owns its wake;
-      // the task awaiting it does not. `runDispatch` resolves through an
-      // in-process poll loop tracked only in memory, so a restart while the run
-      // is `sleeping` — a state that can last hours — loses it. The run then
-      // completes with nobody listening and the task is stranded `running`.
+    test('a dispatched run that settled with no queue item naming it is queued and routed', async () => {
+      // The previous release waits for a run in memory. A task it dispatched
+      // before it stopped has a settled run and no item to route it.
       const orchestrationId = (
         await authenticatedTestClient(userToken)
           .post('/api/v1/orchestrations')
@@ -2850,7 +2852,7 @@ describe('Tasks', () => {
         { where: { publicId: taskId } }
       );
 
-      const claimed = await reconcileOrphanedDispatches();
+      const claimed = await queueUnheardDispatches({ now: pastGrace() });
       expect(claimed).toBe(1);
 
       const recovered = await pollTask({
@@ -2948,7 +2950,7 @@ describe('Tasks', () => {
         { where: { publicId: taskId } }
       );
 
-      expect(await reconcileOrphanedDispatches()).toBe(1);
+      expect(await queueUnheardDispatches({ now: pastGrace() })).toBe(1);
 
       const recovered = await pollTask({
         token: userToken,
@@ -3048,7 +3050,7 @@ describe('Tasks', () => {
         { where: { publicId: taskId } }
       );
 
-      expect(await reconcileOrphanedDispatches()).toBe(0);
+      expect(await queueUnheardDispatches()).toBe(0);
 
       const untouched = await authenticatedTestClient(userToken).get(
         `/api/v1/tasks/${taskId}`
@@ -3058,7 +3060,7 @@ describe('Tasks', () => {
     });
 
     test('an agent dispatch, and a dispatch with no id yet, are both left to the live path', async () => {
-      // Two shapes the reconciler must decline: an `agent` dispatch parked in
+      // Two shapes the sweep must decline: an `agent` dispatch parked in
       // `requires_action` is legitimately outstanding and indistinguishable from
       // an orphan here, and an `id: null` dispatch has no record to look up yet.
       const workflowId = (
@@ -3090,7 +3092,7 @@ describe('Tasks', () => {
           await authenticatedTestClient(userToken).post('/api/v1/tasks').send({
             project_id: projectId,
             workflow_id: workflowId,
-            title: 'not the reconciler’s business',
+            title: 'not the sweep’s business',
             payload: {},
           })
         ).body.id;
@@ -3117,7 +3119,7 @@ describe('Tasks', () => {
         status: 'running',
       });
 
-      expect(await reconcileOrphanedDispatches()).toBe(0);
+      expect(await queueUnheardDispatches()).toBe(0);
 
       for (const id of [agentTaskId, noIdTaskId]) {
         const untouched = await authenticatedTestClient(userToken).get(
@@ -3128,11 +3130,10 @@ describe('Tasks', () => {
       }
     });
 
-    test('a live dispatch inside its grace window is left alone by the reconciler', async () => {
-      // The mirror of the test above: reconciliation must never race a healthy
-      // in-process awaiter. A task that entered its state moments ago is still
-      // plausibly being awaited here, so the sweep must not claim it even
-      // though its dispatch record reads `running`.
+    test('a live dispatch inside its grace window is left to its own queue item', async () => {
+      // The mirror of the test above: a task that entered its state moments ago
+      // may still be routed by whoever started its run, so the sweep must not
+      // queue it even though its dispatch record reads `running`.
       const orchestrationId = (
         await authenticatedTestClient(userToken)
           .post('/api/v1/orchestrations')
@@ -3208,7 +3209,7 @@ describe('Tasks', () => {
         { where: { publicId: taskId } }
       );
 
-      expect(await reconcileOrphanedDispatches()).toBe(0);
+      expect(await queueUnheardDispatches()).toBe(0);
 
       const untouched = await authenticatedTestClient(userToken).get(
         `/api/v1/tasks/${taskId}`
@@ -3222,7 +3223,7 @@ describe('Tasks', () => {
       const previous = process.env.TASKS_DISPATCH_RECONCILE_GRACE_MS;
       process.env.TASKS_DISPATCH_RECONCILE_GRACE_MS = '0';
       try {
-        expect(await reconcileOrphanedDispatches()).toBe(1);
+        expect(await queueUnheardDispatches()).toBe(1);
       } finally {
         if (previous === undefined) {
           delete process.env.TASKS_DISPATCH_RECONCILE_GRACE_MS;
@@ -3381,10 +3382,9 @@ describe('Tasks', () => {
       expect(after.body.active_dispatch).toBeNull();
     });
 
-    test('a rejected on_enter automation is swallowed (fire-and-forget)', async () => {
-      // Sanctioned .catch()-resilience stub: dispatchOnEnter runs the automation
-      // detached behind a `.catch`, so the swallow branch only executes when the
-      // automation itself rejects. Force one rejection and assert the task is
+    test('a rejected on_enter automation is never surfaced to the caller', async () => {
+      // Sanctioned resilience stub: the queue delivers the automation again only
+      // when it rejects. Force one rejection and assert the task is
       // still created — the error is caught, never surfaced to the caller.
       const spy = jest
         .spyOn(tasksAutomationModule, 'runStateAutomation')
@@ -3404,7 +3404,7 @@ describe('Tasks', () => {
           `/api/v1/tasks/${taskId}`
         );
         expect(res.status).toBe(200);
-        // The rejection was swallowed; the card stays in its initial state.
+        // The dispatch waits for its next delivery; the card stays in its initial state.
         expect(res.body.state).toBe('writing');
         expect(spy).toHaveBeenCalledTimes(1);
       } finally {
@@ -4205,7 +4205,7 @@ describe('Tasks', () => {
         expect(await stallDeadline(taskId)).not.toBeNull();
 
         // Sweep with a clock past the threshold: the task stalls.
-        await sweepStalledTasks({ now: new Date(Date.now() + 120_000) });
+        await passDueDeadlines({ now: new Date(Date.now() + 120_000) });
 
         const [first] = await waitForStallEvents({ events, taskId, count: 1 });
         expect(first.data.state).toBe('waiting');
@@ -4213,13 +4213,13 @@ describe('Tasks', () => {
         // The episode is spent — the deadline is disarmed, so a second sweep at
         // the same clock cannot re-claim the task (once per episode).
         expect(await stallDeadline(taskId)).toBeNull();
-        await sweepStalledTasks({ now: new Date(Date.now() + 120_000) });
+        await passDueDeadlines({ now: new Date(Date.now() + 120_000) });
 
         // The next transition re-arms the deadline for the new state.
         await transition(taskId, 'advance');
         expect(await stallDeadline(taskId)).not.toBeNull();
 
-        await sweepStalledTasks({ now: new Date(Date.now() + 120_000) });
+        await passDueDeadlines({ now: new Date(Date.now() + 120_000) });
         const both = await waitForStallEvents({ events, taskId, count: 2 });
         expect(both).toHaveLength(2);
         expect(both[1].data.state).toBe('moving');

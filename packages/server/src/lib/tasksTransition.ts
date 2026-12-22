@@ -11,7 +11,6 @@ import { freedByClose, unheldByClose } from './taskReadiness';
 import {
   type ActiveDispatch,
   computeStallDeadline,
-  dispatchOnEnter,
   findTaskInstance,
   mergeTaskPayload,
   presentTask,
@@ -20,7 +19,9 @@ import {
 } from './tasks';
 import { parkTransitionForApproval } from './tasksApprovalGate';
 import { cancelDispatchOnExit } from './tasksCancelOnExit';
+import { scheduleTaskDeadlines } from './tasksDeadlines';
 import { resolveDispatchAuthority } from './tasksDispatchAuthority';
+import { enqueueStateDispatch, kickTaskDispatches } from './tasksQueue';
 import {
   assertAutomationHasProvenance,
   dispatchProvenance,
@@ -31,7 +32,7 @@ import { assertTransitionAllowed } from './tasksTransitionCheck';
 import { findTransitionClaim } from './tasksTransitionIdempotency';
 import { resolveTaskDefinition } from './taskWorkflowDefinition';
 import { acceptStoredToolContextUpdate } from './toolContextCarrier';
-import { parseWorkAuthority, storedAuthority } from './workAuthority';
+import { storedAuthority } from './workAuthority';
 import type { WorkflowState, WorkflowTransition } from './workflowsValidation';
 
 const log = createDebug('naturali-engine:tasks');
@@ -153,8 +154,7 @@ const moveTaskRow = (args: {
   task.activeDispatch = null;
   task.automationStatus = null;
   task.automationChainDepth = chainDepth;
-  // The gate (if any) is discharged by this move; clear it. Re-arm the stall
-  // sweeper for the new state.
+  // The gate (if any) is discharged by this move; clear it.
   task.pendingTransition = null;
   task.pendingApprovalId = null;
   // Last writer wins, and a terminal move scrubs: a closed task can never
@@ -174,7 +174,8 @@ const moveTaskRow = (args: {
 
 // Runs the atomic state change under a row lock: re-reads the committed state,
 // re-validates the transition against it, evaluates the guard, applies the move,
-// and appends the history record. Returns what the post-commit steps need.
+// queues what the new state owes and appends the history record. Returns what the
+// post-commit steps need.
 const performTransitionTxn = async (args: {
   transitionArgs: TransitionArgs;
   transitions: WorkflowTransition[];
@@ -230,6 +231,12 @@ const performTransitionTxn = async (args: {
     const previousDispatch = task.activeDispatch as ActiveDispatch | null;
     const closed = moveTaskRow({ ...args, task, transition, chainDepth });
     await task.save({ transaction: t });
+    await scheduleTaskDeadlines({ task, transaction: t });
+    await enqueueStateDispatch({
+      task,
+      state: stateByName({ states: args.states, name: task.state }),
+      transaction: t,
+    });
 
     const { freed, unheld } = await recordMove({
       taskId: task.id as number,
@@ -340,15 +347,7 @@ const applyTransition = async (input: {
     chainDepth: result.chainDepth,
   });
 
-  const toStateDef = stateByName({ states, name: result.toState });
-  if (toStateDef) {
-    dispatchOnEnter({
-      taskPublicId: args.id,
-      projectId,
-      state: toStateDef,
-      authority: parseWorkAuthority(updated!.authority),
-    });
-  }
+  kickTaskDispatches();
 
   return mapped;
 };
@@ -357,8 +356,8 @@ const applyTransition = async (input: {
  * The single path every task state change routes through — human, API,
  * automation outcome, approval resolution. Validates the transition exists,
  * applies it atomically under a row lock (guards enforced, history appended),
- * cancels any dispatch the task is leaving, emits events, and fires the new
- * state's on_enter automation.
+ * cancels any dispatch the task is leaving, emits events, and runs the new
+ * state's on_enter automation from the queue.
  */
 export const transitionTask = async (args: TransitionArgs) => {
   log(

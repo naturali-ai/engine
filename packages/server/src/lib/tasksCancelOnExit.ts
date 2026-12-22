@@ -25,6 +25,6 @@ export const cancelDispatchOnExit = async (args: {
       log('cancelDispatchOnExit: %o', loggableError(error));
     }
   }
-  // Generation dispatches are detached: their late result is discarded by the
-  // staleness check in tasksAutomation (task re-validated on completion).
+  // A generation runs on: its late result finds the attempt no longer the
+  // task's and is discarded.
 };

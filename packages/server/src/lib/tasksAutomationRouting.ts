@@ -2,10 +2,12 @@ import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import { evaluateLogic } from './jsonLogicMapping';
+import { loggableError } from './loggableError';
 import { emitTaskEvent } from './taskEvents';
 import { taskExpressionContext } from './taskExpressionContext';
 import { readinessOfTask } from './taskReadiness';
-import { presentTask, transitionTask } from './tasks';
+import { type ActiveDispatch, presentTask, transitionTask } from './tasks';
+import { activeDispatchOf, type Attempt } from './tasksAttempt';
 import {
   applyLocked,
   loadTask,
@@ -31,8 +33,7 @@ const REJECTION_CODES: ReadonlySet<string> = new Set([
   'TASK_GUARD_REJECTED',
   'TASK_STATE_FULL',
   'TASK_TRANSITION_CONFLICT',
-  // Routed here to make the bound visible: otherwise it reaches the
-  // fire-and-forget `.catch` in `dispatchOnEnter` and the cycle stops silently,
+  // Routed here to make the bound visible: otherwise the cycle stops silently,
   // barely better than looping.
   'TASK_AUTOMATION_CHAIN_LIMIT',
 ]);
@@ -86,7 +87,7 @@ const surfaceUnrouted = async (args: {
   });
 };
 
-export const routeOnComplete = async (args: {
+const routeOnComplete = async (args: {
   taskPublicId: string;
   onEnter: OnEnter;
   context: Record<string, unknown>;
@@ -121,8 +122,7 @@ export const routeOnComplete = async (args: {
         toolId: args.toolId,
       });
     } catch (error) {
-      // Otherwise this reaches the fire-and-forget `.catch` in
-      // `dispatchOnEnter` and leaves the task looking `completed` with no signal.
+      // Otherwise the task looks `completed` with no signal.
       if (error instanceof DomainError && REJECTION_CODES.has(error.code)) {
         log(
           'routeOnComplete: transition=%s rejected (%s) task=%s',
@@ -152,46 +152,64 @@ export const routeOnComplete = async (args: {
   });
 };
 
-/**
- * Routes an already-committed dispatch outcome through `on_complete` /
- * `on_failure`. The in-process path routes through `routeOnComplete` from
- * `tasksAutomation.ts`; the reconciler (`tasksReconciliation`) calls it for a task whose
- * awaiter died with its process, so a recovered outcome routes through exactly
- * the same rules — including `surfaceUnrouted` when nothing matches — rather
- * than a parallel implementation that could disagree about which rule wins.
- */
-export const routeSettledDispatch = async (args: {
-  task: TaskWithWorkflow;
-  onEnter: OnEnter;
-  succeeded: boolean;
-  result: unknown;
-  orchestrationRunId: string | null;
-}): Promise<void> => {
-  const taskPublicId = args.task.publicId as string;
-  const projectId = args.task.projectId as number;
+/** The move's recorded cause: one column per dispatch kind. */
+const causeOf = (args: { attempt: Attempt; task: TaskWithWorkflow }) => {
+  const dispatch = activeDispatchOf(args.task);
+  const idOf = (kind: ActiveDispatch['kind']) => {
+    return dispatch?.kind === kind ? dispatch.id : null;
+  };
+  const { toolId } = args.attempt.onEnter.dispatch;
+  return {
+    generationId: idOf('generation'),
+    orchestrationRunId: idOf('orchestration_run'),
+    toolId: dispatch?.kind === 'tool_call' ? (toolId ?? null) : null,
+  };
+};
 
-  if (!args.succeeded) {
-    if (!args.onEnter.onFailure) return;
-    await transitionTask({
-      id: taskPublicId,
-      transition: args.onEnter.onFailure,
-      principal: { kind: 'automation', id: null, actsFor: null },
-      generationId: null,
-      orchestrationRunId: args.orchestrationRunId,
+const routeOutcome = async (args: {
+  attempt: Attempt;
+  task: TaskWithWorkflow;
+}): Promise<void> => {
+  const { attempt, task } = args;
+  const { onEnter, projectId, snapshot, taskPublicId } = attempt;
+
+  if (task.automationStatus === 'completed') {
+    await routeOnComplete({
+      taskPublicId,
+      onEnter,
+      context: snapshot.context,
+      result: task.lastResult,
+      projectId,
+      ...causeOf(args),
     });
     return;
   }
-
-  await routeOnComplete({
-    taskPublicId,
-    onEnter: args.onEnter,
-    context: await buildTaskContext(args.task),
-    result: args.result,
-    projectId,
-    generationId: null,
-    orchestrationRunId: args.orchestrationRunId,
-    // The reconciler only ever recovers orchestration dispatches, so a tool is
-    // never the cause here (`tasksReconciliation.settledRun`).
-    toolId: null,
+  if (task.automationStatus !== 'failed' || !onEnter.onFailure) return;
+  await transitionTask({
+    id: taskPublicId,
+    transition: onEnter.onFailure,
+    principal: { kind: 'automation', id: null, actsFor: null },
+    ...causeOf(args),
   });
+};
+
+/**
+ * Routes the outcome a dispatch committed, read off the task, through
+ * `on_complete` / `on_failure`. A refused move leaves the task as it stands;
+ * any other error rejects, for the queue to route it again.
+ */
+export const routeDispatch = async (args: {
+  attempt: Attempt;
+  task: TaskWithWorkflow;
+}): Promise<void> => {
+  try {
+    await routeOutcome(args);
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error;
+    log(
+      'routeDispatch: task=%s not routed %o',
+      args.attempt.taskPublicId,
+      loggableError(error)
+    );
+  }
 };

@@ -224,7 +224,7 @@ The check of `tasks:TransitionTask` carries the transition as `tasks:Transition`
 
 - **`dispatch`** — `kind: agent` (`agent_id`), `kind: orchestration` (`orchestration_id`) or `kind: tool` (`tool_id`, optional `operation_id` for a multi-operation tool). `input_mapping` is JSON Logic over `{task}` resolving the dispatch input (a `tool` dispatch's arguments). `payload_writes` (optional) is JSON Logic over `{task, result}`, written into named `task.payload` keys atomically with `last_result` on completion, so a value outlives the one hop `last_result` covers. Each write overwrites its key; in a loop an earlier pass's value lingers until the state dispatches again.
 - **`on_complete`** — rules evaluated in order against `{task, result}`; the first match fires its transition **as the `automation` principal** (same guards). `{result}` is the generation output plus the `ai_provider_id` that served its `model` (agent), the final run state (orchestration) or the return value (tool), also written to `task.last_result`. No match → `automation_status: completed` and a `tasks.automation_unrouted` event. A matched transition rejected (guard fails for `automation`, or a concurrent move invalidated it) → `automation_status: unrouted` and a `tasks.automation_rejected` event carrying the matched `transition` and the rejection `error_code`.
-- **`retry`** (optional) — covers **execution** failures, never `on_complete` routing. `max_attempts` counts the first attempt (1–10); the delay before attempt `n` is `backoff_seconds * backoff_multiplier^(n - 2)` (defaults: 0, 1). `on_failure`, or the parked `automation_status: failed`, fires only after the last attempt; leaving the state between attempts abandons the rest. Each attempt is `active_dispatch.attempt`; every retried failure emits `tasks.automation_retrying` (`attempt`, `max_attempts`, the [recorded failure](/docs/api#recorded-failures) in `error`, the failed `generation_id`/`orchestration_run_id`).
+- **`retry`** (optional) — covers **execution** failures, never `on_complete` routing. `max_attempts` counts the first attempt (1–10); the delay before attempt `n` is `backoff_seconds * backoff_multiplier^(n - 2)` (defaults: 0, 1). `on_failure`, or the parked `automation_status: failed`, fires only after the last attempt; leaving the state, or a [pause](#pausing-a-task), between attempts abandons the rest. The wait is kept in the database, so a restart neither loses nor restarts it. Each attempt is `active_dispatch.attempt`; every retried failure emits `tasks.automation_retrying` (`attempt`, `max_attempts`, the [recorded failure](/docs/api#recorded-failures) in `error`, the failed `generation_id`/`orchestration_run_id`).
 - **`on_failure`** — transition fired on terminal dispatch failure. Omitted → the task stays with `automation_status: failed` for a human.
 - **`on_unknown`** — transition fired when a `dispatch.on_interrupted: unknown` tool call is found interrupted ([Interrupted tool calls](#interrupted-tool-calls)). Omitted → the task stays with `automation_status: unknown`.
 
@@ -265,7 +265,7 @@ An `http` tool receives an **`Idempotency-Key`** request header, `{task_id}:{ent
 
 #### Interrupted tool calls
 
-The call's start is recorded before it is made: `active_dispatch.started_at` on the running `tool_call`. A server that stops mid-call leaves it there with no result. Once the call's timeout plus `TASKS_DISPATCH_RECONCILE_GRACE_MS` have passed since `started_at`, the [reconciler](#recovery-after-a-restart) settles it by `dispatch.on_interrupted`:
+The call's start is recorded before it is made: `active_dispatch.started_at` on the running `tool_call`. A server that stops mid-call leaves it there with no result. Once the call's timeout plus `TASKS_DISPATCH_RECONCILE_GRACE_MS` have passed since `started_at`, it is settled by `dispatch.on_interrupted`:
 
 | `on_interrupted`      | The interrupted call                                                                                                                                                                                                                                                                           |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -306,15 +306,17 @@ Each is a `400 WORKFLOW_VALIDATION_FAILED` problem: `on_interrupted` on an `agen
 
 The run parks `sleeping` and resumes on its own; the task sits with `automation_status: running` until the run settles, then routes through `on_complete` / `on_failure`. There is no `kind: delay` or `kind: poll`; a one-node orchestration expresses it.
 
-A run settles at `completed` (`on_complete`, with the final state as `result`), or at `failed`, `cancelled` or `expired` (`on_failure`). A run parked `awaiting_input` (an approval-gated tool, a `decision` node waiting on a person or a callback) has not settled: the task stays in its state until the answer drives the run to one of those statuses, and its outcome is routed by the [reconciler](#recovery-after-a-restart). A rejected or expired approval with no edge handling it fails the run, so the task routes `on_failure`; a `rejected` / `expired` edge in the orchestration routes it instead ([Decision nodes](./orchestrations.md#decision-nodes)). An outcome reached after a park routes once, without the state's `retry`.
+A run settles at `completed` (`on_complete`, with the final state as `result`), or at `failed`, `cancelled` or `expired` (`on_failure`). A run parked `awaiting_input` (an approval-gated tool, a `decision` node waiting on a person or a callback) has not settled: the task stays in its state until the answer drives the run to one of those statuses, and its outcome then routes. A rejected or expired approval with no edge handling it fails the run, so the task routes `on_failure`; a `rejected` / `expired` edge in the orchestration routes it instead ([Decision nodes](./orchestrations.md#decision-nodes)). An outcome reached after a park routes once, without the state's `retry`.
 
 #### Recovery after a restart
 
-The run behind a dispatch is durable, but the wait for its outcome lives in the process that started it, and only until the run settles or parks `awaiting_input`. A run parked on outside input, and a run still outstanding when the server restarts (typically one `sleeping` through a long `delay` or `poll`), finish on the scheduler, and a background reconciler routes the task when they settle.
+A dispatch, its retries and the wait for its run are queued in the database, committed with the move that caused them. No process waits: any server goes on with them, and an outcome routes its task once. A dispatch interrupted because its server stopped never starts its work twice:
 
-The reconciler considers only a dispatch that has read `running` longer than `TASKS_DISPATCH_RECONCILE_GRACE_MS` (default `60000`), so a healthy in-process hand-off is never raced. The recovered outcome routes like a live one: same `on_complete` / `on_failure` rules, same `automation` principal, the run as cause.
-
-A `kind: tool` dispatch interrupted mid-call is redelivered or settled unknown ([Interrupted tool calls](#interrupted-tool-calls)). `kind: agent` dispatches are not reconciled: a generation parked in `requires_action` awaiting client tool outputs is legitimately outstanding.
+| `kind`          | The interrupted dispatch                                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `orchestration` | The run goes on, and its outcome routes when it settles, however long it sleeps or waits on input.                                                                               |
+| `tool`          | The call is redelivered or settled unknown ([Interrupted tool calls](#interrupted-tool-calls)).                                                                                 |
+| `agent`         | Fails with no `retry`: what the generation did is not known. `on_failure` fires with the generation as cause; without it the task parks with `automation_status: failed`. |
 
 ### Pausing a task
 
@@ -391,7 +393,7 @@ A task can wait until a date: a follow-up, a snooze, a check owed later. [`PUT /
 
 - While the date is ahead the task is blocked: `readiness.blocked` is `true` and `readiness.blocked_by` lists `{ kind: "scheduled", until, reason }` before its dependencies. Pulling with `blocked=false` skips it, and a guard on `task.readiness.blocked` refuses its transition.
 - Readiness reads the date against the clock, so once it passes the task is ready with no write.
-- The tasks scheduler then clears `hold_until` and `hold_reason` and emits `tasks.hold_cleared` once, carrying `cleared_hold: { until, reason }`, so an automation can react.
+- The server then clears `hold_until` and `hold_reason` and emits `tasks.hold_cleared` once, carrying `cleared_hold: { until, reason }`, so an automation can react.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -832,7 +834,7 @@ Reserved identity keys are stripped and re-derived server-side; an invalid key i
 
 ### Stall detection
 
-A state may declare `stalled_after` (seconds). A sweeper emits a `tasks.stalled` webhook event when an **open** task has sat in the state longer. An **event, not a transition**: the task does not move; route on it via a webhook or trigger. Fires once per stall episode, re-armed by the next transition.
+A state may declare `stalled_after` (seconds). A `tasks.stalled` webhook event fires when an **open** task has sat in the state longer. An **event, not a transition**: the task does not move; route on it via a webhook or trigger. Fires once per stall episode, re-armed by the next transition.
 
 ### State capacity
 

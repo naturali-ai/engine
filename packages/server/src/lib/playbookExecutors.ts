@@ -18,11 +18,8 @@ import type {
 import { resolveExecutor } from './playbookExecutorResolution';
 import { nodeKnowledgeConfig } from './playbookKnowledge';
 import { createTask } from './tasks';
-import {
-  NON_SUCCESS_TERMINAL_STATUSES,
-  runAgentDispatch,
-  runToolDispatch,
-} from './tasksDispatch';
+import { runAgentDispatch, runToolDispatch } from './tasksDispatch';
+import { NON_SUCCESS_TERMINAL_STATUSES } from './tasksQueue';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:playbookExecutions');
