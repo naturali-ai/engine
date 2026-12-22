@@ -62,15 +62,20 @@ expression is accepted. It follows the machine without reading its conditions,
 so for any config and any evidence:
 
 - no state where the clock can answer `WAIT` and stay depends on evidence alone
-  to be left: it has a timeout, or an event that only people send;
+  to be left: it has a timeout, or an event that only people send and that needs
+  no input;
 - an action leads to another state that has a timeout, and none is decided while
   another is open;
 - an open action ends by evidence (`confirm`), or by a person, in a row with
   `settle` of an event whose input requires `outcome`, `done` or `cancelled`.
-  Deadlines and people alone always lead to such a row.
+  Deadlines and people alone always lead to such a row, and its handler needs no
+  input.
+
+A `confirm` cannot read `event`: what the sender says is no evidence. It can read
+the memory, where a row may have kept what a sender said.
 
 It does not prove that a condition is ever true, nor that a `confirm` reads good
-evidence.
+evidence. It knows a wait by the status `WAIT`, and by no other.
 
 A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
@@ -99,6 +104,6 @@ line follows.
 
 ## Boundary
 
-The source imports `ajv`, `node:crypto` and itself. A host imports
+The source imports `ajv`, `createHash` of `node:crypto`, and itself. A host imports
 `@naturali/control` and no file inside it. `tests/harness/controlBoundary.test.mjs`
 holds both, the exact version of `ajv`, and the authorship credit in `NOTICE`.

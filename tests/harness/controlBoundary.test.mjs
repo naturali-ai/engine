@@ -33,12 +33,14 @@ const specifiersOf = (source) => {
 const IMPURE =
   /\bDate\.now\b|\bnew Date\(\s*\)|\bMath\.random\b|\b(?:process|globalThis|fetch|setTimeout|setInterval|performance)\b/g;
 
-/** The hash and the schema validator; the rest is the package's own. */
-const ALLOWED = new Set(['ajv/dist/2020.js', 'node:crypto']);
+/** The only thing the core takes from `node:crypto`, which also has chance. */
+const HASH = /import \{ createHash \} from 'node:crypto';/g;
+
+const VALIDATOR = 'ajv/dist/2020.js';
 
 const coreOffences = ({ file, source }) => {
-  const imports = specifiersOf(source).filter((specifier) => {
-    if (!specifier.startsWith('.')) return !ALLOWED.has(specifier);
+  const imports = specifiersOf(source.replace(HASH, '')).filter((specifier) => {
+    if (!specifier.startsWith('.')) return specifier !== VALIDATOR;
     const target = path.resolve(path.dirname(file), specifier);
     return !target.startsWith(`${coreDir}${path.sep}`);
   });
@@ -87,6 +89,7 @@ describe('control core', () => {
         import { db } from '../../server/src/db';
         import { digest } from './kind/../digest';
         import { createHash } from 'node:crypto';
+        import { createHash, randomBytes } from 'node:crypto';
       `,
       }),
       [
@@ -96,6 +99,7 @@ describe('control core', () => {
         'dotenv',
         'node:net',
         '../../server/src/db',
+        'node:crypto',
         'Date.now',
         'Math.random',
         'new Date()',

@@ -62,6 +62,8 @@ const rootsOf = (kind: Kind) => {
     config: { config },
     deadline: { config, memory },
     query: { ...query, event: eventWith('any') },
+    // What the sender says is no evidence.
+    evidence: { ...query, inputs, now: 'leaf' as const },
     decision: (event: string): Roots => {
       const input = own(kind.events, event)?.input;
       return {
@@ -121,9 +123,9 @@ const groupsOf = (kind: Kind): Group[] => {
       const expressions = [{ at, expression: timeout.after }];
       return [{ at, roots: roots.deadline, expressions }];
     }),
-    ...confirmsOf(kind).map(({ at, event, rows }) => {
+    ...confirmsOf(kind).map(({ at, rows }) => {
       const expressions = conditionsOf(at, rows);
-      return { at, roots: roots.decision(event), expressions };
+      return { at, roots: roots.evidence, expressions };
     }),
     ...handlersOf(kind).map(({ at, event, handler }) => {
       return {

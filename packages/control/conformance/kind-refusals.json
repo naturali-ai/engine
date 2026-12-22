@@ -931,5 +931,61 @@
       "code": "bad_clock",
       "at": "/events"
     }
+  },
+  {
+    "name": "a settle that waits for the evidence that is missing",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_overdue/on/settle/needs": ["level"],
+      "/machine/states/review_overdue/on/settle/on_missing": {
+        "status": "WAIT",
+        "reason": "in_review"
+      }
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue"
+    }
+  },
+  {
+    "name": "a person who leaves only with evidence",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_silent/on/resolve/needs": ["level"],
+      "/machine/states/review_silent/on/resolve/on_missing": {
+        "status": "WAIT",
+        "reason": "in_review"
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/review_silent"
+    }
+  },
+  {
+    "name": "a confirm that takes the word of the sender",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/confirm/settle": [
+        {
+          "id": "said",
+          "when": {
+            "==": [
+              {
+                "var": "event.input.outcome"
+              },
+              "done"
+            ]
+          },
+          "status": "OK",
+          "reason": "restocked",
+          "to": "normal"
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/ordered/confirm/settle/0/when/==/0"
+    }
   }
 ]

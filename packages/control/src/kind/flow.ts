@@ -70,7 +70,7 @@ const handlerSteps = (args: {
       from: state,
       to: outcome.to ?? state,
       effect,
-      assured: isHuman(kind, event),
+      assured: isHuman(kind, event) && !handler.needs?.length,
       waits: isClock && outcome.status === 'WAIT',
     };
   };
@@ -273,11 +273,7 @@ const openProblems = (args: {
   });
 };
 
-/**
- * Follows the machine without reading its conditions, so what it accepts holds
- * for any config and any evidence: no line waits forever, no action is decided
- * while another is open, and every action ends confirmed or settled.
- */
+/** Follows the machine without reading its conditions. */
 export const flowProblems = (kind: Kind): KindProblem[] => {
   const steps = new Map(
     Object.keys(kind.machine.states).map((state) => {
