@@ -25,6 +25,16 @@
       "operationId": "deleteSpendBinding",
       "action": "spend-bindings:DeleteSpendBinding",
       "description": "Delete a spend binding (unrestricted credential only)"
+    },
+    {
+      "operationId": "chargeSpendBinding",
+      "action": "spend-bindings:ChargeSpendBinding",
+      "description": "Charge a spend binding's payer for spend metered elsewhere (unrestricted credential only)"
+    },
+    {
+      "operationId": "checkSpendBinding",
+      "action": "spend-bindings:CheckSpendBinding",
+      "description": "Check whether a spend binding can pay for new spend (unrestricted credential only)"
     }
   ]
 }
