@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.194.1](https://github.com/naturali-ai/engine/compare/v0.194.0...v0.194.1) (2026-12-22)
+
+### Bug Fixes
+
+* **playbooks:** tell a turn what changed in its cases outside the conversation ([#2646](https://github.com/naturali-ai/engine/issues/2646)) ([5451589](https://github.com/naturali-ai/engine/commit/5451589cc74a3b999b84dff36a00a601156d9b99))
+
 # [0.194.0](https://github.com/naturali-ai/engine/compare/v0.193.3...v0.194.0) (2026-12-22)
 
 ### Features
