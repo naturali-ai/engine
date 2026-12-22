@@ -30,9 +30,14 @@ number that is not finite, malformed text, more than 64 levels or an output of
 more than 2^20 characters.
 
 `checkExpression({ expression, roots })` runs at publication. It answers every
-problem with its place (undeclared `var` paths, numbers that are not finite,
-malformed text, unknown operators, wrong arguments, an iterator inside another)
-and the most nodes one evaluation can visit.
+problem with its place, and the most nodes one evaluation can visit. It refuses:
 
-`conformance/expr.json` holds one vector per rule, as data, for any other
+- a `var` that is not a literal, declared path of at most 1024 characters;
+- a number that is not finite, or a text that is malformed or over 4096
+  characters;
+- an unknown operator, or one with the wrong arguments;
+- an iterator inside another;
+- more than 32 levels.
+
+`conformance/expr.json` holds the rules of meaning as data, for any other
 implementation to run.

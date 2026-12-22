@@ -44,8 +44,11 @@ const evaluateIterator = (args: Call): JsonValue => {
   const { evaluate } = args;
   const [source, body] = args.args;
   const list = asList(evaluate({ expression: source, scope: args.scope }));
+  // One copy for the whole list: a copy per item would cost the scope each time.
+  const scope: JsonObject = { ...args.scope };
   const answer = (item: JsonValue) => {
-    return evaluate({ expression: body, scope: { ...args.scope, item } });
+    scope.item = item;
+    return evaluate({ expression: body, scope });
   };
   const test = (item: JsonValue) => {
     return asBoolean(answer(item));

@@ -249,6 +249,56 @@ describe('evaluate', () => {
     ).toBe(code);
   });
 
+  test('reads the vectors from a scope that meets the contract', () => {
+    expect(() => {
+      return canonicalJson(scope);
+    }).not.toThrow();
+  });
+
+  test('lists at most 256 keys', () => {
+    const object = Object.fromEntries(
+      Array.from({ length: MAX_LIST_ITEMS + 1 }, (_item, index) => {
+        return [`k${index}`, 1];
+      })
+    );
+    expect(
+      reasonOf(() => {
+        return evaluate({
+          expression: { keys: [{ var: 'object' }] },
+          scope: { object },
+        });
+      })
+    ).toBe('list_too_long');
+  });
+
+  test('refuses a text literal over 4096 characters', () => {
+    expect(codesOf('x'.repeat(4096))).toEqual([]);
+    expect(codesOf('x'.repeat(4097))).toEqual(['bad_literal']);
+  });
+
+  test('reads the scope once per iterator, not once per item', () => {
+    let reads = 0;
+    const watched = new Proxy<JsonObject>(
+      {
+        list: Array.from({ length: MAX_LIST_ITEMS }, () => {
+          return 1;
+        }),
+        other: 1,
+      },
+      {
+        ownKeys: (target) => {
+          reads += 1;
+          return Reflect.ownKeys(target);
+        },
+      }
+    );
+    const expression = { map: [{ var: 'list' }, { var: 'item' }] };
+    expect(evaluate({ expression, scope: watched })).toHaveLength(
+      MAX_LIST_ITEMS
+    );
+    expect(reads).toBe(1);
+  });
+
   test('leaves the scope unchanged', () => {
     const before = structuredClone(scope);
     for (const { expression } of vectors) {

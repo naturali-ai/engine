@@ -97,7 +97,7 @@ const readVisit = (visit: Visit): Refusal | Visit[] => {
     if (isAllowedPath({ path: node.path, roots: visit.roots })) return [];
     return {
       code: 'bad_path',
-      message: 'var takes a declared path, written as text',
+      message: `var takes a declared path, written as text of at most ${MAX_PATH_LENGTH} characters`,
     };
   }
   if (node.type === 'list') {

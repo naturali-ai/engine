@@ -62,9 +62,13 @@ const readCall = (args: {
   return { type: 'call', operator, args: list };
 };
 
+/** Each visit reads the whole text, so its length is part of the cost. */
+const MAX_LITERAL_LENGTH = 4096;
+
 const isWritable = (value: null | boolean | number | string): boolean => {
   if (typeof value === 'number') return Number.isFinite(value);
-  return typeof value !== 'string' || value.isWellFormed();
+  if (typeof value !== 'string') return true;
+  return value.length <= MAX_LITERAL_LENGTH && value.isWellFormed();
 };
 
 /**
@@ -77,7 +81,7 @@ export const readNode = (expression: JsonValue): ExpressionNode => {
     if (!isWritable(expression)) {
       return refused({
         code: 'bad_literal',
-        message: 'a number must be finite and a text well formed',
+        message: `a number must be finite, and a text well formed and at most ${MAX_LITERAL_LENGTH} characters`,
       });
     }
     return { type: 'literal', value: expression };
