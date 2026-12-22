@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.194.3](https://github.com/naturali-ai/engine/compare/v0.194.2...v0.194.3) (2026-12-22)
+
+### Bug Fixes
+
+* **playbooks:** keep naming an outside change after the turn that reported it ([#2654](https://github.com/naturali-ai/engine/issues/2654)) ([cbfb3aa](https://github.com/naturali-ai/engine/commit/cbfb3aafb847832177cc1402d96f7853c827de66))
+
 ## [0.194.2](https://github.com/naturali-ai/engine/compare/v0.194.1...v0.194.2) (2026-12-22)
 
 **Note:** Version bump only for package @naturali/engine-website
