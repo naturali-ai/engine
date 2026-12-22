@@ -59,48 +59,43 @@ export const definitionOf = (
 };
 
 /**
- * Refuses a channel whose stored routing lets a route chosen by who sends move
- * a shared conversation to another agent.
- */
-export const assertSenderRoutes = async (args: {
-  channelDbId: number;
-  transaction: Transaction;
-}): Promise<void> => {
-  const { channelDbId, transaction } = args;
-  const channel = await db.Channel.findByPk(channelDbId, {
-    transaction,
-    rejectOnEmpty: true,
-  });
-  const conflict = senderRouteConflict({
-    definition: definitionOf(channel),
-    routes: await db.ChannelRoute.findAll({
-      where: { channelId: channelDbId, active: true },
-      transaction,
-    }),
-    channelDefault: actionOf(channel),
-  });
-  if (!conflict) return;
-  throw new DomainError(
-    'SENDER_ROUTE_AGENT_MISMATCH',
-    `On '${conflict.surface}' several people share a conversation, so a route chosen by who sends answers there with \`message\`, \`silence\` or the \`${conflict.action}\` of '${conflict.agent_id}' the conversation can also reach.`,
-    conflict
-  );
-};
-
-/**
  * Runs a write that may change which agent answers, one at a time per channel,
- * held to {@link assertSenderRoutes}.
+ * and refuses it when a route chosen by who sends would then move a shared
+ * conversation to another agent.
  */
 export const writeRouting = async <T>(args: {
   channelDbId: number;
+  /** One already open, which the write then joins. */
+  transaction?: Transaction;
   write: (transaction: Transaction) => Promise<T>;
 }): Promise<T> => {
-  return db.sequelize.transaction(async (transaction: Transaction) => {
+  const run = async (transaction: Transaction): Promise<T> => {
     await db.Channel.findByPk(args.channelDbId, { transaction, lock: true });
     const written = await args.write(transaction);
-    await assertSenderRoutes({ channelDbId: args.channelDbId, transaction });
+    const channel = await db.Channel.findByPk(args.channelDbId, {
+      transaction,
+      rejectOnEmpty: true,
+    });
+    const conflict = senderRouteConflict({
+      definition: definitionOf(channel),
+      routes: await db.ChannelRoute.findAll({
+        where: { channelId: args.channelDbId, active: true },
+        transaction,
+      }),
+      channelDefault: actionOf(channel),
+    });
+    if (conflict) {
+      throw new DomainError(
+        'SENDER_ROUTE_AGENT_MISMATCH',
+        `On '${conflict.surface}' several people share a conversation, so a route chosen by who sends answers there with \`message\`, \`silence\` or the \`${conflict.action}\` of '${conflict.agent_id}' the conversation can also reach.`,
+        conflict
+      );
+    }
     return written;
-  });
+  };
+  return args.transaction
+    ? run(args.transaction)
+    : db.sequelize.transaction(run);
 };
 
 /** What a stored action or surface will not do as its writer may expect. */

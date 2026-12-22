@@ -68,6 +68,17 @@ const COMPONENT_SECTIONS = [
   'parameters',
 ] as const;
 
+/**
+ * Names, on a component schema of a spec every deployment serves, the module
+ * it belongs to: a deployment that leaves the module off serves no schema of it.
+ */
+const SCHEMA_MODULE = 'x-naturali-engine-module';
+
+const isSchemaBuiltIn = (schema: unknown): boolean => {
+  const module = isObjectRecord(schema) ? schema[SCHEMA_MODULE] : undefined;
+  return typeof module !== 'string' || isModuleBuiltIn(module);
+};
+
 const loadSpecFile = (filePath: string): SpecFile | null => {
   try {
     return load(fs.readFileSync(filePath, 'utf-8')) as SpecFile;
@@ -91,7 +102,13 @@ export const loadMergedOpenApiSpec = (): MergedSpec => {
     for (const section of COMPONENT_SECTIONS) {
       Object.assign(
         merged.components[section],
-        spec.components?.[section] ?? {}
+        Object.fromEntries(
+          Object.entries(spec.components?.[section] ?? {}).filter(
+            ([, schema]) => {
+              return isSchemaBuiltIn(schema);
+            }
+          )
+        )
       );
     }
   }

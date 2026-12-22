@@ -15,7 +15,7 @@ import {
   prepareConversations,
 } from './channelImportConversations';
 import { writeConversations } from './channelImportRows';
-import { assertSenderRoutes } from './channelRecords';
+import { writeRouting } from './channelRecords';
 import { channelDefinition } from './channelRegistry';
 import { routeColumns, type RouteFields } from './channelRoutes';
 import {
@@ -191,12 +191,11 @@ const writeChannel = async (args: {
     lock: true,
   });
   if (stored) await assertImportable({ ...args, stored });
-  const columns = { ...args.columns, active: false };
   try {
     const row = stored
-      ? await stored.update(columns, { transaction })
+      ? await stored.update({ ...args.columns, active: false }, { transaction })
       : await db.Channel.create(
-          { ...columns, publicId: id, projectId, kind },
+          { ...args.columns, publicId: id, projectId, kind, active: false },
           { transaction }
         );
     return row.id as number;
@@ -251,8 +250,18 @@ export const importChannel = async (
       columns,
       transaction,
     });
-    await replaceRoutes({ channelDbId, projectId, routes, transaction });
-    await assertSenderRoutes({ channelDbId, transaction });
+    await writeRouting({
+      channelDbId,
+      transaction,
+      write: (joined) => {
+        return replaceRoutes({
+          channelDbId,
+          projectId,
+          routes,
+          transaction: joined,
+        });
+      },
+    });
     await writeConversations({
       channel: { dbId: channelDbId, publicId: id, projectId },
       ...prepared,

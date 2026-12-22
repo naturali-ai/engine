@@ -29,10 +29,12 @@ import {
   writeRouting,
 } from './channelRecords';
 import { channelDefinition, listChannelDefinitions } from './channelRegistry';
+import type { Transaction } from './dbTransaction';
 import { loggableError } from './loggableError';
 import { type Page, pageOf, paginatedList } from './pagination';
 import { registerResourceFieldMap } from './policyCompiler';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
+import { writeWithinRecordQuotas } from './quotaRecordCount';
 import { encryptValue } from './secrets';
 import { rowSrn } from './srnNames';
 import type { SystemTags } from './tags';
@@ -190,19 +192,31 @@ export const createChannel = async (
     body: args.default,
     writer: args.writer,
   });
-  const fields = await definition.connection.connect({
-    config: args.config ?? {},
-    credentials: args.credentials ?? {},
-  });
 
   let row: InstanceType<(typeof db)['Channel']>;
   try {
-    row = await db.Channel.create({
+    row = await writeWithinRecordQuotas({
+      metric: 'channels',
       projectId: args.projectId,
-      kind: args.kind,
-      ...defaults,
-      ...connectionColumns(fields),
-      ...settingsColumns(args),
+      adds: async () => {
+        return args.active !== false;
+      },
+      write: async (transaction) => {
+        const fields = await definition.connection.connect({
+          config: args.config ?? {},
+          credentials: args.credentials ?? {},
+        });
+        return db.Channel.create(
+          {
+            projectId: args.projectId,
+            kind: args.kind,
+            ...defaults,
+            ...connectionColumns(fields),
+            ...settingsColumns(args),
+          },
+          { transaction }
+        );
+      },
     });
   } catch (error) {
     return throwOnConnected({ error, kind: args.kind });
@@ -252,10 +266,36 @@ export const getChannel = async (args: {
   return mapChannel(await channelRecords.getByPublicId(args));
 };
 
+/** Runs an edit of a channel; one that enables it answers to the quotas first. */
+const writeActivation = (args: {
+  row: ChannelRow;
+  activates: boolean;
+  write: (transaction: Transaction | undefined) => Promise<void>;
+}): Promise<void> => {
+  const { row, write } = args;
+  if (!args.activates) return write(undefined);
+  return writeWithinRecordQuotas({
+    metric: 'channels',
+    projectId: row.projectId,
+    adds: async (transaction) => {
+      const stored = await db.Channel.findByPk(row.id as number, {
+        attributes: ['active'],
+        transaction,
+        lock: true,
+        rejectOnEmpty: true,
+      });
+      return !stored.active;
+    },
+    write,
+  });
+};
+
 export const updateChannel = async (
   args: ChannelSettings & {
     id: string;
     projectIds?: number[];
+    /** Accepted so a caller sending the full desired state is refused another kind. */
+    kind?: string;
     config?: Record<string, unknown>;
     credentials?: Record<string, unknown>;
     default?: ChannelDefaultBody;
@@ -264,6 +304,13 @@ export const updateChannel = async (
 ): Promise<MappedChannel> => {
   log('updateChannel: id=%s', args.id);
   const row = await channelRecords.getByPublicId(args);
+  if (args.kind !== undefined && args.kind !== row.kind) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      `\`kind\` is fixed once a channel is connected: this one is '${row.kind}'.`,
+      { field: 'kind' }
+    );
+  }
   const definition = definitionOf(row);
   const channelDbId = row.id as number;
 
@@ -286,19 +333,19 @@ export const updateChannel = async (
     : {};
   const reconnects =
     args.config !== undefined || args.credentials !== undefined;
-  const connection = reconnects
-    ? connectionColumns(
-        await definition.connection.update({
-          channel: connectedChannel(row),
-          config: args.config,
-          credentials: args.credentials,
-        })
-      )
-    : {};
-
-  try {
+  const write = async (gate: Transaction | undefined): Promise<void> => {
+    const connection = reconnects
+      ? connectionColumns(
+          await definition.connection.update({
+            channel: connectedChannel(row),
+            config: args.config,
+            credentials: args.credentials,
+          })
+        )
+      : {};
     await writeRouting({
       channelDbId,
+      transaction: gate,
       write: async (transaction) => {
         await db.Channel.update(
           { ...settingsColumns(args), ...defaults, ...connection },
@@ -311,6 +358,10 @@ export const updateChannel = async (
         );
       },
     });
+  };
+
+  try {
+    await writeActivation({ row, activates: args.active === true, write });
   } catch (error) {
     return throwOnConnected({ error, kind: row.kind });
   }

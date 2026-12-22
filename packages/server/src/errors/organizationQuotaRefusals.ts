@@ -3,9 +3,10 @@
  * deployment registers it in the IAM registrations file
  * (`organization_storage_refusal`, `organization_runs_refusal`,
  * `organization_cost_refusal`, `organization_triggers_refusal`,
- * `organization_wallet_refusal`, `organization_spend_limit_refusal`):
+ * `organization_channels_refusal`, `organization_wallet_refusal`,
+ * `organization_spend_limit_refusal`):
  * `{ code, status, hint, meta? }`. Unregistered, a storage breach is
- * `409 QUOTA_STORAGE_EXCEEDED`, a runs, cost or triggers breach
+ * `409 QUOTA_STORAGE_EXCEEDED`, a runs, cost, triggers or channels breach
  * `429 QUOTA_EXCEEDED`, an unpayable spend
  * `402 SPEND_UNPAYABLE` and a reached monthly limit `429 SPEND_LIMIT_REACHED`.
  */
@@ -22,6 +23,7 @@ export const ORGANIZATION_REFUSAL_KEYS = {
   runs: 'organization_runs_refusal',
   cost_usd: 'organization_cost_refusal',
   triggers: 'organization_triggers_refusal',
+  channels: 'organization_channels_refusal',
   wallet: 'organization_wallet_refusal',
   spend_limit: 'organization_spend_limit_refusal',
 } as const;
@@ -44,6 +46,7 @@ const NONE: OrganizationQuotaRefusals = {
   runs: null,
   cost_usd: null,
   triggers: null,
+  channels: null,
   wallet: null,
   spend_limit: null,
 };
@@ -130,6 +133,10 @@ export const parseOrganizationQuotaRefusals = (args: {
     triggers: parseRefusal({
       ...args,
       key: ORGANIZATION_REFUSAL_KEYS.triggers,
+    }),
+    channels: parseRefusal({
+      ...args,
+      key: ORGANIZATION_REFUSAL_KEYS.channels,
     }),
     wallet: parseRefusal({ ...args, key: ORGANIZATION_REFUSAL_KEYS.wallet }),
     spend_limit: parseRefusal({

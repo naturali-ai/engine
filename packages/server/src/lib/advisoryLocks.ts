@@ -24,6 +24,8 @@ const ADVISORY_LOCK_NAMESPACES = {
   projectQuotaIdentity: 0x50a7_c00a,
   organizationQuotaIdentity: 0x50a7_c00b,
   queueThread: 0x50a7_c00c,
+  projectChannelCount: 0x50a7_c00d,
+  organizationChannelCount: 0x50a7_c00e,
 } as const;
 
 export type AdvisoryLockNamespace = keyof typeof ADVISORY_LOCK_NAMESPACES;

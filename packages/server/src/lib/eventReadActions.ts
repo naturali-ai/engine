@@ -11,6 +11,7 @@ export const EVENT_READ_ACTIONS: Readonly<
 > = {
   agent: 'agents:GetAgent',
   audit: 'audit:GetAuditEntry',
+  channel: 'channels:GetChannel',
   conversation: 'conversations:GetConversation',
   conversation_message: 'conversations:GetConversation',
   decision: 'deciders:GetDecision',
