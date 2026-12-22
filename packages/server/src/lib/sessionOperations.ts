@@ -264,7 +264,7 @@ const messageAuthor = async (args: {
   return (await requireCallerActor(args)).publicId;
 };
 
-export const addSessionMessage = async (args: {
+type SessionMessageArgs = {
   agentId: number;
   sessionId: string;
   // The message's author, an actor of the session's project the caller may
@@ -274,18 +274,13 @@ export const addSessionMessage = async (args: {
   documentId?: string;
   fileIds?: string[];
   toolContext?: Record<string, string>;
-  // Forwarded to the auto-generation; see `generateSessionResponse`.
-  connectionNotice?: boolean;
   authUser: AuthUser | undefined;
   idempotencyKey?: string;
-  // Forwarded to the auto-generation this message may trigger; see
-  // `generateSessionResponse`.
   authority: WorkAuthority | null;
-  // The generation this turn continues, when a resumption drove it (an
-  // approval's continuation). Declares the chain so it is bounded and linked;
-  // a person's own message leaves it unset.
-  initiatorGenerationId?: string | null;
-}) => {
+};
+
+/** Saves a user message in the session's conversation; starts no turn. */
+const appendSessionMessage = async (args: SessionMessageArgs) => {
   const session = await findSessionAcceptingMessages({
     agentId: args.agentId,
     sessionId: args.sessionId,
@@ -327,11 +322,27 @@ export const addSessionMessage = async (args: {
         })
       : undefined,
   });
+  const replayed = (userMsg as { idempotent?: boolean }).idempotent === true;
+  if (!replayed) await session.update({ lastActivityAt: new Date() });
 
-  const savedContent = userMsg.content ?? resolvedContent.content;
-  const savedDocumentId = userMsg.document_id ?? resolvedContent.documentId;
+  return {
+    session,
+    author,
+    replayed,
+    savedContent: userMsg.content ?? resolvedContent.content,
+    savedDocumentId: userMsg.document_id ?? resolvedContent.documentId,
+  };
+};
 
-  if ((userMsg as { idempotent?: boolean }).idempotent) {
+export const addSessionMessage = async (
+  args: SessionMessageArgs & {
+    // Forwarded to the turn the message starts; see `generateSessionResponse`.
+    connectionNotice?: boolean;
+  }
+) => {
+  const { session, author, replayed, savedContent, savedDocumentId } =
+    await appendSessionMessage(args);
+  if (replayed) {
     return {
       role: 'user' as const,
       content: savedContent,
@@ -339,8 +350,6 @@ export const addSessionMessage = async (args: {
       idempotent: true as const,
     };
   }
-
-  await session.update({ lastActivityAt: new Date() });
 
   return triggerOrScheduleGeneration({
     session,
@@ -354,44 +363,36 @@ export const addSessionMessage = async (args: {
     authority: args.authority,
     authUser: args.authUser,
     generateFn: generateSessionResponse,
-    initiatorGenerationId: args.initiatorGenerationId,
   });
 };
 
+/**
+ * Saves a message and runs the one turn that answers it, whatever the
+ * session's `auto_generate` and message delay say.
+ */
 export const sendSessionMessage = async (args: {
   agentId: number;
   sessionId: string;
   message: string;
-  model?: string;
   toolContext?: Record<string, string>;
   authUser: AuthUser | undefined;
-  // See `generateSessionResponse`. Threaded through both the auto-generation
-  // `addSessionMessage` may trigger and the explicit turn below, so the
-  // credential reaches whichever of the two actually runs.
+  // See `generateSessionResponse`.
   authority: WorkAuthority | null;
-  // The generation this turn continues, when a resumption drove it (an
-  // approval's continuation). Declares the chain so it is bounded and linked;
-  // a person's own message leaves it unset.
   initiatorGenerationId?: string | null;
+  // Saves the message once, however often the send is repeated.
+  idempotencyKey?: string;
+  onRecorded?: CreateGenerationArgs['onRecorded'];
 }) => {
-  await addSessionMessage({
-    agentId: args.agentId,
-    sessionId: args.sessionId,
-    message: args.message,
-    toolContext: args.toolContext,
-    authUser: args.authUser,
-    authority: args.authority,
-    initiatorGenerationId: args.initiatorGenerationId,
-  });
+  await appendSessionMessage(args);
 
   return generateSessionResponse({
     agentId: args.agentId,
     sessionId: args.sessionId,
-    model: args.model,
     toolContext: args.toolContext,
     authority: args.authority,
     authUser: args.authUser,
     initiatorGenerationId: args.initiatorGenerationId,
+    onRecorded: args.onRecorded,
   });
 };
 

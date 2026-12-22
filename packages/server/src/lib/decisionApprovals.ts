@@ -8,11 +8,11 @@ import {
   approvalQuestionOf,
 } from './approvalQuestion';
 import type { DecisionChain } from './decisionChain';
+import { registerDecisionSettledHandler } from './decisionHeldWork';
 import {
   announceDecision,
   type DecisionRow,
   decisions,
-  registerDecisionSettledHandler,
 } from './decisionRecord';
 import { decisionSourceResource } from './decisionSource';
 import { loggableError } from './loggableError';
@@ -147,7 +147,7 @@ const failureReasonOf = (row: DecisionRow): string | null => {
     : 'The decision failed.';
 };
 
-const decisionOutputOf = (row: DecisionRow): DecisionOutput => {
+export const decisionOutputOf = (row: DecisionRow): DecisionOutput => {
   const answer = approvalAnswerOf(row.answers);
   const answeredBy = (row.answeredBy ?? {}) as { type?: string; id?: string };
   const failure = failureReasonOf(row);

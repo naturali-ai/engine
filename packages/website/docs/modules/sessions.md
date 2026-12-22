@@ -288,6 +288,8 @@ When `message_delay_seconds` is set, `POST .../messages` does **not** trigger LL
 
 `POST .../messages` always returns immediately with the saved user message; generation fires asynchronously after the delay. `message_delay_seconds` has no effect when `auto_generate` is `false` or when a generation is already in progress.
 
+The pending turn is stored, so it survives a restart, and a message received by any process postpones it. It runs under the authority of the last message, with that message's `tool_context`, held encrypted until then. Closing the session cancels it.
+
 ### Context window
 
 A generation sends the conversation's most recent messages and drops the oldest: the session's `max_context_messages` when set, else the agent's [`max_context_messages`](./agents.md#context-window-limiting), else the whole history. The agent's instructions are not counted. The value is a positive integer; `0` or a negative is `400 VALIDATION_FAILED`. A [fork](#forking) keeps its parent's value.
@@ -442,6 +444,13 @@ needs `agents:CreateSession` on that agent's sessions,
   ]
 }
 ```
+
+## Configuration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SESSION_TURN_WORKER_INTERVAL_MS` | `1000` | How often a process looks for turns that are due: a [delayed turn](#message-delay-debounce), or the one after a [decision](./deciders.md#how-the-work-resumes) |
+| `SESSION_TURN_WORKER_DISABLED` | unset | `true` keeps this process from running them. At least one process, the API or `worker.js`, must run them |
 
 ## Examples
 

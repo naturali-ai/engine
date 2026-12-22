@@ -20,6 +20,22 @@ import {
  */
 
 /**
+ * The ingress of a bag that waits with one piece of queued work: a request's
+ * bag, held to the same keys, its values forwarded as written.
+ */
+export const acceptQueuedToolContext = (
+  toolContext: Record<string, string> | null | undefined
+): Record<string, string> | undefined => {
+  if (toolContext) {
+    assertNoReservedPrefixKeys({
+      field: 'tool_context',
+      keys: Object.keys(toolContext),
+    });
+  }
+  return sanitizeCallerToolContext(toolContext);
+};
+
+/**
  * The one ingress for a bag that is about to be written to a row: keys held to
  * the header-name grammar, keys under the deployment's reserved prefix refused,
  * reserved identity keys stripped in any casing, and —
@@ -64,13 +80,7 @@ type AcceptToolContextArgs =
 export const acceptStoredToolContext = async (
   args: AcceptToolContextArgs
 ): Promise<Record<string, string> | undefined> => {
-  if (args.toolContext) {
-    assertNoReservedPrefixKeys({
-      field: 'tool_context',
-      keys: Object.keys(args.toolContext),
-    });
-  }
-  const accepted = sanitizeCallerToolContext(args.toolContext);
+  const accepted = acceptQueuedToolContext(args.toolContext);
   if (!accepted) return undefined;
 
   if (args.secretRefs === 'resolved') {

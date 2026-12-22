@@ -1,0 +1,514 @@
+import { db } from 'src/db';
+import { createInlineDecision } from 'src/lib/decisions';
+import { claimItems, drainQueue } from 'src/lib/queue';
+import { sessionTurns } from 'src/lib/sessionTurnQueue';
+
+import { approvalAnswer } from '../../fixtures/approvalDecisions';
+import {
+  type ChatCompletionsStub,
+  startChatCompletionsStub,
+  type StubReply,
+  textCompletion,
+  toolCallCompletion,
+} from '../../fixtures/chatCompletionsStub';
+import { holdsThroughout, pollUntil } from '../../fixtures/poll';
+import { secretSentinel } from '../../fixtures/secretSentinel';
+import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
+
+/**
+ * The turns no request waits for: the one a message delay postpones, and the
+ * one that continues an agent once a person decides. Each is an item of the
+ * `session_turns` queue. A killed worker is one that claims an item and does
+ * nothing more: this process runs no item on its own
+ * (`SESSION_TURN_WORKER_DISABLED`), and each drain is another worker.
+ */
+const DELAY_SECONDS = 60;
+const LEASE_MS = sessionTurns.leaseTtlMs() + 1000;
+const RETRIES_MS = 24 * 3600 * 1000;
+
+const later = (ms: number) => {
+  return new Date(Date.now() + ms);
+};
+
+const drain = (ms = 0) => {
+  return drainQueue({ queue: sessionTurns, now: later(ms) });
+};
+
+/** A worker that claims what is due and dies. */
+const claimAndDie = async (ms = 0) => {
+  const items = await claimItems({
+    queue: sessionTurns,
+    limit: 10,
+    now: later(ms),
+  });
+  expect(items).toHaveLength(1);
+};
+
+const gate = () => {
+  let open = (): void => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { open, opened };
+};
+
+const items = () => {
+  return db.QueueItem.findAll({
+    where: { queue: sessionTurns.name },
+    order: [['id', 'ASC']],
+  });
+};
+
+let stub: ChatCompletionsStub;
+let refund: () => StubReply | Promise<StubReply>;
+let token: string;
+let projectId: string;
+let projectDbId: number;
+let agentId: string;
+
+const asAdmin = () => {
+  return authenticatedTestClient(token);
+};
+
+const post = async (path: string, body: object, status = 201) => {
+  const res = await asAdmin().post(`/api/v1${path}`).send(body);
+  expect({ status: res.status, body: res.body }).toMatchObject({ status });
+  return res.body;
+};
+
+const openSession = (args: object = {}) => {
+  return post('/sessions', { agent_id: agentId, ...args });
+};
+
+const openDelayed = () => {
+  return openSession({
+    auto_generate: true,
+    message_delay_seconds: DELAY_SECONDS,
+  });
+};
+
+const say = (session: { id: string }, body: object) => {
+  return post(`/sessions/${session.id}/messages`, body);
+};
+
+const generationsOf = async (session: { id: string }) => {
+  const res = await asAdmin()
+    .get('/api/v1/generations')
+    .query({ session_id: session.id });
+  expect(res.status).toBe(200);
+  return res.body.data as Array<Record<string, unknown>>;
+};
+
+const texts = async (session: { conversation_id: string }) => {
+  const res = await asAdmin().get(
+    `/api/v1/conversations/${session.conversation_id}/messages`
+  );
+  return res.body.data.map((message: { content: string }) => {
+    return message.content;
+  }) as string[];
+};
+
+const refunds = () => {
+  return stub.routeRequests;
+};
+
+beforeAll(async () => {
+  process.env.SESSION_TURN_WORKER_DISABLED = 'true';
+  stub = await startChatCompletionsStub({
+    routes: {
+      '/refunds': () => {
+        return refund();
+      },
+    },
+  });
+  await testClient
+    .post('/api/v1/users/bootstrap')
+    .send({ username: 'turnsadmin', password: 'supersecret' });
+  token = await loginAs('turnsadmin', 'supersecret');
+
+  projectId = (await post('/projects', { name: 'Turns' })).id;
+  const project = await db.Project.findOne({ where: { publicId: projectId } });
+  projectDbId = project!.id as number;
+  const provider = await post('/ai-providers', {
+    project_id: projectId,
+    name: 'Turns Provider',
+    provider: 'ollama',
+    default_model: 'stub-model',
+    base_url: stub.baseUrl,
+  });
+  const guardrail = await post('/guardrails', {
+    project_id: projectId,
+    name: 'Refunds Need Sign-off',
+    document: { class: 'require_decision' },
+  });
+  const tool = await post('/tools', {
+    project_id: projectId,
+    name: 'refund_order',
+    type: 'http',
+    description: 'Refunds an order.',
+    parameters: {
+      type: 'object',
+      properties: { order_id: { type: 'string' } },
+    },
+    execute: { url: `${stub.baseUrl}/refunds`, method: 'POST' },
+    guardrail_ids: [guardrail.id],
+  });
+  agentId = (
+    await post('/agents', {
+      project_id: projectId,
+      ai_provider_id: provider.id,
+      name: 'Turns Agent',
+      tool_bindings: [{ tool_id: tool.id }],
+      max_steps: 3,
+    })
+  ).id;
+});
+
+beforeEach(async () => {
+  await db.QueueItem.destroy({ where: {}, truncate: true });
+  stub.reply(textCompletion('Done.'));
+  stub.completions.length = 0;
+  stub.routeRequests.length = 0;
+  refund = () => {
+    return { body: { refunded: true } };
+  };
+});
+
+afterAll(async () => {
+  delete process.env.SESSION_TURN_WORKER_DISABLED;
+  await stub.close();
+});
+
+describe('a delayed turn', () => {
+  const DUE = DELAY_SECONDS * 1000 + 1000;
+
+  test('waits its delay on the queue, then runs once', async () => {
+    const session = await openDelayed();
+    expect((await say(session, { message: 'hello' })).role).toBe('user');
+
+    expect(await drain()).toBe(0);
+    expect(await generationsOf(session)).toHaveLength(0);
+    expect(await drain(DUE)).toBe(1);
+    expect(await texts(session)).toEqual(['hello', 'Done.']);
+    expect(await items()).toHaveLength(0);
+  });
+
+  test('a new message postpones it, from whichever process received it', async () => {
+    const session = await openDelayed();
+    await say(session, { message: 'one' });
+    const [first] = await items();
+    await Promise.all([
+      say(session, { message: 'two' }),
+      say(session, { message: 'three' }),
+    ]);
+    const pending = await items();
+    expect(pending).toHaveLength(1);
+    expect(pending[0].availableAt.getTime()).toBeGreaterThan(
+      first.availableAt.getTime()
+    );
+    expect(await drain(DUE)).toBe(1);
+    expect(await generationsOf(session)).toHaveLength(1);
+  });
+
+  test('closing the session cancels it', async () => {
+    const session = await openDelayed();
+    await say(session, { message: 'never mind' });
+    const res = await asAdmin()
+      .patch(`/api/v1/sessions/${session.id}`)
+      .send({ status: 'closed' });
+    expect(res.status).toBe(200);
+    expect(await items()).toHaveLength(0);
+  });
+
+  test('one whose session is gone ends', async () => {
+    const session = await openDelayed();
+    await say(session, { message: 'bye' });
+    const res = await asAdmin().delete(`/api/v1/sessions/${session.id}`);
+    expect(res.status).toBe(204);
+    expect(await drain(DUE)).toBe(1);
+    expect(await items()).toHaveLength(0);
+    expect(stub.completions).toHaveLength(0);
+  });
+
+  test('a worker killed before the model call leaves it to another', async () => {
+    const session = await openDelayed();
+    await say(session, { message: 'hello' });
+    await claimAndDie(DUE);
+    expect(await drain(DUE + LEASE_MS)).toBe(1);
+    expect(await generationsOf(session)).toHaveLength(1);
+    expect(stub.completions).toHaveLength(1);
+  });
+
+  test('a worker killed during the model call is not repeated', async () => {
+    const held = gate();
+    stub.reply(async () => {
+      await held.opened;
+      return textCompletion('Late.');
+    });
+    const session = await openDelayed();
+    await say(session, { message: 'hello' });
+    const dying = drain(DUE);
+    await pollUntil({
+      read: () => {
+        return stub.completions.length;
+      },
+      done: (count) => {
+        return count === 1;
+      },
+    });
+    expect(await drain(DUE + LEASE_MS)).toBe(1);
+    expect(await drain(RETRIES_MS)).toBe(0);
+    const [item] = await items();
+    expect(item.failedAt).not.toBeNull();
+    held.open();
+    await dying;
+    expect(stub.completions).toHaveLength(1);
+    expect(await generationsOf(session)).toHaveLength(1);
+  });
+
+  test('a busy session is waited for, not skipped', async () => {
+    const session = await openDelayed();
+    await say(session, { message: 'hello' });
+    await db.Session.update(
+      { generatingAt: new Date() },
+      { where: { publicId: session.id } }
+    );
+    await drain(DUE);
+    expect(stub.completions).toHaveLength(0);
+    await db.Session.update(
+      { generatingAt: null },
+      { where: { publicId: session.id } }
+    );
+    await drain(DUE + LEASE_MS);
+    expect(await generationsOf(session)).toHaveLength(1);
+  });
+
+  test('it runs under the authority its message was sent with', async () => {
+    const key = await post('/api-keys', {
+      name: 'turns',
+      project_id: projectId,
+    });
+    const asKey = authenticatedTestClient(key.key);
+    const now = await openSession({ auto_generate: true });
+    const session = await openDelayed();
+    for (const { id } of [now, session]) {
+      const res = await asKey
+        .post(`/api/v1/sessions/${id}/messages`)
+        .send({ message: 'hello' });
+      expect(res.status).toBe(201);
+    }
+    await drain(DUE);
+    const authorityOf = async (publicId: string) => {
+      const row = await db.Session.findOne({ where: { publicId } });
+      const generation = await db.Generation.findOne({
+        where: { sessionId: row!.id as number },
+      });
+      return {
+        ...(generation!.authority as Record<string, unknown>),
+        origin_session: null,
+      };
+    };
+    expect(await authorityOf(session.id)).toEqual(await authorityOf(now.id));
+
+    await say(session, { message: 'as another' });
+    await db.QueueItem.destroy({ where: {}, truncate: true });
+    await asKey
+      .post(`/api/v1/sessions/${session.id}/messages`)
+      .send({ message: 'again' });
+    await asAdmin().delete(`/api/v1/api-keys/${key.id}`);
+    await drain(DUE);
+    expect(await generationsOf(session)).toHaveLength(1);
+  });
+});
+
+describe('the turn after an approval', () => {
+  const CREDENTIAL = secretSentinel({ label: 'turns' });
+
+  /** A session turn that proposed a refund a person must approve. */
+  const propose = async (args: object = {}) => {
+    const session = await openSession(args);
+    stub.reply(
+      toolCallCompletion([
+        {
+          id: 'call_refund',
+          name: 'refund_order',
+          args: { order_id: '7', approval_reasoning: 'asked' },
+        },
+      ]),
+      textCompletion('Waiting for sign-off.')
+    );
+    await say(session, { message: 'Refund order 7' });
+    if (!('auto_generate' in args)) {
+      await post(`/sessions/${session.id}/generate?wait=true`, {}, 200);
+    }
+    const pending = await asAdmin()
+      .get('/api/v1/decisions')
+      .query({ project_id: projectId, status: 'pending' });
+    expect(pending.body.data).toHaveLength(1);
+    stub.reply(textCompletion('All set.'));
+    stub.completions.length = 0;
+    return { session, decisionId: pending.body.data[0].id as string };
+  };
+
+  const answer = (args: {
+    id: string;
+    approved: boolean;
+    reason?: string;
+    tool_context?: object;
+  }) => {
+    const { id, ...rest } = args;
+    return post(`/decisions/${id}/answer`, approvalAnswer(rest), 200);
+  };
+
+  /** Runs every item due, the ones each leaves included. */
+  const drainAll = async (ms = 0) => {
+    while ((await drain(ms)) > 0);
+  };
+
+  test.each([{}, { auto_generate: true }])(
+    'a process killed once the answer settled leaves one call and one turn: %j',
+    async (args) => {
+      const { session, decisionId } = await propose(args);
+      await answer({ id: decisionId, approved: true });
+      expect(refunds()).toHaveLength(0);
+      expect(await items()).toHaveLength(1);
+
+      await claimAndDie();
+      await drainAll(LEASE_MS);
+      expect(refunds()).toHaveLength(1);
+      expect(stub.completions).toHaveLength(1);
+      expect((await texts(session)).at(-1)).toBe('All set.');
+      expect(await items()).toHaveLength(0);
+    }
+  );
+
+  test('a rejection is told once, whichever step a worker dies at', async () => {
+    const { session, decisionId } = await propose();
+    await answer({ id: decisionId, approved: false, reason: 'over limit' });
+    await claimAndDie();
+    expect(await drain(LEASE_MS)).toBe(1);
+    await claimAndDie();
+    await drainAll(2 * LEASE_MS);
+    expect(refunds()).toHaveLength(0);
+    expect(stub.completions).toHaveLength(1);
+    const told = (await texts(session)).filter((text) => {
+      return text.includes('over limit');
+    });
+    expect(told).toHaveLength(1);
+  });
+
+  test('a call that may have run is not run again: the turn says so', async () => {
+    const held = gate();
+    refund = async () => {
+      await held.opened;
+      return { body: { refunded: true } };
+    };
+    const { session, decisionId } = await propose();
+    await answer({ id: decisionId, approved: true });
+    const dying = drain();
+    await pollUntil({
+      read: () => {
+        return refunds().length;
+      },
+      done: (count) => {
+        return count === 1;
+      },
+    });
+    await drainAll(LEASE_MS);
+    held.open();
+    await dying;
+    await drainAll(LEASE_MS);
+
+    expect(refunds()).toHaveLength(1);
+    expect(stub.completions).toHaveLength(1);
+    const told = (await texts(session)).filter((text) => {
+      return text.includes(decisionId);
+    });
+    expect(told).toHaveLength(1);
+    expect(told[0]).toContain('may or may not have taken effect');
+    expect(told[0]).not.toContain('refunded');
+  });
+
+  test("the answer's tool_context is stored encrypted, and only while its work waits", async () => {
+    const { decisionId } = await propose();
+    await answer({
+      id: decisionId,
+      approved: true,
+      tool_context: { credential: CREDENTIAL },
+    });
+    const stored = JSON.stringify(await items());
+    expect(stored).not.toContain(CREDENTIAL);
+    expect(stored).toContain('tool_context');
+    await drainAll();
+    expect(refunds()[0].headers['x-naturali-engine-context-credential']).toBe(
+      CREDENTIAL
+    );
+    expect(await items()).toHaveLength(0);
+  });
+
+  test('an item kept as failed keeps no tool_context', async () => {
+    const { session, decisionId } = await propose();
+    await answer({
+      id: decisionId,
+      approved: false,
+      reason: 'no',
+      tool_context: { credential: CREDENTIAL },
+    });
+    await drain();
+    await db.Session.update(
+      { generatingAt: later(RETRIES_MS) },
+      { where: { publicId: session.id } }
+    );
+    for (let hour = 1; hour <= sessionTurns.attempts; hour += 1) {
+      await drain(hour * 3600 * 1000);
+    }
+    const [failed] = await items();
+    expect(failed.failedAt).not.toBeNull();
+    expect(failed.payload).not.toHaveProperty('tool_context');
+    expect(failed.payload).not.toHaveProperty('message');
+    await holdsThroughout({
+      read: () => {
+        return stub.completions.length;
+      },
+      check: (count) => {
+        expect(count).toBe(0);
+      },
+    });
+  });
+});
+
+describe("the turn after a person's answer", () => {
+  test('a process killed once the answer settled leaves one turn', async () => {
+    const session = await openSession();
+    await say(session, { message: 'hello' });
+    await post(`/sessions/${session.id}/generate?wait=true`, {}, 200);
+    stub.completions.length = 0;
+    const [{ id: generationId }] = await generationsOf(session);
+    const decision = await createInlineDecision({
+      projectId: projectDbId,
+      answerer: { type: 'person' },
+      questions: [
+        {
+          name: 'go',
+          type: 'value',
+          instructions: 'Shall I go on?',
+          schema: { type: 'string' },
+        },
+      ],
+      input: 'The order is ready.',
+      wait: false,
+      authority: null,
+      source: 'decider',
+      askedBy: generationId as string,
+    });
+    await post(
+      `/decisions/${decision.id}/answer`,
+      { answers: [{ name: 'go', value: 'yes, go on' }] },
+      200
+    );
+    await claimAndDie();
+    while ((await drain(LEASE_MS)) > 0);
+    expect(stub.completions).toHaveLength(1);
+    expect((await texts(session)).at(-1)).toBe('Done.');
+  });
+});

@@ -48,6 +48,7 @@ export {
   enqueueMany,
   HELD_UNTIL,
   releaseHeldItems,
+  replaceItem,
 } from './items';
 export { registerQueue } from './registry';
 export { completeItem, renewLease, retryItem, startEffect } from './settle';

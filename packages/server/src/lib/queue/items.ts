@@ -116,6 +116,30 @@ export const enqueue = async (
   return { id };
 };
 
+/**
+ * Enqueues one item in place of those of its group no worker holds. The
+ * thread's lock is taken first, so of two replacing at once the later stands.
+ */
+export const replaceItem = async (
+  args: EnqueuedItem & { queue: Queue; group: string; thread: string }
+): Promise<void> => {
+  const { queue, ...item } = args;
+  await db.sequelize.transaction(async (transaction) => {
+    await lockThreads({ queue, items: [item], transaction });
+    await db.QueueItem.destroy({
+      where: {
+        queue: queue.name,
+        groupKey: item.group,
+        claimedAt: null,
+        failedAt: null,
+      },
+      transaction,
+    });
+    await insertItems({ queue, items: [item], transaction });
+  });
+  log('replaceItem: queue=%s', queue.name);
+};
+
 /** Makes due the group's items enqueued with {@link HELD_UNTIL}. */
 export const releaseHeldItems = async (args: {
   queue: Queue;

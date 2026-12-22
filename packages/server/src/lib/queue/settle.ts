@@ -1,6 +1,7 @@
 import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../../db';
+import type { Transaction } from '../dbTransaction';
 import { leaseExpiry } from '../leases';
 import type { StoredError } from '../storedError';
 import type { LimitedQueue, Queue, QueueClaim } from './types';
@@ -31,8 +32,13 @@ const updateHeld = async (args: {
 /** Each settlement answers whether the caller still held the item. */
 export const completeItem = async (args: {
   item: QueueClaim;
+  /** Ends the item together with what it leaves, such as the next item. */
+  transaction?: Transaction;
 }): Promise<boolean> => {
-  const deleted = await db.QueueItem.destroy({ where: heldBy(args.item) });
+  const deleted = await db.QueueItem.destroy({
+    where: heldBy(args.item),
+    transaction: args.transaction,
+  });
   return deleted > 0;
 };
 

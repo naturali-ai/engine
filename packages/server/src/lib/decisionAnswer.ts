@@ -31,6 +31,7 @@ import {
 import { describeViolations, schemaViolations } from './jsonSchemaValidator';
 import { isPlainObject } from './plainObject';
 import type { RequestPrincipal } from './principals';
+import { sealToolContext } from './sessionTurnQueue';
 import { sanitizeCallerToolContext } from './toolContext';
 
 const log = createDebug('naturali-engine:decisions');
@@ -251,6 +252,7 @@ export const answerDecision = async (args: {
     decisionDbId: row.id as number,
     answers,
     answeredBy,
+    toolContext: sealToolContext(toolContext),
     now,
   });
   if (!written) {

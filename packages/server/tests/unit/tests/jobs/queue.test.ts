@@ -544,9 +544,9 @@ describe('an effect that must not repeat', () => {
     const { id } = await add();
     const [dead] = await claim({});
     await claim({ now: later(REPEATED) });
-    await expect(
-      startEffect({ queue: repeating, item: dead })
-    ).rejects.toThrow(/another worker/);
+    await expect(startEffect({ queue: repeating, item: dead })).rejects.toThrow(
+      /another worker/
+    );
     expect((await rowOf(id))?.effectStartedAt).toBeNull();
   });
 

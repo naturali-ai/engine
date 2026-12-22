@@ -94,9 +94,10 @@ const runHeld = async (args: RunArgs): Promise<void> => {
   }
 
   const failures = item.failures + 1;
+  const effectStarted = await hasStartedEffect({ item });
   const last = lastConsumer({
     consumer,
-    failures: (await hasStartedEffect({ item })) ? Infinity : failures,
+    failures: effectStarted ? Infinity : failures,
   });
   if (!last) {
     const availableAt = nextAttemptAt({ ...args, failures });
@@ -107,7 +108,7 @@ const runHeld = async (args: RunArgs): Promise<void> => {
   await giveUp({
     ...args,
     consumer: last,
-    item: { ...item, failures },
+    item: { ...item, failures, effectStarted },
     error,
   });
 };

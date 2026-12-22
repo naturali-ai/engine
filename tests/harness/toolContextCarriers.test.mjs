@@ -71,6 +71,21 @@ describe('tool_context carriers', () => {
    */
   const STORES_THE_LAYER = ['workAuthority.ts'];
 
+  /**
+   * A queued turn holds its bag encrypted in the item's payload, which no read
+   * returns, until the turn runs or fails.
+   */
+  const SEALS_THE_BAG = ['sessionTurnQueue.ts'];
+
+  test('a queued turn takes its bag through the ingress, encrypted', () => {
+    for (const entry of SEALS_THE_BAG) {
+      const source = code(path.join(libDir, entry));
+      assert.match(source, /acceptQueuedToolContext\(/);
+      assert.match(source, /\btool_context:\s*encryptValue\(/);
+      assert.equal(source.match(/\btool_context\s*:/g).length, 2);
+    }
+  });
+
   /** Source with comments dropped, so prose naming the field is not a hit. */
   const code = (file) => {
     return stripComments(fs.readFileSync(file, 'utf-8'));
@@ -90,7 +105,8 @@ describe('tool_context carriers', () => {
           typeof entry === 'string' &&
           entry.endsWith('.ts') &&
           !FORWARDS_THE_BAG.includes(path.basename(entry)) &&
-          !STORES_THE_LAYER.includes(path.basename(entry))
+          !STORES_THE_LAYER.includes(path.basename(entry)) &&
+          !SEALS_THE_BAG.includes(path.basename(entry))
         );
       })
       .filter((entry) => {

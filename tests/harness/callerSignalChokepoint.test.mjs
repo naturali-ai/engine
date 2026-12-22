@@ -55,8 +55,6 @@ const ALLOWED = {
   outliveCaller: [
     'lib/acceptedTurn.ts',
     'lib/agentGeneration.ts',
-    'lib/agentQuestionContinuation.ts',
-    'lib/agentToolApprovalContinuation.ts',
     'lib/decisions.ts',
     'lib/documentIngestion.ts',
     'lib/eventBus.ts',

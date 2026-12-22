@@ -150,6 +150,7 @@ const toItem = (row: InstanceType<typeof db.QueueItem>): QueueItem => {
     payload: row.payload,
     attempts: row.attempts,
     failures: row.failures,
+    effectStarted: row.effectStartedAt !== null,
     error: row.error,
   };
 };

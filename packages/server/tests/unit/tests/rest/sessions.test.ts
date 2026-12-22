@@ -1,4 +1,5 @@
 import { db } from '../../../../src/db';
+import { startQueueWorker, stopQueueWorker } from '../../../../src/lib/queues';
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { pollGet } from '../../fixtures/poll';
 import { secretSentinel } from '../../fixtures/secretSentinel';
@@ -2894,6 +2895,11 @@ describe('Sessions', () => {
           });
         expect(res.status).toBe(201);
         delaySessionId = res.body.id;
+        startQueueWorker();
+      });
+
+      afterAll(async () => {
+        await stopQueueWorker({ timeoutMs: 1000 });
       });
 
       afterEach(() => {

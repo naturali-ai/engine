@@ -1,6 +1,6 @@
 import createDebug from 'debug';
 
-import { createGeneration } from './agentGeneration';
+import { createGeneration, type CreateGenerationArgs } from './agentGeneration';
 import { agentReferences } from './resourceReferences';
 import { sendSessionMessage } from './sessionOperations';
 import type { WorkAuthority } from './workAuthority';
@@ -26,6 +26,9 @@ export const fireAgentContinuation = async (args: {
   message: string;
   authority: WorkAuthority | null;
   toolContext?: Record<string, string>;
+  /** Appends the message once, when the continuation may be repeated. */
+  messageKey?: string;
+  onRecorded?: CreateGenerationArgs['onRecorded'];
 }): Promise<void> => {
   if (args.sessionPublicId) {
     const agent = await agentReferences.find({
@@ -48,6 +51,8 @@ export const fireAgentContinuation = async (args: {
       authUser: undefined,
       toolContext: args.toolContext,
       initiatorGenerationId: args.initiatorGenerationId,
+      idempotencyKey: args.messageKey,
+      onRecorded: args.onRecorded,
     });
     return;
   }
@@ -65,5 +70,6 @@ export const fireAgentContinuation = async (args: {
     // further continuation in the same chain runs under it in turn.
     authority: args.authority,
     toolContext: args.toolContext,
+    onRecorded: args.onRecorded,
   });
 };
