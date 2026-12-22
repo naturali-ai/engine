@@ -1,5 +1,5 @@
 const config = {
-  reject: ['eslint', '@types/node'],
+  reject: ['@types/node'],
 };
 
 export default config;
