@@ -5,6 +5,7 @@ import { db } from '../../db';
 import { lockForTransaction } from '../advisoryLocks';
 import type { Transaction } from '../dbTransaction';
 import { leaseExpiry } from '../leases';
+import { loggableError } from '../loggableError';
 import type { StoredError } from '../storedError';
 import type { Queue, QueueCap, QueueItem } from './types';
 
@@ -30,10 +31,28 @@ type ClaimContext = {
 };
 
 /**
+ * Slots in use per limited key: the distinct slots of items held under a valid
+ * lease, a failed item holding none.
+ */
+const usedSlots = (args: { queue: Queue; cap: QueueCap }): string => {
+  const { cap, queue } = args;
+  return `SELECT ${cap.key} AS cap_key, COUNT(DISTINCT ${cap.slot}) AS used
+            FROM "queue_items" t
+            ${queue.join ?? ''}
+           WHERE t."queue" = :queue
+             AND t."failed_at" IS NULL
+             AND t."claimed_at" IS NOT NULL
+             AND t."lease_expires_at" > :now
+             AND ${cap.key} IS NOT NULL AND ${cap.limit} IS NOT NULL
+           GROUP BY 1`;
+};
+
+/**
  * Locks the due items. `SKIP LOCKED` makes concurrent claimers partition the
  * due set. An item is due once available, unclaimed or past its holder's lease,
  * with no earlier pending item in its thread: a running, waiting or retrying
- * one keeps its place, so the thread runs one at a time and in order.
+ * one keeps its place, so the thread runs one at a time and in order. Items of a
+ * key with no slot left are passed over, so they fill no batch.
  */
 const selectDue = async (
   args: ClaimContext & { limit: number }
@@ -47,9 +66,11 @@ const selectDue = async (
             ${cap ? cap.slot : 'NULL::text'} AS cap_slot
        FROM "queue_items" t
        ${queue.join ?? ''}
+       ${cap ? `LEFT JOIN (${usedSlots({ queue, cap })}) u ON u.cap_key = ${cap.key}` : ''}
       WHERE t."queue" = :queue
         AND t."failed_at" IS NULL
         AND t."available_at" <= :now
+        ${cap ? `AND (${cap.limit} IS NULL OR COALESCE(u.used, 0) < ${cap.limit})` : ''}
         AND (t."claimed_at" IS NULL OR t."lease_expires_at" < :now)
         AND (t."thread" IS NULL OR NOT EXISTS (
               SELECT 1 FROM "queue_items" e
@@ -68,10 +89,10 @@ const selectDue = async (
 };
 
 /**
- * Slots in use per limited key: the distinct slots of items held under a valid
- * lease. Each key's lock is taken first, in ascending order, so that reading
- * the slots and claiming is atomic per key across processes: row locks alone
- * only keep two workers off the same item. Unlimited keys take no lock.
+ * {@link usedSlots} of `keys`. Each key's lock is taken first, in ascending
+ * order, so that reading the slots and claiming is atomic per key across
+ * processes: row locks alone only keep two workers off the same item. Unlimited
+ * keys take no lock.
  */
 const loadOccupancy = async (
   args: ClaimContext & { cap: QueueCap; keys: number[] }
@@ -86,14 +107,7 @@ const loadOccupancy = async (
     });
   }
   const [rows] = await db.sequelize.query(
-    `SELECT ${cap.key} AS cap_key, COUNT(DISTINCT ${cap.slot}) AS used
-       FROM "queue_items" t
-       ${queue.join ?? ''}
-      WHERE t."queue" = :queue
-        AND t."claimed_at" IS NOT NULL
-        AND t."lease_expires_at" > :now
-        AND ${cap.key} IN (:keys)
-      GROUP BY 1`,
+    `SELECT * FROM (${usedSlots({ queue, cap })}) u WHERE u.cap_key IN (:keys)`,
     {
       replacements: { queue: queue.name, now: args.now, keys: args.keys },
       transaction,
@@ -196,31 +210,73 @@ const markClaimed = async (
   });
 };
 
+type ClaimPass = {
+  chosen: CandidateRow[];
+  items: QueueItem[];
+  /** Whether a candidate was left for want of a slot. */
+  refused: boolean;
+};
+
+/**
+ * One transaction. It ends before another begins, so no claimer holds one
+ * pass's key locks while it waits for the next one's.
+ */
+const claimPass = (args: {
+  queue: Queue;
+  limit: number;
+  now: Date;
+}): Promise<ClaimPass> => {
+  const { limit, now, queue } = args;
+  return db.sequelize.transaction(async (transaction) => {
+    const context = { queue, transaction, now };
+    const candidates = await selectDue({ ...context, limit });
+    const chosen = await withinCap({ ...context, candidates });
+    const refused = chosen.length < candidates.length;
+    if (chosen.length === 0) return { chosen, items: [], refused };
+    const ids = chosen.map((row) => {
+      return row.id;
+    });
+    return { chosen, items: await markClaimed({ ...context, ids }), refused };
+  });
+};
+
 /**
  * Leases up to `limit` due items to the caller, oldest first. An item found
  * past its lease was interrupted, which counts as a failed attempt.
+ *
+ * A pass that leaves an item for want of a slot has found its key full, so the
+ * next one passes that key over and goes on to the others; `limit` bounds the
+ * passes.
  */
 export const claimItems = async (args: {
   queue: Queue;
   limit: number;
   now?: Date;
 }): Promise<QueueItem[]> => {
-  const { queue } = args;
+  const { limit, queue } = args;
   const now = args.now ?? new Date();
-  const claimed = await db.sequelize.transaction(async (transaction) => {
-    const context = { queue, transaction, now };
-    const candidates = await selectDue({ ...context, limit: args.limit });
-    const chosen = await withinCap({ ...context, candidates });
-    if (chosen.length === 0) return { chosen, items: [] };
-    const ids = chosen.map((row) => {
-      return row.id;
-    });
-    return { chosen, items: await markClaimed({ ...context, ids }) };
-  });
-  for (const row of claimed.chosen) {
-    const waitedMs = now.getTime() - new Date(row.available_at).getTime();
-    queue.onClaimed?.({ at: now.getTime(), waitedMs: Math.max(0, waitedMs) });
+  const items: QueueItem[] = [];
+  for (let pass = 1; ; pass += 1) {
+    let claimed: ClaimPass;
+    try {
+      claimed = await claimPass({ queue, now, limit: limit - items.length });
+    } catch (error) {
+      // What earlier passes claimed is committed, and only the caller runs it.
+      if (items.length === 0) throw error;
+      log(
+        'claimItems: queue=%s cut short %o',
+        queue.name,
+        loggableError(error)
+      );
+      break;
+    }
+    items.push(...claimed.items);
+    for (const row of claimed.chosen) {
+      const waitedMs = now.getTime() - new Date(row.available_at).getTime();
+      queue.onClaimed?.({ at: now.getTime(), waitedMs: Math.max(0, waitedMs) });
+    }
+    if (!claimed.refused || items.length >= limit || pass >= limit) break;
   }
-  log('claimItems: queue=%s claimed=%d', queue.name, claimed.items.length);
-  return claimed.items;
+  log('claimItems: queue=%s claimed=%d', queue.name, items.length);
+  return items;
 };
