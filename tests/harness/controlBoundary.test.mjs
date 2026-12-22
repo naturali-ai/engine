@@ -28,7 +28,7 @@ const isImportCall = (node) => {
   );
 };
 
-/** Every module a source names, as TypeScript reads it: JSX and comments too. */
+/** Every module a source names, as TypeScript reads it: JSX and JSDoc too. */
 const specifiersOf = ({ file, source }) => {
   const found = [];
   const visit = (node) => {
@@ -39,6 +39,7 @@ const specifiersOf = ({ file, source }) => {
       (isImportCall(node) ? node.arguments[0] : undefined);
     if (named && ts.isStringLiteralLike(named)) found.push(named.text);
     ts.forEachChild(node, visit);
+    for (const doc of node.jsDoc ?? []) visit(doc);
   };
   visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true));
   return found;
@@ -46,7 +47,7 @@ const specifiersOf = ({ file, source }) => {
 
 /** What would make the same input answer differently, or reach the world. */
 const IMPURE =
-  /(?<!\bnew )\bDate\b(?!\.(?:parse|UTC)\b)|\bnew Date\b(?!\s*\(\s*[^)\s])|\bTemporal\b|(?<!node:)\bcrypto\b|\bimport\s*\(\s*[^'"`\s]|\bMath\.random\b|\b(?:process|globalThis|fetch|setTimeout|setInterval|performance)\b/g;
+  /(?<!\bnew )\bDate\b(?!\.(?:parse|UTC)\b)|\bnew Date\b(?!\s*\(\s*[^)\s])|\bTemporal\b|(?<!node:)\bcrypto\b|\bimport\s*\(\s*[^'"`\s]|\bMath\b(?!\.(?!random\b)\w)|\b(?:Intl|WebSocket|setImmediate|AbortSignal|eval|console|process|globalThis|fetch|setTimeout|setInterval|performance)\b/g;
 
 /** The only thing the core takes from `node:crypto`, which also has chance. */
 const HASH = /import \{ createHash \} from 'node:crypto';/g;
@@ -138,6 +139,9 @@ describe('control core', () => {
         const { now } = Date;
         Temporal.Now.instant();
         crypto.randomUUID();
+        const { random } = Math;
+        new Intl.DateTimeFormat().format();
+        const most = Math.max(1, 2);
         const fine = new Date(Date.parse(text) + 1) - Date.UTC(2026);
         import { digest } from './digest';
         import { db } from '../../server/src/db';
@@ -155,7 +159,7 @@ describe('control core', () => {
         '../../server/src/db',
         'node:crypto',
         'Date',
-        'Math.random',
+        'Math',
         'new Date',
         'new Date',
         'Date',
@@ -163,6 +167,8 @@ describe('control core', () => {
         'Date',
         'Temporal',
         'crypto',
+        'Math',
+        'Intl',
       ]
     );
   });
@@ -203,6 +209,10 @@ describe('control hosts', () => {
         lazy(() => import('../../../control/src/lazy'));
         import(/* a name */ '../../../control/src/named');
         type T = import('../../../control/src/type').T;
+        /** @type {import('../../../control/src/doc').T} */
+        const typed = 1;
+        /** @import { T } from '../../../control/src/tag' */
+        const tagged = 1;
       `,
       }),
       [
@@ -216,6 +226,8 @@ describe('control hosts', () => {
         '../../../control/src/lazy',
         '../../../control/src/named',
         '../../../control/src/type',
+        '../../../control/src/doc',
+        '../../../control/src/tag',
       ]
     );
   });
