@@ -520,8 +520,11 @@ describe('document ingestion queue', () => {
 
   test('an item with an unreadable payload fails, and changes no document', async () => {
     const { id } = await ingest({ contentType: 'text/plain', content: 'Hi.' });
-    await db.QueueItem.update({ payload: {}, failures: 4 }, { where: {} });
+    await db.QueueItem.update({ payload: {}, failures: 3 }, { where: {} });
     expect(await drainIngestionOnce()).toBe(1);
+    expect(await db.QueueItem.count({ where: { failedAt: null } })).toBe(1);
+    expect(await drainIngestionOnce()).toBe(0);
+    expect(await drainIngestionOnce({ now: later(60_000) })).toBe(1);
     expect(await db.QueueItem.count({ where: { failedAt: null } })).toBe(0);
     expect((await rowOf(id)).status).toBe('pending');
   });
