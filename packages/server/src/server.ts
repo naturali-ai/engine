@@ -6,10 +6,11 @@ import pkg from '../package.json' with { type: 'json' };
 import { app } from './app';
 import { initializeDatabase, logDatabaseConnectionError } from './db';
 import { startAuditRetentionScheduler } from './lib/auditScheduler';
+import { stopOnSignal } from './lib/backgroundStop';
 import { loadBootConfigOrExit } from './lib/bootConfig';
 import { startContentRetentionScheduler } from './lib/contentRetentionScheduler';
 import { startDecisionsScheduler } from './lib/decisionsScheduler';
-import { startEvalWorker } from './lib/evaluationWorker';
+import { startEvalReaper } from './lib/evaluationWorker';
 import { startFileExpiryScheduler } from './lib/fileDeletion';
 import { startGenerationSweepScheduler } from './lib/generationSweep';
 import { backfillKnowledgeConfigCasing } from './lib/knowledgeConfigBackfill';
@@ -17,6 +18,7 @@ import { loggableError } from './lib/loggableError';
 import { startOrchestrationScheduler } from './lib/orchestrationScheduler';
 import { startOrchestrationWorker } from './lib/orchestrationWorker';
 import { startPlaybookScheduler } from './lib/playbookCascade';
+import { startQueueWorker } from './lib/queues';
 import { applyServerTimeouts } from './lib/serverTimeouts';
 import { startTasksScheduler } from './lib/tasksScheduler';
 import { startTriggerScheduler } from './lib/triggerScheduler';
@@ -56,10 +58,12 @@ const startServer = async () => {
     // it can wake sleeping runs whose delay/poll waits are due (including runs
     // that were parked before a restart).
     startOrchestrationScheduler();
-    // Makes this API process a valid single-process worker, draining the tasks
-    // the scheduler and start-run enqueue. `ORCHESTRATION_WORKER_DISABLED`
-    // turns it off for a dedicated worker fleet.
+    // Makes this API process a valid single-process worker of every queue: the
+    // orchestration tasks the scheduler and start-run enqueue, and async eval
+    // runs' items. Each queue's `*_WORKER_DISABLED` turns it off here for a
+    // dedicated worker fleet.
     startOrchestrationWorker();
+    startQueueWorker();
     // Start the trigger scheduler so due schedule triggers fire (including
     // occurrences whose next_fire_at elapsed while the server was down).
     startTriggerScheduler();
@@ -92,10 +96,9 @@ const startServer = async () => {
     // `api_request` events per window).
     startUsageStorageScheduler();
     startUsageRequestScheduler();
-    // Executes async eval runs' items, and reaps runs a disconnected client
-    // left mid-flight instead of leaving them `running` forever.
-    // `EVAL_WORKER_DISABLED` turns it off for a dedicated worker fleet.
-    startEvalWorker();
+    // Reaps eval runs a disconnected client left mid-flight instead of leaving
+    // them `running` forever.
+    startEvalReaper();
   } catch (error) {
     // This is a fatal, process-terminating failure, so print to stderr
     // unconditionally rather than via the opt-in `debug` logger — otherwise the
@@ -133,6 +136,12 @@ const startServer = async () => {
   });
 
   applyServerTimeouts({ server });
+
+  stopOnSignal({
+    onSignal: () => {
+      server.close();
+    },
+  });
 };
 
 startServer();

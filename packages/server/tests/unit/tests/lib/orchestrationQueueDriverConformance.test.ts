@@ -18,6 +18,7 @@ import type {
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { type FakeSqs, startFakeSqs } from '../../fixtures/fakeSqs';
+import { runTaskRows } from '../../fixtures/queuedTasks';
 import { authenticatedTestClient } from '../../testClient';
 
 // Every driver must behave identically for the four operations the durable
@@ -129,7 +130,7 @@ describe('Orchestration queue driver conformance', () => {
       },
       reset: async () => {
         postgresOffsetMs = 0;
-        await db.OrchestrationRunTask.destroy({ where: {}, truncate: true });
+        await runTaskRows.destroy({ where: {} });
       },
     };
 

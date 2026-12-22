@@ -1,10 +1,8 @@
 /**
- * The eval worker (the evaluations module doc). Two sweeps on one timer,
- * mirroring `orchestrationWorker.ts`: **drain** claims a batch of due item
- * tasks, executes and acks each, and settles the run once its last task is
- * gone; **reap** recovers runs left mid-flight — the debt Phase 1 knowingly
- * took on, where a client disconnecting during a `wait: true` run left its row
- * `running` forever.
+ * What the eval queue runs (the evaluations module doc): the handler of an item
+ * task, and the settling of a run once its last task is gone. Beside it, the
+ * **reaper** recovers runs left mid-flight, such as a `wait: true` run whose
+ * client disconnected.
  *
  * Runs inside the API process by default, so a single-process deployment needs
  * no separate worker; `EVAL_WORKER_DISABLED=true` keeps the API tier
@@ -15,14 +13,14 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { isAdmissionRefusal } from './admission';
-import { outliveCaller } from './callerSignal';
 import { openRunProbeGate } from './evaluationProbeRuns';
 import {
-  ackEvalItemTask,
-  claimEvalItemTasks,
   countPendingEvalItemTasks,
   discardEvalItemTasks,
-  type EvalRunTaskInstance,
+  type EvalItemTask,
+  evalQueue,
+  evalTaskLeaseTtlMs,
+  toEvalItemTask,
 } from './evaluationQueue';
 import {
   type EvalRunDefinition,
@@ -38,7 +36,7 @@ import {
 } from './evaluationRunExecution';
 import { readScorerModels } from './evaluationScorerModels';
 import { loggableError } from './loggableError';
-import { runAsJob } from './requestCorrelation';
+import { drainQueue, kickQueue, registerQueue } from './queue';
 import { agentReferences } from './resourceReferences';
 import { createScheduler } from './scheduler';
 import {
@@ -95,16 +93,14 @@ const loadRunContext = async (args: {
   evalRunId: number;
 }): Promise<LoadedRun | null> => {
   const run = await db.EvalRun.findByPk(args.evalRunId);
-  /* istanbul ignore next -- a task's FK to its run is NOT NULL with CASCADE
-     delete, so a claimable task always has a live run; and the Eval FK on the
-     run is NOT NULL with CASCADE too. Neither is reachable through any entry
-     point — the guards exist so a future caller cannot crash the drain loop. */
+  // Deleted with its Eval, or its project, after the task was claimed.
   if (!run) return null;
 
   const evaluation = await db.Eval.findByPk(run.evalId as number, {
     attributes: ['projectId', 'publicId'],
   });
-  /* istanbul ignore next -- see above. */
+  /* istanbul ignore next -- the Eval FK on the run is NOT NULL with CASCADE, so
+     only a delete between the two reads gets here. */
   if (!evaluation) return null;
 
   return {
@@ -149,7 +145,6 @@ const settleIfDrained = async (args: { evalRunId: number }): Promise<void> => {
   if (pending > 0) return;
 
   const context = await loadRunContext({ evalRunId: args.evalRunId });
-  /* istanbul ignore next -- see `loadRunContext`. */
   if (!context) return;
 
   // A run that is no longer live has nothing left to settle: it was cancelled
@@ -158,6 +153,13 @@ const settleIfDrained = async (args: { evalRunId: number }): Promise<void> => {
   // item failed it for having no definition.
   const { definition } = context;
   if (!isLiveRunStatus(context.run.status) || !definition) return;
+
+  // Every item was deleted from the dataset before it ran: no measurement to
+  // settle by, so the reaper fails the run as abandoned.
+  const recorded = await db.EvalResult.count({
+    where: { evalRunId: args.evalRunId },
+  });
+  if (recorded === 0) return;
 
   await finalizeIfUnclaimed({ ...context, settlement: definition });
 };
@@ -253,15 +255,14 @@ const stopOnRefusal = async (
  * task without spending a generation on it. Everything else runs the item; a
  * per-item failure is already recorded *as* the item's result by
  * `executeAndRecordItem`, so this only rethrows on an unexpected infrastructure
- * error, which leaves the task un-acked for lease-based redelivery.
+ * error, which redelivers the task after its wait.
  */
 const handleEvalItemTask = async (args: {
-  task: EvalRunTaskInstance;
+  task: EvalItemTask;
 }): Promise<void> => {
   const context = await loadRunContext({
-    evalRunId: args.task.evalRunId as number,
+    evalRunId: args.task.evalRunId,
   });
-  /* istanbul ignore next -- see `loadRunContext`. */
   if (!context) return;
 
   const { run } = context;
@@ -290,9 +291,8 @@ const handleEvalItemTask = async (args: {
     scorerModels: readScorerModels(run.scorerModels),
   });
   if (!gateOpen) return;
-  const item = await db.DatasetItem.findByPk(args.task.datasetItemId as number);
-  /* istanbul ignore next -- deleting a dataset item cascades its task away
-     before it can be claimed. */
+  const item = await db.DatasetItem.findByPk(args.task.datasetItemId);
+  // Deleted from the dataset since the run started: nothing to measure.
   if (!item) return;
 
   log(
@@ -333,52 +333,32 @@ const handleEvalItemTask = async (args: {
   }
 };
 
+registerQueue({
+  queue: evalQueue,
+  handle: ({ item }) => {
+    return handleEvalItemTask({ task: toEvalItemTask(item) });
+  },
+  retryDelayMs: evalTaskLeaseTtlMs,
+  onCompleted: ({ item }) => {
+    return settleIfDrained({ evalRunId: toEvalItemTask(item).evalRunId });
+  },
+  worker: {
+    batch: workerBatchLimit,
+    intervalMs: 5000,
+    intervalEnv: 'EVAL_WORKER_INTERVAL_MS',
+    disabledEnv: 'EVAL_WORKER_DISABLED',
+  },
+});
+
 /**
- * Claims one batch of due item tasks and executes each, acking on completion.
- * A task whose handler throws is left un-acked (its lease expires → redelivery)
- * while the rest still ack. Returns the number of tasks claimed.
+ * Claims one batch of due item tasks, executes each and settles the runs that
+ * left. Returns the number of tasks claimed.
  */
 export const drainEvalQueueOnce = async (args?: {
   limit?: number;
   now?: Date;
 }): Promise<number> => {
-  const limit = args?.limit ?? workerBatchLimit();
-
-  let tasks: EvalRunTaskInstance[];
-  try {
-    tasks = await claimEvalItemTasks({ limit, now: args?.now });
-  } catch (error) {
-    log('drainEvalQueueOnce: claim failed %o', loggableError(error));
-    return 0;
-  }
-
-  const touchedRunIds = new Set<number>();
-
-  await Promise.all(
-    tasks.map(async (task) => {
-      try {
-        await runAsJob(() => {
-          return handleEvalItemTask({ task });
-        });
-        await ackEvalItemTask({ id: task.id as number });
-        touchedRunIds.add(task.evalRunId as number);
-      } catch (error) {
-        // Un-acked: the lease expires and the item is redelivered. Writing the
-        // result is idempotent, so a redelivery cannot double-count it.
-        log(
-          'drainEvalQueueOnce: handle failed task=%s %o',
-          task.publicId,
-          loggableError(error)
-        );
-      }
-    })
-  );
-
-  for (const evalRunId of touchedRunIds) {
-    await settleIfDrained({ evalRunId });
-  }
-
-  return tasks.length;
+  return drainQueue({ queue: evalQueue, ...args });
 };
 
 /** Settles one stale run; whether it was settled by this call. */
@@ -474,13 +454,9 @@ export const reapAbandonedEvalRuns = async (args?: {
 /**
  * In-process worker kick, fired when a run is enqueued so a single-process
  * deployment starts on it immediately instead of waiting for the next tick.
- * `drainEvalQueueOnce` catches its own errors, so this never rejects.
  */
 export const kickEvalWorker = (): void => {
-  if (process.env.EVAL_WORKER_DISABLED === 'true') return;
-  outliveCaller(() => {
-    void drainEvalQueueOnce();
-  });
+  kickQueue({ queue: evalQueue });
 };
 
 const scheduler = createScheduler({
@@ -488,11 +464,11 @@ const scheduler = createScheduler({
   defaultIntervalMs: 5000,
   envVar: 'EVAL_WORKER_INTERVAL_MS',
   disabledEnvVar: 'EVAL_WORKER_DISABLED',
-  sweeps: [drainEvalQueueOnce, reapAbandonedEvalRuns],
+  sweeps: [reapAbandonedEvalRuns],
 });
 
-/** Starts the background loop that drains the eval queue and reaps stale runs. */
-export const startEvalWorker = scheduler.start;
+/** Starts the reaper of stale runs; `startQueueWorker` drains the queue. */
+export const startEvalReaper = scheduler.start;
 
-/** Stops the background loop (graceful shutdown / test teardown). */
-export const stopEvalWorker = scheduler.stop;
+/** Stops it (graceful shutdown / test teardown). */
+export const stopEvalReaper = scheduler.stop;

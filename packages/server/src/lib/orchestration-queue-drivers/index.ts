@@ -1,12 +1,13 @@
 import createDebug from 'debug';
 
-import { DomainError } from '../../errors';
+import { queueDriverName } from './config';
 import { postgresQueueDriver } from './postgresQueueDriver';
 import { createSqsQueueDriver } from './sqsQueueDriver';
-import type { OrchestrationQueueDriver, QueueDriverName } from './types';
+import type { OrchestrationQueueDriver } from './types';
 
 const log = createDebug('naturali-engine:orchestrations');
 
+export { queueDriverName } from './config';
 export type {
   ClaimedTask,
   OrchestrationQueueDriver,
@@ -14,26 +15,6 @@ export type {
   QueueStats,
   RunTaskKind,
 } from './types';
-
-const DRIVER_NAMES: readonly QueueDriverName[] = ['postgres', 'sqs'];
-
-/**
- * The configured driver name. Postgres is the default so a deployment that
- * never sets the variable keeps today's behaviour; an unrecognized value is a
- * hard error rather than a silent fallback — running the wrong queue is worse
- * than refusing to start.
- */
-export const queueDriverName = (): QueueDriverName => {
-  const configured = process.env.ORCHESTRATION_QUEUE_DRIVER;
-  if (!configured) return 'postgres';
-  if (!DRIVER_NAMES.includes(configured as QueueDriverName)) {
-    throw new DomainError(
-      'QUEUE_DRIVER_MISCONFIGURED',
-      `Unknown ORCHESTRATION_QUEUE_DRIVER '${configured}'. Expected one of: ${DRIVER_NAMES.join(', ')}.`
-    );
-  }
-  return configured as QueueDriverName;
-};
 
 let cached: OrchestrationQueueDriver | undefined;
 

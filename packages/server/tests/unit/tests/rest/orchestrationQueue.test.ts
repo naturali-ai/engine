@@ -37,6 +37,7 @@ import { checkWorkerHealth } from 'src/lib/orchestrationWorkerHealth';
 import type { WorkAuthority } from 'src/lib/workAuthority';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { runTaskRows } from '../../fixtures/queuedTasks';
 import {
   authenticatedTestClient,
   testClient,
@@ -136,7 +137,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
     requests = [];
     // Isolate each test's queue: the worker kick is disabled, so tasks left
     // unacked by a prior test would otherwise be claimable here.
-    await db.OrchestrationRunTask.destroy({ where: {}, truncate: true });
+    await runTaskRows.destroy({ where: {} });
   });
 
   // Creates an http tool pointing at the echo server and returns its public id.
@@ -203,7 +204,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
         where: { publicId: run.id },
       });
       expect(runRow?.status).toBe('queued');
-      const tasks = await db.OrchestrationRunTask.findAll({
+      const tasks = await runTaskRows.findAll({
         where: { orchestrationRunId: runRow?.id as number },
       });
       expect(tasks).toHaveLength(1);
@@ -634,7 +635,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       // Release it with a future availableAt — a backoff. It is no longer
       // claimable now, but becomes claimable once availableAt passes.
       const availableAt = new Date(Date.now() + 5 * 60_000);
-      await retryRunTask({ id: task.id as number, availableAt });
+      await retryRunTask({ ...claimed, availableAt });
 
       const notYet = await claimRunTasks({ limit: 5 });
       expect(
@@ -691,7 +692,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       expect((settled?.state as Record<string, unknown>).msg).toBe('done');
 
       // The task was acked (deleted) on completion.
-      const remaining = await db.OrchestrationRunTask.findAll({
+      const remaining = await runTaskRows.findAll({
         where: { orchestrationRunId: runPk },
       });
       expect(remaining).toHaveLength(0);
@@ -718,7 +719,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       const [task] = await postgresQueueDriver.claim({ limit: 10 });
       const taskPk = Number(task.handle);
       const claimedLease = (
-        await db.OrchestrationRunTask.findByPk(taskPk)
+        await runTaskRows.findByPk(taskPk)
       )?.leaseExpiresAt?.getTime() as number;
 
       let release = (): void => {};
@@ -740,7 +741,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       // moving forward while the drive is still running.
       let extendedLease = claimedLease;
       for (let attempt = 0; attempt < 100 && extendedLease <= claimedLease;) {
-        const row = await db.OrchestrationRunTask.findByPk(taskPk);
+        const row = await runTaskRows.findByPk(taskPk);
         extendedLease = row?.leaseExpiresAt?.getTime() ?? claimedLease;
         attempt += 1;
       }
@@ -924,7 +925,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       // The run is untouched (still cancelled) and the task was acked.
       const after = await db.OrchestrationRun.findByPk(run.id as number);
       expect(after?.status).toBe('cancelled');
-      const remaining = await db.OrchestrationRunTask.findAll({
+      const remaining = await runTaskRows.findAll({
         where: { orchestrationRunId: run.id as number },
       });
       expect(remaining).toHaveLength(0);
@@ -997,7 +998,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       expect(claimed).toHaveLength(1);
 
       // The two unclaimed tasks are still queued (unclaimed, attempts unbumped).
-      const unclaimed = await db.OrchestrationRunTask.findAll({
+      const unclaimed = await runTaskRows.findAll({
         where: { claimedAt: null },
       });
       expect(unclaimed).toHaveLength(2);
@@ -1055,7 +1056,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       expect(secondClaim).toHaveLength(0);
 
       // Once A's task is acked, the slot frees and B is claimable.
-      await ackRunTask({ id: firstClaim[0].id as number });
+      await ackRunTask(firstClaim[0]);
       const thirdClaim = await claimRunTasks({ limit: 10 });
       expect(thirdClaim).toHaveLength(1);
     });
@@ -1235,6 +1236,46 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       expect(res.body.claim_latency_ms).toHaveProperty('p95');
       expect(res.body.claim_latency_ms.window_seconds).toBe(300);
       expect(res.body.per_project).toBeUndefined();
+    });
+
+    test('every internal queue is reported, to an unrestricted caller only', async () => {
+      const run = await createRunRow(
+        await orchPkOf(
+          await createOrchestration({
+            name: 'Stats Queues',
+            nodes: [{ id: 'start', type: 'transform', expression: 1 }],
+            edges: [],
+          })
+        )
+      );
+      await enqueueRunTask({
+        orchestrationRunId: run.id as number,
+        kind: 'continue',
+      });
+      const stats = (token: string) => {
+        return authenticatedTestClient(token).get(
+          '/api/v1/orchestrations/queue/stats'
+        );
+      };
+
+      const admin = await stats(adminToken);
+      expect(admin.body.queues).toEqual([
+        {
+          name: 'eval_items',
+          queue_depth: 0,
+          claimed_items: 0,
+          oldest_queued_age_seconds: null,
+          failed_items: 0,
+        },
+        {
+          name: 'orchestration_runs',
+          queue_depth: 1,
+          claimed_items: 0,
+          oldest_queued_age_seconds: expect.any(Number),
+          failed_items: 0,
+        },
+      ]);
+      expect((await stats(userToken)).body.queues).toBeNull();
     });
   });
 
