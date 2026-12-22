@@ -10,6 +10,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { notFound } from '../errors';
+import type { Transaction } from './dbTransaction';
 import { getEvalRow } from './evaluations';
 import type { ResourceIncludes } from './modelIncludes';
 import { type Page, paginatedList } from './pagination';
@@ -135,10 +136,11 @@ const runs = makeResourceAccessor<EvalRunRow>({
 });
 
 /** Re-reads a freshly written run with its associations attached. */
-export const reloadEvalRun = async (row: {
-  id?: unknown;
-}): Promise<EvalRunRow> => {
-  return runs.reload(row);
+export const reloadEvalRun = async (
+  row: { id?: unknown },
+  options?: { transaction?: Transaction }
+): Promise<EvalRunRow> => {
+  return runs.reload(row, options);
 };
 
 /**

@@ -74,9 +74,12 @@ export const pauseDispatchOnRefusal = async (args: {
   stateName: string;
   token: number;
   reason: string;
+  /** Stores the pause's event, in its transaction. */
+  announce: NonNullable<Parameters<typeof applyLocked>[0]['announce']>;
 }) => {
   log('pauseDispatchOnRefusal: task=%s', args.taskPublicId);
   return applyLocked({
+    announce: args.announce,
     taskPublicId: args.taskPublicId,
     guard: stillInState({ stateName: args.stateName, token: args.token }),
     mutate: (task) => {

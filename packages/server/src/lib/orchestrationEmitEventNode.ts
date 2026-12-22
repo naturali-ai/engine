@@ -12,9 +12,9 @@ import type { OrchestrationNode } from './orchestrations';
  * project) delivers it, so signing, retry, delivery tracking, and policy gating
  * are all the Webhooks module's job, not the graph's.
  *
- * Reactive and fire-and-forget, exactly like the run's own lifecycle events:
- * the node completes as soon as the event is emitted and the run neither blocks
- * on nor fails from any subscriber's delivery outcome. (For a synchronous call
+ * Reactive, like the run's own lifecycle events: the node completes as soon as
+ * the event is stored and the run neither blocks on nor fails from any
+ * subscriber's delivery outcome. (For a synchronous call
  * whose failure must fail the run, use an `http` tool node instead.)
  */
 export const executeEmitEventNode = async (args: {
@@ -44,14 +44,17 @@ export const executeEmitEventNode = async (args: {
   ]);
   // The name is the template author's, not naturali engine's, so this is the one emit
   // site that cannot draw from the event registry (`naturaliEngineEvents.ts`).
-  emitCustomEvent({
-    type: eventType,
-    projectId,
-    projectPublicId,
-    resourceType: 'orchestration_run',
-    resourceId: runPublicId,
-    parentId: run?.orchestration?.publicId,
-    data,
+  await db.sequelize.transaction((transaction) => {
+    return emitCustomEvent({
+      transaction,
+      type: eventType,
+      projectId,
+      projectPublicId,
+      resourceType: 'orchestration_run',
+      resourceId: runPublicId,
+      parentId: run?.orchestration?.publicId,
+      data,
+    });
   });
 
   return {

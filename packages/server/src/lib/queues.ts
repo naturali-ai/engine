@@ -4,6 +4,8 @@
  * (`tests/harness/queueBoundary.test.mjs`).
  */
 import './evaluationWorker';
+import './eventOutbox';
+import './generationEvents';
 import './orchestrationWorker';
 
 export { queueStats, startQueueWorker, stopQueueWorker } from './queue';

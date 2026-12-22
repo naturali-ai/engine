@@ -1,4 +1,5 @@
 import { db } from '../db';
+import type { Transaction } from './dbTransaction';
 import { evaluateLogic } from './jsonLogicMapping';
 import { resolveNextNodes } from './orchestrationGraph';
 import {
@@ -17,10 +18,12 @@ import type {
 import { mapOrchestrationRun } from './orchestrations';
 
 export const mapRunWithIncludes = async (
-  orchestrationRunId: number
+  orchestrationRunId: number,
+  options?: { transaction?: Transaction }
 ): Promise<MappedOrchestrationRun> => {
   const finalRun = await db.OrchestrationRun.findOne({
     where: { id: orchestrationRunId },
+    transaction: options?.transaction,
     include: [
       { model: db.Project, as: 'project' },
       { model: db.Orchestration, as: 'orchestration' },
@@ -143,6 +146,7 @@ export const updateRunRecord = async (args: {
   artifacts: Record<string, unknown>;
   output: Record<string, unknown>;
   traceId?: string | null;
+  transaction: Transaction;
 }): Promise<void> => {
   const {
     runRecord,
@@ -155,26 +159,29 @@ export const updateRunRecord = async (args: {
     traceId,
   } = args;
   const isTerminal = runStatus === 'completed' || runStatus === 'failed';
-  await runRecord.update({
-    status: runStatus,
-    state,
-    activeNodes:
-      runStatus === 'awaiting_input' ? [requiredAction?.nodeId ?? ''] : [],
-    artifacts,
-    error: runError,
-    requiredAction: runStatus === 'awaiting_input' ? requiredAction : null,
-    output: runStatus === 'completed' ? output : null,
-    // Settling into a terminal or awaiting_input state clears any pending
-    // scheduled wake so the background scheduler ignores the run, and releases
-    // the run lease (no worker holds it any longer) so the reaper ignores it.
-    wakeAt: null,
-    wakeContext: null,
-    leaseExpiresAt: null,
-    ...terminalFields(isTerminal),
-    // Only fill once: the first trace produced by a traced node (e.g. an
-    // `agent` node) becomes the run's trace_id and is never overwritten.
-    ...(runRecord.traceId ? {} : traceId ? { traceId } : {}),
-  });
+  await runRecord.update(
+    {
+      status: runStatus,
+      state,
+      activeNodes:
+        runStatus === 'awaiting_input' ? [requiredAction?.nodeId ?? ''] : [],
+      artifacts,
+      error: runError,
+      requiredAction: runStatus === 'awaiting_input' ? requiredAction : null,
+      output: runStatus === 'completed' ? output : null,
+      // Settling into a terminal or awaiting_input state clears any pending
+      // scheduled wake so the background scheduler ignores the run, and releases
+      // the run lease (no worker holds it any longer) so the reaper ignores it.
+      wakeAt: null,
+      wakeContext: null,
+      leaseExpiresAt: null,
+      ...terminalFields(isTerminal),
+      // Only fill once: the first trace produced by a traced node (e.g. an
+      // `agent` node) becomes the run's trace_id and is never overwritten.
+      ...(runRecord.traceId ? {} : traceId ? { traceId } : {}),
+    },
+    { transaction: args.transaction }
+  );
 };
 
 /**

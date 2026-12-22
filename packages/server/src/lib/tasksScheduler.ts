@@ -46,27 +46,33 @@ export const sweepStalledTasks = createSweep<TaskInstance>({
   // open, so one stall fires per episode across overlapping ticks, multiple
   // workers, or a concurrent transition.
   claim: async ({ row: task, now }) => {
-    const [claimed] = await db.Task.update(
-      { stallDeadlineAt: null },
-      {
-        where: {
-          id: task.id as number,
-          status: 'open',
-          stallDeadlineAt: { [Op.lte]: now },
-        },
-      }
-    );
-    return claimed > 0;
-  },
-  handle: async ({ row: task }) => {
-    // A consumer that needs the threshold reads `stalled_after` from the
-    // workflow definition.
-    await emitTaskEvent({
-      type: 'tasks.stalled',
-      projectId: task.projectId as number,
-      task: await presentTask({ task }),
+    return db.sequelize.transaction(async (transaction) => {
+      const [claimed] = await db.Task.update(
+        { stallDeadlineAt: null },
+        {
+          where: {
+            id: task.id as number,
+            status: 'open',
+            stallDeadlineAt: { [Op.lte]: now },
+          },
+          transaction,
+        }
+      );
+      if (claimed === 0) return false;
+      // A consumer that needs the threshold reads `stalled_after` from the
+      // workflow definition.
+      await emitTaskEvent({
+        type: 'tasks.stalled',
+        projectId: task.projectId as number,
+        task: await presentTask({ task, transaction }),
+        transaction,
+      });
+      return true;
     });
+  },
+  handle: ({ row: task }) => {
     log('sweepStalledTasks: emitted tasks.stalled task=%s', task.publicId);
+    return Promise.resolve();
   },
 });
 
@@ -92,28 +98,34 @@ export const sweepClearedHolds = createSweep<TaskInstance>({
     return task.id as number;
   },
   claim: async ({ row: task }) => {
-    const [claimed] = await db.Task.update(
-      { holdUntil: null, holdReason: null },
-      {
-        where: {
-          id: task.id as number,
-          status: 'open',
-          holdUntil: task.holdUntil as Date,
-        },
-      }
-    );
-    return claimed > 0;
-  },
-  handle: async ({ row: task }) => {
-    const clearedHold = { until: task.holdUntil, reason: task.holdReason };
-    await task.reload({ include: taskIncludes() });
-    await emitTaskEvent({
-      type: 'tasks.hold_cleared',
-      projectId: task.projectId as number,
-      task: await presentTask({ task }),
-      facts: { cleared_hold: clearedHold },
+    return db.sequelize.transaction(async (transaction) => {
+      const clearedHold = { until: task.holdUntil, reason: task.holdReason };
+      const [claimed] = await db.Task.update(
+        { holdUntil: null, holdReason: null },
+        {
+          where: {
+            id: task.id as number,
+            status: 'open',
+            holdUntil: task.holdUntil as Date,
+          },
+          transaction,
+        }
+      );
+      if (claimed === 0) return false;
+      await task.reload({ include: taskIncludes(), transaction });
+      await emitTaskEvent({
+        type: 'tasks.hold_cleared',
+        projectId: task.projectId as number,
+        task: await presentTask({ task, transaction }),
+        facts: { cleared_hold: clearedHold },
+        transaction,
+      });
+      return true;
     });
+  },
+  handle: ({ row: task }) => {
     log('sweepClearedHolds: emitted tasks.hold_cleared task=%s', task.publicId);
+    return Promise.resolve();
   },
 });
 

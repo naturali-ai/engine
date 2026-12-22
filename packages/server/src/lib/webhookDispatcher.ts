@@ -5,17 +5,19 @@ import createDebug from 'debug';
 import { db } from 'src/db';
 
 import { DomainError } from '../errors';
+import { outliveCaller } from './callerSignal';
 import { fetchWithEgressGuard } from './egressFetch';
 import type { NaturaliEngineEvent } from './eventBus';
-import { onEvent, recordDroppedEvent } from './eventBus';
 import { buildEventEnvelope, envelopeEventId } from './eventEnvelope';
 import { subscriberReceivesEvent } from './eventMatching';
+import { handleEvents } from './eventOutbox';
 import { naturaliEngineHeader } from './headerPrefix';
 import { signatureHeader } from './hmacSignature';
 import { loggableError } from './loggableError';
 import { createScheduler, createSweep } from './scheduler';
 import { INTERNAL_FAILURE, toStoredError } from './storedError';
 import { retryTransient } from './transientRetry';
+import { isUniqueViolationOf } from './uniqueViolation';
 import { decryptWebhookSecret } from './webhooks';
 
 const log = createDebug('naturali-engine:webhooks');
@@ -205,7 +207,7 @@ const abandonDelivery = async (args: {
  * Signing happens here — before the request — so that a secret which cannot be
  * decrypted (a changed
  * `SECRETS_ENCRYPTION_KEY`) is *recorded* rather than thrown past the
- * fire-and-forget `.catch()` in `handleEvent`, which would leave the webhook
+ * `.catch()` in `attemptNow`, which would leave the webhook
  * silently undelivered with nothing in the log to say why. An unsigned delivery
  * is worse than none, so the request is never made.
  */
@@ -336,10 +338,10 @@ const attemptDelivery = async (args: { delivery: DeliveryRow }) => {
 };
 
 /**
- * Writes the delivery row for one webhook/event pair. The row exists — with its
- * payload and its due time — before any HTTP call is made, which is the whole
- * point: from here on the delivery is owned by the database, not by whichever
- * process happened to be handling the request that emitted the event.
+ * Writes the delivery row for one webhook/event pair, once: `null` when it is
+ * already written. The row exists, with its payload and its due time, before
+ * any HTTP call is made: from here on the delivery is owned by the database,
+ * not by the process that ran the event.
  *
  * The lease is taken at insert time because the caller attempts it immediately;
  * a concurrent sweep must not pick the same row up for a second, parallel send.
@@ -347,45 +349,61 @@ const attemptDelivery = async (args: { delivery: DeliveryRow }) => {
 const enqueueDelivery = async (args: {
   webhook: InstanceType<(typeof db)['Webhook']>;
   event: NaturaliEngineEvent;
-}) => {
+}): Promise<DeliveryRow | null> => {
   const now = new Date();
 
-  return db.WebhookDelivery.create({
-    webhookId: args.webhook.id,
-    eventType: args.event.type,
-    payload: buildEventEnvelope({ event: args.event }),
-    status: 'queued',
-    attempts: 0,
-    nextAttemptAt: now,
-    leaseExpiresAt: new Date(now.getTime() + LEASE_MS),
+  try {
+    return await db.WebhookDelivery.create({
+      webhookId: args.webhook.id,
+      eventId: args.event.id,
+      eventType: args.event.type,
+      payload: buildEventEnvelope({ event: args.event }),
+      status: 'queued',
+      attempts: 0,
+      nextAttemptAt: now,
+      leaseExpiresAt: new Date(now.getTime() + LEASE_MS),
+    });
+  } catch (error) {
+    const written = isUniqueViolationOf({
+      error,
+      index: 'webhook_deliveries_webhook_id_event_id_unique',
+    });
+    if (!written) throw error;
+    log(
+      'enqueueDelivery: already written webhook=%s event=%s',
+      args.webhook.publicId,
+      args.event.id
+    );
+    return null;
+  }
+};
+
+/**
+ * Sends a delivery just written, detached: the event is done once its rows
+ * exist, and an attempt that does not finish is the sweep's.
+ */
+const attemptNow = (delivery: DeliveryRow): void => {
+  outliveCaller(() => {
+    void attemptDelivery({ delivery }).catch((error: unknown) => {
+      log(
+        'attemptNow: delivery=%s failed %o',
+        delivery.publicId,
+        loggableError(error)
+      );
+    });
   });
 };
 
-const handleEvent = async (event: NaturaliEngineEvent) => {
-  let webhooks;
-  try {
-    webhooks = await retryTransient({
-      label: 'handleEvent.findWebhooks',
-      operation: () => {
-        return db.Webhook.findAll({
-          where: {
-            projectId: event.projectId,
-            active: true,
-          },
-        });
-      },
-    });
-  } catch (error) {
-    // Was a bare `catch { return }`: a blip on this one read silently unhooked
-    // every subscription in the project for that event.
-    recordDroppedEvent({
-      stage: 'webhook_lookup',
-      type: event.type,
-      resourceId: event.resourceId,
-      error,
-    });
-    return;
-  }
+/** Writes one delivery per webhook the event matches. */
+const handleEvent = async (event: NaturaliEngineEvent): Promise<void> => {
+  const webhooks = await retryTransient({
+    label: 'handleEvent.findWebhooks',
+    operation: () => {
+      return db.Webhook.findAll({
+        where: { projectId: event.projectId, active: true },
+      });
+    },
+  });
 
   for (const webhook of webhooks) {
     const matched = await subscriberReceivesEvent({
@@ -400,34 +418,13 @@ const handleEvent = async (event: NaturaliEngineEvent) => {
     });
     if (!matched) continue;
 
-    // Separated deliberately: a failed *attempt* is on the row and retried by
-    // the sweep, while a failed *row write* leaves the sweep nothing to find.
-    // Only the second is a lost event, and only it is counted.
-    void retryTransient({
+    const delivery = await retryTransient({
       label: 'handleEvent.enqueueDelivery',
       operation: () => {
         return enqueueDelivery({ webhook, event });
       },
-    })
-      .then((delivery) => {
-        return attemptDelivery({ delivery }).catch((error: unknown) => {
-          // The row exists; its own attempt bookkeeping and the sweep own the
-          // retry from here.
-          log(
-            'handleEvent: first attempt failed for %s %o',
-            event.type,
-            loggableError(error)
-          );
-        });
-      })
-      .catch((error: unknown) => {
-        recordDroppedEvent({
-          stage: 'delivery_write',
-          type: event.type,
-          resourceId: event.resourceId,
-          error,
-        });
-      });
+    });
+    if (delivery) attemptNow(delivery);
   }
 };
 
@@ -492,8 +489,5 @@ const scheduler = createScheduler({
 export const startWebhookScheduler = scheduler.start;
 
 export const initializeDispatcher = () => {
-  // Deliberately unfiltered: a webhook can subscribe to `*`, and to the
-  // user-authored names an orchestration `emit_event` node produces, so this
-  // dispatcher is the one subscriber that must see every envelope on the bus.
-  onEvent({ handler: handleEvent });
+  handleEvents({ subscriber: 'webhooks', handle: handleEvent });
 };

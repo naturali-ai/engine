@@ -13,7 +13,7 @@ import { assertCorpusWriteQuotas } from './corpusWriteQuotas';
 import { DOCUMENT_FAILURES, ingestionFailure } from './documentFailures';
 import {
   type ChunkConfigInput,
-  emitIngestFailed,
+  failIngestedDoc,
   fetchIngestedDocById,
   fileProjectInclude,
   finalizeIngestedPages,
@@ -126,11 +126,7 @@ const runIngestionPipeline = async (args: IngestionPipelineArgs) => {
     | null;
 
   if (!file) {
-    await doc.update({
-      status: 'failed',
-      error: DOCUMENT_FAILURES.FILE_NOT_FOUND,
-    });
-    await emitIngestFailed({ docId, error: DOCUMENT_FAILURES.FILE_NOT_FOUND });
+    await failIngestedDoc({ doc, error: DOCUMENT_FAILURES.FILE_NOT_FOUND });
     return;
   }
 
@@ -218,14 +214,7 @@ const processDocumentIngestion = async (args: {
       loggableError(error)
     );
     try {
-      const failure = ingestionFailure(error);
-      await doc.update({
-        status: 'failed',
-        conversionAttemptId: null,
-        pendingDocPath: null,
-        error: failure,
-      });
-      await emitIngestFailed({ docId: args.docId, error: failure });
+      await failIngestedDoc({ doc, error: ingestionFailure(error) });
     } catch {
       // ignore secondary failure
     }

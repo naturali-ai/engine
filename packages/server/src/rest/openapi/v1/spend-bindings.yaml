@@ -283,6 +283,7 @@ paths:
       x-raises:
         - FORBIDDEN
         - IDEMPOTENCY_KEY_REUSED
+        - INTERNAL_ERROR
         - LEDGER_ACCOUNT_FROZEN
         - LEDGER_EXTERNAL_REF_CONFLICT
         - LEDGER_INSUFFICIENT_BALANCE
@@ -355,6 +356,7 @@ paths:
       operationId: checkSpendBinding
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - SPEND_LIMIT_REACHED
         - SPEND_UNPAYABLE

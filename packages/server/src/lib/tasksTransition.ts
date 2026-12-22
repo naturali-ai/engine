@@ -3,9 +3,13 @@ import { db } from 'src/db';
 
 import { DomainError, notFound } from '../errors';
 import type { Transaction } from './dbTransaction';
+import { emitEvents } from './eventBus';
 import { claimIdempotencyKey } from './idempotencyClaim';
-import { emitDependencyMoments } from './taskDependencyMoments';
-import { emitTaskEvent } from './taskEvents';
+import {
+  dependencyMomentsEvents,
+  fireDependencyMoments,
+} from './taskDependencyMoments';
+import { buildTaskEvent } from './taskEvents';
 import { appendTaskHistory } from './taskHistory';
 import { freedByClose, unheldByClose } from './taskReadiness';
 import {
@@ -172,6 +176,51 @@ const moveTaskRow = (args: {
   return closed;
 };
 
+/** What the move freed and released, and that it was its cause. */
+type TransitionMoments = Omit<
+  Parameters<typeof dependencyMomentsEvents>[0],
+  'transaction'
+>;
+
+/**
+ * Stores what the move announces, for every task it touches, in one call: the
+ * last step of its transaction, since each task's events are locked in one
+ * order until the commit.
+ */
+const storeMoveEvents = async (args: {
+  task: TaskInstance;
+  closed: boolean;
+  facts: { transition: string; from_state: string };
+  moments: TransitionMoments;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { transaction } = args;
+  const event = {
+    projectId: args.task.projectId as number,
+    task: await presentTask({ task: args.task, transaction }),
+    transaction,
+  };
+  const own = [
+    await buildTaskEvent({
+      ...event,
+      type: 'tasks.transitioned',
+      facts: args.facts,
+    }),
+    args.closed
+      ? await buildTaskEvent({ ...event, type: 'tasks.closed' })
+      : null,
+  ];
+  await emitEvents({
+    events: [
+      ...own.flatMap((built) => {
+        return built ?? [];
+      }),
+      ...(await dependencyMomentsEvents({ ...args.moments, transaction })),
+    ],
+    transaction,
+  });
+};
+
 // Runs the atomic state change under a row lock: re-reads the committed state,
 // re-validates the transition against it, evaluates the guard, applies the move,
 // and appends the history record. Returns what the post-commit steps need.
@@ -194,9 +243,7 @@ const performTransitionTxn = async (args: {
       replayed: false;
       previousDispatch: ActiveDispatch | null;
       toState: string;
-      closed: boolean;
-      freed: number[];
-      unheld: number[];
+      moments: TransitionMoments;
       chainDepth: number;
     }
 > => {
@@ -240,13 +287,25 @@ const performTransitionTxn = async (args: {
       transaction: t,
     });
 
+    const moments = {
+      freed,
+      unheld,
+      projectId: task.projectId as number,
+      cause: { task_id: a.id, state: transition.to },
+    };
+    await storeMoveEvents({
+      task,
+      closed,
+      facts: { transition: transition.name, from_state: fromState },
+      moments,
+      transaction: t,
+    });
+
     return {
       replayed: false as const,
       previousDispatch,
       toState: transition.to,
-      closed,
-      freed,
-      unheld,
+      moments,
       chainDepth,
     };
   });
@@ -323,20 +382,8 @@ const applyTransition = async (input: {
   const updated = await findTaskInstance({ id: args.id });
   const mapped = await presentTask({ task: updated! });
 
-  await emitTaskEvent({
-    type: 'tasks.transitioned',
-    projectId,
-    task: mapped,
-    facts: { transition: args.transition, from_state: loaded.state },
-  });
-  if (result.closed) {
-    await emitTaskEvent({ type: 'tasks.closed', projectId, task: mapped });
-  }
-  await emitDependencyMoments({
-    freed: result.freed,
-    unheld: result.unheld,
-    projectId,
-    cause: { task_id: args.id, state: result.toState },
+  await fireDependencyMoments({
+    ...result.moments,
     chainDepth: result.chainDepth,
   });
 

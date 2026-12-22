@@ -33,10 +33,25 @@ const interruptedStart = (args: {
     : null;
 };
 
+/** The call an unknown outcome is about: its tool, attempt and key. */
+const unknownFacts = (args: { task: TaskWithWorkflow; onEnter: OnEnter }) => {
+  const dispatch = args.task.activeDispatch as ActiveDispatch | null;
+  const attempt = dispatch?.attempt ?? 1;
+  return {
+    tool_id: args.onEnter.dispatch.toolId ?? null,
+    attempt,
+    idempotency_key: taskDispatchIdempotencyKey({
+      taskPublicId: args.task.publicId as string,
+      stateToken: (args.task.enteredStateAt as Date).getTime(),
+      attempt,
+    }),
+  };
+};
+
 /**
  * Claims an interrupted tool call, atomically and only while it is still the
- * attempt found. `unknown` settles it (`automation_status: unknown`) and it is
- * never made again; `redeliver` restamps `started_at`, so a second sweeper
+ * attempt found. `unknown` settles it (`automation_status: unknown`), emitting
+ * `tasks.automation_unknown`, and it is never made again; `redeliver` restamps `started_at`, so a second sweeper
  * finds it live, and leaves it to {@link routeInterruptedToolCall}.
  */
 export const claimInterruptedToolCall = async (args: {
@@ -74,6 +89,16 @@ export const claimInterruptedToolCall = async (args: {
       }
       t.activeDispatch = { ...rest, started_at: new Date().toISOString() };
     },
+    announce: async ({ task, transaction }) => {
+      if (!unknown) return;
+      await emitTaskEvent({
+        type: 'tasks.automation_unknown',
+        projectId: task.projectId as number,
+        task: await presentTask({ task, transaction }),
+        facts: unknownFacts({ task, onEnter: args.onEnter }),
+        transaction,
+      });
+    },
   });
   if (claimed) {
     log(
@@ -86,9 +111,8 @@ export const claimInterruptedToolCall = async (args: {
 };
 
 /**
- * Settles a claimed interrupted tool call: an unknown one emits
- * `tasks.automation_unknown` and fires `on_unknown` when the state declares
- * it; a redelivered one is made again under the same idempotency key.
+ * Settles a claimed interrupted tool call: an unknown one fires `on_unknown`
+ * when the state declares it; a redelivered one is made again under the same idempotency key.
  */
 export const routeInterruptedToolCall = async (args: {
   task: TaskWithWorkflow;
@@ -99,31 +123,13 @@ export const routeInterruptedToolCall = async (args: {
     await redeliverStateDispatch({ task, onEnter });
     return;
   }
-  const dispatch = task.activeDispatch as ActiveDispatch | null;
-  const taskPublicId = task.publicId as string;
-  const attempt = dispatch?.attempt ?? 1;
-  const toolId = onEnter.dispatch.toolId ?? null;
-  await emitTaskEvent({
-    type: 'tasks.automation_unknown',
-    projectId: task.projectId as number,
-    task: await presentTask({ task }),
-    facts: {
-      tool_id: toolId,
-      attempt,
-      idempotency_key: taskDispatchIdempotencyKey({
-        taskPublicId,
-        stateToken: (task.enteredStateAt as Date).getTime(),
-        attempt,
-      }),
-    },
-  });
   if (!onEnter.onUnknown) return;
   await transitionTask({
-    id: taskPublicId,
+    id: task.publicId as string,
     transition: onEnter.onUnknown,
     principal: { kind: 'automation', id: null, actsFor: null },
     generationId: null,
     orchestrationRunId: null,
-    toolId,
+    toolId: onEnter.dispatch.toolId ?? null,
   });
 };

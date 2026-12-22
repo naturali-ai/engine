@@ -160,8 +160,8 @@ const copyMessagesIntoFork = async (args: {
   );
 };
 
-/** The fork's read shape, announced once its records are committed. */
-const announceFork = async (args: {
+/** The fork's read shape. */
+const presentFork = async (args: {
   fork: Parameters<typeof sessions.reload>[0];
   messageCount: number;
 }) => {
@@ -173,8 +173,6 @@ const announceFork = async (args: {
     mapped.id,
     args.messageCount
   );
-
-  void emitSessionEvent({ type: 'sessions.created', session: fork });
 
   return mapped;
 };
@@ -264,10 +262,16 @@ export const forkSession = async (args: {
       transaction: t,
     });
 
+    await emitSessionEvent({
+      type: 'sessions.created',
+      session: created,
+      transaction: t,
+    });
+
     return created;
   });
 
-  return announceFork({
+  return presentFork({
     fork,
     messageCount: messages.length,
   });

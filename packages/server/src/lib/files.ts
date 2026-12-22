@@ -40,7 +40,7 @@ import { projectScopeWhere } from './projectScope';
 import { assertStorageQuota } from './quotaStorage';
 import { bufferBody, type StorageBody } from './storageBody';
 import { nonSystemPathWhere } from './systemPathScope';
-import { applyTagFilter, mergeTags } from './tags';
+import { applyTagFilter } from './tags';
 
 export type { CompiledPolicy };
 // Re-export the path helpers so existing importers (`from './files'`) keep
@@ -198,13 +198,17 @@ export const uploadFile = async (args: {
     category,
     body,
     contentType,
+    announce: (transaction) => {
+      return emitFileEvent({
+        type: 'files.created',
+        file,
+        projectPublicId,
+        transaction,
+      });
+    },
   });
 
-  const mapped = mapFile({ file, projectId: projectPublicId });
-
-  void emitFileEvent({ type: 'files.created', file, projectPublicId });
-
-  return mapped;
+  return mapFile({ file, projectId: projectPublicId });
 };
 
 /**
@@ -360,23 +364,27 @@ export const updateFileMetadata = async (args: {
   }
 
   const movedFrom = file.path;
-  try {
-    await file.update(updates);
-  } catch (error) {
-    throw rethrowAsPathConflict(error);
-  }
-  if (file.path !== movedFrom) {
-    await releaseContentBoundTagsOfMovedFile({ fileId: file.id as number });
-  }
-  const mapped = mapFile({ file, projectId: file.project?.publicId });
-
-  void emitFileEvent({
-    type: 'files.updated',
-    file,
-    previousPath: movedFrom,
+  await db.sequelize.transaction(async (transaction) => {
+    try {
+      await file.update(updates, { transaction });
+    } catch (error) {
+      throw rethrowAsPathConflict(error);
+    }
+    if (file.path !== movedFrom) {
+      await releaseContentBoundTagsOfMovedFile({
+        fileId: file.id as number,
+        transaction,
+      });
+    }
+    await emitFileEvent({
+      type: 'files.updated',
+      file,
+      previousPath: movedFrom,
+      transaction,
+    });
   });
 
-  return mapped;
+  return mapFile({ file, projectId: file.project?.publicId });
 };
 
 export const createFile = async (args: {
@@ -403,31 +411,36 @@ export const createFile = async (args: {
   );
   const provider = getActiveStorageProvider();
   await freeExpiredPath({ projectId: args.projectId, path: normalizedPath });
-  let file;
+  const projectPublicId = await resolveProjectPublicId({
+    projectId: args.projectId,
+  });
   try {
-    file = await db.File.create({
-      projectId: args.projectId,
-      path: normalizedPath,
-      filename: args.filename ?? filenameFromPath(normalizedPath),
-      contentType: args.contentType,
-      size: args.size,
-      metadata: args.metadata,
-      ...(args.lifetime ?? NO_LIFETIME),
-      storageType: provider.storageType,
-      storagePath: '',
+    return await db.sequelize.transaction(async (transaction) => {
+      const file = await db.File.create(
+        {
+          projectId: args.projectId,
+          path: normalizedPath,
+          filename: args.filename ?? filenameFromPath(normalizedPath),
+          contentType: args.contentType,
+          size: args.size,
+          metadata: args.metadata,
+          ...(args.lifetime ?? NO_LIFETIME),
+          storageType: provider.storageType,
+          storagePath: '',
+        },
+        { transaction }
+      );
+      await emitFileEvent({
+        type: 'files.created',
+        file,
+        projectPublicId,
+        transaction,
+      });
+      return mapFile({ file, projectId: projectPublicId });
     });
   } catch (error) {
     throw rethrowAsPathConflict(error);
   }
-  const project = await db.Project.findOne({
-    where: { id: args.projectId },
-    attributes: ['publicId'],
-  });
-  const mapped = mapFile({ file, projectId: project?.publicId });
-
-  void emitFileEvent({ type: 'files.created', file });
-
-  return mapped;
 };
 
 export const deleteFile = async (args: { id: string }) => {
@@ -452,40 +465,4 @@ export const deleteFile = async (args: { id: string }) => {
   await removeFile({ file });
 
   return true;
-};
-
-export const getFileTags = async (args: { id: string }) => {
-  const file = await db.File.findOne({ where: { publicId: args.id } });
-
-  if (!file) {
-    return null;
-  }
-
-  return file.tags ?? {};
-};
-
-export const updateFileTags = async (args: {
-  id: string;
-  tags: Record<string, string>;
-  merge?: boolean;
-}) => {
-  const file = await db.File.findOne({ where: { publicId: args.id } });
-
-  if (!file) {
-    return null;
-  }
-
-  assertCallerPath(file.path);
-
-  const newTags = mergeTags({
-    current: file.tags,
-    incoming: args.tags,
-    merge: args.merge,
-  });
-  await file.update({ tags: newTags });
-
-  void emitFileEvent({ type: 'files.updated', file });
-
-  // The tag routes' contract is the tag map itself, not the file resource.
-  return newTags;
 };

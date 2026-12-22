@@ -15,6 +15,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { type Transaction } from './dbTransaction';
 import { discardTasksOfEvals } from './evaluationQueue';
+import { discardProjectEvents } from './eventOutbox';
 import { INCLUDING_EXPIRED_FILES } from './expiredFiles';
 import { deleteStorageObjects } from './fileStorage';
 import { orchestrationQueue } from './orchestrationQueue';
@@ -309,6 +310,10 @@ export const deleteProjectWithNonDependents = async (args: {
       });
     }
 
+    await discardProjectEvents({
+      projectPublicId: args.project.publicId,
+      transaction,
+    });
     await args.project.destroy({ transaction });
   });
 };
@@ -504,6 +509,10 @@ export const forceDeleteProjectWithDependents = async (args: {
       });
     }
 
+    await discardProjectEvents({
+      projectPublicId: args.project.publicId,
+      transaction,
+    });
     await args.project.destroy({ transaction });
   });
 

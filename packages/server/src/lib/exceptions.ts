@@ -2,7 +2,8 @@ import createDebug from 'debug';
 import { db } from 'src/db';
 
 import { DomainError, notFound } from '../errors';
-import { emitResourceEvent, resolveProjectPublicId } from './eventBus';
+import type { Transaction } from './dbTransaction';
+import { emitResourceEvent } from './eventBus';
 import type { NaturaliEngineEventTypeFor } from './naturaliEngineEvents';
 import { type Page, paginatedList } from './pagination';
 import { isPlainObject } from './plainObject';
@@ -156,11 +157,12 @@ const emitExceptionEvent = async (args: {
   type: NaturaliEngineEventTypeFor<'exception'>;
   item: MappedException;
   projectId: number;
+  projectPublicId: string;
+  transaction: Transaction;
 }): Promise<void> => {
-  const projectPublicId = await resolveProjectPublicId({
-    projectId: args.projectId,
-  });
-  emitResourceEvent({
+  const { projectPublicId, transaction } = args;
+  await emitResourceEvent({
+    transaction,
     type: args.type,
     projectId: args.projectId,
     projectPublicId,
@@ -257,25 +259,42 @@ const recordRecurrence = async (
 
 const insertException = async (
   args: FileExceptionArgs
-): Promise<{ instance: ExceptionInstance } | { winner: MappedException }> => {
+): Promise<MappedException> => {
+  const project = await db.Project.findByPk(args.projectId, {
+    rejectOnEmpty: true,
+  });
   try {
-    // Nullable columns left `undefined` persist as null (Sequelize skips them),
-    // so no `?? null` fan-out is needed here.
-    const instance = await db.ExceptionItem.create({
-      projectId: args.projectId,
-      kind: args.kind,
-      severity: args.severity ?? DEFAULT_SEVERITY_BY_KIND[args.kind],
-      title: args.title,
-      detail: args.detail,
-      dedupKey: args.dedupKey,
-      lastSeenAt: new Date(),
-      orchestrationRunId: args.orchestrationRunId,
-      nodeId: args.nodeId,
-      agentId: args.agentId,
-      actorId: args.actorId,
-      guardrailVersion: args.guardrailVersion,
+    return await db.sequelize.transaction(async (transaction) => {
+      // Nullable columns left `undefined` persist as null (Sequelize skips
+      // them), so no `?? null` fan-out is needed here.
+      const written = await db.ExceptionItem.create(
+        {
+          projectId: args.projectId,
+          kind: args.kind,
+          severity: args.severity ?? DEFAULT_SEVERITY_BY_KIND[args.kind],
+          title: args.title,
+          detail: args.detail,
+          dedupKey: args.dedupKey,
+          lastSeenAt: new Date(),
+          orchestrationRunId: args.orchestrationRunId,
+          nodeId: args.nodeId,
+          agentId: args.agentId,
+          actorId: args.actorId,
+          guardrailVersion: args.guardrailVersion,
+        },
+        { transaction }
+      );
+      const item = mapOwnWrite({ written, project });
+      log('fileException: created id=%s', item.id);
+      await emitExceptionEvent({
+        type: EXCEPTION_EVENT_TYPES.created,
+        item,
+        projectId: args.projectId,
+        projectPublicId: project.publicId,
+        transaction,
+      });
+      return item;
     });
-    return { instance };
   } catch (error) {
     // A concurrent file won the partial unique index; fold into that winner.
     if (args.dedupKey && isUniqueViolation(error)) {
@@ -283,7 +302,7 @@ const insertException = async (
         projectId: args.projectId,
         dedupKey: args.dedupKey,
       });
-      if (winner) return { winner: await recordRecurrence(winner) };
+      if (winner) return recordRecurrence(winner);
     }
     throw error;
   }
@@ -315,20 +334,7 @@ export const fileException = async (
     if (existing) return recordRecurrence(existing);
   }
 
-  const created = await insertException(args);
-  if ('winner' in created) return created.winner;
-
-  const item = mapOwnWrite({
-    written: created.instance,
-    project: await db.Project.findByPk(args.projectId, { rejectOnEmpty: true }),
-  });
-  log('fileException: created id=%s', item.id);
-  await emitExceptionEvent({
-    type: EXCEPTION_EVENT_TYPES.created,
-    item,
-    projectId: args.projectId,
-  });
-  return item;
+  return insertException(args);
 };
 
 export const listExceptions = async (args: {

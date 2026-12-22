@@ -3,7 +3,8 @@ import { db } from 'src/db';
 
 import { approvalOriginOf } from './decisionApprovals';
 import type { NaturaliEngineEvent } from './eventBus';
-import { onEvent, recordDroppedEvent } from './eventBus';
+import { onEvent } from './eventBus';
+import { recordDroppedEvent } from './eventDrops';
 import { EXCEPTION_EVENT_TYPES } from './exceptions';
 import {
   isNaturaliEngineEventType,

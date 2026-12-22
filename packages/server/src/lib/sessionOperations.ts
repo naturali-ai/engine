@@ -14,7 +14,7 @@ import { mapGeneratedTurn } from './generatedTurn';
 import { requireCallerActor } from './generationAttribution';
 import { sessionIncludes } from './sessionAccessor';
 import { triggerOrScheduleGeneration } from './sessionDelayHelpers';
-import { emitGenerationStarted } from './sessionGenerationHelpers';
+import { markGenerationStarted } from './sessionGenerationHelpers';
 import {
   addResolvedSessionUserMessage,
   assertSessionMessageInput,
@@ -189,8 +189,7 @@ export const generateSessionResponse = async (args: {
 
   const controller = new AbortController();
   sessionAbortControllers.set(sessionKey, controller);
-  await session.update({ generatingAt: new Date() });
-  emitGenerationStarted(session);
+  await markGenerationStarted(session);
 
   let result: Awaited<ReturnType<typeof generateConversationMessage>>;
 

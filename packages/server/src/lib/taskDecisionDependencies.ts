@@ -8,7 +8,11 @@ import {
   OPEN_DECISION_STATUSES,
   registerDecisionClosedHandler,
 } from './decisionRecord';
-import { emitDependencyMoment } from './taskDependencyMoments';
+import { emitEvents, onCommitted } from './eventBus';
+import {
+  dependencyMomentEvents,
+  fireDependencyMoment,
+} from './taskDependencyMoments';
 import { freedBySettle } from './taskReadiness';
 
 const log = createDebug('naturali-engine:tasks');
@@ -92,16 +96,26 @@ export const refuseSettledDecision = (decision: DecisionRow): void => {
 };
 
 // Every settlement, whoever writes it, frees the tasks waiting on it.
-registerDecisionClosedHandler(async ({ row }) => {
-  const freed = await db.sequelize.transaction(async (t) => {
-    return freedBySettle({ decisionId: row.id as number, transaction: t });
+registerDecisionClosedHandler(async ({ row, transaction }) => {
+  const freed = await freedBySettle({
+    decisionId: row.id as number,
+    transaction,
   });
   log('decision settled: id=%s freed=%d', row.publicId, freed.length);
-  await emitDependencyMoment({
+  const moment = {
     moment: 'unblocked',
     taskIds: freed,
     projectId: row.projectId,
     cause: { decision_id: row.publicId, status: row.status },
-    chainDepth: 0,
+  } as const;
+  await emitEvents({
+    events: await dependencyMomentEvents({ ...moment, transaction }),
+    transaction,
+  });
+  onCommitted({
+    transaction,
+    run: () => {
+      return fireDependencyMoment({ ...moment, chainDepth: 0 });
+    },
   });
 });

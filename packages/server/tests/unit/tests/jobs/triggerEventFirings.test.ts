@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { db } from 'src/db';
-import { emitEvent } from 'src/lib/eventBus';
+import { emitEvents } from 'src/lib/eventBus';
 import { asCustomEventName } from 'src/lib/naturaliEngineEvents';
 import {
   EVENT_FIRING_LEASE_MS,
@@ -158,16 +158,21 @@ describe('Durable event firings', () => {
     test('the second delivery of the same event reserves nothing', async () => {
       const trigger = await createEventTrigger();
       const emit = (id: string) => {
-        emitEvent({
-          id,
-          type: asCustomEventName({ name: EVENT_NAME }),
-          projectId: projectDbId,
-          projectPublicId: projectId,
-          resourceType: 'orchestration_run',
-          resourceId: `run_durable_${id}`,
-          name: `srn:project/${projectId}/orchestration/${inertOrchestrationId}/orchestration_run/run_durable_${id}`,
-          data: {},
-          timestamp: new Date().toISOString(),
+        void emitEvents({
+          transaction: null,
+          events: [
+            {
+              id,
+              type: asCustomEventName({ name: EVENT_NAME }),
+              projectId: projectDbId,
+              projectPublicId: projectId,
+              resourceType: 'orchestration_run',
+              resourceId: `run_durable_${id}`,
+              name: `srn:project/${projectId}/orchestration/${inertOrchestrationId}/orchestration_run/run_durable_${id}`,
+              data: {},
+              timestamp: new Date().toISOString(),
+            },
+          ],
         });
       };
       const listFirings = async () => {

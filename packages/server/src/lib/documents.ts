@@ -20,6 +20,7 @@ import {
 } from './documentContent';
 import { type DocumentFiling, resolveDocumentFiling } from './documentFiling';
 import {
+  announceUpdatedDocument,
   emitDocumentLifecycleEvent,
   fetchDocumentByIdWithContext,
   fetchDocumentWithContext,
@@ -36,7 +37,7 @@ import {
   askEmbeddingWrite,
   type EmbeddingWriteAsk,
 } from './embeddingAdmission';
-import { assertCallerPath, pathPrefixPattern } from './filePaths';
+import { pathPrefixPattern } from './filePaths';
 import { getStorageProvider } from './fileStorage';
 import { recoverStaleDocument } from './ingestionCallback';
 import { assertCreatedDocumentMetadataValid } from './metadataSchemas';
@@ -52,7 +53,7 @@ import {
   type StructuredFilter,
 } from './structuredFilter';
 import { liveDocumentWhere, nonSystemPathWhere } from './systemPathScope';
-import { applyTagFilter, mergeTags, type SystemTags } from './tags';
+import { applyTagFilter, type SystemTags } from './tags';
 import type { VersionedWrite } from './writePrecondition';
 
 export {
@@ -229,6 +230,40 @@ const askDocumentEmbedding = (args: {
   });
 };
 
+/**
+ * Archives version 1, the state the document was created in, so a later restore
+ * has something to go back to and a withdrawal has content to restore from. It
+ * is the write that completes the document, so its event is stored with it.
+ */
+const completeCreatedDocument = async (
+  args: {
+    doc: NonNullable<Awaited<ReturnType<typeof fetchDocumentByIdWithContext>>>;
+    mapped: ReturnType<typeof mapDocument>;
+    content: string;
+  } & VersionedWrite
+): Promise<void> => {
+  const { doc, mapped } = args;
+  await db.sequelize.transaction(async (transaction) => {
+    await documentVersionStore.writeVersion({
+      resourceDbId: doc.id as number,
+      version: 1,
+      config: buildDocumentConfigSnapshot({
+        document: mapped,
+        content: args.content,
+      }),
+      label: args.versionLabel,
+      createdBy: args.createdBy,
+      transaction,
+    });
+    await emitDocumentLifecycleEvent({
+      type: 'documents.created',
+      doc,
+      data: mapped,
+      transaction,
+    });
+  });
+};
+
 export const createDocument = async (
   args: {
     projectId: number;
@@ -306,25 +341,7 @@ export const createDocument = async (
   const created = await fetchDocumentByIdWithContext(doc.id as number);
   const mapped = mapDocument(created!);
 
-  // Version 1 is the state the document was created in, archived so a later
-  // restore has something to go back to and a withdrawal has content to
-  // restore from.
-  await documentVersionStore.writeVersion({
-    resourceDbId: doc.id as number,
-    version: 1,
-    config: buildDocumentConfigSnapshot({
-      document: mapped,
-      content: args.content,
-    }),
-    label: args.versionLabel,
-    createdBy: args.createdBy,
-  });
-
-  emitDocumentLifecycleEvent({
-    type: 'documents.created',
-    doc: created!,
-    data: mapped,
-  });
+  await completeCreatedDocument({ ...args, doc: created!, mapped });
 
   return mapped;
 };
@@ -345,16 +362,21 @@ export const deleteDocument = async (args: { id: string }) => {
   // Archives are owned by their document, so they go first and no orphan row
   // is left behind. `DELETE` is the permanent act; withdrawal is the one that
   // keeps the history.
-  await documentVersionStore.deleteVersions({ resourceDbId: doc.id as number });
-  await doc.destroy();
-  if (doc.file) {
-    await doc.file.destroy();
-  }
-
-  emitDocumentLifecycleEvent({
-    type: 'documents.deleted',
-    doc,
-    data: record,
+  await db.sequelize.transaction(async (transaction) => {
+    await documentVersionStore.deleteVersions({
+      resourceDbId: doc.id as number,
+      transaction,
+    });
+    await doc.destroy({ transaction });
+    if (doc.file) {
+      await doc.file.destroy({ transaction });
+    }
+    await emitDocumentLifecycleEvent({
+      type: 'documents.deleted',
+      doc,
+      data: record,
+      transaction,
+    });
   });
 
   return true;
@@ -442,59 +464,18 @@ export const updateDocument = async (
         }),
       };
     },
+    announce: ({ transaction }) => {
+      return announceUpdatedDocument({
+        doc: refreshed,
+        previousPath,
+        revived: args.revivesWithdrawn === true,
+        transaction,
+      });
+    },
   });
 
   // Mapped after the commit so the response carries the bumped version.
-  const mapped = mapDocument(refreshed);
-
-  emitDocumentLifecycleEvent({
-    type: 'documents.updated',
-    doc: refreshed,
-    data: mapped,
-    previousPath,
-  });
-
-  return mapped;
-};
-
-export const getDocumentTags = async (args: { id: string }) => {
-  const doc = await db.Document.findOne({ where: { publicId: args.id } });
-  if (!doc) return null;
-  return doc.tags ?? {};
-};
-
-export const updateDocumentTags = async (args: {
-  id: string;
-  tags: Record<string, string>;
-  merge?: boolean;
-}) => {
-  const doc = await fetchDocumentWithContext(args.id);
-
-  if (!doc) return null;
-
-  // A document the runtime filed is its record of a turn, not a caller's bag
-  // to relabel — and a replaceable tag would not be a marker at all.
-  assertCallerPath(doc.file?.path);
-
-  const newTags = mergeTags({
-    current: doc.tags,
-    incoming: args.tags,
-    merge: args.merge,
-  });
-
-  await doc.update({ tags: newTags });
-
-  const refreshed = await fetchDocumentByIdWithContext(doc.id as number);
-  const tagsMapped = mapDocument(refreshed!);
-
-  emitDocumentLifecycleEvent({
-    type: 'documents.updated',
-    doc: refreshed!,
-    data: tagsMapped,
-  });
-
-  // The tag routes' contract is the tag map itself, not the document.
-  return newTags;
+  return mapDocument(refreshed);
 };
 
 export { getDocumentStatus } from './documentStatus';

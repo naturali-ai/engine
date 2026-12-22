@@ -1,6 +1,7 @@
 import { db } from 'src/db';
-import { droppedEventCount, type EventDropStage } from 'src/lib/eventBus';
+import { eventQueueOf, type EventSubscriber } from 'src/lib/eventOutbox';
 import * as policiesAllow from 'src/lib/policiesAllow';
+import { drainQueue } from 'src/lib/queue';
 import { sweepDueWebhookDeliveries } from 'src/lib/webhookDispatcher';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
@@ -9,10 +10,9 @@ import { authenticatedTestClient } from '../../testClient';
 
 /**
  * The event pipeline under a database failure, driven from the request that
- * emits: every stage below runs after that request has committed and answered,
- * so a failure there cannot fail it — it can only lose the event. What is
- * pinned is that a blip costs a retry and nothing else, and that a failure
- * outliving the retries is counted and printed rather than swallowed.
+ * emits. A failure before the event is stored fails the write with it. One
+ * after the answer costs a retry: in process for a blip, and for an outage at
+ * the stored event's next attempt, which `recovered` runs by moving the clock.
  *
  * Each `jest.spyOn(db.*)` is the sanctioned force-failure stub for a `.catch()`
  * resilience branch: no real database write fails on demand. A `…Once` stub
@@ -27,26 +27,32 @@ type Delivery = {
   payload: { resource_id?: string; project_id?: string };
 };
 
-/**
- * Waits for the line `recordDroppedEvent` prints for one lost event: what an
- * operator reads. The error stream is already silenced by a spy in
- * `setupTestsAfterEnv.ts`, which `spyOn` hands back rather than replacing.
- */
-const printedDrop = (args: { stage: EventDropStage; text: string }) => {
-  const prefix = `event dropped at ${args.stage}: `;
+const MINUTE_MS = 60_000;
+
+/** The stored event about `resourceId`, once its attempt has failed. */
+const failedAttempt = (args: {
+  subscriber: EventSubscriber;
+  resourceId: string;
+}) => {
   return pollUntil({
     read: () => {
-      return jest.spyOn(console, 'error').mock.calls.flatMap(([line]) => {
-        return typeof line === 'string' && line.startsWith(prefix)
-          ? [line]
-          : [];
+      return db.QueueItem.findAll({
+        where: { queue: eventQueueOf(args.subscriber).name, claimedAt: null },
       });
     },
-    done: (lines) => {
-      return lines.some((line) => {
-        return line.includes(args.text);
+    done: (items) => {
+      return items.some((item) => {
+        return item.failures > 0 && item.payload.resourceId === args.resourceId;
       });
     },
+  });
+};
+
+/** What the queue worker does at the next attempt's time. */
+const recovered = (subscriber: EventSubscriber) => {
+  return drainQueue({
+    queue: eventQueueOf(subscriber),
+    now: new Date(Date.now() + MINUTE_MS),
   });
 };
 
@@ -138,78 +144,50 @@ describe('Event delivery resilience', () => {
     jest.restoreAllMocks();
   });
 
-  describe('POST /api/v1/files → the project public-id lookup', () => {
-    test('a transient failure is retried and the event keeps its project', async () => {
-      const before = droppedEventCount({ stage: 'project_lookup' });
-      // Whichever event in flight takes the rejection has attempts to spare,
-      // so nothing may drop.
-      jest
-        .spyOn(db.Project, 'findByPk')
-        .mockRejectedValueOnce(new Error('connection terminated'));
-
-      const fileId = await createFile();
-      const delivery = await settledDelivery(fileId);
-
-      // The real public id, not the empty placeholder that would build a
-      // malformed SRN for webhook policy evaluation.
-      expect(delivery.payload.project_id).toBe(projectId);
-      expect(droppedEventCount({ stage: 'project_lookup' })).toBe(before);
-    });
-
-    test('a failure outliving the retries is counted and printed', async () => {
-      const before = droppedEventCount({ stage: 'project_lookup' });
+  describe('POST /api/v1/files → storing the event', () => {
+    test('a failure rolls the file back: neither exists without the other', async () => {
+      const store = db.QueueItem.bulkCreate.bind(db.QueueItem);
       const down = jest
-        .spyOn(db.Project, 'findByPk')
-        .mockRejectedValue(new Error('database is down'));
-
-      const fileId = await createFile();
-      await printedDrop({
-        stage: 'project_lookup',
-        text: `files.created (${fileId})`,
-      });
+        .spyOn(db.QueueItem, 'bulkCreate')
+        .mockImplementation((items, options) => {
+          return JSON.stringify(items).includes('"files.created"')
+            ? Promise.reject(new Error('database is down'))
+            : store(items, options);
+        });
+      const res = await asUser()
+        .post('/api/v1/files')
+        .send({ project_id: projectId, filename: 'never-stored.txt' });
       down.mockRestore();
 
-      expect(droppedEventCount({ stage: 'project_lookup' })).toBeGreaterThan(
-        before
-      );
-      expect(await deliveriesFor(fileId)).toHaveLength(0);
+      expect(res.status).toBe(500);
+      expect(
+        await db.File.count({ where: { path: '/never-stored.txt' } })
+      ).toBe(0);
     });
   });
 
-  // A delete names its project by internal id only, so the bus resolves the
-  // public id itself rather than the emit site.
-  describe('DELETE /api/v1/conversations/{id} → the bus project lookup', () => {
-    test('a failure outliving the retries is counted and printed', async () => {
+  describe('DELETE /api/v1/conversations/{id} → the project lookup', () => {
+    test('a failure keeps the conversation, to be deleted again', async () => {
       const created = await asUser()
         .post('/api/v1/conversations')
         .send({ project_id: projectId });
       expect(created.status).toBe(201);
-      const conversationId: string = created.body.id;
+      const path = `/api/v1/conversations/${created.body.id}`;
 
-      const before = droppedEventCount({ stage: 'project_lookup' });
       const down = jest
         .spyOn(db.Project, 'findByPk')
         .mockRejectedValue(new Error('database is down'));
-
-      const removed = await asUser().delete(
-        `/api/v1/conversations/${conversationId}`
-      );
-      expect(removed.status).toBe(204);
-      await printedDrop({
-        stage: 'project_lookup',
-        text: `conversations.deleted (${conversationId})`,
-      });
+      const refused = await asUser().delete(path);
       down.mockRestore();
+      expect(refused.status).toBe(500);
 
-      expect(droppedEventCount({ stage: 'project_lookup' })).toBeGreaterThan(
-        before
-      );
+      const removed = await asUser().delete(path);
+      expect(removed.status).toBe(204);
     });
   });
 
   describe('POST /api/v1/files → the webhook subscription lookup', () => {
     test('a transient failure does not lose the delivery', async () => {
-      const before = droppedEventCount({ stage: 'webhook_lookup' });
       const blip = jest
         .spyOn(db.Webhook, 'findAll')
         .mockRejectedValueOnce(new Error('connection terminated'));
@@ -228,32 +206,26 @@ describe('Event delivery resilience', () => {
       await settledDelivery(fileId);
 
       expect(await deliveriesFor(fileId)).toHaveLength(1);
-      expect(droppedEventCount({ stage: 'webhook_lookup' })).toBe(before);
     });
 
-    test('a failure outliving the retries is counted and printed', async () => {
-      const before = droppedEventCount({ stage: 'webhook_lookup' });
+    test('an outage delays the delivery', async () => {
       const down = jest
         .spyOn(db.Webhook, 'findAll')
         .mockRejectedValue(new Error('database is down'));
 
       const fileId = await createFile();
-      await printedDrop({
-        stage: 'webhook_lookup',
-        text: `files.created (${fileId})`,
-      });
+      await failedAttempt({ subscriber: 'webhooks', resourceId: fileId });
       down.mockRestore();
-
-      expect(droppedEventCount({ stage: 'webhook_lookup' })).toBeGreaterThan(
-        before
-      );
       expect(await deliveriesFor(fileId)).toHaveLength(0);
+
+      await recovered('webhooks');
+      await settledDelivery(fileId);
+      expect(await deliveriesFor(fileId)).toHaveLength(1);
     });
   });
 
   describe("POST /api/v1/files → the subscriber's policy read", () => {
     test('a transient failure does not lose the delivery', async () => {
-      const before = droppedEventCount({ stage: 'policy_lookup' });
       const blip = jest
         .spyOn(policiesAllow, 'policiesAllow')
         .mockRejectedValueOnce(new Error('connection terminated'));
@@ -270,26 +242,21 @@ describe('Event delivery resilience', () => {
       await settledDelivery(fileId);
 
       expect(await deliveriesFor(fileId)).toHaveLength(1);
-      expect(droppedEventCount({ stage: 'policy_lookup' })).toBe(before);
     });
 
-    test('a failure outliving the retries is counted and printed, never delivered', async () => {
-      const before = droppedEventCount({ stage: 'policy_lookup' });
+    test('an outage delays the delivery', async () => {
       const down = jest
         .spyOn(policiesAllow, 'policiesAllow')
         .mockRejectedValue(new Error('database is down'));
 
       const fileId = await createFile();
-      await printedDrop({
-        stage: 'policy_lookup',
-        text: `files.created (${fileId})`,
-      });
+      await failedAttempt({ subscriber: 'webhooks', resourceId: fileId });
       down.mockRestore();
-
-      expect(droppedEventCount({ stage: 'policy_lookup' })).toBeGreaterThan(
-        before
-      );
       expect(await deliveriesFor(fileId)).toHaveLength(0);
+
+      await recovered('webhooks');
+      await settledDelivery(fileId);
+      expect(await deliveriesFor(fileId)).toHaveLength(1);
     });
   });
 
@@ -306,27 +273,24 @@ describe('Event delivery resilience', () => {
       expect(await deliveriesFor(fileId)).toHaveLength(1);
     });
 
-    test('a failure outliving the retries is counted and printed', async () => {
-      const before = droppedEventCount({ stage: 'delivery_write' });
+    test('an outage delays the row, written once', async () => {
       const down = jest
         .spyOn(db.WebhookDelivery, 'create')
         .mockRejectedValue(new Error('database is down'));
 
       const fileId = await createFile();
-      await printedDrop({
-        stage: 'delivery_write',
-        text: `files.created (${fileId})`,
-      });
+      await failedAttempt({ subscriber: 'webhooks', resourceId: fileId });
       down.mockRestore();
-
-      expect(droppedEventCount({ stage: 'delivery_write' })).toBe(before + 1);
       expect(await deliveriesFor(fileId)).toHaveLength(0);
+
+      await recovered('webhooks');
+      await settledDelivery(fileId);
+      expect(await deliveriesFor(fileId)).toHaveLength(1);
     });
   });
 
   describe('POST /api/v1/files → the first delivery attempt', () => {
     test('a crashed attempt leaves the row to the sweep and is not a lost event', async () => {
-      const before = droppedEventCount({ stage: 'delivery_write' });
       // Bookkeeping failing, not the endpoint: the read that prepares the
       // attempt rejects after the row is written.
       jest
@@ -342,10 +306,6 @@ describe('Event delivery resilience', () => {
           return deliveries.length === 1;
         },
       });
-
-      // On disk, so not counted as dropped: a failed attempt and a failed row
-      // write are different failures.
-      expect(droppedEventCount({ stage: 'delivery_write' })).toBe(before);
 
       // The row still holds the lease the crashed attempt took; once it lapses
       // the sweep delivers it.
@@ -429,21 +389,18 @@ describe('Event delivery resilience', () => {
       });
     });
 
-    test('a failure outliving the retries is counted and printed', async () => {
-      const before = droppedEventCount({ stage: 'exception_file' });
+    test('an outage delays the exception', async () => {
       const down = jest
         .spyOn(db.ExceptionItem, 'create')
         .mockRejectedValue(new Error('database is down'));
 
       const runId = await runFailingOrchestration();
-      await printedDrop({
-        stage: 'exception_file',
-        text: `orchestration_runs.failed (${runId})`,
-      });
+      await failedAttempt({ subscriber: 'exceptions', resourceId: runId });
       down.mockRestore();
-
-      expect(droppedEventCount({ stage: 'exception_file' })).toBe(before + 1);
       expect(await runFailedException(runId)).toBeUndefined();
+
+      await recovered('exceptions');
+      expect(await runFailedException(runId)).toBeDefined();
     });
   });
 });

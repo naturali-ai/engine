@@ -91,6 +91,8 @@ export const createFiringRecord = async (args: {
   leaseExpiresAt?: Date | null;
   /** What the firing runs under; null records a firing refused before it had one. */
   authority: WorkAuthority | null;
+  /** Why it never reached its target: the row is written terminal. */
+  refusal?: StoredError;
 }): Promise<InstanceType<(typeof db)['TriggerFiring']>> => {
   const firing = await db.TriggerFiring.create({
     authority: await storedAuthority({
@@ -100,16 +102,16 @@ export const createFiringRecord = async (args: {
     triggerId: args.triggerId,
     projectId: args.projectId,
     source: args.source,
-    status: 'queued',
+    status: args.refusal ? 'failed' : 'queued',
     input: args.input,
     result: null,
-    error: null,
+    error: args.refusal ?? null,
     idempotencyKey: args.idempotencyKey ?? null,
     causationChain: args.causationChain ? [...args.causationChain] : null,
     attempts: 0,
     leaseExpiresAt: args.leaseExpiresAt ?? null,
     startedAt: null,
-    completedAt: null,
+    completedAt: args.refusal ? new Date() : null,
   });
   log('createFiringRecord: id=%s source=%s', firing.publicId, args.source);
   return firing;
@@ -254,6 +256,8 @@ export const triggerAuthorityIn = async (args: {
 export const recordRefusedFiring = async (args: {
   trigger: InstanceType<(typeof db)['Trigger']>;
   source: 'schedule' | 'event';
+  /** Marks an event's (event, trigger) pair as answered. */
+  idempotencyKey?: string;
   input: Record<string, unknown> | null;
   error: unknown;
 }): Promise<void> => {
@@ -262,16 +266,14 @@ export const recordRefusedFiring = async (args: {
     args.trigger.publicId,
     args.source
   );
-  const firing = await createFiringRecord({
+  await createFiringRecord({
     triggerId: args.trigger.id as number,
     projectId: args.trigger.projectId as number,
     source: args.source,
+    idempotencyKey: args.idempotencyKey,
     input: args.input,
     authority: null,
-  });
-  await finalizeFiringFailed({
-    firing,
-    error: toStoredError({
+    refusal: toStoredError({
       error: args.error,
       opaque: INTERNAL_FAILURE,
       label: 'trigger firing',

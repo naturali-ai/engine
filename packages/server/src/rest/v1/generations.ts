@@ -4,12 +4,12 @@ import { DomainError } from 'src/errors';
 import { purgeGenerationContent } from 'src/lib/contentPurge';
 import { listGenerationEvents } from 'src/lib/generationEventFeed';
 import { getGenerationMemoryAssertions } from 'src/lib/generationMemoryAssertions';
+import { updateGenerationMetadata } from 'src/lib/generationMetadata';
 import {
   GENERATION_STATUSES,
   generations,
   getGeneration,
   listGenerations,
-  updateGenerationMetadata,
 } from 'src/lib/generations';
 import { getGenerationTranscript } from 'src/lib/generationTranscript';
 import { validateMetadataBag } from 'src/lib/metadataBag';

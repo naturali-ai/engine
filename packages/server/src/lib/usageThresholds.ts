@@ -3,6 +3,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
 import { loggableError } from './loggableError';
 import { emptyPage, type Page, paginatedList } from './pagination';
@@ -303,15 +304,19 @@ const applyFireDecision = async (args: {
   value: number;
   windowKey: string | null;
   now: Date;
+  transaction: Transaction;
 }): Promise<boolean> => {
-  const { threshold, value, windowKey, now } = args;
+  const { threshold, value, windowKey, now, transaction } = args;
   const limit = Number(threshold.threshold);
 
   if (threshold.window === 'calendar_month') {
     // Usage only grows within a calendar window, so fire at most once per key.
     const alreadyFired = threshold.firedWindowKey === windowKey;
     if (!alreadyFired && value >= limit) {
-      await threshold.update({ lastFiredAt: now, firedWindowKey: windowKey });
+      await threshold.update(
+        { lastFiredAt: now, firedWindowKey: windowKey },
+        { transaction }
+      );
       return true;
     }
     return false;
@@ -322,12 +327,12 @@ const applyFireDecision = async (args: {
   const fired = threshold.lastFiredAt !== null;
   if (fired) {
     if (value < REARM_FRACTION * limit) {
-      await threshold.update({ lastFiredAt: null });
+      await threshold.update({ lastFiredAt: null }, { transaction });
     }
     return false;
   }
   if (value >= limit) {
-    await threshold.update({ lastFiredAt: now });
+    await threshold.update({ lastFiredAt: now }, { transaction });
     return true;
   }
   return false;
@@ -340,9 +345,11 @@ const emitThresholdCrossed = (args: {
   projectId: number;
   observedValue: number;
   now: Date;
-}): void => {
+  transaction: Transaction;
+}): Promise<void> => {
   const record = mapThreshold(args.threshold);
-  emitResourceEvent({
+  return emitResourceEvent({
+    transaction: args.transaction,
     type: USAGE_THRESHOLD_CROSSED_EVENT,
     projectId: args.projectId,
     projectPublicId: record.project_id,
@@ -382,11 +389,24 @@ export const evaluateProjectThresholds = async (args: {
         start,
       });
 
-      const fired = await applyFireDecision({
-        threshold,
-        value,
-        windowKey: key,
-        now,
+      const fired = await db.sequelize.transaction(async (transaction) => {
+        const fires = await applyFireDecision({
+          threshold,
+          value,
+          windowKey: key,
+          now,
+          transaction,
+        });
+        if (fires) {
+          await emitThresholdCrossed({
+            threshold,
+            projectId: args.projectId,
+            observedValue: value,
+            now,
+            transaction,
+          });
+        }
+        return fires;
       });
 
       if (!fired) continue;
@@ -398,13 +418,6 @@ export const evaluateProjectThresholds = async (args: {
         threshold.window,
         value
       );
-
-      emitThresholdCrossed({
-        threshold,
-        projectId: args.projectId,
-        observedValue: value,
-        now,
-      });
     }
   } catch (error) {
     log(

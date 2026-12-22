@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 
 import { DomainError } from '../errors';
+import type { Transaction } from './dbTransaction';
 import {
   emptyPage,
   type ListFilters,
@@ -329,11 +330,12 @@ const buildAggregate = async (args: {
  * answers with, not the number of events behind them.
  */
 export const rollUpUsageTotals = async (
-  filter: EventFilter
+  filter: EventFilter,
+  options?: { transaction?: Transaction }
 ): Promise<UsageTotals> => {
   const [windowTotals, components] = await Promise.all([
-    loadWindowTotals(filter),
-    loadWindowComponents(filter),
+    loadWindowTotals(filter, options),
+    loadWindowComponents(filter, options),
   ]);
   const bucket = totalsFrom({
     costUsd: windowTotals.costUsd,

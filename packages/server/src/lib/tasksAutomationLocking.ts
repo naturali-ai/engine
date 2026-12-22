@@ -1,5 +1,7 @@
 import { db } from 'src/db';
 
+import type { Transaction } from './dbTransaction';
+
 /**
  * Row-level helpers shared by the automation runner (`tasksAutomation`) and its
  * retry loop (`tasksAutomationRetry`). Kept in their own module so both can read
@@ -43,6 +45,11 @@ export const applyLocked = async (args: {
   taskPublicId: string;
   guard: (task: TaskWithWorkflow) => boolean;
   mutate: (task: TaskWithWorkflow) => void;
+  /** Stores the write's event, in its transaction. */
+  announce?: (written: {
+    task: TaskWithWorkflow;
+    transaction: Transaction;
+  }) => Promise<void>;
 }): Promise<TaskWithWorkflow | null> => {
   return db.sequelize.transaction(async (t) => {
     const task = (await db.Task.findOne({
@@ -53,6 +60,7 @@ export const applyLocked = async (args: {
     if (!task || !args.guard(task)) return null;
     args.mutate(task);
     await task.save({ transaction: t });
+    await args.announce?.({ task, transaction: t });
     return task;
   });
 };

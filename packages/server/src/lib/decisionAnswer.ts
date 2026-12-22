@@ -21,13 +21,12 @@ import {
 import type { AnsweredBy } from './decisionBackends';
 import {
   announceDecision,
-  answerPending,
   type DecisionRow,
   decisions,
-  expirePending,
   mapDecision,
   type MappedDecision,
 } from './decisionRecord';
+import { answerPending, expirePending } from './decisionWrites';
 import { describeViolations, schemaViolations } from './jsonSchemaValidator';
 import { isPlainObject } from './plainObject';
 import type { RequestPrincipal } from './principals';

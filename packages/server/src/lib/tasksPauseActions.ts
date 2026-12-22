@@ -1,5 +1,6 @@
 import createDebug from 'debug';
 
+import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { resumedAuthority } from './authorityNarrowing';
 import { assertProjectAcceptsWork } from './projectPause';
@@ -10,6 +11,7 @@ import {
   type MappedTask,
   presentTask,
   stateByName,
+  type TaskInstance,
 } from './tasks';
 import {
   isTaskPaused,
@@ -27,6 +29,30 @@ const log = createDebug('naturali-engine:tasks');
  * automation runner is on the other side of — the primitives stay importable
  * from inside that cycle, these stay reachable only from the routes.
  */
+
+/** Writes a pause or its lifting with its event, and rereads the task. */
+const writePause = async (args: {
+  type: 'tasks.paused' | 'tasks.resumed';
+  task: TaskInstance;
+  columns: Record<string, unknown>;
+}) => {
+  const { task } = args;
+  return db.sequelize.transaction(async (transaction) => {
+    await task.update(args.columns, { transaction });
+    const refreshed = (await findTaskInstance({
+      id: task.publicId,
+      transaction,
+    }))!;
+    const mapped = await presentTask({ task: refreshed, transaction });
+    await emitTaskEvent({
+      type: args.type,
+      projectId: task.projectId as number,
+      task: mapped,
+      transaction,
+    });
+    return { refreshed, mapped };
+  });
+};
 
 /**
  * Pauses a task's automation: no state's `on_enter` dispatches and no retry
@@ -60,18 +86,14 @@ export const pauseTask = async (args: {
   }
   if (isTaskPaused(task)) return presentTask({ task });
 
-  await task.update({
-    pauseRequestedAt: new Date(),
-    pauseReason: args.reason ?? null,
-    pausedByProject: args.origin === 'project',
-  });
-
-  const refreshed = await findTaskInstance({ id: args.id });
-  const mapped = await presentTask({ task: refreshed! });
-  await emitTaskEvent({
+  const { mapped } = await writePause({
     type: 'tasks.paused',
-    projectId: task.projectId as number,
-    task: mapped,
+    task,
+    columns: {
+      pauseRequestedAt: new Date(),
+      pauseReason: args.reason ?? null,
+      pausedByProject: args.origin === 'project',
+    },
   });
   return mapped;
 };
@@ -106,34 +128,30 @@ export const resumeTask = async (args: {
   await assertProjectAcceptsWork({ projectId: task.projectId as number });
 
   const suppressed = task.automationStatus === PAUSED_AUTOMATION_STATUS;
-  await task.update({
-    pauseRequestedAt: null,
-    pauseReason: null,
-    pausedByProject: false,
-    ...(suppressed ? { automationStatus: null } : {}),
-  });
-
-  const refreshed = await findTaskInstance({ id: args.id });
-  const mapped = await presentTask({ task: refreshed! });
-  await emitTaskEvent({
+  const { refreshed, mapped } = await writePause({
     type: 'tasks.resumed',
-    projectId: task.projectId as number,
-    task: mapped,
+    task,
+    columns: {
+      pauseRequestedAt: null,
+      pauseReason: null,
+      pausedByProject: false,
+      ...(suppressed ? { automationStatus: null } : {}),
+    },
   });
 
   if (suppressed) {
     const { states } = await resolveTaskDefinition({
-      task: refreshed!,
-      workflow: refreshed!.workflow!,
+      task: refreshed,
+      workflow: refreshed.workflow!,
     });
-    const state = stateByName({ states, name: refreshed!.state });
+    const state = stateByName({ states, name: refreshed.state });
     if (state) {
       dispatchOnEnter({
         taskPublicId: args.id,
         projectId: task.projectId as number,
         state,
         authority: resumedAuthority({
-          stored: parseWorkAuthority(refreshed!.authority),
+          stored: parseWorkAuthority(refreshed.authority),
           resumer: args.authority,
         }),
       });

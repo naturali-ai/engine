@@ -4,6 +4,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { notFound } from '../errors';
 import type { ActsFor } from './actsFor';
+import type { Transaction } from './dbTransaction';
 import { emptyPage, type Page, paginatedList } from './pagination';
 import { servedPrincipal } from './principals';
 import { projectScopeWhere } from './projectScope';
@@ -160,6 +161,16 @@ export const listTraces = async (args: {
     },
     map: mapTrace,
   });
+};
+
+/** A trace a write holds, as `GET` answers it inside the transaction. */
+export const readWrittenTrace = async (args: {
+  row: { id?: unknown };
+  transaction: Transaction;
+}): Promise<Trace> => {
+  return mapTrace(
+    await traceRows.reload(args.row, { transaction: args.transaction })
+  );
 };
 
 export const getTrace = async (args: {

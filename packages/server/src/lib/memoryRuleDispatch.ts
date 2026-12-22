@@ -1,5 +1,4 @@
 import type { MemoryRuleEvent } from '@naturali/engine-postgresdb';
-import { MEMORY_RULE_EVENTS } from '@naturali/engine-postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
@@ -8,7 +7,8 @@ import { readGeneratedMessageContent } from './conversationMessages';
 import { conversationProvenanceTags } from './conversationSystemTags';
 import { generationPrincipal } from './embeddingAdmission';
 import type { NaturaliEngineEvent } from './eventBus';
-import { onEvent, recordDroppedEvent } from './eventBus';
+import { recordDroppedEvent } from './eventDrops';
+import { handleEvents } from './eventOutbox';
 import { readGenerationInputMessages } from './generationInput';
 import { updateGenerationRecord } from './generations';
 import { loggableError } from './loggableError';
@@ -72,7 +72,9 @@ const resolveAssistantContent = async (
   event: NaturaliEngineEvent
 ): Promise<string> => {
   if (event.type === 'generations.completed') {
-    return event.assistantContent ?? '';
+    if (event.assistantContent !== undefined) return event.assistantContent;
+    // Withheld from storage, so only the process that ran the turn had it.
+    throw new Error('The reply of a zero-retention turn is gone.');
   }
   const content = await readGeneratedMessageContent({
     documentPublicId: event.resourceId,
@@ -197,21 +199,20 @@ const writeCandidates = async (args: {
   return summary;
 };
 
+type RuleSummaries = Record<string, RuleFiringSummary>;
+
 /**
  * The per-rule counts for one turn, recorded on the generation.
  *
  * Keyed by rule, because a store can have several and a flat pair of counts
  * cannot say which one produced them. Written once, after every rule for this
- * event has run, so there is no read-modify-write to race. Only the turn-level
- * event records it; a `conversation_messages.generated` firing is visible in
- * the assertion ledger, which is where every firing lands either way.
- *
- * Only ever called with at least one rule's counts: the dispatcher returns
- * before the loop when nothing matched.
+ * event has run, so it also says the event is done. Only the turn-level event
+ * records it; a `conversation_messages.generated` firing is visible in the
+ * assertion ledger, which is where every firing lands either way.
  */
 const recordFiringSummary = async (args: {
   generationPublicId: string;
-  summaries: Record<string, RuleFiringSummary>;
+  summaries: RuleSummaries;
 }): Promise<void> => {
   const updated = await updateGenerationRecord({
     publicId: args.generationPublicId,
@@ -246,110 +247,132 @@ const turnActsFor = (generation: GenerationRow): ActsFor | null => {
   return parseWorkAuthority(generation.authority)?.actsFor ?? null;
 };
 
-/**
- * Runs every memory rule a completed turn matches. Reached only through the
- * subscription below, whose `types` filter admits nothing but
- * `MEMORY_RULE_EVENTS`.
- */
-const dispatchMemoryRules = async (
+const runRule = async (args: {
+  rule: MemoryRuleRow;
+  generation: GenerationRow;
+  turn: HandlerTurn;
+}): Promise<RuleFiringSummary> => {
+  const { rule, generation, turn } = args;
+  const facts = await runRuleHandler({ handler: handlerFor(rule), turn });
+  const summary = await writeCandidates({
+    rule,
+    facts,
+    turn,
+    ownerActorId: conversationOwnerOf(generation),
+    actsFor: turnActsFor(generation),
+  });
+  log(
+    'runRule: rule=%s candidates=%d created=%d superseded=%d skipped=%d',
+    rule.publicId,
+    summary.candidates,
+    summary.created,
+    summary.superseded,
+    summary.skipped
+  );
+  return summary;
+};
+
+/** Only `generations.completed` records its rules' counts, once all ran. */
+const recordsSummary = (event: NaturaliEngineEvent): boolean => {
+  return event.type === 'generations.completed';
+};
+
+type MatchedTurn = { generation: GenerationRow; rules: MemoryRuleRow[] };
+
+/** The turn an event completes and the rules it matches; null for none. */
+const matchTurn = async (
   event: NaturaliEngineEvent
-): Promise<void> => {
+): Promise<MatchedTurn | null> => {
   const generationPublicId = resolveGenerationPublicId(event);
-  if (!generationPublicId) return;
+  if (!generationPublicId) return null;
 
   const generation = await loadGeneration(generationPublicId);
   if (!generation?.agent) {
-    log('dispatchMemoryRules: generation not found id=%s', generationPublicId);
-    return;
+    log('matchTurn: generation not found id=%s', generationPublicId);
+    return null;
   }
 
-  const agentPublicId = generation.agent.publicId;
   const rules = await findMemoryRulesForEvent({
     on: event.type as MemoryRuleEvent,
     projectId: generation.projectId,
-    agentPublicId,
+    agentPublicId: generation.agent.publicId,
   });
   // Before the guard, so a project with no rules — every project, until one is
   // written — pays one query for this event rather than two.
-  if (rules.length === 0) return;
+  if (rules.length === 0) return null;
 
   if (await isRuleDriven(generation)) {
-    log(
-      'dispatchMemoryRules: skipping rule-driven generation id=%s',
-      generationPublicId
-    );
-    return;
+    log('matchTurn: rule-driven generation id=%s', generationPublicId);
+    return null;
   }
 
-  const transcript = buildTranscript({
-    messages: await readInputMessages(generation),
-    assistantContent: await resolveAssistantContent(event),
-  });
+  // The event ran to its end before, in a process that stopped right after.
+  if (recordsSummary(event) && generation.extraction !== null) return null;
+  return { generation, rules };
+};
 
-  const summaries: Record<string, RuleFiringSummary> = {};
+const runRules = async (
+  args: MatchedTurn & { event: NaturaliEngineEvent; transcript: string }
+): Promise<void> => {
+  const { event, generation, rules, transcript } = args;
+  const summaries: RuleSummaries = {};
 
   for (const rule of rules) {
     const turn: HandlerTurn = {
       event: event.type,
       ruleId: rule.publicId,
-      agentPublicId,
-      generationPublicId,
+      agentPublicId: generation.agent!.publicId,
+      generationPublicId: generation.publicId,
       conversationPublicId: generation.conversation?.publicId,
       transcript,
       projectId: generation.projectId,
     };
-
-    const facts = await runRuleHandler({ handler: handlerFor(rule), turn });
-    summaries[rule.publicId] = await writeCandidates({
-      rule,
-      facts,
-      turn,
-      ownerActorId: conversationOwnerOf(generation),
-      actsFor: turnActsFor(generation),
-    });
-
-    log(
-      'dispatchMemoryRules: rule=%s candidates=%d created=%d superseded=%d skipped=%d',
-      rule.publicId,
-      summaries[rule.publicId].candidates,
-      summaries[rule.publicId].created,
-      summaries[rule.publicId].superseded,
-      summaries[rule.publicId].skipped
-    );
+    summaries[rule.publicId] = await runRule({ rule, generation, turn });
   }
 
-  if (event.type === 'generations.completed') {
-    await recordFiringSummary({ generationPublicId, summaries });
+  if (recordsSummary(event)) {
+    await recordFiringSummary({
+      generationPublicId: generation.publicId,
+      summaries,
+    });
   }
 };
 
 /**
- * Subscribes the memory module to the platform event bus, the way the ingestion
- * pipeline dispatches an `IngestionRule`.
+ * Runs every memory rule a completed turn matches.
  *
- * Not through `Trigger`: `Trigger.type` is `schedule | webhook`, and adding an
- * internal `event` type is a general feature that should not be built to ship
- * this one.
+ * Finding them only reads, so its failure is thrown and the event run again. A
+ * failure past that is counted and never repeated: a rule contains a provider
+ * call, and a replay would bill the handler again. An interrupted event is run
+ * again whole, since nothing tells what its handlers had answered.
+ */
+const dispatchMemoryRules = async (
+  event: NaturaliEngineEvent
+): Promise<void> => {
+  const matched = await matchTurn(event);
+  if (!matched) return;
+  const transcript = buildTranscript({
+    messages: await readInputMessages(matched.generation),
+    assistantContent: await resolveAssistantContent(event),
+  });
+  await runRules({ ...matched, event, transcript }).catch((error: unknown) => {
+    recordDroppedEvent({
+      stage: 'memory_rule_dispatch',
+      type: event.type,
+      resourceId: event.resourceId,
+      error,
+    });
+  });
+};
+
+/**
+ * Subscribes the memory module to the platform's events, the way the ingestion
+ * pipeline dispatches an `IngestionRule`. The outbox hands it only
+ * `MEMORY_RULE_EVENTS`.
  *
- * Deliberately **not** `retryOrRecordDrop`, which every other subscriber uses:
- * that retries its whole operation, and this one contains a provider call. A
- * replay would re-bill the handler and re-propose what it already wrote. A
- * handler failure is swallowed by `runRuleHandler` already, so what reaches
- * here is a database or storage failure — recorded and printed, like any other
- * event the pipeline could not recover.
+ * Not through `Trigger`: what a rule does with a turn is the store's policy,
+ * with its own handler contract, not a target to start.
  */
 export const initializeMemoryRuleListener = (): void => {
-  onEvent({
-    types: [...MEMORY_RULE_EVENTS],
-    handler: (event) => {
-      void dispatchMemoryRules(event).catch((error: unknown) => {
-        recordDroppedEvent({
-          stage: 'memory_rule_dispatch',
-          type: event.type,
-          resourceId: event.resourceId,
-          error,
-        });
-      });
-    },
-  });
+  handleEvents({ subscriber: 'memory_rules', handle: dispatchMemoryRules });
 };

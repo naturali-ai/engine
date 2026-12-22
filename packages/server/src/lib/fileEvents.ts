@@ -1,4 +1,5 @@
 import type { db } from '../db';
+import type { Transaction } from './dbTransaction';
 import { type NaturaliEngineEventTypeFor } from './eventBus';
 import { filenameFromPath, prefixFromPath } from './filePaths';
 import { emitLoadedRecordEvent } from './recordEvents';
@@ -42,9 +43,11 @@ export const emitFileEvent = (args: {
   projectPublicId?: string;
   /** The path the file left, on a move. */
   previousPath?: string | null;
+  transaction: Transaction;
 }): Promise<void> => {
   const { file } = args;
   return emitLoadedRecordEvent({
+    transaction: args.transaction,
     type: args.type,
     projectId: file.projectId,
     projectPublicId: args.projectPublicId,

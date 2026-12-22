@@ -247,6 +247,7 @@ paths:
       operationId: completeOauthConnection
       x-raises:
         - IDENTITY_ALREADY_LINKED
+        - INTERNAL_ERROR
         - OAUTH_CALLBACK_FAILED
         - OAUTH_IDENTITY_FAILED
         - OAUTH_SIGN_IN_IDENTITY_UNKNOWN

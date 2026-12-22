@@ -100,8 +100,10 @@ const writeAttemptState = async (args: {
   stateName: string;
   token: number;
   dispatch: ActiveDispatch;
+  announce?: Parameters<typeof applyLocked>[0]['announce'];
 }) => {
   return applyLocked({
+    announce: args.announce,
     taskPublicId: args.taskPublicId,
     guard: stillInState({ stateName: args.stateName, token: args.token }),
     mutate: (task) => {
@@ -124,7 +126,18 @@ const recordRetriedAttempt = async (args: {
   error: unknown;
 }): Promise<void> => {
   const { generationId, orchestrationRunId } = failedDispatchIds(args.error);
-  const task = await writeAttemptState({
+  const facts = {
+    attempt: args.attempt,
+    max_attempts: args.maxAttempts,
+    error: toStoredError({
+      error: args.error,
+      opaque: INTERNAL_FAILURE,
+      label: 'task dispatch attempt',
+    }),
+    generation_id: generationId,
+    orchestration_run_id: orchestrationRunId,
+  };
+  await writeAttemptState({
     taskPublicId: args.taskPublicId,
     stateName: args.stateName,
     token: args.token,
@@ -134,23 +147,14 @@ const recordRetriedAttempt = async (args: {
       status: 'failed',
       attempt: args.attempt,
     },
-  });
-  if (!task) return;
-
-  await emitTaskEvent({
-    type: 'tasks.automation_retrying',
-    projectId: args.projectId,
-    task: await presentTask({ task }),
-    facts: {
-      attempt: args.attempt,
-      max_attempts: args.maxAttempts,
-      error: toStoredError({
-        error: args.error,
-        opaque: INTERNAL_FAILURE,
-        label: 'task dispatch attempt',
-      }),
-      generation_id: generationId,
-      orchestration_run_id: orchestrationRunId,
+    announce: async ({ task, transaction }) => {
+      await emitTaskEvent({
+        type: 'tasks.automation_retrying',
+        projectId: args.projectId,
+        task: await presentTask({ task, transaction }),
+        facts,
+        transaction,
+      });
     },
   });
 };
@@ -291,17 +295,19 @@ const pauseRefusedDispatch = async (args: {
   projectId: number;
   error: DomainError;
 }): Promise<void> => {
-  const paused = await pauseDispatchOnRefusal({
+  await pauseDispatchOnRefusal({
     taskPublicId: args.taskPublicId,
     stateName: args.stateName,
     token: args.token,
     reason: refusalPauseReason(args.error),
-  });
-  if (!paused) return;
-  await emitTaskEvent({
-    type: 'tasks.paused',
-    projectId: args.projectId,
-    task: await presentTask({ task: paused }),
+    announce: async ({ task, transaction }) => {
+      await emitTaskEvent({
+        type: 'tasks.paused',
+        projectId: args.projectId,
+        task: await presentTask({ task, transaction }),
+        transaction,
+      });
+    },
   });
 };
 

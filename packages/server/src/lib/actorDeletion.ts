@@ -118,7 +118,7 @@ export const deleteActor = async (args: {
     where: { actorId: actorDbId },
   });
   for (const message of messages) {
-    await destroyConversationMessage({ message });
+    await destroyConversationMessage({ message, announce: null });
   }
 
   const memories = await db.Memory.findAll({

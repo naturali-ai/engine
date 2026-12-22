@@ -6,7 +6,8 @@ import type { ChunkStrategy } from './chunking';
 import { parseConverterOutput } from './converterInvocation';
 import { DOCUMENT_FAILURES } from './documentFailures';
 import {
-  emitIngestFailed,
+  failIngestedDoc,
+  failIngestion,
   finalizeIngestedPages,
 } from './documentIngestionCore';
 import { askOfClaimedConversion } from './embeddingAdmission';
@@ -56,27 +57,23 @@ const failStaleConversion = async (
   doc: InstanceType<(typeof db)['Document']>
 ): Promise<boolean> => {
   const attemptId = doc.conversionAttemptId;
-  const [affected] = await db.Document.update(
-    {
-      status: 'failed',
-      conversionAttemptId: null,
-      pendingDocPath: null,
-      error: DOCUMENT_FAILURES.CONVERSION_TIMEOUT,
-    },
-    {
-      where: {
-        id: doc.id,
-        status: 'processing',
-        conversionAttemptId: attemptId,
-      },
-    }
-  );
-  if (affected === 0) return false; // a callback already won the race
-  await doc.reload();
-  await emitIngestFailed({
+  const failed = await failIngestion({
     docId: doc.id as number,
     error: DOCUMENT_FAILURES.CONVERSION_TIMEOUT,
+    write: async ({ columns, transaction }) => {
+      const [affected] = await db.Document.update(columns, {
+        where: {
+          id: doc.id,
+          status: 'processing',
+          conversionAttemptId: attemptId,
+        },
+        transaction,
+      });
+      return affected > 0;
+    },
   });
+  if (!failed) return false; // a callback already won the race
+  await doc.reload();
   log(
     'recoverStaleDocument: marked stalled conversion failed id=%s attemptId=%s',
     doc.publicId,
@@ -107,14 +104,7 @@ export const recoverStaleDocument = async (
     return failStaleConversion(doc);
   }
 
-  await doc.update({
-    status: 'failed',
-    error: DOCUMENT_FAILURES.INGESTION_TIMEOUT,
-  });
-  await emitIngestFailed({
-    docId: doc.id as number,
-    error: DOCUMENT_FAILURES.INGESTION_TIMEOUT,
-  });
+  await failIngestedDoc({ doc, error: DOCUMENT_FAILURES.INGESTION_TIMEOUT });
   log(
     'recoverStaleDocument: marked stalled ingestion failed id=%s',
     doc.publicId

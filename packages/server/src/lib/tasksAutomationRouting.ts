@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 
 import { DomainError } from '../errors';
+import type { Transaction } from './dbTransaction';
 import { evaluateLogic } from './jsonLogicMapping';
 import { emitTaskEvent } from './taskEvents';
 import { taskExpressionContext } from './taskExpressionContext';
@@ -51,9 +52,32 @@ const surfaceUnrouted = async (args: {
   result: unknown;
   rejected?: { transition: string; code: string };
 }): Promise<void> => {
-  let task: TaskWithWorkflow | null = null;
+  const announce = async (written: {
+    task: TaskWithWorkflow;
+    transaction: Transaction | null;
+  }) => {
+    const { task, transaction } = written;
+    await emitTaskEvent({
+      type: args.rejected
+        ? 'tasks.automation_rejected'
+        : 'tasks.automation_unrouted',
+      projectId: args.projectId,
+      task: await presentTask({ task, transaction: transaction ?? undefined }),
+      facts: {
+        result: args.result,
+        ...(args.rejected
+          ? {
+              transition: args.rejected.transition,
+              error_code: args.rejected.code,
+            }
+          : {}),
+      },
+      transaction,
+    });
+  };
+
   if (args.rejected) {
-    task = await applyLocked({
+    const flagged = await applyLocked({
       taskPublicId: args.taskPublicId,
       guard: (t) => {
         return t.automationStatus === 'completed';
@@ -61,29 +85,13 @@ const surfaceUnrouted = async (args: {
       mutate: (t) => {
         t.automationStatus = 'unrouted';
       },
+      announce,
     });
+    if (flagged) return;
   }
-  if (!task) {
-    task = await loadTask(args.taskPublicId);
-  }
-  if (!task) return;
-
-  await emitTaskEvent({
-    type: args.rejected
-      ? 'tasks.automation_rejected'
-      : 'tasks.automation_unrouted',
-    projectId: args.projectId,
-    task: await presentTask({ task }),
-    facts: {
-      result: args.result,
-      ...(args.rejected
-        ? {
-            transition: args.rejected.transition,
-            error_code: args.rejected.code,
-          }
-        : {}),
-    },
-  });
+  const task = await loadTask(args.taskPublicId);
+  // Nothing is written on the task: it stays as its completion left it.
+  if (task) await announce({ task, transaction: null });
 };
 
 export const routeOnComplete = async (args: {
