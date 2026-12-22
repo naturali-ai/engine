@@ -61,11 +61,6 @@ never hand-roll any of them. Shared code: `packages/server/src/lib/tags.ts`,
       - $ref: './tags.yaml#/components/schemas/NullableTagBag'
   ```
 
-  `@ttoss/openapi-codegen` does not resolve those refs;
-  `packages/cli/scripts/localizeSpecs.ts` inlines shared components into the
-  CLI manifest, picking up a new one automatically if its file declares no
-  paths.
-
 - Tag bags are opaque values (`case-convention.md`): never read, rename or
   case-convert a key.
 - One matching rule: `?tags=`, knowledge search and `iam:ResourceTag/<key>`

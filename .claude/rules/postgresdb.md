@@ -58,15 +58,15 @@ contract runs.
   `migrate.mjs run` against it, then runs that release's smoke tests; locally
   `pnpm run smoke-tests:previous-release`.
 
-## Docs
+## After a schema change
 
-Docs: https://ttoss.dev/docs/modules/packages/postgresdb/. After a schema
-change: `pnpm test` in `packages/postgresdb`, then
-`pnpm --filter @naturali/engine-postgresdb build` for dependents' types.
+`pnpm test` in `packages/postgresdb`, then
+`pnpm --filter @naturali/engine-postgresdb build` for dependents' types. A dev
+database that will not `--alter` may be dropped and recreated.
 
 ## Public ID
 
-- Expose only `publicId` (`src/utils/publicId.ts`); the UUID `id` is for joins.
+- Expose only `publicId` (`src/utils/publicId.ts`); the numeric `id` is for joins.
 - New model: register a prefix in `PUBLIC_ID_PREFIXES`; generate it in
   `beforeValidate` via `generatePublicId`.
 

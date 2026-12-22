@@ -12,9 +12,3 @@ redraw the symbol or retype the lockup.
 
 For a throwaway mock, link that token file and the bundled fonts, and judge the
 result beside the renders the readme lists.
-
-Brand essentials: night first (Field `#000101`, Ink text, Body running text);
-the pink Signal point marks what is alive; Instrument Sans speaks, JetBrains
-Mono records; the engine lockup in navigation, never beside the symbol; imagery
-is one living form lit from within on black. No emoji, no glow on marks, no
-gradient fills.

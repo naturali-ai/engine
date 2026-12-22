@@ -24,6 +24,7 @@ The toggle is always `wait`; never `async`, `sync`, `blocking`, `background`.
    | ---------------------------- | ------------ | ----------------------- | -------------------------------- |
    | acts on an existing resource | query string | `202`                   | `200` (`201` if it also creates) |
    | creates a run                | request body | `201`, `status: queued` | `201`, terminal status           |
+   | starts a playbook cascade    | request body | `200`                   | `200`, cascade settled           |
 
 3. The background response carries an id whose record already exists.
 4. Auth, validation, resolution, quota admission and the record write happen

@@ -16,19 +16,10 @@ import { DomainError } from '../errors';
 throw new DomainError('NAME_CONFLICT', `Formation '${name}' already exists.`, { name });
 ```
 
-- `packages/server/src/errors/`: `codes.ts` (`ERROR_CODES`, the only place
-  codes are defined), `DomainError.ts`, `index.ts`.
-- Fields: `code` (`ErrorCode`), `httpStatus` (from the registry), `message`,
-  `meta?`.
-- Add a code as a registry entry; `ErrorCode` derives from it:
-
-```ts
-WIDGET_LOCKED: { httpStatus: 409, description: 'The widget is locked and cannot be modified.' },
-```
-
+- Codes are defined only in `ERROR_CODES` (`packages/server/src/errors/codes.ts`).
 - A refusal another party decided (admission) passes `relayed: { code,
-  httpStatus }`: the response and a stored error carry that code (`wireCode`);
-  `code` still picks the hint and docs.
+  httpStatus, hint? }`: the response, its `docs_url` and a stored error carry
+  that code (`wireCode`); `code` still picks the hint when `relayed` has none.
 - A `404` is `notFound({ noun, id, code? })` (`errors/notFound.ts`), the same
   text whether the id names nothing or something the caller may not see;
   `tests/harness/notFoundChokepoint.test.mjs`.
@@ -61,9 +52,6 @@ without `hint` when `NATURALI_ENGINE_OMIT_ERROR_HINTS` is on and without `docs_u
   status class. Name a route as a token, `{{PATCH /agents/{agent_id}}}`
   (`errors/hintRoutes.ts`), never a literal `/api/v1/` path; then run
   `pnpm --filter @naturali/engine-server generate-error-hints`.
-- Enforced by `lib/errorResolutions.test.ts` (every code has a hint) and
-  `@naturali/engine-website` `errorCodesPage.test.ts` (every `docs_url` anchor exists on
-  the generated Error Codes page).
 - Tests read `response.body.error.code`, never `toContain` on `error`.
 - The CLI spreads the SDK's `result.error` (the raw body) into its output;
   never wrap it in another `error` key.
@@ -109,7 +97,6 @@ Static checks: `rest/errorShapeContract.test.ts` (manual error bodies, inline
 - No try/catch to set `ctx.status`; let `DomainError` propagate. try/catch only
   for cleanup, then re-throw.
 - Never `ctx.body = { error: … }`.
-- Never re-derive the preamble.
 
 ```ts
 const projectIds = await resolveReadProjectIds({ ctx, action: 'agents:GetAgent', resourceType: 'agent' });

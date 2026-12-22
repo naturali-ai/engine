@@ -13,17 +13,17 @@ paths:
    `pr.yml` runs the same jobs on it as on any PR, including `Release
    Lockfile` (frozen install); `main.yml` refuses to tag on a lockfile a
    frozen install rejects.
-2. **Squash-merge.** Every `main.yml` job gates on
+2. **Squash-merge.** `main.yml`'s first job, which every other needs, gates on
    `startsWith(head_commit.message, 'chore(release):')`; a merge commit
    (`Merge pull request …`) silently skips the release. Confirm the `main.yml`
    run ran, then that the artifacts exist:
    `https://hub.docker.com/v2/repositories/naturali/engine/tags/<version>` and
    `https://registry.npmjs.org/@naturali/engine-sdk/latest`.
 3. `main.yml`: `release-test-gate` → build/smoke/tutorials → `push-release-tag`
-   → `release` (npm publish via OIDC trusted publishing + website deploy) →
-   `publish-docker`. The gate skips the three test jobs only when the release
-   commit is version bumps and changelogs on a tree whose PR run passed every
-   job; anything else (lockfile change, `package.json` edit beyond `version`,
+   → `release` (npm publish via OIDC trusted publishing + website deploy) and
+   `publish-docker`, in parallel. The gate skips the test jobs only when the
+   release commit is version bumps and changelogs on a tree whose PR run passed
+   every job; anything else (lockfile change, `package.json` edit beyond `version`,
    last PR merged while behind `main`) runs them.
 
 ### A release that tightens a formation-declarable schema
@@ -46,29 +46,13 @@ the OIDC exchange (`ERR_PNPM_AUTH_TOKEN_EXCHANGE`), then `404` on the `PUT`.
 
 ```bash
 git fetch --tags origin                      # lerna needs the last tag
-
-# environment runs Node 22 / pnpm 10; the project's pins are saved, then restored
-ENGINES=$(node -p "JSON.stringify(require('./package.json').engines)")
-node -e "
-const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));
-p.engines.node='>=22.0.0';p.engines.pnpm='>=10.0.0';
-fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');"
-
 pnpm lerna version --yes --no-push           # or: patch | minor | major
-
-ENGINES=$ENGINES node -e "
-const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));
-p.engines=JSON.parse(process.env.ENGINES);
-fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');" \
-  && git add package.json && git commit --amend --no-edit
-git tag -d "v$(node -e "console.log(require('./lerna.json').version)")"  # orphaned by the amend; CI tags
-
+git tag -d "v$(node -p "require('./lerna.json').version")"  # CI tags the squash commit
 git checkout -b release/vX.Y.Z
 git push -u origin release/vX.Y.Z            # then open the PR
 ```
 
-Always `--no-push`: branch protection blocks direct pushes to `main`. Every flag:
-https://github.com/lerna-lite/lerna-lite/blob/main/packages/version/README.md
+Always `--no-push`: branch protection blocks direct pushes to `main`.
 
 ### `--dry-run` still writes files
 
@@ -87,7 +71,7 @@ Before the real run, lerna's "current project version" must equal
 
 `--conventional-commits` reads a `BREAKING CHANGE:` footer as breaking: a minor
 bump while the version is 0.x. Use the footer, not `feat!:`: that needs the
-`conventionalcommits` preset and lerna.json uses `angular`, whose parser reads
-no `!`. A `!` subject with no footer in the squash body is dropped from every
-CHANGELOG, not listed as a feature. Before squash-merging a breaking PR,
+`conventionalcommits` preset and lerna uses its default, `angular`, whose
+parser reads no `!`. A `!` subject with no footer in the squash body is dropped
+from every CHANGELOG, not listed as a feature. Before squash-merging a breaking PR,
 confirm a commit in it carries the footer.

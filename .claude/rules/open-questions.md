@@ -10,8 +10,6 @@ This project adds:
 
 - **Reserved to a person**, beyond the default: permissions and privacy.
   Product intent covers language, theme, scope, stack and business rules.
-- **Consolidation is decided.** Consolidate duplicated knowledge
-  (`duplicated-knowledge.md`); leaving it is not an option.
 - **Breaking and large changes do not weigh** in a trade while the product is
   v0: never list a public contract change or a change's size under what an
   option worsens. The breaking-change mechanics stay (`!` in the title, the

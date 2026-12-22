@@ -15,16 +15,12 @@ paths:
 
 ## Stack and layout
 
-Vitest (`jsdom`, `globals: true`; `packages/app/vitest.config.ts`),
-@testing-library/react + user-event + jest-dom, `msw/node`.
-
 Put tests in `packages/app/tests/unit/` mirroring `src/` (`engine/`, `auth/`,
 `views/`, `api/`), named `<module>.test.ts` or `<component>.test.tsx`; never in
 `src/` (lints `src` only). Import app code via `@/`.
 
 ```bash
 pnpm --filter @naturali/engine-app test
-pnpm --filter @naturali/engine-app test:watch
 pnpm --filter @naturali/engine-app exec vitest run tests/unit/engine/listView.test.tsx
 pnpm --filter @naturali/engine-app exec vitest run --coverage
 ```
@@ -35,7 +31,7 @@ pnpm --filter @naturali/engine-app exec vitest run --coverage
 |---|---|
 | `tests/unit/setup.ts` | jest-dom; MSW start/stop; `cleanup()` + `resetHandlers()` + `localStorage.clear()` after each test |
 | `tests/unit/msw/server.ts` | the `server` singleton |
-| `tests/unit/msw/handlers.ts` | defaults (`/users/me`, `/users/login`, `/openapi.json`, `/projects`) + `TEST_USER` |
+| `tests/unit/msw/handlers.ts` | default handlers + `TEST_USER` |
 | `tests/unit/fixtures/spec.ts` | `testSpec`, drives the generic engine |
 | `tests/unit/testUtils.tsx` | `renderWithAuth(ui)`, `NavProbe` |
 
@@ -44,8 +40,8 @@ pnpm --filter @naturali/engine-app exec vitest run --coverage
 **Pure logic** (`specUtils.ts`, `formHelpers.ts`): import and assert, `testSpec`
 as input.
 
-**Component / integration**: `renderWithAuth` mounts the real `AuthProvider` and
-`NavigationProvider`; auth is a token in `localStorage` plus the default
+**Component / integration**: `renderWithAuth` mounts the real router, auth, spec
+and navigation providers; auth is a token in `localStorage` plus the default
 `/users/me` handler.
 
 ```tsx

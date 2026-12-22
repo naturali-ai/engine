@@ -25,6 +25,8 @@ together.
 - [ ] ID examples use `PUBLIC_ID_PREFIXES` (`packages/postgresdb/src/utils/publicId.ts`)
 - [ ] Tests: `packages/server/tests/unit/tests/rest/<module>.test.ts`; MCP via
       `tests/rest/mcp.test.ts`
+- [ ] A new user-facing flow: a tutorial that runs it, or steps in
+      `tests/smoke-tests.sh` when no tutorial can (`e2e-tests.md` §Smoke tests)
 - [ ] Live QA against a running server
 - [ ] Formation schema synced (below) if the module has a resource type
 - [ ] Any operation that outlasts a request exposes `wait` (`sync-async.md`)
@@ -44,11 +46,13 @@ Never add per-module MCP files; tools derive from the specs
   fields, required fields and types from it; an unlisted field is
   `400 Unknown <resource> field`.
 - Every module is `defineFormationModule({ … })`
-  (`formation-modules/defineFormationModule.ts`), declaring only:
+  (`formation-modules/defineFormationModule.ts`), which types every key. The
+  ones to get right:
 
 | Key | Content |
 |---|---|
 | `resourceType` | the template type (`model_route`); schema name derives from it (`ModelRouteResourceProperties`, pinned by `formationsResourceTypeContract.test.ts`) |
+| `authorization` | the action each operation is authorized as; required |
 | `extraChecks` / `templateChecks` / `warnChecks` | resource-specific validation: `extraChecks` of resolved values (an error on a field holding `ref`/`param`/`sub` waits for the apply), `templateChecks` of an expression itself |
 | `create` / `update` / `remove` | property → lib-arg mapping |
 | `fetch` + optional `read` | load the live resource; declare `read` only when a field is transformed, else `pickSpecFields` selects the schema's keys verbatim |
