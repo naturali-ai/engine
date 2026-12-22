@@ -410,6 +410,15 @@ describe('canonicalJson', () => {
     }
   });
 
+  test('measures a text and a path before writing them out', () => {
+    // Escaped, this text is longer than any string the engine can hold.
+    const huge = '\0'.repeat(90_000_000);
+    expect(() => {
+      return canonicalJson(huge);
+    }).toThrow(/canonical JSON has at most/);
+    expect(codesOf({ var: huge })).toEqual(['bad_path']);
+  });
+
   test('nests at most 64 levels, however deep the value is', () => {
     expect(canonicalJson(nested(64))).toBe(
       `${'['.repeat(64)}1${']'.repeat(64)}`

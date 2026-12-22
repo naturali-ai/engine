@@ -19,13 +19,17 @@ const MAX_LENGTH = 2 ** 20;
 
 type Writer = { text: string };
 
-const append = (args: { writer: Writer; text: string }): void => {
-  const { writer, text } = args;
-  if (writer.text.length + text.length > MAX_LENGTH) {
+const reserve = (args: { writer: Writer; length: number }): void => {
+  if (args.writer.text.length + args.length > MAX_LENGTH) {
     throw new CanonicalJsonError(
       `canonical JSON has at most ${MAX_LENGTH} characters`
     );
   }
+};
+
+const append = (args: { writer: Writer; text: string }): void => {
+  const { writer, text } = args;
+  reserve({ writer, length: text.length });
   writer.text += text;
 };
 
@@ -34,8 +38,11 @@ const writeScalar = (args: {
   value: null | boolean | number | string;
 }): void => {
   const { writer, value } = args;
-  if (typeof value === 'string' && !value.isWellFormed()) {
-    throw new CanonicalJsonError('canonical JSON has no lone surrogate');
+  if (typeof value === 'string') {
+    reserve({ writer, length: value.length });
+    if (!value.isWellFormed()) {
+      throw new CanonicalJsonError('canonical JSON has no lone surrogate');
+    }
   }
   if (typeof value === 'number' && !Number.isFinite(value)) {
     throw new CanonicalJsonError('canonical JSON has only finite numbers');

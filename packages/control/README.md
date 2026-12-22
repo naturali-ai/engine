@@ -21,7 +21,8 @@ coerces a value.
   the scope stays readable in the body.
 
 The scope holds JSON values: finite numbers, well-formed text, at most 64
-levels and one mebibyte of text, which is what `canonicalJson` accepts.
+levels and one mebibyte of text, which is what `canonicalJson` accepts. The host
+checks it before calling: beyond it, `evaluate` promises nothing.
 
 `checkExpression({ expression, roots })` runs at publication. It answers every
 problem with its place (undeclared `var` paths, numbers that are not finite, malformed text, unknown operators, wrong

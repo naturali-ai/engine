@@ -98,7 +98,7 @@ const readVisit = (visit: Visit): Refusal | Visit[] => {
     if (isAllowedPath({ path: node.path, roots: visit.roots })) return [];
     return {
       code: 'bad_path',
-      message: `${JSON.stringify(node.path)} is not a declared path`,
+      message: 'var takes a declared path, written as text',
     };
   }
   if (node.type === 'list') {

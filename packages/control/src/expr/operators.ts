@@ -88,7 +88,7 @@ const memberOf = (args: { item: JsonValue; key: string }): JsonValue => {
   if (!Object.hasOwn(object, args.key)) {
     throw new ExpressionError({
       reason: 'missing_key',
-      message: `an item has no key ${args.key}`,
+      message: 'an item lacks a key it is compared by',
     });
   }
   return object[args.key];
