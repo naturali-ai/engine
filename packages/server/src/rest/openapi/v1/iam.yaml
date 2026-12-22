@@ -288,7 +288,7 @@ paths:
     put:
       tags:
         - IAM
-      summary: Record the policies of a deployment's own resource
+      summary: Record a resource's attached policies
       description: >-
         Records the policies a resource the deployment stores acts under, as
         its write leaves them, so the writer rule holds for it as for a
