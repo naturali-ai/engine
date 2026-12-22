@@ -341,9 +341,6 @@ importers:
       '@ttoss/auth-core':
         specifier: ^0.35.0
         version: 0.35.0
-      '@ttoss/logger':
-        specifier: ^0.10.0
-        version: 0.10.0
       commander:
         specifier: ^15.1.0
         version: 15.1.0
@@ -4982,9 +4979,6 @@ packages:
 
   '@ttoss/ids@0.9.0':
     resolution: {integrity: sha512-tx0VT8MaW0WCTRORo8HCTsASo/M9H1nt8T6oIotVa54WOIPLZhfPf+w3qCHOM8l6mCkrF/89AV8ipaJydqzeAA==}
-
-  '@ttoss/logger@0.10.0':
-    resolution: {integrity: sha512-1a/Zo7VZ1srwFgzVflM56MyFL3SRerk5gBf+LjgYV0mT6524z0DJHPUesRi48NSxVhtBz8cR1lXMlJnZpfFLRQ==}
 
   '@ttoss/monorepo@3.0.1':
     resolution: {integrity: sha512-UO4wjIdiyAdmRWjBSyNxbMPIKpp+K8E0bLRy3jtypmMB02ArBEbnAQ0GpDxKyu9cEMjl/JOLqzvqz2aV5f4VTw==}
@@ -18713,8 +18707,6 @@ snapshots:
   '@ttoss/iam@0.7.0': {}
 
   '@ttoss/ids@0.9.0': {}
-
-  '@ttoss/logger@0.10.0': {}
 
   '@ttoss/monorepo@3.0.1':
     dependencies:
