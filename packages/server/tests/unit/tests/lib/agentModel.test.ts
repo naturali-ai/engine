@@ -925,6 +925,13 @@ describe('Claude Opus 5.6 and Sonnet 5.6', () => {
       call: { reasoning: 'none' },
     });
     expect(body.thinking).not.toMatchObject({ type: 'disabled' });
+
+    const converse = await sentBody({
+      provider: 'bedrock',
+      model: `us.anthropic.${model}`,
+      call: { reasoning: 'none' },
+    });
+    expect(JSON.stringify(converse)).not.toContain('disabled');
   });
 
   test.each(MODELS)(
