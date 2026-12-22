@@ -56,15 +56,15 @@ Counting scope mirrors [API-request metering](./usage.md#api-request-metering) e
 | `project_id`    | string  | ID of the owning project; `null` for an [organization quota](#organization-storage-quota) |
 | `scope`         | string  | `project` \| `api_key` \| `agent` \| `actor` \| `organization` \| `ai_provider` |
 | `scope_ref`     | string  | Public id of the api key / agent / [actor](./actors.md) / [organization](./organizations.md) / [AI provider](./ai-providers.md); `null` = all entities of that scope type (for `actor`, one budget *per* actor — see [Actor scope](#actor-scope)) |
-| `metric`        | string  | `requests` \| `tokens` \| `cost_usd` \| `storage_bytes` \| `runs` \| `triggers`  |
-| `window`        | string  | `rolling_1m` \| `rolling_1h` \| `rolling_24h` \| `calendar_month` \| `current` (`storage_bytes` and `triggers` only — see [Storage enforcement](#storage-enforcement), [Trigger enforcement](#trigger-enforcement)) |
-| `limit`         | number  | The cap (> 0); bytes for `storage_bytes`, runs for `runs`, triggers for `triggers` |
+| `metric`        | string  | `requests` \| `tokens` \| `cost_usd` \| `storage_bytes` \| `runs` \| `triggers` \| `channels` |
+| `window`        | string  | `rolling_1m` \| `rolling_1h` \| `rolling_24h` \| `calendar_month` \| `current` (`storage_bytes`, `triggers` and `channels` only — see [Storage enforcement](#storage-enforcement), [Trigger enforcement](#trigger-enforcement), [Channel enforcement](#channel-enforcement)) |
+| `limit`         | number  | The cap (> 0); bytes for `storage_bytes`, runs for `runs`, triggers for `triggers`, active channels for `channels` |
 | `mode`          | string  | `enforce` (block with `429`, or `409` for `storage_bytes`) \| `monitor` (observe and report, never block — see [Monitor mode](#monitor-mode)) |
 | `meter_type`    | string  | The meter a `cost_usd` cap answers for (see [Meter scope](#meter-scope)); `null` = every priced meter |
 | `provider_system_tags` | object | A `cost_usd` cap counts only providers whose system tags carry a listed value (see [Provider scope](#provider-scope)); `null` = every provider |
 | `exclude_provider_system_tags` | object | Providers whose system tags carry a listed value are left out of a `cost_usd` cap; `null` = none |
 | `on_unpriced`   | string  | `block` \| `allow` — what an `enforce` `cost_usd` quota does over a pricing blackout (see [Unpriced usage](#unpriced-usage)). Defaults to `block`; `null` for metrics with no pricing dependency |
-| `current_usage` | object  | Current fixed-window usage for `requests` and `runs` (`window_key`, `count`, `resets_at`), the window's total for `tokens` and `cost_usd` (what the check compares to `limit`; US dollars for `cost_usd`, over the projects, agent and providers the quota counts), and the trigger count for `triggers` (`window_key: current`, `resets_at: null`); `null` for an `actor` quota without `scope_ref` (one budget per actor), `null` for `storage_bytes` (a stored total has no window and no counter — read the footprint from the [storage meter](./usage.md#storage-metering)), and `null` in list responses |
+| `current_usage` | object  | Current fixed-window usage for `requests` and `runs` (`window_key`, `count`, `resets_at`), the window's total for `tokens` and `cost_usd` (what the check compares to `limit`; US dollars for `cost_usd`, over the projects, agent and providers the quota counts), and the count for `triggers` and `channels` (`window_key: current`, `resets_at: null`); `null` for an `actor` quota without `scope_ref` (one budget per actor), `null` for `storage_bytes` (a stored total has no window and no counter — read the footprint from the [storage meter](./usage.md#storage-metering)), and `null` in list responses |
 | `created_at`    | string  | ISO 8601 creation timestamp                                                       |
 | `updated_at`    | string  | ISO 8601 last-updated timestamp                                                   |
 
@@ -84,10 +84,11 @@ A quota is accepted only for a scope the metric can be aggregated by; anything e
 | `storage_bytes` | `project`, `organization` |
 | `runs` | `project`, `organization` |
 | `triggers` | `project`, `organization` |
+| `channels` | `project`, `organization` |
 
 Each metric is scoped by what measures it: the request middleware sees API key and project, not agent or end user; the [usage meter](./usage.md) carries project, agent and end user, not API key; the [storage snapshot](./usage.md#storage-metering) measures each project's footprint, which an `organization` quota sums.
 
-`window` is validated both ways: `storage_bytes` and `triggers` accept only `current`; every other metric refuses it.
+`window` is validated both ways: `storage_bytes`, `triggers` and `channels` accept only `current`; every other metric refuses it.
 
 ### Token and cost enforcement
 
@@ -115,6 +116,15 @@ A `triggers` quota caps how many [triggers](./triggers.md) exist, whatever their
 - **`current_usage.count`** is the count, `window_key` `current` and `resets_at` `null`.
 - **`scope: organization`** sums every project of the [organization](./organizations.md) `scope_ref` names, archived ones included. A deleted project's triggers go with it and stop counting. Only an unrestricted credential writes one, as for the [organization storage quota](#organization-storage-quota).
 - **An organization's breach is the deployment's refusal.** Unregistered, it is `429 QUOTA_EXCEEDED`. A deployment registers `organization_triggers_refusal` in the IAM registrations file, in the shape of [`organization_storage_refusal`](#organization-storage-quota). Either way `meta` carries `used`, `limit` and `metric`, and names no quota.
+
+### Channel enforcement
+
+A `channels` quota caps how many [channels](./channels.md) are `active`; a disabled one does not count. It takes `window: current`, is always `enforce` (`monitor` is `400`), and is `400` on a deployment that does not [build channels in](./channels.md#configuration).
+
+- **Checked before the provider is asked**: [`POST /api/v1/channels`](/docs/api/channels/create-channel), [`PATCH /api/v1/channels/{channel_id}`](/docs/api/channels/update-channel) turning a disabled channel on, a [formation](./formations.md) apply and a `builtin` tool cross one gate, before a credential is acquired. The count and the write are serialized per project and per organization, so concurrent writes never pass the limit.
+- **At the limit, refused** with `429 QUOTA_EXCEEDED`, `meta.used` beside `limit` and no `Retry-After`. Disabling or deleting a channel frees a slot. A project over a lowered limit keeps its active channels, and edits them.
+- **`current_usage.count`** is the active channels, `window_key` `current` and `resets_at` `null`.
+- **`scope: organization`** sums every project of the [organization](./organizations.md) `scope_ref` names, as for [triggers](#trigger-enforcement). Unregistered, its breach is `429 QUOTA_EXCEEDED`; a deployment registers `organization_channels_refusal` in the IAM registrations file, in the shape of [`organization_storage_refusal`](#organization-storage-quota).
 
 ### Storage enforcement
 

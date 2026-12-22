@@ -8,12 +8,12 @@
 import { EVENT_READ_ACTIONS } from './eventReadActions';
 import {
   type EventResourceType,
-  NATURALI_ENGINE_EVENT_TYPES,
   NATURALI_ENGINE_EVENTS,
   type NaturaliEngineResourceType,
   type RegisteredEventName,
   type RegisteredResourceType,
 } from './naturaliEngineEvents';
+import { isModuleBuiltIn } from './optionalModules';
 
 /** One event a deployment registered, and the read a subscriber must hold. */
 export type RegisteredEvent = {
@@ -37,22 +37,31 @@ const namespaceOf = (eventType: string): string => {
   return eventType.split('.')[0];
 };
 
-const BUILT_IN_EVENTS: ReadonlySet<string> = new Set(
-  NATURALI_ENGINE_EVENT_TYPES
-);
-
-/** Built-in read groups: each namespace is one resource type's events. */
+/**
+ * Built-in read groups: each namespace is one resource type's events. Those
+ * of a module the deployment leaves off are not built in.
+ */
 const BUILT_IN_GROUPS: readonly EventReadGroup[] = (
   Object.keys(NATURALI_ENGINE_EVENTS) as NaturaliEngineResourceType[]
-).map((resourceType) => {
-  const eventTypes = Object.keys(NATURALI_ENGINE_EVENTS[resourceType]);
-  return {
-    namespace: namespaceOf(eventTypes[0]),
-    resourceType,
-    readAction: EVENT_READ_ACTIONS[resourceType],
-    eventTypes,
-  };
-});
+)
+  .filter((resourceType) => {
+    return isModuleBuiltIn(EVENT_READ_ACTIONS[resourceType].split(':')[0]);
+  })
+  .map((resourceType) => {
+    const eventTypes = Object.keys(NATURALI_ENGINE_EVENTS[resourceType]);
+    return {
+      namespace: namespaceOf(eventTypes[0]),
+      resourceType,
+      readAction: EVENT_READ_ACTIONS[resourceType],
+      eventTypes,
+    };
+  });
+
+const BUILT_IN_EVENTS: ReadonlySet<string> = new Set(
+  BUILT_IN_GROUPS.flatMap(({ eventTypes }) => {
+    return eventTypes;
+  })
+);
 
 /**
  * Adds a deployment's events. A name the runtime emits, or one already
@@ -87,7 +96,7 @@ export const findRegisteredEvent = (
 
 /** Every event name, built-in and registered. */
 export const listCatalogEventTypes = (): string[] => {
-  return [...NATURALI_ENGINE_EVENT_TYPES, ...registered.keys()];
+  return [...BUILT_IN_EVENTS, ...registered.keys()];
 };
 
 /** Whether `namespace` holds a built-in or registered event. */

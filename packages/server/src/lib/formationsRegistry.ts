@@ -4,6 +4,7 @@ import { actorSpendBindingsFormationModule } from './formation-modules/actorSpen
 import { agentsFormationModule } from './formation-modules/agentsFormationModule';
 import { aiProvidersFormationModule } from './formation-modules/aiProvidersFormationModule';
 import { apiKeysFormationModule } from './formation-modules/apiKeysFormationModule';
+import { channelsFormationModule } from './formation-modules/channelsFormationModule';
 import { chatsFormationModule } from './formation-modules/chatsFormationModule';
 import { collectionsFormationModule } from './formation-modules/collectionsFormationModule';
 import { conversationsFormationModule } from './formation-modules/conversationsFormationModule';
@@ -40,6 +41,7 @@ import { loadFormationResourceTypeConfig } from './formationResourceTypeConfigFi
 import { declaredActionsOf } from './formationResourceTypeWriter';
 import type { FormationModule } from './formationsTypes';
 import { assertDeclaredActionsCheckable } from './iamCheck';
+import { isModuleBuiltIn } from './optionalModules';
 import { findSrnType } from './srnRegistry';
 
 /** Per SRN type a template may declare, the module that deploys it. */
@@ -108,6 +110,9 @@ registerFormationModule({ module: evalsFormationModule });
 registerFormationModule({ module: workflowsFormationModule });
 registerFormationModule({ module: decidersFormationModule });
 registerFormationModule({ module: playbooksFormationModule });
+if (isModuleBuiltIn('channels')) {
+  registerFormationModule({ module: channelsFormationModule });
+}
 
 /**
  * The types that ship with naturali engine, frozen after the registrations above.
@@ -144,6 +149,26 @@ export const clearablePropertiesOf = (
 ): ReadonlySet<string> => {
   return (
     registeredModules.get(resourceType)?.clearableProperties?.() ?? new Set()
+  );
+};
+
+/**
+ * A ledger snapshot as this type reads it: without the properties its schema
+ * lacks, left by another module that deployed the type before.
+ */
+export const ownAppliedProperties = (args: {
+  resourceType: string;
+  lastApplied: Record<string, unknown> | null | undefined;
+}): Record<string, unknown> => {
+  const applied = args.lastApplied ?? {};
+  const declarable = registeredModules
+    .get(args.resourceType)
+    ?.declarableProperties?.();
+  if (!declarable) return applied;
+  return Object.fromEntries(
+    Object.entries(applied).filter(([name]) => {
+      return declarable.has(name);
+    })
   );
 };
 

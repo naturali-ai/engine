@@ -88,7 +88,7 @@ paths:
         Creates a quota. `requests` is valid for `scope:
         project`/`api_key`; `tokens` is valid for `scope:
         project`/`agent`/`actor`; `cost_usd` for those and
-        `organization`/`ai_provider`; `storage_bytes`, `runs` and `triggers` are
+        `organization`/`ai_provider`; `storage_bytes`, `runs`, `triggers` and `channels` are
         valid for `scope: project`/`organization`. Any other scope/metric pair is rejected with
         400 (no attribution exists to enforce it). An `actor` quota caps one end user's spend,
         matched from the generation's session; a null `scope_ref` means one
@@ -149,6 +149,12 @@ paths:
         every project of the organization, and its breach is the deployment's
         registered refusal, else `429 QUOTA_EXCEEDED`, carrying `meta.used`,
         `meta.limit` and `meta.metric`.
+
+
+        `channels` caps the active channels the same way, on a deployment that
+        builds channels in (400 on any other). Creating one or enabling a
+        disabled one past the cap is refused before its provider is asked for
+        anything; disabling or deleting a channel frees a slot.
       operationId: createQuota
       x-raises:
         - AGENT_NOT_FOUND
@@ -200,7 +206,7 @@ paths:
                   example: key_V1StGXR8Z5jdHi6B
                 metric:
                   type: string
-                  enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers]
+                  enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers, channels]
                   description: The metric being capped
                   example: requests
                 window:
@@ -215,14 +221,14 @@ paths:
                     ]
                   description: >-
                     The window over which the metric is aggregated. `current`
-                    is the only accepted value for storage_bytes and triggers
+                    is the only accepted value for storage_bytes, triggers and channels
                     (a stored total is not aggregated over time) and is
                     refused for every other metric.
                 limit:
                   type: number
                   description: >-
                     The cap. Must be a positive integer for
-                    requests/tokens/storage_bytes (bytes)/runs/triggers; fractional values
+                    requests/tokens/storage_bytes (bytes)/runs/triggers/channels; fractional values
                     are allowed for cost_usd.
                   example: 600
                 mode:
@@ -586,14 +592,14 @@ components:
             budget *per* actor rather than a pooled total across all actors.
         metric:
           type: string
-          enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers]
+          enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers, channels]
         window:
           type: string
           enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]
           description: >-
             The window the metric is aggregated over; `current` on
-            storage_bytes and triggers, which cap a stored total and never
-            reset.
+            storage_bytes, triggers and channels, which cap a stored total and
+            never reset.
         limit:
           type: number
         mode:
@@ -640,7 +646,7 @@ components:
             from the usage meter), the window's total for tokens and
             cost_usd (the figure the check compares to `limit`: priced US
             dollars over the projects, agent and providers the quota counts),
-            and the trigger count for triggers (`window_key: current`,
+            and the count of triggers or active channels (`window_key: current`,
             `resets_at: null`). Null for an actor quota without `scope_ref`
             (one budget per actor), for storage_bytes (a stored total has no
             window and no counter — read the footprint from the storage

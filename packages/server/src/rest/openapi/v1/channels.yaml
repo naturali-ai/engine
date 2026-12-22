@@ -158,6 +158,9 @@ paths:
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
         - POLICY_OUTSIDE_PROJECT
+        - QUOTA_EXCEEDED
+        - QUOTA_STORAGE_EXCEEDED
+        - QUOTA_UNENFORCEABLE
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_DECRYPTABLE
         - UNAUTHORIZED
@@ -296,6 +299,9 @@ paths:
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
         - POLICY_OUTSIDE_PROJECT
+        - QUOTA_EXCEEDED
+        - QUOTA_STORAGE_EXCEEDED
+        - QUOTA_UNENFORCEABLE
         - RESOURCE_NOT_FOUND
         - SECRET_NOT_DECRYPTABLE
         - SENDER_ROUTE_AGENT_MISMATCH
@@ -699,7 +705,8 @@ components:
           $ref: '#/components/schemas/ChannelDefaultWrite'
         active:
           type: boolean
-          description: Whether it answers messages.
+          default: true
+          description: Whether it answers messages. An active one counts toward the `channels` quota.
           example: true
         max_context_messages:
           type: integer
@@ -850,6 +857,7 @@ components:
         repeat:
           description: How often a `message` action answers one address; `every` message when omitted.
           nullable: true
+          default: every
           oneOf:
             - type: string
               enum: [every, once]
