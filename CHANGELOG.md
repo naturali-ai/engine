@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.193.1](https://github.com/naturali-ai/engine/compare/v0.193.0...v0.193.1) (2026-12-22)
+
+### Bug Fixes
+
+* **server:** keep a case that asks for nothing in the turn's playbook_cases ([#2634](https://github.com/naturali-ai/engine/issues/2634)) ([ffef2fc](https://github.com/naturali-ai/engine/commit/ffef2fc7c862b5d19387598e565245fb785fbf04))
+
 # [0.193.0](https://github.com/naturali-ai/engine/compare/v0.192.2...v0.193.0) (2026-12-21)
 
 ### Bug Fixes
