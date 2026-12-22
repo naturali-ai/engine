@@ -1,0 +1,22 @@
+/**
+ * Resolutions of the codes channels, their routes and addresses raise; merged
+ * into `ERROR_RESOLUTIONS`.
+ */
+export const CHANNEL_RESOLUTIONS: Record<string, string> = {
+  UNKNOWN_CHANNEL_KIND:
+    'Connect one of `meta.kinds`; {{GET /channel-kinds}} describes each.',
+  CHANNEL_ALREADY_CONNECTED:
+    'Use the channel already connected to the account, or delete it with {{DELETE /channels/{channel_id}}} first.',
+  UNKNOWN_SURFACE:
+    'Name one of `meta.surfaces`, or omit `surface` to match every one.',
+  UNKNOWN_PREDICATE:
+    'Use a predicate {{GET /channel-kinds}} lists for the kind, with a value of its `type`.',
+  UNKNOWN_CONFIG_KEY:
+    'Send only the `config_keys` {{GET /channel-kinds}} lists for the kind and action, each under its `namespace`.',
+  ROUTE_CONFLICT:
+    'Change `surface` or `match`, or disable the route in `meta.channel_route_id` with {{PATCH /channel-routes/{channel_route_id}}}.',
+  SENDER_ROUTE_AGENT_MISMATCH:
+    'Answer the route with `message` or `silence`, or with the `meta.action` and `meta.agent_id` the conversation can also reach.',
+  ACTOR_MINTED_FOR_ADDRESS:
+    'Create an actor of your own with {{POST /actors}} and bind that one.',
+};

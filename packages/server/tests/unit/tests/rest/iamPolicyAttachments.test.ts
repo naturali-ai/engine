@@ -12,10 +12,10 @@ import {
 } from '../../fixtures/agentToolTurn';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
-const WRITE = 'channels:UpdateChannel';
+const WRITE = 'relays:UpdateRelay';
 const READ_AGENTS = { effect: 'Allow', action: ['agents:ListAgents'] };
 const READ_DOCS = { effect: 'Allow', action: ['documents:GetDocument'] };
-const WRITE_CHANNELS = { effect: 'Allow', action: ['channels:*'] };
+const WRITE_RELAYS = { effect: 'Allow', action: ['relays:*'] };
 const WRITE_POLICIES = { effect: 'Allow', action: ['policies:*'] };
 
 const OBO = 'X-Naturali-Engine-On-Behalf-Of';
@@ -68,9 +68,9 @@ describe('a front end’s resource', () => {
     return res.body.token as string;
   };
 
-  const channel = (id?: string, project = projectId) => {
+  const relay = (id?: string, project = projectId) => {
     next += 1;
-    return `srn:project/${project}/channel/${id ?? `ch_${next}`}`;
+    return `srn:project/${project}/relay/${id ?? `rly_${next}`}`;
   };
 
   const attach = (args: {
@@ -95,12 +95,12 @@ describe('a front end’s resource', () => {
     registerIamRegistrations({
       registrations: parseIamRegistrationConfig({
         config: {
-          types: [{ type: 'channel', parents: ['project'], tagged: true }],
+          types: [{ type: 'relay', parents: ['project'], tagged: true }],
           modules: [
             {
-              module: 'channels',
-              resource_types: ['channel'],
-              actions: [{ action: WRITE }, { action: 'channels:GetChannel' }],
+              module: 'relays',
+              resource_types: ['relay'],
+              actions: [{ action: WRITE }, { action: 'relays:GetRelay' }],
             },
           ],
         },
@@ -152,15 +152,15 @@ describe('a front end’s resource', () => {
   afterAll(async () => {
     if (savedKey === undefined) delete process.env.TOOL_ASSERTION_PRIVATE_KEY;
     else process.env.TOOL_ASSERTION_PRIVATE_KEY = savedKey;
-    unregisterIamRegistrations({ modules: ['channels'], types: ['channel'] });
+    unregisterIamRegistrations({ modules: ['relays'], types: ['relay'] });
     await turn.close();
   });
 
   describe('PUT /api/v1/iam/policy-attachments', () => {
     test('records the policies of a writer that holds them', async () => {
-      const resource = channel();
+      const resource = relay();
       const res = await attach({
-        credential: await mintKey([WRITE_CHANNELS, READ_DOCS]),
+        credential: await mintKey([WRITE_RELAYS, READ_DOCS]),
         resource,
         policyIds: [docsPolicy],
       });
@@ -170,8 +170,8 @@ describe('a front end’s resource', () => {
 
     test('refuses a grant the writer does not hold, naming it', async () => {
       const res = await attach({
-        credential: await mintKey([WRITE_CHANNELS, READ_AGENTS]),
-        resource: channel(),
+        credential: await mintKey([WRITE_RELAYS, READ_AGENTS]),
+        resource: relay(),
         policyIds: [docsPolicy],
       });
       expect(res.status).toBe(403);
@@ -186,20 +186,20 @@ describe('a front end’s resource', () => {
     });
 
     test('checks a writer again when it writes the same list', async () => {
-      const resource = channel();
+      const resource = relay();
       const first = { resource, policyIds: [docsPolicy] };
       expect((await attach({ credential: fullKey, ...first })).status).toBe(
         200
       );
-      const narrow = await mintKey([WRITE_CHANNELS]);
+      const narrow = await mintKey([WRITE_RELAYS]);
       expect((await attach({ credential: narrow, ...first })).status).toBe(403);
     });
 
     test('holds an IAM token to its bound', async () => {
       const token = await mintToken({
-        policy: { statement: [WRITE_CHANNELS] },
+        policy: { statement: [WRITE_RELAYS] },
       });
-      const args = { resource: channel(), policyIds: [docsPolicy] };
+      const args = { resource: relay(), policyIds: [docsPolicy] };
       const res = await attach({ credential: token, ...args });
       expect(res.body.error.code).toBe('POLICY_GRANT_NOT_HELD');
     });
@@ -208,12 +208,12 @@ describe('a front end’s resource', () => {
       const narrow = await mintToken({
         policy: {
           statement: [
-            WRITE_CHANNELS,
+            WRITE_RELAYS,
             { effect: 'Allow', action: ['tools:CallTool'] },
           ],
         },
       });
-      const args = { resource: channel(), policyIds: [docsPolicy] };
+      const args = { resource: relay(), policyIds: [docsPolicy] };
       const refused = await attach({
         credential: fullKey,
         assertion: await assertionOf(narrow),
@@ -232,9 +232,9 @@ describe('a front end’s resource', () => {
       const res = await attach({
         credential: await mintKey([
           READ_DOCS,
-          { effect: 'Allow', action: ['channels:GetChannel'] },
+          { effect: 'Allow', action: ['relays:GetRelay'] },
         ]),
-        resource: channel(),
+        resource: relay(),
         policyIds: [docsPolicy],
       });
       expect(res.status).toBe(403);
@@ -246,7 +246,7 @@ describe('a front end’s resource', () => {
         statement: [READ_DOCS],
         project: otherProjectId,
       });
-      const args = { credential: fullKey, resource: channel() };
+      const args = { credential: fullKey, resource: relay() };
       const missing = await attach({ ...args, policyIds: ['pol_missing'] });
       expect(missing.body.error.code).toBe('POLICY_NOT_FOUND');
       const outside = await attach({ ...args, policyIds: [elsewhere] });
@@ -255,13 +255,13 @@ describe('a front end’s resource', () => {
 
     test.each([
       ['a built-in action', { action: 'agents:UpdateAgent' }],
-      ['an unknown action', { action: 'channels:Nothing' }],
+      ['an unknown action', { action: 'relays:Nothing' }],
       ['a list that is none', { policyIds: 'pol_1' }],
       ['no list', { policyIds: undefined }],
     ])('%s is 400', async (_name, change) => {
       const res = await attach({
         credential: fullKey,
-        resource: channel(),
+        resource: relay(),
         policyIds: [docsPolicy],
         ...change,
       });
@@ -270,9 +270,9 @@ describe('a front end’s resource', () => {
 
     test('a name of no one resource is 400', async () => {
       for (const resource of [
-        `srn:project/${projectId}/channel`,
+        `srn:project/${projectId}/relay`,
         `srn:project/${projectId}`,
-        channel('c'.repeat(1024)),
+        relay('c'.repeat(1024)),
       ]) {
         const args = { credential: fullKey, policyIds: [docsPolicy] };
         expect((await attach({ ...args, resource })).status).toBe(400);
@@ -282,7 +282,7 @@ describe('a front end’s resource', () => {
     test('a key of another project is refused', async () => {
       const res = await attach({
         credential: fullKey,
-        resource: channel('ch_x', otherProjectId),
+        resource: relay('rly_x', otherProjectId),
         policyIds: [docsPolicy],
       });
       expect(res.status).toBe(403);
@@ -301,7 +301,7 @@ describe('a front end’s resource', () => {
       const policy = await createPolicy({ statement: [READ_DOCS] });
       await attach({
         credential: fullKey,
-        resource: channel(),
+        resource: relay(),
         policyIds: [policy],
       });
       const widen = (credential: string) => {
@@ -317,7 +317,7 @@ describe('a front end’s resource', () => {
 
     test('is deleted only once nothing carries it', async () => {
       const policy = await createPolicy({ statement: [READ_DOCS] });
-      const resource = channel();
+      const resource = relay();
       await attach({ credential: fullKey, resource, policyIds: [policy] });
       const remove = () => {
         return authenticatedTestClient(fullKey).delete(
@@ -335,7 +335,7 @@ describe('a front end’s resource', () => {
       });
 
       const cleared = await attach({
-        credential: await mintKey([WRITE_CHANNELS]),
+        credential: await mintKey([WRITE_RELAYS]),
         resource,
         policyIds: [],
       });
@@ -346,7 +346,7 @@ describe('a front end’s resource', () => {
   });
 
   describe('GET /api/v1/iam/caller', () => {
-    const PRINCIPAL = { type: 'channel_run', id: 'run_1' };
+    const PRINCIPAL = { type: 'relay_run', id: 'run_1' };
     const callerOf = (credential: string, assertion?: string) => {
       const request =
         authenticatedTestClient(credential).get('/api/v1/iam/caller');

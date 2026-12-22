@@ -69,8 +69,8 @@ export const refused = (wide: SrnStep[]) => {
 
 const naturali = createSrnBuilder({
   types: [
-    { type: 'channel', parents: ['project'], tagged: true },
-    { type: 'channel_message', parents: ['channel'] },
+    { type: 'relay', parents: ['project'], tagged: true },
+    { type: 'relay_message', parents: ['relay'] },
   ],
 });
 
@@ -78,8 +78,8 @@ export const deployment = [
   naturali.buildSrn({
     steps: [
       { type: 'project', id: 'prj_a' },
-      { type: 'channel', id: 'chn_1' },
-      { type: 'channel_message', id: 'msg_1' },
+      { type: 'relay', id: 'rly_1' },
+      { type: 'relay_message', id: 'msg_1' },
     ],
   }),
   naturali.buildSrn({
@@ -91,15 +91,15 @@ export const deployment = [
   naturali.buildSrn({
     steps: [
       { type: 'project', id: 'prj_a' },
-      // @ts-expect-error `channel_message` sits under `channel`
-      { type: 'channel_message', id: 'msg_1' },
+      // @ts-expect-error `relay_message` sits under `relay`
+      { type: 'relay_message', id: 'msg_1' },
     ],
   }),
   buildSrn({
     steps: [
       { type: 'project', id: 'prj_a' },
       // @ts-expect-error a deployment type is unknown to the built-in builder
-      { type: 'channel', id: 'chn_1' },
+      { type: 'relay', id: 'rly_1' },
     ],
   }),
 ];

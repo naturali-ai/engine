@@ -1,0 +1,116 @@
+import type { App } from '@ttoss/http-server';
+import type * as BootConfig from 'src/lib/bootConfig';
+import type * as FormationsRegistry from 'src/lib/formationsRegistry';
+import type * as IamRegistrations from 'src/lib/iamRegistrations';
+import type * as OpenapiSpec from 'src/lib/openapiSpec';
+import type * as PermissionCatalog from 'src/lib/permissionCatalog';
+import request from 'supertest';
+
+import { writeChannelRegistrations } from '../../fixtures/deploymentChannelRegistrations';
+
+// The switch is read while the server's modules load, so each test boots a
+// module graph of its own: a `lib/` test per the keep-list rule.
+
+const SWITCH = 'NATURALI_ENGINE_CHANNELS_ENABLED';
+
+const ROUTES = [
+  '/api/v1/channels',
+  '/api/v1/channel-kinds',
+  '/api/v1/channel-routes',
+  '/api/v1/addresses',
+];
+
+const environment = { ...process.env };
+
+/** What a server started with `env` has loaded, before it touches a database. */
+const boot = (env: Record<string, string | undefined>) => {
+  jest.resetModules();
+  for (const [name, value] of Object.entries(env)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  const { app } = jest.requireActual<{ app: App }>('src/app');
+  const { loadBootConfig } =
+    jest.requireActual<typeof BootConfig>('src/lib/bootConfig');
+  loadBootConfig();
+  return {
+    client: request(app.callback()),
+    catalog: jest.requireActual<typeof PermissionCatalog>(
+      'src/lib/permissionCatalog'
+    ),
+    formations: jest.requireActual<typeof FormationsRegistry>(
+      'src/lib/formationsRegistry'
+    ),
+    spec: jest.requireActual<typeof OpenapiSpec>('src/lib/openapiSpec'),
+    iam: jest.requireActual<typeof IamRegistrations>(
+      'src/lib/iamRegistrations'
+    ),
+  };
+};
+
+const statuses = async (client: ReturnType<typeof boot>['client']) => {
+  const answered: number[] = [];
+  for (const route of ROUTES) answered.push((await client.get(route)).status);
+  return answered;
+};
+
+afterEach(() => {
+  process.env = { ...environment };
+  jest.resetModules();
+});
+
+describe('the channel modules', () => {
+  test.each([undefined, 'false'])(
+    'are not built in when the switch is %s',
+    async (value) => {
+      const { catalog, client, spec } = boot({ [SWITCH]: value });
+
+      expect(await statuses(client)).toEqual([404, 404, 404, 404]);
+      const paths = Object.keys(spec.getMergedOpenApiSpec().paths);
+      expect(paths).toContain('/api/v1/agents');
+      expect(
+        paths.filter((path) => {
+          return /channel|address/.test(path);
+        })
+      ).toEqual([]);
+      const modules = catalog.listModuleNames();
+      expect(modules.has('agents')).toBe(true);
+      expect(modules.has('channels')).toBe(false);
+      expect(modules.has('channel-routes')).toBe(false);
+      expect(modules.has('addresses')).toBe(false);
+    }
+  );
+
+  test('leave their names, formation type and events to a deployment that registers its own', async () => {
+    const { client, formations, iam } = boot({
+      [SWITCH]: undefined,
+      ...writeChannelRegistrations(),
+    });
+
+    expect(await statuses(client)).toEqual([404, 404, 404, 404]);
+    expect(formations.builtInResourceTypes().has('channel')).toBe(false);
+    for (const [action, type] of [
+      ['channels:GetChannelConversation', 'session'],
+      ['channel-routes:ReplaceChannelRoute', 'channel_route'],
+      ['channel-kinds:ListChannelKinds', 'channel_kind'],
+      ['addresses:SetAddress', 'address'],
+    ]) {
+      const found = iam.findActionResourceTypes(action);
+      expect(found?.registered).toBe(true);
+      expect([...(found?.types ?? [])]).toContain(type);
+    }
+  });
+
+  test('are served when the switch is on', async () => {
+    const { catalog, client } = boot({ [SWITCH]: 'true' });
+
+    expect(await statuses(client)).toEqual([401, 401, 401, 401]);
+    expect(catalog.listModuleNames().has('channels')).toBe(true);
+  });
+
+  test('refuse to boot on a switch that is neither true nor false', () => {
+    expect(() => {
+      boot({ [SWITCH]: 'yes' });
+    }).toThrow(`${SWITCH} must be 'true' or 'false', not 'yes'.`);
+  });
+});

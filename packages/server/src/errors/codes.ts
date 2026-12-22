@@ -331,7 +331,7 @@ export const ERROR_CODES = {
   AGENT_HAS_DEPENDENTS: {
     httpStatus: 409,
     description:
-      "The agent is referenced by one or more generations, traces, deciders, accepted shares or ingestion rules and cannot be deleted. `meta.decider_count` names the deciders, which block deletion even under `force=true` and must be deleted or repointed first; generations, traces, accepted shares (`meta.accepted_share_count`) and its own project's ingestion rules (`meta.ingestion_rule_count`) block only until `force=true`, which revokes the shares and leaves the rules naming a converter that is gone.",
+      "The agent is referenced by one or more generations, traces, deciders, accepted shares, ingestion rules, channels, channel routes or addresses and cannot be deleted. `meta.decider_count` names the deciders, which block deletion even under `force=true` and must be deleted or repointed first; generations, traces, accepted shares (`meta.accepted_share_count`), its own project's ingestion rules (`meta.ingestion_rule_count`) and what a channel answers with it (`meta.channel_action_count`) block only until `force=true`, which revokes the shares and leaves the rules and channels naming an agent that is gone.",
   },
   DECIDER_AGENT_NOT_TOOL_LESS: {
     httpStatus: 400,
@@ -830,6 +830,46 @@ export const ERROR_CODES = {
     httpStatus: 400,
     description:
       'The memory rule configuration is invalid (e.g. agent_id and tool_id are both set, `on` is not a supported event, the built-in extractor is bound to conversation_messages.generated, an extractor override is combined with a handler, or source_agent_ids is not an array of agent ids).',
+  },
+  UNKNOWN_CHANNEL_KIND: {
+    httpStatus: 400,
+    description:
+      'The channel `kind` is not one this deployment connects. `meta.kinds` lists those it does.',
+  },
+  CHANNEL_ALREADY_CONNECTED: {
+    httpStatus: 409,
+    description:
+      'A channel is already connected to this provider account; an account connects one channel, in any project.',
+  },
+  UNKNOWN_SURFACE: {
+    httpStatus: 400,
+    description:
+      "A channel route's `surface` is not one the channel's kind has. `meta.surfaces` lists them.",
+  },
+  UNKNOWN_PREDICATE: {
+    httpStatus: 400,
+    description:
+      "A channel route's `match` names a predicate the channel's kind does not match on, or gives one a value it does not take. `meta.predicate` names it.",
+  },
+  UNKNOWN_CONFIG_KEY: {
+    httpStatus: 400,
+    description:
+      "A channel action's `config` holds a key the channel's kind does not read for that action, a dotted key, or a value of the wrong shape. `meta.key` names it.",
+  },
+  ROUTE_CONFLICT: {
+    httpStatus: 409,
+    description:
+      'Another active route of the channel has the same `surface` and `match`, so one of them would never answer. `meta.channel_route_id` names it.',
+  },
+  SENDER_ROUTE_AGENT_MISMATCH: {
+    httpStatus: 400,
+    description:
+      'On a surface several people write in, a route chosen by who sends would move a conversation to another agent. `meta` carries the `surface` and the `action` and `agent_id` the conversation can also reach.',
+  },
+  ACTOR_MINTED_FOR_ADDRESS: {
+    httpStatus: 409,
+    description:
+      'The actor was created for another address or channel conversation, which deletes it when it goes; an address binds only an actor of your own.',
   },
   INGESTION_RULE_GLOB_CONFLICT: {
     httpStatus: 409,

@@ -8,6 +8,7 @@ import { carriedResource } from './carriedResource';
 import {
   type ActingResourceCarrier,
   RESOURCE_GRANT_PRINCIPALS,
+  RESOURCE_GRANT_READINGS,
 } from './resourceGrantCarriers';
 import { resourceGrantAuthority, type WorkAuthority } from './workAuthority';
 import type { CarriedAction } from './writerRule';
@@ -19,6 +20,14 @@ type ResourceWork = {
   id: string;
   projectPublicId: string;
   chain?: WorkAuthority | null;
+};
+
+/** What withholds a start, as its refusal names it. */
+const grantName = (carrier: ActingResourceCarrier): string => {
+  const holder = `The ${RESOURCE_GRANT_PRINCIPALS[carrier]}'s`;
+  return RESOURCE_GRANT_READINGS[carrier].carrier === 'derived'
+    ? `${holder} configuration does`
+    : `${holder} policy_ids do`;
 };
 
 const assertGrantStarts = async (
@@ -45,7 +54,7 @@ const assertGrantStarts = async (
       refusedBy: authUser.isAllowed.refusedBy,
       action: start.action,
       resource,
-      message: `The ${RESOURCE_GRANT_PRINCIPALS[args.carrier]}'s policy_ids do not allow ${start.action} on ${resource}.`,
+      message: `${grantName(args.carrier)} not allow ${start.action} on ${resource}.`,
     });
   }
 };

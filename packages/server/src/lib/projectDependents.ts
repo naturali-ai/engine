@@ -94,6 +94,12 @@ export const PROJECT_CASCADE_ORDER = [
   'Generation',
   'Trace',
 
+  // Before Session, Actor and Agent, which their FKs point at; their inbound,
+  // deliveries, conversations and connections cascade at the DB level.
+  'ChannelRoute',
+  'Channel',
+  'Address',
+
   'Conversation',
   'Session',
   'ActorSignInCode',
@@ -172,8 +178,10 @@ type ProjectScopedModelName = (typeof PROJECT_CASCADE_ORDER)[number];
 export const PROJECT_COUNTED_MODELS = [
   'ActivityEntry',
   'Actor',
+  'Address',
   'Agent',
   'AiProvider',
+  'Channel',
   'Chat',
   'Collection',
   'Conversation',

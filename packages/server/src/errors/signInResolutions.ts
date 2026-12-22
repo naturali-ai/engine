@@ -35,4 +35,6 @@ export const SIGN_IN_RESOLUTIONS: Record<string, string> = {
     'Sign the person in again with {{POST /oauth-connections}} and `sign_in: true`; a code works once, for 5 minutes, with a credential of its project.',
   ACTOR_ISSUER_NOT_CONFIGURED:
     'Set `TOOL_ASSERTION_PRIVATE_KEY` on the deployment to an Ed25519 PEM private key; actor tokens are signed with it.',
+  ACTOR_MISMATCH:
+    'Pass `actor_id` as `meta.actor_id`, the actor the request serves, or omit it on a listing.',
 };

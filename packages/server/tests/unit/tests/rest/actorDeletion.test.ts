@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 
 import { db } from '../../../../src/db';
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
+import { connectFixtureKinds } from '../../fixtures/channels/connectedKinds';
 import { startFakeOauthProvider } from '../../fixtures/fakeOauthProvider';
 import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { authenticatedTestClient, testClient } from '../../testClient';
@@ -35,12 +36,14 @@ type Owned = {
   sessionId: string;
   oauthConnectionId: string;
   actorTokenId: string;
+  addressId: string;
   /** The actor's message in a session that is not theirs. */
   messageText: string;
 };
 
 describe('DELETE /api/v1/actors/:actor_id removes what belongs to the actor', () => {
   let provider: Provider;
+  let kinds: ReturnType<typeof connectFixtureKinds>;
   let adminToken: string;
   let userToken: string;
   let noPermToken: string;
@@ -120,8 +123,14 @@ describe('DELETE /api/v1/actors/:actor_id removes what belongs to the actor', ()
       audience: 'https://api.example.com',
       policy_ids: [tokenPolicy],
     });
+    const address = await created('/api/v1/addresses', {
+      project_id: projectId,
+      identifier: `telegram:dm:${seq}`,
+      actor_id: actorId,
+    });
     return {
       actorId,
+      addressId: address.id,
       caseId: playbookCase.body.id,
       memoryId: memory.id,
       sessionId: session.id,
@@ -138,6 +147,7 @@ describe('DELETE /api/v1/actors/:actor_id removes what belongs to the actor', ()
       memory: `/api/v1/memories/${owned.memoryId}`,
       session: `/api/v1/sessions/${owned.sessionId}`,
       oauth_connection: `/api/v1/oauth-connections/${owned.oauthConnectionId}`,
+      address: `/api/v1/addresses/${owned.addressId}`,
     };
     const found: string[] = [];
     for (const [kind, path] of Object.entries(reads)) {
@@ -173,6 +183,7 @@ describe('DELETE /api/v1/actors/:actor_id removes what belongs to the actor', ()
       .privateKey.export({ type: 'pkcs8', format: 'pem' })
       .toString();
     provider = await startFakeOauthProvider();
+    kinds = connectFixtureKinds();
     const setup = await setupProjectWithUsers({
       prefix: 'actordeletion',
       policyActions: ['actors:DeleteActor', 'actors:GetActor'],
@@ -236,6 +247,7 @@ describe('DELETE /api/v1/actors/:actor_id removes what belongs to the actor', ()
     delete process.env.PLAYBOOK_WORKER_DISABLED;
     if (savedKey === undefined) delete process.env.TOOL_ASSERTION_PRIVATE_KEY;
     else process.env.TOOL_ASSERTION_PRIVATE_KEY = savedKey;
+    kinds.disconnect();
     await provider.close();
   });
 
@@ -246,6 +258,7 @@ describe('DELETE /api/v1/actors/:actor_id removes what belongs to the actor', ()
       'memory',
       'session',
       'oauth_connection',
+      'address',
       'message',
       'actor_token',
       'identity',
@@ -267,6 +280,8 @@ describe('DELETE /api/v1/actors/:actor_id removes what belongs to the actor', ()
         oauth_connections: 1,
         actor_tokens: 1,
         identities: 1,
+        addresses: 1,
+        channel_conversations: 0,
       },
     });
     expect(await remaining(owned)).toEqual([]);
@@ -297,6 +312,7 @@ describe('DELETE /api/v1/actors/:actor_id removes what belongs to the actor', ()
       'memory',
       'session',
       'oauth_connection',
+      'address',
       'message',
       'actor_token',
       'identity',
@@ -420,7 +436,7 @@ describe('DELETE /api/v1/actors/:actor_id removes what belongs to the actor', ()
     );
 
     expect(res.status).toBe(404);
-    expect(await remaining(owned)).toHaveLength(7);
+    expect(await remaining(owned)).toHaveLength(8);
   });
 
   test('unauthenticated is 401', async () => {

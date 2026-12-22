@@ -24,7 +24,7 @@ import { readToolContextLayer } from './toolContextLayer';
 
 /**
  * Who holds an authority's grant: a user (a credential's owner), or a
- * resource under its own `policy_ids`, read live as `RESOURCE_GRANT_READINGS`
+ * resource under its own grant, read live as `RESOURCE_GRANT_READINGS`
  * says. A resource's `actor` is the actor a `run_as: agent` turn acts for;
  * its `version` the archived agent version the turn serves, absent for the
  * live row.
