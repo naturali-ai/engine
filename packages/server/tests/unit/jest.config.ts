@@ -1,5 +1,4 @@
 import { jestUnitConfig } from '@ttoss/config';
-import { getTransformIgnorePatterns } from '@ttoss/test-utils';
 
 export default jestUnitConfig({
   // pdf.ts uses unpdf (ESM-only dynamic imports) that can't run in Jest's CJS VM context.
@@ -34,16 +33,6 @@ export default jestUnitConfig({
   testSequencer: '<rootDir>/durationSequencer.mjs',
   setupFiles: ['<rootDir>/setupTests.ts'],
   setupFilesAfterEnv: ['<rootDir>/setupTestsAfterEnv.ts'],
-  transformIgnorePatterns: getTransformIgnorePatterns({
-    // AI SDK v7 packages (and their transitive deps) are ESM-only (no CJS
-    // `require` export condition).
-    esmModules: [
-      '@ttoss/postgresdb',
-      '@ttoss/http-server-mcp',
-      'ai',
-      '@ai-sdk/.+',
-      '@workflow/.+',
-      '@vercel/oidc',
-    ],
-  }),
+  // Every dependency is transformed: several ship ES modules only.
+  transformIgnorePatterns: [],
 });
