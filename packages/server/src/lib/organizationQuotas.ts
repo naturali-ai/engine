@@ -6,8 +6,9 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { insertUniqueQuota } from './quotaCreation';
 import { resolveOnUnpriced } from './quotaPricingPosture';
-import { findSameQuota, storedSelectors } from './quotaProviderSelector';
+import { storedSelectors } from './quotaProviderSelector';
 import { mapQuota, quotas } from './quotas';
 import { validateQuotaShape } from './quotaShape';
 
@@ -62,36 +63,23 @@ export const createOrganizationQuota = async (args: {
 
   const { providerSystemTags, excludeProviderSystemTags } =
     storedSelectors(args);
-  const existing = await findSameQuota({
-    where: {
-      organizationId: organization.id,
+  const quota = await insertUniqueQuota({
+    identity: { organizationId: organization.id as number },
+    values: {
+      scope: 'organization',
+      scopeRef: organization.publicId,
       metric: args.metric,
       window: args.window,
+      limit: String(Number(args.limit)),
+      mode,
+      onUnpriced:
+        args.metric === 'cost_usd' ? resolveOnUnpriced(args.onUnpriced) : null,
+      meterType: null,
+      providerSystemTags,
+      excludeProviderSystemTags,
     },
-    providerSystemTags,
-    excludeProviderSystemTags,
-  });
-  if (existing) {
-    throw new DomainError(
-      'QUOTA_CONFLICT',
-      'A quota with the same metric, window and provider selector already exists for this organization.'
-    );
-  }
-
-  const quota = await db.Quota.create({
-    projectId: null,
-    organizationId: organization.id,
-    scope: 'organization',
-    scopeRef: organization.publicId,
-    metric: args.metric,
-    window: args.window,
-    limit: String(Number(args.limit)),
-    mode,
-    onUnpriced:
-      args.metric === 'cost_usd' ? resolveOnUnpriced(args.onUnpriced) : null,
-    meterType: null,
-    providerSystemTags,
-    excludeProviderSystemTags,
+    conflictMessage:
+      'A quota with the same metric, window and provider selector already exists for this organization.',
   });
 
   log('createOrganizationQuota: created id=%s', quota.publicId);

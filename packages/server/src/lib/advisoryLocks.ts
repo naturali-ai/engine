@@ -21,6 +21,8 @@ const ADVISORY_LOCK_NAMESPACES = {
   taskDependents: 0x50a7_c007,
   projectTriggerCount: 0x50a7_c008,
   organizationTriggerCount: 0x50a7_c009,
+  projectQuotaIdentity: 0x50a7_c00a,
+  organizationQuotaIdentity: 0x50a7_c00b,
 } as const;
 
 /**

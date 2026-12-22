@@ -541,6 +541,53 @@ describe('Quotas', () => {
       expect(dup.body.error.code).toBe('QUOTA_CONFLICT');
     });
 
+    test('of concurrent creates of one quota, one is 201, the rest 409, and one row exists', async () => {
+      const { enfProjectId } = await setupEnforcementProject('concurrent');
+      const responses = await Promise.all(
+        Array.from({ length: 8 }, (_, index) => {
+          return createQuota(
+            userToken,
+            {
+              scope: 'project',
+              metric: 'cost_usd',
+              window: 'calendar_month',
+              limit: 10 + index,
+              provider_system_tags:
+                index % 2 === 0
+                  ? { billing: ['byok'], tier: ['a', 'b'] }
+                  : { tier: ['b', 'a'], billing: ['byok'] },
+            },
+            enfProjectId
+          );
+        })
+      );
+
+      const statuses = responses.map((res) => {
+        return res.status;
+      });
+      expect(
+        statuses.filter((status) => {
+          return status === 201;
+        })
+      ).toHaveLength(1);
+      expect(
+        statuses.filter((status) => {
+          return status === 409;
+        })
+      ).toHaveLength(7);
+      for (const res of responses.filter((r) => {
+        return r.status === 409;
+      })) {
+        expect(res.body.error.code).toBe('QUOTA_CONFLICT');
+      }
+      const project = await db.Project.findOne({
+        where: { publicId: enfProjectId },
+      });
+      expect(await db.Quota.count({ where: { projectId: project!.id } })).toBe(
+        1
+      );
+    });
+
     test('unauthenticated request returns 401', async () => {
       const res = await testClient.post('/api/v1/quotas').send({
         project_id: projectId,
