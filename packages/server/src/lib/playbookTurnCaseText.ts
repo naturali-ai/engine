@@ -96,7 +96,7 @@ export const turnCasesText = (cases: TurnCase[]): string | null => {
       return `[${instruction.case_id} ${where}]\n${instruction.text}`;
     });
     return [
-      `Case ${row.publicId} (playbook ${row.playbook.name}, subject ${row.subject}) ${headline(turnCase)}`,
+      `Case ${row.publicId} (playbook ${row.playbook.name}, playbook_id ${row.playbook.publicId}, subject ${row.subject}) ${headline(turnCase)}`,
       ...lines,
     ].join('\n\n');
   });

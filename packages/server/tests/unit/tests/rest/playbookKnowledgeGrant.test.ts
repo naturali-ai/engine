@@ -220,7 +220,7 @@ describe('Playbook knowledge its policy_ids do not grant', () => {
         requests: (await stubPromise).requests,
         marker,
       });
-      const denial = `Case ${caseId}: playbook ${playbook.body.name} (version 1) declares knowledge, but its policy_ids do not allow knowledge:SearchKnowledge.`;
+      const denial = `Case ${caseId}: playbook ${playbook.body.name} (playbook_id ${playbook.body.id}, version 1) declares knowledge, but its policy_ids do not allow knowledge:SearchKnowledge.`;
       expect(systemText(request)).toContain(denial);
       const transcript = await asAdmin().get(
         `/api/v1/generations/${generated.body.generation_id}/transcript`

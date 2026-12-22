@@ -341,6 +341,29 @@ describe('Playbook case context on an agent turn', () => {
     expect(knowledgeText(request)).toBe('');
   });
 
+  test("every case line carries its playbook's id beside the name", async () => {
+    const asking = await newCase({ actorId: actorA });
+    const done = await newCase({
+      actorId: actorA,
+      playbook: await newPlaybook(),
+    });
+    await finish(done);
+
+    const block = casesBlock(
+      await turn({ actorId: actorA, caseId: `${done} and ${asking}` })
+    );
+
+    for (const caseId of [asking, done]) {
+      const { body } = await asAdmin().get(`/api/v1/playbook-cases/${caseId}`);
+      const playbook = await asAdmin().get(
+        `/api/v1/playbooks/${body.playbook_id}`
+      );
+      expect(block).toContain(
+        `Case ${caseId} (playbook ${playbook.body.name}, playbook_id ${body.playbook_id}, subject ${body.subject}) `
+      );
+    }
+  });
+
   test('a case with inputs missing comes before a finished one changed later', async () => {
     const open = await newCase({ actorId: actorA });
     const done = await newCase({ actorId: actorA });

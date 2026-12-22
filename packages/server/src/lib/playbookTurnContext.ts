@@ -247,7 +247,7 @@ const frontierScopes = async (args: {
         ? [
             {
               caseId: row.publicId,
-              playbook: row.playbook.name,
+              playbook: row.playbook,
               version: row.playbookVersion,
             },
           ]
