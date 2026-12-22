@@ -3,7 +3,7 @@ import type { PlaybookCaseRow } from './playbookCaseStore';
 import { missingInstructions } from './playbookMissingInstructions';
 import type { PlaybookNodeView } from './playbookState';
 import {
-  caseChangesText,
+  caseChangesTexts,
   type TurnCaseChange,
 } from './playbookTurnCaseChanges';
 
@@ -93,7 +93,7 @@ export const turnCasesText = (cases: TurnCase[]): string | null => {
   if (cases.length === 0) return null;
   const sections = cases.map((turnCase) => {
     const { row, nodes, definitions } = turnCase;
-    const changes = caseChangesText({
+    const changes = caseChangesTexts({
       casePublicId: row.publicId,
       changes: turnCase.changes,
     });
@@ -109,7 +109,7 @@ export const turnCasesText = (cases: TurnCase[]): string | null => {
     });
     return [
       `Case ${row.publicId} (playbook ${row.playbook.name}, playbook_id ${row.playbook.publicId}, subject ${row.subject}) ${headline(turnCase)}`,
-      ...(changes === null ? [] : [changes]),
+      ...changes,
       ...lines,
     ].join('\n\n');
   });

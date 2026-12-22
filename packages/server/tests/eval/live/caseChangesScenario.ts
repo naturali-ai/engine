@@ -73,6 +73,8 @@ export const NEXT_REQUEST =
 
 export const SAVE_REQUEST = 'You can save the first one';
 
+export const STATUS_REQUEST = 'Where does my post from the story stand?';
+
 /** What the agent offers before the second post is saved. */
 export const VERSIONS = `Two versions, both only with what you told me:
 
