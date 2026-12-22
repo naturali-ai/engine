@@ -9,7 +9,7 @@ import {
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { Agent } from './Agent';
-import { Channel, type ChannelStatus } from './Channel';
+import { Channel } from './Channel';
 import { Project } from './Project';
 
 /**
@@ -83,11 +83,11 @@ export class ChannelRoute extends Model {
   declare priority: number;
 
   @Column({
-    type: DataType.STRING(16),
+    type: DataType.BOOLEAN,
     allowNull: false,
-    defaultValue: 'active',
+    defaultValue: true,
   })
-  declare status: ChannelStatus;
+  declare active: boolean;
 
   @ForeignKey(() => {
     return Agent;

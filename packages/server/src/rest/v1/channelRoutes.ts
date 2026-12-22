@@ -21,6 +21,7 @@ import { parsePagination, requireAuth } from './helpers';
 import { resolveListScope } from './listScope';
 import { compileReadPolicy } from './readPolicy';
 import { authorizeResource } from './resourceAccess';
+import { resourcePins } from './resourcePins';
 
 /** A channel's routes, each named under it: `…/channel/<id>/channel_route/<route_id>`. */
 const channelRoutesRouter = new Router<Context>();
@@ -29,6 +30,8 @@ const shownBy = readsShowing({
   module: 'channel-routes',
   noun: 'ChannelRoute',
 });
+
+const routePins = resourcePins({ listOperation: 'listChannelRoutes' });
 
 const authorizeOnChannel = async (args: {
   ctx: Context;
@@ -62,6 +65,13 @@ const authorizeRoute = async (args: {
   if (!route?.channel) throw notFound({ noun: 'Channel route', id: routeId });
   const channelId = route.channel.publicId;
   const access = await authorizeOnChannel({ ...args, channelId, routeId });
+  routePins.assertItem({
+    ctx: args.ctx,
+    item: { channel_id: channelId },
+    notFound: () => {
+      return notFound({ noun: 'Channel route', id: routeId });
+    },
+  });
   return { ...access, routeId, channelId };
 };
 
@@ -72,27 +82,26 @@ type CreateBody = ActionBody & Partial<RouteFields> & { channel_id: string };
 const splitBody = <A extends Partial<ActionFields>>(
   body: A & Partial<RouteFields>
 ) => {
-  const { surface, match, priority, status, ...action } = body;
-  return { route: { surface, match, priority, status }, action };
+  const { surface, match, priority, active, ...action } = body;
+  return { route: { surface, match, priority, active }, action };
 };
 
 channelRoutesRouter.get('/channel-routes', async (ctx: Context) => {
   requireAuth(ctx);
-  const action = 'channel-routes:ListChannelRoutes';
   const channelId = ctx.query.channel_id as string | undefined;
   if (channelId) {
     const channel = await channelRecords.findByPublicId({ id: channelId });
     const { projectPublicId } = await authorizeOnChannel({
       ctx,
       channelId,
-      action,
+      action: 'channel-routes:ListChannelRoutes',
       onDenied: 'hide',
     });
     const { where: policyWhere, hasAccess } = await compileReadPolicy({
       ctx,
       projectPublicId,
       projectIds: undefined,
-      action,
+      action: 'channel-routes:ListChannelRoutes',
       resourceType: 'channel_route',
       parent: {
         id: channelId,
@@ -114,7 +123,7 @@ channelRoutesRouter.get('/channel-routes', async (ctx: Context) => {
 
   const { projectIds, projectPublicId } = await resolveListScope({
     ctx,
-    action,
+    action: 'channel-routes:ListChannelRoutes',
     resourceType: 'channel_route',
     resourceParent: { type: 'channel' },
     projectSelector: 'optional',
@@ -123,7 +132,7 @@ channelRoutesRouter.get('/channel-routes', async (ctx: Context) => {
     ctx,
     projectPublicId,
     projectIds,
-    action,
+    action: 'channel-routes:ListChannelRoutes',
     resourceType: 'channel_route',
   });
   ctx.body = hasAccess
@@ -196,9 +205,9 @@ channelRoutesRouter.delete(
       projectPublicId,
       resourceSrn: projectSrn({
         projectId: projectPublicId,
-        parent: { type: 'channel', id: channelId },
         type: 'channel_route',
         id: routeId,
+        parent: { type: 'channel', id: channelId },
       }),
       resourcePublicId: routeId,
     });

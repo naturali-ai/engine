@@ -1,7 +1,6 @@
 import { db } from '../db';
-import { carriedResource } from './carriedResource';
 import type { PolicyDocument } from './iam';
-import { startTarget } from './startActions';
+import { startCheck } from './startActions';
 
 type ActionRow = { agentPublicId: string | null };
 
@@ -19,7 +18,7 @@ export const channelGrantDocument = async (
   if (!channel) return null;
   const [routes, addresses]: [ActionRow[], ActionRow[]] = await Promise.all([
     db.ChannelRoute.findAll({
-      where: { channelId: channel.id, status: 'active' },
+      where: { channelId: channel.id, active: true },
       attributes: ['agentPublicId'],
     }),
     db.Address.findAll({
@@ -36,16 +35,15 @@ export const channelGrantDocument = async (
   return {
     statement: await Promise.all(
       [...agentIds].map(async (id) => {
-        const { action, type } = startTarget({ type: 'agent', id });
+        const { action, resource } = await startCheck({
+          type: 'agent',
+          id,
+          projectPublicId: channel.project.publicId,
+        });
         return {
           effect: 'Allow' as const,
           action: [action],
-          resource: [
-            await carriedResource({
-              projectPublicId: channel.project.publicId,
-              target: { resourceType: type, resourceId: id },
-            }),
-          ],
+          resource: [resource],
         };
       })
     ),

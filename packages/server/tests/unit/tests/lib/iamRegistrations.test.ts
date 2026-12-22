@@ -57,9 +57,7 @@ describe('parseIamRegistrationConfig', () => {
 
     expect(registration.module).toBe('relays');
     expect([...registration.resourceTypes]).toEqual(['relay']);
-    expect(registration.actions.get('relays:CreateRelay')).toBe(
-      'Create one'
-    );
+    expect(registration.actions.get('relays:CreateRelay')).toBe('Create one');
   });
 
   test.each<[string, unknown]>([
@@ -91,8 +89,8 @@ describe('parseIamRegistrationConfig', () => {
     ],
     [
       'a resource type no registry or file type is',
-      [{ ...RELAYS, resource_types: ['address'] }],
-      "resource type 'address' is no SRN type; declare it in `types`",
+      [{ ...RELAYS, resource_types: ['parcel'] }],
+      "resource type 'parcel' is no SRN type; declare it in `types`",
     ],
     ['missing actions', [{ ...RELAYS, actions: [] }], '`actions`'],
     [
@@ -163,9 +161,9 @@ describe('organization_actions', () => {
     ]);
 
     expect(registration.actions.has('relays:CreateRelay')).toBe(true);
-    expect(
-      registration.organizationActions.has('relays:ListGroupRelays')
-    ).toBe(true);
+    expect(registration.organizationActions.has('relays:ListGroupRelays')).toBe(
+      true
+    );
   });
 
   test.each<[string, unknown[], string]>([
@@ -495,10 +493,7 @@ describe('loadIamRegistrationConfig', () => {
   test('reads the file the variable names', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iam-reg-'));
     const file = path.join(dir, 'iam.json');
-    fs.writeFileSync(
-      file,
-      JSON.stringify({ types: TYPES, modules: [RELAYS] })
-    );
+    fs.writeFileSync(file, JSON.stringify({ types: TYPES, modules: [RELAYS] }));
 
     const {
       modules: [registration],
@@ -538,11 +533,11 @@ describe('loadIamRegistrationConfig', () => {
         formationTypes.map(({ name }) => {
           return name;
         })
-      ).toEqual(['smoke_relay']);
+      ).toEqual(['smoke_channel']);
     } finally {
       unregisterIamRegistrations({
-        modules: ['smoke-relays'],
-        types: ['smoke_relay'],
+        modules: ['smoke-channels'],
+        types: ['smoke_channel'],
       });
     }
   });

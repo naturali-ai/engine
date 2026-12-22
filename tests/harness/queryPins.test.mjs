@@ -48,9 +48,11 @@ const NOT_PARENT_PINS = new Set(['null', 'project']);
 /** The types `resourcePins.ts` exempts from parent pins, read from its source. */
 const PARENTS_NOT_PINNED = Object.fromEntries(
   [
-    ...(/const PARENTS_NOT_PINNED[^{]*\{([^}]*)\}/.exec(
-      fs.readFileSync(path.join(srcDir, CHOKEPOINT), 'utf8')
-    )?.[1] ?? '').matchAll(/^ {2}([a-z][a-z0-9_]*):/gm),
+    ...(
+      /const PARENTS_NOT_PINNED[^{]*\{([^}]*)\}/.exec(
+        fs.readFileSync(path.join(srcDir, CHOKEPOINT), 'utf8')
+      )?.[1] ?? ''
+    ).matchAll(/^ {2}([a-z][a-z0-9_]*):/gm),
   ].map((match) => {
     return [match[1], true];
   })
@@ -369,6 +371,7 @@ describe('query pins', () => {
       })
       .sort();
     assert.deepEqual(declared, [
+      'listChannelRoutes?channel_id',
       'listDocuments?path_prefix',
       'listMemories?actor_id',
       'listMemories?memory_store_id',

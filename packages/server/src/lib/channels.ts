@@ -30,7 +30,8 @@ import {
 } from './channelRecords';
 import { channelDefinition, listChannelDefinitions } from './channelRegistry';
 import { loggableError } from './loggableError';
-import { type Page, paginatedList } from './pagination';
+import { type Page, pageOf, paginatedList } from './pagination';
+import { registerResourceFieldMap } from './policyCompiler';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { encryptValue } from './secrets';
 import { rowSrn } from './srnNames';
@@ -40,7 +41,10 @@ import { assertWriterHolds, startsOfRow, type Writer } from './writerRule';
 
 const log = createDebug('naturali-engine:channels');
 
-type ChannelStatus = ChannelRow['status'];
+registerResourceFieldMap({
+  resourceType: 'channel',
+  publicIdColumn: { column: 'publicId' },
+});
 
 /** What a channel answers when nothing more specific decides. */
 export type ChannelDefaultBody = ActionBody & { on_error_text?: string | null };
@@ -48,7 +52,7 @@ export type ChannelDefaultBody = ActionBody & { on_error_text?: string | null };
 type ChannelSettings = {
   maxContextMessages?: number | null;
   sessionInactivityTtlSeconds?: number | null;
-  status?: ChannelStatus;
+  active?: boolean;
 };
 
 export type MappedChannel = {
@@ -56,7 +60,7 @@ export type MappedChannel = {
   srn: string;
   project_id: string;
   kind: string;
-  status: ChannelStatus;
+  active: boolean;
   config: Record<string, unknown>;
   has_credential: boolean;
   credentials_expire_at: Date | null;
@@ -75,7 +79,7 @@ const mapChannel = (row: ChannelRow): MappedChannel => {
     srn: rowSrn({ type: 'channel', row }),
     project_id: row.project?.publicId ?? '',
     kind: row.kind,
-    status: row.status,
+    active: row.active,
     config: definitionOf(row).connection.toWire(row.config),
     has_credential: row.encryptedCredentials !== null,
     credentials_expire_at: row.credentialsExpireAt,
@@ -143,13 +147,13 @@ const throwOnConnected = (args: { error: unknown; kind: string }): never => {
 
 /** The settings a write sends; one it omits stays as it is. */
 const settingsColumns = (args: ChannelSettings): ChannelSettings => {
-  const { maxContextMessages, sessionInactivityTtlSeconds, status } = args;
+  const { maxContextMessages, sessionInactivityTtlSeconds, active } = args;
   return {
     ...(maxContextMessages !== undefined && { maxContextMessages }),
     ...(sessionInactivityTtlSeconds !== undefined && {
       sessionInactivityTtlSeconds,
     }),
-    ...(status !== undefined && { status }),
+    ...(active !== undefined && { active }),
   };
 };
 
@@ -317,7 +321,7 @@ export const deleteChannel = async (args: {
   log('deleteChannel: id=%s', args.id);
   const row = await channelRecords.getByPublicId(args);
   // Nothing new arrives while its conversations are erased.
-  await row.update({ status: 'disabled' });
+  await row.update({ active: false });
   await teardownQuietly(row);
   const { mintedActors } = await eraseChannelConversations({
     id: row.id as number,
@@ -329,8 +333,8 @@ export const deleteChannel = async (args: {
 };
 
 /** Every kind this deployment connects, and what its routes and actions take. */
-export const listChannelKinds = () => {
-  return listChannelDefinitions().map((definition) => {
+export const listChannelKinds = (args: { limit?: number; cursor?: string }) => {
+  const items = listChannelDefinitions().map((definition) => {
     return {
       kind: definition.kind,
       title: definition.title,
@@ -343,4 +347,5 @@ export const listChannelKinds = () => {
       config_keys: describeConfigKeys(definition),
     };
   });
+  return pageOf({ ...args, items, filters: {} });
 };

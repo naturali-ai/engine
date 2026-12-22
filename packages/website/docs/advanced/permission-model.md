@@ -82,7 +82,7 @@ curl -X POST https://api.example.com/api/v1/iam/check \
 
 ## A resource that acts later
 
-An agent, trigger, webhook, playbook version, decider, eval, ingestion rule or memory rule acts after the write that made it, when nobody is present. It carries its own authority, `policy_ids`, so it survives its writer and never borrows the writer's credential at run time.
+An agent, trigger, webhook, playbook version, decider, eval, ingestion rule or memory rule acts after the write that made it, when nobody is present. It carries its own authority, `policy_ids`, so it survives its writer and never borrows the writer's credential at run time. A [channel](../modules/channels.md#what-a-channel-may-do) acts the same way under a grant derived from the agents it names.
 
 | Resource            | Acts as                                         | Capped by whoever starts it            |
 | ------------------- | ----------------------------------------------- | -------------------------------------- |

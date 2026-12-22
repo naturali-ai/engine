@@ -140,6 +140,7 @@ A project's [actor issuer](./actor-issuer.md) signs short-lived tokens naming an
 | [Sessions](./sessions.md#deletion) of the actor | deleted with their conversations, messages and turn documents |
 | [Conversations](./conversations.md) naming the actor that are no session's | deleted the same way |
 | The actor's messages in sessions and conversations that are not theirs | deleted with their documents |
+| [Addresses](./addresses.md) of the actor | deleted with their channel conversations and the messages stored from the provider |
 | [Memories](./memories.md) of the actor | deleted; their stores stay |
 | [OAuth connections](./oauth-connections.md) of the actor | revoked at the provider when it has a revocation endpoint, then deleted |
 | [Actor tokens](./actor-tokens.md) and [identities](#identities) | deleted |

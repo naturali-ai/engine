@@ -30,11 +30,15 @@ paths:
         reads, newest first.
       operationId: listChannelRoutes
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - INVALID_CURSOR
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
         - VALIDATION_FAILED
       x-iam-action: channel-routes:ListChannelRoutes
       x-iam-resource-type: channel_route
@@ -105,11 +109,16 @@ paths:
       x-raises:
         - ACTION_NOT_HELD
         - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
         - RESOURCE_NOT_FOUND
         - ROUTE_CONFLICT
         - SENDER_ROUTE_AGENT_MISMATCH
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - UNKNOWN_CONFIG_KEY
@@ -178,10 +187,15 @@ paths:
         Returns a channel route.
       operationId: getChannelRoute
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - VALIDATION_FAILED
       x-iam-action: channel-routes:GetChannelRoute
       x-iam-resource-type: channel_route
       parameters:
@@ -192,6 +206,15 @@ paths:
           schema:
             type: string
             example: 'chrt_V1StGXR8Z5jdHi6B'
+        - name: channel_id
+          in: query
+          required: false
+          description: >-
+            The channel the route must be of. A route of another channel is the
+            `404` of a route that does not exist.
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
       responses:
         '200':
           description: The channel route
@@ -236,11 +259,16 @@ paths:
       x-raises:
         - ACTION_NOT_HELD
         - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
         - RESOURCE_NOT_FOUND
         - ROUTE_CONFLICT
         - SENDER_ROUTE_AGENT_MISMATCH
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - UNKNOWN_CONFIG_KEY
@@ -257,6 +285,15 @@ paths:
           schema:
             type: string
             example: 'chrt_V1StGXR8Z5jdHi6B'
+        - name: channel_id
+          in: query
+          required: false
+          description: >-
+            The channel the route must be of. A route of another channel is the
+            `404` of a route that does not exist.
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
       requestBody:
         required: true
         content:
@@ -317,12 +354,16 @@ paths:
         matches, or to the channel's default.
       operationId: deleteChannelRoute
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - SENDER_ROUTE_AGENT_MISMATCH
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
+        - VALIDATION_FAILED
       x-iam-action: channel-routes:DeleteChannelRoute
       x-iam-resource-type: channel_route
       parameters:
@@ -333,6 +374,15 @@ paths:
           schema:
             type: string
             example: 'chrt_V1StGXR8Z5jdHi6B'
+        - name: channel_id
+          in: query
+          required: false
+          description: >-
+            The channel the route must be of. A route of another channel is the
+            `404` of a route that does not exist.
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
       responses:
         '204':
           description: Channel route deleted
@@ -383,7 +433,7 @@ components:
         - surface
         - match
         - priority
-        - status
+        - active
         - action
         - agent_id
         - text
@@ -422,11 +472,10 @@ components:
           type: integer
           description: Decides between two routes equally specific; the higher first.
           example: 0
-        status:
-          type: string
-          enum: [active, disabled]
-          description: A disabled one answers nothing.
-          example: active
+        active:
+          type: boolean
+          description: Whether it answers messages.
+          example: true
         action:
           type: string
           enum: [agent, oneshot, message, silence]
@@ -514,11 +563,10 @@ components:
           type: integer
           description: Decides between two routes equally specific; the higher first.
           example: 0
-        status:
-          type: string
-          enum: [active, disabled]
-          description: A disabled one answers nothing.
-          example: active
+        active:
+          type: boolean
+          description: Whether it answers messages.
+          example: true
         action:
           type: string
           enum: [agent, oneshot, message, silence]
@@ -587,11 +635,10 @@ components:
           type: integer
           description: Decides between two routes equally specific; the higher first.
           example: 0
-        status:
-          type: string
-          enum: [active, disabled]
-          description: A disabled one answers nothing.
-          example: active
+        active:
+          type: boolean
+          description: Whether it answers messages.
+          example: true
         action:
           type: string
           enum: [agent, oneshot, message, silence]

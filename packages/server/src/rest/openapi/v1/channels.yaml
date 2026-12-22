@@ -34,6 +34,7 @@ paths:
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - INVALID_CURSOR
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: channels:ListChannelKinds
@@ -45,13 +46,21 @@ paths:
           schema:
             type: string
             example: 'proj_V1StGXR8Z5jdHi6B'
+        - $ref: './pagination.yaml#/components/parameters/Limit'
+        - $ref: './pagination.yaml#/components/parameters/Cursor'
       responses:
         '200':
           description: The kinds
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ChannelKindList'
+                allOf:
+                  - $ref: './pagination.yaml#/components/schemas/Page'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ChannelKind'
         '400':
           $ref: './errors.yaml#/components/responses/BadRequest'
         '401':
@@ -85,6 +94,7 @@ paths:
         - FORBIDDEN
         - INVALID_CURSOR
         - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
         - VALIDATION_FAILED
       x-iam-action: channels:ListChannels
       x-iam-resource-type: channel
@@ -145,7 +155,11 @@ paths:
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_ALREADY_CONNECTED
         - FORBIDDEN
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
         - RESOURCE_NOT_FOUND
+        - SECRET_NOT_DECRYPTABLE
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - UNKNOWN_CONFIG_KEY
@@ -212,10 +226,14 @@ paths:
         Returns a channel. Its credentials are never returned.
       operationId: getChannel
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
       x-iam-action: channels:GetChannel
       x-iam-resource-type: channel
       parameters:
@@ -271,11 +289,17 @@ paths:
       x-raises:
         - ACTION_NOT_HELD
         - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_ALREADY_CONNECTED
         - FORBIDDEN
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
         - RESOURCE_NOT_FOUND
+        - SECRET_NOT_DECRYPTABLE
         - SENDER_ROUTE_AGENT_MISMATCH
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
         - UNKNOWN_CONFIG_KEY
@@ -350,10 +374,23 @@ paths:
         and stored provider messages. Its addresses stay in the project.
       operationId: deleteChannel
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
+        - FILE_HAS_DEPENDENTS
+        - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INTERNAL_ERROR
+        - PLAYBOOK_CASE_HAS_DEPENDENTS
         - RESOURCE_NOT_FOUND
+        - SECRET_NOT_DECRYPTABLE
+        - SECRET_NOT_FOUND
+        - TOOL_EGRESS_BLOCKED
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - VALIDATION_FAILED
+        - VERSION_CONFLICT
       x-iam-action: channels:DeleteChannel
       x-iam-resource-type: channel
       parameters:
@@ -408,9 +445,12 @@ paths:
         credential only.
       operationId: replaceChannelSystemTags
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: channels:UpdateChannelSystemTags
@@ -478,9 +518,12 @@ paths:
         channel's `system_tags`. Unrestricted credential only.
       operationId: mergeChannelSystemTags
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: channels:UpdateChannelSystemTags
@@ -553,7 +596,7 @@ components:
         - srn
         - project_id
         - kind
-        - status
+        - active
         - config
         - has_credential
         - credentials_expire_at
@@ -578,11 +621,10 @@ components:
           type: string
           description: One of the kinds `GET /api/v1/channel-kinds` lists.
           example: whatsapp
-        status:
-          type: string
-          enum: [active, disabled]
-          description: A disabled one answers nothing.
-          example: active
+        active:
+          type: boolean
+          description: Whether it answers messages.
+          example: true
         config:
           type: object
           additionalProperties: true
@@ -655,11 +697,10 @@ components:
           example: {}
         default:
           $ref: '#/components/schemas/ChannelDefaultWrite'
-        status:
-          type: string
-          enum: [active, disabled]
-          description: A disabled one answers nothing.
-          example: active
+        active:
+          type: boolean
+          description: Whether it answers messages.
+          example: true
         max_context_messages:
           type: integer
           minimum: 1
@@ -691,11 +732,10 @@ components:
           example: {}
         default:
           $ref: '#/components/schemas/ChannelDefaultWrite'
-        status:
-          type: string
-          enum: [active, disabled]
-          description: A disabled one answers nothing.
-          example: active
+        active:
+          type: boolean
+          description: Whether it answers messages.
+          example: true
         max_context_messages:
           type: integer
           minimum: 1
@@ -857,15 +897,6 @@ components:
         message:
           type: string
           example: "Agent 'agent_V1StGXR8Z5jdHi6B' runs as its caller."
-    ChannelKindList:
-      type: object
-      required:
-        - data
-      properties:
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/ChannelKind'
     ChannelKind:
       type: object
       required:
@@ -913,7 +944,7 @@ components:
             properties:
               name:
                 type: string
-                example: address_known
+                description: The key it takes in `match`.
               type:
                 type: string
                 enum: [boolean, string]
@@ -935,7 +966,7 @@ components:
                 example: null
               name:
                 type: string
-                example: connection_notice
+                description: The key it takes in its namespace.
               schema:
                 type: object
                 additionalProperties: true

@@ -18,6 +18,7 @@ import {
 } from './channelActions';
 import { eraseAddressConversations } from './channelErasure';
 import { type Page, paginatedList } from './pagination';
+import { registerResourceFieldMap } from './policyCompiler';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
 import { rowSrn } from './srnNames';
@@ -25,6 +26,11 @@ import { isUniqueViolation } from './uniqueViolation';
 import { assertWriterHolds, startsOfRow, type Writer } from './writerRule';
 
 const log = createDebug('naturali-engine:addresses');
+
+registerResourceFieldMap({
+  resourceType: 'address',
+  publicIdColumn: { column: 'publicId' },
+});
 
 type AddressRow = InstanceType<(typeof db)['Address']> & {
   project?: InstanceType<(typeof db)['Project']>;

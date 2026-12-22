@@ -7,11 +7,10 @@ import type { ChannelDefinition } from './channelDefinition';
  */
 const CHANNEL_DEFINITIONS: readonly ChannelDefinition[] = [];
 
-const definitions = new Map<string, ChannelDefinition>(
-  CHANNEL_DEFINITIONS.map((definition) => {
-    return [definition.kind, definition];
-  })
-);
+const definitions = new Map<string, ChannelDefinition>();
+for (const definition of CHANNEL_DEFINITIONS) {
+  definitions.set(definition.kind, definition);
+}
 
 /** Adds a kind and returns what removes it. */
 export const registerChannelKind = (

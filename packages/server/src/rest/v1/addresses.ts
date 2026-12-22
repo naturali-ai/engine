@@ -43,10 +43,9 @@ const addressBody = (body: UpdateBody): AddressBody => {
 
 addressesRouter.get('/addresses', async (ctx: Context) => {
   requireAuth(ctx);
-  const action = 'addresses:ListAddresses';
   const { projectIds, projectPublicId } = await resolveListScope({
     ctx,
-    action,
+    action: 'addresses:ListAddresses',
     resourceType: 'address',
     projectSelector: 'optional',
   });
@@ -54,7 +53,7 @@ addressesRouter.get('/addresses', async (ctx: Context) => {
     ctx,
     projectPublicId,
     projectIds,
-    action,
+    action: 'addresses:ListAddresses',
     resourceType: 'address',
   });
   ctx.body = hasAccess

@@ -25,6 +25,7 @@ import {
 } from './channelRecords';
 import type { Transaction } from './dbTransaction';
 import { type Page, paginatedList } from './pagination';
+import { registerResourceFieldMap } from './policyCompiler';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
 import { rowSrn } from './srnNames';
@@ -32,6 +33,13 @@ import { stableDigest } from './stableDigest';
 import { assertWriterHolds, startsOfRow, type Writer } from './writerRule';
 
 const log = createDebug('naturali-engine:channelRoutes');
+
+registerResourceFieldMap({
+  resourceType: 'channel_route',
+  parentType: 'channel',
+  publicIdColumn: { column: 'publicId' },
+  parentIdColumn: { column: 'publicId', alias: 'channel' },
+});
 
 type RouteRow = InstanceType<(typeof db)['ChannelRoute']> & {
   project?: InstanceType<(typeof db)['Project']>;
@@ -58,7 +66,7 @@ export type RouteFields = {
   surface: string | null;
   match: Record<string, unknown>;
   priority: number;
-  status: RouteRow['status'];
+  active: boolean;
 };
 
 export type MappedChannelRoute = RouteFields &
@@ -95,7 +103,7 @@ const mapChannelRoute = (row: RouteRow): MappedChannelRoute => {
     surface: row.surface,
     match: row.match,
     priority: row.priority,
-    status: row.status,
+    active: row.active,
     ...actionOf(row),
     warnings: routingWarnings({
       channel,
@@ -129,13 +137,13 @@ const assertUnclaimed = async (args: {
   excludingPublicId?: string;
   transaction: Transaction;
 }): Promise<void> => {
-  if (args.route.status !== 'active') return;
+  if (!args.route.active) return;
   const digest = stableDigest(args.route.match);
   const routes = await db.ChannelRoute.findAll({
     where: {
       channelId: args.channelDbId,
       surface: args.route.surface,
-      status: 'active',
+      active: true,
     },
     transaction: args.transaction,
   });
@@ -190,7 +198,7 @@ export const createChannelRoute = async (args: {
     surface: args.route.surface ?? null,
     match: args.route.match ?? {},
     priority: args.route.priority ?? 0,
-    status: args.route.status ?? 'active',
+    active: args.route.active ?? true,
   };
   const columns = await routeColumns({ ...args, channel, route });
   const created = await writeRouting({
@@ -253,13 +261,13 @@ export const updateChannelRoute = async (args: {
   const channel = channelOf(row);
   const channelDbId = channel.id as number;
   const { surface = row.surface, match = row.match } = args.route;
-  const { priority = row.priority, status = row.status } = args.route;
-  const route = { surface, match, priority, status };
+  const { priority = row.priority, active = row.active } = args.route;
+  const route = { surface, match, priority, active };
   const action = mergeAction({ stored: actionOf(row), body: args.action });
   if (action === null) {
     throw new DomainError(
       'VALIDATION_FAILED',
-      'A route always has an `action`; delete the route to clear it.',
+      '`action` is null, and a route always has one.',
       { field: 'action' }
     );
   }

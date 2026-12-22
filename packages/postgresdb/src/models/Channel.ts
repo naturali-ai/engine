@@ -11,8 +11,6 @@ import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { Agent } from './Agent';
 import { Project } from './Project';
 
-export type ChannelStatus = 'active' | 'disabled';
-
 /**
  * A messaging surface connected to the project. Everything only one kind reads
  * is in `config` and `encryptedCredentials`, so a kind adds no column.
@@ -65,11 +63,11 @@ export class Channel extends Model {
   declare kind: string;
 
   @Column({
-    type: DataType.STRING(16),
+    type: DataType.BOOLEAN,
     allowNull: false,
-    defaultValue: 'active',
+    defaultValue: true,
   })
-  declare status: ChannelStatus;
+  declare active: boolean;
 
   /** Which of the kind's transports brings its messages. */
   @Column({ type: DataType.STRING(16), allowNull: false })

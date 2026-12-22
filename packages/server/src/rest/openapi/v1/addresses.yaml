@@ -107,6 +107,9 @@ paths:
         - AGENT_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - UNKNOWN_CONFIG_KEY
@@ -179,9 +182,12 @@ paths:
         Returns an address.
       operationId: getAddress
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
       x-iam-action: addresses:GetAddress
       x-iam-resource-type: address
@@ -240,12 +246,24 @@ paths:
         - ACTOR_MINTED_FOR_ADDRESS
         - ACTOR_NOT_FOUND
         - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
+        - FILE_HAS_DEPENDENTS
+        - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INTERNAL_ERROR
+        - PLAYBOOK_CASE_HAS_DEPENDENTS
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
         - RESOURCE_NOT_FOUND
+        - SECRET_NOT_FOUND
+        - TOOL_EGRESS_BLOCKED
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - UNKNOWN_CONFIG_KEY
         - VALIDATION_FAILED
+        - VERSION_CONFLICT
       x-iam-action: addresses:UpdateAddress
       x-iam-resource-type: address
       parameters:
@@ -317,10 +335,21 @@ paths:
         to it stays.
       operationId: deleteAddress
       x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
+        - FILE_HAS_DEPENDENTS
+        - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INTERNAL_ERROR
+        - PLAYBOOK_CASE_HAS_DEPENDENTS
         - RESOURCE_NOT_FOUND
+        - SECRET_NOT_FOUND
+        - TOOL_EGRESS_BLOCKED
+        - TOOL_NOT_FOUND
         - UNAUTHORIZED
+        - VALIDATION_FAILED
+        - VERSION_CONFLICT
       x-iam-action: addresses:DeleteAddress
       x-iam-resource-type: address
       parameters:
@@ -416,6 +445,7 @@ components:
           type: string
           nullable: true
           maxLength: 255
+          description: The name shown for it, the provider's own unless one is set.
           example: Ana
         actor_id:
           x-naturali-engine-ref: actors
@@ -429,7 +459,7 @@ components:
         action:
           type: string
           nullable: true
-          enum: [agent, oneshot, message, silence]
+          enum: [agent, oneshot, message, silence, null]
           description: >-
             The address's own action, ahead of every route; null leaves it to
             them. `agent` is a dialogue: each address keeps a
@@ -516,6 +546,7 @@ components:
           type: string
           nullable: true
           maxLength: 255
+          description: The name shown for it, the provider's own unless one is set.
           example: Ana
         actor_id:
           x-naturali-engine-ref: actors
@@ -529,7 +560,7 @@ components:
         action:
           type: string
           nullable: true
-          enum: [agent, oneshot, message, silence]
+          enum: [agent, oneshot, message, silence, null]
           description: >-
             The address's own action, ahead of every route; null leaves it to
             them. `agent` is a dialogue: each address keeps a
@@ -586,6 +617,7 @@ components:
           type: string
           nullable: true
           maxLength: 255
+          description: The name shown for it, the provider's own unless one is set.
           example: Ana
         actor_id:
           x-naturali-engine-ref: actors
@@ -599,7 +631,7 @@ components:
         action:
           type: string
           nullable: true
-          enum: [agent, oneshot, message, silence]
+          enum: [agent, oneshot, message, silence, null]
           description: >-
             The address's own action, ahead of every route; null leaves it to
             them. `agent` is a dialogue: each address keeps a

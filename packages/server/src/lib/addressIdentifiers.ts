@@ -1,36 +1,8 @@
 import { DomainError } from '../errors';
-import type { ChannelDefinition, ChannelSurface } from './channelDefinition';
+import type { ChannelDefinition } from './channelDefinition';
 import { listChannelDefinitions } from './channelRegistry';
 
-/** The identifier of the place a message happens in: `<kind>:<prefix>:<place>`. */
-export const addressIdentifier = (args: {
-  kind: string;
-  surface: ChannelSurface;
-  place: string;
-}): string => {
-  return `${args.kind}:${args.surface.place.prefix}:${args.place}`;
-};
-
-/**
- * The identifier of a person's own conversation, where they are the address;
- * `null` for a kind with no such surface.
- */
-export const personIdentifier = (args: {
-  definition: ChannelDefinition;
-  authorId: string;
-}): string | null => {
-  const surface = args.definition.surfaces.find(({ audience }) => {
-    return audience === 'one';
-  });
-  return surface
-    ? addressIdentifier({
-        kind: args.definition.kind,
-        surface,
-        place: args.authorId,
-      })
-    : null;
-};
-
+/** Whether `<kind>:<prefix>:<place>` is a place of one of its surfaces. */
 const names = (args: {
   definition: ChannelDefinition;
   identifier: string;
@@ -54,7 +26,7 @@ export const definitionOfIdentifier = (
   if (definition) return definition;
   throw new DomainError(
     'VALIDATION_FAILED',
-    `No channel kind of this deployment writes the identifier '${identifier}'. It is \`<kind>:<prefix>:<place>\`; GET /channel-kinds lists each surface's prefix.`,
+    `No channel kind of this deployment writes the identifier '${identifier}'. An identifier is \`<kind>:<prefix>:<place>\`.`,
     { field: 'identifier' }
   );
 };

@@ -69,7 +69,7 @@ export const resolveChannelAction = async (args: {
     },
   };
   const routes = await db.ChannelRoute.findAll({
-    where: { channelId: channel.id, status: 'active' },
+    where: { channelId: channel.id, active: true },
   });
   for (const route of routes.sort(compareRoutes)) {
     if (route.surface !== null && route.surface !== args.surface) continue;

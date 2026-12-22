@@ -1,8 +1,8 @@
-import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
 import { removeSession } from './sessions';
+import { containment } from './structuredFilter';
 import type { SystemTags } from './tags';
 
 /**
@@ -26,7 +26,7 @@ const removeTaggedSessions = async (args: {
   const sessions = await db.Session.findAll({
     where: {
       projectId: args.projectId,
-      systemTags: { [Op.contains]: args.tag },
+      ...containment({ attribute: 'systemTags', bag: args.tag }),
     },
   });
   for (const session of sessions) await removeSession({ session });

@@ -35,7 +35,7 @@ type UpdateBody = {
   config?: Record<string, unknown>;
   credentials?: Record<string, unknown>;
   default?: ChannelDefaultBody;
-  status?: 'active' | 'disabled';
+  active?: boolean;
   max_context_messages?: number | null;
   session_inactivity_ttl_seconds?: number | null;
 };
@@ -50,7 +50,7 @@ const settingsOf = (body: UpdateBody) => {
   return {
     config: body.config,
     credentials: body.credentials,
-    status: body.status,
+    active: body.active,
     maxContextMessages: body.max_context_messages,
     sessionInactivityTtlSeconds: body.session_inactivity_ttl_seconds,
   };
@@ -58,21 +58,31 @@ const settingsOf = (body: UpdateBody) => {
 
 channelsRouter.get('/channel-kinds', async (ctx: Context) => {
   requireAuth(ctx);
-  const { projectIds } = await resolveListScope({
+  const { projectIds, projectPublicId } = await resolveListScope({
     ctx,
     action: 'channels:ListChannelKinds',
     resourceType: 'channel',
     projectSelector: 'optional',
   });
-  ctx.body = { data: projectIds?.length === 0 ? [] : listChannelKinds() };
+  const { hasAccess } = await compileReadPolicy({
+    ctx,
+    projectPublicId,
+    projectIds,
+    action: 'channels:ListChannelKinds',
+    resourceType: 'channel',
+  });
+  // No project the credential reads channels of is no reach to any kind.
+  ctx.body =
+    hasAccess && projectIds?.length !== 0
+      ? listChannelKinds(parsePagination(ctx))
+      : emptyPage(parsePagination(ctx));
 });
 
 channelsRouter.get('/channels', async (ctx: Context) => {
   requireAuth(ctx);
-  const action = 'channels:ListChannels';
   const { projectIds, projectPublicId } = await resolveListScope({
     ctx,
-    action,
+    action: 'channels:ListChannels',
     resourceType: 'channel',
     projectSelector: 'optional',
   });
@@ -80,7 +90,7 @@ channelsRouter.get('/channels', async (ctx: Context) => {
     ctx,
     projectPublicId,
     projectIds,
-    action,
+    action: 'channels:ListChannels',
     resourceType: 'channel',
   });
   ctx.body = hasAccess

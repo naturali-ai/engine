@@ -75,7 +75,7 @@ export const writeRouting = async <T>(args: {
     const conflict = senderRouteConflict({
       definition: definitionOf(channel),
       routes: await db.ChannelRoute.findAll({
-        where: { channelId: args.channelDbId, status: 'active' },
+        where: { channelId: args.channelDbId, active: true },
         transaction,
       }),
       channelDefault: actionOf(channel),
