@@ -29,6 +29,8 @@ type PolicyDependents = {
   name?: string;
   /** Further columns of the row naming policies the same way. */
   also?: string[];
+  /** The column a refusal names each row by, when it is not `public_id`. */
+  identity?: string;
   noun: string;
   meta: { count: string; sample: string };
 };
@@ -72,6 +74,7 @@ const publicIdsOf = async (args: {
 const projectJsonbCarrier = (args: {
   model: string;
   table: string;
+  identity?: string;
   noun: string;
   meta: PolicyDependents['meta'];
 }): PolicyCarrier => {
@@ -82,6 +85,7 @@ const projectJsonbCarrier = (args: {
       table: args.table,
       onDelete: 'refuse',
       column: 'jsonb',
+      identity: args.identity,
       noun: args.noun,
       meta: args.meta,
     },
@@ -102,6 +106,14 @@ const projectJsonbCarrier = (args: {
  * a policy attachment joins here (`tests/harness/policyCarriers.test.mjs`).
  */
 export const POLICY_CARRIERS = {
+  // A front end's resources (`lib/policyAttachments.ts`).
+  policyAttachments: projectJsonbCarrier({
+    model: 'PolicyAttachment',
+    table: 'policy_attachments',
+    identity: 'resource',
+    noun: 'policy attachment',
+    meta: { count: 'policy_attachments', sample: 'policy_attachment_sample' },
+  }),
   // An archived version is served again by a release or a restore.
   agents: {
     models: ['Agent', 'AgentVersion'],
@@ -345,10 +357,11 @@ export const findPolicyDependents = async (args: {
   };
   return Promise.all(
     dependentsOn('refuse').map(async (dependents) => {
-      const where = `FROM ${dependents.table} WHERE (${namingPolicy(dependents)}) AND NOT (:excluding::jsonb @> to_jsonb(public_id))`;
+      const identity = dependents.identity ?? 'public_id';
+      const where = `FROM ${dependents.table} WHERE (${namingPolicy(dependents)}) AND NOT (:excluding::jsonb @> to_jsonb(${identity}))`;
       const [sample, [rows]] = await Promise.all([
         publicIdsOf({
-          sql: `SELECT public_id ${where} ORDER BY id LIMIT ${Number(args.limit)}`,
+          sql: `SELECT ${identity} AS public_id ${where} ORDER BY id LIMIT ${Number(args.limit)}`,
           replacements,
         }),
         db.sequelize.query(`SELECT count(*)::int AS count ${where}`, {

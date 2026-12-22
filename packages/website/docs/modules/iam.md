@@ -336,7 +336,25 @@ A resource that acts after the write that made it does no more than whoever writ
 | calls actions        | each action calling it performs: a [`builtin` tool](./tools.md#who-may-write-a-tool)'s, or what a [registered MCP server](#registered-mcp-servers) declares for each of an `mcp` tool's `actions` | `403 ACTION_NOT_HELD`       |
 | sends a secret       | `secrets:UseSecret` on it                                                                                                                                                                         | `403 FORBIDDEN`             |
 
-For `policy_ids`, a conditioned `Deny` in the [organization](./organizations.md)'s attached policies withholds no grant: those policies cap every check the resource's work makes, which decides the condition then; an unconditioned one does. An `ACTION_NOT_HELD` refused by a `Deny` carrying a [`denial`](#denial-codes) answers that denial instead. A version restore or a release is an edit. A deployment's own resource deployed through a formation is checked by the runtime from its registration (`writer`, see [Formations](./formations.md#what-a-write-performs)); written through the deployment's own routes, the deployment asks the same of its writer with [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission), from the same declaration.
+For `policy_ids`, a conditioned `Deny` in the [organization](./organizations.md)'s attached policies withholds no grant: those policies cap every check the resource's work makes, which decides the condition then; an unconditioned one does. An `ACTION_NOT_HELD` refused by a `Deny` carrying a [`denial`](#denial-codes) answers that denial instead. A version restore or a release is an edit. A deployment's own resource deployed through a formation is checked by the runtime from its registration (`writer`, see [Formations](./formations.md#what-a-write-performs)); written through the deployment's own routes, the deployment asks the same of its writer with [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission), from the same declaration, and records the policies it carries.
+
+#### Policies a deployment's own resource carries
+
+A deployment that stores `policy_ids` on a resource of its own, of a [registered type](#deployment-registered-actions), records them with [`PUT /api/v1/iam/policy-attachments`](/docs/api/iam/attach-iam-policies), on the writer's credential, at every write of the resource:
+
+```json
+{
+  "action": "channels:UpdateChannel",
+  "resource": "srn:project/proj_V1StGXR8Z5jdHi6B/channel/ch_1",
+  "policy_ids": ["pol_V1StGXR8Z5jdHi6B"]
+}
+```
+
+- The caller must be allowed `action`, a registered one, on `resource` (`403 FORBIDDEN`), and hold every grant of every policy (`403 POLICY_GRANT_NOT_HELD`), whether or not the list changed. `context` is read as by `iam/check`.
+- A tool server or a formation handler sends the assertion it received as [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call), so the caller checked is whoever the call acts for.
+- While recorded, an edit of the policy is checked against its editor's own grants, and deleting it is `409 POLICY_HAS_DEPENDENTS` with `meta.policy_attachments` and the resources' names in `meta.policy_attachment_sample`.
+- An empty list removes the record and needs only `action`. Send it when the resource is deleted.
+- The record grants nothing: the deployment acts under the policies with an [IAM token](#iam-tokens) naming them.
 
 ### Registered MCP servers
 

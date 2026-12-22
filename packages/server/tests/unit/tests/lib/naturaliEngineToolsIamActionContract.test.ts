@@ -18,6 +18,8 @@ const PERMISSIONLESS_OPERATIONS = new Map([
   ['bootstrap-user', 'unauthenticated — creates the first admin'],
   ['get-current-user', 'self-scoped — reads the caller behind the token'],
   ['check-iam-permission', "self-scoped — evaluates the caller's own policies"],
+  ['get-iam-caller', 'self-scoped — reads whom the caller acts for'],
+  ['attach-iam-policies', 'checks the registered action its body names'],
   [
     'upload-file-with-token',
     'the upload token is the credential, not a policy',

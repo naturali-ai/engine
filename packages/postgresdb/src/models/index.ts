@@ -83,6 +83,7 @@ export { PlaybookExport } from './PlaybookExport';
 export { PlaybookUpgrade } from './PlaybookUpgrade';
 export { PlaybookVersion } from './PlaybookVersion';
 export { Policy } from './Policy';
+export { PolicyAttachment } from './PolicyAttachment';
 export { PriceBook } from './PriceBook';
 export { PrincipalRevocation } from './PrincipalRevocation';
 export { Project } from './Project';
