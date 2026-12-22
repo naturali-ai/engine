@@ -25,7 +25,7 @@ const readError = (error: ErrorObject): Mismatch => {
   const name: unknown = additionalProperty ?? missingProperty ?? propertyName;
   const step = typeof name === 'string' ? pointerStep(name) : '';
   return {
-    at: `${error.instancePath}${step}` || '/',
+    at: `${error.instancePath}${step}`,
     message: error.message ?? error.keyword,
   };
 };

@@ -450,6 +450,7 @@ describe('checkExpression', () => {
     expect(cost({ some: [{ var: 'memory.approvers' }, true] })).toBe(
       2 + MAX_LIST_ITEMS
     );
+    expect(cost({ set_union: [[], []] })).toBe(2 + MAX_LIST_ITEMS);
   });
 
   test('checks a list as long as a kind can hold', () => {

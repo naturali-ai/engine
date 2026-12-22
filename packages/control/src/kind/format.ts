@@ -1,7 +1,7 @@
 import type { JsonObject } from '../json';
 import { compileSchema } from '../schema';
 import type { KindProblem } from './problem';
-import type { Kind } from './types';
+import { type Kind, MAX_SECONDS } from './types';
 
 const NAME = '^[A-Za-z][A-Za-z0-9_-]{0,63}$';
 
@@ -16,6 +16,14 @@ const ID = {
 };
 
 const NAMED = { type: 'string', pattern: NAME };
+
+/** ajv compares objects by calling their `valueOf`, which a value may hold. */
+const SCALAR = { type: ['boolean', 'null', 'number', 'string'] };
+
+const TYPE = {
+  type: 'string',
+  enum: ['array', 'boolean', 'integer', 'null', 'number', 'object', 'string'],
+};
 
 const COUNT = { type: 'integer', minimum: 0 };
 
@@ -45,24 +53,24 @@ const ROW = { id: ID, when: ANY, ...OUTCOME };
 /**
  * The keywords of JSON Schema 2020-12 a kind may use. Every path of a value is
  * readable from `properties`, and a value is checked in time proportional to its
- * size: no pattern, no uniqueness, no reference.
+ * size: no pattern, no uniqueness, no reference, no whole object to compare.
  */
 const SCHEMA_KEYWORDS: JsonObject = {
   type: {
     anyOf: [
-      { $ref: '#/$defs/type' },
+      TYPE,
       {
         type: 'array',
         minItems: 1,
         uniqueItems: true,
-        items: { $ref: '#/$defs/type' },
+        items: TYPE,
       },
     ],
   },
   title: TEXT,
   description: TEXT,
-  enum: { type: 'array', minItems: 1, maxItems: 256 },
-  const: ANY,
+  enum: { type: 'array', minItems: 1, maxItems: 256, items: SCALAR },
+  const: SCALAR,
   properties: mapOf({ of: { $ref: '#/$defs/schema' }, max: 256 }),
   required: { type: 'array', uniqueItems: true, items: NAMED, maxItems: 256 },
   additionalProperties: { type: 'boolean' },
@@ -109,7 +117,10 @@ const ROLE = {
       class: { enum: ['actor', 'executor', 'observer', 'provisioner'] },
       events: { ...listOf({ of: NAMED, max: 64 }), uniqueItems: true },
       principal_kind: {
-        ...listOf({ of: { enum: ['agent', 'human', 'service'] }, max: 3 }),
+        ...listOf({
+          of: { type: 'string', enum: ['agent', 'human', 'service'] },
+          max: 3,
+        }),
         minItems: 1,
         uniqueItems: true,
       },
@@ -140,7 +151,7 @@ const INPUT = record({
     observer: NAMED,
     after: { enum: ['last_action', 'last_settle', 'line_opened'] },
     causation: { const: true },
-    max_age: { type: 'integer', minimum: 1 },
+    max_age: { type: 'integer', minimum: 1, maximum: MAX_SECONDS },
     age_from: { enum: ['observed', 'recorded'] },
     pick: { enum: ['all', 'latest'] },
   },
@@ -252,17 +263,6 @@ const KIND: JsonObject = {
     },
   }),
   $defs: {
-    type: {
-      enum: [
-        'array',
-        'boolean',
-        'integer',
-        'null',
-        'number',
-        'object',
-        'string',
-      ],
-    },
     schema: record({ properties: SCHEMA_KEYWORDS }),
   },
 };

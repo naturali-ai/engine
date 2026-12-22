@@ -1,4 +1,5 @@
-import { canonicalJson, isJsonObject } from '../json';
+import { isJsonObject } from '../json';
+import { compileSchema } from '../schema';
 import { handlerIn, own } from './machine';
 import type { KindProblem } from './problem';
 import type { Kind, Outcome, Row } from './types';
@@ -31,16 +32,23 @@ const isHuman = (kind: Kind, event: string): boolean => {
   );
 };
 
+const OUTCOMES = ['cancelled', 'done'];
+
 const asksOutcome = (kind: Kind, event: string): boolean => {
   const input = own(kind.events, event)?.input;
   if (!input || !isJsonObject(input.properties)) return false;
-  const outcome = input.properties.outcome;
+  const { outcome } = input.properties;
+  if (!isJsonObject(outcome) || !Array.isArray(outcome.enum)) return false;
+  const accepts = compileSchema(outcome);
   return (
     Array.isArray(input.required) &&
     input.required.includes('outcome') &&
-    isJsonObject(outcome) &&
-    Array.isArray(outcome.enum) &&
-    canonicalJson(outcome.enum.toSorted()) === '["cancelled","done"]'
+    outcome.enum.every((value) => {
+      return typeof value === 'string' && OUTCOMES.includes(value);
+    }) &&
+    OUTCOMES.every((value) => {
+      return accepts(value).mismatches.length === 0;
+    })
   );
 };
 
@@ -150,14 +158,36 @@ const reach = (args: {
 const settleable = (steps: Step[]): Set<string> => {
   const states = new Set<string>();
   const assured = steps.filter((step) => {
-    return (
-      step.assured && (step.effect === 'settles' || step.effect === 'keeps')
-    );
+    return step.assured;
   });
   for (let size = -1; size !== states.size;) {
     size = states.size;
     for (const { from, to, effect } of assured) {
       if (effect === 'settles' || states.has(to)) states.add(from);
+    }
+  }
+  return states;
+};
+
+/** The states the clock may wait in, or among, with no assured way out. */
+const waitingForever = (kind: Kind, steps: Step[]): Set<string> => {
+  const states = new Set(Object.keys(kind.machine.states));
+  for (const step of steps) {
+    if (step.assured && step.to !== step.from) states.delete(step.from);
+  }
+  for (let size = -1; size !== states.size;) {
+    size = states.size;
+    const waiting = new Set(
+      steps
+        .filter((step) => {
+          return step.waits && states.has(step.to);
+        })
+        .map(({ from }) => {
+          return from;
+        })
+    );
+    for (const state of states) {
+      if (!waiting.has(state)) states.delete(state);
     }
   }
   return states;
@@ -175,31 +205,23 @@ const exitProblems = (kind: Kind, steps: Step[]): KindProblem[] => {
         message: 'evidence and a deadline lead to another state',
       };
     });
-  const stuck = Object.keys(kind.machine.states)
-    .filter((state) => {
-      const own = steps.filter(({ from }) => {
-        return from === state;
-      });
-      const waits = own.some((step) => {
-        return step.waits && step.to === state;
-      });
-      const leaves = own.some((step) => {
-        return step.assured && step.to !== state;
-      });
-      return waits && !leaves;
-    })
-    .map((state): KindProblem => {
-      return {
-        code: 'no_exit',
-        at: `/machine/states/${state}`,
-        message:
-          'a state that waits has a timeout, or an event of people that leaves it',
-      };
-    });
+  const stuck = [...waitingForever(kind, steps)].map((state): KindProblem => {
+    return {
+      code: 'no_exit',
+      at: `/machine/states/${state}`,
+      message:
+        'the clock may answer WAIT forever here, and no deadline or person ends it',
+    };
+  });
   return [...stays, ...stuck];
 };
 
 const actionProblems = (kind: Kind, steps: Step[]): KindProblem[] => {
+  const settles = new Set(
+    Object.keys(kind.events).filter((event) => {
+      return isHuman(kind, event) && asksOutcome(kind, event);
+    })
+  );
   return steps.flatMap((step): KindProblem[] => {
     const { timeout } = kind.machine.states[step.to];
     if (step.effect === 'acts' && (step.to === step.from || !timeout)) {
@@ -216,7 +238,7 @@ const actionProblems = (kind: Kind, steps: Step[]): KindProblem[] => {
     if (
       event !== undefined &&
       step.effect === 'settles' &&
-      !(isHuman(kind, event) && asksOutcome(kind, event))
+      !settles.has(event)
     ) {
       return [
         {

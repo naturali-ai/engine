@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import {
   authorize,
+  canonicalJson,
   type JsonObject,
   type JsonValue,
   type Kind,
@@ -33,7 +34,7 @@ const refusals: Refusal[] = readJson('kind-refusals.json');
 /** The object or list that holds what a pointer names, and its last step. */
 const locate = (root: JsonObject, pointer: string) => {
   const steps = pointer.split('/').slice(1);
-  const last = steps.pop() ?? '';
+  const last = (steps.pop() ?? '').replace('~1', '/').replace('~0', '~');
   let holder = root;
   for (const step of steps) {
     const next = (holder[step] ??= {});
@@ -147,6 +148,23 @@ describe('validateKind', () => {
     });
   });
 
+  test('a kind with no inputs names no needs', () => {
+    const states = '/machine/states';
+    accepted(
+      change({
+        kind: 'four-eyes',
+        set: { '/inputs': [] },
+        remove: [
+          `${states}/executing/confirm`,
+          `${states}/executing/on/tick/on_missing`,
+          ...['idle', 'proposed', 'executing', 'review'].map((state) => {
+            return `${states}/${state}/on/tick/needs`;
+          }),
+        ],
+      })
+    );
+  });
+
   test('keeps the extension and ignores what is in it', () => {
     accepted(change({ kind: 'restock', set: { '/x': { any: [1] } } }));
   });
@@ -176,7 +194,27 @@ describe('validateKind', () => {
       kind: 'restock',
       set: { '/x': 'é'.repeat(130 * 1024) },
     });
-    expect(found(kind)).toEqual([{ code: 'too_large', at: '/' }]);
+    expect(found(kind)).toEqual([{ code: 'too_large', at: '' }]);
+  });
+
+  test('accepts exactly 256 KiB', () => {
+    const sized = (length: number) => {
+      return change({ kind: 'restock', set: { '/x': 'a'.repeat(length) } });
+    };
+    const room = 256 * 1024 - canonicalJson(sized(0)).length;
+    accepted(sized(room));
+    expect(found(sized(room + 1))).toEqual([{ code: 'too_large', at: '' }]);
+  });
+
+  test('reads a kind with inputs as one that needs a clock', () => {
+    const kind = change({
+      kind: 'restock',
+      set: { '/events/tick': { class: 'actor' } },
+      remove: ['blind', 'ordered'].map((state) => {
+        return `/machine/states/${state}/timeout`;
+      }),
+    });
+    expect(found(kind)).toContainEqual({ code: 'bad_clock', at: '/events' });
   });
 
   test.each<JsonValue>([
@@ -226,6 +264,16 @@ describe('validateConfig', () => {
   test.each([
     ['nobody', { reviewer: [] }, '/roles/reviewer'],
     ['a name alone', { reviewer: 'r' }, '/roles/reviewer'],
+    [
+      'an empty id',
+      { reviewer: [{ type: 'user', id: '' }] },
+      '/roles/reviewer/0',
+    ],
+    [
+      'an empty type',
+      { reviewer: [{ type: '', id: 'r' }] },
+      '/roles/reviewer/0',
+    ],
     ['no id', { reviewer: [{ type: 'user' }] }, '/roles/reviewer/0'],
     [
       'more than who it is',
@@ -241,6 +289,55 @@ describe('validateConfig', () => {
     });
   });
 
+  test('refuses a deadline the config makes impossible', () => {
+    const schema = '/config/properties/lead_time';
+    const kind = accepted(
+      change({ kind: 'restock', set: { [schema]: { type: 'number' } } })
+    );
+    for (const lead_time of [0, 1.5, 1e12]) {
+      const config = { ...RESTOCK_CONFIG, lead_time };
+      expect(validateConfig({ kind, config }).problems).toMatchObject([
+        { code: 'bad_deadline', at: '/machine/states/ordered/timeout/after' },
+      ]);
+    }
+  });
+
+  test.each<JsonValue>([
+    { '<': [{ var: 'config.subject' }, 1] },
+    { var: 'config.min' },
+  ])('an invariant that does not answer true is violated: %j', (invariant) => {
+    const kind = accepted(
+      change({ kind: 'restock', set: { '/config_invariants': [invariant] } })
+    );
+    expect(
+      validateConfig({ kind, config: RESTOCK_CONFIG }).problems
+    ).toMatchObject([{ code: 'invariant_violated' }]);
+  });
+
+  test('refuses a config over 64 KiB', () => {
+    const config = { ...RESTOCK_CONFIG, subject: 'é'.repeat(33 * 1024) };
+    expect(check(config).places).toEqual([{ code: 'too_large', at: '' }]);
+  });
+
+  test('refuses an initial memory that cannot be written', () => {
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/config/properties/deep': {},
+          '/memory/schema/properties/deep': {},
+          '/memory/initial/deep': [[{ var: 'config.deep' }]],
+        },
+      })
+    );
+    let deep: JsonValue = 1;
+    for (let level = 0; level < 62; level += 1) deep = [deep];
+    const config = { ...RESTOCK_CONFIG, deep };
+    expect(validateConfig({ kind, config }).problems).toMatchObject([
+      { code: 'bad_memory', at: '/memory/initial' },
+    ]);
+  });
+
   test('refuses an initial memory outside its schema or its size', () => {
     const start = (edit: Record<string, JsonValue>) => {
       const kind = accepted(change({ kind: 'four-eyes', set: edit }));
@@ -252,6 +349,10 @@ describe('validateConfig', () => {
     expect(
       start({ '/memory/initial/proposal': { '-': ['a', 1] } })
     ).toMatchObject([{ code: 'bad_memory', at: '/memory/initial/proposal' }]);
+    const accents = { '/memory/initial/proposer': 'é'.repeat(20) };
+    expect(start({ ...accents, '/memory/max_bytes': 75 })).toMatchObject([
+      { code: 'bad_memory', at: '/memory/max_bytes' },
+    ]);
     expect(start({ '/memory/max_bytes': 8 })).toMatchObject([
       { code: 'bad_memory', at: '/memory/max_bytes' },
     ]);
@@ -309,6 +410,21 @@ describe('authorize', () => {
     ['constructor', person('ana'), 'forbidden'],
   ] as const)('%s by %j is %s', (type, principal, answer) => {
     expect(ask(type, principal)).toBe(answer);
+  });
+
+  test('a binding that is not exactly a principal authorizes nobody', () => {
+    const kind = accepted(kindJson('four-eyes'));
+    const holders: JsonObject[] = [
+      { type: 'user', id: 'ana', kind: 'human' },
+      { type: 'user', id: '' },
+    ];
+    for (const holder of holders) {
+      const roles = { proposer: [holder] };
+      const principal = person(String(holder.id));
+      expect(
+        authorize({ kind, config: { roles }, type: 'propose', principal })
+      ).toBe('forbidden');
+    }
   });
 
   test('a config with no roles authorizes nobody', () => {

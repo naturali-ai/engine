@@ -1,29 +1,35 @@
 import { ExpressionError } from '../expr/error';
 import { evaluate } from '../expr/evaluate';
 import {
-  canonicalJson,
-  CanonicalJsonError,
   isJsonObject,
   type JsonObject,
   type JsonValue,
+  measureJson,
 } from '../json';
 import { compileSchema } from '../schema';
+import { deadlineProblems } from './deadline';
 import { own } from './machine';
 import type { Kind } from './types';
 
 export type ConfigProblem = {
   code:
+    | 'bad_deadline'
     | 'bad_memory'
     | 'bad_role'
     | 'bad_value'
     | 'invariant_violated'
-    | 'not_canonical';
+    | 'not_canonical'
+    | 'too_large';
   /** A JSON Pointer: in the config, or in the kind for what the kind states. */
   at: string;
   message: string;
 };
 
-const isPrincipal = (value: JsonValue): boolean => {
+/** As much as a memory may take. */
+const MAX_CONFIG_BYTES = 64 * 1024;
+
+/** Who a role is bound to: exactly these two, and neither is empty. */
+export const isPrincipal = (value: JsonValue): boolean => {
   return (
     isJsonObject(value) &&
     Object.keys(value).length === 2 &&
@@ -121,23 +127,31 @@ const startMemory = (
     else memory[key] = answer.value;
   }
   if (problems.length > 0) return { memory, problems };
+  const size = measureJson(memory);
+  if ('error' in size) {
+    refuse('/initial', size.error);
+    return { memory, problems };
+  }
+  if (size.bytes > max_bytes) {
+    refuse('/max_bytes', `the initial memory has more than ${max_bytes} bytes`);
+  }
   for (const { at, message } of compileSchema(schema)(memory).mismatches) {
     refuse(`/initial${at}`, message);
-  }
-  if (new TextEncoder().encode(canonicalJson(memory)).length > max_bytes) {
-    refuse('/max_bytes', `the initial memory has more than ${max_bytes} bytes`);
   }
   return { memory, problems };
 };
 
-const canonicalProblem = (config: JsonValue): ConfigProblem | undefined => {
-  try {
-    canonicalJson(config);
-    return undefined;
-  } catch (error) {
-    if (!(error instanceof CanonicalJsonError)) throw error;
-    return { code: 'not_canonical', at: '/', message: error.message };
+const sizeProblem = (config: JsonValue): ConfigProblem | undefined => {
+  const size = measureJson(config);
+  if ('error' in size) {
+    return { code: 'not_canonical', at: '', message: size.error };
   }
+  if (size.bytes <= MAX_CONFIG_BYTES) return undefined;
+  return {
+    code: 'too_large',
+    at: '',
+    message: `a config has at most ${MAX_CONFIG_BYTES} bytes`,
+  };
 };
 
 /**
@@ -151,12 +165,18 @@ export const validateConfig = (args: {
   | { memory: JsonObject; problems: [] }
   | { memory: null; problems: ConfigProblem[] } => {
   const { kind, config } = args;
-  const canonical = canonicalProblem(config);
-  if (canonical) return { memory: null, problems: [canonical] };
+  const size = sizeProblem(config);
+  if (size) return { memory: null, problems: [size] };
   const values = valueProblems(kind, config);
-  if (values.length > 0) return { memory: null, problems: values };
+  if (values.length > 0 || !isJsonObject(config)) {
+    return { memory: null, problems: values };
+  }
   const start = startMemory(kind, config);
-  const problems = [...invariantProblems(kind, config), ...start.problems];
+  const problems = [
+    ...invariantProblems(kind, config),
+    ...deadlineProblems({ kind, scope: { config } }),
+    ...start.problems,
+  ];
   if (problems.length > 0) return { memory: null, problems };
   return { memory: start.memory, problems: [] };
 };

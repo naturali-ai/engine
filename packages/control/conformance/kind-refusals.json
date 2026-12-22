@@ -987,5 +987,441 @@
       "code": "bad_path",
       "at": "/machine/states/ordered/confirm/settle/0/when/==/0"
     }
+  },
+  {
+    "name": "a deadline that is text",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/after": "x"
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/machine/states/ordered/timeout/after"
+    }
+  },
+  {
+    "name": "a deadline that is a fraction",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/after": 1.5
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/machine/states/ordered/timeout/after"
+    }
+  },
+  {
+    "name": "a deadline that is zero",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/after": 0
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/machine/states/ordered/timeout/after"
+    }
+  },
+  {
+    "name": "a deadline that is a condition",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/after": {
+        "is_null": [1]
+      }
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/machine/states/ordered/timeout/after"
+    }
+  },
+  {
+    "name": "a deadline that is nothing",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/after": null
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/machine/states/ordered/timeout/after"
+    }
+  },
+  {
+    "name": "a deadline that is centuries",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/after": 1000000000000
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/machine/states/ordered/timeout/after"
+    }
+  },
+  {
+    "name": "an outcome with another ending",
+    "kind": "restock",
+    "set": {
+      "/events/settle/input/properties/outcome/enum": [
+        "done",
+        "cancelled",
+        "maybe"
+      ]
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue/on/settle/rows/0/settle"
+    }
+  },
+  {
+    "name": "an outcome no input can have",
+    "kind": "restock",
+    "set": {
+      "/events/settle/input/properties/outcome/type": "integer"
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue/on/settle/rows/0/settle"
+    }
+  },
+  {
+    "name": "an outcome that is an object",
+    "kind": "restock",
+    "set": {
+      "/events/settle/input/properties/outcome/enum": [
+        {
+          "toString": 1
+        },
+        "done"
+      ]
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/events/settle/input/properties/outcome/enum/0"
+    }
+  },
+  {
+    "name": "a constant that is an object",
+    "kind": "restock",
+    "set": {
+      "/config/properties/x": {
+        "const": {
+          "a": 1
+        }
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/config/properties/x/const"
+    }
+  },
+  {
+    "name": "a kind of principal that is an object",
+    "kind": "restock",
+    "set": {
+      "/roles/meter/principal_kind": [
+        {
+          "valueOf": 1
+        },
+        {
+          "valueOf": 1
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/roles/meter/principal_kind/0"
+    }
+  },
+  {
+    "name": "an event that agents may also send",
+    "kind": "restock",
+    "set": {
+      "/roles/other": {
+        "class": "actor",
+        "events": ["settle"],
+        "principal_kind": ["agent"]
+      }
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue/on/settle/rows/0/settle"
+    }
+  },
+  {
+    "name": "a wait that only an agent ends",
+    "kind": "restock",
+    "set": {
+      "/roles/reviewer/principal_kind": ["agent"]
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/review_silent"
+    }
+  },
+  {
+    "name": "two states that wait for each other",
+    "kind": "restock",
+    "set": {
+      "/machine/states/blind/on/tick/on_missing/to": "review_silent",
+      "/machine/states/review_silent/on/tick/on_missing/to": "blind"
+    },
+    "remove": [
+      "/machine/states/blind/timeout",
+      "/machine/states/review_silent/on/resolve"
+    ],
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/blind"
+    }
+  },
+  {
+    "name": "a refusal of the clock that waits",
+    "kind": "restock",
+    "set": {
+      "/machine/states/blind/on/tick/on_missing/status": "OK",
+      "/machine/states/blind/on/tick/refuse": [
+        {
+          "id": "hold",
+          "when": {
+            "==": [1, 2]
+          },
+          "reason": "no_reading"
+        }
+      ]
+    },
+    "remove": ["/machine/states/blind/timeout"],
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/blind"
+    }
+  },
+  {
+    "name": "a refusal with no condition",
+    "kind": "four-eyes",
+    "set": {
+      "/machine/states/proposed/on/approve/refuse/0/when": true
+    },
+    "problem": {
+      "code": "bad_rows",
+      "at": "/machine/states/proposed/on/approve/refuse/0/when"
+    }
+  },
+  {
+    "name": "an action that reads what nobody declared",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/action/order_qty": {
+        "var": "config.nothing"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/normal/on/tick/rows/0/action/order_qty"
+    }
+  },
+  {
+    "name": "a memory that reads what nobody declared",
+    "kind": "four-eyes",
+    "set": {
+      "/machine/states/idle/on/propose/rows/0/set/proposer": {
+        "var": "config.nothing"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/idle/on/propose/rows/0/set/proposer"
+    }
+  },
+  {
+    "name": "a default handler with a reason not declared",
+    "kind": "restock",
+    "set": {
+      "/machine/default/settle/rows/0/reason": "nope"
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/default/settle/rows/0/reason"
+    }
+  },
+  {
+    "name": "a default handler that reads what nobody declared",
+    "kind": "restock",
+    "set": {
+      "/memory/schema/properties/x": {
+        "type": "integer"
+      },
+      "/machine/default/settle/rows/0/set": {
+        "x": {
+          "var": "config.nothing"
+        }
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/default/settle/rows/0/set/x"
+    }
+  },
+  {
+    "name": "an event that is only inherited",
+    "kind": "restock",
+    "set": {
+      "/events/constructor": {
+        "class": "actor"
+      }
+    },
+    "problem": {
+      "code": "handler_missing",
+      "at": "/machine/states/normal/on/constructor"
+    }
+  },
+  {
+    "name": "the reason of a stopped line",
+    "kind": "restock",
+    "set": {
+      "/reasons/stopped": "x"
+    },
+    "problem": {
+      "code": "reserved",
+      "at": "/reasons/stopped"
+    }
+  },
+  {
+    "name": "two wrong places at once",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/status": "BAD",
+      "/machine/states/normal/on/tick/rows/1/status": "BAD"
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/normal/on/tick/rows/1/status"
+    }
+  },
+  {
+    "name": "two places outside the format at once",
+    "kind": "restock",
+    "set": {
+      "/key": "Bad Key",
+      "/version": 0
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/version"
+    }
+  },
+  {
+    "name": "a nested iterator",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "all": [
+            [],
+            {
+              "some": [[], true]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "nested_iterator",
+      "at": "/config_invariants/0/all/1"
+    }
+  },
+  {
+    "name": "an operator with too few arguments",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "<": [1]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_arity",
+      "at": "/config_invariants/0"
+    }
+  },
+  {
+    "name": "a text literal that is too long",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "is_null": [
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_literal",
+      "at": "/config_invariants/0/is_null/0"
+    }
+  },
+  {
+    "name": "an expression that is too deep",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+      ]
+    },
+    "problem": {
+      "code": "too_deep",
+      "at": "/config_invariants/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0/0"
+    }
+  },
+  {
+    "name": "a comparison of whole lists for each item",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "all": [
+            [],
+            {
+              "==": [
+                {
+                  "len": [
+                    {
+                      "set_union": [[], []]
+                    }
+                  ]
+                },
+                0
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "problem": {
+      "code": "too_costly",
+      "at": "/config_invariants"
+    }
+  },
+  {
+    "name": "a key with a slash",
+    "kind": "restock",
+    "set": {
+      "/config/a~1b~0c": 1
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/config/a~1b~0c"
+    }
+  },
+  {
+    "name": "a settle that nobody sends",
+    "kind": "restock",
+    "set": {
+      "/roles/reviewer/events": ["resolve"]
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue/on/settle/rows/0/settle"
+    }
   }
 ]

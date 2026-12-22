@@ -80,6 +80,14 @@ const isEqual = (args: { left: JsonValue; right: JsonValue }): boolean => {
   return left === right;
 };
 
+/** Operators that write each item to compare it: more work than one node. */
+export const COMPARES_ITEMS = [
+  'distinct_by',
+  'set_difference',
+  'set_intersection',
+  'set_union',
+];
+
 /** Negative, zero or positive, as `Array.prototype.sort` reads it. */
 const compare = ([left, right]: JsonValue[]): number => {
   refuseNull([left, right]);

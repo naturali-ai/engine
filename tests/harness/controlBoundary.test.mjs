@@ -22,7 +22,7 @@ const read = (...segments) => {
 const specifiersOf = (source) => {
   return [
     ...stripComments(source).matchAll(
-      /(?:\bfrom|\bimport|\brequire)\s*\(?\s*(['"`])([^'"`]+)\1/g
+      /(?:\bfrom|\bimport|\brequire(?:\.resolve)?)\s*\(?\s*(['"`])([^'"`]+)\1/g
     ),
   ].map(([, , specifier]) => {
     return specifier;
@@ -31,7 +31,7 @@ const specifiersOf = (source) => {
 
 /** What would make the same input answer differently, or reach the world. */
 const IMPURE =
-  /\bDate\.now\b|\bnew Date\(\s*\)|\bMath\.random\b|\b(?:process|globalThis|fetch|setTimeout|setInterval|performance)\b/g;
+  /\bDate\.now\b|\bnew Date\b(?!\s*\(\s*[^)\s])|(?<!new )\bDate\(|\bimport\s*\(\s*[^'"`\s]|\bMath\.random\b|\b(?:process|globalThis|fetch|setTimeout|setInterval|performance)\b/g;
 
 /** The only thing the core takes from `node:crypto`, which also has chance. */
 const HASH = /import \{ createHash \} from 'node:crypto';/g;
@@ -49,12 +49,15 @@ const coreOffences = ({ file, source }) => {
 };
 
 /** Only the public entry: never a file inside the package. */
-const hostOffences = (source) => {
+const hostOffences = ({ file, source }) => {
   return specifiersOf(source).filter((specifier) => {
     return (
       /^@naturali\/control\/./.test(specifier) ||
       /(?:^|\/)packages\/control(?:\/|$)/.test(specifier) ||
-      /^\.\.?\/(?:.*\/)?control\/(?:src|dist)(?:\/|$)/.test(specifier)
+      (specifier.startsWith('.') &&
+        path
+          .resolve(path.dirname(file), specifier)
+          .startsWith(`${controlDir}${path.sep}`))
     );
   });
 };
@@ -84,7 +87,8 @@ describe('control core', () => {
         import type { X } from "@naturali/engine-postgresdb";
         import 'dotenv';
         await import('node:net');
-        const at = Date.now() + Math.random() + new Date();
+        const at = Date.now() + Math.random() + new Date() + new Date + Date();
+        await import(name);
         import { digest } from './digest';
         import { db } from '../../server/src/db';
         import { digest } from './kind/../digest';
@@ -102,7 +106,10 @@ describe('control core', () => {
         'node:crypto',
         'Date.now',
         'Math.random',
-        'new Date()',
+        'new Date',
+        'new Date',
+        'Date(',
+        'import(n',
       ]
     );
   });
@@ -126,13 +133,23 @@ describe('control core', () => {
 describe('control hosts', () => {
   test('the matcher sees a planted import of an inner file', () => {
     assert.deepEqual(
-      hostOffences(`
+      hostOffences({
+        file: path.join(packagesDir, 'server/src/lib/host.ts'),
+        source: `
         import { digest } from '@naturali/control/dist/digest.mjs';
-        import { digest } from '../../control/src/digest';
+        import { digest } from '../../../control/src/digest';
+        import kind from '../../../control/./conformance/kinds/restock.json';
+        require.resolve('../../../control//src/digest');
         import { digest } from '@naturali/control';
         import { x } from '../control';
-      `),
-      ['@naturali/control/dist/digest.mjs', '../../control/src/digest']
+      `,
+      }),
+      [
+        '@naturali/control/dist/digest.mjs',
+        '../../../control/src/digest',
+        '../../../control/./conformance/kinds/restock.json',
+        '../../../control//src/digest',
+      ]
     );
   });
 
@@ -147,7 +164,7 @@ describe('control hosts', () => {
     }
     assert.ok(files.length > 0);
     for (const file of files) {
-      assert.deepEqual(hostOffences(read(file)), [], file);
+      assert.deepEqual(hostOffences({ file, source: read(file) }), [], file);
     }
   });
 });

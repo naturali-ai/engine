@@ -90,3 +90,15 @@ export const canonicalJson = (value: JsonValue): string => {
   write({ writer, value, depth: 1 });
   return writer.text;
 };
+
+/** The bytes a value takes, or why it has no canonical form. */
+export const measureJson = (
+  value: JsonValue
+): { bytes: number } | { error: string } => {
+  try {
+    return { bytes: new TextEncoder().encode(canonicalJson(value)).length };
+  } catch (error) {
+    if (!(error instanceof CanonicalJsonError)) throw error;
+    return { error: error.message };
+  }
+};

@@ -17,7 +17,7 @@ export const commit = (args: {
   value: JsonValue;
   salt: Uint8Array;
 }): string => {
-  if (args.salt.length !== SALT_BYTES) {
+  if (args.salt.byteLength !== SALT_BYTES) {
     throw new RangeError(`a salt has ${SALT_BYTES} bytes`);
   }
   const hash = createHash('sha256')

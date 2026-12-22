@@ -1,4 +1,5 @@
-import { canonicalJson, CanonicalJsonError, type JsonValue } from '../json';
+import { type JsonValue, measureJson } from '../json';
+import { deadlineProblems } from './deadline';
 import { expressionProblems } from './expressions';
 import { flowProblems } from './flow';
 import { readFormat } from './format';
@@ -10,18 +11,16 @@ import type { Kind } from './types';
 const MAX_KIND_BYTES = 256 * 1024;
 
 const sizeProblem = (value: JsonValue): KindProblem | undefined => {
-  try {
-    const text = canonicalJson(value);
-    if (new TextEncoder().encode(text).length <= MAX_KIND_BYTES) return;
-    return {
-      code: 'too_large',
-      at: '/',
-      message: `a kind has at most ${MAX_KIND_BYTES} bytes`,
-    };
-  } catch (error) {
-    if (!(error instanceof CanonicalJsonError)) throw error;
-    return { code: 'not_canonical', at: '/', message: error.message };
+  const size = measureJson(value);
+  if ('error' in size) {
+    return { code: 'not_canonical', at: '', message: size.error };
   }
+  if (size.bytes <= MAX_KIND_BYTES) return undefined;
+  return {
+    code: 'too_large',
+    at: '',
+    message: `a kind has at most ${MAX_KIND_BYTES} bytes`,
+  };
 };
 
 /** Each place is reported once for each rule it breaks. */
@@ -36,8 +35,8 @@ const distinct = (problems: KindProblem[]): KindProblem[] => {
 };
 
 /**
- * What publication refuses. The flow of the machine is read only once every
- * name resolves, so a kind may show new problems after the first are solved.
+ * What publication refuses. The machine is followed only once every name
+ * resolves, so a kind may show new problems after the first are solved.
  */
 export const validateKind = (
   value: JsonValue
@@ -51,8 +50,11 @@ export const validateKind = (
     ...structureProblems(kind),
     ...expressionProblems(kind),
   ];
-  const problems =
-    parts.length > 0 ? distinct(parts) : distinct(flowProblems(kind));
+  const problems = distinct(
+    parts.length > 0
+      ? parts
+      : [...flowProblems(kind), ...deadlineProblems({ kind, scope: {} })]
+  );
   return problems.length > 0
     ? { kind: null, problems }
     : { kind, problems: [] };

@@ -1,4 +1,5 @@
 import { isJsonObject, type JsonObject } from '../json';
+import { isPrincipal } from './config';
 import { own } from './machine';
 import type { Kind, PrincipalKind } from './types';
 
@@ -36,6 +37,7 @@ export const authorize = (args: {
       Array.isArray(holders) &&
       holders.some((holder) => {
         return (
+          isPrincipal(holder) &&
           isJsonObject(holder) &&
           holder.type === principal.type &&
           holder.id === principal.id

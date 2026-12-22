@@ -5,6 +5,7 @@ export type KindProblem = {
     | ExpressionProblem['code']
     | 'bad_action'
     | 'bad_clock'
+    | 'bad_deadline'
     | 'bad_format'
     | 'bad_role'
     | 'bad_rows'
@@ -18,7 +19,7 @@ export type KindProblem = {
     | 'too_costly'
     | 'too_large'
     | 'undeclared';
-  /** Where in the kind, as a JSON Pointer; an expression continues it. */
+  /** A JSON Pointer in the kind; inside an expression, `/operator/argument`. */
   at: string;
   message: string;
 };

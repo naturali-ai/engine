@@ -34,7 +34,7 @@ more than 2^20 characters.
 
 `checkExpression({ expression, roots })` runs at publication. It answers the
 problems it finds, each with its place, and a bound on the nodes one evaluation
-can visit. It does not look inside a part it refuses. It refuses:
+can visit, where a set operator or `distinct_by` counts as 256. It does not look inside a part it refuses. It refuses:
 
 - a `var` that is not a literal, declared path of at most 1024 characters, made
   of names (`[A-Za-z_][A-Za-z0-9_-]*`) joined by dots, or that names a whole
@@ -61,9 +61,8 @@ JSON Pointer and a message. The flow of the machine is read once every name and
 expression is accepted. It follows the machine without reading its conditions,
 so for any config and any evidence:
 
-- no state where the clock can answer `WAIT` and stay depends on evidence alone
-  to be left: it has a timeout, or an event that only people send and that needs
-  no input;
+- the clock cannot answer `WAIT` forever, in a state or among several, where no
+  timeout leads out and no event that only people send, and that needs no input;
 - an action leads to another state that has a timeout, and none is decided while
   another is open;
 - an open action ends by evidence (`confirm`), or by a person, in a row with
@@ -81,18 +80,24 @@ A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
 `additionalProperties` (a boolean), `items`, `minItems`, `maxItems`,
 `minLength`, `maxLength`, `minimum`, `maximum`, `exclusiveMinimum` and
-`exclusiveMaximum`. So does the schema of the memory.
+`exclusiveMaximum`. `enum` and `const` hold scalars. So does the schema of the
+memory.
 
 `validateConfig({ kind, config })` runs when a line is created. It answers the
-declared memory the line starts with, or the problems. Every role of the kind is
-bound to at least one `{ type, id }`.
+declared memory the line starts with, or the problems. A config has at most 64
+KiB, and binds every role of the kind to at least one `{ type, id }`.
+
+A deadline is a whole number of seconds, from 1 to 10^9. A constant one is
+checked with the kind, and one that reads only the config, with the config. One
+that reads the memory is not checked here.
 
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
 Only a provisioner sends `close`, and nobody sends a clock. The host takes
 `principal` from the credential, never from the request.
 
-`conformance/kind-refusals.json` holds one invalid kind for each refusal, as an
-edit of one of the two kinds.
+`conformance/kind-refusals.json` holds invalid kinds, each as an edit of one of
+the two kinds and the problem it has. The two refusals of the whole document,
+`too_large` and `not_canonical`, are not there.
 
 ## Digests
 
