@@ -10,3 +10,17 @@ import type { db } from '../db';
 export type ResourceIncludes = NonNullable<
   NonNullable<Parameters<(typeof db)['Project']['findOne']>[0]>['include']
 >;
+
+/**
+ * A has-many include whose rows reach an answer, in creation order: Postgres
+ * answers joined rows in any order.
+ */
+export const orderedHasMany = <TInclude extends { model: unknown; as: string }>(
+  include: TInclude
+) => {
+  return {
+    ...include,
+    separate: true,
+    order: [['id', 'ASC'] as [string, string]],
+  };
+};

@@ -10,6 +10,7 @@ import {
   collectApplyAuthorizationRequests,
 } from './formationsAuthorization';
 import { applyFormationConditions } from './formationsConditions';
+import { findFormationResources } from './formationsResources';
 import {
   redactPlanChanges,
   redactSensitiveOutputs,
@@ -29,7 +30,7 @@ import {
   type PlanResult,
   planResultToWire,
 } from './formationsTypes';
-import type { ResourceIncludes } from './modelIncludes';
+import { orderedHasMany, type ResourceIncludes } from './modelIncludes';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
 import { rowSrn } from './srnNames';
@@ -138,10 +139,9 @@ const mapFormation = (
 const getFormationIncludes = (includeResources = false): ResourceIncludes => {
   const includes: ResourceIncludes = [{ model: db.Project, as: 'project' }];
   if (includeResources) {
-    includes.push({
-      model: db.FormationResource,
-      as: 'formationResources',
-    });
+    includes.push(
+      orderedHasMany({ model: db.FormationResource, as: 'formationResources' })
+    );
   }
   return includes;
 };
@@ -336,8 +336,8 @@ export const updateFormation = async (args: {
     throw notFound({ noun: 'Formation', id: args.id });
   }
 
-  const existingResources = await db.FormationResource.findAll({
-    where: { formationId: formation.id as number },
+  const existingResources = await findFormationResources({
+    formationId: formation.id as number,
   });
 
   // Ahead of the operation row and the `updating` status, so a refused update

@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { orderedHasMany } from './modelIncludes';
 import { emptyPage, paginatedList } from './pagination';
 import { projectScopeWhere } from './projectScope';
 import type { RecordedIdKey } from './usageNarrowings';
@@ -178,11 +179,11 @@ const eventIncludes = (args: { orchestrationId?: number }) => {
             required: true,
           },
         ]),
-    {
+    orderedHasMany({
       model: db.UsageComponent,
       as: 'components',
       include: [{ model: db.PriceBook, as: 'price' }],
-    },
+    }),
   ];
 };
 
