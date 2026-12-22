@@ -1,6 +1,6 @@
 {
   "name": "@naturali/engine-sdk",
-  "version": "0.193.3",
+  "version": "0.194.0",
   "description": "TypeScript SDK for naturali engine. The self-hosted backend for AI applications. Ship the product, not the plumbing.",
   "keywords": [
     "ai-agents",
@@ -49,10 +49,10 @@
   "devDependencies": {
     "@hey-api/openapi-ts": "^0.99.0",
     "@ttoss/config": "^4.0.1",
-    "@ttoss/openapi-codegen": "^0.10.1",
+    "@ttoss/openapi-codegen": "^0.10.2",
     "@types/node": "^26.6.4",
-    "tsdown": "^0.23.0",
-    "tsx": "^4.23.15",
+    "tsdown": "^0.23.11",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3"
   },
   "dependencies": {

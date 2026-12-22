@@ -41,12 +41,16 @@ export type ActorTokenAuthConfig = {
 /** The token the direct call's caller sent, to an origin the call lists. */
 export type CallerTokenAuthConfig = { type: 'caller_token' };
 
+/** The deployment's signed assertion of which tool sent the request. */
+export type ToolAssertionAuthConfig = { type: 'tool_assertion' };
+
 export type HttpToolAuthConfig =
   | AwsSigV4AuthConfig
   | GcpServiceAccountAuthConfig
   | OauthConnectionAuthConfig
   | ActorTokenAuthConfig
-  | CallerTokenAuthConfig;
+  | CallerTokenAuthConfig
+  | ToolAssertionAuthConfig;
 
 export const asString = (value: unknown): string | undefined => {
   return typeof value === 'string' && value ? value : undefined;
@@ -121,7 +125,7 @@ export const parseHttpToolAuthConfig = (
     const audience = asString(value.audience);
     return audience ? { type, audience } : undefined;
   }
-  if (type === 'caller_token') return { type };
+  if (type === 'caller_token' || type === 'tool_assertion') return { type };
 
   return undefined;
 };
@@ -151,6 +155,20 @@ const requireField = (args: {
   }
 };
 
+/**
+ * A signature over a hash of the exact payload, but in multipart mode `fetch`
+ * generates the body and boundary itself, so the wire bytes are unknowable at
+ * signing time and the receiver always rejects it.
+ */
+const refuseMultipart = (args: AuthValidatorArgs): void => {
+  if (args.bodyMode === 'multipart') {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      `execute.auth type ${args.auth.type} does not support body_mode "multipart"; the request payload must be hashable at signing time.`
+    );
+  }
+};
+
 const validateAwsSigV4Auth = (args: AuthValidatorArgs): void => {
   const { target } = args;
   requireField({ value: args.auth.region, field: 'region', target });
@@ -166,15 +184,7 @@ const validateAwsSigV4Auth = (args: AuthValidatorArgs): void => {
     target,
   });
 
-  // SigV4 signs a hash of the exact payload, but in multipart mode `fetch`
-  // generates the body and boundary itself — the wire bytes are unknowable at
-  // signing time, so the signature is always rejected upstream.
-  if (args.bodyMode === 'multipart') {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      'execute.auth type aws_sigv4 does not support body_mode "multipart"; the request payload must be hashable at signing time.'
-    );
-  }
+  refuseMultipart(args);
 };
 
 const validateGcpAuth = (args: AuthValidatorArgs): void => {
@@ -236,6 +246,7 @@ const AUTH_VALIDATORS: Record<
   },
   actor_token: validateActorTokenAuth,
   caller_token: () => {},
+  tool_assertion: refuseMultipart,
 };
 
 /**

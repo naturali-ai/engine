@@ -1,7 +1,5 @@
 import createDebug from 'debug';
 
-import { db } from '../db';
-import { resolveSenderAuthority } from './assertionSender';
 import { withOutboundToolHeaders } from './causationHeader';
 import { fetchWithEgressGuard } from './egressFetch';
 import { NATURALI_ENGINE_TOOL_CALL_TIMEOUT_MS } from './externalToolCall';
@@ -12,6 +10,7 @@ import {
   toolAssertionHeaders,
   type ToolAssertionIdentity,
 } from './toolAssertion';
+import { toolAssertionIdentityOf } from './toolAssertionIdentity';
 import { applyHttpToolAuth, mergeAuthHeaders } from './toolAuth';
 import { parseMcpToolAuthConfig } from './toolAuthConfig';
 import { buildContextHeaders } from './toolContext';
@@ -88,32 +87,6 @@ const actorAuthorizer = async (args: {
   return authorize;
 };
 
-const identityOf = async (args: {
-  mcp: McpConfig;
-  meter: ToolExecutionMeter;
-  toolContext?: Record<string, string>;
-}): Promise<ToolAssertionIdentity> => {
-  const project = await db.Project.findByPk(args.meter.projectId, {
-    attributes: ['publicId'],
-  });
-  if (!project) {
-    throw new Error(`Tool project ${args.meter.projectId} does not exist.`);
-  }
-  return {
-    toolId: args.meter.toolId,
-    projectId: project.publicId,
-    agentId: args.meter.attribution.agentId,
-    generationId: args.meter.attribution.generationId,
-    workId: args.meter.workId,
-    context: args.toolContext,
-    authority: await resolveSenderAuthority({
-      sender: args.meter.sender,
-      projectPublicId: project.publicId,
-    }),
-    forwardPrincipal: args.mcp.forward_principal === true,
-  };
-};
-
 /**
  * Resolves the binding's `{{secret:}}` and `{{context:}}` references and adds
  * the context headers, at the point of use, so the stored config keeps the
@@ -161,7 +134,10 @@ export const openMcpTransport = async (args: {
   }
   // Validated here so a bad name fails before the first request, not on it.
   toolAssertionHeaderName();
-  const identity = await identityOf(args);
+  const identity = await toolAssertionIdentityOf({
+    ...args,
+    forwardPrincipal: args.mcp.forward_principal === true,
+  });
   log(
     'openMcpTransport: toolId=%s projectId=%s',
     identity.toolId,

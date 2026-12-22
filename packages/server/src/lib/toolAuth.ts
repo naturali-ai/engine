@@ -2,6 +2,8 @@ import { mintActorAccessToken } from './actorIssuer';
 import { findTokenActor } from './actorTokenSubject';
 import type { AgentAuthority } from './agentAuthority';
 import { resolveOauthConnectionAccessToken } from './oauthConnectionTokens';
+import { toolAssertionHeaders } from './toolAssertion';
+import { toolAssertionIdentityOf } from './toolAssertionIdentity';
 import { signAwsSigV4 } from './toolAuthAwsSigV4';
 import {
   type ActorTokenAuthConfig,
@@ -10,6 +12,7 @@ import {
   toolAuthFailed,
 } from './toolAuthConfig';
 import { getGcpAccessToken } from './toolAuthGcp';
+import type { ToolExecutionMeter } from './usageToolRecording';
 import type { WorkAuthority } from './workAuthority';
 
 export { signAwsSigV4 } from './toolAuthAwsSigV4';
@@ -39,6 +42,11 @@ export type HttpToolAuthIdentity = {
   authority: WorkAuthority | null;
   agentAuthority?: AgentAuthority;
   callerCredential?: CallerCredential;
+  /** The call a `tool_assertion` names. */
+  assertion?: {
+    meter: ToolExecutionMeter;
+    toolContext?: Record<string, string>;
+  };
 };
 
 const actorTokenHeaders = async (args: {
@@ -104,6 +112,33 @@ const callerTokenHeaders = (args: {
   return { Authorization: `Bearer ${credential.token}` };
 };
 
+const assertionHeaders = async (args: {
+  url: string;
+  body?: string;
+  identity?: HttpToolAuthIdentity;
+}): Promise<Record<string, string>> => {
+  const assertion = args.identity?.assertion;
+  const headers = assertion
+    ? toolAssertionHeaders({
+        identity: await toolAssertionIdentityOf({
+          ...assertion,
+          forwardPrincipal: false,
+        }),
+        url: args.url,
+        body: args.body ?? '',
+      })
+    : {};
+  // Unlike an `mcp` tool, this one asked to be signed: never sent bare.
+  if (Object.keys(headers).length === 0) {
+    throw toolAuthFailed({
+      message:
+        'execute.auth tool_assertion needs a signing key, and this deployment has none.',
+      meta: { reason: 'tool_assertion_not_configured' },
+    });
+  }
+  return headers;
+};
+
 /**
  * Computes the credential headers for one request. Returns only the headers to
  * merge — the caller owns the request, so signing stays a pure function of the
@@ -144,6 +179,14 @@ export const applyHttpToolAuth = async (args: {
 
   if (args.auth.type === 'caller_token') {
     return callerTokenHeaders({ url: args.url, identity: args.identity });
+  }
+
+  if (args.auth.type === 'tool_assertion') {
+    return assertionHeaders({
+      url: args.url,
+      body: args.body,
+      identity: args.identity,
+    });
   }
 
   if (args.auth.type === 'aws_sigv4') {
