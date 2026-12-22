@@ -290,6 +290,7 @@ describe('stored work authority', () => {
       });
       await expect(
         callTool({
+          toolContext: undefined,
           attribution: {},
           guardrails: 'apply',
           projectId: project!.id as number,
@@ -319,6 +320,7 @@ describe('stored work authority', () => {
         where: { publicId: projectId },
       });
       return callTool({
+        toolContext: undefined,
         attribution: {},
         guardrails: 'apply',
         projectId: project!.id as number,

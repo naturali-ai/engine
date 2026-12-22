@@ -1092,6 +1092,7 @@ const resolvePipelineTool = (
     callerProjectId?: number;
     authority: WorkAuthority | null;
     remainingDepth?: number;
+    toolContext: Record<string, string> | undefined;
     attribution: ToolCallAttribution;
     agentAuthority?: AgentAuthority;
   }
@@ -1126,6 +1127,7 @@ const resolvePipelineTool = (
         input,
         authority: args.authority,
         remainingDepth: args.remainingDepth,
+        toolContext: args.toolContext,
         attribution: args.attribution,
         agentAuthority: args.agentAuthority,
         abortSignal: options?.abortSignal,
@@ -1287,6 +1289,7 @@ const resolveUngatedToolByType = async (
           callerProjectId: args.callerProjectId,
           authority: args.authority,
           remainingDepth: args.remainingDepth,
+          toolContext: args.toolContext,
           attribution: args.attribution,
           agentAuthority: args.agentAuthority,
         }),
