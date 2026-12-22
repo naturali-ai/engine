@@ -2,14 +2,22 @@ import type { playbookCaseFrontier } from './playbookCaseReads';
 import type { PlaybookCaseRow } from './playbookCaseStore';
 import { missingInstructions } from './playbookMissingInstructions';
 import type { PlaybookNodeView } from './playbookState';
+import {
+  caseChangesText,
+  type TurnCaseChange,
+} from './playbookTurnCaseChanges';
 
 /** At most this many characters of case instructions a turn injects. */
 export const MAX_TURN_CASE_INSTRUCTIONS = 20_000;
 
-/** A case a turn works on, with what it needs now and its nodes' states. */
-export type TurnCase = { row: PlaybookCaseRow } & Awaited<
-  ReturnType<typeof playbookCaseFrontier>
->;
+/**
+ * A case a turn works on, with what it needs now, its nodes' states and what
+ * others changed in it since the session's last answer.
+ */
+export type TurnCase = {
+  row: PlaybookCaseRow;
+  changes: TurnCaseChange[];
+} & Awaited<ReturnType<typeof playbookCaseFrontier>>;
 
 const nodeStanding = (view: PlaybookNodeView): string => {
   const why = [
@@ -85,6 +93,10 @@ export const turnCasesText = (cases: TurnCase[]): string | null => {
   if (cases.length === 0) return null;
   const sections = cases.map((turnCase) => {
     const { row, nodes, definitions } = turnCase;
+    const changes = caseChangesText({
+      casePublicId: row.publicId,
+      changes: turnCase.changes,
+    });
     const lines = missingInstructions({
       caseId: row.publicId,
       waves: [nodes],
@@ -97,6 +109,7 @@ export const turnCasesText = (cases: TurnCase[]): string | null => {
     });
     return [
       `Case ${row.publicId} (playbook ${row.playbook.name}, playbook_id ${row.playbook.publicId}, subject ${row.subject}) ${headline(turnCase)}`,
+      ...(changes === null ? [] : [changes]),
       ...lines,
     ].join('\n\n');
   });

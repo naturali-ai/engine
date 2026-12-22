@@ -33,6 +33,7 @@
     "lint-openapi": "spectral lint src/rest/openapi/**/*.yaml",
     "queue-soak": "tsx scripts/orchestrationQueueSoak.ts",
     "mutation": "stryker run",
+    "eval:live": "jest --projects tests/eval --testMatch '**/*.live.ts'",
     "test": "jest --projects tests/unit",
     "test:heap": "node scripts/checkTestHeap.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests/tsconfig.json"

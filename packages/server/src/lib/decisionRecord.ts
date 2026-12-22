@@ -175,6 +175,8 @@ export type DecisionSettledHandler = (args: {
   row: DecisionRow;
   /** The answering request's `tool_context`, held only for this call. */
   toolContext?: Record<string, string>;
+  /** The generation whose tool call answered it (`writingGenerationOf`). */
+  answeringGenerationId?: string | null;
 }) => Promise<void>;
 
 const settledHandlers: DecisionSettledHandler[] = [];
@@ -219,10 +221,9 @@ export const registerDecisionChainAdvancer = (advancer: ChainAdvancer) => {
  * approved step with steps left asks the next, anything else resumes the
  * work. A failed chained decision resumes it too, as a refusal.
  */
-export const settleHeldWork = async (args: {
-  row: DecisionRow;
-  toolContext?: Record<string, string>;
-}): Promise<void> => {
+export const settleHeldWork = async (
+  args: Parameters<DecisionSettledHandler>[0]
+): Promise<void> => {
   const { row } = args;
   const settlement = chainSettlementOf(row);
   if (settlement === 'gate') return;
@@ -253,6 +254,7 @@ export const settleHeldWork = async (args: {
 export const announceDecision = async (args: {
   decisionDbId: number;
   toolContext?: Record<string, string>;
+  answeringGenerationId?: string | null;
 }): Promise<void> => {
   const row = await decisions.reload({ id: args.decisionDbId });
   /* istanbul ignore next -- every caller announces a status it just wrote. */
@@ -270,7 +272,11 @@ export const announceDecision = async (args: {
       await handler({ row });
     }
   }
-  await settleHeldWork({ row, toolContext: args.toolContext });
+  await settleHeldWork({
+    row,
+    toolContext: args.toolContext,
+    answeringGenerationId: args.answeringGenerationId,
+  });
 };
 
 /** What a machine left when it escalated: its answers, or why it gave none. */
