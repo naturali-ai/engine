@@ -321,8 +321,8 @@ importers:
         specifier: workspace:*
         version: link:../sdk
       '@ttoss/auth-core':
-        specifier: ^0.33.0
-        version: 0.33.0
+        specifier: ^0.35.0
+        version: 0.35.0
       '@ttoss/logger':
         specifier: ^0.10.0
         version: 0.10.0
@@ -474,8 +474,8 @@ importers:
         specifier: ^0.2.0
         version: 0.2.0(@jest/globals@30.5.2(supports-color@8.1.1))
       '@ttoss/auth-core':
-        specifier: ^0.33.0
-        version: 0.33.0
+        specifier: ^0.35.0
+        version: 0.35.0
       '@ttoss/egress':
         specifier: ^0.3.1
         version: 0.3.1
@@ -483,14 +483,14 @@ importers:
         specifier: ^0.15.4
         version: 0.15.4(supports-color@8.1.1)
       '@ttoss/http-server-auth':
-        specifier: ^0.16.0
-        version: 0.16.0(@ttoss/http-server@0.15.4(supports-color@8.1.1))
+        specifier: ^0.17.0
+        version: 0.17.0(@ttoss/http-server@0.15.4(supports-color@8.1.1))
       '@ttoss/http-server-mcp':
-        specifier: ^0.46.0
-        version: 0.46.0(supports-color@8.1.1)
+        specifier: ^0.48.3
+        version: 0.48.3(supports-color@8.1.1)
       '@ttoss/http-server-mcp-openapi':
-        specifier: ^0.13.1
-        version: 0.13.1(supports-color@8.1.1)
+        specifier: ^0.14.10
+        version: 0.14.10(supports-color@8.1.1)
       '@ttoss/iam':
         specifier: ^0.7.0
         version: 0.7.0
@@ -5095,11 +5095,8 @@ packages:
       '@jest/globals':
         optional: true
 
-  '@ttoss/auth-core@0.28.1':
-    resolution: {integrity: sha512-y8rEW4bYs/W2sVu6/ZiOMrUJvC/QtBYxCIJOZ5ssRRirLLlw5qr/5F6mbLzXvVr3HVtEZYeQa7Kf4BQP0IuPLA==}
-
-  '@ttoss/auth-core@0.33.0':
-    resolution: {integrity: sha512-3L8Meb//rw6AQdUqssizDZSoGkEo44q0dBe3+ittNFkkiZToxgPqSOZuTmF6MpX4UjYoFnvxHhkhE0OM2BT/rQ==}
+  '@ttoss/auth-core@0.35.0':
+    resolution: {integrity: sha512-fYo2BFZnOb+ZwCwKfsmBMr5pkGvRch+x2o9J2JoDwloeOskReKRj2EFfGGA1o2jXyvBmUWNtBt0gJscbHwxE/A==}
 
   '@ttoss/config@4.0.1':
     resolution: {integrity: sha512-Z3eCsqiQavgHemt5q1kpCS/1KFyAD6WMY1fssSop+nO/O3pXnpLVf9TaMrrn+CYo4S/UC3ylPlL4Z4dHS3rXcA==}
@@ -5116,21 +5113,16 @@ packages:
     peerDependencies:
       eslint: ^10
 
-  '@ttoss/http-server-auth@0.13.1':
-    resolution: {integrity: sha512-LDuT6OuN9TwAeuOvehhV6gNDXomYn8K5wqbgDW5QhcvEPXVTfXzZtPqfryJefrdY862P04bPSI9L6zJCE7wUIw==}
-    peerDependencies:
-      '@ttoss/http-server': ^0.15.1
-
-  '@ttoss/http-server-auth@0.16.0':
-    resolution: {integrity: sha512-eKFIsADqoKIb4vPjy5GeEXDBf28LuQbU8eGwLAqmueVqVRbUwLRKpZ9jWtz2R7DSY14uRmmPPyi/piVumxGKXw==}
+  '@ttoss/http-server-auth@0.17.0':
+    resolution: {integrity: sha512-wLSA3eOHKpC4zNY+ADr+UZFk+Khf3fnmJar83bHZa6zxJdHG3SArq9uqKtxyFl+3prkCNZ1wGO4wDnErUIwrwQ==}
     peerDependencies:
       '@ttoss/http-server': ^0.15.4
 
-  '@ttoss/http-server-mcp-openapi@0.13.1':
-    resolution: {integrity: sha512-kLWXUBJpESno/97B01E+d38Rgh2xUdSfyyhYUhNE8A0hZKEAwYhI4IS+UbptI+ls/C1bLPOYaSpesGu+VFLmMA==}
+  '@ttoss/http-server-mcp-openapi@0.14.10':
+    resolution: {integrity: sha512-u6BwVdlYls7IwmTaMz/Muxo727MferhNPvoVsI+o+aQDS+9cFneVaS9Ha93DgJTTmvuhLOg0tazf/pfjGx+zBA==}
 
-  '@ttoss/http-server-mcp@0.46.0':
-    resolution: {integrity: sha512-parjCf4hnTU5hg6wRLvXLxECH8cJ4rj2NwsQE7o1lbYjantwwatVHD5SzTNjg9594RnbyfUbGWUo0I7h7TY8yA==}
+  '@ttoss/http-server-mcp@0.48.3':
+    resolution: {integrity: sha512-DAe9Nn4SKWAkJnkFdiezC+n1Fl6IPN7D2sjMTD5x7KJ2I/5ESNvXP0LnWwxIZc36wDVhDrjS3GO4DC5uodGyQg==}
 
   '@ttoss/http-server@0.15.4':
     resolution: {integrity: sha512-ylpUILQuLVjOpbKtyFTmFhzwnlG1kYsvYSumrtl6VZuMNGLnZoNqxGANK4hcJQ00Ep4p4AMCwuweNPAyeON1Lw==}
@@ -19797,13 +19789,7 @@ snapshots:
     optionalDependencies:
       '@jest/globals': 30.5.2(supports-color@8.1.1)
 
-  '@ttoss/auth-core@0.28.1':
-    dependencies:
-      '@ttoss/errors': 0.5.1
-      aws-jwt-verify: 5.2.1
-      jose: 6.2.12
-
-  '@ttoss/auth-core@0.33.0':
+  '@ttoss/auth-core@0.35.0':
     dependencies:
       '@ttoss/errors': 0.5.1
       aws-jwt-verify: 5.2.1
@@ -19870,30 +19856,25 @@ snapshots:
       - supports-color
       - ts-jest
 
-  '@ttoss/http-server-auth@0.13.1(@ttoss/http-server@0.15.4(supports-color@8.1.1))':
+  '@ttoss/http-server-auth@0.17.0(@ttoss/http-server@0.15.4(supports-color@8.1.1))':
     dependencies:
-      '@ttoss/auth-core': 0.28.1
+      '@ttoss/auth-core': 0.35.0
       '@ttoss/http-server': 0.15.4(supports-color@8.1.1)
 
-  '@ttoss/http-server-auth@0.16.0(@ttoss/http-server@0.15.4(supports-color@8.1.1))':
-    dependencies:
-      '@ttoss/auth-core': 0.33.0
-      '@ttoss/http-server': 0.15.4(supports-color@8.1.1)
-
-  '@ttoss/http-server-mcp-openapi@0.13.1(supports-color@8.1.1)':
+  '@ttoss/http-server-mcp-openapi@0.14.10(supports-color@8.1.1)':
     dependencies:
       '@ttoss/http-server': 0.15.4(supports-color@8.1.1)
-      '@ttoss/http-server-mcp': 0.46.0(supports-color@8.1.1)
+      '@ttoss/http-server-mcp': 0.48.3(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  '@ttoss/http-server-mcp@0.46.0(supports-color@8.1.1)':
+  '@ttoss/http-server-mcp@0.48.3(supports-color@8.1.1)':
     dependencies:
       '@modelcontextprotocol/node': 2.1.2(@modelcontextprotocol/server@2.4.0)
       '@modelcontextprotocol/server': 2.4.0
-      '@ttoss/auth-core': 0.28.1
+      '@ttoss/auth-core': 0.35.0
       '@ttoss/http-server': 0.15.4(supports-color@8.1.1)
-      '@ttoss/http-server-auth': 0.13.1(@ttoss/http-server@0.15.4(supports-color@8.1.1))
+      '@ttoss/http-server-auth': 0.17.0(@ttoss/http-server@0.15.4(supports-color@8.1.1))
       '@ttoss/i18n-core': 0.10.1
       zod: 4.6.7
     transitivePeerDependencies:
