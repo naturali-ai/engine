@@ -1,3 +1,4 @@
+import { countSchemas } from '../schema';
 import { confirmsOf, handlerIn, handlersOf, own } from './machine';
 import type { KindProblem } from './problem';
 import type { Kind } from './types';
@@ -150,9 +151,34 @@ const coverProblems = (kind: Kind): KindProblem[] => {
   });
 };
 
+/** What a line holds is small, and ajv compiles a schema by recursion. */
+const MAX_SCHEMAS = 512;
+
+const schemaProblems = (kind: Kind): KindProblem[] => {
+  const places = [
+    { at: '/config', schema: kind.config },
+    { at: '/memory/schema', schema: kind.memory.schema },
+    ...Object.entries(kind.events).map(([event, { input }]) => {
+      return { at: `/events/${event}/input`, schema: input };
+    }),
+  ];
+  return places
+    .filter(({ schema }) => {
+      return countSchemas(schema) > MAX_SCHEMAS;
+    })
+    .map(({ at }) => {
+      return {
+        code: 'bad_format' as const,
+        at,
+        message: `a schema holds at most ${MAX_SCHEMAS} schemas, with itself`,
+      };
+    });
+};
+
 /** What each part of a kind owes, whatever the machine does. */
 export const structureProblems = (kind: Kind): KindProblem[] => {
   return [
+    ...schemaProblems(kind),
     ...roleProblems(kind),
     ...clockProblems(kind),
     ...conditionProblems(kind),

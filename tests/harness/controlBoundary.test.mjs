@@ -19,10 +19,10 @@ const read = (...segments) => {
   return fs.readFileSync(path.join(...segments), 'utf-8');
 };
 
-/** Every module a source names. No specifier has a space, and a text may. */
-const specifiersOf = (source) => {
+/** Every module a text names. No specifier has a space, and prose may. */
+const specifiersOf = (text) => {
   return [
-    ...stripComments(source).matchAll(
+    ...text.matchAll(
       /(?:\bfrom|\bimport(?:\.\w+)?|\brequire(?:\.resolve)?)\s*\(?\s*(['"`])([^'"`\s]+)\1/g
     ),
   ].map(([, , specifier]) => {
@@ -40,11 +40,13 @@ const HASH = /import \{ createHash \} from 'node:crypto';/g;
 const VALIDATOR = 'ajv/dist/2020.js';
 
 const coreOffences = ({ file, source }) => {
-  const imports = specifiersOf(source.replace(HASH, '')).filter((specifier) => {
-    if (!specifier.startsWith('.')) return specifier !== VALIDATOR;
-    const target = path.resolve(path.dirname(file), specifier);
-    return !target.startsWith(`${coreDir}${path.sep}`);
-  });
+  const imports = specifiersOf(stripComments(source).replace(HASH, '')).filter(
+    (specifier) => {
+      if (!specifier.startsWith('.')) return specifier !== VALIDATOR;
+      const target = path.resolve(path.dirname(file), specifier);
+      return !target.startsWith(`${coreDir}${path.sep}`);
+    }
+  );
   const globals = stripComments(source).match(IMPURE) ?? [];
   return [...imports, ...globals];
 };
@@ -58,7 +60,9 @@ const targetOf = ({ file, specifier }) => {
   return path.resolve(packagesDir, name, specifier);
 };
 
-/** Only the public entry: never a file inside the package. */
+/**
+ * In its comments too: in JSX, a text may look like the start of one.
+ * Only the public entry: never a file inside the package. */
 const hostOffences = ({ file, source }) => {
   return specifiersOf(source).filter((specifier) => {
     const target = targetOf({ file, specifier });
@@ -174,6 +178,8 @@ describe('control hosts', () => {
         export { digest } from '../../../control/src/label';
         import { digest } from 'src/../../control/src/alias';
         import.defer('../../../control');
+        const Files = () => <p>packages/*</p>;
+        lazy(() => import('../../../control/src/lazy'));
       `,
       }),
       [
@@ -184,6 +190,7 @@ describe('control hosts', () => {
         '../../../control/src/label',
         'src/../../control/src/alias',
         '../../../control',
+        '../../../control/src/lazy',
       ]
     );
   });

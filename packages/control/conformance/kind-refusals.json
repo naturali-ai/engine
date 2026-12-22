@@ -1297,15 +1297,15 @@
     }
   },
   {
-    "name": "two places outside the format at once",
+    "name": "two reasons nobody declared at once",
     "kind": "restock",
     "set": {
-      "/key": "Bad Key",
-      "/version": 0
+      "/machine/states/blind/timeout/reason": "nope",
+      "/machine/states/ordered/timeout/reason": "nope"
     },
     "problem": {
-      "code": "bad_format",
-      "at": "/version"
+      "code": "undeclared",
+      "at": "/machine/states/ordered/timeout/reason"
     }
   },
   {
@@ -1807,6 +1807,4889 @@
         }
       ],
       "/machine/states/ordered/timeout/after": {
+        "len": [
+          [
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            },
+            {
+              "set_union": [[], []]
+            }
+          ]
+        ]
+      }
+    },
+    "problem": {
+      "code": "too_costly",
+      "at": "/config"
+    }
+  },
+  {
+    "name": "two waits that restart the deadline of each other",
+    "kind": "restock",
+    "set": {
+      "/machine/states/pa": {
+        "timeout": {
+          "after": 60,
+          "status": "REVIEW",
+          "reason": "sensor_silent",
+          "to": "normal"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review",
+                "to": "pb"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/pb": {
+        "timeout": {
+          "after": 60,
+          "status": "REVIEW",
+          "reason": "sensor_silent",
+          "to": "normal"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review",
+                "to": "pa"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/pa"
+    }
+  },
+  {
+    "name": "two waits without evidence that restart the deadline of each other",
+    "kind": "restock",
+    "set": {
+      "/machine/states/pa": {
+        "timeout": {
+          "after": 60,
+          "status": "REVIEW",
+          "reason": "sensor_silent",
+          "to": "normal"
+        },
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "in_review",
+              "to": "pb"
+            },
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "OK",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      },
+      "/machine/states/pb": {
+        "timeout": {
+          "after": 60,
+          "status": "REVIEW",
+          "reason": "sensor_silent",
+          "to": "normal"
+        },
+        "on": {
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "in_review",
+              "to": "pa"
+            },
+            "rows": [
+              {
+                "id": "o",
+                "when": true,
+                "status": "OK",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/pa"
+    }
+  },
+  {
+    "name": "a schema with too many parts",
+    "kind": "restock",
+    "set": {
+      "/config/properties/x": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "a0": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a1": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a2": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a3": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a4": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a5": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a6": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a7": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a8": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a9": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a10": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a11": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a12": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a13": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a14": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a15": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a16": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a17": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a18": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a19": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a20": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a21": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a22": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a23": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a24": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a25": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a26": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a27": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a28": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a29": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a30": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a31": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a32": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a33": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a34": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a35": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a36": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a37": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a38": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a39": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a40": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a41": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a42": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a43": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a44": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a45": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a46": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a47": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a48": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a49": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a50": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a51": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a52": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a53": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a54": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a55": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a56": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a57": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a58": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a59": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a60": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a61": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a62": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a63": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a64": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a65": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a66": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a67": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a68": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a69": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a70": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a71": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a72": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a73": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a74": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a75": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a76": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a77": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a78": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a79": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a80": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a81": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a82": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a83": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a84": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a85": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a86": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a87": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a88": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a89": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a90": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a91": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a92": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a93": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a94": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a95": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a96": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a97": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a98": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a99": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a100": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a101": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a102": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a103": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a104": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a105": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a106": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a107": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a108": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a109": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a110": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a111": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a112": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a113": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a114": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a115": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a116": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a117": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a118": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a119": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a120": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a121": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a122": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a123": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a124": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a125": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a126": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a127": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a128": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a129": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a130": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a131": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a132": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a133": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a134": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a135": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a136": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a137": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a138": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a139": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a140": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a141": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a142": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a143": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a144": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a145": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a146": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a147": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a148": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a149": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a150": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a151": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a152": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a153": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a154": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a155": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a156": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a157": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a158": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a159": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a160": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a161": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a162": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a163": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a164": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a165": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a166": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a167": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a168": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a169": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a170": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a171": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a172": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a173": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a174": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a175": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a176": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a177": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a178": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a179": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a180": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a181": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a182": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a183": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a184": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a185": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a186": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a187": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a188": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a189": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a190": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a191": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a192": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a193": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a194": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a195": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a196": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a197": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a198": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a199": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a200": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a201": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a202": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a203": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a204": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a205": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a206": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a207": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a208": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a209": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a210": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a211": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a212": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a213": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a214": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a215": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a216": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a217": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a218": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a219": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a220": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a221": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a222": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a223": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a224": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a225": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a226": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a227": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a228": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a229": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a230": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a231": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a232": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a233": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a234": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a235": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a236": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a237": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a238": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a239": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a240": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a241": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a242": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a243": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a244": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a245": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a246": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a247": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a248": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a249": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a250": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a251": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a252": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a253": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a254": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            },
+            "a255": {
+              "type": "object",
+              "properties": {
+                "b": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/config"
+    }
+  },
+  {
+    "name": "a schema of an input with too many parts",
+    "kind": "restock",
+    "set": {
+      "/events/settle/input/properties/x": {
+        "type": "object",
+        "properties": {
+          "a0": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a1": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a2": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a3": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a4": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a5": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a6": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a7": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a8": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a9": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a10": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a11": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a12": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a13": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a14": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a15": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a16": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a17": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a18": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a19": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a20": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a21": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a22": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a23": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a24": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a25": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a26": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a27": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a28": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a29": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a30": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a31": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a32": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a33": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a34": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a35": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a36": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a37": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a38": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a39": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a40": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a41": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a42": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a43": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a44": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a45": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a46": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a47": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a48": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a49": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a50": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a51": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a52": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a53": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a54": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a55": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a56": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a57": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a58": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a59": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a60": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a61": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a62": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a63": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a64": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a65": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a66": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a67": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a68": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a69": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a70": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a71": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a72": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a73": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a74": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a75": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a76": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a77": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a78": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a79": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a80": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a81": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a82": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a83": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a84": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a85": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a86": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a87": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a88": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a89": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a90": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a91": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a92": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a93": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a94": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a95": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a96": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a97": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a98": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a99": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a100": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a101": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a102": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a103": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a104": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a105": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a106": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a107": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a108": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a109": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a110": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a111": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a112": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a113": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a114": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a115": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a116": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a117": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a118": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a119": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a120": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a121": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a122": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a123": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a124": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a125": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a126": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a127": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a128": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a129": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a130": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a131": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a132": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a133": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a134": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a135": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a136": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a137": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a138": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a139": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a140": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a141": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a142": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a143": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a144": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a145": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a146": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a147": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a148": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a149": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a150": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a151": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a152": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a153": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a154": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a155": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a156": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a157": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a158": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a159": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a160": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a161": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a162": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a163": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a164": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a165": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a166": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a167": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a168": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a169": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a170": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a171": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a172": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a173": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a174": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a175": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a176": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a177": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a178": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a179": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a180": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a181": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a182": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a183": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a184": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a185": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a186": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a187": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a188": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a189": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a190": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a191": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a192": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a193": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a194": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a195": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a196": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a197": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a198": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a199": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a200": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a201": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a202": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a203": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a204": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a205": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a206": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a207": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a208": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a209": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a210": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a211": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a212": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a213": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a214": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a215": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a216": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a217": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a218": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a219": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a220": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a221": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a222": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a223": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a224": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a225": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a226": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a227": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a228": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a229": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a230": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a231": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a232": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a233": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a234": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a235": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a236": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a237": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a238": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a239": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a240": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a241": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a242": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a243": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a244": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a245": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a246": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a247": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a248": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a249": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a250": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a251": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a252": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a253": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a254": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a255": {
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/events/settle/input"
+    }
+  },
+  {
+    "name": "a schema of the memory with too many parts",
+    "kind": "restock",
+    "set": {
+      "/memory/schema/properties/x": {
+        "type": "object",
+        "properties": {
+          "a0": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a1": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a2": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a3": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a4": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a5": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a6": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a7": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a8": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a9": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a10": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a11": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a12": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a13": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a14": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a15": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a16": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a17": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a18": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a19": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a20": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a21": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a22": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a23": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a24": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a25": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a26": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a27": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a28": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a29": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a30": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a31": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a32": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a33": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a34": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a35": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a36": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a37": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a38": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a39": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a40": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a41": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a42": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a43": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a44": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a45": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a46": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a47": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a48": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a49": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a50": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a51": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a52": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a53": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a54": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a55": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a56": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a57": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a58": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a59": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a60": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a61": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a62": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a63": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a64": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a65": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a66": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a67": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a68": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a69": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a70": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a71": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a72": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a73": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a74": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a75": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a76": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a77": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a78": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a79": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a80": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a81": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a82": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a83": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a84": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a85": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a86": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a87": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a88": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a89": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a90": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a91": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a92": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a93": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a94": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a95": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a96": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a97": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a98": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a99": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a100": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a101": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a102": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a103": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a104": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a105": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a106": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a107": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a108": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a109": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a110": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a111": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a112": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a113": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a114": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a115": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a116": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a117": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a118": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a119": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a120": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a121": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a122": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a123": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a124": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a125": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a126": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a127": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a128": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a129": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a130": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a131": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a132": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a133": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a134": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a135": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a136": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a137": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a138": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a139": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a140": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a141": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a142": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a143": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a144": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a145": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a146": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a147": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a148": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a149": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a150": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a151": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a152": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a153": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a154": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a155": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a156": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a157": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a158": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a159": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a160": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a161": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a162": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a163": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a164": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a165": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a166": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a167": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a168": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a169": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a170": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a171": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a172": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a173": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a174": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a175": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a176": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a177": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a178": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a179": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a180": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a181": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a182": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a183": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a184": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a185": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a186": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a187": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a188": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a189": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a190": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a191": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a192": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a193": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a194": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a195": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a196": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a197": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a198": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a199": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a200": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a201": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a202": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a203": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a204": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a205": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a206": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a207": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a208": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a209": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a210": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a211": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a212": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a213": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a214": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a215": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a216": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a217": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a218": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a219": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a220": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a221": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a222": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a223": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a224": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a225": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a226": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a227": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a228": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a229": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a230": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a231": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a232": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a233": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a234": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a235": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a236": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a237": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a238": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a239": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a240": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a241": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a242": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a243": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a244": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a245": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a246": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a247": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a248": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a249": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a250": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a251": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a252": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a253": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a254": {
+            "items": {
+              "type": "string"
+            }
+          },
+          "a255": {
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/memory/schema"
+    }
+  },
+  {
+    "name": "an initial memory that reads the memory",
+    "kind": "restock",
+    "set": {
+      "/memory/schema/properties/x": {},
+      "/memory/initial/x": {
+        "var": "memory.x"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/memory/initial/x"
+    }
+  },
+  {
+    "name": "a deadline that reads the time",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/timeout/after": {
+        "var": "now"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/ordered/timeout/after"
+    }
+  },
+  {
+    "name": "an initial memory and an invariant that compare too many lists together",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "==": [
+            {
+              "len": [
+                [
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  },
+                  {
+                    "set_union": [[], []]
+                  }
+                ]
+              ]
+            },
+            9
+          ]
+        }
+      ],
+      "/memory/schema/properties/x": {},
+      "/memory/initial/x": {
         "len": [
           [
             {

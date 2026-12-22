@@ -4,9 +4,8 @@ import type { PathShape } from './expr/check';
 import { isJsonObject, type JsonObject, type JsonValue } from './json';
 
 /** `ownProperties`: a name every object inherits is never a value it has. */
-const createAjv = (allErrors: boolean): Ajv2020 => {
+const createAjv = (): Ajv2020 => {
   return new Ajv2020({
-    allErrors,
     ownProperties: true,
     strict: false,
     validateSchema: false,
@@ -31,14 +30,11 @@ const readError = (error: ErrorObject): Mismatch => {
 };
 
 /**
- * Answers the first mismatch: a small value may have millions, one for each
- * item and name. `allErrors` is for a schema that bounds them itself.
+ * Answers the first mismatch only: a small value may have millions, and each
+ * repeats the whole path to it.
  */
-export const compileSchema = <T = unknown>(
-  schema: JsonObject,
-  { allErrors = false }: { allErrors?: boolean } = {}
-) => {
-  const validate = createAjv(allErrors).compile<T>(schema);
+export const compileSchema = <T = unknown>(schema: JsonObject) => {
+  const validate = createAjv().compile<T>(schema);
   return (
     value: unknown
   ): { value: T; mismatches: [] } | { value: null; mismatches: Mismatch[] } => {
@@ -53,6 +49,15 @@ export const compileSchema = <T = unknown>(
 
 export const propertiesOf = (schema: JsonObject): JsonObject | undefined => {
   return isJsonObject(schema.properties) ? schema.properties : undefined;
+};
+
+/** How many schemas one holds, with itself: what compiling it grows with. */
+export const countSchemas = (schema: JsonValue | undefined): number => {
+  if (!isJsonObject(schema)) return 0;
+  const parts = [...Object.values(propertiesOf(schema) ?? {}), schema.items];
+  return parts.reduce<number>((total, part) => {
+    return total + countSchemas(part);
+  }, 1);
 };
 
 /** The paths a value of this schema has, for `checkExpression`. */

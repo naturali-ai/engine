@@ -200,6 +200,38 @@ describe('validateKind', () => {
     );
   });
 
+  test('a long name with many mistakes inside is refused in little space', () => {
+    const rows = Array.from({ length: 3000 }, () => {
+      return {};
+    });
+    const state = { on: {}, confirm: { tick: rows } };
+    const kind = change({ kind: 'restock' });
+    const states = { ['/'.repeat(30_000)]: state };
+    const machine = { initial: 'a', states };
+    expect(validateKind({ ...kind, machine }).problems.length).toBeLessThan(4);
+  });
+
+  test('two waits that a person ends', () => {
+    const states = '/machine/states';
+    const state = (to: string) => {
+      const row = { id: 'o', when: true, status: 'WAIT', reason: 'in_review' };
+      return {
+        on: {
+          tick: { needs: [], rows: [{ ...row, to }] },
+          resolve: {
+            rows: [{ ...row, status: 'OK', reason: 'resolved', to: 'normal' }],
+          },
+        },
+      };
+    };
+    accepted(
+      change({
+        kind: 'restock',
+        set: { [`${states}/pa`]: state('pb'), [`${states}/pb`]: state('pa') },
+      })
+    );
+  });
+
   test('keeps the extension and ignores what is in it', () => {
     accepted(change({ kind: 'restock', set: { '/x': { any: [1] } } }));
   });

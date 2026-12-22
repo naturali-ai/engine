@@ -169,26 +169,25 @@ const settleable = (steps: Step[]): Set<string> => {
   return states;
 };
 
-/** The states the clock may wait in, or among, with no assured way out. */
+/**
+ * The states from where the clock may wait forever. A deadline ends the wait of
+ * a state that stays, and starts again when a wait moves to another.
+ */
 const waitingForever = (kind: Kind, steps: Step[]): Set<string> => {
   const states = new Set(Object.keys(kind.machine.states));
-  for (const step of steps) {
-    const leaves = step.assured && !step.waits && step.to !== step.from;
-    if (leaves) states.delete(step.from);
+  for (const { assured, event, from, to } of steps) {
+    if (assured && event !== undefined && to !== from) states.delete(from);
   }
+  const waits = steps.filter(({ from, to, waits }) => {
+    return waits && (to !== from || !kind.machine.states[from].timeout);
+  });
   for (let size = -1; size !== states.size;) {
     size = states.size;
-    const waiting = new Set(
-      steps
-        .filter((step) => {
-          return step.waits && states.has(step.to);
-        })
-        .map(({ from }) => {
-          return from;
-        })
-    );
     for (const state of states) {
-      if (!waiting.has(state)) states.delete(state);
+      const goesOn = waits.some(({ from, to }) => {
+        return from === state && states.has(to);
+      });
+      if (!goesOn) states.delete(state);
     }
   }
   return states;

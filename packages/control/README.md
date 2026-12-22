@@ -57,13 +57,15 @@ Each state declares how evidence leaves it (`confirm`), its deadline
 
 `validateKind(json)` runs at publication and answers `{ kind, problems }`: the
 kind and no problems, or `null` and each problem with its `code`, its place as a
-JSON Pointer and a message. The flow of the machine is read once every name and
+JSON Pointer and a message. Outside the format it names the first place only. The
+flow of the machine is read once every name and
 expression is accepted. It follows the machine without reading its conditions,
 so for any config and any evidence:
 
-- the clock cannot answer `WAIT` forever, in a state or among several. Out of a
-  wait there is a timeout with another status, or an event that only people send
-  and that needs no input;
+- the clock cannot answer `WAIT` forever. A state where it may stay waiting has a
+  timeout, or an event that only people send, that needs no input and that leads
+  to another state. States where a wait moves from one to the other have such an
+  event, because each move starts the deadline again;
 - an action leads to another state that has a timeout, and none is decided while
   another is open;
 - an open action ends by evidence (`confirm`), or by a person, in a row with
@@ -82,8 +84,8 @@ A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
 `additionalProperties` (a boolean), `items`, `minItems`, `maxItems`,
 `minLength`, `maxLength`, `minimum`, `maximum`, `exclusiveMinimum` and
-`exclusiveMaximum`. `enum` and `const` hold scalars. So does the schema of the
-memory.
+`exclusiveMaximum`. `enum` and `const` hold scalars, and a schema holds at
+most 512, with itself. So does the schema of the memory.
 
 `validateConfig({ kind, config })` runs when a line is created. It answers the
 declared memory the line starts with, or the problems, where a schema names its
