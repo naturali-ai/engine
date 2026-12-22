@@ -118,7 +118,7 @@ const canonicalIdentity = (value: JsonValue): string => {
 
 /**
  * What makes two items the same: the whole value, or the named keys. One
- * operator writes at most `MAX_CANONICAL_LENGTH` over all the items it reads.
+ * operator is refused once its items pass `MAX_CANONICAL_LENGTH` in total.
  */
 const identityOf = (keys?: JsonValue) => {
   const names = keys === undefined ? undefined : asList(keys).map(asText);
