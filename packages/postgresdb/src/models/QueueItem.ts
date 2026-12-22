@@ -107,6 +107,13 @@ export class QueueItem extends Model {
   @Column({ type: DataType.JSON, allowNull: true })
   declare error: QueueItemError | null;
 
+  /**
+   * When the handler began what must not happen twice: from then on the item is
+   * finished or failed, never run again.
+   */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare effectStartedAt: Date | null;
+
   /** Set once the queue's last handler ran: the item is never claimed again. */
   @Column({ type: DataType.DATE, allowNull: true })
   declare failedAt: Date | null;

@@ -107,6 +107,13 @@ export type LimitedConsumer = ConsumerBase & {
    * idempotent.
    */
   onFailed: (args: { item: QueueItem; error: StoredError }) => Promise<void>;
+  /**
+   * What an item kept as failed keeps of its payload, for a queue whose payload
+   * holds what must not outlive the work; all of it when omitted.
+   */
+  failedPayload?: (
+    payload: Record<string, unknown>
+  ) => Record<string, unknown>;
 };
 
 /** What runs a queue's items. */
