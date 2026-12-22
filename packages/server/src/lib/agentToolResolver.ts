@@ -43,6 +43,7 @@ import {
   resolveSecretRefsWithValues,
 } from './secrets';
 import { admitEachSharedCall } from './shareCaps';
+import { toolAssertionHeaderName } from './toolAssertion';
 import {
   applyHttpToolAuth,
   type CallerCredential,
@@ -344,7 +345,8 @@ const resolveAuthSecrets = async (args: {
   if (
     auth.type === 'oauth_connection' ||
     auth.type === 'actor_token' ||
-    auth.type === 'caller_token'
+    auth.type === 'caller_token' ||
+    auth.type === 'tool_assertion'
   ) {
     return auth;
   }
@@ -526,7 +528,7 @@ const withHttpToolAuth = async (args: {
   const body = args.init.body;
 
   // Only a string body is hashable at signing time, which is why
-  // `validateToolAuth` rejects aws_sigv4 + multipart at every write path.
+  // `validateToolAuth` rejects a signing type + multipart at every write path.
   const authHeaders = await applyHttpToolAuth({
     auth,
     method: args.method,
@@ -614,7 +616,7 @@ type HttpToolExecuteArgs = {
 const authIdentity = (args: {
   call: Pick<
     HttpToolExecuteArgs,
-    'projectId' | 'authority' | 'agentAuthority' | 'callerCredential'
+    'projectId' | 'authority' | 'agentAuthority' | 'callerCredential' | 'meter'
   >;
   toolContext?: Record<string, string>;
 }): HttpToolAuthIdentity => {
@@ -624,6 +626,7 @@ const authIdentity = (args: {
     authority: args.call.authority,
     agentAuthority: args.call.agentAuthority,
     callerCredential: args.call.callerCredential,
+    assertion: { meter: args.call.meter, toolContext: args.toolContext },
   };
 };
 
@@ -660,8 +663,21 @@ const validHttpToolArgs = (args: {
   return input;
 };
 
+/** The headers a redirect to another origin drops. */
+const credentialHeaderNames = (args: {
+  headers?: Record<string, string>;
+  auth?: HttpToolAuthConfig;
+}): string[] => {
+  return [
+    ...secretBearingHeaderNames(args.headers),
+    ...(args.auth?.type === 'tool_assertion'
+      ? [toolAssertionHeaderName()]
+      : []),
+  ];
+};
+
 const sendHttpToolRequest = async (
-  args: Omit<HttpToolExecuteArgs, 'meter'> & {
+  args: HttpToolExecuteArgs & {
     toolArgs: unknown;
     toolContext?: Record<string, string>;
     markSent: (sent: SentToolCall) => void;
@@ -721,7 +737,10 @@ const sendHttpToolRequest = async (
         onRequest: () => {
           args.markSent({ input: rawArgs });
         },
-        credentialHeaders: secretBearingHeaderNames(args.execute.headers),
+        credentialHeaders: credentialHeaderNames({
+          headers: args.execute.headers,
+          auth: resolved.auth,
+        }),
         // The caller's own token follows no redirect, even to its own origin.
         strippedOnEveryRedirect:
           resolved.auth?.type === 'caller_token' ? ['authorization'] : [],

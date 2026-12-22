@@ -152,7 +152,7 @@ Every header naturali engine names is `<NATURALI_ENGINE_HEADER_PREFIX><name>` (e
 | Header                                                                                       | Sent to                                                     | With `X-Acme-`           |
 | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------ |
 | [Context headers](../advanced/tool-context.md#configuring-the-header-prefix) `Context-<key>` | `http`, `mcp` tools                                         | `X-Acme-Context-userId`  |
-| [Tool assertion](../modules/tools.md#tool-assertions) `Tool-Assertion`                       | `mcp` tools                                                 | `X-Acme-Tool-Assertion`  |
+| [Tool assertion](../modules/tools.md#tool-assertions) `Tool-Assertion`                       | `mcp` tools, `http` tools with `tool_assertion` auth        | `X-Acme-Tool-Assertion`  |
 | [Webhook](../modules/webhooks.md) `Event`, `Delivery`, `Signature`                           | webhook subscribers                                         | `X-Acme-Signature`       |
 | [Formation handler](../modules/formations.md) `Signature`, `Idempotency-Key`                 | registered resource-type handlers                           | `X-Acme-Idempotency-Key` |
 | [On-behalf-of](../modules/tools.md#writing-on-behalf-of-a-tool-call) `On-Behalf-Of`          | read from a tool server writing back with its project's key | `X-Acme-On-Behalf-Of`    |
@@ -350,7 +350,7 @@ Mount a persistent volume here in Docker.
 | Variable                            | Default   | Description                                                                                                                                                               |
 | ----------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NATURALI_ENGINE_TOOL_CALL_TIMEOUT_MS`         | `300000`  | Maximum time in milliseconds to wait for a single external tool call (MCP, naturali engine, or HTTP tools)                                                                           |
-| `TOOL_ASSERTION_PRIVATE_KEY`        | —         | Ed25519 key (PEM) that signs a [tool assertion](../modules/tools.md#tool-assertions) on every `mcp` tool request                                                          |
+| `TOOL_ASSERTION_PRIVATE_KEY`        | —         | Ed25519 key (PEM) that signs a [tool assertion](../modules/tools.md#tool-assertions) on every `mcp` tool request and an `http` tool's `tool_assertion` auth                                                          |
 | `NATURALI_ENGINE_RESERVED_TOOL_CONTEXT_PREFIX` | —         | A `tool_context` key prefix only an [IAM token's layer](../modules/iam.md#pinning-a-tool_context-layer) carries; see [IAM configuration](../modules/iam.md#configuration) |
 | `NATURALI_ENGINE_SYSTEM_TAG_PREFIX` | —         | The key prefix an unrestricted credential writes into a resource's [system tags](../modules/iam.md#system-tags); see [IAM configuration](../modules/iam.md#configuration) |
 | `GENERATION_DEADLINE_MS`            | `1800000` | How long one running segment of a generation may run before it is cancelled and fails                                                                                     |
