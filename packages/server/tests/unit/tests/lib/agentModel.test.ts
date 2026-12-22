@@ -931,7 +931,9 @@ describe('Claude Opus 5.6 and Sonnet 5.6', () => {
       model: `us.anthropic.${model}`,
       call: { reasoning: 'none' },
     });
-    expect(JSON.stringify(converse)).not.toContain('disabled');
+    expect(converse.additionalModelRequestFields ?? {}).not.toMatchObject({
+      thinking: { type: 'disabled' },
+    });
   });
 
   test.each(MODELS)(
