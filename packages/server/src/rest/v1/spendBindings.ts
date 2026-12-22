@@ -1,6 +1,11 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
+import { parseMetadataBag } from 'src/lib/metadataBag';
+import {
+  chargeSpendBinding,
+  checkSpendBinding,
+} from 'src/lib/spendBindingOperatorCharges';
 import {
   createSpendBinding,
   deleteSpendBinding,
@@ -28,6 +33,13 @@ type SpendBindingBody = {
   monthly_limit?: unknown;
   monthly_limit_mode?: unknown;
   description?: string | null;
+};
+
+type SpendBindingChargeBody = {
+  amount?: unknown;
+  external_ref?: unknown;
+  description?: unknown;
+  metadata?: unknown;
 };
 
 const readString = (value: unknown, field: string): string => {
@@ -108,6 +120,32 @@ spendBindingsRouter.delete(
   async (ctx: Context) => {
     await requireAdmin(ctx, 'spend-bindings:DeleteSpendBinding', null);
     await deleteSpendBinding({ id: ctx.params.spend_binding_id });
+    ctx.status = 204;
+  }
+);
+
+spendBindingsRouter.post(
+  '/spend-bindings/:spend_binding_id/charges',
+  async (ctx: Context) => {
+    await requireAdmin(ctx, 'spend-bindings:ChargeSpendBinding', null);
+    const body = ctx.request.body as SpendBindingChargeBody;
+    const { created, charge } = await chargeSpendBinding({
+      id: ctx.params.spend_binding_id,
+      amount: body.amount,
+      externalRef: readString(body.external_ref, 'external_ref'),
+      description: optionalString(body.description, 'description'),
+      metadata: parseMetadataBag(body.metadata),
+    });
+    ctx.status = created ? 201 : 200;
+    ctx.body = charge;
+  }
+);
+
+spendBindingsRouter.post(
+  '/spend-bindings/:spend_binding_id/check',
+  async (ctx: Context) => {
+    await requireAdmin(ctx, 'spend-bindings:CheckSpendBinding', null);
+    await checkSpendBinding({ id: ctx.params.spend_binding_id });
     ctx.status = 204;
   }
 );

@@ -268,6 +268,129 @@ paths:
           $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
         '503':
           $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/spend-bindings/{spend_binding_id}/charges:
+    post:
+      tags:
+        - Spend Bindings
+      summary: Charge a spend binding
+      description: "Debits the binding's payer for spend metered outside this
+        deployment, crediting `to`: `201`. The charge counts in
+        `monthly_charged`, fires the events a usage charge fires, and may take
+        the payer below its `min_balance`. The same `external_ref` with the
+        same values charges nothing again (`200`). `charges` is not read.
+        Unrestricted credential only."
+      operationId: chargeSpendBinding
+      x-raises:
+        - FORBIDDEN
+        - IDEMPOTENCY_KEY_REUSED
+        - LEDGER_ACCOUNT_FROZEN
+        - LEDGER_EXTERNAL_REF_CONFLICT
+        - LEDGER_INSUFFICIENT_BALANCE
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: spend-bindings:ChargeSpendBinding
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: spend_binding
+      parameters:
+        - $ref: '#/components/parameters/SpendBindingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargeSpendBindingRequest'
+      responses:
+        '200':
+          description: The `external_ref` was charged before; nothing is written
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpendBindingCharge'
+        '201':
+          description: Charged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpendBindingCharge'
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '409':
+          description: The payer is frozen (`LEDGER_ACCOUNT_FROZEN`), or the
+            `external_ref` names a transfer of other values
+            (`LEDGER_EXTERNAL_REF_CONFLICT`). Nothing is written.
+          content:
+            application/json:
+              schema:
+                $ref: ./errors.yaml#/components/schemas/ErrorResponse
+        '413':
+          $ref: ./errors.yaml#/components/responses/PayloadTooLarge
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
+  /api/v1/spend-bindings/{spend_binding_id}/check:
+    post:
+      tags:
+        - Spend Bindings
+      summary: Check a spend binding
+      description:
+        'Answers `204` when the binding can pay for new spend, else the
+        refusal a charged model call gets: past its `enforce` monthly limit,
+        or its payer at its floor, frozen or missing, which also fires
+        `spend_bindings.refused`. Ask it before spend metered outside this
+        deployment. Unrestricted credential only.'
+      operationId: checkSpendBinding
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - SPEND_LIMIT_REACHED
+        - SPEND_UNPAYABLE
+        - UNAUTHORIZED
+      x-iam-action: spend-bindings:CheckSpendBinding
+      x-naturali-engine-agent-exclude: true
+      x-iam-resource-type: spend_binding
+      parameters:
+        - $ref: '#/components/parameters/SpendBindingId'
+      responses:
+        '204':
+          description: The binding can pay for new spend
+        '400':
+          $ref: ./errors.yaml#/components/responses/BadRequest
+        '401':
+          $ref: ./errors.yaml#/components/responses/Unauthorized
+        '402':
+          description: The payer cannot pay (`SPEND_UNPAYABLE`)
+          content:
+            application/json:
+              schema:
+                $ref: ./errors.yaml#/components/schemas/ErrorResponse
+        '403':
+          $ref: ./errors.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./errors.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./errors.yaml#/components/responses/TooManyRequests
+        '500':
+          $ref: ./errors.yaml#/components/responses/InternalError
+        4XX:
+          $ref: ./errors.yaml#/components/responses/AdmissionRefused
+        '502':
+          $ref: ./errors.yaml#/components/responses/AdmissionUnavailable
+        '503':
+          $ref: ./errors.yaml#/components/responses/AuditUnavailable
 components:
   securitySchemes:
     bearerAuth:
@@ -507,3 +630,51 @@ components:
           nullable: true
           description: Free text
           example: Prepaid credit
+    ChargeSpendBindingRequest:
+      type: object
+      additionalProperties: false
+      required: [amount, external_ref]
+      properties:
+        amount:
+          type: string
+          description:
+            "A decimal above zero, with at most the ledger's `scale` decimal
+            places"
+          example: '0.0125'
+        external_ref:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description:
+            Your reference for the charge, unique in the ledger; send it again
+            to retry
+          example: functions-2030-01-15T10:05
+        description:
+          type: string
+          minLength: 1
+          description: Free text on the transfer
+          example: Function executions
+        metadata:
+          description: A JSON object of your own, stored on the transfer
+          allOf:
+            - $ref: './metadata.yaml#/components/schemas/MetadataBag'
+    SpendBindingCharge:
+      type: object
+      required: [external_ref, amount, balance, monthly_charged]
+      properties:
+        external_ref:
+          type: string
+          example: functions-2030-01-15T10:05
+        amount:
+          type: string
+          description: "What was charged, a decimal in the ledger's scale"
+          example: '0.0125'
+        balance:
+          type: string
+          nullable: true
+          description: The payer's balance now; `null` when it is unbounded
+          example: '9.9875'
+        monthly_charged:
+          type: string
+          description: What the binding charged in the current UTC calendar month
+          example: '0.0125'

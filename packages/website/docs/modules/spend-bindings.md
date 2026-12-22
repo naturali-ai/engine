@@ -58,6 +58,18 @@ Each charge is a [transfer](./ledgers.md#transfers) from `payer.key` to `to`, wr
 - The transfer may take the payer below its `min_balance`: the usage already happened. Its `allow_below_min_balance` reads `false`, since no request asked for it.
 - A charge that fails (a frozen or deleted account) leaves the usage event recorded and is logged.
 
+### Operator charges
+
+An operator whose own services spend on an organization's behalf charges that spend to the same binding, so one balance and one monthly limit cover both:
+
+1. Before the work, [`POST /api/v1/spend-bindings/{spend_binding_id}/check`](/docs/api/spend-bindings/check-spend-binding) answers `204`, or the refusal a charged model call gets ([Refusing spend](#refusing-spend), [Monthly limit](#monthly-limit)).
+2. After it, [`POST /api/v1/spend-bindings/{spend_binding_id}/charges`](/docs/api/spend-bindings/charge-spend-binding) debits `amount` from the payer.
+
+- `external_ref` is required and unique in the ledger. The same reference with the same values answers `200` and charges nothing again, so a charge whose response was lost is sent again as it was. Other values are `409 LEDGER_EXTERNAL_REF_CONFLICT`.
+- A charge adds to `monthly_charged`, fires the same events and may take the payer below its floor, as a usage charge does. `charges` filters usage events only.
+- A charge to a frozen payer is refused with `409 LEDGER_ACCOUNT_FROZEN` and nothing is written.
+- `amount` has at most the ledger's `scale` decimal places. Sum smaller spend and charge it together.
+
 ### Refusing spend
 
 Before each model call and embedding write in a bound project that the binding charges (see [What is charged](#what-is-charged)), the payer account is read:
@@ -87,7 +99,7 @@ The refusal is `429 SPEND_LIMIT_REACHED`, with `meta.used` and `meta.limit`. A d
 
 ### Events
 
-Each event is delivered in the binding's project, on its `spend_binding` record, with `charged_project_id` (the project whose usage or call caused it) and, but for `monthly_limit_exceeded`, `balance` and `min_balance`:
+Each event is delivered in the binding's project, on its `spend_binding` record, with `charged_project_id` (the project whose usage or call caused it, `null` for an [operator charge or check](#operator-charges)) and, but for `monthly_limit_exceeded`, `balance` and `min_balance`:
 
 | Event                                   | Fires when                                                                                                                     |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -98,18 +110,20 @@ Each event is delivered in the binding's project, on its `spend_binding` record,
 
 ## Access Rules
 
-- Only an unrestricted credential creates, reads, updates and deletes a binding; any other credential is `403`.
+- Only an unrestricted credential creates, reads, updates, deletes, charges and checks a binding; any other credential is `403`.
 - The binding may live in any project: its ledger's project need not belong to the organization it pays for.
 - A binding changes no permission: a refused call is refused whatever the caller may do.
 
 ## Errors
 
-| Code                     | Status | When                                                                                                                                                  |
-| ------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SPEND_UNPAYABLE`        | `402`  | The payer account is at or below its floor, frozen or missing                                                                                         |
-| `SPEND_LIMIT_REACHED`    | `429`  | An `enforce` binding charged its `monthly_limit` this UTC month                                                                                       |
-| `SPEND_BINDING_CONFLICT` | `409`  | The organization already has a binding                                                                                                                |
-| `VALIDATION_FAILED`      | `400`  | The ledger's unit is not `USD`, `payer.key` or `to` names no account, they are the same account, `monthly_limit` is negative, or a field is malformed |
+| Code                           | Status | When                                                                                                                                                  |
+| ------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SPEND_UNPAYABLE`              | `402`  | The payer account is at or below its floor, frozen or missing                                                                                         |
+| `SPEND_LIMIT_REACHED`          | `429`  | An `enforce` binding charged its `monthly_limit` this UTC month                                                                                       |
+| `SPEND_BINDING_CONFLICT`       | `409`  | The organization already has a binding                                                                                                                |
+| `LEDGER_ACCOUNT_FROZEN`        | `409`  | An operator charge debits a frozen payer                                                                                                              |
+| `LEDGER_EXTERNAL_REF_CONFLICT` | `409`  | An operator charge's `external_ref` names a transfer of other values                                                                                  |
+| `VALIDATION_FAILED`            | `400`  | The ledger's unit is not `USD`, `payer.key` or `to` names no account, they are the same account, `monthly_limit` is negative, or a field is malformed |
 
 ## Examples
 
@@ -187,6 +201,41 @@ const { data } = await naturaliEngine.spendBindings.listSpendBindings({
 ```bash
 curl "$NATURALI_ENGINE_BASE_URL/api/v1/spend-bindings?organization_id=org_V1StGXR8Z5jdHi6B" \
   -H "Authorization: Bearer $NATURALI_ENGINE_TOKEN"
+```
+
+</TabItem>
+</Tabs>
+
+### Charge spend metered elsewhere
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine charge-spend-binding \
+  --spend-binding-id spb_V1StGXR8Z5jdHi6B \
+  --amount 0.0125 \
+  --external-ref functions-2030-01-15T10:05
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data: charge } = await naturaliEngine.spendBindings.chargeSpendBinding({
+  path: { spend_binding_id: 'spb_V1StGXR8Z5jdHi6B' },
+  body: { amount: '0.0125', external_ref: 'functions-2030-01-15T10:05' },
+});
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/spend-bindings/spb_V1StGXR8Z5jdHi6B/charges" \
+  -H "Authorization: Bearer $NATURALI_ENGINE_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"amount":"0.0125","external_ref":"functions-2030-01-15T10:05"}'
 ```
 
 </TabItem>
