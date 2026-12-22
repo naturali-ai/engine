@@ -168,25 +168,3 @@ export const storedSelectors = (args: {
     excludeProviderSystemTags: selectorOrNull(args.excludeProviderSystemTags),
   };
 };
-
-/** The quota with the same identity, the selector compared by value. */
-export const findSameQuota = async (args: {
-  where: Record<string, unknown>;
-  providerSystemTags: ProviderTagSelector | null;
-  excludeProviderSystemTags: ProviderTagSelector | null;
-}): Promise<InstanceType<(typeof db)['Quota']> | null> => {
-  const candidates = (await db.Quota.findAll({
-    where: args.where,
-    attributes: ['id', 'providerSystemTags', 'excludeProviderSystemTags'],
-  })) as Array<InstanceType<(typeof db)['Quota']>>;
-  return (
-    candidates.find((quota) => {
-      return (
-        canonicalSelector(quota.providerSystemTags) ===
-          canonicalSelector(args.providerSystemTags) &&
-        canonicalSelector(quota.excludeProviderSystemTags) ===
-          canonicalSelector(args.excludeProviderSystemTags)
-      );
-    }) ?? null
-  );
-};

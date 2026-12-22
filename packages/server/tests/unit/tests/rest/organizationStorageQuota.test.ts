@@ -203,6 +203,38 @@ describe('Quotas — an organization storage_bytes quota', () => {
       expect(res.status).toBe(409);
       expect(res.body.error.code).toBe('QUOTA_CONFLICT');
     });
+
+    test('of concurrent creates, one is 201, the rest 409, and one row exists', async () => {
+      const responses = await Promise.all(
+        Array.from({ length: 8 }, () => {
+          return createOrganizationQuota({});
+        })
+      );
+
+      const statuses = responses.map((res) => {
+        return res.status;
+      });
+      expect(
+        statuses.filter((status) => {
+          return status === 201;
+        })
+      ).toHaveLength(1);
+      expect(
+        statuses.filter((status) => {
+          return status === 409;
+        })
+      ).toHaveLength(7);
+      for (const res of responses.filter((r) => {
+        return r.status === 409;
+      })) {
+        expect(res.body.error.code).toBe('QUOTA_CONFLICT');
+      }
+      expect(
+        await db.Quota.count({
+          where: { organizationId: organizationInternalId },
+        })
+      ).toBe(1);
+    });
   });
 
   describe('GET, PATCH and DELETE /api/v1/quotas/{quota_id}', () => {
