@@ -11,10 +11,8 @@ export const toolAssertionIdentityOf = async (args: {
 }): Promise<ToolAssertionIdentity> => {
   const project = await db.Project.findByPk(args.meter.projectId, {
     attributes: ['publicId'],
+    rejectOnEmpty: true,
   });
-  if (!project) {
-    throw new Error(`Tool project ${args.meter.projectId} does not exist.`);
-  }
   return {
     toolId: args.meter.toolId,
     projectId: project.publicId,
