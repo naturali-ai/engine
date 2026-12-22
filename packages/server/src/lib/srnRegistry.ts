@@ -122,7 +122,7 @@ export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
   actor_auth_static_code: flat('actor-auth'),
   chain: flat('chains'),
   chat: flat('chats'),
-  channel: flat('channels'),
+  channel: flat('channels', { checkedBy: ['channels', 'channel-imports'] }),
   channel_route: def(['channel'], { checkedBy: ['channel-routes'] }),
   address: flat('addresses'),
   collection: flat('collections'),

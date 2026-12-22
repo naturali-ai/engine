@@ -97,7 +97,7 @@ const mapChannel = (row: ChannelRow): MappedChannel => {
   };
 };
 
-const connectionColumns = (fields: ChannelConnectionFields) => {
+export const connectionColumns = (fields: ChannelConnectionFields) => {
   const hasCredentials = Object.keys(fields.credentials).length > 0;
   return {
     routingKey: fields.routingKey,
@@ -110,7 +110,7 @@ const connectionColumns = (fields: ChannelConnectionFields) => {
   };
 };
 
-const defaultColumns = async (args: {
+export const defaultColumns = async (args: {
   definition: ChannelDefinition;
   projectId: number;
   body: ChannelDefaultBody;
@@ -130,7 +130,10 @@ const defaultColumns = async (args: {
   return { ...columns, onErrorText };
 };
 
-const throwOnConnected = (args: { error: unknown; kind: string }): never => {
+export const throwOnConnected = (args: {
+  error: unknown;
+  kind: string;
+}): never => {
   if (
     isUniqueViolationOf({
       error: args.error,

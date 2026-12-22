@@ -146,7 +146,7 @@ const actorColumns = async (args: {
 };
 
 /** The action columns a write leaves, its writer held to the agent they name. */
-const addressActionColumns = async (args: {
+export const addressActionColumns = async (args: {
   projectId: number;
   identifier: string;
   stored: ActionFields | NoAction;
@@ -172,7 +172,11 @@ const addressActionColumns = async (args: {
   return columns;
 };
 
-const NO_STORED_ACTION = { agentId: null, agentPublicId: null, action: null };
+export const NO_STORED_ACTION = {
+  agentId: null,
+  agentPublicId: null,
+  action: null,
+};
 
 const findByIdentifier = (args: { projectId: number; identifier: string }) => {
   return db.Address.findOne({ where: args, include: addressIncludes() });

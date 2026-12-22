@@ -1,0 +1,449 @@
+openapi: 3.0.3
+info:
+  title: naturali engine Channel Imports API
+  version: 1.0.0
+  description: >-
+    Bring a channel another system connected into the project, under the ids it
+    has there.
+  contact:
+    name: naturali engine Team
+    url: https://github.com/naturali-ai/engine
+servers:
+  - url: '{baseUrl}'
+    description: Base URL of your naturali engine deployment (e.g. https://your-naturali-engine.com or http://localhost:5047)
+    variables:
+      baseUrl:
+        description: The base URL of your naturali engine deployment
+        default: http://localhost:5047
+tags:
+  - name: Channel Imports
+    description: Channels brought in with their ids and conversations
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/channel-imports/{channel_id}:
+    put:
+      tags:
+        - Channel Imports
+      summary: Import a channel
+      description: >-
+        Writes a channel another system connected, under its own id, with its
+        credentials, routes, addresses and open conversations. No provider is
+        called and no turn starts. The channel is stored inactive; enable it
+        with `PATCH /api/v1/channels/{channel_id}`. Sent again before that, it
+        leaves the same channel. Only an unrestricted credential may call it.
+      operationId: importChannel
+      x-raises:
+        - ACTION_NOT_HELD
+        - ACTOR_NOT_FOUND
+        - AGENT_NOT_FOUND
+        - CHANNEL_ALREADY_CONNECTED
+        - CHANNEL_IMPORT_CONFLICT
+        - FORBIDDEN
+        - POLICY_GRANT_NOT_HELD
+        - POLICY_NOT_FOUND
+        - POLICY_OUTSIDE_PROJECT
+        - RESOURCE_NOT_FOUND
+        - SENDER_ROUTE_AGENT_MISMATCH
+        - SESSION_NOT_FOUND
+        - UNAUTHORIZED
+        - UNKNOWN_CHANNEL_KIND
+        - UNKNOWN_CONFIG_KEY
+        - UNKNOWN_PREDICATE
+        - UNKNOWN_SURFACE
+        - VALIDATION_FAILED
+      x-iam-action: channel-imports:ImportChannel
+      x-iam-resource-type: channel
+      parameters:
+        - name: channel_id
+          in: path
+          required: true
+          description: The id the channel has and keeps
+          schema:
+            type: string
+            example: 'chan_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelImport'
+      responses:
+        '200':
+          description: The channel as stored, and how much came with it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelImportResult'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: The account, an id, a session or an actor is held by something else, or the channel is at work
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: JWT token or sk_ api key
+  schemas:
+    ChannelImport:
+      type: object
+      additionalProperties: false
+      required:
+        - project_id
+        - kind
+        - connection
+        - default
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: 'proj_V1StGXR8Z5jdHi6B'
+        kind:
+          type: string
+          description: One of the kinds `GET /api/v1/channel-kinds` lists.
+          example: whatsapp
+        connection:
+          $ref: '#/components/schemas/ImportedConnection'
+        default:
+          $ref: './channels.yaml#/components/schemas/ChannelDefaultWrite'
+        max_context_messages:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: Messages of history each turn reads; the session default when null.
+          example: 40
+        session_inactivity_ttl_seconds:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: >-
+            How long a conversation's session stays open without a message; the
+            next one after that starts afresh. Null keeps it open.
+          example: 86400
+        routes:
+          type: array
+          description: >-
+            Every route of the channel, the oldest first: age decides between two
+            that tie.
+          items:
+            $ref: '#/components/schemas/ImportedChannelRoute'
+        addresses:
+          type: array
+          description: The people and places its conversations are with.
+          items:
+            $ref: '#/components/schemas/ImportedAddress'
+        conversations:
+          type: array
+          description: The conversations the channel carries on.
+          items:
+            $ref: '#/components/schemas/ImportedConversation'
+    ImportedConnection:
+      type: object
+      description: The connected account as the channel's kind stores it.
+      additionalProperties: false
+      required:
+        - routing_key
+        - transport
+        - config
+        - credentials
+      properties:
+        routing_key:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: The provider's own name for the account; one channel holds it.
+          example: '106540352242922'
+        transport:
+          type: string
+          enum: [webhook, socket]
+          description: How its messages arrive, one of those the kind has.
+          example: webhook
+        config:
+          type: object
+          additionalProperties: true
+          description: The kind's own fields, none of them secret.
+          example: {}
+        credentials:
+          type: object
+          additionalProperties: true
+          writeOnly: true
+          description: The secrets the kind uses, stored encrypted. Write-only.
+          example: {}
+        credentials_expire_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the provider stops accepting the credentials, if it says.
+    ImportedChannelRoute:
+      type: object
+      additionalProperties: false
+      required:
+        - action
+      properties:
+        surface:
+          type: string
+          nullable: true
+          description: The surface it matches, as `GET /api/v1/channel-kinds` names it; null matches every one.
+          example: dm
+        match:
+          type: object
+          additionalProperties: true
+          description: The predicates that must all hold; `{}` matches every message.
+          example: { address_known: false }
+        priority:
+          type: integer
+          description: Decides between two routes equally specific; the higher first.
+          example: 0
+        active:
+          type: boolean
+          description: Whether it answers messages.
+          example: true
+        action:
+          type: string
+          enum: [agent, oneshot, message, silence]
+          description: >-
+            What a message becomes. `agent` is a dialogue: each address keeps a
+            session with the agent. `oneshot` runs the agent once per message and
+            keeps nothing. `message` sends a fixed `text`. `silence` answers
+            nothing.
+          example: agent
+        agent_id:
+          x-naturali-engine-ref: agents
+          type: string
+          nullable: true
+          description: >-
+            The agent that answers: required by `agent` and `oneshot`. Give it
+            `run_as: agent` with the `policy_ids` it needs: a channel has no
+            caller whose permissions its tools could use.
+          example: 'agent_V1StGXR8Z5jdHi6B'
+        text:
+          type: string
+          nullable: true
+          description: What a `message` action sends.
+          example: 'We answer from 9:00 to 18:00.'
+        repeat:
+          description: How often a `message` action answers one address; `every` message when omitted.
+          nullable: true
+          oneOf:
+            - type: string
+              enum: [every, once]
+            - type: object
+              additionalProperties: false
+              required: [after_seconds]
+              properties:
+                after_seconds:
+                  type: integer
+                  minimum: 1
+                  example: 86400
+        language:
+          type: string
+          nullable: true
+          description: The language the agent is asked to answer in.
+          example: pt-BR
+        config:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: >-
+            The keys the channel's kind reads for this action, as
+            `GET /api/v1/channel-kinds` lists them, each under its `namespace`.
+          example: { connection_notice: true }
+    ImportedAddress:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - identifier
+        - actor_id
+        - actor_bound
+      properties:
+        id:
+          type: string
+          description: The id the address has and keeps.
+          example: 'addr_V1StGXR8Z5jdHi6B'
+        identifier:
+          type: string
+          maxLength: 255
+          description: >-
+            `<kind>:<place_prefix>:<place>`, unique in the project; the place is
+            the provider's own id for the person or the thread.
+          example: 'whatsapp:dm:5511999999999'
+        display_name:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: The name shown for it, the provider's own unless one is set.
+          example: Ana
+        actor_id:
+          x-naturali-engine-ref: actors
+          type: string
+          nullable: true
+          description: The actor its messages are said by.
+          example: 'actor_V1StGXR8Z5jdHi6B'
+        actor_bound:
+          type: boolean
+          description: >-
+            Whether the actor is the project's own, which outlives the address.
+            One that is not was created for the address and is deleted with it.
+          example: false
+        last_message_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When a `message` action last answered it.
+        last_message_key:
+          type: string
+          nullable: true
+          maxLength: 64
+          description: The digest of the text it was last answered with.
+        action:
+          type: string
+          nullable: true
+          enum: [agent, oneshot, message, silence, null]
+          description: >-
+            The address's own action, ahead of every route; null leaves it to
+            them. `agent` is a dialogue: each address keeps a
+            session with the agent. `oneshot` runs the agent once per message and
+            keeps nothing. `message` sends a fixed `text`. `silence` answers
+            nothing.
+          example: agent
+        agent_id:
+          x-naturali-engine-ref: agents
+          type: string
+          nullable: true
+          description: >-
+            The agent that answers: required by `agent` and `oneshot`. Give it
+            `run_as: agent` with the `policy_ids` it needs: a channel has no
+            caller whose permissions its tools could use.
+          example: 'agent_V1StGXR8Z5jdHi6B'
+        text:
+          type: string
+          nullable: true
+          description: What a `message` action sends.
+          example: 'We answer from 9:00 to 18:00.'
+        repeat:
+          description: How often a `message` action answers one address; `every` message when omitted.
+          nullable: true
+          oneOf:
+            - type: string
+              enum: [every, once]
+            - type: object
+              additionalProperties: false
+              required: [after_seconds]
+              properties:
+                after_seconds:
+                  type: integer
+                  minimum: 1
+                  example: 86400
+        language:
+          type: string
+          nullable: true
+          description: The language the agent is asked to answer in.
+          example: pt-BR
+        config:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: >-
+            The keys the channel's kind reads for this action, as
+            `GET /api/v1/channel-kinds` lists them, each under its `namespace`.
+          example: { connection_notice: true }
+    ImportedConversation:
+      type: object
+      additionalProperties: false
+      required:
+        - address_id
+        - agent_id
+        - session_id
+        - actor_id
+      properties:
+        address_id:
+          type: string
+          description: One of the `addresses` of the same import.
+          example: 'addr_V1StGXR8Z5jdHi6B'
+        thread:
+          type: string
+          maxLength: 255
+          description: The provider's id of the thread; omitted where the place has none.
+          example: '1180000000000000000'
+        agent_id:
+          x-naturali-engine-ref: agents
+          type: string
+          description: The agent it is with, the one of its session.
+          example: 'agent_V1StGXR8Z5jdHi6B'
+        session_id:
+          x-naturali-engine-ref: sessions
+          type: string
+          nullable: true
+          description: The session the next message continues; null starts one.
+          example: 'sess_V1StGXR8Z5jdHi6B'
+        actor_id:
+          x-naturali-engine-ref: actors
+          type: string
+          nullable: true
+          description: >-
+            The actor of a conversation several people share, deleted with it.
+            Null for one person's, who speaks as the address's actor.
+          example: null
+        state:
+          type: object
+          additionalProperties: true
+          description: What the kind keeps of the conversation.
+          example: {}
+    ChannelImportResult:
+      type: object
+      required:
+        - channel
+        - channel_routes
+        - addresses
+        - conversations
+      properties:
+        channel:
+          $ref: './channels.yaml#/components/schemas/Channel'
+        channel_routes:
+          type: integer
+          description: How many routes the channel has.
+          example: 2
+        addresses:
+          type: integer
+          description: How many addresses were written.
+          example: 21
+        conversations:
+          type: integer
+          description: How many conversations the channel carries on.
+          example: 15

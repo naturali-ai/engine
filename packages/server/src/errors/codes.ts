@@ -871,6 +871,11 @@ export const ERROR_CODES = {
     description:
       'The actor was created for another address or channel conversation, which deletes it when it goes; an address binds only an actor of your own.',
   },
+  CHANNEL_IMPORT_CONFLICT: {
+    httpStatus: 409,
+    description:
+      'A channel import names an id something else holds, a channel already at work, or a session or actor another conversation or address holds. `meta` names it.',
+  },
   INGESTION_RULE_GLOB_CONFLICT: {
     httpStatus: 409,
     description:
