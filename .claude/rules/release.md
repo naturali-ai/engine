@@ -69,9 +69,13 @@ Before the real run, lerna's "current project version" must equal
 
 ## Breaking changes
 
-`--conventional-commits` reads a `BREAKING CHANGE:` footer as breaking: a minor
-bump while the version is 0.x. Use the footer, not `feat!:`: that needs the
-`conventionalcommits` preset and lerna uses its default, `angular`, whose
-parser reads no `!`. A `!` subject with no footer in the squash body is dropped
-from every CHANGELOG, not listed as a feature. Before squash-merging a breaking PR,
-confirm a commit in it carries the footer.
+A breaking change carries both, always:
+
+- `!` before the colon in the PR title, for the reader.
+- A `BREAKING CHANGE: <what breaks>` footer in a commit message of the PR, for
+  `lerna version`: a minor bump while the version is 0.x. The squash body is the
+  commit messages, never the PR description.
+
+`!` alone gives a patch bump and no CHANGELOG entry, because lerna's default
+preset, `angular`, reads no `!`. Before squash-merging a breaking PR, confirm
+the title has the `!` and a commit in it carries the footer.
