@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.201.0](https://github.com/naturali-ai/engine/compare/v0.200.0...v0.201.0) (2026-12-23)
+
+### Bug Fixes
+
+* **agents:** ask for a forced tool where the model refuses the forcing ([#2730](https://github.com/naturali-ai/engine/issues/2730)) ([5eaa881](https://github.com/naturali-ai/engine/commit/5eaa8813edf5f72d6d28e8f7aae5e20b17d00dbe))
+* **server:** skip the storage snapshot of a day already recorded ([#2729](https://github.com/naturali-ai/engine/issues/2729)) ([734ad81](https://github.com/naturali-ai/engine/commit/734ad81f52861f3fc1f0f1618198c7dd08eded8f))
+
+### Features
+
+* **quotas:** list quotas by scope and scope_ref ([#2731](https://github.com/naturali-ai/engine/issues/2731)) ([4c54515](https://github.com/naturali-ai/engine/commit/4c5451502a48d9163c4765b73ccf84a22a540d76))
+
 # [0.200.0](https://github.com/naturali-ai/engine/compare/v0.199.0...v0.200.0) (2026-12-23)
 
 * feat(formations)!: a plan answers one action per resource and whether anything would change (#2726) ([aa6181f](https://github.com/naturali-ai/engine/commit/aa6181f03392ffe43b5bb539c3cbe295ec6e6377)), references [#2726](https://github.com/naturali-ai/engine/issues/2726)

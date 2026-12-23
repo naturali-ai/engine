@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.201.0](https://github.com/naturali-ai/engine/compare/v0.200.0...v0.201.0) (2026-12-23)
+
+**Note:** Version bump only for package @naturali/control
+
 # [0.200.0](https://github.com/naturali-ai/engine/compare/v0.199.0...v0.200.0) (2026-12-23)
 
 **Note:** Version bump only for package @naturali/control

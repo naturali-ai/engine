@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.201.0](https://github.com/naturali-ai/engine/compare/v0.200.0...v0.201.0) (2026-12-23)
+
+### Bug Fixes
+
+* **postgresdb:** drop 27 indexes that repeat a declared one ([#2728](https://github.com/naturali-ai/engine/issues/2728)) ([9572c07](https://github.com/naturali-ai/engine/commit/9572c07542c605508796f6db32aa8fbce64afc06))
+
 # [0.200.0](https://github.com/naturali-ai/engine/compare/v0.199.0...v0.200.0) (2026-12-23)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
