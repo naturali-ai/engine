@@ -23,6 +23,7 @@ type ImportBody = {
     config: Record<string, unknown>;
     credentials: Record<string, unknown>;
     credentials_expire_at?: string | null;
+    resume_state?: Record<string, unknown> | null;
   };
   default: ChannelDefaultBody;
   max_context_messages?: number | null;
@@ -150,6 +151,7 @@ channelImportsRouter.put(
       projectId,
       kind: body.kind,
       connection: connectionOf(body.connection),
+      resumeState: body.connection.resume_state ?? null,
       default: body.default,
       maxContextMessages: body.max_context_messages ?? null,
       sessionInactivityTtlSeconds: body.session_inactivity_ttl_seconds ?? null,

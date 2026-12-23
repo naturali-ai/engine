@@ -14,12 +14,22 @@ import { stableDigest } from './stableDigest';
  * nothing of the credentials: a change to either is another connection, which
  * resumes nothing of the earlier one.
  */
-export const connectionFingerprint = (channel: ConnectedChannel): string => {
+export const connectionFingerprint = (
+  channel: Pick<ConnectedChannel, 'config' | 'credentials'>
+): string => {
   const { config, credentials } = channel;
   return crypto
     .createHmac('sha256', readSecretsEncryptionKey())
     .update(stableDigest({ config, credentials }))
     .digest('hex');
+};
+
+/** A position as it is stored: for the connection it is of, and no other. */
+export const storedState = (args: {
+  fingerprint: string;
+  state: Record<string, unknown>;
+}): Record<string, unknown> => {
+  return { connection: args.fingerprint, state: args.state };
 };
 
 const savedState = (args: {
@@ -73,7 +83,7 @@ export const openSocketSession = async (args: {
       await stored;
       const held = await writeAsHolder({
         lease,
-        values: { resumeState: { connection: fingerprint, state } },
+        values: { resumeState: storedState({ fingerprint, state }) },
       });
       if (!held) throw new Error('another process holds the socket');
     },

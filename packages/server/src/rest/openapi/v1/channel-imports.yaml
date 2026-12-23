@@ -212,6 +212,14 @@ components:
           format: date-time
           nullable: true
           description: When the provider stops accepting the credentials, if it says.
+        resume_state:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: >-
+            For a `socket`, where the other system's session stood when it let
+            go of it, as the kind saves it: the engine goes on from there, and
+            the provider sends what it missed. Without it a new session starts.
     ImportedChannelRoute:
       type: object
       additionalProperties: false
