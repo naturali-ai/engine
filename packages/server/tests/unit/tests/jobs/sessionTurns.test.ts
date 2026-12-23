@@ -1,6 +1,8 @@
 import { db } from 'src/db';
+import { withOutboundToolHeaders } from 'src/lib/causationHeader';
 import { createInlineDecision } from 'src/lib/decisions';
-import { claimItems, drainQueue } from 'src/lib/queue';
+import { runWithCausationChain } from 'src/lib/eventCausation';
+import { claimItems, drainQueue, startEffect } from 'src/lib/queue';
 import { sessionTurns } from 'src/lib/sessionTurnQueue';
 
 import { approvalAnswer } from '../../fixtures/approvalDecisions';
@@ -11,6 +13,7 @@ import {
   textCompletion,
   toolCallCompletion,
 } from '../../fixtures/chatCompletionsStub';
+import { captureEvents } from '../../fixtures/eventCapture';
 import { holdsThroughout, pollUntil } from '../../fixtures/poll';
 import { secretSentinel } from '../../fixtures/secretSentinel';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
@@ -42,6 +45,7 @@ const claimAndDie = async (ms = 0) => {
     now: later(ms),
   });
   expect(items).toHaveLength(1);
+  return items[0];
 };
 
 const gate = () => {
@@ -65,6 +69,7 @@ let token: string;
 let projectId: string;
 let projectDbId: number;
 let agentId: string;
+let chainedAgentId: string;
 
 const asAdmin = () => {
   return authenticatedTestClient(token);
@@ -153,15 +158,49 @@ beforeAll(async () => {
     execute: { url: `${stub.baseUrl}/refunds`, method: 'POST' },
     guardrail_ids: [guardrail.id],
   });
-  agentId = (
-    await post('/agents', {
+  const agentCalling = async (toolId: string) => {
+    const agent = await post('/agents', {
       project_id: projectId,
       ai_provider_id: provider.id,
-      name: 'Turns Agent',
-      tool_bindings: [{ tool_id: tool.id }],
+      name: `Agent of ${toolId}`,
+      tool_bindings: [{ tool_id: toolId }],
       max_steps: 3,
-    })
-  ).id;
+    });
+    return agent.id as string;
+  };
+  agentId = await agentCalling(tool.id);
+
+  // Held by a decider's guardrail and by one naming none: two people in turn.
+  const policy = await post('/policies', {
+    project_id: projectId,
+    document: { statement: [{ effect: 'Allow', action: ['tools:CallTool'] }] },
+  });
+  const decider = await post('/deciders', {
+    project_id: projectId,
+    policy_ids: [policy.id],
+    name: 'First approver',
+    answerer: { type: 'person' },
+    questions: [{ type: 'approval', name: 'approval', instructions: 'Run?' }],
+  });
+  const first = await post('/guardrails', {
+    project_id: projectId,
+    name: 'Refunds Need The First Approver',
+    document: { class: 'require_decision' },
+    decider_id: decider.id,
+  });
+  const chained = await post('/tools', {
+    project_id: projectId,
+    name: 'refund_order',
+    type: 'http',
+    description: 'Refunds an order.',
+    parameters: {
+      type: 'object',
+      properties: { order_id: { type: 'string' } },
+    },
+    execute: { url: `${stub.baseUrl}/refunds`, method: 'POST' },
+    guardrail_ids: [first.id, guardrail.id],
+  });
+  chainedAgentId = await agentCalling(chained.id);
 });
 
 beforeEach(async () => {
@@ -281,6 +320,31 @@ describe('a delayed turn', () => {
     );
     await drain(DUE + LEASE_MS);
     expect(await generationsOf(session)).toHaveLength(1);
+  });
+
+  test('its events carry the causal chain its message arrived with', async () => {
+    const session = await openDelayed();
+    const headers = runWithCausationChain({
+      chain: ['trg_one', 'trg_two'],
+      fn: () => {
+        return withOutboundToolHeaders({});
+      },
+    });
+    const res = await asAdmin()
+      .post(`/api/v1/sessions/${session.id}/messages`)
+      .set(headers)
+      .send({ message: 'hello' });
+    expect(res.status).toBe(201);
+    const [event] = await captureEvents({
+      type: 'conversation_messages.generated',
+      where: (seen) => {
+        return seen.data.conversation_id === session.conversation_id;
+      },
+      action: () => {
+        return drain(DUE);
+      },
+    });
+    expect(event.causationChain).toEqual(['trg_one', 'trg_two']);
   });
 
   test('it runs under the authority its message was sent with', async () => {
@@ -427,6 +491,68 @@ describe('the turn after an approval', () => {
     expect(told).toHaveLength(1);
     expect(told[0]).toContain('may or may not have taken effect');
     expect(told[0]).not.toContain('refunded');
+  });
+
+  const pendingId = async () => {
+    const res = await asAdmin()
+      .get('/api/v1/decisions')
+      .query({ project_id: projectId, status: 'pending' });
+    return res.body.data.map((decision: { id: string }) => {
+      return decision.id;
+    }) as string[];
+  };
+
+  test('the first of two approvals asks the second, whose answer runs the call', async () => {
+    const { decisionId } = await propose({ agent_id: chainedAgentId });
+    await answer({ id: decisionId, approved: true });
+    await claimAndDie();
+    await drainAll(LEASE_MS);
+    expect(refunds()).toHaveLength(0);
+    expect(stub.completions).toHaveLength(0);
+
+    const [second] = await pendingId();
+    await answer({ id: second, approved: true });
+    await drainAll();
+    expect(refunds()).toHaveLength(1);
+    expect(stub.completions).toHaveLength(1);
+  });
+
+  test('a second approval interrupted before it was asked is stated', async () => {
+    const { session, decisionId } = await propose({ agent_id: chainedAgentId });
+    await answer({ id: decisionId, approved: true });
+    await startEffect({ queue: sessionTurns, item: await claimAndDie() });
+    await drainAll(LEASE_MS);
+    expect(await pendingId()).toEqual([]);
+    expect(refunds()).toHaveLength(0);
+    expect((await texts(session)).join()).toContain(
+      `Decision ${decisionId} settled.`
+    );
+  });
+
+  test('one interrupted after it was asked says nothing: the second decides', async () => {
+    const { session, decisionId } = await propose({ agent_id: chainedAgentId });
+    await answer({ id: decisionId, approved: true });
+    const [{ publicId, thread, payload }] = await items();
+    await drainAll();
+    await db.QueueItem.create({
+      publicId,
+      queue: sessionTurns.name,
+      thread,
+      payload,
+      claimedAt: new Date(0),
+      leaseExpiresAt: new Date(0),
+      effectStartedAt: new Date(0),
+      attempts: 1,
+    });
+    await drainAll();
+    expect(stub.completions).toHaveLength(0);
+    expect((await texts(session)).join()).not.toContain(decisionId);
+
+    const [second] = await pendingId();
+    await answer({ id: second, approved: false, reason: 'no' });
+    await drainAll();
+    expect(refunds()).toHaveLength(0);
+    expect(stub.completions).toHaveLength(1);
   });
 
   test("the answer's tool_context is stored encrypted, and only while its work waits", async () => {
