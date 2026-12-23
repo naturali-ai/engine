@@ -132,6 +132,10 @@ An OAuth access token, an [IAM token](./iam.md#iam-tokens), an `On-Behalf-Of` as
 
 A key created with `organization_id` in place of `project_id` acts on its [group](./organizations.md#organization-keys)'s own resources and the projects in it, and manages only keys of the organization or of a project in it. Creating one needs `organizations:CreateApiKey`, reading one `organizations:GetApiKey`, updating one `organizations:UpdateApiKey`, deleting one `organizations:RevokeApiKey`, on the organization's SRN. An organization key lists keys only with `organizations:ListApiKeys` on `srn:organization/<organization_id>/api_key`.
 
+### Pinning to an organization or user
+
+A key's organization and user are its parents, and each is a pin: [`GET /api-keys`](/docs/api/api-keys/list-api-keys) with `organization_id` or `user_id` lists only the keys of that organization or user, among those the caller may list. On a [`GET`](/docs/api/api-keys/get-api-key), [`PATCH`](/docs/api/api-keys/update-api-key) or [`DELETE /api-keys/{id}`](/docs/api/api-keys/delete-api-key), a key of another organization (or of none) or another user is the `404` of a key that does not exist; its own parents answer as without them. On [`POST /api-keys`](/docs/api/api-keys/create-api-key), a `user_id` other than the caller's is `400 VALIDATION_FAILED`.
+
 ### Revoking a Key
 
 [`DELETE /api/v1/api-keys/:id`](/docs/api/api-keys/delete-api-key) stops the key immediately. There is no rotation endpoint: create a new key, delete the old.

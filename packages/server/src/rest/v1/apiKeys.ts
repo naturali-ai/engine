@@ -1,7 +1,7 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { db } from 'src/db';
-import { notFound } from 'src/errors';
+import { DomainError, notFound } from 'src/errors';
 import {
   boundKeyPolicyIds,
   createApiKey,
@@ -29,8 +29,51 @@ import {
   requireCallerUser,
   requireOwnerOrAdmin,
 } from './helpers';
+import { resourcePins } from './resourcePins';
 
 const apiKeysRouter = new Router<Context>();
+
+/** The `organization_id` and `user_id` pins `listApiKeys` derives from the SRN registry. */
+const apiKeyPins = resourcePins({ listOperation: 'listApiKeys' });
+
+/** The key the route names, `404` when missing or outside the call's pins. */
+const loadPinnedKey = async (ctx: Context) => {
+  const id = ctx.params.api_key_id;
+  return apiKeyPins.assertItem({
+    ctx,
+    item: await getApiKey({ id }),
+    notFound: () => {
+      return notFound({ noun: 'API key', id });
+    },
+  });
+};
+
+/** The database id a pin names: `undefined` unpinned, `null` for no row. */
+const pinnedRowId = async (args: {
+  publicId: string | undefined;
+  model: 'Organization' | 'User';
+}): Promise<number | null | undefined> => {
+  if (args.publicId === undefined) return undefined;
+  const where = { publicId: args.publicId };
+  const row =
+    args.model === 'Organization'
+      ? await db.Organization.findOne({ where, attributes: ['id'] })
+      : await db.User.findOne({ where, attributes: ['id'] });
+  return (row?.id as number | undefined) ?? null;
+};
+
+const readListPins = async (ctx: Context) => {
+  return {
+    organizationId: await pinnedRowId({
+      publicId: apiKeyPins.read(ctx, 'organization_id'),
+      model: 'Organization',
+    }),
+    userId: await pinnedRowId({
+      publicId: apiKeyPins.read(ctx, 'user_id'),
+      model: 'User',
+    }),
+  };
+};
 
 /**
  * The project a scoped credential is confined to, or `undefined` when it is
@@ -90,6 +133,7 @@ const resolveScopedProjectId = async (args: {
 
 apiKeysRouter.get('/api-keys', async (ctx: Context) => {
   requireAuth(ctx);
+  const pins = await readListPins(ctx);
 
   // The read half of the boundary the item routes enforce below. A
   // project-scoped OAuth token carries its project as a public id rather than
@@ -123,6 +167,7 @@ apiKeysRouter.get('/api-keys', async (ctx: Context) => {
     ctx.body = await listApiKeys({
       projectId: scopedProjectId,
       ...(mayListProject ? {} : { userId: ctx.authUser.id }),
+      pins,
       ...parsePagination(ctx),
     });
     return;
@@ -130,7 +175,7 @@ apiKeysRouter.get('/api-keys', async (ctx: Context) => {
 
   // The operator sees every user's API keys.
   if (ctx.authUser.unrestricted) {
-    ctx.body = await listApiKeys({ ...parsePagination(ctx) });
+    ctx.body = await listApiKeys({ pins, ...parsePagination(ctx) });
     return;
   }
 
@@ -142,6 +187,7 @@ apiKeysRouter.get('/api-keys', async (ctx: Context) => {
   ctx.body = await listApiKeys({
     userId: ctx.authUser.id,
     organizationId: ctx.authUser.apiKeyOrganizationId,
+    pins,
     ...parsePagination(ctx),
   });
 });
@@ -211,7 +257,19 @@ apiKeysRouter.post('/api-keys', async (ctx: Context) => {
   // Self-service — any authenticated caller may create a key for themselves,
   // so there is no allow/deny branch to record; this is the one point that
   // makes the mutation visible to the audit log at all.
-  const userId = requireCallerUser(ctx, 'api-keys:CreateApiKey').id;
+  const caller = requireCallerUser(ctx, 'api-keys:CreateApiKey');
+  const userId = caller.id;
+  apiKeyPins.assertWrite({
+    ctx,
+    values: { organization_id: group.publicId, user_id: caller.publicId },
+    refuseWrite: (violation) => {
+      return new DomainError(
+        'VALIDATION_FAILED',
+        `The key's ${violation.field} would be ${String(violation.value)}, not the pinned '${violation.pin}'.`,
+        { [violation.param]: violation.pin }
+      );
+    },
+  });
   recordAuthorizationDecision(ctx, {
     action: 'api-keys:CreateApiKey',
     allowed: true,
@@ -233,10 +291,7 @@ apiKeysRouter.post('/api-keys', async (ctx: Context) => {
 apiKeysRouter.get('/api-keys/:api_key_id', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const apiKey = await getApiKey({ id: ctx.params.api_key_id });
-  if (!apiKey) {
-    throw notFound({ noun: 'API key', id: ctx.params.api_key_id });
-  }
+  const apiKey = await loadPinnedKey(ctx);
 
   assertCredentialProjectScope({
     ctx,
@@ -270,10 +325,7 @@ apiKeysRouter.patch('/api-keys/:api_key_id', async (ctx: Context) => {
     policy_ids?: string[];
   };
 
-  const existing = await getApiKey({ id: ctx.params.api_key_id });
-  if (!existing) {
-    throw notFound({ noun: 'API key', id: ctx.params.api_key_id });
-  }
+  const existing = await loadPinnedKey(ctx);
 
   assertCredentialProjectScope({
     ctx,
@@ -324,10 +376,7 @@ apiKeysRouter.patch('/api-keys/:api_key_id', async (ctx: Context) => {
 apiKeysRouter.delete('/api-keys/:api_key_id', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const existing = await getApiKey({ id: ctx.params.api_key_id });
-  if (!existing) {
-    throw notFound({ noun: 'API key', id: ctx.params.api_key_id });
-  }
+  const existing = await loadPinnedKey(ctx);
 
   assertCredentialProjectScope({
     ctx,
