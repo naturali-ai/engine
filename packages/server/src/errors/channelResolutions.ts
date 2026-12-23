@@ -7,6 +7,8 @@ export const CHANNEL_RESOLUTIONS: Record<string, string> = {
     'Connect one of `meta.kinds`; {{GET /channel-kinds}} describes each.',
   CHANNEL_ALREADY_CONNECTED:
     'Use the channel already connected to the account, or delete it with {{DELETE /channels/{channel_id}}} first.',
+  CHANNEL_IMPORT_CONFLICT:
+    'Import a channel before it is enabled, and name each address, session and actor under the one conversation that holds it.',
   UNKNOWN_SURFACE:
     'Name one of `meta.surfaces`, or omit `surface` to match every one.',
   UNKNOWN_PREDICATE:

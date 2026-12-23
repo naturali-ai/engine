@@ -15,6 +15,7 @@ import { aiProvidersRouter } from './aiProviders';
 import { apiKeysRouter } from './apiKeys';
 import { auditLogRouter } from './auditLog';
 import { chainsRouter } from './chains';
+import { channelImportsRouter } from './channelImports';
 import { channelRoutesRouter } from './channelRoutes';
 import { channelsRouter } from './channels';
 import { chatsRouter } from './chats';
@@ -76,6 +77,7 @@ const OPTIONAL_ROUTERS = {
   channels: channelsRouter,
   'channel-routes': channelRoutesRouter,
   addresses: addressesRouter,
+  'channel-imports': channelImportsRouter,
 };
 
 v1Router.use(activityRouter.routes());
