@@ -1,4 +1,5 @@
 import { db } from 'src/db';
+import { droppedEventCount } from 'src/lib/eventDrops';
 import { eventQueueOf, type EventSubscriber } from 'src/lib/eventOutbox';
 import * as policiesAllow from 'src/lib/policiesAllow';
 import { drainQueue } from 'src/lib/queue';
@@ -48,11 +49,23 @@ const failedAttempt = (args: {
   });
 };
 
-/** What the queue worker does at the next attempt's time, to the last item. */
+/**
+ * What the queue worker does at the next attempt's time, to the last item. A
+ * drain claims nothing while this process's own holds every slot, so the queue
+ * is read rather than the drain's count.
+ */
 const recovered = async (subscriber: EventSubscriber) => {
   const queue = eventQueueOf(subscriber);
   const now = new Date(Date.now() + MINUTE_MS);
-  while ((await drainQueue({ queue, now })) > 0);
+  await pollUntil({
+    read: async () => {
+      await drainQueue({ queue, now });
+      return db.QueueItem.count({ where: { queue: queue.name } });
+    },
+    done: (pending) => {
+      return pending === 0;
+    },
+  });
 };
 
 describe('Event delivery resilience', () => {
@@ -315,6 +328,39 @@ describe('Event delivery resilience', () => {
       });
       const delivery = await settledDelivery(fileId);
       expect(delivery.attempts).toBe(1);
+    });
+  });
+
+  describe('POST /api/v1/orchestration-runs → the playbook execution it settles', () => {
+    test('an outage is counted, and left to the playbook sweep', async () => {
+      const orchestration = await asUser()
+        .post('/api/v1/orchestrations')
+        .send({
+          project_id: projectId,
+          name: 'resilience-inert',
+          nodes: [{ id: 'noop', type: 'transform', expression: 42 }],
+          edges: [],
+        });
+      expect(orchestration.status).toBe(201);
+      jest
+        .spyOn(db.PlaybookExecution, 'findAll')
+        .mockRejectedValue(new Error('database is down'));
+      const before = droppedEventCount({ stage: 'playbook_execution_settle' });
+
+      const run = await asUser()
+        .post('/api/v1/orchestration-runs')
+        .send({ wait: true, orchestration_id: orchestration.body.id });
+      expect(run.body.status).toBe('completed');
+
+      const dropped = await pollUntil({
+        read: () => {
+          return droppedEventCount({ stage: 'playbook_execution_settle' });
+        },
+        done: (count) => {
+          return count !== before;
+        },
+      });
+      expect(dropped).toBe(before + 1);
     });
   });
 

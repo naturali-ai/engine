@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import type {
   ChannelDefinition,
   ChannelTransport,
+  ConnectedChannel,
   WebhookRequest,
 } from 'src/lib/channelDefinition';
 import { listChannelDefinitions } from 'src/lib/channelRegistry';
@@ -32,7 +33,16 @@ const receive = (args: {
 }) => {
   const transport: ChannelTransport = args.definition.transports[0];
   if (transport.type !== 'webhook') throw new Error('not a webhook');
-  return transport.receive({ method: 'POST', query: {}, ...args.request });
+  return transport.receive({
+    request: { method: 'POST', query: {}, ...args.request },
+    channel: null,
+  });
+};
+
+const CHANNEL: ConnectedChannel = { id: 'chan_1', config: {}, credentials: {} };
+
+const parse = async (args: { definition: ChannelDefinition; raw: object }) => {
+  return args.definition.parse({ channel: CHANNEL, raw: args.raw });
 };
 
 const slackRequest = (args: { payload: object; secret?: string }) => {
@@ -102,8 +112,7 @@ describe('slack', () => {
       })
     ).toMatchObject({
       type: 'events',
-      routingKey: 'T0AB',
-      events: [{ dedupeKey: 'Ev0AB', orderKey: 'C0AB' }],
+      events: [{ routingKey: 'T0AB', dedupeKey: 'Ev0AB', orderKey: 'C0AB' }],
     });
     expect(
       receive({
@@ -114,7 +123,7 @@ describe('slack', () => {
   });
 
   test('a mention opens a thread its answer goes to', async () => {
-    const message = slack.parse(mention);
+    const message = await parse({ definition: slack, raw: mention });
     if (message?.type !== 'message') throw new Error('not a message');
     const { conversation, prepare } = surfaceOf({
       definition: slack,
@@ -122,7 +131,7 @@ describe('slack', () => {
     });
     if (conversation.by !== 'thread') throw new Error('not threaded');
     const target = await conversation.start({
-      channel: { id: 'chan_1', config: {}, credentials: {} },
+      channel: CHANNEL,
       message,
       title: 'hi',
     });
@@ -133,15 +142,23 @@ describe('slack', () => {
       thread: null,
       author: { id: 'T0AB:U0AB' },
     });
-    expect(prepare({ target, text: 'Hello' })).toEqual([
+    expect(
+      prepare({
+        channel: CHANNEL,
+        target,
+        text: 'Hello',
+        answers: null,
+      })
+    ).toEqual([
       { channel: 'C0AB', thread_ts: '1700000000.000100', text: 'Hello' },
     ]);
   });
 
-  test('a direct message is the person’s own place', () => {
+  test('a direct message is the person’s own place', async () => {
     expect(
-      slack.parse(
-        slackEvent({
+      await parse({
+        definition: slack,
+        raw: slackEvent({
           type: 'message',
           channel_type: 'im',
           user: 'U0AB',
@@ -149,8 +166,8 @@ describe('slack', () => {
           ts: '1700000001.000100',
           thread_ts: '1700000000.000100',
           channel: 'D0AB',
-        })
-      )
+        }),
+      })
     ).toMatchObject({
       surface: 'dm',
       place: 'T0AB:U0AB',
@@ -158,16 +175,20 @@ describe('slack', () => {
     });
   });
 
-  test('drops its own messages and a channel’s that name nobody', () => {
+  test('drops its own messages and a channel’s that name nobody', async () => {
     const base = { user: 'U0AB', ts: '1.2', channel: 'C0AB', text: 'hi' };
 
     expect(
-      slack.parse(slackEvent({ ...base, type: 'app_mention', bot_id: 'B1' }))
+      await parse({
+        definition: slack,
+        raw: slackEvent({ ...base, type: 'app_mention', bot_id: 'B1' }),
+      })
     ).toBeNull();
     expect(
-      slack.parse(
-        slackEvent({ ...base, type: 'message', channel_type: 'channel' })
-      )
+      await parse({
+        definition: slack,
+        raw: slackEvent({ ...base, type: 'message', channel_type: 'channel' }),
+      })
     ).toBeNull();
   });
 });
@@ -213,24 +234,27 @@ describe('telegram', () => {
 
     expect(receive({ definition, request: request(secret) })).toMatchObject({
       type: 'events',
-      routingKey: '123',
-      events: [{ dedupeKey: '5', orderKey: '-100' }],
+      events: [{ routingKey: '123', dedupeKey: '5', orderKey: '-100' }],
     });
     expect(
       receive({ definition, request: request(secret.replace('123', '124')) })
     ).toEqual({ type: 'rejected', status: 401 });
   });
 
-  test('a group’s topic answers in its thread, a group in none', () => {
-    const topic = telegram.parse(
-      message({
+  test('a group’s topic answers in its thread, a group in none', async () => {
+    const topic = await parse({
+      definition: telegram,
+      raw: message({
         chat: group,
         text: 'hi',
         is_topic_message: true,
         message_thread_id: 12,
-      })
-    );
-    const plain = telegram.parse(message({ chat: group, text: 'hi' }));
+      }),
+    });
+    const plain = await parse({
+      definition: telegram,
+      raw: message({ chat: group, text: 'hi' }),
+    });
 
     expect(topic).toMatchObject({
       surface: 'topic',
@@ -244,24 +268,35 @@ describe('telegram', () => {
     });
     const { prepare } = surfaceOf({ definition: telegram, name: 'topic' });
     expect(
-      prepare({ target: { place: '-100', thread: '12' }, text: 'a' })
+      prepare({
+        channel: CHANNEL,
+        target: { place: '-100', thread: '12' },
+        text: 'a',
+        answers: null,
+      })
     ).toEqual([
       { chat_id: '-100', message_thread_id: 12, text: 'a', parse_mode: 'HTML' },
     ]);
     expect(
-      prepare({ target: { place: '-100', thread: '' }, text: 'a' })
+      prepare({
+        channel: CHANNEL,
+        target: { place: '-100', thread: '' },
+        text: 'a',
+        answers: null,
+      })
     ).toEqual([{ chat_id: '-100', text: 'a', parse_mode: 'HTML' }]);
   });
 
-  test('a photo keeps its largest size and its caption', () => {
+  test('a photo keeps its largest size and its caption', async () => {
     expect(
-      telegram.parse(
-        message({
+      await parse({
+        definition: telegram,
+        raw: message({
           chat: { id: 42, type: 'private' },
           caption: 'look',
           photo: [{ file_id: 'small' }, { file_id: 'large' }],
-        })
-      )
+        }),
+      })
     ).toMatchObject({
       surface: 'dm',
       text: 'look',
@@ -269,14 +304,15 @@ describe('telegram', () => {
     });
   });
 
-  test('a group that becomes a supergroup moves its address', () => {
+  test('a group that becomes a supergroup moves its address', async () => {
     expect(
-      telegram.parse(
-        message({
+      await parse({
+        definition: telegram,
+        raw: message({
           chat: { id: -7, type: 'group' },
           migrate_to_chat_id: -1007,
-        })
-      )
+        }),
+      })
     ).toEqual({
       type: 'place_moved',
       surface: 'group',

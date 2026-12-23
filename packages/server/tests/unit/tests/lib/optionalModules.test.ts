@@ -5,6 +5,7 @@ import type * as FormationsRegistry from 'src/lib/formationsRegistry';
 import type * as IamRegistrations from 'src/lib/iamRegistrations';
 import type * as OpenapiSpec from 'src/lib/openapiSpec';
 import type * as PermissionCatalog from 'src/lib/permissionCatalog';
+import type * as QueueRegistry from 'src/lib/queue/registry';
 import type * as QuotaShape from 'src/lib/quotaShape';
 import request from 'supertest';
 
@@ -21,6 +22,15 @@ const ROUTES = [
   '/api/v1/channel-routes',
   '/api/v1/addresses',
 ];
+
+const HOOK = '/hooks/channels/unknown';
+const HOOK_ANSWER = 'RESOURCE_NOT_FOUND';
+
+const channelQueues = (names: string[]): string[] => {
+  return names.filter((name) => {
+    return name.startsWith('channel');
+  });
+};
 
 const environment = { ...process.env };
 
@@ -41,6 +51,12 @@ const boot = (env: Record<string, string | undefined>) => {
       'src/lib/permissionCatalog'
     ),
     events: jest.requireActual<typeof EventCatalog>('src/lib/eventCatalog'),
+    queues: jest
+      .requireActual<typeof QueueRegistry>('src/lib/queue/registry')
+      .registeredConsumers()
+      .map(({ queue }) => {
+        return queue.name;
+      }),
     quotas: jest.requireActual<typeof QuotaShape>('src/lib/quotaShape'),
     formations: jest.requireActual<typeof FormationsRegistry>(
       'src/lib/formationsRegistry'
@@ -86,11 +102,15 @@ describe('the channel modules', () => {
   test.each([undefined, 'false'])(
     'are not built in when the switch is %s',
     async (value) => {
-      const { catalog, client, events, formations, quotas, spec } = boot({
-        [SWITCH]: value,
-      });
+      const { catalog, client, events, formations, queues, quotas, spec } =
+        boot({
+          [SWITCH]: value,
+        });
 
       expect(await statuses(client)).toEqual([404, 404, 404, 404]);
+      expect((await client.post(HOOK)).status).toBe(404);
+      expect(queues).toEqual(expect.arrayContaining(['orchestration_runs']));
+      expect(channelQueues(queues)).toEqual([]);
       const paths = Object.keys(spec.getMergedOpenApiSpec().paths);
       expect(paths).toContain('/api/v1/agents');
       expect(
@@ -144,16 +164,24 @@ describe('the channel modules', () => {
   });
 
   test('are served when the switch is on', async () => {
-    const { catalog, client, events, formations, quotas } = boot({
+    const { catalog, client, events, formations, queues, quotas } = boot({
       [SWITCH]: 'true',
     });
 
     expect(await statuses(client)).toEqual([401, 401, 401, 401]);
+    // The kind is unknown; the route is what answers.
+    expect((await client.post(HOOK)).body.error.code).toBe(HOOK_ANSWER);
+    expect(channelQueues(queues).sort()).toEqual([
+      'channel_deliveries',
+      'channel_inbound',
+      'channel_turns',
+    ]);
     expect(catalog.listModuleNames().has('channels')).toBe(true);
     expect(formations.builtInResourceTypes().has('channel')).toBe(true);
     expect(events.listCatalogEventTypes()).toEqual(
       expect.arrayContaining([
         'channels.message_received',
+        'channels.turn_refused',
         'channels.delivery_failed',
       ])
     );

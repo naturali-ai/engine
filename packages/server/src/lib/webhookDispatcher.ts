@@ -488,6 +488,4 @@ const scheduler = createScheduler({
  */
 export const startWebhookScheduler = scheduler.start;
 
-export const initializeDispatcher = () => {
-  handleEvents({ subscriber: 'webhooks', handle: handleEvent });
-};
+handleEvents({ subscriber: 'webhooks', handle: handleEvent });

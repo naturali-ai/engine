@@ -1,6 +1,7 @@
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { destroyConversation } from './conversationTurnDocuments';
+import type { Transaction } from './dbTransaction';
 import { assertEnumField } from './enumField';
 import { emitResourceEvent } from './eventBus';
 import { emptyPage, paginatedList } from './pagination';
@@ -12,7 +13,7 @@ import { emitSessionEvent, readSessionRecord } from './sessionEvents';
 import { mapSession } from './sessionMapper';
 import { abortSessionGeneration } from './sessionOperations';
 import { createSessionTransaction } from './sessionTransaction';
-import { applyTagFilter } from './tags';
+import { applySystemTagFilter, applyTagFilter, type SystemTags } from './tags';
 import {
   acceptStoredToolContext,
   acceptStoredToolContextUpdate,
@@ -39,7 +40,8 @@ const isSessionExpired = (session: InstanceType<(typeof db)['Session']>) => {
   return Date.now() - new Date(lastActivity).getTime() > ttl * 1000;
 };
 
-const checkAndExpireSession = async (
+/** Marks an open session past its inactivity limit as expired. */
+export const expireIfInactive = async (
   session: InstanceType<(typeof db)['Session']>
 ) => {
   if (isSessionExpired(session)) {
@@ -85,7 +87,7 @@ const checkSingleSessionConflict = async (args: {
     return;
   }
 
-  await checkAndExpireSession(conflictingSession);
+  await expireIfInactive(conflictingSession);
 
   if (conflictingSession.status === 'open') {
     throw new DomainError(
@@ -107,6 +109,13 @@ export const createSession = async (args: {
   inactivityTtlSeconds?: number;
   messageDelaySeconds?: number | null;
   maxContextMessages?: number | null;
+  /** The engine's own: no request sets them. */
+  systemTags?: SystemTags;
+  /** What commits with the session: the row that names it. */
+  onCreated?: (args: {
+    sessionDbId: number;
+    transaction: Transaction;
+  }) => Promise<void>;
 }) => {
   const toolContext = await acceptStoredToolContext({
     toolContext: args.toolContext,
@@ -148,6 +157,11 @@ export const createSession = async (args: {
       inactivityTtlSeconds: args.inactivityTtlSeconds,
       messageDelaySeconds: args.messageDelaySeconds,
       maxContextMessages: args.maxContextMessages,
+      systemTags: args.systemTags,
+      transaction: t,
+    });
+    await args.onCreated?.({
+      sessionDbId: created.id as number,
       transaction: t,
     });
     await emitSessionEvent({
@@ -199,6 +213,7 @@ export const listSessions = async (args: {
   actorId?: string;
   statuses?: readonly SessionStatus[];
   tags?: Record<string, string>;
+  systemTags?: SystemTags;
   policyWhere?: Record<string, unknown>;
   limit?: number;
   cursor?: string;
@@ -211,6 +226,7 @@ export const listSessions = async (args: {
 
   Object.assign(where, projectScopeWhere({ projectIds: args.projectIds }));
   applyTagFilter({ where, tags: args.tags });
+  applySystemTagFilter({ where, systemTags: args.systemTags });
 
   if (args.policyWhere) {
     Object.assign(where, args.policyWhere);
@@ -235,6 +251,7 @@ export const listSessions = async (args: {
       actorId: args.actorId,
       statuses: args.statuses,
       tags: args.tags,
+      systemTags: args.systemTags,
     },
     where,
     order: [['createdAt', 'DESC']],
@@ -247,7 +264,7 @@ export const listSessions = async (args: {
       });
       // Expiry is applied to the rows this page returns before they are mapped,
       // so a session that timed out is reported as expired rather than active.
-      await Promise.all(rows.map(checkAndExpireSession));
+      await Promise.all(rows.map(expireIfInactive));
       return rows;
     },
     map: mapSession,
@@ -315,7 +332,7 @@ export const getSession = async (args: {
     throw notFound({ noun: 'Session', id: args.sessionId });
   }
 
-  await checkAndExpireSession(session);
+  await expireIfInactive(session);
 
   if (!args.includeUsage) return mapSession(session);
 

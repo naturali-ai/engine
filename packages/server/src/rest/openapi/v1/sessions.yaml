@@ -162,6 +162,7 @@ paths:
           style: form
           explode: true
         - $ref: './tags.yaml#/components/parameters/TagsQuery'
+        - $ref: './tags.yaml#/components/parameters/SystemTagsQuery'
         - $ref: './pagination.yaml#/components/parameters/Limit'
         - $ref: './pagination.yaml#/components/parameters/Cursor'
       responses:

@@ -11,6 +11,7 @@ type GenerationStart = {
   projectIds?: number[];
   runProjectId?: number;
   sessionId?: string;
+  channelTurn?: boolean;
 };
 
 const sessionStart = async (sessionId: string): Promise<GateCheck | null> => {
@@ -55,11 +56,26 @@ const agentStart = async (args: GenerationStart): Promise<GateCheck | null> => {
   };
 };
 
+/** Whether the engine, and no request, runs the turn under a channel's grant. */
+const runsForChannel = (args: {
+  channelTurn?: boolean;
+  authority: WorkAuthority | null;
+  authUser?: AuthUser;
+}): boolean => {
+  return (
+    args.channelTurn === true &&
+    args.authUser === undefined &&
+    args.authority?.principal.type === 'channel'
+  );
+};
+
 /**
  * The start check every generation crosses before anything is recorded, under
  * the authority the work runs under: a session's turn as its route checks it
  * (`agents:SendSessionMessage` on the session), any other turn as
- * `agents:CreateAgentGeneration` on the agent in the project it runs in. What
+ * `agents:CreateAgentGeneration` on the agent in the project it runs in. A
+ * channel's grant holds that second one alone, so the turn the engine runs in a
+ * channel's conversation asks it too, and no tool call can write in one. What
  * does not resolve is left to the turn's own lookup, which answers its `404`.
  */
 export const gateGenerationStart = async (
@@ -68,9 +84,10 @@ export const gateGenerationStart = async (
     authUser?: AuthUser;
   }
 ): Promise<void> => {
-  const check = args.sessionId
-    ? await sessionStart(args.sessionId)
-    : await agentStart(args);
+  const check =
+    args.sessionId && !runsForChannel(args)
+      ? await sessionStart(args.sessionId)
+      : await agentStart(args);
   if (!check) return;
   if (!args.authority) {
     throw workAuthorityMissing({

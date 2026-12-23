@@ -1012,6 +1012,27 @@ describe('Memory rule dispatch', () => {
   });
 
   describe('a firing the database refuses', () => {
+    test('is printed when its turn may not be stored to run again', async () => {
+      const scope = await createProject();
+      const agentId = await scope.createAgent({ trace_content_mode: 'none' });
+      jest
+        .spyOn(db.MemoryRule, 'findAll')
+        .mockRejectedValue(new Error('database unavailable'));
+      const before = droppedEventCount({ stage: 'event_dispatch' });
+
+      await turn({ agentId, message: 'Nothing keeps this turn.' });
+
+      const dropped = await pollUntil({
+        read: () => {
+          return droppedEventCount({ stage: 'event_dispatch' });
+        },
+        done: (count) => {
+          return count !== before;
+        },
+      });
+      expect(dropped).toBe(before + 1);
+    });
+
     test('is counted as a dropped event, and the facts already written stay', async () => {
       const scope = await createProject();
       const storeId = await scope.createStore();

@@ -216,7 +216,7 @@ const reserveFiring = async (args: {
         return null;
       }
 
-      // Imported lazily so this module — subscribed from `app.ts` — stays off
+      // Imported lazily so this module, loaded by `queues.ts`, stays off
       // the orchestrations↔engine import cycle, matching `triggerScheduler.ts`.
       const { assertFireInputValid, mergeFiringInput } =
         await import('./triggerDispatch');
@@ -328,6 +328,4 @@ const handleEvent = async (event: NaturaliEngineEvent): Promise<void> => {
  * Subscribes the trigger module to the platform's events, so an `event`
  * trigger starts work with no HTTP loopback in the path.
  */
-export const initializeTriggerEventListener = (): void => {
-  handleEvents({ subscriber: 'triggers', handle: handleEvent });
-};
+handleEvents({ subscriber: 'triggers', handle: handleEvent });

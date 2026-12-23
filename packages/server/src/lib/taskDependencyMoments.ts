@@ -37,13 +37,9 @@ const MOMENT_EVENTS = {
   unheld: { type: 'tasks.unheld', fact: 'unheld_by' },
 } as const satisfies Record<FireOnMoment, { type: string; fact: string }>;
 
-const loadTask = async (
-  id: number,
-  transaction?: Transaction
-): Promise<TaskInstance | null> => {
+const loadTask = async (id: number): Promise<TaskInstance | null> => {
   return (await db.Task.findByPk(id, {
     include: taskIncludes(),
-    transaction,
   })) as TaskInstance | null;
 };
 
@@ -127,20 +123,27 @@ export const dependencyMomentEvents = async (
 ): Promise<NaturaliEngineEvent[]> => {
   const { transaction } = args;
   const { type, fact } = MOMENT_EVENTS[args.moment];
-  const events: NaturaliEngineEvent[] = [];
-  for (const id of args.taskIds) {
-    const task = await loadTask(id, transaction);
-    if (!task) continue;
-    const event = await buildTaskEvent({
-      transaction,
-      type,
-      projectId: args.projectId,
-      task: await presentTask({ task, transaction }),
-      facts: { [fact]: args.cause },
-    });
-    if (event) events.push(event);
+  const tasks = (await db.Task.findAll({
+    where: { id: args.taskIds },
+    include: taskIncludes(),
+    order: [['id', 'ASC']],
+    transaction,
+  })) as TaskInstance[];
+  const events: Array<NaturaliEngineEvent | null> = [];
+  for (const task of tasks) {
+    events.push(
+      await buildTaskEvent({
+        transaction,
+        type,
+        projectId: args.projectId,
+        task: await presentTask({ task, transaction }),
+        facts: { [fact]: args.cause },
+      })
+    );
   }
-  return events;
+  return events.filter((event) => {
+    return event !== null;
+  });
 };
 
 /**

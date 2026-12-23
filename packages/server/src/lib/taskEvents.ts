@@ -1,7 +1,7 @@
 import type { Transaction } from './dbTransaction';
 import {
   buildResourceEvent,
-  emitEvents,
+  emitResourceEvent,
   type NaturaliEngineEvent,
   type NaturaliEngineEventTypeFor,
 } from './eventBus';
@@ -30,23 +30,25 @@ type TaskEventArgs = {
   transaction: Transaction | null;
 };
 
+const resourceEventOf = (args: TaskEventArgs) => {
+  return {
+    transaction: args.transaction,
+    type: args.type,
+    projectId: args.projectId,
+    resourceType: 'task' as const,
+    resourceId: args.task.id,
+    parentId: args.task.workflow_id,
+    data: { ...args.task, ...args.facts },
+  };
+};
+
 /** The event {@link emitTaskEvent} emits, for a write moving several tasks. */
 export const buildTaskEvent = (
   args: TaskEventArgs
 ): Promise<NaturaliEngineEvent | null> => {
-  return buildResourceEvent({
-    transaction: args.transaction,
-    type: args.type,
-    projectId: args.projectId,
-    resourceType: 'task',
-    resourceId: args.task.id,
-    parentId: args.task.workflow_id,
-    data: { ...args.task, ...args.facts },
-  });
+  return buildResourceEvent(resourceEventOf(args));
 };
 
-export const emitTaskEvent = async (args: TaskEventArgs): Promise<void> => {
-  const event = await buildTaskEvent(args);
-  if (event)
-    await emitEvents({ events: [event], transaction: args.transaction });
+export const emitTaskEvent = (args: TaskEventArgs): Promise<void> => {
+  return emitResourceEvent(resourceEventOf(args));
 };

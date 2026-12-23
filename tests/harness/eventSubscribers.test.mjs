@@ -105,7 +105,7 @@ describe('event subscribers', () => {
     );
   });
 
-  test('every durable subscriber has one handler, wired in app.ts', () => {
+  test('every durable subscriber has one handler, loaded by lib/queues.ts', () => {
     const handled = sources
       .filter(({ file }) => {
         return file !== OUTBOX;
@@ -125,9 +125,9 @@ describe('event subscribers', () => {
         .sort(),
       subscriberNames().sort()
     );
-    const app = textOf('app.ts');
+    const queues = textOf('lib/queues.ts');
     for (const { file } of handled) {
-      assert.match(app, new RegExp(`'\\./${file.replace(/\.ts$/, '')}'`), file);
+      assert.ok(queues.includes(`'./${path.basename(file, '.ts')}'`), file);
     }
   });
 

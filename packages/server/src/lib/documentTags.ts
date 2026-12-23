@@ -10,6 +10,7 @@ import { mergeTags } from './tags';
 
 export const getDocumentTags = async (args: { id: string }) => {
   const doc = await db.Document.findOne({ where: { publicId: args.id } });
+  /* istanbul ignore next -- the route resolved it: only a delete in between. */
   if (!doc) return null;
   return doc.tags ?? {};
 };
@@ -21,6 +22,7 @@ export const updateDocumentTags = async (args: {
 }) => {
   const doc = await fetchDocumentWithContext(args.id);
 
+  /* istanbul ignore next -- the route resolved it: only a delete in between. */
   if (!doc) return null;
 
   // A document the runtime filed is its record of a turn, not a caller's bag

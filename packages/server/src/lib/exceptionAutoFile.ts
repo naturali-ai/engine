@@ -177,24 +177,21 @@ const isFilingEvent = (type: string): type is FilingEvent => {
 };
 
 /**
- * Files the exceptions of failures and anomalies the platform announces. Wired
- * once at startup from `app.ts`, mirroring the webhook dispatcher.
+ * Files the exceptions of failures and anomalies the platform announces.
  */
-export const initializeExceptionsListener = (): void => {
-  handleEvents({
-    subscriber: 'exceptions',
-    handle: async (event) => {
-      if (!isFilingEvent(event.type)) return;
-      const file = EXCEPTION_FILERS[event.type];
-      await retryTransient({
-        label: 'fileException',
-        operation: () => {
-          return file(event);
-        },
-      });
-    },
-  });
-};
+handleEvents({
+  subscriber: 'exceptions',
+  handle: async (event) => {
+    if (!isFilingEvent(event.type)) return;
+    const file = EXCEPTION_FILERS[event.type];
+    await retryTransient({
+      label: 'fileException',
+      operation: () => {
+        return file(event);
+      },
+    });
+  },
+});
 
 /**
  * Emits a `guardrails.tripwire` event the exceptions listener turns into a

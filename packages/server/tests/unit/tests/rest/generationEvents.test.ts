@@ -223,7 +223,8 @@ describe('generation lifecycle events', () => {
       // the event carries; the turn itself runs for real.
       jest
         .spyOn(generationsModule, 'readWrittenGeneration')
-        .mockRejectedValueOnce(new Error('db unavailable'));
+        .mockRejectedValueOnce(new Error('db unavailable'))
+        .mockRejectedValueOnce(new Error('db still unavailable'));
 
       const { generationId, events } = await captureEvents({
         type: 'generations.completed',
@@ -231,7 +232,11 @@ describe('generation lifecycle events', () => {
           const res = await generate(agentId);
           expect(res.status).toBe(200);
           expect(res.body.status).toBe('completed');
-          const now = new Date(Date.now() + 2 * ANNOUNCE_GRACE_MS);
+          const failing = new Date(Date.now() + 2 * ANNOUNCE_GRACE_MS);
+          expect(
+            await drainQueue({ queue: settledGenerationsQueue, now: failing })
+          ).toBe(1);
+          const now = new Date(failing.getTime() + 2 * ANNOUNCE_GRACE_MS);
           expect(
             await drainQueue({ queue: settledGenerationsQueue, now })
           ).toBe(1);

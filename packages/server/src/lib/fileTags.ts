@@ -6,11 +6,10 @@ import { mergeTags } from './tags';
 export const getFileTags = async (args: { id: string }) => {
   const file = await db.File.findOne({ where: { publicId: args.id } });
 
-  if (!file) {
-    return null;
-  }
+  /* istanbul ignore next -- the route resolved it: only a delete in between. */
+  if (!file) return null;
 
-  return file.tags ?? {};
+  return { ...file.tags };
 };
 
 export const updateFileTags = async (args: {
@@ -20,9 +19,8 @@ export const updateFileTags = async (args: {
 }) => {
   const file = await db.File.findOne({ where: { publicId: args.id } });
 
-  if (!file) {
-    return null;
-  }
+  /* istanbul ignore next -- the route resolved it: only a delete in between. */
+  if (!file) return null;
 
   assertCallerPath(file.path);
 

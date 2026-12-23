@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from 'src/db';
 import { emitEvents } from 'src/lib/eventBus';
 import { asCustomEventName } from 'src/lib/naturaliEngineEvents';
+import * as eventFirings from 'src/lib/triggerEventFirings';
 import {
   EVENT_FIRING_LEASE_MS,
   failExhaustedEventFirings,
@@ -13,7 +14,7 @@ import { triggerAuthorityIn } from 'src/lib/triggerFirings';
 import { storedAuthority } from 'src/lib/workAuthority';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
-import { pollUntil } from '../../fixtures/poll';
+import { pollFor, pollUntil } from '../../fixtures/poll';
 import { authenticatedTestClient } from '../../testClient';
 
 const EVENT_NAME = 'durable.tick';
@@ -206,6 +207,48 @@ describe('Durable event firings', () => {
       await waitForSettled(2);
 
       expect(await listFirings()).toHaveLength(2);
+    }, 60_000);
+  });
+
+  describe('an event whose firing fails to run', () => {
+    test('is done all the same, its firing left to the sweep', async () => {
+      const trigger = await createEventTrigger();
+      // Sanctioned force-failure: what a lost database leaves of a run.
+      const run = jest
+        .spyOn(eventFirings, 'runEventFiring')
+        .mockRejectedValue(new Error('database is down'));
+      const id = randomUUID();
+      await emitEvents({
+        transaction: null,
+        events: [
+          {
+            id,
+            type: asCustomEventName({ name: EVENT_NAME }),
+            projectId: projectDbId,
+            projectPublicId: projectId,
+            resourceType: 'orchestration_run',
+            resourceId: 'run_unrun',
+            name: `srn:project/${projectId}/orchestration/${inertOrchestrationId}/orchestration_run/run_unrun`,
+            data: {},
+            timestamp: new Date().toISOString(),
+          },
+        ],
+      });
+      const firing = await pollFor({
+        read: () => {
+          return db.TriggerFiring.findOne({ where: { triggerId: trigger.id } });
+        },
+        pick: (row) => {
+          return row && run.mock.calls.length > 0 ? row : undefined;
+        },
+      });
+      run.mockRestore();
+
+      await sweepDueEventFirings({
+        now: new Date(Date.now() + 2 * EVENT_FIRING_LEASE_MS),
+      });
+
+      expect((await waitForTerminal(firing.publicId)).status).toBe('completed');
     }, 60_000);
   });
 

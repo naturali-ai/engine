@@ -1,0 +1,149 @@
+import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
+import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
+
+import { startStubChatProvider, stubCompletion } from '../stubChatProvider';
+import { postsOf, sendHook } from './channelFlow';
+import { connectFixtureKinds, setupChannelProject } from './connectedKinds';
+import type { KindDriver, PersonMessage } from './kindDrivers';
+
+export type ModelRequest = {
+  messages: Array<{ role: string; content: unknown }>;
+};
+
+type Answer = (args: {
+  text: string;
+  request: ModelRequest;
+}) => Promise<Record<string, unknown>> | Record<string, unknown>;
+
+/** What the turn answers: its last user message, less the author the engine names. */
+const lastUserText = (request: ModelRequest): string => {
+  const users = request.messages.filter(({ role }) => {
+    return role === 'user';
+  });
+  const content = users.at(-1)?.content;
+  return typeof content === 'string'
+    ? content.replace(/^\[[^\]]+\]: /, '')
+    : '';
+};
+
+const echo: Answer = ({ text }) => {
+  return stubCompletion({ content: `You said: ${text}` });
+};
+
+/** Connects a channel of a driver's kind, each on a provider account of its own. */
+const channelConnector = (args: {
+  project: Awaited<ReturnType<typeof setupChannelProject>>;
+  createModelAgent: (body?: Record<string, unknown>) => Promise<string>;
+}) => {
+  const { createModelAgent, project } = args;
+  let account = 7000;
+  let messageId = 100;
+  return async (connection: {
+    driver: KindDriver;
+    default?: Record<string, unknown>;
+    agent?: Record<string, unknown>;
+    body?: Record<string, unknown>;
+  }) => {
+    const { driver } = connection;
+    account += 1;
+    const own = account;
+    const agentId = await createModelAgent(connection.agent);
+    const channelId = await project.post('/api/v1/channels', {
+      project_id: project.projectId,
+      kind: driver.kind,
+      credentials: driver.credentials(own),
+      default: { action: 'agent', agent_id: agentId, ...connection.default },
+      ...connection.body,
+    });
+    const write = (message: Partial<PersonMessage> & { text: string }) => {
+      messageId += 1;
+      return sendHook(
+        driver.message({
+          account: own,
+          channelId,
+          person: 42,
+          id: messageId,
+          ...message,
+        })
+      );
+    };
+    return { account: own, agentId, channelId, write };
+  };
+};
+
+/**
+ * The shared flow running in this process, between a stub model and the fixture
+ * providers. `reset` puts every one back to its default before a test.
+ */
+export const startChannelFlow = async (args: { prefix: string }) => {
+  process.env.CHANNEL_DELIVERY_RETRY_BASE_MS = '1';
+  process.env.CHANNEL_WORKER_INTERVAL_MS = '25';
+  const modelRequests: ModelRequest[] = [];
+  const events: NaturaliEngineEvent[] = [];
+  let answer = echo;
+  let sequence = 0;
+
+  const model = await startStubChatProvider({
+    reply: (request) => {
+      const seen = request as ModelRequest;
+      modelRequests.push(seen);
+      return answer({ text: lastUserText(seen), request: seen });
+    },
+  });
+  const kinds = connectFixtureKinds();
+  const project = await setupChannelProject({
+    prefix: args.prefix,
+    policyActions: [],
+  });
+  const hear = (event: NaturaliEngineEvent) => {
+    if (event.resourceType === 'channel') events.push(event);
+  };
+  eventBus.on('naturali-engine:event', hear);
+  startQueueWorker();
+
+  /** An agent the stub model answers for. */
+  const createModelAgent = async (body: Record<string, unknown> = {}) => {
+    sequence += 1;
+    const providerId = await project.post('/api/v1/ai-providers', {
+      project_id: project.projectId,
+      name: `${args.prefix}-model-${sequence}`,
+      provider: 'ollama',
+      default_model: 'stub-model',
+      base_url: model.baseUrl,
+    });
+    return project.createAgent({ ai_provider_id: providerId, ...body });
+  };
+
+  const connect = channelConnector({ project, createModelAgent });
+
+  return {
+    project,
+    kinds,
+    modelRequests,
+    connect,
+    createModelAgent,
+    answerWith: (next: Answer) => {
+      answer = next;
+    },
+    eventsOf: (type: string) => {
+      return events.filter((event) => {
+        return event.type === type;
+      });
+    },
+    posts: (driver: KindDriver) => {
+      return postsOf({ driver, requests: kinds.requests });
+    },
+    reset: () => {
+      answer = echo;
+      modelRequests.length = 0;
+      events.length = 0;
+      kinds.requests.length = 0;
+    },
+    stop: async () => {
+      await stopQueueWorker({ timeoutMs: 1000 });
+      eventBus.off('naturali-engine:event', hear);
+      kinds.disconnect();
+      await model.close();
+    },
+  };
+};

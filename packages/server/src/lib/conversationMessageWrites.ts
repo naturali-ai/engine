@@ -82,6 +82,8 @@ type InsertMessageArgs = {
   idempotencyDigest?: string | null;
   /** What the message's content feeds a turn it is sent to. */
   provenance: ProvenanceCounts;
+  /** Writes that commit with the message. */
+  within?: (transaction: Transaction) => Promise<void>;
 };
 
 type MessageRow = InstanceType<(typeof db)['ConversationMessage']>;
@@ -152,6 +154,7 @@ export const insertMessage = async <T>(
         { ...messageColumns(args), position },
         { transaction: t }
       );
+      await args.within?.(t);
       return args.announce({ message, transaction: t });
     });
   } catch (error) {

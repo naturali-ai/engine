@@ -216,9 +216,6 @@ export const uploadFile = async (args: {
  * exists, overwrites the disk content and updates the DB record; otherwise
  * creates a new File record and writes the file to disk.
  *
- * This is an internal helper used by trace persistence.
- */
-/**
  * Writes (or rewrites) the object at a reserved-root location. `path` is a
  * {@link SystemPath} because every caller of this is a module writing on the
  * caller's behalf: a hand-spelled string does not typecheck, which is what
@@ -231,6 +228,8 @@ export const upsertFileByPath = async (args: {
   fileBuffer: Buffer;
   contentType: string;
   filename?: string;
+  /** When a new file is deleted, should its writer never delete it. */
+  lifetime?: FileLifetime;
 }) => {
   const normalizedPath = normalizePath(args.path);
   const category = categoryFromPath(normalizedPath);
@@ -264,6 +263,7 @@ export const upsertFileByPath = async (args: {
     size: args.fileBuffer.length,
     storageType: provider.storageType,
     storagePath: '',
+    ...(args.lifetime ?? NO_LIFETIME),
   });
 
   await persistFileBytes({

@@ -373,6 +373,4 @@ const dispatchMemoryRules = async (
  * Not through `Trigger`: what a rule does with a turn is the store's policy,
  * with its own handler contract, not a target to start.
  */
-export const initializeMemoryRuleListener = (): void => {
-  handleEvents({ subscriber: 'memory_rules', handle: dispatchMemoryRules });
-};
+handleEvents({ subscriber: 'memory_rules', handle: dispatchMemoryRules });
