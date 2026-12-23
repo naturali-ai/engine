@@ -218,9 +218,6 @@ const checkItemActors = async (args: {
       });
     }
   }
-  itemErrors.sort((a, b) => {
-    return a.index - b.index;
-  });
   return { starts, itemErrors };
 };
 
