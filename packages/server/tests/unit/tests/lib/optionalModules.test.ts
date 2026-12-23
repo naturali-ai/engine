@@ -1,9 +1,11 @@
 import type { App } from '@ttoss/http-server';
 import type * as BootConfig from 'src/lib/bootConfig';
+import type * as EventCatalog from 'src/lib/eventCatalog';
 import type * as FormationsRegistry from 'src/lib/formationsRegistry';
 import type * as IamRegistrations from 'src/lib/iamRegistrations';
 import type * as OpenapiSpec from 'src/lib/openapiSpec';
 import type * as PermissionCatalog from 'src/lib/permissionCatalog';
+import type * as QuotaShape from 'src/lib/quotaShape';
 import request from 'supertest';
 
 import { writeChannelRegistrations } from '../../fixtures/deploymentChannelRegistrations';
@@ -38,6 +40,8 @@ const boot = (env: Record<string, string | undefined>) => {
     catalog: jest.requireActual<typeof PermissionCatalog>(
       'src/lib/permissionCatalog'
     ),
+    events: jest.requireActual<typeof EventCatalog>('src/lib/eventCatalog'),
+    quotas: jest.requireActual<typeof QuotaShape>('src/lib/quotaShape'),
     formations: jest.requireActual<typeof FormationsRegistry>(
       'src/lib/formationsRegistry'
     ),
@@ -54,6 +58,25 @@ const statuses = async (client: ReturnType<typeof boot>['client']) => {
   return answered;
 };
 
+const CHANNELS_QUOTA = {
+  scope: 'project',
+  metric: 'channels',
+  window: 'current',
+  mode: 'enforce',
+  limit: 1,
+};
+
+/** Each `$ref` of the served document that names no component of it. */
+const danglingRefs = (spec: ReturnType<typeof boot>['spec']): string[] => {
+  const document = spec.getMergedOpenApiSpec();
+  const refs = JSON.stringify(document).matchAll(
+    /"\$ref":"[^"]*#\/components\/schemas\/(\w+)"/g
+  );
+  return [...refs].flatMap(([, name]) => {
+    return name in document.components.schemas ? [] : [name];
+  });
+};
+
 afterEach(() => {
   process.env = { ...environment };
   jest.resetModules();
@@ -63,7 +86,9 @@ describe('the channel modules', () => {
   test.each([undefined, 'false'])(
     'are not built in when the switch is %s',
     async (value) => {
-      const { catalog, client, spec } = boot({ [SWITCH]: value });
+      const { catalog, client, events, formations, quotas, spec } = boot({
+        [SWITCH]: value,
+      });
 
       expect(await statuses(client)).toEqual([404, 404, 404, 404]);
       const paths = Object.keys(spec.getMergedOpenApiSpec().paths);
@@ -78,17 +103,34 @@ describe('the channel modules', () => {
       expect(modules.has('channels')).toBe(false);
       expect(modules.has('channel-routes')).toBe(false);
       expect(modules.has('addresses')).toBe(false);
+      expect(modules.has('channel-imports')).toBe(false);
+      const imported = await client.put('/api/v1/channel-imports/chan_1');
+      expect(imported.status).toBe(404);
+      expect(formations.supportedResourceTypes().has('channel')).toBe(false);
+      expect(events.isCatalogNamespace('agents')).toBe(true);
+      expect(events.isCatalogNamespace('channels')).toBe(false);
+      expect(quotas.validateQuotaShape(CHANNELS_QUOTA)).toMatch(
+        /^metric must be one of/
+      );
+      expect(danglingRefs(spec)).toEqual([]);
     }
   );
 
   test('leave their names, formation type and events to a deployment that registers its own', async () => {
-    const { client, formations, iam } = boot({
+    const { client, events, formations, iam } = boot({
       [SWITCH]: undefined,
       ...writeChannelRegistrations(),
     });
 
     expect(await statuses(client)).toEqual([404, 404, 404, 404]);
     expect(formations.builtInResourceTypes().has('channel')).toBe(false);
+    expect(formations.supportedResourceTypes().has('channel')).toBe(true);
+    expect(
+      events.eventReadAction({
+        type: 'messages.received',
+        resourceType: 'session',
+      })
+    ).toBe('channels:ListChannelConversationMessages');
     for (const [action, type] of [
       ['channels:GetChannelConversation', 'session'],
       ['channel-routes:ReplaceChannelRoute', 'channel_route'],
@@ -102,10 +144,34 @@ describe('the channel modules', () => {
   });
 
   test('are served when the switch is on', async () => {
-    const { catalog, client } = boot({ [SWITCH]: 'true' });
+    const { catalog, client, events, formations, quotas } = boot({
+      [SWITCH]: 'true',
+    });
 
     expect(await statuses(client)).toEqual([401, 401, 401, 401]);
     expect(catalog.listModuleNames().has('channels')).toBe(true);
+    expect(formations.builtInResourceTypes().has('channel')).toBe(true);
+    expect(events.listCatalogEventTypes()).toEqual(
+      expect.arrayContaining([
+        'channels.message_received',
+        'channels.delivery_failed',
+      ])
+    );
+    expect(quotas.validateQuotaShape(CHANNELS_QUOTA)).toBeNull();
+  });
+
+  test('leave an event named as theirs to a deployment that registers it', () => {
+    const { events } = boot({ [SWITCH]: 'false' });
+    const event = {
+      event: 'channels.message_received',
+      resourceType: 'channel',
+      readAction: 'channels:GetChannel',
+      description: '',
+    } as EventCatalog.RegisteredEvent;
+
+    expect(() => {
+      events.registerEvents({ events: [event] });
+    }).not.toThrow();
   });
 
   test('refuse to boot on a switch that is neither true nor false', () => {

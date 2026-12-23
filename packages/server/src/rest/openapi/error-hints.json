@@ -216,6 +216,11 @@
         }
       ]
     },
+    "CHANNEL_IMPORT_CONFLICT": {
+      "http_status": 409,
+      "hint": "Import a channel before it is enabled, and name each address, session and actor under the one conversation that holds it.",
+      "routes": []
+    },
     "CHAT_NOT_FOUND": {
       "http_status": 400,
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
@@ -1325,7 +1330,7 @@
     },
     "QUOTA_EXCEEDED": {
       "http_status": 429,
-      "hint": "Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `PATCH /api/v1/quotas/{quota_id}`. For `meta.metric` `triggers`, delete a trigger with `DELETE /api/v1/triggers/{trigger_id}` instead.",
+      "hint": "Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `PATCH /api/v1/quotas/{quota_id}`. For `meta.metric` `triggers`, delete a trigger with `DELETE /api/v1/triggers/{trigger_id}` instead; for `channels`, disable a channel with `PATCH /api/v1/channels/{channel_id}`.",
       "routes": [
         {
           "method": "PATCH",
@@ -1334,6 +1339,10 @@
         {
           "method": "DELETE",
           "path": "/triggers/{trigger_id}"
+        },
+        {
+          "method": "PATCH",
+          "path": "/channels/{channel_id}"
         }
       ]
     },

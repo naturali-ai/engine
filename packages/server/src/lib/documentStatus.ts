@@ -1,9 +1,9 @@
+import { recoverStaleDocument } from './documentIngestionRecovery';
 import {
   countIndexedChunks,
   fetchDocumentWithContext,
 } from './documentLoaders';
 import { mapDocument } from './documentMapper';
-import { recoverStaleDocument } from './ingestionCallback';
 
 /**
  * The lightweight ingestion read a poller uses, kept apart from the document

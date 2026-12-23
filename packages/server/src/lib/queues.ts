@@ -3,6 +3,7 @@
  * that each process running the worker, the API or the standalone one, runs it
  * (`tests/harness/queueBoundary.test.mjs`).
  */
+import './documentIngestionWorker';
 import './evaluationWorker';
 import './orchestrationWorker';
 import './sessionTurnWorker';

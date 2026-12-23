@@ -56,7 +56,6 @@ const ALLOWED = {
     'lib/acceptedTurn.ts',
     'lib/agentGeneration.ts',
     'lib/decisions.ts',
-    'lib/documentIngestion.ts',
     'lib/eventBus.ts',
     'lib/generationEvents.ts',
     'lib/orchestrationWorker.ts',

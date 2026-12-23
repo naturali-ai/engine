@@ -6,7 +6,7 @@
 const OPTIONAL_MODULES: readonly { env: string; modules: string[] }[] = [
   {
     env: 'NATURALI_ENGINE_CHANNELS_ENABLED',
-    modules: ['channels', 'channel-routes', 'addresses'],
+    modules: ['channels', 'channel-routes', 'addresses', 'channel-imports'],
   },
 ];
 

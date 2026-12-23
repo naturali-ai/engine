@@ -327,7 +327,7 @@ Rules:
 }
 ```
 
-- **`type`** — a built-in type (`ai_provider`, `tool`, `agent`, `actor`, `actor_auth_static_code`, `actor_spend_binding`, `api_key`, `chat`, `conversation`, `dataset`, `dataset_item`, `decider`, `document`, `file`, `guardrail`, `ingestion_rule`, `memory_store`, `memory`, `model_route`, `eval`, `oauth_client`, `orchestration`, `playbook`, `policy`, `price`, `quota`, `secret`, `session`, `webhook`, `trigger`, `workflow`) or a [custom resource type](#custom-resource-types) the deployment registered. Properties reference for the built-in ones: [Formations Types](/docs/formations-types).
+- **`type`** — a built-in type (`ai_provider`, `tool`, `agent`, `actor`, `actor_auth_static_code`, `actor_spend_binding`, `api_key`, `channel` (where the deployment [builds channels in](./channels.md#configuration)), `chat`, `conversation`, `dataset`, `dataset_item`, `decider`, `document`, `file`, `guardrail`, `ingestion_rule`, `memory_store`, `memory`, `model_route`, `eval`, `oauth_client`, `orchestration`, `playbook`, `policy`, `price`, `quota`, `secret`, `session`, `webhook`, `trigger`, `workflow`) or a [custom resource type](#custom-resource-types) the deployment registered. Properties reference for the built-in ones: [Formations Types](/docs/formations-types).
 - **`properties`** — resource-specific properties (snake_case, matching the REST API body fields)
 - **`depends_on`** — explicit dependencies in addition to implicit `ref` and `ref_attr` dependencies
 - **`deletion_policy`** — what happens to the physical resource when it is removed from the stack: `delete` (default) deletes it; `retain` keeps it alive and only removes the formation record
@@ -693,7 +693,7 @@ Plan and apply share one change rule:
 
 ### A Stored Template That Stops Validating
 
-A release can tighten what a resource type accepts, so a template that deployed can stop validating. Every formation read reports what its stored template breaks under `template_errors` (`{ path, message }`, as [`POST /api/v1/formations/validate`](/docs/api/formations/validate-formation) reports it), and [`POST /api/v1/formations/plan`](/docs/api/formations/plan-formation) with `formation_id` reports the compared formation's under `deployed_template_errors`. Both are absent when the stored template validates. The deployed resources keep running; a deploy sending the same template again is refused with `400 VALIDATION_FAILED`, so fix the template where it is kept before the next deploy.
+A release can tighten what a resource type accepts, so a template that deployed can stop validating. Every formation read reports what its stored template breaks under `template_errors` (`{ path, message }`, as [`POST /api/v1/formations/validate`](/docs/api/formations/validate-formation) reports it), and [`POST /api/v1/formations/plan`](/docs/api/formations/plan-formation) with `formation_id` reports the compared formation's under `deployed_template_errors`. Both are absent when the stored template validates. A type a deployment registered and the server then builds in keeps its deployed resources: the next deploy updates them under the built-in type's properties. The deployed resources keep running; a deploy sending the same template again is refused with `400 VALIDATION_FAILED`, so fix the template where it is kept before the next deploy.
 
 ### A Formation Only Does What the Caller Could Do Directly
 

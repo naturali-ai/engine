@@ -139,6 +139,26 @@ export const mergeWithPrevious = (args: {
   return { merged, changed, snapshot };
 };
 
+/** `live` with each extended property narrowed to the keys `lastApplied` holds. */
+const declaredKeysOf = (args: {
+  live: Record<string, unknown>;
+  lastApplied: Record<string, unknown>;
+  extended: readonly string[];
+}): Record<string, unknown> => {
+  const narrowed = { ...args.live };
+  for (const name of args.extended) {
+    const live = narrowed[name];
+    const declared = args.lastApplied[name];
+    if (!isPlainObject(live) || !isPlainObject(declared)) continue;
+    narrowed[name] = Object.fromEntries(
+      Object.entries(live).filter(([key]) => {
+        return key in declared;
+      })
+    );
+  }
+  return narrowed;
+};
+
 /** Whether the live resource moved away from what its last deploy applied. */
 export const driftedFrom = (args: {
   live: Record<string, unknown>;
@@ -147,7 +167,7 @@ export const driftedFrom = (args: {
 }): boolean => {
   return differs({
     keys: Object.keys(args.lastApplied),
-    from: args.live,
+    from: declaredKeysOf({ ...args, extended: args.comparison.extended }),
     to: args.lastApplied,
     comparison: args.comparison,
   });
