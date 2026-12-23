@@ -7,7 +7,6 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { distanceExpression } from './knowledgeEmbedding';
 import { getTextSearchConfig, withLexicalDegrade } from './knowledgeLexical';
 import type {
   SearchCandidates,
@@ -21,7 +20,7 @@ import {
   type StructuredFilter,
 } from './structuredFilter';
 import { taskSearchTexts } from './taskSearchIndex';
-import { withIterativeVectorScan } from './vectorSearch';
+import { attachDistances, searchByVector } from './vectorSearch';
 
 const log = createDebug('naturali-engine:knowledgeTasks');
 
@@ -65,9 +64,6 @@ type TaskRow = InstanceType<(typeof db)['Task']> & {
   workflow?: InstanceType<(typeof db)['Workflow']>;
 };
 
-/** Sequelize fragment type `@ttoss/postgresdb` does not re-export. */
-type Literal = ReturnType<typeof db.sequelize.literal>;
-
 const queryTerms = (text: string | undefined): string[] => {
   return (text ?? '')
     .toLowerCase()
@@ -98,9 +94,9 @@ const snippetOf = (task: TaskRow, query: string | undefined): string => {
 };
 
 const readSimilarity = (task: TaskRow): number | undefined => {
-  const distance = task.getDataValue('distance') as string | null | undefined;
+  const distance = task.getDataValue('distance') as number | null | undefined;
   if (distance === undefined || distance === null) return undefined;
-  return 1 - parseFloat(distance);
+  return 1 - distance;
 };
 
 /** `score` and `signals` are the fusion step's. */
@@ -152,30 +148,28 @@ const taskJoins = () => {
   ];
 };
 
-const embeddingInclude = (required: boolean) => {
-  return {
-    model: db.TaskEmbedding,
-    as: 'searchEmbedding',
-    required,
-    attributes: [],
-  };
-};
-
 const findByVector = async (args: {
   where: Record<symbol, unknown[]>;
-  distance: Literal;
+  embedding: number[];
   limit: number;
 }): Promise<TaskRow[]> => {
-  const rows = await withIterativeVectorScan({
-    run: ({ transaction }) => {
+  const rows = await searchByVector({
+    column: EMBEDDING_COLUMN,
+    embedding: args.embedding,
+    limit: args.limit,
+    find: (options) => {
       return db.Task.findAll({
         where: args.where,
-        attributes: { include: [[args.distance, 'distance']] },
-        include: [...taskJoins(), embeddingInclude(true)],
-        order: args.distance,
-        subQuery: false,
-        limit: args.limit,
-        transaction,
+        include: [
+          ...taskJoins(),
+          {
+            model: db.TaskEmbedding,
+            as: 'searchEmbedding',
+            required: true,
+            attributes: [],
+          },
+        ],
+        ...options,
       });
     },
   });
@@ -188,7 +182,7 @@ const findByVector = async (args: {
  */
 const findByLexical = async (args: {
   where: Record<symbol, unknown[]>;
-  distance?: Literal;
+  embedding: number[] | undefined;
   text: string;
   limit: number;
 }): Promise<TaskRow[]> => {
@@ -201,24 +195,23 @@ const findByLexical = async (args: {
   );
   const rows = await withLexicalDegrade({
     source: 'tasks',
-    run: ({ transaction }) => {
-      return db.Task.findAll({
+    run: async ({ transaction }) => {
+      const matches = await db.Task.findAll({
         where: { [Op.and]: [args.where, match] },
-        attributes: {
-          include: [
-            [rank, 'lexicalRank'],
-            ...(args.distance
-              ? [[args.distance, 'distance'] as [Literal, string]]
-              : []),
-          ],
-        },
-        include: [
-          ...taskJoins(),
-          ...(args.distance ? [embeddingInclude(false)] : []),
-        ],
+        attributes: { include: [[rank, 'lexicalRank']] },
+        include: taskJoins(),
         order: [[rank, 'DESC']],
         subQuery: false,
         limit: args.limit,
+        transaction,
+      });
+      return attachDistances({
+        rows: matches,
+        table: 'task_embeddings',
+        keyOf: (task) => {
+          return task.id as number;
+        },
+        embedding: args.embedding,
         transaction,
       });
     },
@@ -240,23 +233,19 @@ export const resolveTaskSearchLists = async (args: {
     Boolean(probe.embedding)
   );
   const where = baseWhere({ projectIds: args.projectIds, config });
-  const distance = probe.embedding
-    ? db.sequelize.literal(
-        distanceExpression({
-          column: EMBEDDING_COLUMN,
-          embedding: probe.embedding,
-        })
-      )
-    : undefined;
 
   const [vector, lexical] = await Promise.all([
-    distance
-      ? findByVector({ where, distance, limit: config.limit })
+    probe.embedding
+      ? findByVector({
+          where,
+          embedding: probe.embedding,
+          limit: config.limit,
+        })
       : Promise.resolve([]),
     probe.text
       ? findByLexical({
           where,
-          distance,
+          embedding: probe.embedding,
           text: probe.text,
           limit: config.limit,
         })

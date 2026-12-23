@@ -100,10 +100,10 @@ A memory is a **fact the agent learns about the world** (a customer's shipping
 address, a decision a team reached, a constraint discovered while working), retrieved by
 semantic similarity and consumed as context.
 
-Retrieval is **approximate**: the shared content row's vector carries an HNSW index, so a
-similarity search reads a bounded candidate list rather than scanning every memory. Recall
-against the exact top-k is below 1.0, and `min_similarity` thresholds tuned against an
-exact scan may select a slightly different set. See
+A similarity search over up to `4000` memories is **exact**. Past that it is
+**approximate**: it walks the HNSW index on the shared content row's vector, recall against
+the exact top-k is below 1.0, and a `min_similarity` tuned against an exact search may select
+a slightly different set. See
 [Ranking is approximate](./knowledge.md#ranking-is-approximate); it applies to memory
 search and to the dedup similarity check below alike.
 

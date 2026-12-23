@@ -16,7 +16,7 @@ import {
   type SettledWrite,
 } from 'src/lib/memoryWriteOutcome';
 import type { RequestPrincipal } from 'src/lib/principals';
-import { withIterativeVectorScan } from 'src/lib/vectorSearch';
+import { readDistances, searchByVector } from 'src/lib/vectorSearch';
 
 const log = createDebug('naturali-engine:memories');
 
@@ -134,39 +134,37 @@ const loadStoreWriteContext = async (args: {
 const findTopSimilarMemory = async (args: {
   memoryStoreId: number;
   actorId: number | null;
-  embeddingLiteral: string;
+  embedding: number[];
 }): Promise<MemoryRow | null> => {
-  // The includes join memories to themselves (`supersededByMemory`), so the
-  // vector is qualified with the content join's alias: a bare `embedding` would
-  // be ambiguous.
-  const distance = `"content"."embedding" <=> '${args.embeddingLiteral}'`;
-
-  // Every filter here is applied *after* the HNSW index proposes candidates, so
-  // without an iterative scan a crowded index can hide this store's own match
-  // and the write falls through to create a near-duplicate.
-  const match = await withIterativeVectorScan({
-    run: ({ transaction }) => {
-      return db.Memory.findOne({
+  const [match] = await searchByVector({
+    // The includes join memories to themselves (`supersededByMemory`), so a
+    // bare `embedding` would be ambiguous.
+    column: '"content"."embedding"',
+    embedding: args.embedding,
+    limit: 1,
+    // A memory whose content has no vector yields a null distance, which
+    // Postgres orders last — so an unembedded row can never displace a real
+    // match, and a store with no vectors at all scores 0 and creates.
+    find: (options) => {
+      return db.Memory.findAll({
         where: {
           memoryStoreId: args.memoryStoreId,
           actorId: args.actorId,
           ...validMemoryWhere(),
         },
-        attributes: {
-          include: [[db.Memory.sequelize!.literal(distance), 'distance']],
-        },
-        include: memoryIncludes(),
-        // A memory whose content has no vector yields a null distance, which
-        // Postgres orders last — so an unembedded row can never displace a real
-        // match, and a store with no vectors at all scores 0 and creates.
-        order: db.Memory.sequelize!.literal(distance),
-        subQuery: false,
-        transaction,
+        // Every memory has a content row. Joined as required, it is one the
+        // index can order by; an outer join never is.
+        include: memoryIncludes().map((include) => {
+          return include.as === 'content'
+            ? { ...include, required: true }
+            : include;
+        }),
+        ...options,
       });
     },
   });
 
-  return match as MemoryRow | null;
+  return (match as MemoryRow | undefined) ?? null;
 };
 
 /**
@@ -228,25 +226,24 @@ const resolveDeclaredTarget = async (args: {
  */
 const similarityToMemory = async (args: {
   target: MemoryRow;
-  embeddingLiteral: string | null;
+  embedding: number[] | null;
 }): Promise<number | null> => {
-  if (!args.embeddingLiteral) return null;
+  if (!args.embedding) return null;
 
-  const distance = `"embedding" <=> '${args.embeddingLiteral}'`;
-  const row = await db.MemoryContent.findOne({
-    where: { id: args.target.contentId },
-    attributes: [[db.MemoryContent.sequelize!.literal(distance), 'distance']],
+  const { contentId } = args.target;
+  const distances = await readDistances({
+    table: 'memory_contents',
+    keys: [contentId],
+    embedding: args.embedding,
   });
-  const value = row?.getDataValue('distance') as string | null | undefined;
+  const distance = distances.get(contentId);
 
-  return value == null ? null : 1 - parseFloat(value);
+  return distance === undefined ? null : 1 - distance;
 };
 
 const similarityOf = (match: MemoryRow): number => {
-  const distance = parseFloat(
-    (match.getDataValue('distance') as string | null) ?? '1'
-  );
-  return 1 - distance;
+  const distance = match.getDataValue('distance') as number | null;
+  return 1 - (distance ?? 1);
 };
 
 export type WriteMemoryArgs = {
@@ -315,7 +312,7 @@ export type WriteMemoryArgs = {
 const measureWrite = async (args: {
   memoryStoreId: number;
   actorId: number | null;
-  embeddingLiteral: string | null;
+  embedding: number[] | null;
   declaredTarget: MemoryRow | null;
 }): Promise<{ match: MemoryRow | null; similarity: number | null }> => {
   if (args.declaredTarget) {
@@ -323,19 +320,19 @@ const measureWrite = async (args: {
       match: null,
       similarity: await similarityToMemory({
         target: args.declaredTarget,
-        embeddingLiteral: args.embeddingLiteral,
+        embedding: args.embedding,
       }),
     };
   }
 
-  if (!args.embeddingLiteral) {
+  if (!args.embedding) {
     return { match: null, similarity: null };
   }
 
   const match = await findTopSimilarMemory({
     memoryStoreId: args.memoryStoreId,
     actorId: args.actorId,
-    embeddingLiteral: args.embeddingLiteral,
+    embedding: args.embedding,
   });
 
   return { match, similarity: match ? similarityOf(match) : null };
@@ -436,9 +433,7 @@ export const writeMemory = async (
 
   const { match, similarity } = await measureWrite({
     ...place,
-    embeddingLiteral: content.embedding
-      ? `[${content.embedding.join(',')}]`
-      : null,
+    embedding: content.embedding,
     declaredTarget,
   });
 

@@ -35,12 +35,15 @@ const callArguments = (args) => {
 /**
  * A search query holds its connection until it settles, so each one runs in
  * the bounded transaction `withBoundedSearch` (`lib/vectorSearch.ts`) opens;
- * one without it can run for as long as the database lets it.
+ * one without it can run for as long as the database lets it. A vector search
+ * receives that transaction in the `options` `searchByVector` hands its query.
  */
 describe('search statement timeout', () => {
   const searchQueries = [
     { file: 'lib/knowledgeDocuments.ts', callee: 'db.DocumentChunk.findAll' },
     { file: 'lib/knowledgeMemory.ts', callee: 'db.Memory.findAll' },
+    { file: 'lib/knowledgeTasks.ts', callee: 'db.Task.findAll' },
+    { file: 'lib/memoryWrite.ts', callee: 'db.Memory.findAll' },
   ];
 
   for (const { file, callee } of searchQueries) {
@@ -48,7 +51,7 @@ describe('search statement timeout', () => {
       const calls = callArguments({ source: code(file), callee });
       assert.ok(calls.length > 0, `${file} has no ${callee}`);
       for (const call of calls) {
-        assert.match(call, /\btransaction\b/, call);
+        assert.match(call, /\btransaction\b|\.\.\.options\b/, call);
       }
     });
   }
