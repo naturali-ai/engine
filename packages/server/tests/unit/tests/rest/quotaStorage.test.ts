@@ -119,10 +119,13 @@ describe('Quotas — the storage_bytes stock cap', () => {
       expect(response.body.metric).toBe('storage_bytes');
       expect(response.body.window).toBe('current');
       expect(response.body.limit).toBe(5 * ONE_MB);
-      // No pricing dependency, and no counter to report — a footprint is read
-      // from the meter, not accumulated in `quota_window_counters`.
       expect(response.body.on_unpriced).toBeNull();
-      expect(response.body.current_usage).toBeNull();
+      // Nothing metered yet: the footprint the cap compares is zero.
+      expect(response.body.current_usage).toEqual({
+        window_key: 'current',
+        count: 0,
+        resets_at: null,
+      });
     });
 
     test('rejects a windowed storage cap, which would never be evaluated', async () => {
@@ -242,6 +245,35 @@ describe('Quotas — the storage_bytes stock cap', () => {
 
       expect(response.status).toBe(409);
       expect(response.body.error.code).toBe('QUOTA_STORAGE_EXCEEDED');
+    });
+
+    test('a read answers the footprint its refusal compares', async () => {
+      const quota = await createQuotaRow({
+        projectInternalId,
+        scope: 'project',
+        metric: 'storage_bytes',
+        window: 'current',
+        limit: ONE_MB,
+      });
+
+      const read = await authenticatedTestClient(userToken).get(
+        `/api/v1/quotas/${quota.publicId}`
+      );
+      expect(read.status).toBe(200);
+      expect(read.body.current_usage).toEqual({
+        window_key: 'current',
+        count: expect.any(Number),
+        resets_at: null,
+      });
+      expect(read.body.current_usage.count).toBe(4 * ONE_MB);
+
+      const refused = await authenticatedTestClient(userToken)
+        .post('/api/v1/files')
+        .send({ project_id: projectId, filename: 'declared.bin', size: 10 });
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.meta.current_bytes).toBe(
+        read.body.current_usage.count + 10
+      );
     });
 
     test('a document create over the cap is refused', async () => {

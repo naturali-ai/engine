@@ -1,7 +1,7 @@
 /**
  * What a quota reports as `current_usage`: the count its metric keeps, or the
- * window total its check compares (`tokens`, `cost_usd`); `null` for a stored
- * total and for a budget held per actor.
+ * total its check compares (`tokens`, `cost_usd`, `storage_bytes`); `null` for
+ * a budget held per actor.
  */
 import { db } from '../db';
 import { quotaWindowAggregate } from './quotaEnforcement';
@@ -14,6 +14,10 @@ import {
   windowKeyFor,
   windowResetsAt,
 } from './quotaWindows';
+import {
+  lastSnapshotStoredBytes,
+  organizationSnapshotStoredBytes,
+} from './usageStorage';
 
 type QuotaInstance = InstanceType<(typeof db)['Quota']>;
 
@@ -25,6 +29,16 @@ export type CurrentUsage = {
 } | null;
 
 const SPEND_METRICS = new Set(['tokens', 'cost_usd']);
+
+/** The stored footprint `assertStorageQuota` compares, before a write's delta. */
+const storedBytes = async (args: { quota: QuotaInstance }): Promise<number> => {
+  const { projectId, organizationId } = args.quota;
+  if (projectId !== null) {
+    return (await lastSnapshotStoredBytes({ projectId }))?.bytes ?? 0;
+  }
+  if (organizationId === null) return 0;
+  return organizationSnapshotStoredBytes({ organizationId });
+};
 
 /** The internal id a ref'd agent or actor quota narrows to. */
 const scopeRefInternalId = async (args: {
@@ -83,6 +97,13 @@ export const loadCurrentUsage = async (args: {
     return {
       windowKey: STOCK_QUOTA_WINDOW,
       count: await usedRecords({ metric, quota: args.quota }),
+      resetsAt: null,
+    };
+  }
+  if (metric === 'storage_bytes') {
+    return {
+      windowKey: STOCK_QUOTA_WINDOW,
+      count: await storedBytes(args),
       resetsAt: null,
     };
   }

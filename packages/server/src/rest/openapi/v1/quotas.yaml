@@ -646,11 +646,13 @@ components:
             from the usage meter), the window's total for tokens and
             cost_usd (the figure the check compares to `limit`: priced US
             dollars over the projects, agent and providers the quota counts),
-            and the count of triggers or active channels (`window_key: current`,
+            the count of triggers or active channels, and for storage_bytes
+            the stored bytes of the project, or of every project of the
+            organization, as of their last storage snapshot: the figure a
+            refusal's `current_bytes` (an organization's: `used`) adds the
+            refused write to (`window_key: current`,
             `resets_at: null`). Null for an actor quota without `scope_ref`
-            (one budget per actor), for storage_bytes (a stored total has no
-            window and no counter — read the footprint from the storage
-            meter), and in list responses.
+            (one budget per actor) and in list responses.
           properties:
             window_key:
               type: string
