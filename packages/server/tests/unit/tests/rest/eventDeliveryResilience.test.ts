@@ -48,12 +48,11 @@ const failedAttempt = (args: {
   });
 };
 
-/** What the queue worker does at the next attempt's time. */
-const recovered = (subscriber: EventSubscriber) => {
-  return drainQueue({
-    queue: eventQueueOf(subscriber),
-    now: new Date(Date.now() + MINUTE_MS),
-  });
+/** What the queue worker does at the next attempt's time, to the last item. */
+const recovered = async (subscriber: EventSubscriber) => {
+  const queue = eventQueueOf(subscriber);
+  const now = new Date(Date.now() + MINUTE_MS);
+  while ((await drainQueue({ queue, now })) > 0);
 };
 
 describe('Event delivery resilience', () => {
@@ -213,6 +212,8 @@ describe('Event delivery resilience', () => {
         .spyOn(db.Webhook, 'findAll')
         .mockRejectedValue(new Error('database is down'));
 
+      // More than one batch of the worker fails with it.
+      for (let i = 0; i < 6; i += 1) await createFile();
       const fileId = await createFile();
       await failedAttempt({ subscriber: 'webhooks', resourceId: fileId });
       down.mockRestore();
