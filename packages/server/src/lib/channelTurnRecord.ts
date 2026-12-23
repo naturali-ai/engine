@@ -8,8 +8,6 @@ import type {
   OneshotReply,
 } from './channelDefinition';
 import { channelIncludes, type ChannelRow } from './channelRecords';
-import type { WorkAuthority } from './workAuthority';
-import { parseWorkAuthority } from './workAuthority';
 
 /** What `channel_inbound` holds of a message or a continuation until it is settled. */
 
@@ -36,12 +34,22 @@ export type PlannedTurn = {
 /** The later turn of one a message began, after an approval or a hand-off. */
 export type ContinuedTurn = {
   type: 'continuation';
-  text: string;
   language: string | null;
   initiatorGenerationId: string | null;
   /** The author the continued turn answered. */
   actorId: string | null;
-  authority: object | null;
+  /** Whether what it runs with holds a person's credential. */
+  holdsCredential: boolean;
+  /** `null` once a turn that holds a credential started. */
+  sealed: SealedWork | null;
+};
+
+/** What a continuation runs with, each encrypted (`queuedSecrets.ts`). */
+export type SealedWork = {
+  /** It may quote a tool's output, which an agent may retain nowhere. */
+  message: string;
+  authority: string;
+  tool_context?: string;
 };
 
 type ChannelTurn = PlannedTurn | ContinuedTurn;
@@ -58,12 +66,6 @@ export type InboundRow = InstanceType<(typeof db)['ChannelInbound']> & {
 
 export const turnOf = (row: Pick<InboundRow, 'turn'>): ChannelTurn | null => {
   return row.turn !== null && isChannelTurn(row.turn) ? row.turn : null;
-};
-
-export const authorityOfContinuation = (
-  turn: ContinuedTurn
-): WorkAuthority | null => {
-  return parseWorkAuthority(turn.authority);
 };
 
 const inboundIncludes = () => {

@@ -109,7 +109,7 @@ Work a stopped server left is taken over by another:
 
 A conversation keeps one open [session](./sessions.md) with its agent, whose actor is the person's own, or one minted for a place several people share; each message there names its author. A session that expired is replaced and the conversation keeps its actor. [`GET /sessions?system_tags=channel:chan_…`](/docs/api/sessions/list-sessions) lists a channel's sessions, `address:addr_…` an address's.
 
-A turn the API starts on such a session is not sent to the contact. What an [approval](./deciders.md#approvals) asked by a contact's turn leads to is. An answer to the approval that carries a `tool_context` is never stored, so its turn runs from memory: if the server stops before it ends, the contact does not read what the approval led to.
+A turn the API starts on such a session is not sent to the contact. What an [approval](./deciders.md#approvals) asked by a contact's turn leads to is. The `tool_context` that answered the approval waits [encrypted](./deciders.md#answering-an-approval) until that turn starts, then is deleted. A turn that had one and is interrupted after it started does not run again: the contact reads the error line.
 
 ### Media
 

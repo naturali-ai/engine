@@ -1,5 +1,4 @@
-import { type ChildProcess, spawn } from 'node:child_process';
-import path from 'node:path';
+import type { ChildProcess } from 'node:child_process';
 
 import { db } from 'src/db';
 import { builtInChannelKinds } from 'src/lib/channelRegistry';
@@ -12,6 +11,17 @@ import {
   settledOutcomes,
 } from '../../fixtures/channels/channelFlow';
 import { setupChannelProject } from '../../fixtures/channels/connectedKinds';
+import {
+  closeGate,
+  createCrashGate,
+  heldWrites,
+  holdInsert,
+  kill,
+  lapseLeases,
+  query,
+  removeHolds,
+  startWorker,
+} from '../../fixtures/channels/crashHarness';
 import { registerFixtureKinds } from '../../fixtures/channels/fixtureKinds';
 import { KIND_DRIVERS } from '../../fixtures/channels/kindDrivers';
 import {
@@ -24,7 +34,6 @@ import {
   type StubChatProvider,
   stubCompletion,
 } from '../../fixtures/stubChatProvider';
-import { readTestDatabaseConnection } from '../../testDatabase';
 
 /**
  * A worker is killed with `SIGKILL`, no cleanup, while it holds one
@@ -33,8 +42,6 @@ import { readTestDatabaseConnection } from '../../testDatabase';
  * where it waits on the model or the provider by one that never answers, so no
  * production code knows of it.
  */
-
-const SERVER_DIR = path.join(__dirname, '../../../..');
 
 /** Who is held at each step, by the text they write. */
 const PEOPLE = {
@@ -64,84 +71,6 @@ let holding = true;
 let heldByModel = 0;
 let heldByProvider = 0;
 
-const query = async (sql: string): Promise<Record<string, unknown>[]> => {
-  const [rows] = await db.sequelize.query(sql);
-  return rows as Record<string, unknown>[];
-};
-
-/** Holds a write in the database for as long as the gate is closed. */
-const holdInsert = async (args: { table: string; when: string }) => {
-  await query(
-    `CREATE TRIGGER crash_hold BEFORE INSERT ON "${args.table}"
-       FOR EACH ROW WHEN (${args.when}) EXECUTE FUNCTION crash_hold()`
-  );
-};
-
-const backends = async (): Promise<number[]> => {
-  const rows = await query(
-    'SELECT pid FROM pg_stat_activity WHERE datname = current_database()'
-  );
-  return rows.map(({ pid }) => {
-    return Number(pid);
-  });
-};
-
-const startWorker = async (): Promise<ChildProcess> => {
-  const connection = readTestDatabaseConnection();
-  const [{ name }] = await query('SELECT current_database() AS name');
-  const worker = spawn(
-    process.execPath,
-    [
-      '--import',
-      'tsx',
-      path.join(SERVER_DIR, 'tests/unit/fixtures/channels/crashWorker.ts'),
-    ],
-    {
-      cwd: SERVER_DIR,
-      env: {
-        ...process.env,
-        TSX_TSCONFIG_PATH: path.join(SERVER_DIR, 'tests/tsconfig.json'),
-        CHANNEL_WORKER_DISABLED: 'false',
-        CRASH_PROVIDER_URL: provider.url,
-        DATABASE_HOST: connection.host,
-        DATABASE_PORT: String(connection.port),
-        DATABASE_NAME: String(name),
-        DATABASE_USER: connection.username,
-        DATABASE_PASSWORD: connection.password,
-      },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    }
-  );
-  await new Promise<void>((resolve, reject) => {
-    worker.stdout?.once('data', () => {
-      resolve();
-    });
-    worker.once('exit', (code) => {
-      reject(new Error(`the worker exited with ${code}`));
-    });
-  });
-  return worker;
-};
-
-/** Kills the worker, and the connections it held. */
-const kill = async (args: { worker: ChildProcess; own: number[] }) => {
-  const { own, worker } = args;
-  if (worker.exitCode !== null || worker.signalCode !== null) return;
-  const gone = new Promise<void>((resolve) => {
-    worker.removeAllListeners('exit').once('exit', () => {
-      resolve();
-    });
-  });
-  worker.kill('SIGKILL');
-  await gone;
-  await query(
-    `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-      WHERE datname = current_database() AND pid NOT IN (${own.join(',')})
-        AND pid <> pg_backend_pid() AND backend_start > (
-          SELECT started_at FROM crash_gate)`
-  );
-};
-
 beforeAll(async () => {
   process.env.CHANNEL_WORKER_DISABLED = 'true';
   // Polled faster, three queues hold the pool's few connections on a loaded
@@ -170,15 +99,7 @@ beforeAll(async () => {
   });
   disconnect = registerFixtureKinds(httpProvider(provider.url));
   project = await setupChannelProject({ prefix: 'chcrash', policyActions: [] });
-  await query(
-    `CREATE TABLE crash_gate (closed boolean, started_at timestamptz)`
-  );
-  await query(`INSERT INTO crash_gate VALUES (false, now())`);
-  await query(`CREATE FUNCTION crash_hold() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN
-      WHILE (SELECT closed FROM crash_gate) LOOP PERFORM pg_sleep(0.05); END LOOP;
-      RETURN NEW;
-    END $$`);
+  await createCrashGate();
 });
 
 afterAll(async () => {
@@ -202,7 +123,6 @@ describe.each(KIND_DRIVERS)(
     const account = 9100 + KIND_DRIVERS.indexOf(driver);
     let channelId: string;
     let worker: ChildProcess | undefined;
-    let own: number[] = [];
     const agents = new Map<Step, string>();
 
     const write = (step: Step) => {
@@ -266,15 +186,11 @@ describe.each(KIND_DRIVERS)(
       for (const step of STEPS) {
         expect((await write(step)).status).toBe(200);
       }
-      own = await backends();
-      await query('UPDATE crash_gate SET closed = true, started_at = now()');
-      worker = await startWorker();
+      await closeGate();
+      worker = await startWorker({ providerUrl: provider.url });
       await pollUntil({
         read: async () => {
-          const [{ held }] = await query(
-            `SELECT count(*)::int AS held FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event = 'PgSleep'`
-          );
+          const held = await heldWrites();
           return { database: held, heldByModel, heldByProvider };
         },
         done: (seen) => {
@@ -285,29 +201,11 @@ describe.each(KIND_DRIVERS)(
           );
         },
       });
-      await kill({ worker, own });
+      await kill(worker);
 
-      for (const table of [
-        'addresses',
-        'generations',
-        'conversation_messages',
-      ]) {
-        await query(`DROP TRIGGER crash_hold ON "${table}"`);
-      }
+      await removeHolds(['addresses', 'generations', 'conversation_messages']);
       holding = false;
-      // The leases the dead worker renews no more, once they lapse.
-      await query(
-        `UPDATE queue_items SET lease_expires_at = now() - interval '1 second'
-        WHERE claimed_at IS NOT NULL`
-      );
-      await query(
-        `UPDATE generations SET lease_expires_at = now() - interval '1 second'
-        WHERE status = 'running'`
-      );
-      await query(
-        `UPDATE sessions SET generating_at = now() - interval '61 seconds'
-        WHERE generating_at IS NOT NULL`
-      );
+      await lapseLeases();
       // Its two earlier attempts were interrupted as this one was.
       await query(
         `UPDATE queue_items SET failures = 2 WHERE queue = 'channel_turns'
@@ -327,7 +225,7 @@ describe.each(KIND_DRIVERS)(
     });
 
     afterAll(async () => {
-      if (worker) await kill({ worker, own });
+      if (worker) await kill(worker);
     });
 
     const postsTo = (step: Step): string[] => {

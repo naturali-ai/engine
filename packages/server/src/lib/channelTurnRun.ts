@@ -11,7 +11,6 @@ import { unreadableLine } from './channelLines';
 import { readMedia } from './channelMedia';
 import { connectedChannel, definitionOf } from './channelRecords';
 import {
-  authorityOfContinuation,
   consecutiveMessages,
   type ContinuedTurn,
   type ConversationRow,
@@ -22,18 +21,22 @@ import {
   surfaceNamed,
 } from './channelTurnRecord';
 import { waitForIdleSession } from './channelTurnRecovery';
+import { openToolContext, openValue } from './queuedSecrets';
 import { addResolvedSessionUserMessage } from './sessionMessageHelpers';
 import { generateSessionResponse } from './sessions';
-import type { WorkAuthority } from './workAuthority';
+import { parseWorkAuthority, type WorkAuthority } from './workAuthority';
 
 /** What a run leaves: its generation settled, or waiting on a client. */
 export type TurnRun = 'settled' | 'paused';
 
 /** Names the generation on what it answers, before the provider is called. */
-export const recordGeneration = (ids: number[]) => {
+export const recordGeneration = (ids: number[], started?: ContinuedTurn) => {
   return async (args: { generationId: string }): Promise<void> => {
     await db.ChannelInbound.update(
-      { generationPublicId: args.generationId },
+      {
+        generationPublicId: args.generationId,
+        ...(started && { turn: started }),
+      },
       { where: { id: ids, status: 'pending' } }
     );
   };
@@ -140,6 +143,8 @@ type SessionTurn = {
   toolContext: Record<string, string> | null;
   connectionNotice: boolean;
   initiatorGenerationId?: string | null;
+  /** What a continuation keeps of itself once its generation is recorded. */
+  started?: ContinuedTurn;
   /** What the turn answers, each under the key that stores it once. */
   messages: Array<{ key: string; read: () => Promise<string | null> }>;
 };
@@ -208,7 +213,7 @@ const runSessionTurn = async (
     authUser: undefined,
     initiatorGenerationId: args.initiatorGenerationId,
     channelTurn: true,
-    onRecorded: recordGeneration(args.ids),
+    onRecorded: recordGeneration(args.ids, args.started),
   });
   return result.status === 'requires_action' ? 'paused' : 'settled';
 };
@@ -254,20 +259,23 @@ export const runContinuation = (args: {
   conversation: ConversationRow;
 }): Promise<TurnRun> => {
   const { row, turn } = args;
+  const { sealed } = turn;
+  if (!sealed) throw new Error(`channel event ${row.id} began already`);
   return runSessionTurn({
     row,
     conversation: args.conversation,
     ids: [row.id as number],
     authorId: turn.actorId ?? undefined,
-    authority: authorityOfContinuation(turn),
-    toolContext: null,
+    authority: parseWorkAuthority(openValue(sealed.authority)),
+    toolContext: openToolContext(sealed) ?? null,
     connectionNotice: false,
     initiatorGenerationId: turn.initiatorGenerationId,
+    started: turn.holdsCredential ? { ...turn, sealed: null } : turn,
     messages: [
       {
         key: `${row.channel.publicId}:${row.dedupeKey}`,
         read: async () => {
-          return turn.text;
+          return String(openValue(sealed.message));
         },
       },
     ],

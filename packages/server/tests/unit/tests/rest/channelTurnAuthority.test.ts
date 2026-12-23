@@ -177,7 +177,7 @@ describe('an approval answered with a tool_context', () => {
     });
   };
 
-  test('reaches the contact, each time, and stores the context nowhere', async () => {
+  test('reaches the contact, each time, and stores the context only encrypted', async () => {
     const secret = secretSentinel({ label: 'approver' });
     const { agent, name } = await gatedAgent();
     let decisions = 0;
@@ -218,6 +218,16 @@ describe('an approval answered with a tool_context', () => {
       'It was declined twice.',
     ]);
     expect(decisions).toBe(2);
+    const outcomes = await settledOutcomes({ channelId, events: 3 });
+    expect(
+      outcomes.map(({ source, status }) => {
+        return [source, status];
+      })
+    ).toEqual([
+      ['provider', 'answered'],
+      ['continuation', 'answered'],
+      ['continuation', 'answered'],
+    ]);
     expect(JSON.stringify(stored)).not.toContain(secret);
   });
 

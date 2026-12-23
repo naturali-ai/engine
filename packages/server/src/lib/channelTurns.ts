@@ -78,6 +78,21 @@ const oneshotOf = (row: InboundRow): PlannedTurn | null => {
   return turn?.type === 'message' && turn.action === 'oneshot' ? turn : null;
 };
 
+/** A continuation whose credential left with its start: it cannot run again. */
+const isSpent = (row: InboundRow): boolean => {
+  const turn = turnOf(row);
+  return turn?.type === 'continuation' && turn.sealed === null;
+};
+
+const SPENT: TurnFailure = {
+  error: {
+    code: 'GENERATION_INTERRUPTED',
+    message:
+      'The turn was interrupted, and the credential it ran with is not kept.',
+  },
+  limited: false,
+};
+
 /**
  * What an earlier attempt's generation came to: nothing (`null`, so the turn
  * runs), a pause, or an end this writes the outcome of.
@@ -88,7 +103,9 @@ const resumeRecorded = async (row: InboundRow): Promise<TurnRun | null> => {
   const recorded = await readRecordedTurn(generationId);
   switch (recorded.state) {
     case 'interrupted':
-      return null;
+      if (!isSpent(row)) return null;
+      await failTurn({ row, failure: SPENT });
+      return 'settled';
     case 'paused':
       return 'paused';
     case 'failed':
