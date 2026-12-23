@@ -844,6 +844,11 @@ describe('what the host owes', () => {
       'time',
     ],
     ['an id nobody can write', { event: { ...tick, id: '\ud800' } }, 'id'],
+    [
+      'two readings of one stream',
+      { readings: [level(9, 9), level(8, 9)] },
+      'two readings',
+    ],
     ['an event nobody declared', { event: { ...tick, type: 'x' } }, 'x'],
     [
       'an input the event refuses',

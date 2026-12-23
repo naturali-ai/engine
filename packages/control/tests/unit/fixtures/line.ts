@@ -43,7 +43,7 @@ export const start = (args: { kind: Kind; config: JsonObject }): Line => {
     ...args,
     memory,
     line_id: 'line_1',
-    kind_digest: digest({ key: args.kind.key }),
+    kind_digest: digest(args.kind),
     config_salt: salt(9),
     created_at: OPENED,
   });

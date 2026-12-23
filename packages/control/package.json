@@ -14,13 +14,16 @@
       }
     }
   },
+  "bin": {
+    "naturali-control-audit": "./dist/audit.mjs"
+  },
   "files": [
     "dist",
     "NOTICE"
   ],
   "scripts": {
     "build": "tsdown",
-    "lint": "eslint src tests",
+    "lint": "eslint cli src tests",
     "test": "jest --projects tests/unit",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests/tsconfig.json"
   },
