@@ -10,9 +10,9 @@ import {
 import type { DecisionChain } from './decisionChain';
 import { registerDecisionSettledHandler } from './decisionHeldWork';
 import {
-  announceDecision,
   type DecisionRow,
   decisions,
+  storeDecisionEvent,
 } from './decisionRecord';
 import { decisionSourceResource } from './decisionSource';
 import { loggableError } from './loggableError';
@@ -319,9 +319,17 @@ export const openApprovalDecision = async (
   }
   let created: InstanceType<(typeof db)['Decision']>;
   try {
-    created = await db.Decision.create({
+    const columns = {
       ...approvalDecisionRow(args),
       previousDecisionId: await previousRejectedId(args),
+    };
+    created = await db.sequelize.transaction(async (transaction) => {
+      const row = await db.Decision.create(columns, { transaction });
+      await storeDecisionEvent({
+        decisionDbId: row.id as number,
+        transaction,
+      });
+      return row;
     });
   } catch (error) {
     // A concurrent proposal won the pending `dedup_key`; answer with it.
@@ -335,7 +343,6 @@ export const openApprovalDecision = async (
     throw error;
   }
   log('openApprovalDecision: created id=%s', created.publicId);
-  await announceDecision({ decisionDbId: created.id as number });
   return heldOrThrow(await decisions.reload(created));
 };
 

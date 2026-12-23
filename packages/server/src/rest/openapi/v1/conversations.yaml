@@ -97,6 +97,7 @@ paths:
         - ACTOR_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -330,6 +331,7 @@ paths:
         - FILE_HAS_DEPENDENTS
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -864,6 +866,7 @@ paths:
         - FILE_HAS_DEPENDENTS
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -927,6 +930,7 @@ paths:
       operationId: getConversationTags
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -981,6 +985,7 @@ paths:
       operationId: replaceConversationTags
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -1047,6 +1052,7 @@ paths:
       operationId: mergeConversationTags
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -1117,6 +1123,7 @@ paths:
       operationId: replaceConversationSystemTags
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -1186,6 +1193,7 @@ paths:
       operationId: mergeConversationSystemTags
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED

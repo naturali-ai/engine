@@ -18,9 +18,10 @@ export const removeFile = async (args: {
     await provider.delete({ storagePath: file.storagePath });
   }
 
-  await file.destroy();
-
-  void emitFileEvent({ type: 'files.deleted', file });
+  await db.sequelize.transaction(async (transaction) => {
+    await file.destroy({ transaction });
+    await emitFileEvent({ type: 'files.deleted', file, transaction });
+  });
 };
 
 /**

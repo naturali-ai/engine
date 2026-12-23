@@ -4,7 +4,9 @@ import { db } from 'src/db';
 import { isPlainObject } from 'src/lib/plainObject';
 
 import { type ActsFor, actsForColumns } from './actsFor';
-import { emitAuditEntryCreated } from './auditLog';
+import { auditEntryCreatedEvent } from './auditLog';
+import type { Transaction } from './dbTransaction';
+import { emitEvents, type NaturaliEngineEvent } from './eventBus';
 import type { OnBehalfOf } from './onBehalfOf';
 
 const log = createDebug('naturali-engine:audit');
@@ -95,33 +97,49 @@ const toRow = (entry: AuditEntry) => {
 };
 
 /** Inserts rows into `audit_entries` in one statement. */
-export const insertAuditEntries = (
-  rows: AuditEntryValues[]
-): Promise<AuditEntryRow[]> => {
-  return db.AuditEntry.bulkCreate(rows, { returning: true });
+export const insertAuditEntries = (args: {
+  rows: AuditEntryValues[];
+  transaction: Transaction;
+}): Promise<AuditEntryRow[]> => {
+  return db.AuditEntry.bulkCreate(args.rows, {
+    returning: true,
+    transaction: args.transaction,
+  });
 };
 
 /**
  * Stores `@ttoss/audit` entries as `audit_entries` rows, a batch in one
- * statement, then fires `audit_entries.created` for each stored row.
+ * statement, with the `audit_entries.created` event of each.
  */
 export const createAuditEntrySink = (args: {
   /** Inserts the rows in one statement and answers them as stored. */
-  insert: (rows: AuditEntryValues[]) => Promise<AuditEntryRow[]>;
+  insert: (args: {
+    rows: AuditEntryValues[];
+    transaction: Transaction;
+  }) => Promise<AuditEntryRow[]>;
 }): AuditSink => {
   return {
     write: async ({ entries }) => {
       if (entries.length === 0) return;
-      const rows = await args.insert(entries.map(toRow));
-      log('auditSink.write: stored=%d', rows.length);
-      for (const [index, row] of rows.entries()) {
-        emitAuditEntryCreated({
-          entry: row,
-          projectPublicId:
-            splitMetadata(entries[index].metadata).columns.projectPublicId ??
-            null,
+      await db.sequelize.transaction(async (transaction) => {
+        const rows = await args.insert({
+          rows: entries.map(toRow),
+          transaction,
         });
-      }
+        log('auditSink.write: stored=%d', rows.length);
+        const events: NaturaliEngineEvent[] = [];
+        for (const [index, row] of rows.entries()) {
+          const event = await auditEntryCreatedEvent({
+            entry: row,
+            projectPublicId:
+              splitMetadata(entries[index].metadata).columns.projectPublicId ??
+              null,
+            transaction,
+          });
+          if (event) events.push(event);
+        }
+        await emitEvents({ events, transaction });
+      });
     },
   };
 };

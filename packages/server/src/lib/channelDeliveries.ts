@@ -21,6 +21,7 @@ import { splitText } from './channelText';
 import { sessionIdOf } from './channelTurnEvents';
 import { surfaceNamed } from './channelTurnRecord';
 import type { Citation } from './citationVerification';
+import type { Transaction } from './dbTransaction';
 import type { QueueItem } from './queue';
 import { stableDigest } from './stableDigest';
 import {
@@ -152,12 +153,14 @@ const settle = async (args: {
   row: DeliveryRow;
   status: 'sent' | 'failed';
   error: StoredError | null;
-}): Promise<void> => {
-  const { error, row, status } = args;
-  await db.ChannelDelivery.update(
+  transaction?: Transaction;
+}): Promise<number> => {
+  const { error, row, status, transaction } = args;
+  const [settled] = await db.ChannelDelivery.update(
     { status, error, payload: null },
-    { where: { id: row.id as number, status: 'pending' } }
+    { where: { id: row.id as number, status: 'pending' }, transaction }
   );
+  return settled;
 };
 
 const deliver = async (delivery: Delivery): Promise<void> => {
@@ -205,19 +208,24 @@ const failDelivery = async (args: {
     attempts,
     error.code
   );
-  await emitChannelEvent({
-    type: 'channels.delivery_failed',
-    channel: row.channel,
-    facts: {
-      surface: row.surface,
-      address_id: row.address?.publicId ?? null,
-      session_id: await sessionIdOf(row.channelConversation?.sessionId),
-      message_id: row.answersMessageId,
-      attempts,
-      error,
-    },
+  const facts = {
+    surface: row.surface,
+    address_id: row.address?.publicId ?? null,
+    session_id: await sessionIdOf(row.channelConversation?.sessionId),
+    message_id: row.answersMessageId,
+    attempts,
+    error,
+  };
+  await db.sequelize.transaction(async (transaction) => {
+    const settled = await settle({ row, status: 'failed', error, transaction });
+    if (settled === 0) return;
+    await emitChannelEvent({
+      type: 'channels.delivery_failed',
+      channel: row.channel,
+      facts,
+      transaction,
+    });
   });
-  await settle({ row, status: 'failed', error });
 };
 
 const storedPostError = (error: DomainError): StoredError => {

@@ -56,6 +56,23 @@ const withLockedTask = <T>(args: {
   });
 };
 
+/** Stores the event of a pause or its lifting, and answers the task. */
+const announcePause = async (args: {
+  type: 'tasks.paused' | 'tasks.resumed';
+  task: InstanceType<typeof db.Task>;
+  transaction: Transaction;
+}): Promise<MappedTask> => {
+  const { task, transaction } = args;
+  const mapped = await presentTask({ task, transaction });
+  await emitTaskEvent({
+    type: args.type,
+    projectId: task.projectId,
+    task: mapped,
+    transaction,
+  });
+  return mapped;
+};
+
 /**
  * Pauses a task's automation: no state's `on_enter` dispatches and no retry
  * chain continues until it is resumed.
@@ -77,7 +94,7 @@ export const pauseTask = async (args: {
 }): Promise<MappedTask> => {
   log('pauseTask: id=%s', args.id);
 
-  const paused = await withLockedTask({
+  return withLockedTask({
     id: args.id,
     write: async ({ task, transaction }) => {
       if (task.status === 'closed') {
@@ -86,7 +103,7 @@ export const pauseTask = async (args: {
           `Task '${args.id}' is closed and has no automation left to pause.`
         );
       }
-      if (isTaskPaused(task)) return false;
+      if (isTaskPaused(task)) return presentTask({ task, transaction });
       const backingOff = isBackingOff(task);
       if (backingOff) {
         await discardTaskDispatch({
@@ -108,19 +125,9 @@ export const pauseTask = async (args: {
         },
         { transaction }
       );
-      return true;
+      return announcePause({ type: 'tasks.paused', task, transaction });
     },
   });
-
-  const refreshed = await findTaskInstance({ id: args.id });
-  const mapped = await presentTask({ task: refreshed! });
-  if (!paused) return mapped;
-  await emitTaskEvent({
-    type: 'tasks.paused',
-    projectId: refreshed!.projectId,
-    task: mapped,
-  });
-  return mapped;
 };
 
 const notPaused = (id: string) => {
@@ -151,7 +158,7 @@ export const resumeTask = async (args: {
   // under it would restart the dispatch the project's pause suppressed.
   await assertProjectAcceptsWork({ projectId: task.projectId as number });
 
-  await withLockedTask({
+  const mapped = await withLockedTask({
     id: args.id,
     write: async ({ task: locked, transaction }) => {
       if (!isTaskPaused(locked)) throw notPaused(args.id);
@@ -165,29 +172,27 @@ export const resumeTask = async (args: {
         },
         { transaction }
       );
-      if (!suppressed) return;
-      const { states } = await resolveTaskDefinition({
+      if (suppressed) {
+        const { states } = await resolveTaskDefinition({
+          task: locked,
+          workflow: task.workflow!,
+        });
+        await enqueueStateDispatch({
+          task: locked,
+          state: stateByName({ states, name: locked.state }),
+          resumedBy: await storedResumer({
+            authority: args.authority,
+            projectId: locked.projectId,
+          }),
+          transaction,
+        });
+      }
+      return announcePause({
+        type: 'tasks.resumed',
         task: locked,
-        workflow: task.workflow!,
-      });
-      await enqueueStateDispatch({
-        task: locked,
-        state: stateByName({ states, name: locked.state }),
-        resumedBy: await storedResumer({
-          authority: args.authority,
-          projectId: locked.projectId,
-        }),
         transaction,
       });
     },
-  });
-
-  const refreshed = await findTaskInstance({ id: args.id });
-  const mapped = await presentTask({ task: refreshed! });
-  await emitTaskEvent({
-    type: 'tasks.resumed',
-    projectId: task.projectId as number,
-    task: mapped,
   });
 
   kickTaskDispatches();

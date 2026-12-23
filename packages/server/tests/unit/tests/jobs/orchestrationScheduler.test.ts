@@ -540,50 +540,18 @@ describe('the worker', () => {
 });
 
 describe('run lifecycle events', () => {
-  test('a lookup failure drops the event and leaves the run unaffected', async () => {
-    const events: eventBusModule.NaturaliEngineEvent[] = [];
-    const capture = (event: eventBusModule.NaturaliEngineEvent) => {
-      events.push(event);
-    };
-    eventBusModule.eventBus.on('naturali-engine:event', capture);
+  test('a run whose event cannot be stored is not started', async () => {
+    const before = await db.OrchestrationRun.count();
+    // Sanctioned force-failure: rejects inside the transaction of the insert.
     jest
       .spyOn(eventBusModule, 'resolveProjectPublicId')
       .mockRejectedValueOnce(new Error('database unavailable'));
-    try {
-      const res = await authenticatedTestClient(userToken)
-        .post('/api/v1/orchestration-runs')
-        .send({
-          wait: true,
-          orchestration_id: chainOrchestrationId,
-          input: {},
-        });
 
-      expect(res.status).toBe(201);
-      expect(res.body.status).toBe('completed');
-      // The completed event resolves its project id asynchronously; each
-      // database round trip yields until it lands.
-      const row = await runByPublicId(res.body.id as string);
-      const settled = () => {
-        return events.some((event) => {
-          return (
-            event.resourceId === res.body.id &&
-            event.type === 'orchestration_runs.completed'
-          );
-        });
-      };
-      for (let i = 0; i < 1000 && !settled(); i += 1) {
-        await reload(row);
-      }
-      const types = events
-        .filter((event) => {
-          return event.resourceId === res.body.id;
-        })
-        .map((event) => {
-          return event.type;
-        });
-      expect(types).toEqual(['orchestration_runs.completed']);
-    } finally {
-      eventBusModule.eventBus.off('naturali-engine:event', capture);
-    }
+    const res = await authenticatedTestClient(userToken)
+      .post('/api/v1/orchestration-runs')
+      .send({ wait: true, orchestration_id: chainOrchestrationId, input: {} });
+
+    expect(res.status).toBe(500);
+    expect(await db.OrchestrationRun.count()).toBe(before);
   });
 });

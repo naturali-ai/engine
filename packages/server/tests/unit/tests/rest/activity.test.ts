@@ -1,6 +1,6 @@
 import { db } from 'src/db';
 import { emitActivityEntry } from 'src/lib/activity';
-import { droppedEventCount } from 'src/lib/eventBus';
+import { droppedEventCount } from 'src/lib/eventDrops';
 import { fileException } from 'src/lib/exceptions';
 import { fireDueTriggers } from 'src/lib/triggerScheduler';
 

@@ -32,9 +32,10 @@ export const updateSessionTags = async (args: {
     merge: args.merge,
   });
 
-  await session.save();
-
-  void emitSessionEvent({ type: 'sessions.updated', session });
+  await db.sequelize.transaction(async (transaction) => {
+    await session.save({ transaction });
+    await emitSessionEvent({ type: 'sessions.updated', session, transaction });
+  });
 
   return session.tags;
 };

@@ -43,6 +43,11 @@ export const applyLocked = async (args: {
   taskPublicId: string;
   guard: (task: TaskWithWorkflow) => boolean;
   mutate: (task: TaskWithWorkflow, transaction: Transaction) => unknown;
+  /** Stores the write's event, in its transaction. */
+  announce?: (written: {
+    task: TaskWithWorkflow;
+    transaction: Transaction;
+  }) => Promise<void>;
 }): Promise<TaskWithWorkflow | null> => {
   return db.sequelize.transaction(async (t) => {
     const task = (await db.Task.findOne({
@@ -53,6 +58,7 @@ export const applyLocked = async (args: {
     if (!task || !args.guard(task)) return null;
     await args.mutate(task, t);
     await task.save({ transaction: t });
+    await args.announce?.({ task, transaction: t });
     return task;
   });
 };

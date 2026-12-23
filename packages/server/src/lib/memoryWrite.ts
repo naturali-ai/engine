@@ -360,20 +360,23 @@ const settleWrite = async (
       declared: args.declared,
       source: args.assertion,
     },
+    announce: async (written) => {
+      // A skip stored nothing; a supersede stored its replacement.
+      if (args.action === 'skipped') return;
+      await emitMemoryEvent({
+        type: 'memories.created',
+        memoryStoreId: args.memoryStoreId,
+        projectId: args.projectId ?? undefined,
+        row: written.memory,
+        transaction: written.transaction,
+      });
+    },
   });
 
-  const entry = mapMemory(await memories.reload(memory));
-  // A skip stored nothing; a supersede stored its replacement.
-  if (args.action !== 'skipped') {
-    await emitMemoryEvent({
-      type: 'memories.created',
-      memoryStoreId: args.memoryStoreId,
-      projectId: args.projectId ?? undefined,
-      memory: entry,
-    });
-  }
-
-  return { action: args.action, entry };
+  return {
+    action: args.action,
+    entry: mapMemory(await memories.reload(memory)),
+  };
 };
 
 /**

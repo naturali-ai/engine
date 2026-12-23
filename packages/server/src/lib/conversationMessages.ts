@@ -65,19 +65,30 @@ const conversationMessages = makeResourceAccessor<ConversationMessageRow>({
   label: 'Conversation message',
 });
 
-export const mapMessage = async (message: ConversationMessageRow) => {
+const mapMessageWith = (args: {
+  message: ConversationMessageRow;
+  content: string | null;
+}) => {
+  const { message } = args;
   return {
     role: message.role,
     document_id: message.document?.publicId,
     actor_id: message.actor?.publicId ?? null,
     agent_id: message.agent?.publicId ?? null,
     position: message.position,
-    content: await readStoredFileContent(message.document?.file),
+    content: args.content,
     file_ids: message.fileIds ?? [],
     metadata: message.metadata ?? undefined,
     citations: message.citations ?? null,
     idempotency_key: message.idempotencyKey,
   };
+};
+
+export const mapMessage = async (message: ConversationMessageRow) => {
+  return mapMessageWith({
+    message,
+    content: await readStoredFileContent(message.document?.file),
+  });
 };
 
 /**
@@ -88,17 +99,6 @@ export const mapMessage = async (message: ConversationMessageRow) => {
  * storage backend owns, and `readStoredFileContent` is that reader — a second
  * copy beside the event dispatcher would be a second thing to keep true.
  */
-/** The path of a message's document, which its events carry. */
-export const readMessageDocumentPath = async (args: {
-  documentPublicId: string;
-}): Promise<string | null> => {
-  const document = await db.Document.findOne({
-    where: { publicId: args.documentPublicId },
-    include: [{ model: db.File, as: 'file' }],
-  });
-  return document?.file?.path ?? null;
-};
-
 export const readGeneratedMessageContent = async (args: {
   documentPublicId: string;
 }): Promise<string | null> => {
@@ -154,20 +154,55 @@ const replayOf = async (message: ConversationMessageRow) => {
   return { ...(await mapMessage(message)), idempotent: true as const };
 };
 
-const emitMessageCreated = (args: {
+/** The turn an assistant message answers, which announces it as generated. */
+type AnsweredTurn = { generationId: string; traceId: string };
+
+/**
+ * What {@link insertMessage} runs in its transaction: the message's events, and
+ * its record. `content` is read before it, so no storage call holds the
+ * conversation's lock.
+ */
+const announceMessage = (args: {
   conversationId: string;
   projectId: number;
-  message: ConversationMessageRow;
-  mapped: Awaited<ReturnType<typeof mapMessage>>;
+  content: string | null;
+  answers?: AnsweredTurn;
 }) => {
-  emitResourceEvent({
-    type: 'conversation_messages.created',
-    projectId: args.projectId,
-    resourceType: 'conversation_message',
-    resourceId: args.mapped.document_id,
-    path: args.message.document?.file?.path,
-    data: { ...args.mapped, conversation_id: args.conversationId },
-  });
+  return async (written: {
+    message: InstanceType<(typeof db)['ConversationMessage']>;
+    transaction: Transaction;
+  }) => {
+    const { transaction } = written;
+    const message = await conversationMessages.reload(written.message, {
+      transaction,
+    });
+    const mapped = mapMessageWith({ message, content: args.content });
+    const event = {
+      transaction,
+      projectId: args.projectId,
+      resourceType: 'conversation_message',
+      resourceId: mapped.document_id!,
+      path: message.document?.file?.path,
+    } as const;
+    const data = { ...mapped, conversation_id: args.conversationId };
+    await emitResourceEvent({
+      ...event,
+      type: 'conversation_messages.created',
+      data,
+    });
+    if (args.answers) {
+      await emitResourceEvent({
+        ...event,
+        type: 'conversation_messages.generated',
+        data: {
+          ...data,
+          generation_id: args.answers.generationId,
+          trace_id: args.answers.traceId,
+        },
+      });
+    }
+    return mapped;
+  };
 };
 
 type AddConversationMessageArgs = {
@@ -193,6 +228,8 @@ type AddConversationMessageArgs = {
   citations?: Citation[];
   idempotencyKey?: string | null;
   idempotencyDigest?: string | null;
+  /** Set by the turn that generated the message. */
+  answers?: AnsweredTurn;
   provenance: ProvenanceCounts;
   /** Who the turn's embedding acts as, when the conversation embeds turns. */
   embedAs: RequestPrincipal | null;
@@ -244,13 +281,20 @@ const createTextMessage = async (
 
   const document = await db.Document.findOne({
     where: { publicId: createdDoc.id },
+    include: [{ model: db.File, as: 'file' }],
   });
 
   if (!document) {
     return null;
   }
 
-  const result = await insertMessage({
+  return insertMessage({
+    announce: announceMessage({
+      conversationId: args.conversationId,
+      projectId: conversation.projectId,
+      content: await readStoredFileContent(document.file),
+      answers: args.answers,
+    }),
     conversationId: conversation.id,
     documentId: document.id,
     role: args.role,
@@ -267,19 +311,6 @@ const createTextMessage = async (
     provenance: args.provenance,
     within: args.within,
   });
-
-  const messageWithAssociations = await conversationMessages.reload(result);
-
-  const mapped = await mapMessage(messageWithAssociations);
-
-  emitMessageCreated({
-    conversationId: args.conversationId,
-    projectId: conversation.projectId,
-    message: messageWithAssociations,
-    mapped,
-  });
-
-  return mapped;
 };
 
 export const addConversationMessage = async (
@@ -345,7 +376,12 @@ const createDocumentMessage = async (
     return null;
   }
 
-  const result = await insertMessage({
+  return insertMessage({
+    announce: announceMessage({
+      conversationId: args.conversationId,
+      projectId: conversation.projectId,
+      content: await readStoredFileContent(document.file),
+    }),
     conversationId: conversation.id,
     documentId: document.id,
     role: args.role,
@@ -357,19 +393,6 @@ const createDocumentMessage = async (
     idempotencyDigest: args.idempotencyDigest,
     provenance: args.provenance,
   });
-
-  const messageWithAssociations = await conversationMessages.reload(result);
-
-  const mapped = await mapMessage(messageWithAssociations);
-
-  emitMessageCreated({
-    conversationId: args.conversationId,
-    projectId: conversation.projectId,
-    message: messageWithAssociations,
-    mapped,
-  });
-
-  return mapped;
 };
 
 export const addConversationDocumentMessage = async (
@@ -431,15 +454,19 @@ export const removeConversationMessage = async (args: {
   // Mapped before the delete: the event carries the message as it stood.
   const mapped = await mapMessage(message);
 
-  await destroyConversationMessage({ message });
-
-  emitResourceEvent({
-    type: 'conversation_messages.deleted',
-    projectId: conversation.projectId,
-    resourceType: 'conversation_message',
-    resourceId: args.documentId,
-    path: message.document?.file?.path,
-    data: { ...mapped, conversation_id: args.conversationId },
+  await destroyConversationMessage({
+    message,
+    announce: (transaction) => {
+      return emitResourceEvent({
+        transaction,
+        type: 'conversation_messages.deleted',
+        projectId: conversation.projectId,
+        resourceType: 'conversation_message',
+        resourceId: args.documentId,
+        path: message.document?.file?.path,
+        data: { ...mapped, conversation_id: args.conversationId },
+      });
+    },
   });
 
   return { conversationId: args.conversationId, documentId: args.documentId };

@@ -8,11 +8,8 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import {
-  announceDecision,
-  expirePending,
-  settleUnsettled,
-} from './decisionRecord';
+import { announceDecision } from './decisionRecord';
+import { expirePending, settleUnsettled } from './decisionWrites';
 import { createScheduler, createSweep } from './scheduler';
 import type { StoredError } from './storedError';
 

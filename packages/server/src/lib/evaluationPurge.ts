@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
+import type { Transaction } from './dbTransaction';
 
 const log = createDebug('naturali-engine:evaluations');
 
@@ -20,16 +21,13 @@ const log = createDebug('naturali-engine:evaluations');
  */
 export const redactEvalResultOutputs = async (args: {
   generationDbIds: number[];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  transaction?: any;
+  transaction: Transaction;
 }): Promise<void> => {
-  if (args.generationDbIds.length === 0) return;
-
   const [redacted] = await db.EvalResult.update(
     { output: null },
     {
       where: { generationId: args.generationDbIds },
-      ...(args.transaction ? { transaction: args.transaction } : {}),
+      transaction: args.transaction,
     }
   );
 

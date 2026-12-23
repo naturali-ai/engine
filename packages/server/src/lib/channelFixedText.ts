@@ -29,7 +29,7 @@ export const answerWithText = async (
     message,
     addressId: address?.publicId ?? null,
     sessionId: null,
-    answer: () => {
+    answer: (announce) => {
       return settleWithAnswer({
         ids: [row.id as number],
         outcome: { status: 'answered' },
@@ -52,6 +52,7 @@ export const answerWithText = async (
             transaction,
           });
           await args.also?.(transaction);
+          await announce(transaction);
         },
       });
     },

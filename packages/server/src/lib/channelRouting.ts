@@ -86,13 +86,13 @@ const queueTurn = async (args: {
     message,
     addressId,
     sessionId,
-    answer: () => {
+    answer: (announce) => {
       return db.sequelize.transaction(async (transaction: Transaction) => {
         const [routed] = await db.ChannelInbound.update(
           { ...columns, ...messageColumns(message) },
           { where: { id: row.id as number, status: 'pending' }, transaction }
         );
-        if (routed === 0) return false;
+        if (routed === 0) return;
         if (columns.channelConversationId !== null) {
           await db.ChannelConversation.update(
             { surface: message.surface, lastMessageId: message.messageId },
@@ -104,7 +104,7 @@ const queueTurn = async (args: {
           conversationId: columns.channelConversationId,
           transaction,
         });
-        return true;
+        await announce(transaction);
       });
     },
   });

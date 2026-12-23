@@ -15,11 +15,8 @@ const log = createDebug('naturali-engine:triggers');
  *
  * A schedule trigger is recovered from its own row: `next_fire_at` is still due
  * on the next tick, whatever happened to the process that should have fired it.
- * An event trigger had no such row — the event lived on an in-process bus, and
- * a restart between the emit and the dispatch lost the firing with nothing left
- * to show it was ever owed.
- *
- * So the firing row is written first, before the trigger's credentials are
+ * An event trigger's event is stored until its firings are written
+ * (`eventOutbox.ts`), so the firing row is written first, before the trigger's credentials are
  * resolved and before its target is touched. From that point the firing is
  * owned by the database: whichever process finds the lease lapsed runs it. The
  * cost is the usual one — at-least-once rather than exactly-once, since a

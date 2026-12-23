@@ -73,7 +73,9 @@ describe('channel events', () => {
       rejectOnEmpty: true,
     });
 
-    await emitChannelEvent({ type, channel, facts });
+    await db.sequelize.transaction((transaction) => {
+      return emitChannelEvent({ type, channel, facts, transaction });
+    });
 
     const read = await project.admin.get(`/api/v1/channels/${channelId}`);
     expect(heard).toHaveLength(1);

@@ -22,7 +22,8 @@ import {
   buildDeciderConfigSnapshot,
   deciderVersionStore,
 } from './deciderVersionSnapshot';
-import { announceDecision, expireDeciderPending } from './decisionRecord';
+import { announceDecision } from './decisionRecord';
+import { expireDeciderPending } from './decisionWrites';
 import {
   assertDeciderKeepsGuardrails,
   guardrailsNamingDecider,

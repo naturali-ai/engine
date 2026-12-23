@@ -52,7 +52,6 @@ export const chargeSpendBinding = async (args: {
       metadata: args.metadata ?? {},
       chargedProjectId: null,
       transaction,
-      outer: transaction,
     });
   });
   const { monthly_charged } = await getSpendBinding({ id: args.id });

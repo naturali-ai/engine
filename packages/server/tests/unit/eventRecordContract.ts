@@ -1,8 +1,5 @@
-import {
-  droppedEventCount,
-  eventBus,
-  type NaturaliEngineEvent,
-} from 'src/lib/eventBus';
+import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
+import { droppedEventCount } from 'src/lib/eventDrops';
 import { eventNameType } from 'src/lib/eventPlacement';
 import { isNaturaliEngineEventType } from 'src/lib/naturaliEngineEvents';
 import { parseSrn } from 'src/lib/srn';

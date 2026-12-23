@@ -11,6 +11,7 @@ import type {
 import { threadTitle } from './channelOneshot';
 import { emitMessageReceived } from './channelTurnEvents';
 import type { AddressRow, InboundRow } from './channelTurnRecord';
+import type { Transaction } from './dbTransaction';
 import { isUniqueViolationOf } from './uniqueViolation';
 
 const log = createDebug('naturali-engine:channel-flow');
@@ -46,22 +47,31 @@ export const messageColumns = (message: InboundMessage) => {
 };
 
 /**
- * Commits what answers a message and announces it, unless another event already
- * reported the message: a provider may tell of one twice, under two event ids.
+ * Commits what answers a message, unless another event already reported the
+ * message: a provider may tell of one twice, under two event ids.
  */
 export const acceptOnce = async (args: {
   row: InboundRow;
   message: InboundMessage;
   addressId: string | null;
   sessionId: string | null;
-  /** Whether it was this call that wrote the answer. */
-  answer: () => Promise<boolean>;
+  /** Writes the answer, and with `announce` the message's event in its commit. */
+  answer: (
+    announce: (transaction: Transaction) => Promise<void>
+  ) => Promise<unknown>;
 }): Promise<void> => {
   const { addressId, message, row, sessionId } = args;
   const { channel } = row;
   try {
-    if (!(await args.answer())) return;
-    await emitMessageReceived({ channel, message, addressId, sessionId });
+    await args.answer((transaction) => {
+      return emitMessageReceived({
+        channel,
+        message,
+        addressId,
+        sessionId,
+        transaction,
+      });
+    });
   } catch (error) {
     const reported = isUniqueViolationOf({
       error,

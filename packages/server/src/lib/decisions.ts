@@ -47,8 +47,9 @@ import {
   decisions,
   mapDecision,
   type MappedDecision,
-  settleUnsettled,
+  storeDecisionEvent,
 } from './decisionRecord';
+import { settleUnsettled } from './decisionWrites';
 import { loggableError } from './loggableError';
 import { resourceWorkAuthority } from './resourceWork';
 import { gateStart } from './startGate';
@@ -169,17 +170,23 @@ const rowOf = (args: DecisionRecord) => {
 const recordForPerson = async (
   args: DecisionRecord & { expiresIn: number | null }
 ): Promise<MappedDecision> => {
-  const decision = await db.Decision.create({
-    ...rowOf(args),
-    status: 'pending',
-    input: args.input,
-    expiresAt:
-      args.expiresIn === null
-        ? null
-        : new Date(Date.now() + args.expiresIn * 1000),
+  const decision = await db.sequelize.transaction(async (transaction) => {
+    const row = await db.Decision.create(
+      {
+        ...rowOf(args),
+        status: 'pending',
+        input: args.input,
+        expiresAt:
+          args.expiresIn === null
+            ? null
+            : new Date(Date.now() + args.expiresIn * 1000),
+      },
+      { transaction }
+    );
+    await storeDecisionEvent({ decisionDbId: row.id as number, transaction });
+    return row;
   });
   log('recordForPerson: created id=%s', decision.publicId);
-  await announceDecision({ decisionDbId: decision.id as number });
   return mapDecision(await decisions.reload(decision));
 };
 

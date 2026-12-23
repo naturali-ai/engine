@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import type { db } from '../db';
+import { db } from '../db';
 import type { Transaction } from './dbTransaction';
 import type { FileStorageProvider } from './fileStorage';
 import type { StorageBody } from './storageBody';
@@ -72,6 +72,8 @@ export const persistFileBytes = async (args: {
   contentType?: string;
   extension?: string;
   transaction?: Transaction;
+  /** Stores the file's event with the write that gives it its bytes. */
+  announce?: (transaction: Transaction) => Promise<void>;
 }) => {
   let storagePath: string;
   try {
@@ -92,14 +94,23 @@ export const persistFileBytes = async (args: {
     }
     throw error;
   }
-  await args.file.update(
-    {
-      storagePath,
-      size: args.body.size,
-      ...(args.contentType !== undefined
-        ? { contentType: args.contentType }
-        : {}),
-    },
-    { transaction: args.transaction }
+  const columns = {
+    storagePath,
+    size: args.body.size,
+    ...(args.contentType !== undefined
+      ? { contentType: args.contentType }
+      : {}),
+  };
+  const { announce } = args;
+  if (!announce) {
+    await args.file.update(columns, { transaction: args.transaction });
+    return;
+  }
+  await db.sequelize.transaction(
+    { transaction: args.transaction },
+    async (transaction) => {
+      await args.file.update(columns, { transaction });
+      await announce(transaction);
+    }
   );
 };

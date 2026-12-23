@@ -86,6 +86,8 @@ type InsertMessageArgs = {
   within?: (transaction: Transaction) => Promise<void>;
 };
 
+type MessageRow = InstanceType<(typeof db)['ConversationMessage']>;
+
 // Absent and empty optional bags are both stored as null; `citations` keeps
 // `[]`, a turn that cited and had none verified.
 export const contentColumns = (args: MessageContent) => {
@@ -119,9 +121,15 @@ const messageColumns = (args: InsertMessageArgs) => {
  * hold its lock while they resolve and take a `position`, so concurrent writes
  * queue rather than collide on the unique index.
  */
-export const insertMessage = async (
-  args: InsertMessageArgs
-): Promise<InstanceType<(typeof db)['ConversationMessage']>> => {
+export const insertMessage = async <T>(
+  args: InsertMessageArgs & {
+    /** Stores the message's events in its transaction, and answers it mapped. */
+    announce: (written: {
+      message: MessageRow;
+      transaction: Transaction;
+    }) => Promise<T>;
+  }
+): Promise<T> => {
   log(
     'insertMessage: conversationId=%d position=%s',
     args.conversationId,
@@ -147,7 +155,7 @@ export const insertMessage = async (
         { transaction: t }
       );
       await args.within?.(t);
-      return message;
+      return args.announce({ message, transaction: t });
     });
   } catch (error) {
     if (!isUniqueViolationOf({ error, index: POSITION_INDEX })) throw error;

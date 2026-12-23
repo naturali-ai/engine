@@ -268,11 +268,13 @@ export const createSpendBinding = async (args: {
 };
 
 export const getSpendBindingRow = async (
-  id: string
+  id: string,
+  options?: { transaction?: Transaction }
 ): Promise<SpendBindingRow> => {
   const row = await db.SpendBinding.findOne({
     where: { publicId: id },
     include: bindingIncludes(),
+    transaction: options?.transaction,
   });
   if (!row) throw notFound({ noun: 'Spend binding', id });
   return row as SpendBindingRow;
@@ -280,8 +282,9 @@ export const getSpendBindingRow = async (
 
 export const getSpendBinding = async (args: {
   id: string;
+  transaction?: Transaction;
 }): Promise<MappedSpendBinding> => {
-  return mapSpendBinding(await getSpendBindingRow(args.id));
+  return mapSpendBinding(await getSpendBindingRow(args.id, args));
 };
 
 export const listSpendBindings = async (args: {

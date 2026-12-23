@@ -6,7 +6,8 @@ import createDebug from 'debug';
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
 import { approvalDecisionRow } from './decisionApprovals';
-import { announceDecision, cancelPending } from './decisionRecord';
+import { announceDecision, storeDecisionEvent } from './decisionRecord';
+import { cancelPending } from './decisionWrites';
 import type { PlaybookDefinition, PlaybookNode } from './playbookDefinition';
 import type { PlaybookBasis, PlaybookNodeView } from './playbookState';
 
@@ -150,13 +151,17 @@ export const reconcileDecisionNodes = async (args: {
       }),
       { transaction }
     );
+    await storeDecisionEvent({
+      decisionDbId: created.id as number,
+      transaction,
+    });
     moved.push(created.id as number);
   }
   log('reconcileDecisionNodes: case=%s moved=%d', row.publicId, moved.length);
   return moved;
 };
 
-/** Fires the event of each decision a committed reconcile moved. */
+/** Resumes what waits on each decision a committed reconcile moved. */
 export const announceDecisions = async (args: {
   decisionDbIds: number[];
 }): Promise<void> => {
@@ -182,7 +187,7 @@ export const pendingDecisionIds = async (args: {
 /** Cancels the pending decisions of a case being deleted. */
 export const cancelCaseDecisions = async (args: {
   casePublicId: string;
-  transaction?: Transaction;
+  transaction: Transaction;
 }): Promise<number[]> => {
   const pending = await pendingOf(args);
   return cancelPending({

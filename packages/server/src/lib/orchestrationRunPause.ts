@@ -2,6 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import type { Transaction } from './dbTransaction';
 import type { ScheduledWait } from './orchestrationNodeTypes';
 import { adoptProjectPause, readProjectPause } from './projectPause';
 import { writeRunAtRest } from './tasksQueue';
@@ -90,6 +91,7 @@ export const parkPausedRun = async (args: {
    * traced node would report a `trace_id` from after the pause.
    */
   traceId?: string | null;
+  transaction?: Transaction;
 }): Promise<boolean> => {
   const { runRecord } = args;
   const values = {
@@ -121,11 +123,12 @@ export const parkPausedRun = async (args: {
   };
   const [claimed] = await writeRunAtRest({
     runDbId: runRecord.id as number,
+    transaction: args.transaction,
     write: (transaction) => {
       return db.OrchestrationRun.update(values, { where, transaction });
     },
   });
-  await runRecord.reload();
+  await runRecord.reload({ transaction: args.transaction });
   log(
     'parkPausedRun: run=%s parked=%s activeNodes=%o',
     runRecord.publicId,

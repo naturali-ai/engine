@@ -1,5 +1,6 @@
 import type { db } from '../db';
-import { getChannel } from './channels';
+import { readChannelIn } from './channels';
+import type { Transaction } from './dbTransaction';
 import type { NaturaliEngineEventTypeFor } from './naturaliEngineEvents';
 import { emitLoadedRecordEvent } from './recordEvents';
 import type { StoredError } from './storedError';
@@ -37,17 +38,21 @@ export const emitChannelEvent = <
   T extends NaturaliEngineEventTypeFor<'channel'>,
 >(args: {
   type: T;
-  channel: Pick<InstanceType<(typeof db)['Channel']>, 'publicId' | 'projectId'>;
+  channel: InstanceType<(typeof db)['Channel']>;
   facts: ChannelEventFacts[T];
+  /** The write that records what the event announces. */
+  transaction: Transaction;
 }): Promise<void> => {
-  const { publicId, projectId } = args.channel;
+  const { channel, transaction } = args;
+  const { publicId, projectId } = channel;
   return emitLoadedRecordEvent({
+    transaction,
     type: args.type,
     projectId,
     resourceType: 'channel',
     resourceId: publicId,
     load: () => {
-      return getChannel({ id: publicId });
+      return readChannelIn({ row: channel, transaction });
     },
     facts: args.facts,
     place: () => {

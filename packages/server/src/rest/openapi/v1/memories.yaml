@@ -576,6 +576,7 @@ paths:
       operationId: retractMemory
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - MEMORY_ALREADY_INVALIDATED
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -744,6 +745,7 @@ paths:
       operationId: getMemoryTags
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -802,6 +804,7 @@ paths:
       operationId: replaceMemoryTags
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -876,6 +879,7 @@ paths:
       operationId: mergeMemoryTags
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -954,6 +958,7 @@ paths:
       operationId: replaceMemorySystemTags
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -1029,6 +1034,7 @@ paths:
       operationId: mergeMemorySystemTags
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED

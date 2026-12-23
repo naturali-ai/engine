@@ -281,6 +281,16 @@ export const getChannel = async (args: {
   return mapChannel(await channelRecords.getByPublicId(args));
 };
 
+/** A channel read inside a transaction, as `GET` answers it. */
+export const readChannelIn = async (args: {
+  row: { id?: unknown };
+  transaction: Transaction;
+}): Promise<MappedChannel> => {
+  return mapChannel(
+    await channelRecords.reload(args.row, { transaction: args.transaction })
+  );
+};
+
 /** Runs an edit of a channel; one that enables it answers to the quotas first. */
 const writeActivation = (args: {
   row: ChannelRow;

@@ -6,9 +6,14 @@
 import './channelWorker';
 import './documentIngestionWorker';
 import './evaluationWorker';
+import './exceptionAutoFile';
+import './generationEvents';
+import './memoryRuleDispatch';
 import './orchestrationWorker';
 import './playbookWorker';
 import './sessionTurnWorker';
 import './tasksWorker';
+import './triggerEventDispatch';
+import './webhookDispatcher';
 
 export { queueStats, startQueueWorker, stopQueueWorker } from './queue';
