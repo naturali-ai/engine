@@ -1,3 +1,4 @@
+import { expireDueDecisions } from '../../fixtures/approvalDecisions';
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { authenticatedTestClient } from '../../testClient';
 
@@ -57,16 +58,14 @@ describe('Decisions asked of a person with no deadline', () => {
   });
 
   describe('POST /api/v1/decisions', () => {
-    test('expires_in: null writes no expires_at, and the expiry sweep leaves it pending', async () => {
+    test('expires_in: null writes no expires_at, and nothing expires it', async () => {
       const res = await inline({ expires_in: null });
 
       expect(res.status).toBe(201);
       expect(res.body.status).toBe('pending');
       expect(res.body.expires_at).toBeNull();
 
-      const { sweepExpiredDecisions } =
-        await import('src/lib/decisionsScheduler');
-      await sweepExpiredDecisions({
+      await expireDueDecisions({
         now: new Date(Date.now() + 365 * 24 * 3600 * 1000),
       });
       const read = await authenticatedTestClient(userToken).get(

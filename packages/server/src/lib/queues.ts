@@ -4,10 +4,12 @@
  * (`tests/harness/queueBoundary.test.mjs`).
  */
 import './channelWorker';
+import './decisionExpiryWorker';
 import './documentIngestionWorker';
 import './evaluationWorker';
 import './exceptionAutoFile';
 import './generationEvents';
+import './generationWorker';
 import './memoryRuleDispatch';
 import './memoryRuleWorker';
 import './orchestrationWorker';

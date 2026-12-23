@@ -1,9 +1,11 @@
+import { db } from 'src/db';
 import {
   type HeldApproval,
   type OpenApprovalArgs,
   openApprovalDecision,
 } from 'src/lib/decisionApprovals';
-import { sweepExpiredDecisions } from 'src/lib/decisionsScheduler';
+import { decisionExpiries } from 'src/lib/decisionExpiryQueue';
+import { drainQueue } from 'src/lib/queue';
 
 import { authenticatedTestClient } from '../testClient';
 
@@ -75,7 +77,16 @@ export const rejectDecision = (args: {
     .send(approvalAnswer({ approved: false, reason: args.reason }));
 };
 
-/** Settles as `expired` every pending decision past `expires_at`. */
-export const expireDueDecisions = (args?: { now?: Date }) => {
-  return sweepExpiredDecisions(args);
+/**
+ * Settles as `expired` every pending decision past `expires_at`, as the queue
+ * does. A test that moves a decision's `expires_at` moves its item's with it.
+ */
+export const expireDueDecisions = async (args?: { now?: Date }) => {
+  await db.sequelize.query(
+    `UPDATE queue_items q SET available_at = d.expires_at
+       FROM decisions d
+      WHERE q.queue = '${decisionExpiries.name}'
+        AND d.public_id = q.payload->>'decision_id'`
+  );
+  return drainQueue({ queue: decisionExpiries, now: args?.now });
 };

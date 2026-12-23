@@ -25,6 +25,7 @@ import { causationChainOf, runWithCausationChain } from './eventCausation';
 import { wasHandedOn } from './guardrailDecisionChain';
 import { loggableError } from './loggableError';
 import {
+  doublingRetryDelayMs,
   type QueueItem,
   registerQueue,
   startEffect as startItemEffect,
@@ -42,8 +43,6 @@ import type { StoredError } from './storedError';
 import { parseWorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:sessions');
-
-const MAX_RETRY_DELAY_MS = 60_000;
 
 const textOrNull = (value: unknown): string | null => {
   return typeof value === 'string' ? value : null;
@@ -250,9 +249,7 @@ registerQueue({
   onFailed: giveUp,
   failedPayload: keptPayload,
   isFinal: isStandingRefusal,
-  retryDelayMs: ({ failures }) => {
-    return Math.min(1000 * 2 ** failures, MAX_RETRY_DELAY_MS);
-  },
+  retryDelayMs: doublingRetryDelayMs,
   worker: {
     batch: () => {
       return 20;

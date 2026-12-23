@@ -47,9 +47,8 @@ import {
   decisions,
   mapDecision,
   type MappedDecision,
-  storeDecisionEvent,
 } from './decisionRecord';
-import { settleUnsettled } from './decisionWrites';
+import { insertDecision, settleUnsettled } from './decisionWrites';
 import { loggableError } from './loggableError';
 import { resourceWorkAuthority } from './resourceWork';
 import { gateStart } from './startGate';
@@ -170,21 +169,16 @@ const rowOf = (args: DecisionRecord) => {
 const recordForPerson = async (
   args: DecisionRecord & { expiresIn: number | null }
 ): Promise<MappedDecision> => {
-  const decision = await db.sequelize.transaction(async (transaction) => {
-    const row = await db.Decision.create(
-      {
-        ...rowOf(args),
-        status: 'pending',
-        input: args.input,
-        expiresAt:
-          args.expiresIn === null
-            ? null
-            : new Date(Date.now() + args.expiresIn * 1000),
-      },
-      { transaction }
-    );
-    await storeDecisionEvent({ decisionDbId: row.id as number, transaction });
-    return row;
+  const decision = await insertDecision({
+    values: {
+      ...rowOf(args),
+      status: 'pending',
+      input: args.input,
+      expiresAt:
+        args.expiresIn === null
+          ? null
+          : new Date(Date.now() + args.expiresIn * 1000),
+    },
   });
   log('recordForPerson: created id=%s', decision.publicId);
   return mapDecision(await decisions.reload(decision));
@@ -199,13 +193,15 @@ const recordAndEvaluate = async (
   }
 ): Promise<MappedDecision> => {
   const { escalation } = args;
-  const decision = await db.Decision.create({
-    ...rowOf(args),
-    status: 'queued',
-    // Kept only where a person may come to answer it.
-    input: escalation ? args.input : null,
-    escalationExpiresIn: escalation?.expires_in ?? null,
-    leaseExpiresAt: new Date(Date.now() + DECISION_LEASE_MS),
+  const decision = await insertDecision({
+    values: {
+      ...rowOf(args),
+      status: 'queued',
+      // Kept only where a person may come to answer it.
+      input: escalation ? args.input : null,
+      escalationExpiresIn: escalation?.expires_in ?? null,
+      leaseExpiresAt: new Date(Date.now() + DECISION_LEASE_MS),
+    },
   });
   log('recordAndEvaluate: created id=%s', decision.publicId);
 

@@ -5,6 +5,7 @@ import { db } from '../db';
 import type { CheckedAnswers } from './approvalEdit';
 import type { Transaction } from './dbTransaction';
 import type { DecisionOutcome } from './decisionBackends';
+import { enqueueExpiry } from './decisionExpiryQueue';
 import { enqueueHeldWork } from './decisionHeldWork';
 import { storeDecisionEvent, UNSETTLED_STATUSES } from './decisionRecord';
 import type { SealedToolContext } from './queuedSecrets';
@@ -12,17 +13,20 @@ import type { StoredError } from './storedError';
 
 const log = createDebug('naturali-engine:decisions');
 
+type DecisionInstance = InstanceType<(typeof db)['Decision']>;
+
 /**
- * Every write that moves a decision's status. Each is conditional on the status
- * it leaves, so a decision settles exactly once whichever writer — the
- * evaluation, the lease sweep, a person, the expiry sweep — gets there first;
- * this module is the only writer of `answers`. Each stores the event of the
+ * Every write that creates a decision or moves its status. Each move is
+ * conditional on the status it leaves, so a decision settles exactly once
+ * whichever writer — the evaluation, the lease sweep, a person, the expiry —
+ * gets there first; this module is the only writer of `answers`. Each stores the event of the
  * status it gave in its transaction, so no settlement goes unannounced.
  */
 
 /**
  * One conditional write of a status, with the queued work it lets go on
- * (`enqueueHeldWork`) and its event in the same transaction. Returns the ids it
+ * (`enqueueHeldWork`) or that will expire it, and its event in the same
+ * transaction. Returns the ids it
  * moved. The events come last, as `storeEvents` asks.
  */
 const writeStatus = async (args: {
@@ -43,6 +47,7 @@ const writeStatus = async (args: {
         toolContext: args.toolContext ?? null,
         transaction,
       });
+      await enqueueExpiry({ row, transaction });
     }
     const ids = rows.map((row) => {
       return row.id as number;
@@ -55,6 +60,27 @@ const writeStatus = async (args: {
   return args.transaction
     ? write(args.transaction)
     : db.sequelize.transaction(write);
+};
+
+/**
+ * Writes a decision, with the item that expires a pending one and its event.
+ * Every decision is created here (`tests/harness/decisionWrites.test.mjs`).
+ */
+export const insertDecision = (args: {
+  values: Record<string, unknown>;
+  transaction?: Transaction;
+}): Promise<DecisionInstance> => {
+  const insert = async (transaction: Transaction) => {
+    const row = await db.Decision.create(args.values, { transaction });
+    await enqueueExpiry({ row, transaction });
+    if (row.status === 'pending') {
+      await storeDecisionEvent({ decisionDbId: row.id as number, transaction });
+    }
+    return row;
+  };
+  return args.transaction
+    ? insert(args.transaction)
+    : db.sequelize.transaction(insert);
 };
 
 /** What a machine left when it escalated: its answers, or why it gave none. */

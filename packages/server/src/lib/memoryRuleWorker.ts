@@ -34,6 +34,8 @@ import {
 import { findMemoryRuleRow, type MemoryRuleRow } from './memoryRules';
 import { isPlainObject } from './plainObject';
 import {
+  doublingRetryDelayMs,
+  INTERRUPTED,
   type QueueItem,
   registerQueue,
   saveProgress,
@@ -45,7 +47,6 @@ import type { StoredError } from './storedError';
 
 const log = createDebug('naturali-engine:memoryRules');
 
-const MAX_RETRY_DELAY_MS = 60_000;
 /** Rules a process runs at once, within its database pool. */
 const CONCURRENCY = 5;
 
@@ -184,7 +185,7 @@ const run = async ({ item }: { item: QueueItem }): Promise<void> => {
   });
 };
 
-const INTERRUPTED = 'MEMORY_RULE_INTERRUPTED';
+const RULE_INTERRUPTED = 'MEMORY_RULE_INTERRUPTED';
 
 const statedError = (args: {
   item: QueueItem;
@@ -193,14 +194,14 @@ const statedError = (args: {
   const { error, item } = args;
   if (item.effectStarted) {
     return {
-      code: INTERRUPTED,
+      code: RULE_INTERRUPTED,
       message:
         "The rule's handler was called, and its answer was lost before it was recorded. It was not called again.",
     };
   }
-  if (error.code !== 'INTERRUPTED') return error;
+  if (error.code !== INTERRUPTED.code) return error;
   return {
-    code: INTERRUPTED,
+    code: RULE_INTERRUPTED,
     message: 'The worker running the rule stopped at every attempt.',
   };
 };
@@ -231,9 +232,7 @@ registerQueue({
   handle: run,
   onFailed: giveUp,
   failedPayload: keptPayload,
-  retryDelayMs: ({ failures }) => {
-    return Math.min(1000 * 2 ** failures, MAX_RETRY_DELAY_MS);
-  },
+  retryDelayMs: doublingRetryDelayMs,
   worker: {
     batch: () => {
       return CONCURRENCY;
