@@ -7,7 +7,9 @@ import type {
   ChannelSurface,
   MessageHandling,
 } from 'src/lib/channelDefinition';
+import { deliveryQueue } from 'src/lib/channelQueueNames';
 import { registerChannelKind } from 'src/lib/channelRegistry';
+import { enqueue } from 'src/lib/queue';
 
 import { settledOutcomes } from '../../fixtures/channels/channelFlow';
 import { TELEGRAM_WEBHOOK_KEY } from '../../fixtures/channels/fixtureKinds';
@@ -297,6 +299,30 @@ describe('how a one-shot replies', () => {
     });
   });
 
+  test('announces the reply a provider refuses, with no address or session', async () => {
+    flow.kinds.refuse('sendMessage');
+    try {
+      const { write } = await flow.connect({
+        driver: lab,
+        default: { action: 'oneshot' },
+      });
+
+      await write({ text: 'file it', person: 4242 });
+
+      const [failed] = await pollUntil({
+        read: () => {
+          return flow.eventsOf('channels.delivery_failed');
+        },
+        done: (events) => {
+          return events.length > 0;
+        },
+      });
+      expect(failed.data).toMatchObject({ address_id: null, session_id: null });
+    } finally {
+      flow.kinds.allow('sendMessage');
+    }
+  });
+
   test('says nothing of a failure where no reply was asked for', async () => {
     seams.handling = { type: 'answer', oneshot: { mode: 'none' } };
     flow.answerWith(() => {
@@ -550,14 +576,17 @@ describe('citations', () => {
     const documents = [
       { title: 'Handbook', path: '/lab/handbook.txt', quote: 'open at nine' },
       { path: '/lab/prices.txt', quote: 'costs ten' },
+      { path: '/lab/gone.txt', quote: 'closed on Sunday' },
     ];
+    const ids: string[] = [];
     for (const { path, quote, title } of documents) {
-      await project.post('/api/v1/documents', {
+      const id = await project.post('/api/v1/documents', {
         project_id: project.projectId,
         path,
         title,
         content: `We are told: ${quote} in all.`,
       });
+      ids.push(id);
     }
     seams.render = ({ text, citations }) => {
       const names = citations.map(({ sourceName }) => {
@@ -565,7 +594,9 @@ describe('citations', () => {
       });
       return `${text} [${names.sort().join(', ')}]`;
     };
-    flow.answerWith(({ request }) => {
+    flow.answerWith(async ({ request }) => {
+      // Deleted between the turn that reads it and the answer that cites it.
+      await project.admin.delete(`/api/v1/documents/${ids[2]}`);
       const sent = JSON.stringify(request.messages);
       const cited = documents.map(({ quote }) => {
         const before = sent.slice(0, sent.indexOf(quote));
@@ -598,7 +629,68 @@ describe('citations', () => {
 
     expect(await endOf({ channelId })).toEqual([['answered', null]]);
     expect(texts()).toEqual([
-      'open at nine and costs ten [Handbook, prices.txt]',
+      'open at nine and costs ten and closed on Sunday [Handbook, prices.txt]',
+    ]);
+  });
+
+  test('name an attached file, and drop a source deleted before the answer is sent', async () => {
+    const { project } = flow;
+    const uploaded = await project.admin
+      .post('/api/v1/files/upload')
+      .attach('file', Buffer.from('ten'), 'invoice.txt')
+      .field('project_id', project.projectId);
+    expect(uploaded.status).toBe(201);
+    seams.render = ({ citations }) => {
+      return JSON.stringify(citations);
+    };
+    const { channelId } = await flow.connect({ driver: lab });
+    const channel = await db.Channel.findOne({
+      where: { publicId: channelId },
+      rejectOnEmpty: true,
+    });
+    const cites = (source: { document_id?: string; file_id?: string }) => {
+      return {
+        page: 1,
+        page_end: 2,
+        answer_span: { start: 0, end: 3 },
+        ...source,
+      };
+    };
+
+    const delivery = await db.ChannelDelivery.create({
+      channelId: channel.id as number,
+      messageKey: 'cited',
+      surface: 'dm',
+      payload: {
+        type: 'answer',
+        target: { place: '42', thread: '' },
+        answers: null,
+        content: {
+          type: 'text',
+          text: 'ten',
+          citations: [
+            cites({ file_id: uploaded.body.id }),
+            cites({ file_id: 'file_gone000000000000' }),
+            cites({ document_id: 'doc_gone0000000000000' }),
+          ],
+        },
+      },
+    });
+    await enqueue({
+      queue: deliveryQueue,
+      payload: { delivery_id: delivery.id },
+    });
+
+    const posted = await pollUntil({
+      read: texts,
+      done: (sent) => {
+        return sent.length > 0;
+      },
+    });
+    expect(posted).toEqual([
+      JSON.stringify([
+        { start: 0, end: 3, sourceName: 'invoice.txt', page: 1, pageEnd: 2 },
+      ]),
     ]);
   });
 });

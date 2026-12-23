@@ -51,6 +51,7 @@ test('drops what settled over 30 days ago, and never what is pending', async () 
     });
   };
 
+  expect(await purgeSettledChannelRecords()).toBe(0);
   expect(await purgeIn(29)).toBe(0);
   expect(await purgeIn(31)).toBe(2);
 
