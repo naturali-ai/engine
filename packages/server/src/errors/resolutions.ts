@@ -397,6 +397,7 @@ export const STATUS_RESOLUTIONS: Record<number, string> = {
   501: 'Not implemented on this deployment. Retrying will not change the outcome.',
   502: 'An upstream dependency failed rather than this server itself. Retry with backoff and check that dependency.',
   503: 'A capability this operation needs is not configured on this deployment. Configure it — the message names which — rather than retrying.',
+  504: 'What the request waited on did not answer in time. Retry it, or read the resource to see how it ended.',
 };
 
 /**

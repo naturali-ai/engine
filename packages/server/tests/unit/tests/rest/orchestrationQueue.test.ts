@@ -1273,6 +1273,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
         idle('channel_deliveries'),
         idle('channel_inbound'),
         idle('channel_turns'),
+        idle('document_ingestion'),
         idle('eval_items'),
         {
           name: 'orchestration_runs',

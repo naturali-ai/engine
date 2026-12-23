@@ -1,7 +1,7 @@
 import { db } from 'src/db';
 import {
   askEmbeddingWrite,
-  askOfClaimedConversion,
+  askOfAcceptedIngest,
   generationPrincipal,
 } from 'src/lib/embeddingAdmission';
 import { drainEvalQueueOnce } from 'src/lib/evaluationWorker';
@@ -320,10 +320,10 @@ describe('admission — embedding writes without a request', () => {
     ).toEqual([null, null]);
   });
 
-  test("a converter's callback reuses its ingest's ask, asking nothing", () => {
-    const ask = askOfClaimedConversion({
+  test('a queued ingest reuses the ask it was accepted with, asking nothing', () => {
+    const ask = askOfAcceptedIngest({
       projectId: projectDbId,
-      claimed: true,
+      attemptId: 'ingatt_accepted',
     });
 
     expect(ask.projectId).toBe(projectDbId);

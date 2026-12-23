@@ -75,6 +75,7 @@ const ROLES = {
     'Decision.proposedAction',
     'Decision.questions',
     'Decision.taskPayload',
+    'Document.convertedPages',
     'Document.error',
     'DocumentVersion.config',
     'Eval.claim',

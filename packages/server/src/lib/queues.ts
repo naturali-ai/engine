@@ -4,6 +4,7 @@
  * (`tests/harness/queueBoundary.test.mjs`).
  */
 import './channelWorker';
+import './documentIngestionWorker';
 import './evaluationWorker';
 import './orchestrationWorker';
 

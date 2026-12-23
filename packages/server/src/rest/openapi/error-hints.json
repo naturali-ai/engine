@@ -2003,6 +2003,10 @@
     "503": {
       "hint": "A capability this operation needs is not configured on this deployment. Configure it — the message names which — rather than retrying.",
       "routes": []
+    },
+    "504": {
+      "hint": "What the request waited on did not answer in time. Retry it, or read the resource to see how it ended.",
+      "routes": []
     }
   }
 }
