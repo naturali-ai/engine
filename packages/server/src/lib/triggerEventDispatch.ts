@@ -2,7 +2,6 @@ import createDebug from 'debug';
 import { db } from 'src/db';
 
 import { DomainError } from '../errors';
-import { outliveCaller } from './callerSignal';
 import type { NaturaliEngineEvent } from './eventBus';
 import {
   currentCausationChain,
@@ -20,14 +19,12 @@ import { retryTransient } from './transientRetry';
 import {
   eventFiringIdempotencyKey,
   reserveEventFiring,
-  runEventFiring,
 } from './triggerEventFirings';
 import { recordRefusedFiring } from './triggerFirings';
 
 const log = createDebug('naturali-engine:triggers');
 
 type TriggerRow = InstanceType<(typeof db)['Trigger']>;
-type FiringRow = InstanceType<(typeof db)['TriggerFiring']>;
 
 /**
  * Why a matched trigger was not dispatched. Both refusals end the causal chain
@@ -171,8 +168,7 @@ const admitFiring = async (args: {
 
 /**
  * Writes the firing of one matched trigger for one event: guard, admit,
- * reserve. Answers the firing to run; `null` when it was refused, or when the
- * pair already has its row.
+ * reserve. A pair that already has its row is left as it is.
  *
  * Everything from the guard onward runs inside the extended causation scope, so
  * an event *this* firing causes — including the `quotas.exceeded` the admission
@@ -183,7 +179,7 @@ const reserveFiring = async (args: {
   trigger: TriggerRow;
   event: NaturaliEngineEvent;
   chain: readonly string[];
-}): Promise<FiringRow | null> => {
+}): Promise<void> => {
   const { trigger, event, chain } = args;
   const input = buildEventEnvelope({ event });
   const idempotencyKey = eventFiringIdempotencyKey({
@@ -191,17 +187,17 @@ const reserveFiring = async (args: {
     triggerPublicId: trigger.publicId as string,
   });
   // A repeated event asks no quota and files no exception a second time.
-  if (await db.TriggerFiring.count({ where: { idempotencyKey } })) return null;
+  if (await db.TriggerFiring.count({ where: { idempotencyKey } })) return;
 
   const refusal = refusalFor({ trigger, chain });
   if (refusal) {
     await refuseFiring({ trigger, event, refusal, idempotencyKey, input });
-    return null;
+    return;
   }
 
   const causationChain = [...chain, trigger.publicId as string];
 
-  return runWithCausationChain({
+  await runWithCausationChain({
     chain: causationChain,
     fn: async () => {
       const rejected = await admitFiring({ trigger });
@@ -213,7 +209,7 @@ const reserveFiring = async (args: {
           input,
           error: rejected,
         });
-        return null;
+        return;
       }
 
       // Imported lazily so this module, loaded by `queues.ts`, stays off
@@ -238,13 +234,10 @@ const reserveFiring = async (args: {
           input: effectiveInput,
           error,
         });
-        return null;
+        return;
       }
 
-      // Written before the trigger's credentials are resolved and before its
-      // target is touched: from here the firing is owned by the database, and
-      // a process that dies mid-dispatch leaves the sweep something to find.
-      return reserveEventFiring({
+      await reserveEventFiring({
         triggerDbId: trigger.id as number,
         triggerPublicId: trigger.publicId as string,
         projectId: trigger.projectId as number,
@@ -257,29 +250,9 @@ const reserveFiring = async (args: {
 };
 
 /**
- * Runs the event's firings in turn, detached: the event is done once their
- * rows exist, and one that does not finish is the sweep's.
- */
-const runFirings = (firings: FiringRow[]): void => {
-  outliveCaller(() => {
-    void (async () => {
-      for (const firing of firings) {
-        await runEventFiring({ firing }).catch((error: unknown) => {
-          log(
-            'runFirings: firing=%s failed %o',
-            firing.publicId,
-            loggableError(error)
-          );
-        });
-      }
-    })();
-  });
-};
-
-/**
  * Writes a firing per active event trigger of the project whose filter
- * matches, and runs them. A failure is per trigger: the others still fire, and
- * the event is run again for the one that has no row.
+ * matches. A failure is per trigger: the others still fire, and the event is
+ * run again for the one that has no row.
  */
 const handleEvent = async (event: NaturaliEngineEvent): Promise<void> => {
   const triggers = await retryTransient({
@@ -291,7 +264,6 @@ const handleEvent = async (event: NaturaliEngineEvent): Promise<void> => {
     },
   });
   const chain = event.causationChain ?? currentCausationChain();
-  const firings: FiringRow[] = [];
   const failures: unknown[] = [];
 
   for (const trigger of triggers) {
@@ -307,8 +279,7 @@ const handleEvent = async (event: NaturaliEngineEvent): Promise<void> => {
         event,
       });
       if (!matched) continue;
-      const firing = await reserveFiring({ trigger, event, chain });
-      if (firing) firings.push(firing);
+      await reserveFiring({ trigger, event, chain });
     } catch (error) {
       log(
         'handleEvent: trigger=%s failed for %s %o',
@@ -320,7 +291,6 @@ const handleEvent = async (event: NaturaliEngineEvent): Promise<void> => {
     }
   }
 
-  runFirings(firings);
   if (failures.length > 0) throw failures[0];
 };
 

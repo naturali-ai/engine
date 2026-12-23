@@ -1795,7 +1795,7 @@
     },
     "TRIGGER_FIRING_ABANDONED": {
       "http_status": 500,
-      "hint": "The dispatch did not survive long enough to record an outcome. Check the target named by the trigger for work that ends the process, then re-fire the trigger manually.",
+      "hint": "The process running the firing stopped before it recorded an outcome. Where `meta.target_started` is `true`, check whether the target took effect; then re-fire the trigger manually.",
       "routes": []
     },
     "TRIGGER_INPUT_INVALID": {

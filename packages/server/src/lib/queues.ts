@@ -16,6 +16,7 @@ import './playbookWorker';
 import './sessionTurnWorker';
 import './tasksWorker';
 import './triggerEventDispatch';
+import './triggerFiringWorker';
 import './webhookDispatcher';
 
 export { queueStats, startQueueWorker, stopQueueWorker } from './queue';

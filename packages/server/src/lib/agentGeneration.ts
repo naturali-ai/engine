@@ -54,6 +54,7 @@ export type { GenerationResult };
 
 /** What {@link resolveContextAndRecord} needs to build a turn and record it. */
 type ResolveContextArgs = {
+  generationId?: string;
   agentId: string;
   projectIds?: number[];
   runProjectId?: number;
@@ -130,6 +131,7 @@ const resolveContextAndRecord = async (
   args: ResolveContextArgs
 ): Promise<{ ctx: GenerationContext; queued: boolean }> => {
   const ctx = await buildGenerationContext({
+    generationId: args.generationId,
     agentId: args.agentId,
     projectIds: args.projectIds,
     runProjectId: args.runProjectId,
@@ -216,9 +218,10 @@ const resolveContextAndRecord = async (
   }).catch((error) => {
     if (enqueue) throw error;
     // Write failures that must not be swallowed: a claimed key or a claimed
-    // single-use file means another generation already owns it.
+    // single-use file means another generation already owns it, and a starter
+    // that named the generation finds it by its record.
     if (args.idempotency && isUniqueViolation(error)) throw error;
-    if (isFileClaimRefusal(error)) throw error;
+    if (args.generationId || isFileClaimRefusal(error)) throw error;
     log(
       'resolveContextAndRecord: failed to create generation record generationId=%s error=%o',
       ctx.generationId,
@@ -324,6 +327,7 @@ const prepareGeneration = async (
   await admitWithinQuota(args);
 
   const { ctx, queued } = await resolveContextAndRecord({
+    generationId: args.generationId,
     agentId: args.agentId,
     projectIds: args.projectIds,
     runProjectId: args.runProjectId,

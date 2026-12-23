@@ -1,13 +1,10 @@
-import {
-  generatePublicId,
-  PUBLIC_ID_PREFIXES,
-} from '@naturali/engine-postgresdb';
 import type { LanguageModel, Tool } from 'ai';
 import createDebug from 'debug';
 import type { AuthUser } from 'src/Context';
 
 import { DomainError, notFound } from '../errors';
 import { type AgentAuthority, resolveAgentAuthority } from './agentAuthority';
+import { generationIdOf } from './agentGenerationArgs';
 import { resolveAgentForGeneration } from './agentGenerationRecovery';
 import { ownerProjectId, type TypedAgent } from './agentGenerationTypes';
 import { agentOwnKnowledge } from './agentKnowledge';
@@ -272,6 +269,8 @@ const resolvePinnedToolContext = async (args: {
 };
 
 export type BuildGenerationContextArgs = {
+  /** Minted here when omitted. */
+  generationId?: string;
   agentId: string;
   projectIds?: number[];
   runProjectId?: number;
@@ -462,7 +461,7 @@ export const buildGenerationContext = async (
   // it onto any item it files — a tool-call approval's continuation is linked
   // back to this generation via `initiator_generation_id` — and so the knowledge
   // retrieval's embedding names the turn it was made for.
-  const generationId = generatePublicId(PUBLIC_ID_PREFIXES.generation);
+  const generationId = generationIdOf(args);
 
   const toolSurface = await resolveAgentToolSurface({
     agentId: args.agentId,

@@ -3,6 +3,7 @@ import { startEvalRun } from './evaluationRuns';
 import { startOrchestrationRun } from './orchestrationEngine';
 import { startToolCall } from './tools';
 import { buildAgentMessages } from './triggerDispatch';
+import { targetRecordId, targetResult } from './triggerFiringTargets';
 import { fireWorkflowTransitions } from './triggerWorkflowTarget';
 import type { WorkAuthority } from './workAuthority';
 
@@ -15,23 +16,6 @@ import type { WorkAuthority } from './workAuthority';
  * firing is recorded touches none of this.
  */
 
-const OUTPUT_MAX_CHARS = 4000;
-
-/** Serializes a target's output and truncates it so firing records stay small. */
-const truncateOutput = (value: unknown): unknown => {
-  if (value === undefined || value === null) return null;
-  let serialized: string;
-  try {
-    serialized = typeof value === 'string' ? value : JSON.stringify(value);
-  } catch {
-    serialized = String(value);
-  }
-  if (serialized.length <= OUTPUT_MAX_CHARS) {
-    return value;
-  }
-  return { truncated: true, preview: serialized.slice(0, OUTPUT_MAX_CHARS) };
-};
-
 export type DispatchArgs = {
   targetType: string;
   targetId: string;
@@ -41,6 +25,9 @@ export type DispatchArgs = {
   toolContext?: Record<string, string>;
   authority: WorkAuthority | null;
   triggerId: string;
+  firingId: string;
+  /** Called right before what must not happen twice, once per start. */
+  markStarted: () => Promise<void>;
 };
 
 const dispatchToOrchestration = async (
@@ -55,13 +42,10 @@ const dispatchToOrchestration = async (
     caller: undefined,
     wait: true,
     triggerId: args.triggerId,
+    runId: targetRecordId(args),
+    onRunCreated: args.markStarted,
   });
-  return {
-    target_type: 'orchestration',
-    result_id: run.id,
-    status: run.status,
-    output: truncateOutput(run.output),
-  };
+  return targetResult({ ...args, ...run });
 };
 
 const dispatchToAgent = async (
@@ -75,6 +59,8 @@ const dispatchToAgent = async (
     toolContext: args.toolContext,
     authority: args.authority,
     triggerId: args.triggerId,
+    generationId: targetRecordId(args),
+    onRecorded: args.markStarted,
   });
   // stream:false always resolves to a GenerationResult.
   const result = generation as {
@@ -82,12 +68,12 @@ const dispatchToAgent = async (
     status: string;
     output?: { content?: string };
   };
-  return {
-    target_type: 'agent',
-    result_id: result.id,
+  return targetResult({
+    ...args,
+    id: result.id,
     status: result.status,
-    output: truncateOutput(result.output?.content),
-  };
+    output: result.output?.content,
+  });
 };
 
 const dispatchToEval = async (
@@ -106,18 +92,20 @@ const dispatchToEval = async (
     triggerId: args.triggerId,
     authority: args.authority,
     caller: undefined,
+    runId: targetRecordId(args),
   });
-  return {
-    target_type: 'eval',
-    result_id: run.id,
+  return targetResult({
+    ...args,
+    id: run.id,
     status: run.status,
     output: null,
-  };
+  });
 };
 
 const dispatchToTool = async (
   args: DispatchArgs
 ): Promise<Record<string, unknown>> => {
+  await args.markStarted();
   const output = await startToolCall({
     // A firing is a call of this tool, so its guardrails decide it — a trigger
     // is not a way to reach a tool the project has classified as forbidden.
@@ -131,29 +119,30 @@ const dispatchToTool = async (
     authority: args.authority,
     attribution: { triggerId: args.triggerId },
   });
-  return {
-    target_type: 'tool',
-    result_id: null,
+  return targetResult({
+    targetType: 'tool',
+    id: null,
     status: 'completed',
-    output: truncateOutput(output),
-  };
+    output,
+  });
 };
 
 const dispatchToWorkflow = async (
   args: DispatchArgs
 ): Promise<Record<string, unknown>> => {
+  await args.markStarted();
   const output = await fireWorkflowTransitions({
     workflowId: args.targetId,
     projectId: args.projectId,
     input: args.input,
     authority: args.authority,
   });
-  return {
-    target_type: 'workflow',
-    result_id: null,
+  return targetResult({
+    ...args,
+    id: null,
     status: 'completed',
-    output: truncateOutput(output),
-  };
+    output,
+  });
 };
 
 const TARGET_DISPATCHERS: Record<
