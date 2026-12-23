@@ -1145,6 +1145,41 @@ Refusals keep the shapes [IAM](./iam.md#what-a-denial-looks-like) defines: a rea
 
 [`GET /api/v1/orchestrations`](/docs/api/orchestrations/list-orchestrations) asks whether the caller may list in a project at all, so a policy that names individual orchestrations grants no listing. [`GET /api/v1/orchestration-runs`](/docs/api/orchestrations/list-orchestration-runs) is checked on one orchestration's runs with `orchestration_id`, `…/orchestration/<orchestration_id>/orchestration_run`, else on every orchestration's, `…/orchestration/*/orchestration_run`, and shows only the runs evaluation allows. Starting a run ([`POST /api/v1/orchestration-runs`](/docs/api/orchestrations/start-orchestration-run)) is project-scoped for the same reason — it names its orchestration in the body, not in the path.
 
+### Listing known orchestrations
+
+`ids` narrows [`GET /api/v1/orchestrations`](/docs/api/orchestrations/list-orchestrations) to the orchestrations it names, repeated once per id, so one call reads a known set.
+
+- An unknown id, or an orchestration the caller may not read, is absent; it is not an error.
+- At most 100 ids. More, or an empty value, is `400 VALIDATION_FAILED` with `meta.parameter` `ids`.
+- A cursor carries the set: the next page is asked with the same `ids`.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine list-orchestrations --ids "$ORCHESTRATION_A" --ids "$ORCHESTRATION_B"
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data: page } = await naturaliEngine.orchestrations.listOrchestrations({
+  query: { ids: [ORCHESTRATION_A, ORCHESTRATION_B] },
+});
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -s "$NATURALI_ENGINE_URL/api/v1/orchestrations?ids=$ORCHESTRATION_A&ids=$ORCHESTRATION_B" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+</TabItem>
+</Tabs>
+
 ## Configuration
 
 | Environment Variable | Required | Description |

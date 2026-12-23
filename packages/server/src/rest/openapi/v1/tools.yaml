@@ -266,6 +266,22 @@ paths:
           schema:
             type: string
           description: Project public ID to filter by
+        - name: ids
+          in: query
+          required: false
+          description: >-
+            Only the tools with these ids. Repeat the parameter to name each
+            id, at most 100; more, or an empty value, is a `400`. An unknown
+            id, or one the caller may not read, is absent.
+          schema:
+            type: array
+            maxItems: 100
+            items:
+              type: string
+          style: form
+          explode: true
+          example:
+            - tool_V1StGXR8Z5jdHi6B
         - $ref: './pagination.yaml#/components/parameters/Limit'
         - $ref: './pagination.yaml#/components/parameters/Cursor'
       responses:

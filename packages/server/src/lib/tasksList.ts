@@ -43,9 +43,6 @@ registerResourceFieldMap({
   parentTagsColumn: { column: 'tags', alias: 'workflow' },
 });
 
-/** How many task ids one `ids` filter names at most. */
-export const TASK_LIST_IDS_MAX = 100;
-
 /** The filters `listTasks` and `getTaskGraph` share. */
 export type TaskListFilters = {
   projectIds: ProjectScope;
