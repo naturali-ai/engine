@@ -23,10 +23,15 @@ export type ChannelRow = InstanceType<(typeof db)['Channel']> & {
 
 type ChannelInclude =
   | { model: (typeof db)['Project']; as: string }
+  | { model: (typeof db)['ChannelConnection']; as: string }
   | ReturnType<typeof actionAgentInclude>;
 
 export const channelIncludes = (): ChannelInclude[] => {
-  return [{ model: db.Project, as: 'project' }, actionAgentInclude()];
+  return [
+    { model: db.Project, as: 'project' },
+    { model: db.ChannelConnection, as: 'connection' },
+    actionAgentInclude(),
+  ];
 };
 
 export const channelRecords = makeResourceAccessor<ChannelRow>({

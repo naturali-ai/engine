@@ -125,12 +125,14 @@ const requestsOf = async (
       })
     : content.text;
   const requests: object[] = [];
-  for (const part of splitText({ text, limit: definition.textLimit })) {
+  const parts = splitText({ text, limit: definition.textLimit });
+  for (const [index, part] of parts.entries()) {
     requests.push(
       ...(await surface.prepare({
         channel: connected,
         target: payload.target,
         text: part,
+        part: index,
         answers: payload.answers,
       }))
     );

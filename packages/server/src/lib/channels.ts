@@ -37,6 +37,7 @@ import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { writeWithinRecordQuotas } from './quotaRecordCount';
 import { encryptValue } from './secrets';
 import { rowSrn } from './srnNames';
+import type { StoredError } from './storedError';
 import type { SystemTags } from './tags';
 import { isUniqueViolationOf } from './uniqueViolation';
 import { assertWriterHolds, startsOfRow, type Writer } from './writerRule';
@@ -66,6 +67,7 @@ export type MappedChannel = {
   config: Record<string, unknown>;
   has_credential: boolean;
   credentials_expire_at: Date | null;
+  connection_error: StoredError | null;
   default: (ActionFields | NoAction) & { on_error_text: string | null };
   max_context_messages: number | null;
   session_inactivity_ttl_seconds: number | null;
@@ -85,6 +87,7 @@ const mapChannel = (row: ChannelRow): MappedChannel => {
     config: definitionOf(row).connection.toWire(row.config),
     has_credential: row.encryptedCredentials !== null,
     credentials_expire_at: row.credentialsExpireAt,
+    connection_error: row.connection?.rejection ?? null,
     default: { ...actionOf(row), on_error_text: row.onErrorText },
     max_context_messages: row.maxContextMessages,
     session_inactivity_ttl_seconds: row.sessionInactivityTtlSeconds,
@@ -370,9 +373,13 @@ export const updateChannel = async (
           { ...settingsColumns(args), ...defaults, ...connection },
           { where: { id: channelDbId }, transaction }
         );
-        // The provider may accept what it refused of the earlier settings.
+        // The provider may accept what it refused of the earlier settings, and
+        // a disabled channel answers nothing it missed.
         await db.ChannelConnection.update(
-          { rejection: null },
+          {
+            rejection: null,
+            ...(args.active === false && { resumeState: null }),
+          },
           { where: { channelId: channelDbId }, transaction }
         );
       },

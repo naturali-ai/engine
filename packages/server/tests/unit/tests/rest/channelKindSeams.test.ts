@@ -16,8 +16,8 @@ import { TELEGRAM_WEBHOOK_KEY } from '../../fixtures/channels/fixtureKinds';
 import { startChannelFlow } from '../../fixtures/channels/flowSetup';
 import {
   type HookRequest,
-  KIND_DRIVERS,
-  type KindDriver,
+  WEBHOOK_DRIVERS,
+  type WebhookDriver,
 } from '../../fixtures/channels/kindDrivers';
 import { telegramChannel } from '../../fixtures/channels/telegramChannel';
 import { pollUntil } from '../../fixtures/poll';
@@ -27,9 +27,9 @@ import { testClient } from '../../testClient';
 // What a kind may state beyond the ones the fixtures use: a kind of this file's
 // own, whose seams each test sets.
 
-const telegram = KIND_DRIVERS.find(({ kind }) => {
+const telegram = WEBHOOK_DRIVERS.find(({ kind }) => {
   return kind === 'telegram';
-}) as KindDriver;
+}) as WebhookDriver;
 
 type Seams = {
   handling: MessageHandling;
@@ -44,7 +44,10 @@ const disconnect: Array<() => void> = [];
 let update = 9000;
 
 /** Telegram under another name, its seams the ones the test set. */
-const registerLab = (args: { kind: string; oneToOne: boolean }): KindDriver => {
+const registerLab = (args: {
+  kind: string;
+  oneToOne: boolean;
+}): WebhookDriver => {
   const base = telegramChannel({
     call: flow.kinds.call,
     webhookKey: TELEGRAM_WEBHOOK_KEY,
@@ -91,8 +94,8 @@ const registerLab = (args: { kind: string; oneToOne: boolean }): KindDriver => {
   };
 };
 
-let lab: KindDriver;
-let rooms: KindDriver;
+let lab: WebhookDriver;
+let rooms: WebhookDriver;
 
 beforeAll(async () => {
   flow = await startChannelFlow({ prefix: 'chseams' });
@@ -120,7 +123,7 @@ const send = (request: HookRequest) => {
 
 /** An update with these message fields over a private one's. */
 const sendMessage = (args: {
-  driver: KindDriver;
+  driver: WebhookDriver;
   account: number;
   channelId: string;
   message: Record<string, unknown>;

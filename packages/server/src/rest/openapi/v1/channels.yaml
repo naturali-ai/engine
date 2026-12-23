@@ -625,6 +625,7 @@ components:
         - config
         - has_credential
         - credentials_expire_at
+        - connection_error
         - default
         - max_context_messages
         - session_inactivity_ttl_seconds
@@ -664,6 +665,14 @@ components:
           format: date-time
           nullable: true
           description: When the provider stops accepting the credentials, if it says.
+        connection_error:
+          description: >-
+            Why the provider refuses the connection the channel receives
+            messages on; null while it does not. Any update of the channel
+            clears it and tries again.
+          nullable: true
+          allOf:
+            - $ref: './errors.yaml#/components/schemas/StoredError'
         default:
           $ref: '#/components/schemas/ChannelDefault'
         max_context_messages:
