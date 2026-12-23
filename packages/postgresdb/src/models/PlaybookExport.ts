@@ -126,9 +126,20 @@ export class PlaybookExport extends Model {
   @Column({ type: DataType.JSON, allowNull: true })
   declare onBehalfOf: Record<string, string | null> | null;
 
-  /** Until when a `running` export is known alive; a sweep fails it once past. */
+  /**
+   * Until when a `running` export a previous release renders in its own
+   * process is known alive; a sweep fails it once past. Null for an export the
+   * queue renders.
+   */
   @Column({ type: DataType.DATE, allowNull: true })
   declare leaseExpiresAt: Date | null;
+
+  /**
+   * When a worker called its tool: a `running` export found started was
+   * interrupted, and is not rendered again.
+   */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare startedAt: Date | null;
 
   @Column({ type: DataType.DATE, allowNull: true })
   declare finishedAt: Date | null;

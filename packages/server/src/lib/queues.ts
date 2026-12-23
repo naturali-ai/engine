@@ -7,6 +7,7 @@ import './channelWorker';
 import './documentIngestionWorker';
 import './evaluationWorker';
 import './orchestrationWorker';
+import './playbookWorker';
 import './sessionTurnWorker';
 import './tasksWorker';
 
