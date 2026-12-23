@@ -47,8 +47,14 @@ describe('decision answer edits are checked at one chokepoint', () => {
 
   test('no other module writes a decision answer', () => {
     assert.deepEqual(
-      filesMatching(/\bDecision\.(update|create)\(\s*\{[^}]*\banswers\b/),
+      filesMatching(
+        /\b(Decision\.(update|create)|writeStatus)\(\s*\{(\s*values: \{)?[^}]*\banswers\b/
+      ),
       ['lib/decisionWrites.ts']
+    );
+    assert.doesNotMatch(
+      code('lib/decisionWrites.ts'),
+      /export const writeStatus\b/
     );
   });
 

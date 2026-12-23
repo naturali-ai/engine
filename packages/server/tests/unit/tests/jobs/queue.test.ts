@@ -111,7 +111,17 @@ const lastHandler = (args: { item: QueueItem; error: { code: string } }) => {
   return onFailed(args);
 };
 
-registerQueue({ ...consumer, queue: repeating, onFailed: lastHandler });
+registerQueue({
+  ...consumer,
+  queue: repeating,
+  onFailed: lastHandler,
+  failedPayload: ({ n }) => {
+    return { n };
+  },
+  isFinal: (error) => {
+    return error instanceof Error && error.message === 'final';
+  },
+});
 registerQueue({ ...consumer, queue: once, onFailed: lastHandler });
 registerQueue({ ...consumer, queue: unlimited });
 registerQueue({ ...consumer, queue: capped, onFailed: lastHandler });
@@ -537,6 +547,17 @@ describe('attempts', () => {
     expect(await claim({ now: later(1e9) })).toEqual([]);
   });
 
+  test('an error its consumer calls final ends the item at its first failure', async () => {
+    handle = async () => {
+      throw new Error('final');
+    };
+    const { id } = await add();
+    await drainQueue({ queue: repeating });
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    expect(onFailed.mock.calls[0][0].item.effectStarted).toBe(false);
+    expect((await rowOf(id))?.failedAt).not.toBeNull();
+  });
+
   test('a last handler that throws runs again, and the handler does not', async () => {
     let handled = 0;
     handle = async () => {
@@ -658,6 +679,13 @@ describe('an effect that must not repeat', () => {
     expect(seen).toEqual([2]);
   });
 
+  test('an item keeps from there on what the handler says of its payload', async () => {
+    const { id } = await add({ payload: { n: 1, secret: 's' } });
+    const [item] = await claim({});
+    await startEffect({ queue: repeating, item, payload: { n: 1 } });
+    expect((await rowOf(id))?.payload).toEqual({ n: 1 });
+  });
+
   test('a holder that lost its item starts no effect', async () => {
     const { id } = await add();
     const [dead] = await claim({});
@@ -683,6 +711,17 @@ describe('an effect that must not repeat', () => {
     expect((await rowOf(id))?.claimedAt).not.toBeNull();
     work.open();
     await draining;
+  });
+
+  test('a failed item keeps what its queue says of the payload', async () => {
+    handle = async ({ item }) => {
+      await startEffect({ queue: repeating, item });
+      throw new Error('boom');
+    };
+    const { id } = await add({ payload: { n: 1, secret: 's' } });
+    await drainQueue({ queue: repeating });
+    expect(onFailed.mock.calls[0][0].item.payload.secret).toBe('s');
+    expect((await rowOf(id))?.payload).toEqual({ n: 1 });
   });
 });
 

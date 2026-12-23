@@ -1,6 +1,6 @@
 import createDebug from 'debug';
 
-import { createGeneration } from './agentGeneration';
+import { createGeneration, type CreateGenerationArgs } from './agentGeneration';
 import { agentReferences } from './resourceReferences';
 import { sendSessionMessage } from './sessionOperations';
 import type { WorkAuthority } from './workAuthority';
@@ -15,6 +15,9 @@ type AgentContinuation = {
   message: string;
   authority: WorkAuthority | null;
   toolContext?: Record<string, string>;
+  /** Appends the message once, when the continuation may be repeated. */
+  messageKey?: string;
+  onRecorded?: CreateGenerationArgs['onRecorded'];
 };
 
 /** Takes over a session's continuation, or answers `false` to leave it. */
@@ -78,6 +81,8 @@ export const fireAgentContinuation = async (
       authUser: undefined,
       toolContext: args.toolContext,
       initiatorGenerationId: args.initiatorGenerationId,
+      idempotencyKey: args.messageKey,
+      onRecorded: args.onRecorded,
       channelTurn: args.authority?.principal.type === 'channel',
     });
     return;
@@ -96,5 +101,6 @@ export const fireAgentContinuation = async (
     // further continuation in the same chain runs under it in turn.
     authority: args.authority,
     toolContext: args.toolContext,
+    onRecorded: args.onRecorded,
   });
 };

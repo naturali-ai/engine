@@ -70,16 +70,11 @@ describe('Durable platform events', () => {
     expect(res.status).toBe(200);
     const deliveries = res.body.data as Array<{
       event_type: string;
-      created_at: string;
       payload: { id: string; resource_id: string };
     }>;
-    return deliveries
-      .filter((delivery) => {
-        return delivery.payload.resource_id === resourceId;
-      })
-      .sort((a, b) => {
-        return a.created_at.localeCompare(b.created_at);
-      });
+    return deliveries.filter((delivery) => {
+      return delivery.payload.resource_id === resourceId;
+    });
   };
 
   const firingsOf = async (resourceId: string) => {
@@ -248,9 +243,15 @@ describe('Durable platform events', () => {
       expect(await deliveriesOf(fileId)).toHaveLength(0);
 
       await drainAll({ subscriber: 'webhooks', now: later(LEASE_MS) });
+      expect(await deliveriesOf(fileId)).toHaveLength(2);
+      // By row: two of one millisecond have no order in the listing.
+      const written = await db.WebhookDelivery.findAll({
+        where: { payload: { resource_id: fileId } },
+        order: [['id', 'ASC']],
+      });
       expect(
-        (await deliveriesOf(fileId)).map((delivery) => {
-          return delivery.event_type;
+        written.map((delivery) => {
+          return delivery.eventType;
         })
       ).toEqual(['files.created', 'files.updated']);
     });
@@ -375,8 +376,57 @@ describe('Durable platform events', () => {
       expect(item.failedAt).not.toBeNull();
       // Group key by which `deleteProject` discards it.
       expect(item.groupKey).toBe(projectId);
-      // The turn's reply is stored for no subscriber but the memory rules.
-      expect(item.payload).not.toHaveProperty('assistantContent');
     });
+
+    test.each([
+      ['webhooks', 'Webhook', 'findAll'],
+      ['memory_rules', 'Generation', 'findOne'],
+    ] as const)(
+      'its failed %s item holds neither the record nor the reply',
+      async (subscriber, model, method) => {
+        const event: NaturaliEngineEvent = {
+          id: randomUUID(),
+          type: 'generations.completed',
+          projectId: projectDbId,
+          projectPublicId: projectId,
+          resourceType: 'generation',
+          resourceId: `gen_failed_${subscriber}`,
+          name: `srn:project/${projectId}/generation/gen_failed_${subscriber}`,
+          path: '/authored/path.md',
+          data: { id: `gen_failed_${subscriber}`, error: 'the record' },
+          timestamp: new Date().toISOString(),
+          assistantContent: 'the reply',
+        };
+        await emitEvents({ events: [event], transaction: null });
+        const about = { subscriber, resourceId: event.resourceId };
+        const [pending] = await itemsAbout(about);
+        expect(pending.payload.data).toEqual(event.data);
+        // Only the memory rules read the turn's reply.
+        expect(pending.payload.assistantContent).toBe(
+          subscriber === 'memory_rules' ? 'the reply' : undefined
+        );
+
+        // The subscriber's first read.
+        jest
+          .spyOn(db[model], method)
+          .mockRejectedValue(new Error('database is down'));
+        const { attempts } = eventQueueOf(subscriber);
+        for (let attempt = 1; attempt <= attempts; attempt += 1) {
+          await drainAll({ subscriber, now: later(attempt * 10 * LEASE_MS) });
+        }
+
+        const [failed] = await itemsAbout(about);
+        expect(failed.failedAt).not.toBeNull();
+        expect(failed.payload).toEqual({
+          id: event.id,
+          type: event.type,
+          projectId: event.projectId,
+          projectPublicId: event.projectPublicId,
+          resourceType: event.resourceType,
+          resourceId: event.resourceId,
+          timestamp: event.timestamp,
+        });
+      }
+    );
   });
 });

@@ -4,10 +4,8 @@ import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { notFound } from '../errors';
 import { openApprovalDecision } from './decisionApprovals';
-import {
-  type DecisionRow,
-  registerDecisionSettledHandler,
-} from './decisionRecord';
+import { registerDecisionSettledHandler } from './decisionHeldWork';
+import { type DecisionRow } from './decisionRecord';
 import { claimIdempotencyKey } from './idempotencyClaim';
 import { loggableError } from './loggableError';
 import { getOrchestrationQueueDriver } from './orchestration-queue-drivers';

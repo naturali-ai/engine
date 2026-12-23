@@ -7,7 +7,7 @@
  *
  * An item is run at least once, so a subscriber keys what it writes on the
  * event's `id`. A done item is deleted; one whose attempts ended stays, marked
- * failed, until its project is deleted.
+ * failed, until its project is deleted, and holds what names the event alone.
  */
 import { createHash } from 'node:crypto';
 
@@ -196,6 +196,33 @@ export const storeEvents = async (args: {
   }
 };
 
+/**
+ * What a failed item keeps: no `data`, and no `name` or path, which an author
+ * wrote. A content purge does not reach the queue.
+ */
+const identityOf = (
+  payload: Record<string, unknown>
+): Record<string, unknown> => {
+  const {
+    id,
+    type,
+    projectId,
+    projectPublicId,
+    resourceType,
+    resourceId,
+    timestamp,
+  } = payload;
+  return {
+    id,
+    type,
+    projectId,
+    projectPublicId,
+    resourceType,
+    resourceId,
+    timestamp,
+  };
+};
+
 type EventHandler = (event: NaturaliEngineEvent) => Promise<void>;
 
 const handlers = new Map<EventSubscriber, EventHandler>();
@@ -246,6 +273,7 @@ export const handleEvents = (args: {
       });
       return Promise.resolve();
     },
+    failedPayload: identityOf,
     worker: {
       batch: () => {
         return CONCURRENCY;

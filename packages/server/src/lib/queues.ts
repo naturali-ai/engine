@@ -11,6 +11,7 @@ import './generationEvents';
 import './memoryRuleDispatch';
 import './orchestrationWorker';
 import './playbookWorker';
+import './sessionTurnWorker';
 import './tasksWorker';
 import './triggerEventDispatch';
 import './webhookDispatcher';

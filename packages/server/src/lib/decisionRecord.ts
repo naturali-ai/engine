@@ -1,7 +1,7 @@
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
 import { answersByName } from './deciderQuestions';
-import { chainSettlementOf } from './decisionChain';
+import { settleHeldWork } from './decisionHeldWork';
 import { decisionSourceResource } from './decisionSource';
 import { emitResourceEvent } from './eventBus';
 import type { ListOrderItem, ListWhere } from './pagination';
@@ -161,26 +161,6 @@ const isAnnouncedStatus = (
 };
 
 /**
- * Called once a decision settles, whoever settled it: how the work that waits
- * on it (a held tool call, a parked run or transition) resumes.
- */
-export type DecisionSettledHandler = (args: {
-  row: DecisionRow;
-  /** The answering request's `tool_context`, held only for this call. */
-  toolContext?: Record<string, string>;
-  /** The generation whose tool call answered it (`writingGenerationOf`). */
-  answeringGenerationId?: string | null;
-}) => Promise<void>;
-
-const settledHandlers: DecisionSettledHandler[] = [];
-
-export const registerDecisionSettledHandler = (
-  handler: DecisionSettledHandler
-): void => {
-  settledHandlers.push(handler);
-};
-
-/**
  * Called by any write that settles a decision — answered, failed, expired or
  * cancelled — in its transaction, so what waits on its settling, whatever the
  * outcome, moves on with it.
@@ -200,45 +180,6 @@ export const registerDecisionClosedHandler = (
 
 const isOpenStatus = (status: string): boolean => {
   return (OPEN_DECISION_STATUSES as readonly string[]).includes(status);
-};
-
-type ChainAdvancer = DecisionSettledHandler;
-
-let chainAdvancer: ChainAdvancer | null = null;
-
-/** The one function that asks a held call's next decision. */
-export const registerDecisionChainAdvancer = (advancer: ChainAdvancer) => {
-  chainAdvancer = advancer;
-};
-
-/**
- * Hands a settled decision to what waits on it: the gate keeps its own, an
- * approved step with steps left asks the next, anything else resumes the
- * work. A failed chained decision resumes it too, as a refusal.
- */
-export const settleHeldWork = async (
-  args: Parameters<DecisionSettledHandler>[0]
-): Promise<void> => {
-  const { row } = args;
-  const settlement = chainSettlementOf(row);
-  if (settlement === 'gate') return;
-  if (settlement === 'advance') {
-    if (!chainAdvancer)
-      throw new Error('No decision chain advancer is registered.');
-    await chainAdvancer(args);
-    return;
-  }
-  const failedInChain = row.status === 'failed' && row.chain !== null;
-  if (
-    row.status !== 'completed' &&
-    row.status !== 'expired' &&
-    !failedInChain
-  ) {
-    return;
-  }
-  for (const handler of settledHandlers) {
-    await handler(args);
-  }
 };
 
 /**

@@ -1,7 +1,6 @@
 // Side-effect imports registering the approval resume handlers, so a decision
 // this sweep expires resumes its producer in a scheduler-only process too.
-import 'src/lib/agentQuestionContinuation';
-import 'src/lib/agentToolApprovalContinuation';
+import 'src/lib/sessionTurnWorker';
 import 'src/lib/tasksApprovalGate';
 import 'src/lib/orchestrationEngine';
 

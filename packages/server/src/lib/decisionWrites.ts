@@ -5,7 +5,9 @@ import { db } from '../db';
 import type { CheckedAnswers } from './approvalEdit';
 import type { Transaction } from './dbTransaction';
 import type { DecisionOutcome } from './decisionBackends';
+import { enqueueHeldWork } from './decisionHeldWork';
 import { storeDecisionEvent, UNSETTLED_STATUSES } from './decisionRecord';
+import type { SealedToolContext } from './queuedSecrets';
 import type { StoredError } from './storedError';
 
 const log = createDebug('naturali-engine:decisions');
@@ -18,24 +20,41 @@ const log = createDebug('naturali-engine:decisions');
  * status it gave in its transaction, so no settlement goes unannounced.
  */
 
-/** Runs a write that may move one decision, and stores its event if it did. */
-const moveDecision = async (args: {
-  /** The ids of the rows it moved. */
-  write: (transaction: Transaction) => Promise<number[]>;
-}): Promise<boolean> => {
-  return db.sequelize.transaction(async (transaction) => {
-    const moved = await args.write(transaction);
-    for (const decisionDbId of moved) {
+/**
+ * One conditional write of a status, with the queued work it lets go on
+ * (`enqueueHeldWork`) and its event in the same transaction. Returns the ids it
+ * moved. The events come last, as `storeEvents` asks.
+ */
+const writeStatus = async (args: {
+  values: Record<string, unknown>;
+  where: Record<string | symbol, unknown>;
+  toolContext?: SealedToolContext;
+  transaction?: Transaction;
+}): Promise<number[]> => {
+  const write = async (transaction: Transaction): Promise<number[]> => {
+    const [, rows] = await db.Decision.update(args.values, {
+      where: args.where,
+      returning: true,
+      transaction,
+    });
+    for (const row of rows) {
+      await enqueueHeldWork({
+        row,
+        toolContext: args.toolContext ?? null,
+        transaction,
+      });
+    }
+    const ids = rows.map((row) => {
+      return row.id as number;
+    });
+    for (const decisionDbId of ids) {
       await storeDecisionEvent({ decisionDbId, transaction });
     }
-    return moved.length > 0;
-  });
-};
-
-const idsOf = (rows: Array<{ id?: unknown }>): number[] => {
-  return rows.map((row) => {
-    return row.id as number;
-  });
+    return ids;
+  };
+  return args.transaction
+    ? write(args.transaction)
+    : db.sequelize.transaction(write);
 };
 
 /** What a machine left when it escalated: its answers, or why it gave none. */
@@ -99,29 +118,23 @@ export const settleUnsettled = async (args: {
   leaseExpiredBefore?: Date;
 }): Promise<boolean> => {
   const now = new Date();
-  const written = await moveDecision({
-    write: async (transaction) => {
-      const [, rows] = await db.Decision.update(columnsOf(args.write, now), {
-        where: {
-          id: args.decisionDbId,
-          status: UNSETTLED_STATUSES,
-          ...(args.leaseExpiredBefore
-            ? { leaseExpiresAt: { [Op.lt]: args.leaseExpiredBefore } }
-            : {}),
-        },
-        returning: true,
-        transaction,
-      });
-      return idsOf(rows);
+  const moved = await writeStatus({
+    values: columnsOf(args.write, now),
+    where: {
+      id: args.decisionDbId,
+      status: UNSETTLED_STATUSES,
+      ...(args.leaseExpiredBefore
+        ? { leaseExpiresAt: { [Op.lt]: args.leaseExpiredBefore } }
+        : {}),
     },
   });
   log(
     'settleUnsettled: id=%d status=%s written=%s',
     args.decisionDbId,
     args.write.status,
-    written
+    moved.length > 0
   );
-  return written;
+  return moved.length > 0;
 };
 
 /** Answers a `pending` decision not yet past `expires_at`, or holding none. */
@@ -129,34 +142,25 @@ export const answerPending = async (args: {
   decisionDbId: number;
   answers: CheckedAnswers;
   answeredBy: object;
+  /** The answer's bag, for the work a generation's decision resumes. */
+  toolContext: SealedToolContext;
   now: Date;
 }): Promise<boolean> => {
-  const written = await moveDecision({
-    write: async (transaction) => {
-      const [, rows] = await db.Decision.update(
-        {
-          status: 'completed',
-          answers: args.answers,
-          answeredBy: args.answeredBy,
-        },
-        {
-          where: {
-            id: args.decisionDbId,
-            status: 'pending',
-            [Op.or]: [
-              { expiresAt: null },
-              { expiresAt: { [Op.gt]: args.now } },
-            ],
-          },
-          returning: true,
-          transaction,
-        }
-      );
-      return idsOf(rows);
+  const moved = await writeStatus({
+    values: {
+      status: 'completed',
+      answers: args.answers,
+      answeredBy: args.answeredBy,
     },
+    where: {
+      id: args.decisionDbId,
+      status: 'pending',
+      [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: args.now } }],
+    },
+    toolContext: args.toolContext,
   });
-  log('answerPending: id=%d written=%s', args.decisionDbId, written);
-  return written;
+  log('answerPending: id=%d written=%s', args.decisionDbId, moved.length > 0);
+  return moved.length > 0;
 };
 
 /** Settles a `pending` decision past `expires_at` as `expired`. */
@@ -164,23 +168,15 @@ export const expirePending = async (args: {
   where: Record<string, unknown>;
   now: Date;
 }): Promise<boolean> => {
-  return moveDecision({
-    write: async (transaction) => {
-      const [, rows] = await db.Decision.update(
-        { status: 'expired' },
-        {
-          where: {
-            ...args.where,
-            status: 'pending',
-            expiresAt: { [Op.lte]: args.now },
-          },
-          returning: true,
-          transaction,
-        }
-      );
-      return idsOf(rows);
+  const moved = await writeStatus({
+    values: { status: 'expired' },
+    where: {
+      ...args.where,
+      status: 'pending',
+      expiresAt: { [Op.lte]: args.now },
     },
   });
+  return moved.length > 0;
 };
 
 /**
@@ -193,19 +189,12 @@ export const cancelPending = async (args: {
   transaction: Transaction;
 }): Promise<number[]> => {
   if (args.decisionDbIds.length === 0) return [];
-  const [, rows] = await db.Decision.update(
-    { status: 'cancelled' },
-    {
-      where: { id: args.decisionDbIds, status: 'pending' },
-      returning: true,
-      transaction: args.transaction,
-    }
-  );
-  log('cancelPending: cancelled=%d', rows.length);
-  const ids = idsOf(rows);
-  for (const decisionDbId of ids) {
-    await storeDecisionEvent({ decisionDbId, transaction: args.transaction });
-  }
+  const ids = await writeStatus({
+    values: { status: 'cancelled' },
+    where: { id: args.decisionDbIds, status: 'pending' },
+    transaction: args.transaction,
+  });
+  log('cancelPending: cancelled=%d', ids.length);
   return ids;
 };
 
@@ -219,37 +208,25 @@ export const cancelOpen = async (args: {
   reason: string | null;
   now: Date;
 }): Promise<boolean> => {
-  const written = await moveDecision({
-    write: async (transaction) => {
-      const [, rows] = await db.Decision.update(
+  const moved = await writeStatus({
+    values: {
+      status: 'cancelled',
+      cancelReason: args.reason,
+      leaseExpiresAt: null,
+    },
+    where: {
+      id: args.decisionDbId,
+      [Op.or]: [
+        { status: UNSETTLED_STATUSES },
         {
-          status: 'cancelled',
-          cancelReason: args.reason,
-          leaseExpiresAt: null,
+          status: 'pending',
+          [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: args.now } }],
         },
-        {
-          where: {
-            id: args.decisionDbId,
-            [Op.or]: [
-              { status: UNSETTLED_STATUSES },
-              {
-                status: 'pending',
-                [Op.or]: [
-                  { expiresAt: null },
-                  { expiresAt: { [Op.gt]: args.now } },
-                ],
-              },
-            ],
-          },
-          returning: true,
-          transaction,
-        }
-      );
-      return idsOf(rows);
+      ],
     },
   });
-  log('cancelOpen: id=%d written=%s', args.decisionDbId, written);
-  return written;
+  log('cancelOpen: id=%d written=%s', args.decisionDbId, moved.length > 0);
+  return moved.length > 0;
 };
 
 /**
@@ -260,20 +237,11 @@ export const expireDeciderPending = async (args: {
   deciderPublicId: string;
   transaction: Transaction;
 }): Promise<number[]> => {
-  const rows = await db.Decision.findAll({
+  const ids = await writeStatus({
+    values: { status: 'expired' },
     where: { deciderId: args.deciderPublicId, status: 'pending' },
-    attributes: ['id'],
     transaction: args.transaction,
   });
-  if (rows.length === 0) return [];
-  const ids = idsOf(rows);
-  await db.Decision.update(
-    { status: 'expired' },
-    { where: { id: ids, status: 'pending' }, transaction: args.transaction }
-  );
-  for (const decisionDbId of ids) {
-    await storeDecisionEvent({ decisionDbId, transaction: args.transaction });
-  }
   log(
     'expireDeciderPending: decider=%s expired=%d',
     args.deciderPublicId,
