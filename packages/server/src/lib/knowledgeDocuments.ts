@@ -7,7 +7,6 @@ import { Op } from '@ttoss/postgresdb';
 import { db } from '../db';
 import { mapDocument } from './documentMapper';
 import { buildFileInclude } from './knowledgeDocumentScope';
-import { distanceExpression } from './knowledgeEmbedding';
 import {
   lexicalMatchWhere,
   lexicalRankExpression,
@@ -28,7 +27,11 @@ import {
   hasTagFilter,
   type SystemTags,
 } from './tags';
-import { withBoundedSearch, withIterativeVectorScan } from './vectorSearch';
+import {
+  attachDistances,
+  searchByVector,
+  withBoundedSearch,
+} from './vectorSearch';
 
 /**
  * The document store's half of knowledge retrieval: the two candidate queries a
@@ -90,8 +93,6 @@ export type QueryDocumentResult = {
 
 // ── Private helpers ──────────────────────────────────────────────────────
 
-/** Sequelize fragment types `@ttoss/postgresdb` does not re-export. */
-type Literal = ReturnType<typeof db.sequelize.literal>;
 type ChunkFindOptions = NonNullable<
   Parameters<typeof db.DocumentChunk.findAll>[0]
 >;
@@ -119,13 +120,13 @@ type ChunkWithDocument = InstanceType<(typeof db)['DocumentChunk']> & {
 
 /**
  * The row's raw cosine similarity, or `undefined` when the query never
- * embedded — the select carries `distance` on both candidate lists, so a
- * lexical-only hit has it too, and only the degrade path leaves it absent.
+ * embedded — both candidate lists carry `distance`, so a lexical-only hit has
+ * it too, and only the degrade path leaves it absent.
  */
 const readChunkSimilarity = (chunk: ChunkWithDocument): number | undefined => {
-  const distance = chunk.getDataValue('distance') as string | undefined;
+  const distance = chunk.getDataValue('distance') as number | undefined;
   if (distance === undefined || distance === null) return undefined;
-  return 1 - parseFloat(distance);
+  return 1 - distance;
 };
 
 type DocumentBase = ReturnType<typeof mapDocument>;
@@ -239,29 +240,6 @@ const CHUNK_CONTENT_COLUMN = '"DocumentChunk"."content"';
 const CHUNK_EMBEDDING_COLUMN = '"DocumentChunk"."embedding"';
 
 /**
- * The chunk columns a candidate list selects beyond the model's own.
- *
- * `distance` rides along on the lexical query too, so a hit only that query
- * found still reports its cosine: the query vector is already computed and the
- * row's embedding is already in the table, so it costs one column over a
- * bounded result set. `lexicalRank` is selected rather than only ordered by,
- * because merging this store's shard with the other one needs the value, not
- * just the order.
- */
-const chunkAttributes = (args: {
-  distanceLiteral?: Literal;
-  lexicalRank?: ReturnType<typeof lexicalRankExpression>;
-}) => {
-  const include = [
-    ...(args.distanceLiteral
-      ? [[args.distanceLiteral, 'distance'] as const]
-      : []),
-    ...(args.lexicalRank ? [[args.lexicalRank, 'lexicalRank'] as const] : []),
-  ];
-  return include.length > 0 ? { include } : undefined;
-};
-
-/**
  * The vector channel's candidate list.
  *
  * `embedding IS NOT NULL` is what keeps it a *vector* list: a chunk with no
@@ -272,22 +250,21 @@ const chunkAttributes = (args: {
  * vector, which makes that scope the common one rather than the exotic one.
  */
 const findChunksByVector = async (args: {
-  distanceLiteral: Literal;
+  embedding: number[];
   docInclude: ChunkIncludes;
   limit: number;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   topLevelWhere?: Record<string, any>;
 }): Promise<ChunkWithDocument[]> => {
-  return withIterativeVectorScan({
-    run: ({ transaction }) => {
+  return searchByVector({
+    column: CHUNK_EMBEDDING_COLUMN,
+    embedding: args.embedding,
+    limit: args.limit,
+    find: (options) => {
       return db.DocumentChunk.findAll({
         where: { ...args.topLevelWhere, embedding: { [Op.ne]: null } },
-        attributes: chunkAttributes({ distanceLiteral: args.distanceLiteral }),
         include: args.docInclude,
-        order: args.distanceLiteral,
-        subQuery: referencesAssociation(args.topLevelWhere) ? false : undefined,
-        limit: args.limit,
-        transaction,
+        ...options,
       });
     },
   });
@@ -302,7 +279,7 @@ const findChunksByVector = async (args: {
  */
 const findChunksByLexical = async (args: {
   query: string;
-  distanceLiteral?: Literal;
+  embedding: number[] | undefined;
   docInclude: ChunkIncludes;
   limit: number;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -319,22 +296,30 @@ const findChunksByLexical = async (args: {
 
   return withLexicalDegrade({
     source: 'documents',
-    run: ({ transaction }) => {
-      return db.DocumentChunk.findAll({
+    run: async ({ transaction }) => {
+      const rows: ChunkWithDocument[] = await db.DocumentChunk.findAll({
         where: {
           [Op.and]: [
             ...(args.topLevelWhere ? [args.topLevelWhere] : []),
             lexicalMatch,
           ],
         } as ChunkWhere,
-        attributes: chunkAttributes({
-          distanceLiteral: args.distanceLiteral,
-          lexicalRank,
-        }),
+        // Selected rather than only ordered by: merging this store's shard
+        // with another's needs the value, not just the order.
+        attributes: { include: [[lexicalRank, 'lexicalRank']] },
         include: args.docInclude,
         order: [[lexicalRank, 'DESC']],
         subQuery: referencesAssociation(args.topLevelWhere) ? false : undefined,
         limit: args.limit,
+        transaction,
+      });
+      return attachDistances({
+        rows,
+        table: 'document_chunks',
+        keyOf: (chunk) => {
+          return chunk.id as number;
+        },
+        embedding: args.embedding,
         transaction,
       });
     },
@@ -358,21 +343,15 @@ const findChunksWithSearch = async (args: {
   topLevelWhere?: Record<string, any>;
 }): Promise<ChunkWithDocument[][]> => {
   const { text, embedding } = args.probe;
-  const distanceLiteral = embedding
-    ? db.DocumentChunk.sequelize!.literal(
-        distanceExpression({ column: CHUNK_EMBEDDING_COLUMN, embedding })
-      )
-    : undefined;
-
   const docInclude = buildDocumentInclude({
     docWhere: args.docWhere,
     fileInclude: args.fileInclude,
   });
 
   const [vector, lexical] = await Promise.all([
-    distanceLiteral
+    embedding
       ? findChunksByVector({
-          distanceLiteral,
+          embedding,
           docInclude,
           limit: args.limit,
           topLevelWhere: args.topLevelWhere,
@@ -381,7 +360,7 @@ const findChunksWithSearch = async (args: {
     text
       ? findChunksByLexical({
           query: text,
-          distanceLiteral,
+          embedding,
           docInclude,
           limit: args.limit,
           topLevelWhere: args.topLevelWhere,

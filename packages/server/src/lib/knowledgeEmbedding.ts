@@ -47,18 +47,3 @@ export const embedQueryOrDegrade = async (args: {
     return undefined;
   }
 };
-
-/**
- * The `<column> <=> $query` cosine-distance expression.
- *
- * Both candidate lists select it — the vector query to order by it, the lexical
- * query so a hit only it found still reports its cosine. The vector is
- * interpolated rather than escaped because it is a list of numbers this process
- * just produced; nothing caller-supplied reaches SQL through it.
- */
-export const distanceExpression = (args: {
-  column: string;
-  embedding: number[];
-}): string => {
-  return `${args.column} <=> '[${args.embedding.join(',')}]'`;
-};

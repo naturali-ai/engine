@@ -3,7 +3,6 @@ import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../db';
 import { type MemoryOwner, memoryOwnerWhere } from './actorOwnership';
-import { distanceExpression } from './knowledgeEmbedding';
 import {
   lexicalMatchWhere,
   lexicalRankExpression,
@@ -24,7 +23,11 @@ import {
   type SystemTags,
   tagContainment,
 } from './tags';
-import { withBoundedSearch, withIterativeVectorScan } from './vectorSearch';
+import {
+  attachDistances,
+  searchByVector,
+  withBoundedSearch,
+} from './vectorSearch';
 
 export type MemoryStoreQueryConfig = {
   memoryStoreIds?: string[];
@@ -125,8 +128,7 @@ const mapEntry = (
   };
 };
 
-/** Sequelize fragment types `@ttoss/postgresdb` does not re-export. */
-type Literal = ReturnType<typeof db.sequelize.literal>;
+/** Sequelize fragment type `@ttoss/postgresdb` does not re-export. */
 type EntryWhere = NonNullable<
   NonNullable<Parameters<typeof db.Memory.findAll>[0]>['where']
 >;
@@ -141,19 +143,6 @@ const ENTRY_EMBEDDING_COLUMN = '"content"."embedding"';
 type MemoryWithStore = InstanceType<typeof db.Memory> & {
   memoryStore: InstanceType<typeof db.MemoryStore>;
   content: InstanceType<typeof db.MemoryContent>;
-};
-
-const entryAttributes = (args: {
-  distanceLiteral?: Literal;
-  lexicalRank?: ReturnType<typeof lexicalRankExpression>;
-}) => {
-  const include = [
-    ...(args.distanceLiteral
-      ? [[args.distanceLiteral, 'distance'] as const]
-      : []),
-    ...(args.lexicalRank ? [[args.lexicalRank, 'lexicalRank'] as const] : []),
-  ];
-  return include.length > 0 ? { include } : undefined;
 };
 
 /**
@@ -181,9 +170,9 @@ const memoryStoreInclude = (args: {
 };
 
 const readEntrySimilarity = (entry: MemoryWithStore): number | undefined => {
-  const distance = entry.getDataValue('distance') as string | undefined;
+  const distance = entry.getDataValue('distance') as number | undefined;
   if (distance === undefined || distance === null) return undefined;
-  return 1 - parseFloat(distance);
+  return 1 - distance;
 };
 
 const toEntryResult = (entry: MemoryWithStore): MemoryKnowledgeResult => {
@@ -221,21 +210,20 @@ const toLexicalCandidate = (
 const findEntriesByVector = async (args: {
   entryWhere: Record<string, unknown>;
   memoryStoreWhere: Record<string, unknown>;
-  distanceLiteral: Literal;
+  embedding: number[];
   limit: number;
 }): Promise<MemoryWithStore[]> => {
-  const entries = await withIterativeVectorScan({
-    run: ({ transaction }) => {
+  const entries = await searchByVector({
+    column: ENTRY_EMBEDDING_COLUMN,
+    embedding: args.embedding,
+    limit: args.limit,
+    find: (options) => {
       return db.Memory.findAll({
         where: { ...args.entryWhere, '$content.embedding$': { [Op.ne]: null } },
-        attributes: entryAttributes({ distanceLiteral: args.distanceLiteral }),
         include: memoryStoreInclude({
           memoryStoreWhere: args.memoryStoreWhere,
         }),
-        order: args.distanceLiteral,
-        subQuery: false,
-        limit: args.limit,
-        transaction,
+        ...options,
       });
     },
   });
@@ -250,7 +238,7 @@ const findEntriesByVector = async (args: {
 const findEntriesByLexical = async (args: {
   entryWhere: Record<string, unknown>;
   memoryStoreWhere: Record<string, unknown>;
-  distanceLiteral?: Literal;
+  embedding: number[] | undefined;
   search: string;
   limit: number;
 }): Promise<MemoryWithStore[]> => {
@@ -265,21 +253,27 @@ const findEntriesByLexical = async (args: {
 
   const entries = await withLexicalDegrade({
     source: 'memories',
-    run: ({ transaction }) => {
-      return db.Memory.findAll({
+    run: async ({ transaction }) => {
+      const rows = await db.Memory.findAll({
         where: {
           [Op.and]: [args.entryWhere, lexicalMatch],
         } as EntryWhere,
-        attributes: entryAttributes({
-          distanceLiteral: args.distanceLiteral,
-          lexicalRank,
-        }),
+        attributes: { include: [[lexicalRank, 'lexicalRank']] },
         include: memoryStoreInclude({
           memoryStoreWhere: args.memoryStoreWhere,
         }),
         order: [[lexicalRank, 'DESC']],
         subQuery: false,
         limit: args.limit,
+        transaction,
+      });
+      return attachDistances({
+        rows,
+        table: 'memory_contents',
+        keyOf: (entry) => {
+          return entry.contentId;
+        },
+        embedding: args.embedding,
         transaction,
       });
     },
@@ -296,18 +290,13 @@ const findEntriesWithSearch = async (args: {
   minSimilarity?: number;
 }): Promise<SearchCandidates<MemoryKnowledgeResult>> => {
   const { text, embedding } = args.probe;
-  const distanceLiteral = embedding
-    ? db.Memory.sequelize!.literal(
-        distanceExpression({ column: ENTRY_EMBEDDING_COLUMN, embedding })
-      )
-    : undefined;
 
   const [vector, lexical] = await Promise.all([
-    distanceLiteral
+    embedding
       ? findEntriesByVector({
           entryWhere: args.entryWhere,
           memoryStoreWhere: args.memoryStoreWhere,
-          distanceLiteral,
+          embedding,
           limit: args.limit,
         })
       : Promise.resolve([]),
@@ -315,7 +304,7 @@ const findEntriesWithSearch = async (args: {
       ? findEntriesByLexical({
           entryWhere: args.entryWhere,
           memoryStoreWhere: args.memoryStoreWhere,
-          distanceLiteral,
+          embedding,
           search: text,
           limit: args.limit,
         })
