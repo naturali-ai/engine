@@ -306,7 +306,7 @@ Documents, memories and tasks are each counted and ordered on their own, and the
 
 An approximate search keeps cost sub-linear in corpus size, and the cost is exactness:
 
-- **A result that would rank 10th can be missed.** Both fields keep their meaning; the set being ordered is not guaranteed to be the exact best k. The walk keeps twice `limit` candidates, and at least 80.
+- **A result that would rank 10th can be missed.** Both fields keep their meaning; the set being ordered is not guaranteed to be the exact best k. The walk keeps twice `limit` candidates, and at least 40.
 - **Crossing the threshold can change which rows come back** near the end of a list, for the same query.
 - **Filters do not silently shrink the result set.** Scope, `document_paths`, `document_ids` and permission filters apply *after* the index proposes candidates. pgvector's iterative index scan widens the candidate list until `limit` is satisfied post-filter, and a walk that still ends short is answered by the exact ordering instead.
 

@@ -44,9 +44,14 @@ const exactSearchMaxRows = (): number => {
 
 /** pgvector's own bound on `hnsw.ef_search`. */
 const MAX_EF_SEARCH = 1000;
-const MIN_EF_SEARCH = 80;
+/** pgvector's default, and enough at a small `limit`. */
+const MIN_EF_SEARCH = 40;
 
-/** How many candidates an index walk keeps: twice what is asked of it. */
+/**
+ * How many candidates an index walk keeps: twice what is asked of it. With
+ * fewer candidates than `limit`, a walk through a scope the query is not about
+ * resumes several times and loses more of the nearest rows.
+ */
 const efSearchFor = (args: { limit: number }): number => {
   return Math.min(Math.max(2 * args.limit, MIN_EF_SEARCH), MAX_EF_SEARCH);
 };

@@ -399,7 +399,7 @@ describe('POST /api/v1/knowledge/search — the path of a vector search', () => 
       const paths = await pathsOf(() => {
         return search({ source, body: { limit: 3 } });
       });
-      expect(paths).toEqual([{ path: 'index', efSearch: '80' }]);
+      expect(paths).toEqual([{ path: 'index', efSearch: '40' }]);
     });
 
     test('a small selection is exact at the default threshold', async () => {
