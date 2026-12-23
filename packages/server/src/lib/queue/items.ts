@@ -4,6 +4,7 @@ import {
   generatePublicId,
   PUBLIC_ID_PREFIXES,
 } from '@naturali/engine-postgresdb';
+import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../../db';
@@ -135,6 +136,33 @@ export const releaseHeldItems = async (args: {
   );
   log('releaseHeldItems: queue=%s released=%d', args.queue.name, released);
   return released;
+};
+
+/**
+ * Makes due the group's items waiting for a later `availableAt`, whatever they
+ * wait for: a result, a deadline or their next attempt.
+ */
+export const wakeItems = async (args: {
+  queue: Queue;
+  group: string;
+  transaction?: Transaction;
+}): Promise<number> => {
+  const now = new Date();
+  const [woken] = await db.QueueItem.update(
+    { availableAt: now },
+    {
+      where: {
+        queue: args.queue.name,
+        groupKey: args.group,
+        claimedAt: null,
+        failedAt: null,
+        availableAt: { [Op.gt]: now },
+      },
+      transaction: args.transaction,
+    }
+  );
+  log('wakeItems: queue=%s woken=%d', args.queue.name, woken);
+  return woken;
 };
 
 /** The group's items neither done nor failed. */
