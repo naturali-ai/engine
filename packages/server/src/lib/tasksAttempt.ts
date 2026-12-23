@@ -37,7 +37,7 @@ export type Attempt = {
   onEnter: OnEnter;
   snapshot: DispatchSnapshot;
   authority: WorkAuthority | null;
-  resumedBy: object | undefined;
+  resumedBy: object | null | undefined;
   toolContext: Record<string, string> | null;
   /** The `tool_context` the visit began with, which `toolContext` may not be. */
   toolContextDigest: string;

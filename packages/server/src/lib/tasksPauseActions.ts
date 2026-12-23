@@ -23,7 +23,7 @@ import {
   kickTaskDispatches,
 } from './tasksQueue';
 import { resolveTaskDefinition } from './taskWorkflowDefinition';
-import { serializeWorkAuthority, type WorkAuthority } from './workAuthority';
+import { storedAuthority, type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:tasks');
 
@@ -173,9 +173,10 @@ export const resumeTask = async (args: {
         task: locked,
         state: stateByName({ states, name: locked.state }),
         // Only its grant and caps narrow, so no `tool_context` is stored.
-        resumedBy: args.authority
-          ? serializeWorkAuthority({ ...args.authority, toolContext: null })
-          : undefined,
+        resumedBy: await storedAuthority({
+          authority: args.authority && { ...args.authority, toolContext: null },
+          projectId: locked.projectId,
+        }),
         transaction,
       });
     },

@@ -83,7 +83,7 @@ export type DispatchPayload = {
    */
   runId: string;
   /** Whoever resumed the dispatch, whose grant holds the task's authority. */
-  resumedBy?: object;
+  resumedBy?: object | null;
   snapshot?: DispatchSnapshot;
   /** The `tool_context` the visit runs with; absent before its first attempt. */
   toolContextDigest?: string;
@@ -155,7 +155,7 @@ export const discardTaskDispatch = async (args: {
 export const replaceTaskDispatch = async (args: {
   task: TaskRow;
   attempt: number;
-  resumedBy?: object;
+  resumedBy?: object | null;
   snapshot?: DispatchSnapshot;
   toolContextDigest?: string;
   availableAt?: Date;
@@ -193,7 +193,7 @@ export const replaceTaskDispatch = async (args: {
 export const enqueueStateDispatch = async (args: {
   task: TaskRow;
   state: WorkflowState | undefined;
-  resumedBy?: object;
+  resumedBy?: object | null;
   transaction: Transaction;
 }): Promise<void> => {
   const { state, task, transaction } = args;
