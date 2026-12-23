@@ -4,23 +4,30 @@ import { db } from 'src/db';
 import type { AuthUser } from '../Context';
 import { DomainError, notFound } from '../errors';
 import { workCaller } from '../middleware/auth';
+import { currentCausationChain } from './eventCausation';
 import type { GenerationInputMessage } from './generationInputMessages';
 import { describeViolations, schemaViolations } from './jsonSchemaValidator';
 import { loggableError } from './loggableError';
 import { principalOfAuthority } from './principals';
 import { assertProjectAcceptsWork } from './projectPause';
-import { INTERNAL_FAILURE, toStoredError } from './storedError';
+import {
+  INTERNAL_FAILURE,
+  type StoredError,
+  toStoredError,
+} from './storedError';
 import { resolveStoredToolContext } from './toolContextCarrier';
 import {
   createFiringRecord,
-  finalizeFiringCompleted,
-  finalizeFiringFailed,
   firingWorkAuthority,
-  mapTriggerFiring,
-  reloadFiring,
+  getTriggerFiring,
+  type NewFiring,
+  settleFiring,
 } from './triggerFirings';
+import type { FiringOutcome } from './triggerFiringTargets';
+import { waitForFiring } from './triggerFiringWait';
 import { dispatchToTarget } from './triggerTargets';
 import { readWorkflowTargetConfig } from './triggerWorkflowTarget';
+import { isUniqueViolation } from './uniqueViolation';
 import {
   captureAuthority,
   parseWorkAuthority,
@@ -155,24 +162,8 @@ const assertFireInputValid = async (args: {
   }
 };
 
-export type PreparedFiring = {
-  firing: InstanceType<(typeof db)['TriggerFiring']>;
-  trigger: InstanceType<(typeof db)['Trigger']>;
-  effectiveInput: Record<string, unknown>;
-  /** Resolved at fire time, so a rotated secret takes effect on the next firing. */
-  effectiveToolContext?: Record<string, string>;
-  authority: WorkAuthority | null;
-  actedAs: FiringPrincipal;
-};
-
-/**
- * Runs the synchronous pre-flight for a firing and creates a `queued` firing
- * record. Throws `DomainError` — surfaced as an HTTP error for a manual fire,
- * or returned before a webhook fire's `202`: inactive trigger, unavailable
- * creator, revoked target-start permission, invalid input. The returned handle
- * is executed by {@link runFiringDispatch}.
- */
 type TriggerInstance = InstanceType<(typeof db)['Trigger']>;
+type FiringInstance = InstanceType<(typeof db)['TriggerFiring']>;
 
 /** Loads a trigger a firing may run, refusing one that is gone or switched off. */
 const loadActiveTrigger = async (args: {
@@ -254,7 +245,7 @@ const resolveDispatchCredentials = async (args: {
   return { authority, actedAs, effectiveToolContext };
 };
 
-export const prepareFiring = async (args: {
+type FireArgs = {
   triggerPublicId: string;
   source: string;
   fireInput?: Record<string, unknown> | null;
@@ -263,192 +254,162 @@ export const prepareFiring = async (args: {
   idempotencyKey?: string | null;
   /** Set for a manual fire; absent when nobody called the trigger. */
   caller?: AuthUser;
-}): Promise<PreparedFiring> => {
+};
+
+/**
+ * The synchronous pre-flight of a firing, before any row exists: a throw is
+ * the caller's HTTP error, or the refusal a schedule records. Answers what the
+ * firing is stored with.
+ */
+export const prepareFiring = async (args: FireArgs): Promise<NewFiring> => {
   log('prepareFiring: trigger=%s source=%s', args.triggerPublicId, args.source);
 
   const trigger = await loadActiveTrigger({
     where: { publicId: args.triggerPublicId },
     label: args.triggerPublicId,
   });
-  // Before the firing record: a refused manual or webhook fire answers
-  // `PROJECT_PAUSED` and leaves no firing behind.
-  await assertProjectAcceptsWork({ projectId: trigger.projectId as number });
+  const projectId = trigger.projectId as number;
+  await assertProjectAcceptsWork({ projectId });
 
-  const project = await db.Project.findOne({
-    where: { id: trigger.projectId as number },
-  });
-  const projectPublicId = project?.publicId as string;
-
-  const { authority, actedAs } = await resolveFiringIdentity({
+  const project = await db.Project.findOne({ where: { id: projectId } });
+  const { authority } = await resolveFiringIdentity({
     trigger,
     authority: await firingAuthority({
       trigger,
-      projectPublicId,
+      projectPublicId: project?.publicId as string,
       caller: args.caller,
     }),
   });
 
-  const effectiveInput = mergeFiringInput({
+  const input = mergeFiringInput({
     trigger,
     fireInput: args.fireInput,
     firedAt: new Date(),
   });
-  await assertFireInputValid({ trigger, input: effectiveInput });
-
-  const effectiveToolContext = await resolveStoredToolContext({
-    stored: trigger.toolContext,
-    supplied: args.fireToolContext,
-    projectId: trigger.projectId as number,
-  });
-
-  const firing = await createFiringRecord({
-    triggerId: trigger.id as number,
-    projectId: trigger.projectId as number,
-    source: args.source,
-    input: effectiveInput,
-    idempotencyKey: args.idempotencyKey,
-    authority,
-  });
+  await assertFireInputValid({ trigger, input });
+  // Only for its refusal: the worker resolves it again, at the start.
+  await resolveStoredToolContext({ stored: trigger.toolContext, projectId });
 
   return {
-    firing,
-    trigger,
-    effectiveInput,
-    effectiveToolContext,
+    triggerId: trigger.id as number,
+    projectId,
+    source: args.source,
+    input,
+    idempotencyKey: args.idempotencyKey,
+    causationChain: currentCausationChain(),
     authority,
-    actedAs,
+    toolContext: args.fireToolContext,
+  };
+};
+
+/** Checks a firing and leaves it to the queue, answering its stored row. */
+export const acceptFiring = async (args: FireArgs): Promise<FiringInstance> => {
+  return createFiringRecord(await prepareFiring(args));
+};
+
+/** Fires a trigger and waits for the outcome, whichever process runs it. */
+export const fireTriggerNow = async (args: FireArgs) => {
+  const firing = await acceptFiring(args);
+  await waitForFiring({ firingId: firing.publicId });
+  return getTriggerFiring({ id: firing.publicId });
+};
+
+type RunFiringArgs = {
+  firing: FiringInstance;
+  /** The caller's own, over the trigger's. */
+  toolContext?: Record<string, string>;
+  /** Marks the start that must not happen twice; throws where it may not be made. */
+  markStarted: () => Promise<void>;
+};
+
+const failureOf = (error: unknown): StoredError => {
+  return toStoredError({
+    error,
+    opaque: INTERNAL_FAILURE,
+    label: 'trigger firing',
+  });
+};
+
+/** What a start needs, all resolved now: neither survives a restart. */
+const resolveStart = async (args: RunFiringArgs) => {
+  const { firing } = args;
+  const trigger = await loadActiveTrigger({
+    where: { id: firing.triggerId },
+    label: String(firing.triggerId),
+  });
+  await assertProjectAcceptsWork({ projectId: firing.projectId });
+  return {
+    trigger,
+    ...(await resolveDispatchCredentials({
+      trigger,
+      stored: firing.authority,
+      fireToolContext: args.toolContext,
+    })),
   };
 };
 
 /**
- * Executes a prepared firing against its target and finalizes the record. Once
- * the firing record exists, target-execution errors are *recorded* (status
- * `failed`) rather than thrown — a firing that reaches the target always yields
- * an auditable record. Safe to run in the background (webhook/schedule) or
- * awaited (manual).
+ * The outcome of dispatching to the target; a target that refused the work or
+ * failed is one. Throws only where the start itself is in doubt: its mark could
+ * not be made, or another worker started the same target.
  */
-export const runFiringDispatch = async (
-  prepared: PreparedFiring
-): Promise<ReturnType<typeof mapTriggerFiring>> => {
-  const {
-    firing,
-    trigger,
-    effectiveInput,
-    effectiveToolContext,
-    authority,
-    actedAs,
-  } = prepared;
-
-  // Everything is guarded so this never rejects — callers can `void` it as a
-  // fire-and-forget background task (webhook/schedule) or await it (manual).
+const dispatchFiring = async (
+  args: RunFiringArgs & { start: Awaited<ReturnType<typeof resolveStart>> }
+): Promise<FiringOutcome> => {
+  const { firing, start } = args;
+  const { trigger } = start;
+  const mark: { made: boolean; failure?: unknown } = { made: false };
   try {
-    firing.status = 'running';
-    firing.startedAt = new Date();
-    firing.actedAsPrincipalType = actedAs.principalType;
-    firing.actedAsPrincipalId = actedAs.principalId;
-    await firing.save();
     const result = await dispatchToTarget({
       targetType: trigger.targetType as string,
       targetId: trigger.targetId as string,
       action: (trigger.action as string | null) ?? null,
-      projectId: trigger.projectId as number,
-      input: effectiveInput,
-      toolContext: effectiveToolContext,
-      authority,
+      projectId: firing.projectId,
+      input: (firing.input as Record<string, unknown> | null) ?? {},
+      toolContext: start.effectiveToolContext,
+      authority: start.authority,
       triggerId: trigger.publicId as string,
+      firingId: firing.publicId,
+      markStarted: async () => {
+        await args.markStarted().catch((error: unknown) => {
+          mark.failure = error;
+          throw error;
+        });
+        mark.made = true;
+      },
     });
-    await finalizeFiringCompleted({ firing, result });
-    log('runFiringDispatch: firing=%s completed', firing.publicId);
+    return { result };
   } catch (error) {
-    await finalizeFiringFailed({
-      firing,
-      error: toStoredError({
-        error,
-        opaque: INTERNAL_FAILURE,
-        label: 'trigger firing',
-      }),
-    });
-    log(
-      'runFiringDispatch: firing=%s failed %o',
-      firing.publicId,
-      loggableError(error)
-    );
-  }
-
-  try {
-    return await reloadFiring({ firing });
-  } catch {
-    // Fall back to the in-memory instance if the re-fetch fails.
-    return mapTriggerFiring(firing);
+    if (mark.failure) throw mark.failure;
+    if (!mark.made && isUniqueViolation(error)) throw error;
+    log('dispatchFiring: id=%s %o', firing.publicId, loggableError(error));
+    return { error: failureOf(error) };
   }
 };
 
 /**
- * Runs a firing whose row already exists, and records its outcome on that row.
- *
- * This is the durable path: the row was written before any of this was
- * attempted, so the same call runs whether the firing is being dispatched by
- * the process that matched the event or redelivered by the sweep after that
- * process died. Both re-resolve the trigger and its credentials, because
- * neither survives a restart and both may have changed since.
- *
- * Nothing here is raised. A trigger switched off, a firing with no stored
- * authority, a revoked permission — each is recorded on the row, which is the only place a caller
- * that is no longer present can read it.
+ * Starts a stored firing's target and settles the firing with what it came to.
+ * A refusal is recorded on the row, the only place an absent caller reads it;
+ * any other failure before the start throws, for the queue to try again.
  */
-export const runReservedFiring = async (args: {
-  firing: InstanceType<(typeof db)['TriggerFiring']>;
-}): Promise<void> => {
+export const runFiring = async (args: RunFiringArgs): Promise<void> => {
   const { firing } = args;
-  log('runReservedFiring: firing=%s', firing.publicId);
-
+  log('runFiring: id=%s', firing.publicId);
+  let start: Awaited<ReturnType<typeof resolveStart>>;
   try {
-    const trigger = await loadActiveTrigger({
-      where: { id: firing.triggerId as number },
-      label: String(firing.triggerId),
-    });
-    await assertProjectAcceptsWork({ projectId: trigger.projectId as number });
-
-    const { authority, actedAs, effectiveToolContext } =
-      await resolveDispatchCredentials({ trigger, stored: firing.authority });
-
-    await runFiringDispatch({
-      firing,
-      trigger,
-      effectiveInput: (firing.input as Record<string, unknown> | null) ?? {},
-      effectiveToolContext,
-      authority,
-      actedAs,
-    });
+    start = await resolveStart(args);
   } catch (error) {
-    await finalizeFiringFailed({
-      firing,
-      error: toStoredError({
-        error,
-        opaque: INTERNAL_FAILURE,
-        label: 'trigger firing',
-      }),
-    });
-    log(
-      'runReservedFiring: firing=%s refused %o',
-      firing.publicId,
-      loggableError(error)
-    );
+    if (!(error instanceof DomainError)) throw error;
+    await settleFiring({ firing, outcome: { error: failureOf(error) } });
+    return;
   }
-};
-
-/**
- * Fires a trigger synchronously (manual fire) and returns the terminal firing
- * record. Webhook/schedule starters instead call {@link prepareFiring} then run
- * {@link runFiringDispatch} in the background.
- */
-export const fireTriggerNow = async (args: {
-  triggerPublicId: string;
-  source: string;
-  fireInput?: Record<string, unknown> | null;
-  fireToolContext?: Record<string, string> | null;
-  caller?: AuthUser;
-}) => {
-  const prepared = await prepareFiring(args);
-  return runFiringDispatch(prepared);
+  await firing.update({
+    status: 'running',
+    startedAt: new Date(),
+    attempts: firing.attempts + 1,
+    actedAsPrincipalType: start.actedAs.principalType,
+    actedAsPrincipalId: start.actedAs.principalId,
+  });
+  const outcome = await dispatchFiring({ ...args, start });
+  await settleFiring({ firing, outcome });
 };

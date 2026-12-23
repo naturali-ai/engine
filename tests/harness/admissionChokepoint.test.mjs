@@ -118,6 +118,12 @@ const REACHED_ONLY_FROM_A_ROUTE = new Set([
   'lib/workflowVersions.ts',
 ]);
 
+/**
+ * Opens the session of a turn a contact begins: the turn crosses
+ * `gateGenerationStart`, which asks before anything runs in it.
+ */
+const ASKED_AS_A_TURN = new Set(['lib/channelConversations.ts']);
+
 /** Declarable writes whose route skips their action on some path. */
 const unaskedWrites = () => {
   const routes = new Map(
@@ -212,7 +218,8 @@ describe('admission chokepoints', () => {
         return (
           !entry.startsWith('rest/v1/') &&
           !entry.startsWith('lib/formation-modules/') &&
-          !REACHED_ONLY_FROM_A_ROUTE.has(entry)
+          !REACHED_ONLY_FROM_A_ROUTE.has(entry) &&
+          !ASKED_AS_A_TURN.has(entry)
         );
       })
       .flatMap((entry) => {
@@ -358,15 +365,15 @@ describe('admission on embedding writes', () => {
     );
   });
 
-  test('only the converter callback reuses an ingest ask', () => {
+  test('only the ingestion pipeline reuses an ingest ask', () => {
     assert.deepEqual(
       sourceFiles.filter((entry) => {
         return (
           entry !== 'lib/embeddingAdmission.ts' &&
-          /\baskOfClaimedConversion\(/.test(code(path.join(srcDir, entry)))
+          /\baskOfAcceptedIngest\(/.test(code(path.join(srcDir, entry)))
         );
       }),
-      ['lib/ingestionCallback.ts']
+      ['lib/documentIngestionPipeline.ts']
     );
   });
 });

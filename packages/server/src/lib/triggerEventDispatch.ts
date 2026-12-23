@@ -3,7 +3,6 @@ import { db } from 'src/db';
 
 import { DomainError } from '../errors';
 import type { NaturaliEngineEvent } from './eventBus';
-import { onEvent, recordDroppedEvent } from './eventBus';
 import {
   currentCausationChain,
   MAX_EVENT_CAUSATION_DEPTH,
@@ -11,12 +10,16 @@ import {
 } from './eventCausation';
 import { buildEventEnvelope } from './eventEnvelope';
 import { subscriberReceivesEvent } from './eventMatching';
+import { handleEvents } from './eventOutbox';
 import { fileException } from './exceptions';
 import { loggableError } from './loggableError';
 import { projectPausedError, readProjectPause } from './projectPause';
 import { evaluateRequestQuotas, quotaBreachError } from './quotaEnforcement';
 import { retryTransient } from './transientRetry';
-import { reserveEventFiring } from './triggerEventFirings';
+import {
+  eventFiringIdempotencyKey,
+  reserveEventFiring,
+} from './triggerEventFirings';
 import { recordRefusedFiring } from './triggerFirings';
 
 const log = createDebug('naturali-engine:triggers');
@@ -74,7 +77,7 @@ const refusalTitle = (args: {
  * item whose `occurrence_count` reads as how often it was refused.
  *
  * `detail` carries the chain and the event name so the wiring is diagnosable
- * from the exception alone — the events themselves are not persisted anywhere.
+ * from the exception alone.
  */
 const fileLoopException = async (args: {
   trigger: TriggerRow;
@@ -93,6 +96,42 @@ const fileLoopException = async (args: {
       maxDepth: MAX_EVENT_CAUSATION_DEPTH,
     },
     dedupKey: `event_trigger_loop:${args.trigger.publicId as string}:${args.refusal.reason}`,
+  });
+};
+
+/**
+ * Records the refusal of a matched trigger. The exception is filed first: the
+ * row is what marks the pair as answered.
+ */
+const refuseFiring = async (args: {
+  trigger: TriggerRow;
+  event: NaturaliEngineEvent;
+  refusal: Refusal;
+  idempotencyKey: string;
+  input: Record<string, unknown>;
+}): Promise<void> => {
+  const { trigger, refusal } = args;
+  log(
+    'refuseFiring: trigger=%s reason=%s chain=%o',
+    trigger.publicId,
+    refusal.reason,
+    refusal.chain
+  );
+  await fileLoopException({ trigger, refusal, event: args.event });
+  await recordRefusedFiring({
+    trigger,
+    source: 'event',
+    idempotencyKey: args.idempotencyKey,
+    input: args.input,
+    error: new DomainError(
+      'TRIGGER_CAUSATION_LIMIT',
+      refusalTitle({ refusal, trigger }) + '.',
+      {
+        reason: refusal.reason,
+        causation_chain: [...refusal.chain],
+        max_depth: MAX_EVENT_CAUSATION_DEPTH,
+      }
+    ),
   });
 };
 
@@ -128,44 +167,31 @@ const admitFiring = async (args: {
 };
 
 /**
- * Runs one matched trigger for one event: guard, admit, dispatch.
+ * Writes the firing of one matched trigger for one event: guard, admit,
+ * reserve. A pair that already has its row is left as it is.
  *
  * Everything from the guard onward runs inside the extended causation scope, so
  * an event *this* firing causes — including the `quotas.exceeded` the admission
  * below may emit — arrives at the next subscriber carrying this trigger's id and
  * is refused by `refusalFor` rather than recursing.
  */
-const dispatchTrigger = async (args: {
+const reserveFiring = async (args: {
   trigger: TriggerRow;
   event: NaturaliEngineEvent;
   chain: readonly string[];
 }): Promise<void> => {
   const { trigger, event, chain } = args;
   const input = buildEventEnvelope({ event });
+  const idempotencyKey = eventFiringIdempotencyKey({
+    eventId: event.id,
+    triggerPublicId: trigger.publicId as string,
+  });
+  // A repeated event asks no quota and files no exception a second time.
+  if (await db.TriggerFiring.count({ where: { idempotencyKey } })) return;
 
   const refusal = refusalFor({ trigger, chain });
   if (refusal) {
-    log(
-      'dispatchTrigger: refusing trigger=%s reason=%s chain=%o',
-      trigger.publicId,
-      refusal.reason,
-      refusal.chain
-    );
-    await recordRefusedFiring({
-      trigger,
-      source: 'event',
-      input,
-      error: new DomainError(
-        'TRIGGER_CAUSATION_LIMIT',
-        refusalTitle({ refusal, trigger }) + '.',
-        {
-          reason: refusal.reason,
-          causation_chain: [...refusal.chain],
-          max_depth: MAX_EVENT_CAUSATION_DEPTH,
-        }
-      ),
-    });
-    await fileLoopException({ trigger, refusal, event });
+    await refuseFiring({ trigger, event, refusal, idempotencyKey, input });
     return;
   }
 
@@ -179,13 +205,14 @@ const dispatchTrigger = async (args: {
         await recordRefusedFiring({
           trigger,
           source: 'event',
+          idempotencyKey,
           input,
           error: rejected,
         });
         return;
       }
 
-      // Imported lazily so this module — subscribed from `app.ts` — stays off
+      // Imported lazily so this module, loaded by `queues.ts`, stays off
       // the orchestrations↔engine import cycle, matching `triggerScheduler.ts`.
       const { assertFireInputValid, mergeFiringInput } =
         await import('./triggerDispatch');
@@ -203,16 +230,14 @@ const dispatchTrigger = async (args: {
         await recordRefusedFiring({
           trigger,
           source: 'event',
+          idempotencyKey,
           input: effectiveInput,
           error,
         });
         return;
       }
 
-      // Written before the trigger's credentials are resolved and before its
-      // target is touched: from here the firing is owned by the database, and
-      // a process that dies mid-dispatch leaves the sweep something to find.
-      const firing = await reserveEventFiring({
+      await reserveEventFiring({
         triggerDbId: trigger.id as number,
         triggerPublicId: trigger.publicId as string,
         projectId: trigger.projectId as number,
@@ -220,91 +245,57 @@ const dispatchTrigger = async (args: {
         input: effectiveInput,
         causationChain,
       });
-
-      // Another process holds this (event, trigger) already; it, or the sweep,
-      // runs it.
-      if (!firing) return;
-
-      const { runReservedFiring } = await import('./triggerDispatch');
-      await runReservedFiring({ firing });
     },
   });
 };
 
 /**
- * Finds the project's active event triggers whose filter matches, and runs
- * each. Failures are per-trigger: one trigger whose creator was deleted must not
- * stop the others bound to the same event.
+ * Writes a firing per active event trigger of the project whose filter
+ * matches. A failure is per trigger: the others still fire, and the event is
+ * run again for the one that has no row.
  */
 const handleEvent = async (event: NaturaliEngineEvent): Promise<void> => {
-  let triggers;
-  try {
-    triggers = await retryTransient({
-      label: 'handleEvent.triggerLookup',
-      operation: () => {
-        return db.Trigger.findAll({
-          where: { projectId: event.projectId, type: 'event', active: true },
-        });
-      },
-    });
-  } catch (error) {
-    // Outside the per-trigger guard below, so it is caught here — this function
-    // must never reject, or a transient DB error becomes an unhandled rejection
-    // long after the emitting write committed. Never a silent `catch`: a blip
-    // on this read unhooks every event trigger in the project, and the lost
-    // firing is indistinguishable from nothing subscribing.
-    recordDroppedEvent({
-      stage: 'trigger_lookup',
-      type: event.type,
-      resourceId: event.resourceId,
-      error,
-    });
-    return;
-  }
-  if (triggers.length === 0) return;
-
+  const triggers = await retryTransient({
+    label: 'handleEvent.triggerLookup',
+    operation: () => {
+      return db.Trigger.findAll({
+        where: { projectId: event.projectId, type: 'event', active: true },
+      });
+    },
+  });
   const chain = event.causationChain ?? currentCausationChain();
+  const failures: unknown[] = [];
 
   for (const trigger of triggers) {
-    const matched = await subscriberReceivesEvent({
-      carrier: 'triggers',
-      filter: {
-        events: trigger.events,
-        eventResources: trigger.eventResources,
-        eventData: trigger.eventData,
-      },
-      policyIds: trigger.policyIds,
-      event,
-    });
-    if (!matched) continue;
-
-    await dispatchTrigger({ trigger, event, chain }).catch((error: unknown) => {
+    try {
+      const matched = await subscriberReceivesEvent({
+        carrier: 'triggers',
+        filter: {
+          events: trigger.events,
+          eventResources: trigger.eventResources,
+          eventData: trigger.eventData,
+        },
+        policyIds: trigger.policyIds,
+        event,
+      });
+      if (!matched) continue;
+      await reserveFiring({ trigger, event, chain });
+    } catch (error) {
       log(
         'handleEvent: trigger=%s failed for %s %o',
         trigger.publicId,
         event.type,
         loggableError(error)
       );
-    });
+      failures.push(error);
+    }
   }
+
+  if (failures.length > 0) throw failures[0];
 };
 
 /**
- * Subscribes the trigger module to the platform event bus, so an `event`
+ * Subscribes the trigger module to the platform's events, so an `event`
  * trigger starts work with no HTTP loopback in the path.
- *
- * Deliberately unfiltered, like the webhook dispatcher: an event trigger may
- * subscribe with `*` or with a user-authored name an orchestration `emit_event`
- * node produces, neither of which the registry-typed `types` filter can express.
- *
- * `handleEvent` is total — it guards its own lookup and every trigger it
- * dispatches — so the subscriber can `void` it with no rejection handler of its
- * own, and there is no unreachable `.catch` here pretending otherwise.
  */
-export const initializeTriggerEventListener = (): void => {
-  onEvent({
-    handler: (event) => {
-      void handleEvent(event);
-    },
-  });
-};
+handleEvents({ subscriber: 'triggers', handle: handleEvent });

@@ -1,7 +1,6 @@
-import { flushTaskAutomations } from 'src/lib/tasks';
-
 import { approvalAnswer } from '../../fixtures/approvalDecisions';
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient } from '../../testClient';
 
 // Who may answer an approval is `deciders:AnswerDecision` alone: no

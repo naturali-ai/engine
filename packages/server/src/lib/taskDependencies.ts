@@ -5,6 +5,7 @@ import { db } from 'src/db';
 import { DomainError, notFound } from '../errors';
 import { lockForTransaction } from './advisoryLocks';
 import type { Transaction } from './dbTransaction';
+import { emitEvents } from './eventBus';
 import { paginatedList } from './pagination';
 import { createdByColumns, servedPrincipal } from './principals';
 import {
@@ -13,7 +14,10 @@ import {
   lockDecisionEnd,
   refuseSettledDecision,
 } from './taskDecisionDependencies';
-import { emitDependencyMoment } from './taskDependencyMoments';
+import {
+  dependencyMomentEvents,
+  fireDependencyMoment,
+} from './taskDependencyMoments';
 import { freedAmong, unheldAmong } from './taskReadiness';
 import {
   findTaskInstance,
@@ -415,22 +419,29 @@ export const removeTaskDependency = async (args: {
     const cause = decision
       ? { decision_id: decision.publicId, status: decision.status }
       : { task_id: dependsOn!.publicId, state: dependsOn!.state };
-    return { freed, unheld, cause };
+    const projectId = task.projectId as number;
+    const unblocked = {
+      moment: 'unblocked',
+      taskIds: freed,
+      projectId,
+      cause,
+    } as const;
+    const released = {
+      moment: 'unheld',
+      taskIds: unheld,
+      projectId,
+      cause: { task_id: task.publicId, state: task.state },
+    } as const;
+    await emitEvents({
+      events: [
+        ...(await dependencyMomentEvents({ ...unblocked, transaction: t })),
+        ...(await dependencyMomentEvents({ ...released, transaction: t })),
+      ],
+      transaction: t,
+    });
+    return [unblocked, released];
   });
-  if (!removed) return;
-  const projectId = task.projectId as number;
-  await emitDependencyMoment({
-    moment: 'unblocked',
-    taskIds: removed.freed,
-    projectId,
-    cause: removed.cause,
-    chainDepth: 0,
-  });
-  await emitDependencyMoment({
-    moment: 'unheld',
-    taskIds: removed.unheld,
-    projectId,
-    cause: { task_id: task.publicId, state: task.state },
-    chainDepth: 0,
-  });
+  for (const moment of removed ?? []) {
+    await fireDependencyMoment({ ...moment, chainDepth: 0 });
+  }
 };

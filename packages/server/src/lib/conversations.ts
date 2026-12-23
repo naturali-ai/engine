@@ -8,6 +8,7 @@ import {
   type RetrievalMode,
 } from './conversationRetrieval';
 import { destroyConversation } from './conversationTurnDocuments';
+import type { Transaction } from './dbTransaction';
 import {
   askEmbeddingWrite,
   type EmbeddingWriteAsk,
@@ -135,6 +136,27 @@ export const getConversation = async (args: { id: string }) => {
   return mapConversation(conversation);
 };
 
+/** Announces the conversation as its write left it, and answers it. */
+const announceConversation = async (args: {
+  type: 'conversations.created' | 'conversations.updated';
+  conversation: InstanceType<(typeof db)['Conversation']>;
+  transaction: Transaction;
+}) => {
+  const { transaction } = args;
+  const row = await conversations.reload(args.conversation, { transaction });
+  const mapped = mapConversation(row);
+  await emitResourceEvent({
+    transaction,
+    type: args.type,
+    projectId: row.projectId,
+    projectPublicId: mapped.project_id!,
+    resourceType: 'conversation',
+    resourceId: mapped.id,
+    data: mapped,
+  });
+  return mapped;
+};
+
 export const createConversation = async (args: {
   projectId: number;
   status?: string;
@@ -148,28 +170,23 @@ export const createConversation = async (args: {
     allowed: CONVERSATION_STATUSES,
   });
 
-  const conversation = await db.Conversation.create({
-    projectId: args.projectId,
-    status: args.status ?? 'open',
-    name: args.name ?? null,
-    actorId: args.actorId ?? null,
-    retrieval: args.retrieval ?? null,
+  return db.sequelize.transaction(async (transaction) => {
+    const conversation = await db.Conversation.create(
+      {
+        projectId: args.projectId,
+        status: args.status ?? 'open',
+        name: args.name ?? null,
+        actorId: args.actorId ?? null,
+        retrieval: args.retrieval ?? null,
+      },
+      { transaction }
+    );
+    return announceConversation({
+      type: 'conversations.created',
+      conversation,
+      transaction,
+    });
   });
-
-  const conversationWithAssociations = await conversations.reload(conversation);
-
-  const mapped = mapConversation(conversationWithAssociations);
-
-  emitResourceEvent({
-    type: 'conversations.created',
-    projectId: conversationWithAssociations!.projectId,
-    projectPublicId: mapped.project_id!,
-    resourceType: 'conversation',
-    resourceId: mapped.id,
-    data: mapped,
-  });
-
-  return mapped;
 };
 
 /** The ask of a `retrieval` change that embeds the backlog; `null` when it does not. */
@@ -228,7 +245,14 @@ export const updateConversation = async (args: {
     embedAs: args.embedAs,
   });
 
-  await conversation.update(updates);
+  const mapped = await db.sequelize.transaction(async (transaction) => {
+    await conversation.update(updates, { transaction });
+    return announceConversation({
+      type: 'conversations.updated',
+      conversation,
+      transaction,
+    });
+  });
 
   // Switching retrieval on makes the whole conversation retrievable, not just
   // what is said next — otherwise the turns that prompted the switch stay
@@ -240,19 +264,6 @@ export const updateConversation = async (args: {
       ask: backlogAsk,
     });
   }
-
-  const updated = await conversations.reload(conversation);
-
-  const mapped = mapConversation(updated);
-
-  emitResourceEvent({
-    type: 'conversations.updated',
-    projectId: updated.projectId,
-    projectPublicId: mapped.project_id!,
-    resourceType: 'conversation',
-    resourceId: mapped.id,
-    data: mapped,
-  });
 
   return mapped;
 };
@@ -270,14 +281,18 @@ export const deleteConversation = async (args: { id: string }) => {
   // Mapped before the delete: the event carries the conversation as it stood.
   const record = mapConversation(await conversations.reload(conversation));
 
-  await destroyConversation({ conversationId: conversation.id as number });
-
-  emitResourceEvent({
-    type: 'conversations.deleted',
-    projectId,
-    resourceType: 'conversation',
-    resourceId: args.id,
-    data: record,
+  await destroyConversation({
+    conversationId: conversation.id as number,
+    announce: (transaction) => {
+      return emitResourceEvent({
+        transaction,
+        type: 'conversations.deleted',
+        projectId,
+        resourceType: 'conversation',
+        resourceId: args.id,
+        data: record,
+      });
+    },
   });
 
   return { id: args.id };
@@ -313,19 +328,13 @@ export const updateConversationTags = async (args: {
     incoming: args.tags,
     merge: args.merge,
   });
-  await conversation.update({ tags: newTags });
-
-  const updated = await conversations.reload(conversation);
-
-  const mapped = mapConversation(updated);
-
-  emitResourceEvent({
-    type: 'conversations.updated',
-    projectId: updated.projectId,
-    projectPublicId: mapped.project_id!,
-    resourceType: 'conversation',
-    resourceId: mapped.id,
-    data: mapped,
+  await db.sequelize.transaction(async (transaction) => {
+    await conversation.update({ tags: newTags }, { transaction });
+    await announceConversation({
+      type: 'conversations.updated',
+      conversation,
+      transaction,
+    });
   });
 
   // The tag routes' contract is the tag map itself, not the conversation.

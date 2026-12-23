@@ -1,9 +1,9 @@
 import type { GrantCarrier } from './policyCarrierRoles';
 
 /**
- * Every resource whose work runs under its own `policy_ids`, by its
+ * Every resource whose work runs under its own grant, by its
  * `WRITER_RULE_CARRIERS` name, with the principal type a record or a refusal
- * names it by. `lib/resourceGrants.ts` reads each one's policies.
+ * names it by. `lib/resourceGrants.ts` reads each one's grant.
  */
 export const RESOURCE_GRANT_PRINCIPALS = {
   triggers: 'trigger',
@@ -12,6 +12,7 @@ export const RESOURCE_GRANT_PRINCIPALS = {
   ingestionRules: 'ingestion_rule',
   memoryRules: 'memory_rule',
   playbookVersions: 'playbook_version',
+  channels: 'channel',
 } as const;
 
 /** A resource that starts work on its own and acts as itself. */
@@ -24,15 +25,16 @@ export const RESOURCE_GRANT_PRINCIPAL_TYPES: readonly ResourceGrantPrincipalType
   Object.values(RESOURCE_GRANT_PRINCIPALS);
 
 /**
- * How a carrier's `policy_ids` are read at each check. `actor`: `bound`
+ * How a carrier's grant is read at each check. `actor`: `bound`
  * replaces `${iam:ActorId}` with the actor the grant names, `unbound` leaves
  * it unbound (`evaluateCondition`). `owner`: each policy acts within its
  * stored owner's reach, or within the project the work is pinned to.
- * `carrier`: its declaration in `POLICY_CARRIER_ROLES`. `named`: the id a
+ * `carrier`: its declaration in `POLICY_CARRIER_ROLES`, or `derived` where the
+ * grant is what the resource's own configuration names, with no `policy_ids`. `named`: the id a
  * refusal names `principal` by, the resource's own or its bound actor's.
  */
 type GrantReading = {
-  carrier: GrantCarrier;
+  carrier: GrantCarrier | 'derived';
   principal: ResourceGrantPrincipalType | 'agent' | 'actor';
   actor: 'bound' | 'unbound';
   owner: 'stored' | 'pinned';
@@ -41,7 +43,7 @@ type GrantReading = {
 
 const acting = (
   carrier: ActingResourceCarrier & GrantCarrier
-): GrantReading => {
+): GrantReading & { carrier: GrantCarrier } => {
   return {
     carrier,
     principal: RESOURCE_GRANT_PRINCIPALS[carrier],
@@ -64,6 +66,14 @@ export const RESOURCE_GRANT_READINGS = {
   ingestionRules: acting('ingestionRules'),
   memoryRules: acting('memoryRules'),
   playbookVersions: acting('playbookVersions'),
+  // It may start the agents its channel names and nothing else.
+  channels: {
+    carrier: 'derived',
+    principal: 'channel',
+    actor: 'unbound',
+    owner: 'pinned',
+    named: 'resource',
+  },
   agents: {
     carrier: 'agentRunAsAgent',
     principal: 'agent',
@@ -92,3 +102,17 @@ export const isResourceGrantCarrier = (
     typeof value === 'string' && Object.hasOwn(RESOURCE_GRANT_READINGS, value)
   );
 };
+
+/** The carriers whose grant derives from their configuration. */
+export type DerivedGrantCarrier = {
+  [
+    K in ResourceGrantCarrier
+  ]: (typeof RESOURCE_GRANT_READINGS)[K]['carrier'] extends 'derived'
+    ? K
+    : never;
+}[ResourceGrantCarrier];
+
+export type PolicyIdsGrantCarrier = Exclude<
+  ResourceGrantCarrier,
+  DerivedGrantCarrier
+>;

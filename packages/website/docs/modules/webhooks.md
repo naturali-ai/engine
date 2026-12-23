@@ -118,14 +118,19 @@ Such a delivery is closed as `failed` without a retry, `attempts` still `0`, its
 
 ### Delivery durability
 
-A delivery row (payload and next due time) is written **before** the first HTTP request; every later attempt is claimed from that row by a background sweep.
+A delivery row (payload and next due time) is written **before** the first HTTP request, in one transaction with the queued work that sends it; every attempt is claimed by a background worker.
 
-- **A restart does not lose a delivery.** A row left `queued` by a killed process is picked up once its lease expires (about a minute).
+- **A restart does not lose a delivery.** One a killed process was sending is sent again once its lease expires (about a minute), so an endpoint may receive it twice; the interrupted send is not counted in `attempts`.
 - **Retries are spaced.** Exponential backoff with jitter (roughly 1s, then 2s); `next_attempt_at` says when the next is due.
+- **A slow endpoint delays only itself.** One webhook has at most 10 requests open at once, over every process; its further deliveries wait, `queued`, for one to finish, and other webhooks' go on.
 
 After three failed attempts the delivery is marked `failed` and is not retried automatically. Use [redelivery](#redelivery) to send it again.
 
-**Where the guarantee starts.** The row is inserted in a short in-memory step after the producing write commits: the server matches subscriptions and inserts the delivery rows. A database blip there is retried, and a failure outliving the retries is counted and printed to stderr; a process killed inside that sub-second window loses the event, and no redelivery can recover it. Closing the window would require writing the row in the same transaction as the change.
+**The event is stored with the write that caused it**, in one transaction: a write that fails emits nothing, and a process killed right after it loses nothing. A worker then matches subscriptions and writes one delivery per webhook and event, retrying for some minutes while the database refuses it. An event that still cannot be matched is printed to stderr as `event dropped at event_dispatch`.
+
+Deliveries of one resource's events are written in the order of its writes. Their requests are sent independently, so a retried one may arrive after a later one: order them by the envelope's `timestamp`.
+
+The stored event holds the envelope a subscriber receives and is deleted once it is matched.
 
 ### Redelivery
 
@@ -388,3 +393,12 @@ curl -X POST https://api.example.com/api/v1/webhook-deliveries/wh_deliv_ABC/rede
 
 </TabItem>
 </Tabs>
+
+## Configuration
+
+| Environment Variable | Required | Description |
+| --- | --- | --- |
+| `EVENT_WORKER_INTERVAL_MS` | No | How often a process looks for stored events it did not store itself, or whose attempt failed, in ms (default `2000`). Its own are run at once. |
+| `EVENT_WORKER_DISABLED` | No | Set to `true` to keep a process from running stored events, for webhooks and event triggers alike, leaving them to a [separate worker](./orchestrations.md#durable-background-execution). |
+| `WEBHOOK_SCHEDULER_INTERVAL_MS` | No | How often a process looks for deliveries that are due: a retry, a redelivery, or one another process queued, in ms (default `5000`). The first attempt of its own is made at once. |
+| `WEBHOOK_SCHEDULER_DISABLED` | No | Set to `true` to keep a process from sending deliveries, leaving them to a [separate worker](./orchestrations.md#durable-background-execution). |

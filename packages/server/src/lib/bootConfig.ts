@@ -12,6 +12,7 @@ import {
 } from './embeddingPrice';
 import { headerPrefix } from './headerPrefix';
 import { loggableError } from './loggableError';
+import { readOptionalModules } from './optionalModules';
 import { readSecretsEncryptionKey } from './secretsEncryptionKey';
 import { readJwtSecret } from './signedTokens';
 import { systemTagPrefix } from './systemTags';
@@ -24,6 +25,7 @@ import { readUploadUrlTemplate } from './uploadUrlTemplate';
  * that reads it. Throws on the first one that does not parse.
  */
 export const loadBootConfig = (): void => {
+  readOptionalModules();
   initDeploymentRegistrations();
   readEmbeddingInputTokenPriceUsd();
   headerPrefix();

@@ -3,11 +3,7 @@ import {
   PUBLIC_ID_PREFIXES,
 } from '@naturali/engine-postgresdb';
 import { db } from 'src/db';
-import {
-  droppedEventCount,
-  eventBus,
-  type NaturaliEngineEvent,
-} from 'src/lib/eventBus';
+import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
 import { isObjectRecord } from 'src/lib/openapiSchemaFields';
 import { getMergedOpenApiSpec } from 'src/lib/openapiSpec';
 import { withDurablePublicIds } from 'src/lib/usageEventWrite';
@@ -1952,7 +1948,7 @@ describe('Quotas', () => {
       expect(captured[0].resourceType).toBe('quota');
     });
 
-    test('a quota that cannot be read back drops its event, counted, and the request still answers', async () => {
+    test('an event that cannot be stored leaves the breach to the next request, which still answers', async () => {
       const { enfProjectId, keyId, rawKey } = await setupEnforcementProject(
         'quotas-monitor-drop'
       );
@@ -1968,26 +1964,20 @@ describe('Quotas', () => {
         },
         enfProjectId
       );
-      const before = droppedEventCount({ stage: 'record_lookup' });
-      // Sanctioned force-failure stub: drives the drop branch of the record
-      // read behind the event; the breach itself runs on the real database.
-      const down = jest
-        .spyOn(quotasModule, 'getQuota')
-        .mockRejectedValue(new Error('database is down'));
+      // Sanctioned force-failure stub: drives the `.catch` branch of the write
+      // that marks the window; the breach itself runs on the real database.
+      jest
+        .spyOn(quotasModule, 'readWrittenQuota')
+        .mockRejectedValueOnce(new Error('database is down'));
 
-      try {
-        const captured = await withCapture(async () => {
-          for (let i = 0; i < 2; i += 1) {
-            const res = await get(rawKey, enfProjectId);
-            expect(res.status).toBe(200);
-          }
-        });
+      const captured = await withCapture(async () => {
+        for (let i = 0; i < 4; i += 1) {
+          const res = await get(rawKey, enfProjectId);
+          expect(res.status).toBe(200);
+        }
+      });
 
-        expect(captured).toHaveLength(0);
-        expect(droppedEventCount({ stage: 'record_lookup' })).toBe(before + 1);
-      } finally {
-        down.mockRestore();
-      }
+      expect(captured).toHaveLength(1);
     });
 
     // Fetches the stored results of quotas:MonitorBreach for a project (admin

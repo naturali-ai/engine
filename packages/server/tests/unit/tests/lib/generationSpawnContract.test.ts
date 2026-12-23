@@ -37,6 +37,7 @@ const ROOT_SPAWNERS: Record<string, string> = {
   'lib/orchestrationNodeExecutors.ts':
     'a node is bounded by its run graph, and carries the run instead',
   'lib/evaluationRunExecution.ts': 'an eval item is one row of a dataset',
+  'lib/channelOneshot.ts': 'a contact’s message begins it',
   'lib/converterInvocation.ts': 'an ingestion rule converts one document',
   'lib/decisionBackends.ts':
     'a decision is requested by a caller, never by a turn',
@@ -58,6 +59,15 @@ const CHAINLESS_RECORDS: Record<string, string> = {
   'lib/agentGenerationRecovery.ts':
     'a refused turn would count against the budget and conclude its chain',
 };
+
+/** What starts a generation, waited for or left to the queue. */
+const SPAWNS = ['createGeneration', 'startGeneration'];
+
+/** Where each of them is defined: not a spawn site. */
+const DEFINITIONS = new Set([
+  'lib/agentGeneration.ts',
+  'lib/backgroundGeneration.ts',
+]);
 
 const collectSourceFiles = (dir: string): string[] => {
   const files: string[] = [];
@@ -117,12 +127,12 @@ describe('generation spawn contract', () => {
 
     for (const file of libFiles) {
       const key = relativeToSrc(file);
-      // The definition itself, and the function that resolves the chain from
-      // the declaration, are not spawn sites.
-      if (key === 'lib/agentGeneration.ts') continue;
+      if (DEFINITIONS.has(key)) continue;
 
       const source = readFileSync(file, 'utf8');
-      const calls = callArguments({ source, name: 'createGeneration' });
+      const calls = SPAWNS.flatMap((name) => {
+        return callArguments({ source, name });
+      });
       if (calls.length === 0) continue;
 
       const undeclared = calls.filter((call) => {
@@ -133,7 +143,7 @@ describe('generation spawn contract', () => {
       if (ROOT_SPAWNERS[key]) continue;
 
       violations.push(
-        `${key}: ${undeclared.length} createGeneration call(s) declare no initiatorGenerationId`
+        `${key}: ${undeclared.length} generation start(s) declare no initiatorGenerationId`
       );
     }
 

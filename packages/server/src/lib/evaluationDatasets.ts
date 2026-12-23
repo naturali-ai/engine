@@ -20,6 +20,7 @@ import {
   mapDataset,
   mapDatasetItem,
 } from './evaluationDatasetMapper';
+import { discardTasksOfEvals } from './evaluationQueue';
 import {
   assertValid,
   requireName,
@@ -168,7 +169,13 @@ export const deleteDataset = async (args: {
     id: args.id,
     projectIds: args.projectIds,
   });
-  await dataset.destroy();
+  await db.sequelize.transaction(async (transaction) => {
+    await discardTasksOfEvals({
+      evals: { datasetId: dataset.id as number },
+      transaction,
+    });
+    await dataset.destroy({ transaction });
+  });
 };
 
 // ── Items ──────────────────────────────────────────────────────────────────

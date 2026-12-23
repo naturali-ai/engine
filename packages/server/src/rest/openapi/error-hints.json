@@ -11,6 +11,16 @@
       "hint": "Set `TOOL_ASSERTION_PRIVATE_KEY` on the deployment to an Ed25519 PEM private key; actor tokens are signed with it.",
       "routes": []
     },
+    "ACTOR_MINTED_FOR_ADDRESS": {
+      "http_status": 409,
+      "hint": "Create an actor of your own with POST /api/v1/actors and bind that one.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/actors"
+        }
+      ]
+    },
     "ACTOR_MISMATCH": {
       "http_status": 400,
       "hint": "Pass `actor_id` as `meta.actor_id`, the actor the request serves, or omit it on a listing.",
@@ -88,7 +98,7 @@
     },
     "AGENT_HAS_DEPENDENTS": {
       "http_status": 409,
-      "hint": "Delete the deciders that name the agent (`meta.decider_count`), or point them at another agent with `PATCH /api/v1/deciders/{decider_id}`; they block deletion even under `force=true`. Generations, traces, accepted shares and ingestion rules block only until `force=true`.",
+      "hint": "Delete the deciders that name the agent (`meta.decider_count`), or point them at another agent with `PATCH /api/v1/deciders/{decider_id}`; they block deletion even under `force=true`. Generations, traces, accepted shares, ingestion rules and channel actions block only until `force=true`.",
       "routes": [
         {
           "method": "PATCH",
@@ -194,6 +204,66 @@
     "CHAIN_NOT_FOUND": {
       "http_status": 404,
       "hint": "Check the id and the project the credential can see, then retry. Listing the collection confirms whether the resource exists.",
+      "routes": []
+    },
+    "CHANNEL_ALREADY_CONNECTED": {
+      "http_status": 409,
+      "hint": "Use the channel already connected to the account, or delete it with DELETE /api/v1/channels/{channel_id} first.",
+      "routes": [
+        {
+          "method": "DELETE",
+          "path": "/channels/{channel_id}"
+        }
+      ]
+    },
+    "CHANNEL_CONNECTION_REFUSED": {
+      "http_status": 502,
+      "hint": "Fix what `meta.reason` names at the provider, then send PATCH /api/v1/channels/{channel_id}: any update tries the connection again.",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/channels/{channel_id}"
+        }
+      ]
+    },
+    "CHANNEL_CREDENTIALS_REJECTED": {
+      "http_status": 400,
+      "hint": "Correct what `meta.field` names, with a credential the provider gives for that account, and send it again.",
+      "routes": []
+    },
+    "CHANNEL_IMPORT_CONFLICT": {
+      "http_status": 409,
+      "hint": "Import a channel before it is enabled, and name each address, session and actor under the one conversation that holds it.",
+      "routes": []
+    },
+    "CHANNEL_KEY_REGISTRATION_LIMITED": {
+      "http_status": 429,
+      "hint": "Connect the channel again after `meta.reset_at`, or send a key the account registered already.",
+      "routes": []
+    },
+    "CHANNEL_POST_REJECTED": {
+      "http_status": 502,
+      "hint": "Check the channel’s credentials and `meta.provider_status`; PATCH /api/v1/channels/{channel_id} replaces the credentials.",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/channels/{channel_id}"
+        }
+      ]
+    },
+    "CHANNEL_PROVIDER_UNAVAILABLE": {
+      "http_status": 502,
+      "hint": "Send the request again once the provider’s status is good; an answer a contact did not get is in the session of the event.",
+      "routes": []
+    },
+    "CHANNEL_PROVISIONING_FAILED": {
+      "http_status": 502,
+      "hint": "Correct what the provider says in the message, usually a permission the app lacks or a webhook too many, and connect the channel again.",
+      "routes": []
+    },
+    "CHANNEL_TURN_UNANSWERED": {
+      "http_status": 504,
+      "hint": "Submit the tool outputs sooner, or give the agent tools the server runs.",
       "routes": []
     },
     "CHAT_NOT_FOUND": {
@@ -783,6 +853,16 @@
       "hint": "The fact is already out of every read. Read the memory by id to see whether a supersede replaced it, and retract the memory that replaced it if that is the one that no longer holds.",
       "routes": []
     },
+    "MEMORY_RULE_INTERRUPTED": {
+      "http_status": 500,
+      "hint": "The rule reads the next turn as usual. Write a fact this turn was to leave with `POST /api/v1/memories`.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/memories"
+        }
+      ]
+    },
     "MEMORY_RULE_VALIDATION_FAILED": {
       "http_status": 400,
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
@@ -1191,7 +1271,7 @@
     },
     "POLICY_HAS_DEPENDENTS": {
       "http_status": 409,
-      "hint": "Remove the policy from the `policy_ids` of the triggers `meta.sample` lists (`PATCH /api/v1/triggers/{trigger_id}`), the agents `meta.agent_sample` lists (`PATCH /api/v1/agents/{agent_id}`) the webhooks `meta.webhook_sample` lists (`PUT /api/v1/webhooks/{webhook_id}`), the users `meta.user_sample` lists (`PUT /api/v1/users/{user_id}/policies`), the organizations `meta.organization_sample` lists (`PATCH /api/v1/organizations/{organization_id}`) and the API keys `meta.api_key_sample` lists (`PATCH /api/v1/api-keys/{api_key_id}`), or delete them, then delete the policy.",
+      "hint": "Remove the policy from the `policy_ids` of the triggers `meta.sample` lists (`PATCH /api/v1/triggers/{trigger_id}`), the agents `meta.agent_sample` lists (`PATCH /api/v1/agents/{agent_id}`) the webhooks `meta.webhook_sample` lists (`PUT /api/v1/webhooks/{webhook_id}`), the users `meta.user_sample` lists (`PUT /api/v1/users/{user_id}/policies`), the organizations `meta.organization_sample` lists (`PATCH /api/v1/organizations/{organization_id}`) and the API keys `meta.api_key_sample` lists (`PATCH /api/v1/api-keys/{api_key_id}`), or delete them, and record the resources `meta.policy_attachment_sample` lists without it (`PUT /api/v1/iam/policy-attachments`), then delete the policy.",
       "routes": [
         {
           "method": "PATCH",
@@ -1216,6 +1296,10 @@
         {
           "method": "PATCH",
           "path": "/api-keys/{api_key_id}"
+        },
+        {
+          "method": "PUT",
+          "path": "/iam/policy-attachments"
         }
       ]
     },
@@ -1301,7 +1385,7 @@
     },
     "QUOTA_EXCEEDED": {
       "http_status": 429,
-      "hint": "Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `PATCH /api/v1/quotas/{quota_id}`. For `meta.metric` `triggers`, delete a trigger with `DELETE /api/v1/triggers/{trigger_id}` instead.",
+      "hint": "Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `PATCH /api/v1/quotas/{quota_id}`. For `meta.metric` `triggers`, delete a trigger with `DELETE /api/v1/triggers/{trigger_id}` instead; for `channels`, disable a channel with `PATCH /api/v1/channels/{channel_id}`.",
       "routes": [
         {
           "method": "PATCH",
@@ -1310,6 +1394,10 @@
         {
           "method": "DELETE",
           "path": "/triggers/{trigger_id}"
+        },
+        {
+          "method": "PATCH",
+          "path": "/channels/{channel_id}"
         }
       ]
     },
@@ -1370,6 +1458,16 @@
       "hint": "Check the id, and check that the credential can see the project that owns the resource — a resource in another project is indistinguishable from one that does not exist. List the collection to confirm.",
       "routes": []
     },
+    "ROUTE_CONFLICT": {
+      "http_status": 409,
+      "hint": "Change `surface` or `match`, or disable the route in `meta.channel_route_id` with PATCH /api/v1/channel-routes/{channel_route_id}.",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/channel-routes/{channel_route_id}"
+        }
+      ]
+    },
     "SECRET_HAS_DEPENDENTS": {
       "http_status": 409,
       "hint": "The request is well-formed but the resource is not in a state that allows it. Resolve the conflicting state named in the message, then retry.",
@@ -1383,6 +1481,11 @@
     "SECRET_NOT_FOUND": {
       "http_status": 400,
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",
+      "routes": []
+    },
+    "SENDER_ROUTE_AGENT_MISMATCH": {
+      "http_status": 400,
+      "hint": "Answer the route with `message` or `silence`, or with the `meta.action` and `meta.agent_id` the conversation can also reach.",
       "routes": []
     },
     "SERVED_ACTOR_REQUIRED": {
@@ -1702,7 +1805,7 @@
     },
     "TRIGGER_FIRING_ABANDONED": {
       "http_status": 500,
-      "hint": "The dispatch did not survive long enough to record an outcome. Check the target named by the trigger for work that ends the process, then re-fire the trigger manually.",
+      "hint": "The process running the firing stopped before it recorded an outcome. Where `meta.target_started` is `true`, check whether the target took effect; then re-fire the trigger manually.",
       "routes": []
     },
     "TRIGGER_INPUT_INVALID": {
@@ -1749,6 +1852,41 @@
           "path": "/users/login"
         }
       ]
+    },
+    "UNKNOWN_CHANNEL_KIND": {
+      "http_status": 400,
+      "hint": "Connect one of `meta.kinds`; GET /api/v1/channel-kinds describes each.",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/channel-kinds"
+        }
+      ]
+    },
+    "UNKNOWN_CONFIG_KEY": {
+      "http_status": 400,
+      "hint": "Send only the `config_keys` GET /api/v1/channel-kinds lists for the kind and action, each under its `namespace`.",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/channel-kinds"
+        }
+      ]
+    },
+    "UNKNOWN_PREDICATE": {
+      "http_status": 400,
+      "hint": "Use a predicate GET /api/v1/channel-kinds lists for the kind, with a value of its `type`.",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/channel-kinds"
+        }
+      ]
+    },
+    "UNKNOWN_SURFACE": {
+      "http_status": 400,
+      "hint": "Name one of `meta.surfaces`, or omit `surface` to match every one.",
+      "routes": []
     },
     "UNSUPPORTED_FILE_TYPE": {
       "http_status": 400,
@@ -1899,6 +2037,10 @@
     },
     "503": {
       "hint": "A capability this operation needs is not configured on this deployment. Configure it — the message names which — rather than retrying.",
+      "routes": []
+    },
+    "504": {
+      "hint": "What the request waited on did not answer in time. Retry it, or read the resource to see how it ended.",
       "routes": []
     }
   }

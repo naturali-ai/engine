@@ -371,6 +371,63 @@ type StartEvalRunArgs = {
   authority: WorkAuthority | null;
   /** The request making the start, checked with its caller context; absent for work. */
   caller: AuthUser | undefined;
+  /**
+   * The id the run takes, fixed beforehand by a starter that must find its run
+   * again: a second start under it is refused by the unique index.
+   */
+  runId?: string;
+};
+
+/** Writes the run; a queued one with its tasks, as nothing else would drive it. */
+const recordRun = async (args: {
+  request: StartEvalRunArgs;
+  plan: RunPlan;
+  wait: boolean;
+  toolContext?: Record<string, string>;
+  authority: WorkAuthority | null;
+}): Promise<InstanceType<(typeof db)['EvalRun']>> => {
+  const { authority, plan, request, toolContext, wait } = args;
+  const stored = await storedAuthority({
+    authority,
+    projectId: plan.evaluation.projectId as number,
+  });
+  return db.sequelize.transaction(async (transaction) => {
+    const created = await db.EvalRun.create(
+      {
+        // Minted by the model when omitted.
+        ...(request.runId ? { publicId: request.runId } : {}),
+        evalId: plan.evaluation.id as number,
+        agentPublicId: plan.agent.publicId,
+        agentVersion: plan.agentVersion,
+        definition: storedEvalRunDefinition({ definition: plan.definition }),
+        claim: plan.evaluation.claim ?? null,
+        deciderVersions: plan.deciderVersions,
+        scorerModels: plan.scorerModels,
+        // A queued run has not started yet — `startedAt` is stamped by the first
+        // worker that picks up one of its items.
+        status: wait ? 'running' : 'queued',
+        baselineRunId: plan.baselineRunDbId,
+        triggerId: request.triggerId ?? null,
+        metadata: request.metadata ?? null,
+        toolContext: toolContext ?? null,
+        authority: stored,
+        itemCount: plan.items.length,
+        startedAt: wait ? new Date() : null,
+      },
+      { transaction }
+    );
+    if (!wait) {
+      await enqueueEvalItemTasks({
+        evalRunId: created.id as number,
+        start: plan.definition.criteria === null ? 'due' : 'held',
+        datasetItemIds: plan.items.map((item) => {
+          return item.id as number;
+        }),
+        transaction,
+      });
+    }
+    return created;
+  });
 };
 
 export const startEvalRun = async (
@@ -401,27 +458,12 @@ export const startEvalRun = async (
     }),
   });
 
-  const run = await db.EvalRun.create({
-    evalId: plan.evaluation.id as number,
-    agentPublicId: plan.agent.publicId,
-    agentVersion: plan.agentVersion,
-    definition: storedEvalRunDefinition({ definition: plan.definition }),
-    claim: plan.evaluation.claim ?? null,
-    deciderVersions: plan.deciderVersions,
-    scorerModels: plan.scorerModels,
-    // A queued run has not started yet — `startedAt` is stamped by the first
-    // worker that picks up one of its items.
-    status: wait ? 'running' : 'queued',
-    baselineRunId: plan.baselineRunDbId,
-    triggerId: args.triggerId ?? null,
-    metadata: args.metadata ?? null,
-    toolContext: toolContext ?? null,
-    authority: await storedAuthority({
-      authority,
-      projectId: plan.evaluation.projectId as number,
-    }),
-    itemCount: plan.items.length,
-    startedAt: wait ? new Date() : null,
+  const run = await recordRun({
+    request: args,
+    plan,
+    wait,
+    toolContext,
+    authority,
   });
 
   log(
@@ -443,13 +485,6 @@ export const startEvalRun = async (
       });
     }
   } else {
-    await enqueueEvalItemTasks({
-      evalRunId: run.id as number,
-      start: plan.definition.criteria === null ? 'due' : 'held',
-      datasetItemIds: plan.items.map((item) => {
-        return item.id as number;
-      }),
-    });
     // Lets a single-process deployment drive the queue without a separate
     // worker, exactly as `enqueueRunTask` callers do for orchestrations.
     kickEvalWorker();

@@ -371,7 +371,9 @@ paths:
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
+        - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - GENERATION_ABORTED
         - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
@@ -939,9 +941,11 @@ components:
             What each [memory rule](/docs/modules/memories#memory-rules) bound
             to `generations.completed` wrote for this turn, keyed by the
             rule's id — a store may have several rules, and one flat pair of
-            counts could not say which produced them. Absent when no rule fired.
+            counts could not say which produced them. Each rule is added as it
+            finishes, and one that could not finish carries `error` beside the
+            counts it reached. Null until a rule has finished.
             Rules bound to `conversation_messages.generated` are recorded only
-            as memory assertions. The rows behind every count are listed by
+            as memory assertions, except such a failure. The rows behind every count are listed by
             `GET /api/v1/generations/{generation_id}/memory-assertions`, so the
             summary and what it summarizes can be reconciled.
           additionalProperties:
@@ -961,6 +965,13 @@ components:
               skipped:
                 type: integer
                 description: Number of candidates skipped (e.g. duplicates)
+              error:
+                description: >
+                  Why the rule could not finish: `MEMORY_RULE_INTERRUPTED` when
+                  its worker stopped after calling the handler, which is not
+                  called again. Absent for a rule that finished.
+                allOf:
+                  - $ref: './errors.yaml#/components/schemas/StoredError'
         tool_surface:
           type: object
           nullable: true

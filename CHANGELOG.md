@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.195.0](https://github.com/naturali-ai/engine/compare/v0.194.3...v0.195.0) (2026-12-22)
+
+* chore(deps)!: update croner to 11.2.0 (#2666) ([c3e4715](https://github.com/naturali-ai/engine/commit/c3e471597f3c0cc2118478a66f9a5a925527156f)), references [#2666](https://github.com/naturali-ai/engine/issues/2666)
+* chore(deps)!: update @inquirer/input and @inquirer/password to 7.0.1 (#2665) ([fb920a6](https://github.com/naturali-ai/engine/commit/fb920a6a14f33cf8a9a795f6324bcb46b1a16efa)), references [#2665](https://github.com/naturali-ai/engine/issues/2665)
+
+### Features
+
+* **server:** record the policies a deployment's own resource carries ([#2673](https://github.com/naturali-ai/engine/issues/2673)) ([f8c9331](https://github.com/naturali-ai/engine/commit/f8c9331d2cceb2cea1642600147713c4f97559fe))
+* **server:** serve Claude Opus 5.6 and Sonnet 5.6 by the rules they accept ([#2641](https://github.com/naturali-ai/engine/issues/2641)) ([048ea89](https://github.com/naturali-ai/engine/commit/048ea89a8d83a3c12b0fd90a58592fcbc0c4f4a3))
+
+### BREAKING CHANGES
+
+* @naturali/engine-cli needs Node ^22.22.2 || ^24.15.0 || >=26.0.0
+* a schedule trigger's `?` in one day field leaves the other to decide (`0 0 15 * ?` and `0 0 ? * MON` fired every day), a day of month beside a fifth weekday (`0 0 1 * 1#5`) fires on both, `L` joined to a day of month (`5L`) is refused with INVALID_CRON_EXPRESSION, and `L,LW` is accepted.
+
 ## [0.194.3](https://github.com/naturali-ai/engine/compare/v0.194.2...v0.194.3) (2026-12-22)
 
 ### Bug Fixes

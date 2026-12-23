@@ -1,0 +1,10 @@
+{
+  "module": "channel-imports",
+  "operations": [
+    {
+      "operationId": "importChannel",
+      "action": "channel-imports:ImportChannel",
+      "description": "Import a channel with its ids (unrestricted credential only)"
+    }
+  ]
+}

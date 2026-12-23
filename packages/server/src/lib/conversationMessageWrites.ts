@@ -82,7 +82,11 @@ type InsertMessageArgs = {
   idempotencyDigest?: string | null;
   /** What the message's content feeds a turn it is sent to. */
   provenance: ProvenanceCounts;
+  /** Writes that commit with the message. */
+  within?: (transaction: Transaction) => Promise<void>;
 };
+
+type MessageRow = InstanceType<(typeof db)['ConversationMessage']>;
 
 // Absent and empty optional bags are both stored as null; `citations` keeps
 // `[]`, a turn that cited and had none verified.
@@ -117,9 +121,15 @@ const messageColumns = (args: InsertMessageArgs) => {
  * hold its lock while they resolve and take a `position`, so concurrent writes
  * queue rather than collide on the unique index.
  */
-export const insertMessage = async (
-  args: InsertMessageArgs
-): Promise<InstanceType<(typeof db)['ConversationMessage']>> => {
+export const insertMessage = async <T>(
+  args: InsertMessageArgs & {
+    /** Stores the message's events in its transaction, and answers it mapped. */
+    announce: (written: {
+      message: MessageRow;
+      transaction: Transaction;
+    }) => Promise<T>;
+  }
+): Promise<T> => {
   log(
     'insertMessage: conversationId=%d position=%s',
     args.conversationId,
@@ -140,10 +150,12 @@ export const insertMessage = async (
         transaction: t,
       });
 
-      return db.ConversationMessage.create(
+      const message = await db.ConversationMessage.create(
         { ...messageColumns(args), position },
         { transaction: t }
       );
+      await args.within?.(t);
+      return args.announce({ message, transaction: t });
     });
   } catch (error) {
     if (!isUniqueViolationOf({ error, index: POSITION_INDEX })) throw error;

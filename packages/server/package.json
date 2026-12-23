@@ -1,6 +1,6 @@
 {
   "name": "@naturali/engine-server",
-  "version": "0.194.3",
+  "version": "0.195.0",
   "private": true,
   "description": "naturali engine server. The self-hosted backend for AI applications. Ship the product, not the plumbing.",
   "keywords": [
@@ -40,14 +40,14 @@
   },
   "type": "module",
   "dependencies": {
-    "@ai-sdk/amazon-bedrock": "^5.0.169",
-    "@ai-sdk/anthropic": "^4.0.126",
-    "@ai-sdk/azure": "^4.0.150",
-    "@ai-sdk/google": "^4.0.147",
-    "@ai-sdk/google-vertex": "^5.0.170",
-    "@ai-sdk/groq": "^4.0.100",
-    "@ai-sdk/openai": "^4.0.142",
-    "@ai-sdk/xai": "^5.0.68",
+    "@ai-sdk/amazon-bedrock": "^5.0.170",
+    "@ai-sdk/anthropic": "^4.0.127",
+    "@ai-sdk/azure": "^4.0.151",
+    "@ai-sdk/google": "^4.0.148",
+    "@ai-sdk/google-vertex": "^5.0.171",
+    "@ai-sdk/groq": "^4.0.101",
+    "@ai-sdk/openai": "^4.0.143",
+    "@ai-sdk/xai": "^5.0.69",
     "@aws-sdk/client-bedrock": "^3.1194.0",
     "@aws-sdk/client-s3": "^3.1194.0",
     "@aws-sdk/client-sqs": "^3.1194.0",
@@ -65,6 +65,7 @@
     "@ttoss/iam-postgresdb": "^0.3.2",
     "@ttoss/oauth-client": "^0.10.4",
     "@ttoss/postgresdb": "^0.17.1",
+    "@xdevplatform/chat-xdk-server": "0.8.4",
     "ai": "^7.1.9",
     "ajv": "^8.20.0",
     "bcryptjs": "^3.0.3",
@@ -88,12 +89,14 @@
     "@types/node": "^26.6.4",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "@types/ws": "^8.18.2",
     "ajv-formats": "^3.0.1",
     "jest": "^30.5.2",
     "js-yaml": "^5.6.1",
     "supertest": "^7.3.2",
     "tsdown": "^0.23.11",
     "tsx": "^4.23.16",
-    "typescript": "~7.1.2"
+    "typescript": "~7.1.2",
+    "ws": "^8.23.4"
   }
 }

@@ -10,6 +10,11 @@ const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const modelsDir = path.join(repoRoot, 'packages/postgresdb/src/models');
 const libDir = path.join(repoRoot, 'packages/server/src/lib');
 
+/** Source with comments dropped, so prose naming the field is not a hit. */
+const code = (file) => {
+  return stripComments(fs.readFileSync(file, 'utf-8'));
+};
+
 /**
  * A `tool_context` bag is a credential wherever it is stored, so every model
  * that holds one owes the same three answers: the keys are validated and the
@@ -71,10 +76,20 @@ describe('tool_context carriers', () => {
    */
   const STORES_THE_LAYER = ['workAuthority.ts'];
 
-  /** Source with comments dropped, so prose naming the field is not a hit. */
-  const code = (file) => {
-    return stripComments(fs.readFileSync(file, 'utf-8'));
-  };
+  /**
+   * A queued turn holds its bag encrypted in the item's payload, which no read
+   * returns, until the turn runs or fails.
+   */
+  const SEALS_THE_BAG = ['queuedSecrets.ts'];
+
+  test('a queued turn takes its bag through the ingress, encrypted', () => {
+    for (const entry of SEALS_THE_BAG) {
+      const source = code(path.join(libDir, entry));
+      assert.match(source, /acceptQueuedToolContext\(/);
+      assert.match(source, /\btool_context:\s*encryptValue\(/);
+      assert.equal(source.match(/\btool_context\s*:/g).length, 2);
+    }
+  });
 
   /**
    * The read side, held from the other direction: a bag reaches a response only
@@ -90,7 +105,8 @@ describe('tool_context carriers', () => {
           typeof entry === 'string' &&
           entry.endsWith('.ts') &&
           !FORWARDS_THE_BAG.includes(path.basename(entry)) &&
-          !STORES_THE_LAYER.includes(path.basename(entry))
+          !STORES_THE_LAYER.includes(path.basename(entry)) &&
+          !SEALS_THE_BAG.includes(path.basename(entry))
         );
       })
       .filter((entry) => {
@@ -99,5 +115,59 @@ describe('tool_context carriers', () => {
       .sort();
 
     assert.deepEqual(emitting, []);
+  });
+});
+
+/** The object literals `source` gives as an item's `payload`. */
+const payloadLiterals = (source) => {
+  return [...source.matchAll(/\bpayload: \{/g)].map((match) => {
+    const open = match.index + match[0].length - 1;
+    let depth = 0;
+    for (let at = open; at < source.length; at += 1) {
+      if (source[at] === '{') depth += 1;
+      if (source[at] === '}') depth -= 1;
+      if (depth === 0) return source.slice(open, at + 1);
+    }
+    return source.slice(open);
+  });
+};
+
+/** Whether a payload holds a serialized authority outside `sealValue`. */
+const holdsPlainAuthority = (source) => {
+  return payloadLiterals(source).some((literal) => {
+    return literal
+      .replace(/sealValue\(\s*await storedAuthority\(/g, '')
+      .includes('storedAuthority(');
+  });
+};
+
+/**
+ * A serialized authority holds an IAM token's layer, so a module that queues
+ * work puts one in an item only through `sealValue`.
+ */
+describe('queued authorities', () => {
+  test('an authority enters a queued item only sealed', () => {
+    const sources = fs.readdirSync(libDir).filter((entry) => {
+      return entry.endsWith('.ts');
+    });
+    assert.deepEqual(
+      sources.filter((entry) => {
+        return holdsPlainAuthority(code(path.join(libDir, entry)));
+      }),
+      []
+    );
+  });
+
+  test('the check finds one, however deep it sits', () => {
+    const item = (authority) => {
+      return `enqueue({ payload: { input: { a: 1, authority: ${authority} } } })`;
+    };
+    const stored = 'await storedAuthority({ projectId: 1 })';
+    assert.equal(holdsPlainAuthority(item(stored)), true);
+    assert.equal(holdsPlainAuthority(item(`sealValue(${stored})`)), false);
+    assert.equal(
+      holdsPlainAuthority(`create({ authority: ${stored} })`),
+      false
+    );
   });
 });

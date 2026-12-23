@@ -1,13 +1,10 @@
-import {
-  generatePublicId,
-  PUBLIC_ID_PREFIXES,
-} from '@naturali/engine-postgresdb';
 import type { LanguageModel, Tool } from 'ai';
 import createDebug from 'debug';
 import type { AuthUser } from 'src/Context';
 
 import { DomainError, notFound } from '../errors';
 import { type AgentAuthority, resolveAgentAuthority } from './agentAuthority';
+import { generationIdOf } from './agentGenerationArgs';
 import { resolveAgentForGeneration } from './agentGenerationRecovery';
 import { ownerProjectId, type TypedAgent } from './agentGenerationTypes';
 import { agentOwnKnowledge } from './agentKnowledge';
@@ -142,7 +139,7 @@ export type GenerationContext = {
  * the API answers with. (The resumed path reports it as an unrecoverable
  * pending generation instead — the one thing the two chains never shared.)
  */
-const resolveGenerationModel = async (args: {
+export const resolveGenerationModel = async (args: {
   agentId: string;
   typedAgent: TypedAgent;
   /** The turn's input, refused here when the model declares it cannot read it. */
@@ -272,6 +269,8 @@ const resolvePinnedToolContext = async (args: {
 };
 
 export type BuildGenerationContextArgs = {
+  /** Minted here when omitted. */
+  generationId?: string;
   agentId: string;
   projectIds?: number[];
   runProjectId?: number;
@@ -306,7 +305,7 @@ export type BuildGenerationContextArgs = {
   connectionNotice?: boolean;
 };
 
-const requireLiveAgent = async (args: {
+export const requireLiveAgent = async (args: {
   agentId: string;
   projectIds?: number[];
   runProjectId?: number;
@@ -379,6 +378,29 @@ const boundToolIds = (typedAgent: TypedAgent): string[] => {
   return splitToolBindings(readAgentToolBindings(typedAgent)).toolIds;
 };
 
+/** The authority the served agent acts under. */
+export const resolveServedAuthority = (args: {
+  agentId: string;
+  typedAgent: TypedAgent;
+  agentVersion: number;
+  toolContext?: Record<string, string> | null;
+}): Promise<AgentAuthority> => {
+  const { typedAgent } = args;
+  return resolveAgentAuthority({
+    agentId: args.agentId,
+    runAs: typedAgent.runAs,
+    policyIds: typedAgent.policyIds,
+    actorId: args.toolContext?.actor_id,
+    projectPublicId: typedAgent.project.publicId,
+    ownerProjectId: ownerProjectId(typedAgent),
+    // `typedAgent.version` is the live row's even when an archive is served.
+    servedVersion:
+      args.agentVersion === (typedAgent.version ?? 1)
+        ? null
+        : args.agentVersion,
+  });
+};
+
 /**
  * The authority the agent acts under and the messages it is sent, resolved
  * against that authority and the identity-pinned tool context.
@@ -392,19 +414,7 @@ const resolveTurnInput = async (
   }
 ) => {
   const { typedAgent, toolContext } = args;
-  const agentAuthority = await resolveAgentAuthority({
-    agentId: args.agentId,
-    runAs: typedAgent.runAs,
-    policyIds: typedAgent.policyIds,
-    actorId: toolContext?.actor_id,
-    projectPublicId: typedAgent.project.publicId,
-    ownerProjectId: ownerProjectId(typedAgent),
-    // `typedAgent.version` is the live row's even when an archive is served.
-    servedVersion:
-      args.agentVersion === (typedAgent.version ?? 1)
-        ? null
-        : args.agentVersion,
-  });
+  const agentAuthority = await resolveServedAuthority(args);
 
   const callerMessages = await resolveGenerationInputMessages({
     turnProjectId: typedAgent.project.id,
@@ -451,7 +461,7 @@ export const buildGenerationContext = async (
   // it onto any item it files — a tool-call approval's continuation is linked
   // back to this generation via `initiator_generation_id` — and so the knowledge
   // retrieval's embedding names the turn it was made for.
-  const generationId = generatePublicId(PUBLIC_ID_PREFIXES.generation);
+  const generationId = generationIdOf(args);
 
   const toolSurface = await resolveAgentToolSurface({
     agentId: args.agentId,

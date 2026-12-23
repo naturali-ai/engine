@@ -7,7 +7,7 @@ import {
   documentVersionStore,
   isWithdrawnConfig,
 } from './documentVersionSnapshot';
-import { emitDocumentRestored, isWithdrawn } from './documentWithdrawal';
+import { isWithdrawn } from './documentWithdrawal';
 import type { RequestPrincipal } from './principals';
 import { contentBytes } from './quotaStorage';
 import {
@@ -193,22 +193,13 @@ export const restoreDocumentVersion = async (args: {
   createdBy: RequestPrincipal | null;
   writer: Writer;
 }) => {
-  const document = await loadDocumentRef({ id: args.documentId });
-  const withdrawn = await isWithdrawn({ documentDbId: document.dbId });
-
   // Appends a new version rather than rewinding the counter, so a run citing
   // any version in between still resolves.
-  const restored = await documentVersionArchive.restoreVersion({
+  return documentVersionArchive.restoreVersion({
     resourceId: args.documentId,
     version: args.version,
     label: args.label,
     createdBy: args.createdBy,
     writer: args.writer,
   });
-
-  if (withdrawn) {
-    await emitDocumentRestored({ id: args.documentId });
-  }
-
-  return restored;
 };

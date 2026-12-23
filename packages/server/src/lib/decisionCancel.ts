@@ -3,13 +3,12 @@ import createDebug from 'debug';
 import { DomainError } from '../errors';
 import {
   announceDecision,
-  cancelOpen,
   type DecisionRow,
   decisions,
-  expirePending,
   mapDecision,
   type MappedDecision,
 } from './decisionRecord';
+import { cancelOpen, expirePending } from './decisionWrites';
 
 const log = createDebug('naturali-engine:decisions');
 

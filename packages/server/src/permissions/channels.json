@@ -1,0 +1,45 @@
+{
+  "module": "channels",
+  "operations": [
+    {
+      "operationId": "listChannelKinds",
+      "action": "channels:ListChannelKinds",
+      "description": "List the kinds of channel the deployment connects"
+    },
+    {
+      "operationId": "listChannels",
+      "action": "channels:ListChannels",
+      "description": "List channels in a project"
+    },
+    {
+      "operationId": "createChannel",
+      "action": "channels:CreateChannel",
+      "description": "Connect a channel"
+    },
+    {
+      "operationId": "getChannel",
+      "action": "channels:GetChannel",
+      "description": "Get a channel by ID"
+    },
+    {
+      "operationId": "updateChannel",
+      "action": "channels:UpdateChannel",
+      "description": "Update a channel, its credentials included"
+    },
+    {
+      "operationId": "deleteChannel",
+      "action": "channels:DeleteChannel",
+      "description": "Delete a channel and its conversations"
+    },
+    {
+      "operationId": "replaceChannelSystemTags",
+      "action": "channels:UpdateChannelSystemTags",
+      "description": "Replace a channel's system tags (unrestricted credential only)"
+    },
+    {
+      "operationId": "mergeChannelSystemTags",
+      "action": "channels:UpdateChannelSystemTags",
+      "description": "Merge a channel's system tags (unrestricted credential only)"
+    }
+  ]
+}

@@ -247,12 +247,16 @@ sweeper) emits a terminal event on the project event bus, deliverable through a
 | `documents.ingest_failed` | The ingestion settled in `status: failed`                         | `error` — the same object [`GET /documents/:id/status`](/docs/api/documents/get-document-status) reports |
 
 Both carry the document in `data` in REST shape. A re-ingest emits a fresh event
-each time it settles; a document stuck in `processing` emits nothing until the
-stall sweeper fails it (see [Stuck Ingestion Recovery](#stuck-ingestion-recovery)).
+each time it settles; a document still `processing` emits nothing until it
+settles (see [Stuck Ingestion Recovery](#stuck-ingestion-recovery)).
 
 ### Stuck Ingestion Recovery
 
-A document left in `processing` (or `pending`) by a dead worker is **self-recovered**: when read via [`GET /documents/:id`](/docs/api/documents/get-document) or [`GET /documents/:id/status`](/docs/api/documents/get-document-status) after no progress for `INGESTION_STALL_TIMEOUT_MS` (default 5 minutes), it transitions to `failed` with `error.code` `INGESTION_TIMEOUT`. Re-process it with the re-ingest endpoint below.
+A background ingest is an item of the server's database queue, committed with the document. Stopping a server or worker loses none: the ingest runs again and keeps what the document already holds, so a converter that answered is not called again and an embedded chunk is not embedded again. One interrupted at five attempts ends as `failed` with `INGESTION_FAILED`.
+
+A document runs one background ingest at a time. A re-ingest supersedes the one before it, which writes nothing more.
+
+An ingest nothing will run again, such as a `?wait=true` request whose server stopped, is settled on read: [`GET /documents/:id`](/docs/api/documents/get-document) or [`GET /documents/:id/status`](/docs/api/documents/get-document-status) after no progress for `INGESTION_STALL_TIMEOUT_MS` (default 5 minutes) moves the document to `failed` with `error.code` `INGESTION_TIMEOUT`. Re-process it with the re-ingest endpoint below.
 
 ### Re-ingesting a Document
 
@@ -268,7 +272,7 @@ A document left in `processing` (or `pending`) by a dead worker is **self-recove
 | `failed`     | Processing encountered an error. The `error` field on [`GET /documents/:id/status`](/docs/api/documents/get-document-status) describes it |
 | `withdrawn`  | Taken out of listings and knowledge search, with its chunks dropped — see [Withdrawal](#withdrawal)                                       |
 
-`error.code` values: `FILE_PARSE_FAILED` (no extractable text and no matching converter rule), `FILE_NOT_FOUND`, `INGESTION_TIMEOUT` (see [Stuck Ingestion Recovery](#stuck-ingestion-recovery)), `INGESTION_FAILED` (any other failure, its message kept); with an [Ingestion Rule](./ingestion-rules.md), also `CONVERTER_FAILED`, `CONVERTER_OUTPUT_INVALID`, and `CONVERSION_TIMEOUT`.
+`error.code` values: `FILE_PARSE_FAILED` (no extractable text and no matching converter rule), `FILE_NOT_FOUND`, `INGESTION_TIMEOUT` (see [Stuck Ingestion Recovery](#stuck-ingestion-recovery)), `INGESTION_FAILED` (any other failure, its message kept, or an ingest interrupted at every attempt); with an [Ingestion Rule](./ingestion-rules.md), also `CONVERTER_FAILED`, `CONVERTER_OUTPUT_INVALID`, and `CONVERSION_TIMEOUT`.
 
 Embedding concurrency is bounded (default 5 simultaneous requests).
 
@@ -448,15 +452,18 @@ List and search apply policy filters in SQL, so pagination counts are accurate. 
 
 ## Configuration
 
-| Environment Variable         | Required | Description                                                                                                                                                   |
-| ---------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FILES_STORAGE_DIR`          | Yes      | Directory where `.txt` files are written (shared with Files)                                                                                                  |
-| `EMBEDDING_PROVIDER`         | Yes      | Embedding backend: `ollama`, `openai`, or `bedrock`                                                                                                           |
-| `EMBEDDING_MODEL`            | Yes      | Model name, e.g. `qwen3-embedding:0.6b`                                                                                                                       |
-| `EMBEDDING_DIMENSIONS`       | Yes      | Vector dimensions — must match the model output, e.g. `1024`, and be at most `2000`                                                                           |
-| `OLLAMA_BASE_URL`            | No       | Ollama server URL, defaults to `http://localhost:11434`                                                                                                       |
-| `SYNC_INGESTION_MAX_BYTES`   | No       | Max file size (bytes) allowed for synchronous ingestion (`?wait=true`). Larger files return `413`. Defaults to `10485760` (10 MB).                            |
-| `INGESTION_STALL_TIMEOUT_MS` | No       | How long (ms) a document may stay in `pending`/`processing` with no progress before it is auto-failed with `INGESTION_TIMEOUT`. Defaults to `300000` (5 min). |
+| Environment Variable           | Required | Description                                                                                                                                                                                 |
+| ------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FILES_STORAGE_DIR`            | Yes      | Directory where `.txt` files are written (shared with Files)                                                                                                                                |
+| `EMBEDDING_PROVIDER`           | Yes      | Embedding backend: `ollama`, `openai`, or `bedrock`                                                                                                                                         |
+| `EMBEDDING_MODEL`              | Yes      | Model name, e.g. `qwen3-embedding:0.6b`                                                                                                                                                     |
+| `EMBEDDING_DIMENSIONS`         | Yes      | Vector dimensions — must match the model output, e.g. `1024`, and be at most `2000`                                                                                                         |
+| `OLLAMA_BASE_URL`              | No       | Ollama server URL, defaults to `http://localhost:11434`                                                                                                                                     |
+| `SYNC_INGESTION_MAX_BYTES`     | No       | Max file size (bytes) allowed for synchronous ingestion (`?wait=true`). Larger files return `413`. Defaults to `10485760` (10 MB).                                                          |
+| `INGESTION_STALL_TIMEOUT_MS`   | No       | How long (ms) a document the queue holds no ingest for may stay in `pending`/`processing` with no progress before it is auto-failed with `INGESTION_TIMEOUT`. Defaults to `300000` (5 min). |
+| `INGESTION_WORKER_CONCURRENCY` | No       | Maximum background ingests a process runs at once. Defaults to `20`.                                                                                                                        |
+| `INGESTION_WORKER_DISABLED`    | No       | Set to `true` to keep a process from running background ingests, leaving them to a dedicated worker.                                                                                        |
+| `INGESTION_WORKER_INTERVAL_MS` | No       | How often (ms) a process looks for ingests it was not just asked for. Defaults to `5000`.                                                                                                   |
 
 Ollama setup: `ollama pull qwen3-embedding:0.6b`, then set `EMBEDDING_PROVIDER=ollama`, `EMBEDDING_MODEL=qwen3-embedding:0.6b`, `EMBEDDING_DIMENSIONS=1024`, and (if not local) `OLLAMA_BASE_URL`.
 

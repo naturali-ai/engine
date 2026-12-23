@@ -225,6 +225,20 @@ export const readNullableTagBag = (
   return readTagBag(value);
 };
 
+const readPairsQuery = (args: {
+  name: 'tags' | 'system_tags';
+  raw: string | string[] | undefined;
+}): Record<string, string> | undefined => {
+  const pairs = parseTagPairs(args.raw);
+  if (pairs === null) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      `${args.name} must be \`key:value\` pairs, e.g. ${args.name}=team:finance`
+    );
+  }
+  return pairs;
+};
+
 /**
  * Reads the `?tags=key:value` list filter from a query string: the same bag a
  * JSON body carries, spelled as repeatable `key:value` pairs. A pair without a
@@ -234,14 +248,14 @@ export const readNullableTagBag = (
 export const readTagQuery = (
   raw: string | string[] | undefined
 ): Record<string, string> | undefined => {
-  const tags = parseTagPairs(raw);
-  if (tags === null) {
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      'tags must be `key:value` pairs, e.g. tags=team:finance'
-    );
-  }
-  return tags;
+  return readPairsQuery({ name: 'tags', raw });
+};
+
+/** {@link readTagQuery} for `?system_tags=`, on the platform's bag. */
+export const readSystemTagQuery = (
+  raw: string | string[] | undefined
+): SystemTags | undefined => {
+  return readPairsQuery({ name: 'system_tags', raw });
 };
 
 /**

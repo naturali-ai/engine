@@ -1,4 +1,5 @@
 import { db } from '../db';
+import type { Transaction } from './dbTransaction';
 import { evaluateLogic } from './jsonLogicMapping';
 import { resolveNextNodes } from './orchestrationGraph';
 import {
@@ -15,12 +16,15 @@ import type {
   OrchestrationNode,
 } from './orchestrations';
 import { mapOrchestrationRun } from './orchestrations';
+import { writeRunAtRest } from './tasksQueue';
 
 export const mapRunWithIncludes = async (
-  orchestrationRunId: number
+  orchestrationRunId: number,
+  options?: { transaction?: Transaction }
 ): Promise<MappedOrchestrationRun> => {
   const finalRun = await db.OrchestrationRun.findOne({
     where: { id: orchestrationRunId },
+    transaction: options?.transaction,
     include: [
       { model: db.Project, as: 'project' },
       { model: db.Orchestration, as: 'orchestration' },
@@ -143,6 +147,7 @@ export const updateRunRecord = async (args: {
   artifacts: Record<string, unknown>;
   output: Record<string, unknown>;
   traceId?: string | null;
+  transaction: Transaction;
 }): Promise<void> => {
   const {
     runRecord,
@@ -155,7 +160,7 @@ export const updateRunRecord = async (args: {
     traceId,
   } = args;
   const isTerminal = runStatus === 'completed' || runStatus === 'failed';
-  await runRecord.update({
+  const values = {
     status: runStatus,
     state,
     activeNodes:
@@ -174,6 +179,13 @@ export const updateRunRecord = async (args: {
     // Only fill once: the first trace produced by a traced node (e.g. an
     // `agent` node) becomes the run's trace_id and is never overwritten.
     ...(runRecord.traceId ? {} : traceId ? { traceId } : {}),
+  };
+  await writeRunAtRest({
+    runDbId: runRecord.id as number,
+    transaction: args.transaction,
+    write: (transaction) => {
+      return runRecord.update(values, { transaction });
+    },
   });
 };
 

@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import type { Transaction } from './dbTransaction';
 import { type Page, paginatedList } from './pagination';
 import { projectScopeWhere } from './projectScope';
 import { insertUniqueQuota } from './quotaCreation';
@@ -348,6 +349,18 @@ export const getQuota = async (args: {
   const quota = await findQuotaInstance(args);
   const currentUsage = await loadCurrentUsage({ quota, now: new Date() });
   return mapQuota(quota, currentUsage);
+};
+
+/** A quota a write holds, as `GET` answers it with the `usage` just read. */
+export const readWrittenQuota = async (args: {
+  quota: QuotaInstance;
+  usage: Awaited<ReturnType<typeof loadCurrentUsage>>;
+  transaction: Transaction | undefined;
+}): Promise<ReturnType<typeof mapQuota>> => {
+  return mapQuota(
+    await quotas.reload(args.quota, { transaction: args.transaction }),
+    args.usage
+  );
 };
 
 export const updateQuota = async (args: {

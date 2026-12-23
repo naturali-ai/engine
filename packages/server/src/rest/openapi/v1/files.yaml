@@ -709,6 +709,7 @@ paths:
         - FILE_HAS_DEPENDENTS
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
       x-iam-action: files:DeleteFile
@@ -829,6 +830,7 @@ paths:
       x-raises:
         - FILE_HAS_DEPENDENTS
         - FORBIDDEN
+        - INTERNAL_ERROR
         - NAME_CONFLICT
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
@@ -992,6 +994,7 @@ paths:
       description: Returns all tags attached to the file
       operationId: getFileTags
       x-raises:
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
       x-iam-action: files:GetFile
@@ -1035,6 +1038,7 @@ paths:
       description: Replaces all tags on the file with the provided tags
       operationId: replaceFileTags
       x-raises:
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
       x-iam-action: files:UpdateFileMetadata
@@ -1090,6 +1094,7 @@ paths:
       description: Merges provided tags into the file's existing tags (existing tags are preserved unless overridden)
       operationId: mergeFileTags
       x-raises:
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
       x-iam-action: files:UpdateFileMetadata
@@ -1149,6 +1154,7 @@ paths:
         Unrestricted credential only.
       operationId: replaceFileSystemTags
       x-raises:
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
       x-iam-action: files:UpdateFileSystemTags
@@ -1207,6 +1213,7 @@ paths:
         `system_tags`. Unrestricted credential only.
       operationId: mergeFileSystemTags
       x-raises:
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - VALIDATION_FAILED
       x-iam-action: files:UpdateFileSystemTags

@@ -85,15 +85,15 @@ export const retractMemory = async (args: {
       similarity: null,
       source: args.assertion,
     },
+    announce: async ({ memory, transaction }) => {
+      await emitMemoryEvent({
+        type: 'memories.retracted',
+        memoryStoreId: entry.memoryStoreId,
+        row: memory,
+        transaction,
+      });
+    },
   });
 
-  const mapped = mapMemory(await memories.reload(entry));
-
-  await emitMemoryEvent({
-    type: 'memories.retracted',
-    memoryStoreId: entry.memoryStoreId,
-    memory: mapped,
-  });
-
-  return mapped;
+  return mapMemory(await memories.reload(entry));
 };

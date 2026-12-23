@@ -32,6 +32,30 @@ const carriers = () => {
   });
 };
 
+/**
+ * How the registry says each carrier's grant is read: the policies its rows
+ * carry, or `derived` from what its own configuration names.
+ */
+const grantSources = () => {
+  const readings = registryBody(
+    'lib/resourceGrantCarriers.ts',
+    'RESOURCE_GRANT_READINGS'
+  );
+  return carriers().map((name) => {
+    if (readings.includes(`\n  ${name}: acting('${name}'),`)) {
+      return { name, source: 'policy_ids' };
+    }
+    const start = readings.indexOf(`\n  ${name}: {`);
+    const entry = readings.slice(start, readings.indexOf('\n  },', start));
+    assert.match(
+      entry,
+      /carrier: 'derived'/,
+      `${name} neither reads its policy_ids nor declares a derived grant`
+    );
+    return { name, source: 'derived' };
+  });
+};
+
 const serverFiles = fs
   .readdirSync(srcDir, { recursive: true })
   .filter((entry) => {
@@ -39,18 +63,28 @@ const serverFiles = fs
   });
 
 /**
- * A resource whose work runs under its own `policy_ids` must carry them on
- * every row, and every path starting its work goes through
+ * A resource's work runs under its own `policy_ids`, carried on every row, or
+ * under a grant the registry declares derived from its configuration. Either
+ * way every path starting its work goes through
  * `resourceWorkAuthority`, which checks what it starts against them.
  */
 describe('resource grants', () => {
-  test('every resource grant is a writer-rule carrier requiring policies', () => {
+  test('every resource grant is a writer-rule carrier', () => {
     const rule = registryBody('lib/writerRule.ts', 'WRITER_RULE_CARRIERS');
     assert.ok(carriers().length > 0);
-    for (const name of carriers()) {
-      const start = rule.indexOf(`\n  ${name}: {`);
-      assert.notEqual(start, -1, `${name} is not in WRITER_RULE_CARRIERS`);
-      const entry = rule.slice(start, rule.indexOf('\n  },', start));
+    for (const { name, source } of grantSources()) {
+      const entry = rule.split(/\n {2}(?=\w+: \{)/).find((candidate) => {
+        return candidate.startsWith(`${name}: {`);
+      });
+      assert.ok(entry, `${name} is not in WRITER_RULE_CARRIERS`);
+      if (source === 'derived') {
+        assert.doesNotMatch(
+          entry,
+          /policies/,
+          `${name} derives its grant, so it carries no policies`
+        );
+        continue;
+      }
       assert.match(
         entry,
         new RegExp(`policies: '${name}'`),
@@ -93,5 +127,57 @@ describe('resource grants', () => {
       );
     });
     assert.deepEqual(callers, []);
+  });
+});
+
+describe('derived grants', () => {
+  test('a grant is derived only through the registry', () => {
+    const derived = grantSources().flatMap(({ name, source }) => {
+      return source === 'derived' ? [name] : [];
+    });
+    const source = code('lib/resourceGrants.ts');
+    const table = source.match(
+      /const \w+: Record<\s*DerivedGrantCarrier,[\s\S]*?= \{\n([\s\S]*?)\n\};/
+    );
+    assert.ok(table, 'no Record<DerivedGrantCarrier, …> in resourceGrants.ts');
+    const readers = [...table[1].matchAll(/^ {2}(\w+): (\w+),$/gm)];
+    assert.deepEqual(
+      readers.map((reader) => {
+        return reader[1];
+      }),
+      derived
+    );
+    for (const [, , reader] of readers) {
+      const importers = serverFiles.filter((entry) => {
+        return (
+          new RegExp(`\\b${reader}\\b`).test(code(entry)) &&
+          !new RegExp(`export const ${reader}\\b`).test(code(entry))
+        );
+      });
+      assert.deepEqual(importers, ['lib/resourceGrants.ts']);
+    }
+    const builders = serverFiles.filter((entry) => {
+      return /\w+GrantDocument = /.test(code(entry));
+    });
+    assert.equal(builders.length, readers.length + 1);
+  });
+
+  test('iam.md §Derived grants lists every one', () => {
+    const doc = fs.readFileSync(
+      path.join(repoRoot, 'packages/website/docs/modules/iam.md'),
+      'utf-8'
+    );
+    const start = doc.indexOf('\n### Derived grants\n');
+    assert.notEqual(start, -1);
+    const section = doc.slice(start, doc.indexOf('\n### ', start + 1));
+    const documented = [
+      ...section.matchAll(/^\| \[[^\]]+\]\(\.\/([\w-]+)\.md/gm),
+    ].map((match) => {
+      return match[1];
+    });
+    const derived = grantSources().flatMap(({ name, source }) => {
+      return source === 'derived' ? [name] : [];
+    });
+    assert.deepEqual(documented, derived);
   });
 });

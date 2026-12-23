@@ -1,9 +1,10 @@
+import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
 import {
-  droppedEventCount,
-  eventBus,
-  type NaturaliEngineEvent,
-} from 'src/lib/eventBus';
+  ANNOUNCE_GRACE_MS,
+  settledGenerationsQueue,
+} from 'src/lib/generationEvents';
 import * as generationsModule from 'src/lib/generations';
+import { drainQueue } from 'src/lib/queue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import {
@@ -215,23 +216,39 @@ describe('generation lifecycle events', () => {
       expect(wire(events[0])).toEqual(await readGeneration(generationId));
     });
 
-    test('an unreadable record drops the event without failing the turn', async () => {
-      const agentId = await createAgent({ name: 'Dropped Event Agent' });
+    test('an unreadable record leaves the event to the held item, once', async () => {
+      const agentId = await createAgent({ name: 'Held Event Agent' });
       stub.reply(textCompletion('still answered'));
-      const before = droppedEventCount({ stage: 'generation_lookup' });
       // Sanctioned force-failure: drives the `.catch` around the record read
       // the event carries; the turn itself runs for real.
       jest
-        .spyOn(generationsModule, 'getGeneration')
-        .mockRejectedValueOnce(new Error('db unavailable'));
+        .spyOn(generationsModule, 'readWrittenGeneration')
+        .mockRejectedValueOnce(new Error('db unavailable'))
+        .mockRejectedValueOnce(new Error('db still unavailable'));
 
-      const res = await generate(agentId);
+      const { generationId, events } = await captureEvents({
+        type: 'generations.completed',
+        action: async () => {
+          const res = await generate(agentId);
+          expect(res.status).toBe(200);
+          expect(res.body.status).toBe('completed');
+          const failing = new Date(Date.now() + 2 * ANNOUNCE_GRACE_MS);
+          expect(
+            await drainQueue({ queue: settledGenerationsQueue, now: failing })
+          ).toBe(1);
+          const now = new Date(failing.getTime() + 2 * ANNOUNCE_GRACE_MS);
+          expect(
+            await drainQueue({ queue: settledGenerationsQueue, now })
+          ).toBe(1);
+          expect(
+            await drainQueue({ queue: settledGenerationsQueue, now })
+          ).toBe(0);
+          return res.body.id;
+        },
+      });
 
-      expect(res.status).toBe(200);
-      expect(res.body.status).toBe('completed');
-      expect(droppedEventCount({ stage: 'generation_lookup' })).toBe(
-        before + 1
-      );
+      expect(events).toHaveLength(1);
+      expect(wire(events[0])).toEqual(await readGeneration(generationId));
     });
   });
 

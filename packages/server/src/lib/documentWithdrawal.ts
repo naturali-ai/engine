@@ -2,12 +2,12 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { emitDocumentLifecycleEvent } from './documentLoaders';
 import { mapDocument } from './documentMapper';
 import {
   buildWithdrawnConfigSnapshot,
   documentVersionStore,
 } from './documentVersionSnapshot';
-import { emitResourceEvent } from './eventBus';
 import { assertCallerPath } from './filePaths';
 import { toResourceRef } from './resourceVersions';
 import { WITHDRAWN_STATUS } from './systemPathScope';
@@ -97,21 +97,17 @@ export const withdrawDocument = async (
       });
       return { row: doc, after: buildWithdrawnConfigSnapshot() };
     },
+    announce: ({ transaction }) => {
+      return emitDocumentLifecycleEvent({
+        type: 'documents.withdrawn',
+        doc,
+        data: mapDocument(doc),
+        transaction,
+      });
+    },
   });
 
-  const mapped = mapDocument(doc);
-
-  emitResourceEvent({
-    type: 'documents.withdrawn',
-    projectId: doc.file?.project?.id as number,
-    projectPublicId: doc.file?.project?.publicId,
-    resourceType: 'document',
-    resourceId: doc.publicId,
-    path: doc.file?.path,
-    data: mapped,
-  });
-
-  return mapped;
+  return mapDocument(doc);
 };
 
 /** Whether the document's current version is a tombstone. */
@@ -123,23 +119,4 @@ export const isWithdrawn = async (args: {
     attributes: ['status'],
   });
   return document?.status === WITHDRAWN_STATUS;
-};
-
-/** Emitted once a withdrawn document's content is back in the index. */
-export const emitDocumentRestored = async (args: {
-  id: string;
-}): Promise<void> => {
-  const doc = await loadDocument(args.id);
-  /* istanbul ignore next -- the restore just wrote it. */
-  if (!doc) return;
-
-  emitResourceEvent({
-    type: 'documents.restored',
-    projectId: doc.file?.project?.id as number,
-    projectPublicId: doc.file?.project?.publicId,
-    resourceType: 'document',
-    resourceId: doc.publicId,
-    path: doc.file?.path,
-    data: mapDocument(doc),
-  });
 };

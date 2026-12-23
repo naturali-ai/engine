@@ -31,6 +31,7 @@ components:
         - ingestion_rule
         - memory_rule
         - playbook_version
+        - channel
       description: >-
         What kind of principal acted. `user` and `api_key` are authenticated
         callers, and the id is the user's (`user_…`) or the key's own
@@ -45,7 +46,8 @@ components:
         (`retention_sweep`, `zero_retention`). `eval`, `decider`,
         `ingestion_rule`, `memory_rule` and `playbook_version` are that
         resource's work running under its own `policy_ids` when nobody
-        started it, the id its own.
+        started it, the id its own. `channel` is a channel answering a message
+        under the agents it names (`chan_…`).
       example: user
     ActingPrincipalType:
       type: string
@@ -59,6 +61,7 @@ components:
         - ingestion_rule
         - memory_rule
         - playbook_version
+        - channel
       description: >-
         The `PrincipalType` values a credential or stored work acts as, and so
         every type a request naming the acting principal can carry (an

@@ -2,6 +2,8 @@ import createDebug from 'debug';
 import { db } from 'src/db';
 
 import { notFound } from '../errors';
+import type { Transaction } from './dbTransaction';
+import { currentCausationChain } from './eventCausation';
 import { paginatedList } from './pagination';
 import { registerResourceFieldMap } from './policyCompiler';
 import { resourceWorkAuthority } from './resourceWork';
@@ -11,6 +13,9 @@ import {
   type StoredError,
   toStoredError,
 } from './storedError';
+import { enqueueFiring } from './triggerFiringQueue';
+import type { FiringOutcome } from './triggerFiringTargets';
+import { announceFiringSettled } from './triggerFiringWait';
 import {
   parseWorkAuthority,
   storedAuthority,
@@ -69,91 +74,92 @@ const firingIncludes = () => {
   ];
 };
 
-/**
- * Creates a firing record in the `queued` state with the effective input
- * snapshot. The dispatcher transitions it to `running` and then a terminal
- * state. Returns the raw instance so the dispatcher can finalize it.
- */
-export const createFiringRecord = async (args: {
+/** What a firing's row is written with. */
+export type NewFiring = {
   triggerId: number;
   projectId: number;
   source: string;
   input: Record<string, unknown> | null;
   /** See `TriggerFiring.idempotencyKey`. */
   idempotencyKey?: string | null;
-  /** Set only by the event path; see `TriggerFiring.causationChain`. */
-  causationChain?: readonly string[] | null;
-  /**
-   * How long the writer claims the firing for. Taken at insert because the
-   * writer attempts the dispatch immediately, so a concurrent sweep must not
-   * pick the same row up for a second, parallel run.
-   */
-  leaseExpiresAt?: Date | null;
+  /** See `TriggerFiring.causationChain`. */
+  causationChain: readonly string[];
   /** What the firing runs under; null records a firing refused before it had one. */
   authority: WorkAuthority | null;
-}): Promise<InstanceType<(typeof db)['TriggerFiring']>> => {
-  const firing = await db.TriggerFiring.create({
-    authority: await storedAuthority({
-      authority: args.authority,
-      projectId: args.projectId,
-    }),
-    triggerId: args.triggerId,
-    projectId: args.projectId,
-    source: args.source,
-    status: 'queued',
-    input: args.input,
-    result: null,
-    error: null,
-    idempotencyKey: args.idempotencyKey ?? null,
-    causationChain: args.causationChain ? [...args.causationChain] : null,
-    attempts: 0,
-    leaseExpiresAt: args.leaseExpiresAt ?? null,
-    startedAt: null,
-    completedAt: null,
-  });
+  /** The caller's own, which waits sealed with the firing's item. */
+  toolContext?: Record<string, string> | null;
+  /** Why it never reaches its target: the row is written terminal. */
+  refusal?: StoredError;
+};
+
+type FiringInstance = InstanceType<(typeof db)['TriggerFiring']>;
+
+/**
+ * Writes a firing with the queue item that runs it, both or neither; a refused
+ * one is written terminal and has none. The only writer of the row
+ * (`tests/harness/triggerFiringWrites.test.mjs`).
+ */
+export const createFiringRecord = async (
+  args: NewFiring & { transaction?: Transaction }
+): Promise<FiringInstance> => {
+  const authority = await storedAuthority(args);
+  const write = async (transaction: Transaction): Promise<FiringInstance> => {
+    const firing = await db.TriggerFiring.create(
+      {
+        authority,
+        triggerId: args.triggerId,
+        projectId: args.projectId,
+        source: args.source,
+        status: args.refusal ? 'failed' : 'queued',
+        input: args.input,
+        result: null,
+        error: args.refusal ?? null,
+        idempotencyKey: args.idempotencyKey ?? null,
+        causationChain: [...args.causationChain],
+        startedAt: null,
+        completedAt: args.refusal ? new Date() : null,
+      },
+      { transaction }
+    );
+    if (!args.refusal) {
+      await enqueueFiring({
+        firingId: firing.publicId,
+        toolContext: args.toolContext,
+        transaction,
+      });
+    }
+    return firing;
+  };
+  const firing = await (args.transaction
+    ? write(args.transaction)
+    : db.sequelize.transaction(write));
   log('createFiringRecord: id=%s source=%s', firing.publicId, args.source);
   return firing;
 };
 
-export const finalizeFiringCompleted = async (args: {
-  firing: InstanceType<(typeof db)['TriggerFiring']>;
-  result: Record<string, unknown>;
-}) => {
-  args.firing.status = 'completed';
-  args.firing.result = args.result;
-  args.firing.completedAt = new Date();
-  // Released explicitly: a sweep may have taken the lease with a conditional
-  // UPDATE this instance never saw, and a terminal firing is never redelivered.
-  args.firing.leaseExpiresAt = null;
-  await args.firing.save();
+const OPEN_FIRING_STATUSES = ['queued', 'running'];
+
+export const isOpenFiring = (firing: FiringInstance): boolean => {
+  return OPEN_FIRING_STATUSES.includes(firing.status);
 };
 
-export const finalizeFiringFailed = async (args: {
-  firing: InstanceType<(typeof db)['TriggerFiring']>;
-  error: StoredError;
-}) => {
-  args.firing.status = 'failed';
-  args.firing.error = args.error;
-  args.firing.completedAt = new Date();
-  args.firing.leaseExpiresAt = null;
-  await args.firing.save();
-};
-
-/**
- * Re-reads a firing the caller already holds, with the associations
- * `mapTriggerFiring` needs to resolve the trigger/project public ids.
- *
- * A `reload` rather than a lookup by id, because the caller has the instance:
- * there is no "not found" case to branch on — Sequelize throws if the row is
- * gone, and the one caller re-reads a row it just wrote inside a `try` that
- * falls back to the in-memory instance. A lookup returning `null` only added a
- * branch no entry point can reach.
- */
-export const reloadFiring = async (args: {
-  firing: InstanceType<(typeof db)['TriggerFiring']>;
-}) => {
-  await args.firing.reload({ include: firingIncludes() });
-  return mapTriggerFiring(args.firing);
+/** Settles a firing once: a later outcome changes nothing. */
+export const settleFiring = async (args: {
+  firing: FiringInstance;
+  outcome: FiringOutcome;
+}): Promise<void> => {
+  const { firing, outcome } = args;
+  const failed = 'error' in outcome;
+  await db.TriggerFiring.update(
+    {
+      ...outcome,
+      status: failed ? 'failed' : 'completed',
+      completedAt: new Date(),
+    },
+    { where: { id: firing.id as number, status: OPEN_FIRING_STATUSES } }
+  );
+  log('settleFiring: id=%s failed=%s', firing.publicId, failed);
+  announceFiringSettled(firing.publicId);
 };
 
 /**
@@ -254,24 +260,28 @@ export const triggerAuthorityIn = async (args: {
 export const recordRefusedFiring = async (args: {
   trigger: InstanceType<(typeof db)['Trigger']>;
   source: 'schedule' | 'event';
+  /** Marks an event's (event, trigger) pair as answered. */
+  idempotencyKey?: string;
   input: Record<string, unknown> | null;
   error: unknown;
+  /** The write that answers for the firing, such as its schedule's advance. */
+  transaction?: Transaction;
 }): Promise<void> => {
   log(
     'recordRefusedFiring: trigger=%s source=%s',
     args.trigger.publicId,
     args.source
   );
-  const firing = await createFiringRecord({
+  await createFiringRecord({
     triggerId: args.trigger.id as number,
     projectId: args.trigger.projectId as number,
     source: args.source,
+    idempotencyKey: args.idempotencyKey,
     input: args.input,
+    causationChain: currentCausationChain(),
     authority: null,
-  });
-  await finalizeFiringFailed({
-    firing,
-    error: toStoredError({
+    transaction: args.transaction,
+    refusal: toStoredError({
       error: args.error,
       opaque: INTERNAL_FAILURE,
       label: 'trigger firing',

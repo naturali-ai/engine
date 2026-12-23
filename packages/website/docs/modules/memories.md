@@ -525,8 +525,22 @@ The custom `prompt` controls *what* to extract, not the response format; the ser
 
 - Each write appends an [assertion](#assertions) with `mechanism: "rule"`, the rule's `rule_id`, and the turn's `generation_id`. The principal is the **source agent**.
 - Memories from a conversation turn carry `source_type: "conversation"` and its id in `source_id`; a bare agent generation has no conversation, so those read `manual`.
-- Rules bound to `generations.completed` record a summary on the originating generation's `extraction` field ([Generations](./generations.md) API), keyed by rule id: `{ "mrule_…": { candidates, created, superseded, skipped } }`. A store can have several rules, so one flat pair of counts could not say which produced them. Firings on `conversation_messages.generated` are visible in the assertion ledger, like every other write.
+- Rules bound to `generations.completed` record a summary on the originating generation's `extraction` field ([Generations](./generations.md) API), keyed by rule id: `{ "mrule_…": { candidates, created, superseded, skipped } }`. A store can have several rules, so one flat pair of counts could not say which produced them. Each rule is added as it finishes. Firings on `conversation_messages.generated` are visible in the assertion ledger, like every other write.
+- A rule that could not finish records an `error` (`{ code, message }`) beside the counts it reached, whichever event it reads.
 - A rule never blocks or fails the turn it reads: a handler that throws, times out, or answers with nonsense contributes nothing.
+
+#### If a worker stops
+
+Each rule a turn matches runs on its own in the background, on any process, and outlives the one that ran the turn:
+
+- The handler is called once. A run interrupted before the call starts again; one interrupted after it, before the answer is recorded, ends as `MEMORY_RULE_INTERRUPTED`, since the model may have been billed.
+- The answer is recorded before any fact is written, so a retry goes on from the first fact not written and never asks the handler again.
+- The turns of one conversation owner (or of one conversation with no owner) write to a store in the order they ended.
+- A rule deleted before its run, or disabled before its handler is called, contributes nothing.
+
+The turn's reply and the handler's answer are held encrypted until the run needs them no more, and [purging the generation's or the trace's content](./traces.md#content-purge) drops the runs still waiting. A [zero-retention](./traces.md#zero-retention-mode) turn's are never written: its rules run from memory, and a process that stops loses them.
+
+Background runs follow [`EVENT_WORKER_INTERVAL_MS` and `EVENT_WORKER_DISABLED`](./webhooks.md#configuration).
 
 #### Loop guard
 

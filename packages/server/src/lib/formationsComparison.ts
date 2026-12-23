@@ -27,6 +27,8 @@ export type PropertyComparison = {
   comparable: (properties: Record<string, unknown>) => Record<string, unknown>;
   /** Properties that compare equal whatever the other side holds. */
   settled: ReadonlySet<string>;
+  /** Object properties whose live value may hold keys no deploy declared. */
+  extended: readonly string[];
 };
 
 /** One resource of the formation's last successful deploy, and what it resolved from. */
@@ -177,6 +179,7 @@ export const buildPropertyComparison = (args: {
   ) => Record<string, unknown>;
   writeOnlyProperties: readonly string[];
   settled: ReadonlySet<string>;
+  extended?: readonly string[];
 }): PropertyComparison => {
   const writeOnly = new Set(args.writeOnlyProperties);
   return {
@@ -194,6 +197,7 @@ export const buildPropertyComparison = (args: {
       );
     },
     settled: args.settled,
+    extended: args.extended ?? [],
   };
 };
 
@@ -213,5 +217,6 @@ export const propertyComparisonFor = (args: {
     },
     writeOnlyProperties: module?.writeOnlyProperties ?? [],
     settled: settledWriteOnlyProperties(args),
+    extended: module?.extendedProperties ?? [],
   });
 };

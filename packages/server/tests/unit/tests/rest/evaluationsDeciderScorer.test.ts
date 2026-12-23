@@ -5,6 +5,7 @@ import { db } from 'src/db';
 import { drainEvalQueueOnce } from 'src/lib/evaluationWorker';
 
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
+import { evalTaskRows } from '../../fixtures/queuedTasks';
 import { mockCreateGeneration } from '../../setupTestsAfterEnv';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
@@ -302,7 +303,7 @@ describe('Evaluations — decider scorers', () => {
 
   afterEach(async () => {
     jest.clearAllMocks();
-    await db.EvalRunTask.destroy({ where: {}, truncate: true });
+    await evalTaskRows.destroy({ where: {} });
   });
 
   describe('POST /api/v1/evals with a decider scorer', () => {

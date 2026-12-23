@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 
 import { db } from 'src/db';
 import { actorTokenAudience } from 'src/lib/actorIssuer';
-import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { flushPlaybookExecutions } from 'src/lib/playbookWorker';
 
 import { approvalAnswer, openApproval } from '../../fixtures/approvalDecisions';
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';

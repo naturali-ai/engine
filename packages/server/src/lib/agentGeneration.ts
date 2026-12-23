@@ -14,10 +14,7 @@ import {
 } from './agentGenerationContext';
 import { buildDepthGuardIfExhausted } from './agentGenerationRecovery';
 import type { GenerationResult } from './agentGenerationTypes';
-import { runNonStreamGeneration } from './agentNonStreamGeneration';
-import { runStreamGeneration } from './agentStreamGeneration';
-import type { TextDeltaSink } from './answerTextDeltas';
-import { outliveCaller } from './callerSignal';
+import type { Transaction } from './dbTransaction';
 import { DECIDER_USAGE_SOURCE } from './deciderQuestions';
 import { EVAL_USAGE_SOURCE } from './evaluationRunExecution';
 import { SCORER_USAGE_SOURCE } from './evaluationToolScorer';
@@ -25,6 +22,7 @@ import { isFileClaimRefusal } from './fileLifetime';
 import type { GenerationConversation } from './generationAttribution';
 import { withOriginSession, withServedActor } from './generationAttribution';
 import { type ChainLineage, resolveChainOrRefuse } from './generationChain';
+import { runRecordedTurn } from './generationDispatch';
 import {
   claimKeyedGeneration,
   type GenerationIdempotency,
@@ -35,17 +33,18 @@ import {
   assertTurnHasMessage,
   type GenerationInputMessage,
 } from './generationInputMessages';
-import { recordGenerationFailure } from './generationLifecycle';
 import { provenanceForNewRow } from './generationProvenance';
+import { enqueueGeneration } from './generationQueue';
 import { createGenerationRecord } from './generations';
 import { gateGenerationStart } from './generationStartGate';
 import { loggableError } from './loggableError';
-import { assertStreamingSupportsOutputSchema } from './outputSchema';
 import { assertGenerationProjectAcceptsWork } from './projectPause';
+import { queuedTurnOf } from './queuedTurn';
 import { quotaBreachError } from './quotaEnforcement';
 import { checkGenerationQuota } from './quotaGates';
 import { admitSharedCall } from './shareCaps';
 import { assertValidToolContext } from './toolContext';
+import { resolveTraceContentModeForAgent } from './traceContentPolicy';
 import { isUniqueViolation } from './uniqueViolation';
 import type { WorkAuthority } from './workAuthority';
 
@@ -53,47 +52,9 @@ const log = createDebug('naturali-engine:generation');
 
 export type { GenerationResult };
 
-// ── Create Generation ─────────────────────────────────────────────────────
-
-const dispatchGeneration = (args: {
-  stream: boolean | undefined;
-  ctx: GenerationContext;
-  traceId: string;
-  agentId: string;
-  parentTraceId?: string | null;
-  rootTraceId?: string | null;
-  abortSignal?: AbortSignal;
-  onTextDelta?: TextDeltaSink;
-}): Promise<GenerationResult | ReadableStream> => {
-  const turn = {
-    model: args.ctx.model,
-    allMessages: args.ctx.allMessages,
-    resolvedTools: args.ctx.resolvedTools,
-    toolsAuthority: args.ctx.toolsAuthority,
-    typedAgent: args.ctx.typedAgent,
-    toolChoice: args.ctx.toolChoice,
-    generationId: args.ctx.generationId,
-    traceId: args.traceId,
-    agentId: args.agentId,
-    parentTraceId: args.parentTraceId ?? null,
-    rootTraceId: args.rootTraceId ?? null,
-    toolContext: args.ctx.toolContext ?? null,
-    remainingDepth: args.ctx.remainingDepth ?? null,
-    connectionNotice: args.ctx.connectionNotice,
-    provenance: args.ctx.provenance,
-    replayed: args.ctx.replayed,
-    abortSignal: args.abortSignal,
-    citesSources: args.ctx.citesSources,
-  };
-  if (!args.stream) {
-    return runNonStreamGeneration({ ...turn, onTextDelta: args.onTextDelta });
-  }
-  assertStreamingSupportsOutputSchema(args.ctx.typedAgent.outputSchema);
-  return runStreamGeneration(turn);
-};
-
 /** What {@link resolveContextAndRecord} needs to build a turn and record it. */
 type ResolveContextArgs = {
+  generationId?: string;
   agentId: string;
   projectIds?: number[];
   runProjectId?: number;
@@ -126,6 +87,8 @@ type ResolveContextArgs = {
   model?: string;
   timezone?: unknown;
   connectionNotice?: boolean;
+  /** Leaves the turn to the queue, in the transaction that records it. */
+  background: boolean;
 };
 
 /** The generation, and its tool call, whose turn made the request. */
@@ -136,10 +99,39 @@ const callerGenerationOf = (authUser: AuthUser | undefined) => {
   };
 };
 
+/**
+ * How the turn is left to the queue, or undefined for one that runs in this
+ * process: a turn a caller waits on, and a zero-retention one, whose content
+ * is written nowhere.
+ */
+const enqueueOf = async (args: {
+  request: ResolveContextArgs;
+  ctx: GenerationContext;
+}) => {
+  const { ctx, request } = args;
+  if (!request.background) return undefined;
+  const projectId = ctx.typedAgent.project.id;
+  const mode = await resolveTraceContentModeForAgent({
+    projectDbId: projectId,
+    agentPublicId: request.agentId,
+  });
+  if (mode === 'none') return undefined;
+  return (transaction: Transaction) => {
+    return enqueueGeneration({
+      generationId: ctx.generationId,
+      projectId,
+      turn: queuedTurnOf({ request, ctx }),
+      authority: request.authority,
+      transaction,
+    });
+  };
+};
+
 const resolveContextAndRecord = async (
   args: ResolveContextArgs
-): Promise<GenerationContext> => {
+): Promise<{ ctx: GenerationContext; queued: boolean }> => {
   const ctx = await buildGenerationContext({
+    generationId: args.generationId,
     agentId: args.agentId,
     projectIds: args.projectIds,
     runProjectId: args.runProjectId,
@@ -168,8 +160,11 @@ const resolveContextAndRecord = async (
     connectionNotice: args.connectionNotice,
   });
 
+  const enqueue = await enqueueOf({ request: args, ctx });
+
   // Awaited so the record reliably exists before the generation runs and a
-  // failure can be persisted on it. Creation failures are non-fatal.
+  // failure can be persisted on it. Creation failures are non-fatal, but for a
+  // queued turn: its item is written with the record.
   await createGenerationRecord({
     publicId: ctx.generationId,
     projectId: ctx.typedAgent.project.id as number,
@@ -218,12 +213,15 @@ const resolveContextAndRecord = async (
     attachedSources: ctx.attachedSources,
     provenance: provenanceForNewRow(ctx.provenance),
     idempotency: args.idempotency,
+    enqueue,
     ...callerGenerationOf(args.authUser),
   }).catch((error) => {
+    if (enqueue) throw error;
     // Write failures that must not be swallowed: a claimed key or a claimed
-    // single-use file means another generation already owns it.
+    // single-use file means another generation already owns it, and a starter
+    // that named the generation finds it by its record.
     if (args.idempotency && isUniqueViolation(error)) throw error;
-    if (isFileClaimRefusal(error)) throw error;
+    if (args.generationId || isFileClaimRefusal(error)) throw error;
     log(
       'resolveContextAndRecord: failed to create generation record generationId=%s error=%o',
       ctx.generationId,
@@ -231,7 +229,7 @@ const resolveContextAndRecord = async (
     );
   });
 
-  return ctx;
+  return { ctx, queued: enqueue !== undefined };
 };
 
 export type { CreateGenerationArgs };
@@ -246,7 +244,13 @@ export type { CreateGenerationArgs };
  */
 type GenerationPrep =
   | { kind: 'short_circuit'; result: GenerationResult }
-  | ({ kind: 'ready'; ctx: GenerationContext; traceId: string } & ChainLineage);
+  | ({
+      kind: 'ready';
+      ctx: GenerationContext;
+      traceId: string;
+      /** An item of the queue starts the turn. */
+      queued: boolean;
+    } & ChainLineage);
 
 /**
  * Before any context building or provider call, so a breached budget meters
@@ -279,7 +283,8 @@ const admitWithinQuota = async (args: CreateGenerationArgs): Promise<void> => {
 };
 
 const prepareGeneration = async (
-  request: CreateGenerationArgs
+  request: CreateGenerationArgs,
+  { background }: { background: boolean } = { background: false }
 ): Promise<GenerationPrep> => {
   const args = withOriginSession(withServedActor(request));
   // Rejects a key that could not become a header before any provider call or
@@ -321,7 +326,8 @@ const prepareGeneration = async (
 
   await admitWithinQuota(args);
 
-  const ctx = await resolveContextAndRecord({
+  const { ctx, queued } = await resolveContextAndRecord({
+    generationId: args.generationId,
     agentId: args.agentId,
     projectIds: args.projectIds,
     runProjectId: args.runProjectId,
@@ -352,28 +358,10 @@ const prepareGeneration = async (
     model: args.model,
     timezone: args.timezone,
     connectionNotice: args.connectionNotice,
+    background,
   });
 
-  return { kind: 'ready', ctx, traceId, ...lineage };
-};
-
-/**
- * The prep for a new generation, or the replay of the one the request's key
- * already names.
- */
-const claimGeneration = (args: RequestedGenerationArgs) => {
-  return claimKeyedGeneration({ request: args, prepare: prepareGeneration });
-};
-
-/**
- * The project a failed turn belongs to, where `recordGenerationFailure`
- * announces the failure.
- */
-const failureProject = (ctx: GenerationContext) => {
-  return {
-    projectId: ctx.typedAgent.project.id,
-    replayed: ctx.replayed,
-  };
+  return { kind: 'ready', ctx, traceId, queued, ...lineage };
 };
 
 const runPreparedGeneration = async (args: {
@@ -382,36 +370,19 @@ const runPreparedGeneration = async (args: {
 }): Promise<GenerationResult | ReadableStream> => {
   const { request, prep } = args;
   if (prep.kind === 'short_circuit') return prep.result;
-  const { ctx, traceId, parentTraceId, rootTraceId } = prep;
 
   log(
     'createGeneration: agentId=%s stream=%s',
     request.agentId,
     request.stream
   );
-
-  try {
-    await request.onRecorded?.({ generationId: ctx.generationId, traceId });
-    return await dispatchGeneration({
-      stream: request.stream,
-      ctx,
-      traceId,
-      agentId: request.agentId,
-      parentTraceId,
-      rootTraceId,
-      abortSignal: request.abortSignal,
-      onTextDelta: request.onTextDelta,
-    });
-  } catch (error) {
-    throw await recordGenerationFailure({
-      generationId: ctx.generationId,
-      traceId,
-      error,
-      model: ctx.model,
-      ...failureProject(ctx),
-      stepsAlreadySpent: 0,
-    });
-  }
+  return runRecordedTurn({
+    turn: { ...prep, agentId: request.agentId },
+    stream: request.stream,
+    abortSignal: request.abortSignal,
+    onTextDelta: request.onTextDelta,
+    onRecorded: request.onRecorded,
+  });
 };
 
 export const createGeneration = async (
@@ -431,82 +402,24 @@ export const createGeneration = async (
 export const createIdempotentGeneration = async (
   args: RequestedGenerationArgs & { idempotencyKey: string }
 ): Promise<GenerationResult | ReadableStream | ReplayedGeneration> => {
-  const prep = await claimGeneration(args);
+  const prep = await claimKeyedGeneration({
+    request: args,
+    prepare: prepareGeneration,
+  });
   if (prep.kind === 'replay') return prep.replayed;
   return runPreparedGeneration({ request: args, prep });
 };
 
-/** The handle a background generation hands back in place of a result. */
-export type AcceptedGeneration = {
-  id: string;
-  traceId: string;
-  status: 'accepted';
-};
-
 /**
- * Starts a generation and returns as soon as it is admitted, leaving the
- * provider call to run in the background. The caller polls
- * `GET /generations/{id}` with the returned id, which is why the prep phase —
- * including the `running` record write — is awaited first: a handle that
- * raced the record would 404 on the caller's first poll.
- *
- * A failure after admission is recorded on the generation record (the caller
- * reads it as `status: failed`), never rethrown — there is no request left to
- * receive it. It outlives its caller from the claim on.
+ * The recorded turn of a generation no caller waits for, left to the queue
+ * unless its content may not be written. `startGeneration` runs or hands it over.
  */
-export const startGeneration = (
-  args: RequestedGenerationArgs
-): Promise<AcceptedGeneration> => {
-  return outliveCaller(async (): Promise<AcceptedGeneration> => {
-    const prep = await claimGeneration(args);
-    if (prep.kind === 'replay') return prep.replayed;
-    if (prep.kind === 'short_circuit') {
-      // The depth guard already produced a terminal record; hand back its ids so
-      // the caller polls the same generation it would have received inline.
-      return {
-        id: prep.result.id,
-        traceId: prep.result.traceId,
-        status: 'accepted',
-      };
-    }
-    const { ctx, traceId, parentTraceId, rootTraceId } = prep;
-
-    log(
-      'startGeneration: agentId=%s generationId=%s',
-      args.agentId,
-      ctx.generationId
-    );
-
-    void dispatchGeneration({
-      // Streaming needs the request that is already being answered, so a
-      // background generation is never a stream; the route rejects the
-      // combination rather than silently dropping the caller's stream.
-      stream: false,
-      ctx,
-      traceId,
-      agentId: args.agentId,
-      parentTraceId,
-      rootTraceId,
-      abortSignal: args.abortSignal,
-    }).catch(async (error) => {
-      // A `try` rather than a second `.catch`: recording is best-effort (the
-      // request is already gone), but the swallow must not itself become an
-      // unreachable function on a fire-and-forget path.
-      try {
-        await recordGenerationFailure({
-          generationId: ctx.generationId,
-          traceId,
-          error,
-          model: ctx.model,
-          ...failureProject(ctx),
-          stepsAlreadySpent: 0,
-        });
-      } catch {
-        log('startGeneration: failed to record generation failure');
-      }
-    });
-
-    return { id: ctx.generationId, traceId, status: 'accepted' };
+export const prepareBackgroundGeneration = (args: RequestedGenerationArgs) => {
+  return claimKeyedGeneration({
+    request: args,
+    prepare: (request) => {
+      return prepareGeneration(request, { background: true });
+    },
   });
 };
 

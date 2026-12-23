@@ -104,7 +104,7 @@ The handler is the algorithm seam. It returns candidates and never writes:
 
 Each firing:
 
-1. Runs **after** the turn's generation record completes, off the event bus, fire-and-forget: it never blocks or fails the turn, and a handler that throws or answers with nonsense contributes nothing.
+1. Runs **after** the turn's generation record completes, from the turn's stored event: it never blocks or fails the turn, survives a restart, and a handler that throws or answers with nonsense contributes nothing. An interrupted firing runs again, up to three starts, and may bill its handler again. A [zero-retention](../modules/traces.md#zero-retention-mode) turn's reply is stored nowhere, so its `generations.completed` rules run only in the process that ran the turn: one that stops first loses them, printed to stderr.
 2. Builds a transcript from the turn's recorded input messages and the assistant's reply.
 3. Runs the rule's handler — the built-in extractor (a tool-less, temperature-0 completion whose response is parsed leniently between the first `[` and last `]`, capped at **20 candidates**), a handler agent, or a handler tool. Since the write algorithm has no model call in it, an agent handler and a tool handler behave identically once they return.
 4. Writes each candidate through the standard write algorithm, on the store's effective thresholds and against the project's storage quota, recording a `rule` assertion that names both the rule and the turn's generation.
@@ -241,5 +241,5 @@ Whatever algorithm runs at each stage:
 - **Invalidated memories never reach a generation.** Superseded facts are excluded from search, injection, and dedup, but stay readable by ID ([`GET /api/v1/memories/{memory_id}`](/docs/api/memories/get-memory)) for audit.
 - **Retrieved knowledge never gains `system` authority.** Injection is fenced, framed as reference material, and delivered as a `user` message; the built-in extractor runs tool-less.
 - **Every injected claim is traceable.** Source tags carry the memory ID or document path and page; a memory's assertions link back to the principal, the door and the turn that produced the fact.
-- **Slow stages never sit on the request path.** A rule firing is fire-and-forget off the event bus; ingestion is background by default; write latency stays embedding-bound.
+- **Slow stages never sit on the request path.** A rule firing runs in the background from a stored event; ingestion is background by default; write latency stays embedding-bound.
 - **One write funnel, one search function.** Every write path shares the dedup algorithm and the ledger; every retrieval surface shares the ranking.

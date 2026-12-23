@@ -1036,6 +1036,12 @@ components:
             identities:
               type: integer
               description: Identities linked to the actor.
+            addresses:
+              type: integer
+              description: Channel addresses the actor spoke as.
+            channel_conversations:
+              type: integer
+              description: Conversations of those addresses, on every channel.
     IdentityString:
       type: string
       pattern: '^[a-z0-9][a-z0-9_-]{0,31}:.+$'

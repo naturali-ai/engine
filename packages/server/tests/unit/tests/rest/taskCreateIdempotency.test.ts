@@ -1,6 +1,5 @@
-import { flushTaskAutomations } from 'src/lib/tasks';
-
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
 const STATES = [

@@ -1,10 +1,9 @@
-import { flushTaskAutomations } from 'src/lib/tasks';
-
 import {
   createScopedPrincipal,
   setupProjectWithUsers,
 } from '../../fixtures/bootstrap';
 import { pollUntil } from '../../fixtures/poll';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
 /**

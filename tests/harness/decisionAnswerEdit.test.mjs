@@ -30,7 +30,7 @@ const filesMatching = (pattern) => {
 /**
  * An approval's edited `arguments` are checked once, by `checkAnswerEdits`,
  * whoever answered: a decision's answers are written only by the two writers
- * in `lib/decisionRecord.ts`, and each takes the `CheckedAnswers` it mints.
+ * in `lib/decisionWrites.ts`, and each takes the `CheckedAnswers` it mints.
  */
 describe('decision answer edits are checked at one chokepoint', () => {
   test('only the chokepoint mints checked answers', () => {
@@ -40,15 +40,21 @@ describe('decision answer edits are checked at one chokepoint', () => {
   });
 
   test('both answer writers take checked answers', () => {
-    const record = code('lib/decisionRecord.ts');
+    const record = code('lib/decisionWrites.ts');
     assert.match(record, /answers: CheckedAnswers;/);
     assert.match(record, /DecisionOutcome<CheckedAnswers>/);
   });
 
   test('no other module writes a decision answer', () => {
     assert.deepEqual(
-      filesMatching(/\bDecision\.(update|create)\(\s*\{[^}]*\banswers\b/),
-      ['lib/decisionRecord.ts']
+      filesMatching(
+        /\b(Decision\.(update|create)|writeStatus)\(\s*\{(\s*values: \{)?[^}]*\banswers\b/
+      ),
+      ['lib/decisionWrites.ts']
+    );
+    assert.doesNotMatch(
+      code('lib/decisionWrites.ts'),
+      /export const writeStatus\b/
     );
   });
 

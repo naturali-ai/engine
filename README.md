@@ -93,7 +93,7 @@ This is a monorepo managed with pnpm and Turbo:
 
 ## Maintainer
 
-naturali engine is created and maintained by Pedro Arantes. Questions, feedback or anything else: reach out on X at [@arantespp](https://x.com/arantespp).
+naturali engine is created by Pedro Arantes, and maintained by Pedro Arantes and [@enniolopes](https://github.com/enniolopes). Questions, feedback or anything else: reach out on X at [@arantespp](https://x.com/arantespp).
 
 ## Contributing
 

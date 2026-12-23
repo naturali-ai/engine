@@ -568,7 +568,9 @@ paths:
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -628,7 +630,9 @@ paths:
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -695,6 +699,7 @@ paths:
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
         - INTERNAL_ERROR
         - NAME_CONFLICT
@@ -823,7 +828,9 @@ paths:
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - INVALID_CURSOR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -902,7 +909,9 @@ paths:
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -1005,7 +1014,9 @@ paths:
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -1076,7 +1087,9 @@ paths:
         - FILE_NOT_FOUND
         - FILE_PARSE_FAILED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -1149,6 +1162,7 @@ paths:
       operationId: withdrawDocument
       x-raises:
         - DOCUMENT_ALREADY_WITHDRAWN
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -1756,21 +1770,16 @@ paths:
         document and ingestion attempt (delivered as `callback.token` /
         embedded in `callback.url` in the original converter invocation).
         Accepted only while the document is still awaiting that exact
-        attempt; rejected with `409` if the attempt already completed, timed
+        attempt, whose result is stored before the answer and indexed in the
+        background; rejected with `409` if the attempt already completed, timed
         out, or was superseded by a re-ingest.
       operationId: completeIngestionCallback
       x-raises:
-        - AI_PROVIDER_MISCONFIGURED
-        - CONVERSION_TIMEOUT
         - CONVERTER_OUTPUT_INVALID
-        - EMBEDDING_NOT_CONFIGURED
-        - FILE_NOT_FOUND
-        - FILE_PARSE_FAILED
         - INGESTION_CALLBACK_CONFLICT
         - INGESTION_CALLBACK_INVALID_TOKEN
-        - INGESTION_TIMEOUT
+        - INGESTION_FAILED
         - INTERNAL_ERROR
-        - NAME_CONFLICT
         - RESOURCE_NOT_FOUND
       parameters:
         - name: document_id
@@ -1819,9 +1828,9 @@ paths:
       responses:
         '204':
           description: >-
-            Conversion completed — the document was chunked and marked
-            `ready` (or `failed` with `FILE_PARSE_FAILED` if the output
-            produced no text).
+            Result stored. The document is then chunked and embedded in the
+            background, and ends as `ready` (or `failed` with
+            `FILE_PARSE_FAILED` if the output holds no text).
         '400':
           $ref: './errors.yaml#/components/responses/BadRequest'
         '401':
@@ -1871,7 +1880,9 @@ paths:
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -1932,7 +1943,9 @@ paths:
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -2005,7 +2018,9 @@ paths:
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -2082,7 +2097,9 @@ paths:
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -2158,7 +2175,9 @@ paths:
         - FILE_PARSE_FAILED
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED

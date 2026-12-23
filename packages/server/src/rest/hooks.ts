@@ -85,12 +85,11 @@ hooksRouter.post('/hooks/triggers/:trigger_id', async (ctx: Context) => {
   // Lazy so mounting this router does not front-load triggerDispatch's graph at
   // server init — that reordered module init and broke the orchestrations↔engine
   // cycle, 500ing every orchestration-run POST.
-  const { prepareFiring, runFiringDispatch } =
-    await import('../lib/triggerDispatch');
+  const { acceptFiring } = await import('../lib/triggerDispatch');
 
-  // Pre-flight synchronously (invalid input → 400, etc.), then dispatch in the
-  // background and acknowledge with 202 + the auditable firing id.
-  const prepared = await prepareFiring({
+  // Pre-flight synchronously (invalid input → 400, etc.), then acknowledge the
+  // stored firing, which the queue runs.
+  const firing = await acceptFiring({
     triggerPublicId: triggerId,
     source: 'webhook',
     fireInput,
@@ -110,18 +109,12 @@ hooksRouter.post('/hooks/triggers/:trigger_id', async (ctx: Context) => {
     throw error;
   });
 
-  // Acknowledge before kicking off dispatch — runFiringDispatch mutates the
-  // shared firing instance (→ `running`) synchronously once invoked.
   ctx.status = 202;
   ctx.body = {
-    firing_id: prepared.firing.publicId,
+    firing_id: firing.publicId,
     trigger_id: triggerId,
-    status: prepared.firing.status,
+    status: firing.status,
   };
-
-  // Fire-and-forget: runFiringDispatch never rejects (failures are recorded on
-  // the firing record), so no rejection handler is needed.
-  void runFiringDispatch(prepared);
 });
 
 export { hooksRouter };

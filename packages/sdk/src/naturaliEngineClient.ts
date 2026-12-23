@@ -8,12 +8,16 @@ import {
   Actors as ActorsSdk,
   ActorSpendBindings as ActorSpendBindingsSdk,
   ActorTokens as ActorTokensSdk,
+  Addresses as AddressesSdk,
   Agents as AgentsSdk,
   AgentVersions as AgentVersionsSdk,
   AiProviders as AiProvidersSdk,
   ApiKeys as ApiKeysSdk,
   AuditLog as AuditLogSdk,
   Chains as ChainsSdk,
+  ChannelImports as ChannelImportsSdk,
+  ChannelRoutes as ChannelRoutesSdk,
+  Channels as ChannelsSdk,
   Chats as ChatsSdk,
   Collections as CollectionsSdk,
   Conversations as ConversationsSdk,
@@ -131,12 +135,16 @@ export class NaturaliEngineClient {
   readonly actorIssuer: typeof ActorIssuerSdk;
   readonly actors: typeof ActorsSdk;
   readonly actorTokens: typeof ActorTokensSdk;
+  readonly addresses: typeof AddressesSdk;
   readonly agents: typeof AgentsSdk;
   readonly agentVersions: typeof AgentVersionsSdk;
   readonly aiProviders: typeof AiProvidersSdk;
   readonly apiKeys: typeof ApiKeysSdk;
   readonly auditLog: typeof AuditLogSdk;
   readonly chains: typeof ChainsSdk;
+  readonly channelImports: typeof ChannelImportsSdk;
+  readonly channelRoutes: typeof ChannelRoutesSdk;
+  readonly channels: typeof ChannelsSdk;
   readonly chats: typeof ChatsSdk;
   readonly collections: typeof CollectionsSdk;
   readonly conversations: typeof ConversationsSdk;
@@ -197,12 +205,16 @@ export class NaturaliEngineClient {
     this.actorIssuer = bindResource(ActorIssuerSdk, httpClient);
     this.actors = bindResource(ActorsSdk, httpClient);
     this.actorTokens = bindResource(ActorTokensSdk, httpClient);
+    this.addresses = bindResource(AddressesSdk, httpClient);
     this.agents = bindResource(AgentsSdk, httpClient);
     this.agentVersions = bindResource(AgentVersionsSdk, httpClient);
     this.aiProviders = bindResource(AiProvidersSdk, httpClient);
     this.apiKeys = bindResource(ApiKeysSdk, httpClient);
     this.auditLog = bindResource(AuditLogSdk, httpClient);
     this.chains = bindResource(ChainsSdk, httpClient);
+    this.channelImports = bindResource(ChannelImportsSdk, httpClient);
+    this.channelRoutes = bindResource(ChannelRoutesSdk, httpClient);
+    this.channels = bindResource(ChannelsSdk, httpClient);
     this.chats = bindResource(ChatsSdk, httpClient);
     this.collections = bindResource(CollectionsSdk, httpClient);
     this.conversations = bindResource(ConversationsSdk, httpClient);

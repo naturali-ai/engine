@@ -1,9 +1,11 @@
+import { CHANNEL_RESOLUTIONS } from './channelResolutions';
 import { ERROR_CODES } from './codes';
 import { denialCodeHint } from './denialCodes';
 import { docsBaseUrl } from './docsBaseUrl';
 import { errorHintOverride } from './hintOverrides';
 import { renderHint } from './hintRoutes';
 import { SIGN_IN_RESOLUTIONS } from './signInResolutions';
+import { STATUS_RESOLUTIONS } from './statusResolutions';
 
 /**
  * The resolution hint carried by every error response, alongside `code` and
@@ -34,14 +36,13 @@ export const errorCodesDocsUrl = (): string => {
  */
 export const ERROR_RESOLUTIONS: Record<string, string> = {
   ...SIGN_IN_RESOLUTIONS,
+  ...CHANNEL_RESOLUTIONS,
   ORCHESTRATION_DECISION_REJECTED:
     'Add a `condition: "rejected"` edge from the node named in `error.meta.node_id` to handle the refusal, or start a new run once the proposal can be approved.',
   ORCHESTRATION_NODE_OUTCOME_UNKNOWN:
     'Check with the service the tool calls whether the request under `error.meta.idempotency_key` took effect; add a `condition: "unknown"` edge from the node in `error.meta.node_id` to route this case in the graph.',
   ORCHESTRATION_DECISION_EXPIRED:
     'Add a `condition: "expired"` edge from the node named in `error.meta.node_id` to handle the expiry, or answer the next decision before it expires (a guardrail or node `expires_in` sets the window).',
-  ACTOR_MISMATCH:
-    'Pass `actor_id` as `meta.actor_id`, the actor the request serves, or omit it on a listing.',
   ACTOR_TOKEN_INVALID:
     'Create a new actor token with {{POST /actor-tokens}} once the person signs in again; a refresh token works once.',
   OAUTH_CONNECTION_REQUIRED:
@@ -119,7 +120,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   POLICY_OUTSIDE_PROJECT:
     "Name a policy whose `project_id` is this resource's project, whose `organization_id` is this organization or this key's, or a global one, in place of `meta.policy_id`.",
   POLICY_HAS_DEPENDENTS:
-    'Remove the policy from the `policy_ids` of the triggers `meta.sample` lists (`{{PATCH /triggers/{trigger_id}}}`), the agents `meta.agent_sample` lists (`{{PATCH /agents/{agent_id}}}`) the webhooks `meta.webhook_sample` lists (`{{PUT /webhooks/{webhook_id}}}`), the users `meta.user_sample` lists (`{{PUT /users/{user_id}/policies}}`), the organizations `meta.organization_sample` lists (`{{PATCH /organizations/{organization_id}}}`) and the API keys `meta.api_key_sample` lists (`{{PATCH /api-keys/{api_key_id}}}`), or delete them, then delete the policy.',
+    'Remove the policy from the `policy_ids` of the triggers `meta.sample` lists (`{{PATCH /triggers/{trigger_id}}}`), the agents `meta.agent_sample` lists (`{{PATCH /agents/{agent_id}}}`) the webhooks `meta.webhook_sample` lists (`{{PUT /webhooks/{webhook_id}}}`), the users `meta.user_sample` lists (`{{PUT /users/{user_id}/policies}}`), the organizations `meta.organization_sample` lists (`{{PATCH /organizations/{organization_id}}}`) and the API keys `meta.api_key_sample` lists (`{{PATCH /api-keys/{api_key_id}}}`), or delete them, and record the resources `meta.policy_attachment_sample` lists without it (`{{PUT /iam/policy-attachments}}`), then delete the policy.',
   ORGANIZATION_HAS_PROJECTS:
     'Take each project out of the organization (`{{DELETE /organizations/{organization_id}/projects/{project_id}}}`), then delete the organization.',
   SHARE_CAP_EXCEEDED:
@@ -143,7 +144,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   PROJECT_NOT_PAUSED:
     'Nothing to do: the project is already running. Read `paused_at` on `{{GET /projects/{project_id}}}` before resuming.',
   QUOTA_EXCEEDED:
-    'Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `{{PATCH /quotas/{quota_id}}}`. For `meta.metric` `triggers`, delete a trigger with `{{DELETE /triggers/{trigger_id}}}` instead.',
+    'Wait until the window resets — `Retry-After` (seconds) and `meta.resets_at` both carry the time — or raise the quota with `{{PATCH /quotas/{quota_id}}}`. For `meta.metric` `triggers`, delete a trigger with `{{DELETE /triggers/{trigger_id}}}` instead; for `channels`, disable a channel with `{{PATCH /channels/{channel_id}}}`.',
   QUOTA_UNENFORCEABLE:
     'Add price book entries covering the models this project runs (`{{PUT /usage/prices}}`), so the cost quota has something to aggregate. To accept unmeasurable spend instead, set `on_unpriced: "allow"` on the quota with `{{PATCH /quotas/{quota_id}}}` (or switch it to `monitor` mode to stop blocking entirely).',
   MODEL_NOT_PRICED:
@@ -231,7 +232,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   DOCUMENT_ALREADY_WITHDRAWN:
     'The document is already out of every default read. To bring it back, restore the version before the withdrawal.',
   TRIGGER_FIRING_ABANDONED:
-    'The dispatch did not survive long enough to record an outcome. Check the target named by the trigger for work that ends the process, then re-fire the trigger manually.',
+    'The process running the firing stopped before it recorded an outcome. Where `meta.target_started` is `true`, check whether the target took effect; then re-fire the trigger manually.',
   TASK_MIGRATION_STATE_UNMAPPED:
     'Add `state_map: { "<meta.state>": "<a state the target version declares>" }` to the migration.',
   TASK_DEPENDENCY_CYCLE:
@@ -319,6 +320,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     "Read the export's `error`, make the transformation's tool answer a file (`execute.response_mode: base64`), and export the node again.",
   PLAYBOOK_EXPORT_FORMAT_MISMATCH:
     "Make the tool answer the content type of the transformation's `format`, or declare the format it produces, and export the node again.",
+  MEMORY_RULE_INTERRUPTED:
+    'The rule reads the next turn as usual. Write a fact this turn was to leave with `{{POST /memories}}`.',
   PLAYBOOK_EXPORT_INTERRUPTED:
     'Export the node again with `{{POST /playbook-cases/{case_id}/nodes/{node}/exports}}`.',
   PLAYBOOK_CASE_BUSY:
@@ -352,7 +355,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   FORMATION_REMOVED_RESOURCE_NOT_DELETED:
     'Resolve what refused each delete in `meta.failures` (its `error`) and deploy again, or keep the resource: declare it again with `deletion_policy: retain`, deploy, then remove it.',
   AGENT_HAS_DEPENDENTS:
-    'Delete the deciders that name the agent (`meta.decider_count`), or point them at another agent with `{{PATCH /deciders/{decider_id}}}`; they block deletion even under `force=true`. Generations, traces, accepted shares and ingestion rules block only until `force=true`.',
+    'Delete the deciders that name the agent (`meta.decider_count`), or point them at another agent with `{{PATCH /deciders/{decider_id}}}`; they block deletion even under `force=true`. Generations, traces, accepted shares, ingestion rules and channel actions block only until `force=true`.',
   AI_PROVIDER_HAS_DEPENDENTS:
     'Delete or repoint the agents, chats, model routes and forwarding AI providers that reference the provider, then delete it; `force` does not override them. Price overrides, usage records and accepted shares (`meta.forcible`) block only until `force=true`, which drops the overrides, unlinks usage history and revokes the shares.',
   FILE_NOT_INGESTIBLE:
@@ -373,30 +376,6 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Send a `tool_context` carrying `meta.key`, or call the tool through an entry point that forwards one.',
   SIMILARITY_SOURCE_NOT_EMBEDDED:
     'Retry once the source is embedded: poll {{GET /documents/{document_id}/status}} until a document is `ready`. A source written while the embedding provider was unreachable has no vector until it is re-ingested or rewritten; search with `query` meanwhile. A task is embedded only while the `task_retrieval` of its project is `embed`: set it with {{PATCH /projects/{project_id}}}, then rewrite the task.',
-};
-
-/**
- * The fallback hint for a status class. Deliberately short and generic: it is
- * the hint a code gets when nothing more specific is known about it, so it must
- * be true of every code that shares the status.
- */
-export const STATUS_RESOLUTIONS: Record<number, string> = {
-  400: 'Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `{{openapi_document}}`.',
-  401: 'Authenticate the request: send a valid bearer token or project API key in the `Authorization` header.',
-  402: 'The account that pays for this spend cannot pay. Fund it, then retry.',
-  403: 'The credential is authenticated but lacks this action, or is scoped to another project. Grant the action in an IAM policy, or use a credential that has it.',
-  404: 'Check the id and the project the credential can see, then retry. Listing the collection confirms whether the resource exists.',
-  409: 'The request is well-formed but the resource is not in a state that allows it. Resolve the conflicting state named in the message, then retry.',
-  410: 'The resource existed and is gone for good. Create a new one; retrying against this id will keep failing.',
-  411: 'Send the request with a `Content-Length` header; this route bounds the body by its declared size before reading it.',
-  413: 'The payload exceeds the accepted size. Send less in one request, or use the upload flow for large bodies.',
-  415: 'Send the body with the content type the operation accepts; the message names it.',
-  422: 'The request was accepted and then could not be carried out. The failure is in the work, not the request shape — read `meta` and the trace for which step failed before retrying.',
-  429: 'Back off and retry after the window named by `Retry-After`.',
-  500: 'Retry with backoff. If it persists, the server log carries the detail the response deliberately omits.',
-  501: 'Not implemented on this deployment. Retrying will not change the outcome.',
-  502: 'An upstream dependency failed rather than this server itself. Retry with backoff and check that dependency.',
-  503: 'A capability this operation needs is not configured on this deployment. Configure it — the message names which — rather than retrying.',
 };
 
 /**

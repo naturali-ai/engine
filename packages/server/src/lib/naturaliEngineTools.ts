@@ -7,7 +7,6 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import * as url from 'node:url';
 
 import type { JsonObjectSchema } from '@ttoss/http-server-mcp';
 import {
@@ -20,9 +19,8 @@ import { load } from 'js-yaml';
 import { DomainError } from '../errors';
 import { loggableError } from './loggableError';
 import { deriveToolDefinitions } from './naturaliEngineToolsDerivation';
+import { listSpecFiles } from './openapiSpec';
 import { getActionForOperation } from './permissionCatalog';
-
-const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 
 const log = createDebug('naturali-engine:tools');
 
@@ -121,22 +119,9 @@ const readSpec = (filePath: string): OpenApiSpec | null => {
 };
 
 const loadSpecs = (): Array<{ file: string; spec: OpenApiSpec }> => {
-  const candidate1 = path.resolve(__dirname, '../rest/openapi/v1');
-  const candidate2 = path.resolve(__dirname, 'rest/openapi/v1');
-  const specDir = fs.existsSync(candidate1) ? candidate1 : candidate2;
-
-  if (!fs.existsSync(specDir)) return [];
-
-  const files = fs
-    .readdirSync(specDir)
-    .filter((f) => {
-      return f.endsWith('.yaml');
-    })
-    .sort();
-
-  return files.flatMap((file) => {
-    const spec = readSpec(path.join(specDir, file));
-    return spec ? [{ file, spec }] : [];
+  return listSpecFiles().flatMap((filePath) => {
+    const spec = readSpec(filePath);
+    return spec ? [{ file: path.basename(filePath), spec }] : [];
   });
 };
 

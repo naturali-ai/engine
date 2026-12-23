@@ -4,11 +4,11 @@ import {
 } from 'src/lib/formationResourceTypeWriter';
 
 const writer = {
-  resourceType: 'channel',
+  resourceType: 'relay',
   actions: {
-    create: 'channels:CreateChannel',
-    update: 'channels:UpdateChannel',
-    delete: 'channels:DeleteChannel',
+    create: 'relays:CreateRelay',
+    update: 'relays:UpdateRelay',
+    delete: 'relays:DeleteRelay',
   },
   carries: [
     {
@@ -33,8 +33,8 @@ describe('carriedActionsOfRegisteredWrite', () => {
       })
     ).toEqual([
       {
-        action: 'channels:CreateChannel',
-        resourceType: 'channel',
+        action: 'relays:CreateRelay',
+        resourceType: 'relay',
       },
       {
         action: 'agents:CreateAgentGeneration',
@@ -55,8 +55,8 @@ describe('carriedActionsOfRegisteredWrite', () => {
       })
     ).toEqual([
       {
-        action: 'channels:DeleteChannel',
-        resourceType: 'channel',
+        action: 'relays:DeleteRelay',
+        resourceType: 'relay',
         resourceId: 'chn_1',
       },
     ]);
@@ -104,8 +104,8 @@ describe('a property carrying actions keyed by its value', () => {
       })
     ).toEqual([
       {
-        action: 'channels:CreateChannel',
-        resourceType: 'channel',
+        action: 'relays:CreateRelay',
+        resourceType: 'relay',
       },
       { action: 'tasks:GetTask', resourceType: 'task' },
       { action: 'agents:GetAgent', resourceType: 'agent' },

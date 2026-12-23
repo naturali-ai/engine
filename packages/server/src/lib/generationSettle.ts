@@ -16,8 +16,10 @@ import { deleteConsumedFiles } from './fileDeletion';
 import { noteChainMemberSettled } from './generationChains';
 import { suppressContentWrites } from './generationContentSuppression';
 import {
-  emitGenerationEvent,
+  announceSettledGeneration,
   type GenerationRequiredActionWire,
+  holdSettledGeneration,
+  type SettledGeneration,
 } from './generationEvents';
 import { appendGenerationSettled } from './generationProgress';
 import { provenanceStatusUpdates } from './generationProvenance';
@@ -27,6 +29,7 @@ import {
   segmentLeaseToken,
 } from './generationSegment';
 import { loggableError } from './loggableError';
+import { resolveAgentTraceContentMode } from './traceContentPolicy';
 
 const log = createDebug('naturali-engine:generation');
 
@@ -46,9 +49,19 @@ export type SettleOutcome =
       requiredAction: GenerationRequiredActionWire;
     };
 
+type SettleFence = 'lease' | 'expired' | 'unheld';
+
 /** A running row whose lease lapsed. */
 const expiredLeaseWhere = (now: Date) => {
   return { status: 'running', leaseExpiresAt: { [Op.lt]: now } };
+};
+
+/** A running row no process holds: never started, or its lease lapsed. */
+const unheldWhere = (now: Date) => {
+  return {
+    status: 'running',
+    leaseExpiresAt: { [Op.or]: [null, { [Op.lt]: now }] },
+  };
 };
 
 /** The oldest `limit` generations whose lease lapsed by `now`. */
@@ -88,33 +101,36 @@ const outcomeColumns = (outcome: SettleOutcome): Record<string, unknown> => {
   };
 };
 
-const emitSettled = (args: {
+/** The announcement of `outcome`, whose reply a zero-retention turn withholds. */
+const settledGenerationOf = async (args: {
+  gen: InstanceType<(typeof db)['Generation']>;
   outcome: SettleOutcome;
-  projectId: number;
-  generationId: string;
-}): Promise<void> => {
-  const { outcome, projectId, generationId } = args;
+}): Promise<SettledGeneration> => {
+  const { gen, outcome } = args;
+  const mode = await resolveAgentTraceContentMode({
+    agentDbId: gen.agentId,
+    projectDbId: gen.projectId,
+  });
+  const settled = {
+    projectId: gen.projectId,
+    generationId: gen.publicId,
+    zeroRetention: mode === 'none' || gen.contentRedactedAt !== null,
+  };
   if (outcome.status === 'requires_action') {
-    return emitGenerationEvent({
+    return {
+      ...settled,
       type: 'generations.requires_action',
-      projectId,
-      generationId,
       requiredAction: outcome.requiredAction,
-    });
+    };
   }
   if (outcome.status === 'failed') {
-    return emitGenerationEvent({
-      type: 'generations.failed',
-      projectId,
-      generationId,
-    });
+    return { ...settled, type: 'generations.failed' };
   }
-  return emitGenerationEvent({
+  return {
+    ...settled,
     type: 'generations.completed',
-    projectId,
-    generationId,
     assistantContent: outcome.assistantContent,
-  });
+  };
 };
 
 /**
@@ -138,17 +154,18 @@ const releaseSession = async (args: {
 };
 
 /**
- * The rows a settle may write: still running under this process's lease, or,
- * for the sweep, under a lease that lapsed. Null when this process runs no
- * segment of the generation.
+ * The rows a settle may write: still running under this process's lease; for
+ * the sweep, under a lease that lapsed; for the queue giving a turn up, under
+ * none that holds. Null when this process runs no segment of the generation.
  */
 const fenceWhere = (args: {
   generationId: string;
-  fence: 'lease' | 'expired';
+  fence: SettleFence;
   now?: Date;
 }) => {
-  if (args.fence === 'expired') {
-    return expiredLeaseWhere(args.now ?? new Date());
+  if (args.fence !== 'lease') {
+    const now = args.now ?? new Date();
+    return args.fence === 'expired' ? expiredLeaseWhere(now) : unheldWhere(now);
   }
   const token = segmentLeaseToken(args.generationId);
   return token === undefined ? null : { status: 'running', leaseToken: token };
@@ -197,13 +214,14 @@ export const logSettleFailure = (generationId: string) => {
 /**
  * Settles `generationId` with `outcome`. `fence: 'lease'` (the running
  * segment) needs this process's lease token; `fence: 'expired'` (the sweep)
- * needs a lapsed lease. `effects` are writes only the winner makes, awaited
+ * needs a lapsed lease; `fence: 'unheld'` (the queue) none that holds. `effects`
+ * are writes only the winner makes, awaited
  * before the event announces the record. True when this call settled it.
  */
 export const settleGeneration = async (args: {
   generationId: string;
   outcome: SettleOutcome;
-  fence: 'lease' | 'expired';
+  fence: SettleFence;
   /** The sweep's clock, against which a lease counts as lapsed. */
   now?: Date;
   effects?: () => Array<Promise<unknown>>;
@@ -221,19 +239,19 @@ export const settleGeneration = async (args: {
   if (!gen) return false;
 
   const updates = await settledColumns({ gen, outcome });
-  const settled = await db.sequelize.transaction(async (transaction) => {
+  const settled = await settledGenerationOf({ gen, outcome });
+  const announcementId = await db.sequelize.transaction(async (transaction) => {
     const [count] = await db.Generation.update(updates, {
       where: { [Op.and]: [{ publicId: generationId }, fence] },
       transaction,
     });
-    if (count > 0) {
-      await appendGenerationSettled({
-        generationDbId: gen.id as number,
-        status: outcome.status,
-        transaction,
-      });
-    }
-    return count;
+    if (count === 0) return null;
+    await appendGenerationSettled({
+      generationDbId: gen.id as number,
+      status: outcome.status,
+      transaction,
+    });
+    return holdSettledGeneration({ settled, transaction });
   });
   // Won or lost, the segment's run is over; a write that threw keeps it, so
   // the failure path can still settle.
@@ -243,9 +261,9 @@ export const settleGeneration = async (args: {
     generationId,
     outcome.status,
     args.fence,
-    settled
+    announcementId === null ? 0 : 1
   );
-  if (settled === 0) return false;
+  if (announcementId === null) return false;
 
   noteChainMemberSettled({
     rootGenerationId: gen.rootGenerationId,
@@ -259,6 +277,9 @@ export const settleGeneration = async (args: {
       : [deleteConsumedFiles({ generationId })]),
     ...(args.effects?.() ?? []),
   ]);
-  await emitSettled({ outcome, projectId: gen.projectId, generationId });
+  // The turn is settled whatever becomes of this: the held item announces it.
+  await announceSettledGeneration({ announcementId, settled }).catch(
+    logSettleFailure(generationId)
+  );
   return true;
 };

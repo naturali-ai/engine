@@ -127,7 +127,8 @@ A generation settles once. The process running it holds a lease that it renews w
 - **Deadline.** A running segment (from the start, or from a resume with tool outputs) that runs past `GENERATION_DEADLINE_MS` is cancelled: the model call and every tool call it waits on stop, whatever the tool's type. An `http` or `mcp` request is aborted, a pipeline starts no further step, and a `builtin` action or `write_memory` write not yet started never starts. A `builtin` action already started stops with it wherever it waits on long work: a model call, an embedding, a knowledge search, or a generation it waits on (`create-agent-generation`, a waited conversation turn, a resume with tool outputs). Work the action hands off to outlive it — a generation or turn started without waiting, an event's subscribers, a queued run — goes on, and a started `write_memory` write runs to its end. It fails with `GENERATION_DEADLINE_EXCEEDED`.
 - **Abandoned by its caller.** A segment stops when what waits on it stops waiting: a `builtin` action's segment that was cancelled, or a session turn superseded by a newer request. The model call and every tool call it waits on stop as at a deadline, and the generation fails with `GENERATION_ABORTED`, never with a provider error.
 - **Model call timeout.** One model call longer than `GENERATION_MODEL_CALL_TIMEOUT_MS` is aborted and fails the generation.
-- **A process that stopped.** When the process running a generation stops renewing its lease, a sweep fails it with `GENERATION_INTERRUPTED` once the lease lapses. Like any other settle, this frees the session and tells a parent waiting on a [nested generation](./agents.md#a-nested-generation-that-outlives-the-call).
+- **Started in the background.** A generation accepted with `202` reads `running` while it waits on a queue any process reads. One whose process stops before the first model call starts again, on the agent version, messages and `tool_context` it was accepted with; these are held encrypted until it starts, then deleted.
+- **A process that stopped.** Once its model has been called a generation is never repeated, since that would bill the call and might run a tool twice: when the process running it stops renewing its lease, it fails with `GENERATION_INTERRUPTED`. So does one whose request waits for it or streams it, and one under [zero retention](./traces.md#zero-retention-mode), whose content is written nowhere, whenever their process stops. Like any other settle, this frees the session and tells a parent waiting on a [nested generation](./agents.md#a-nested-generation-that-outlives-the-call).
 - **Refused turns.** A turn refused by the call depth or chain limit is recorded as a generation that completes at once, with `stop_reason` `depth_guard` or `chain_limit`.
 
 The durations are set per deployment ([configuration](../self-hosting/configuration.md#agent-generation)).
@@ -215,7 +216,7 @@ Every [memory rule](./memories.md#memory-rules) bound to `generations.completed`
 }
 ```
 
-A store can have several rules, so one flat pair of counts could not say which produced them. Absent when no rule fired. Rules bound to `conversation_messages.generated` are visible only in [`GET /api/v1/generations/{generation_id}/memory-assertions`](/docs/api/generations/list-generation-memory-assertions), which lists the rows behind every count either way.
+A store can have several rules, so one flat pair of counts could not say which produced them. Each rule is added as it finishes, so the field is `null` until one has. A rule that could not finish carries an `error` (`{ code, message }`) beside the counts it reached; `MEMORY_RULE_INTERRUPTED` is [a worker that stopped](./memories.md#if-a-worker-stops). Rules bound to `conversation_messages.generated` record only such an error here; their writes are in [`GET /api/v1/generations/{generation_id}/memory-assertions`](/docs/api/generations/list-generation-memory-assertions), which lists the rows behind every count either way.
 
 ### Recorded input
 
@@ -478,6 +479,8 @@ Being three integers and no text, `tool_surface` is not content: it survives a [
 [`DELETE /generations/{generation_id}/content`](/docs/api/generations/purge-generation-content) clears the generation's content — `metadata`, `error`, `extraction`, the recorded input messages, and the internal recovery state of a paused run — and stamps `content_redacted_at`. It requires the `generations:PurgeGenerationContent` action.
 
 The usage and audit skeleton is preserved (the billing ledger outlives the erasure): ids, timestamps, status, stop reason, and every attribution field (`action_id`, `trigger_id`, `orchestration_run_id`, `node_id`, `node_attempt`, `agent_version`, `routing`, `retrieval`, `citations`). A purged generation reads back as that skeleton, not a 404.
+
+A generation still waiting to start in the background holds its content only there, so the purge ends it: it never starts and reads `failed`. Purging its trace does the same.
 
 The operation is idempotent: a second purge succeeds and leaves the original `content_redacted_at` untouched.
 

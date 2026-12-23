@@ -7,6 +7,7 @@ import {
   addSessionMessage,
   generateSessionResponse,
   getSessionTags,
+  startSessionResponse,
   submitSessionToolOutputs,
   updateSessionTags,
 } from 'src/lib/sessions';
@@ -136,7 +137,10 @@ sessionSubResourcesRouter.post(
         stream,
         handle: { session_id: ctx.params.session_id },
         label: 'session generate stream',
-        start: async (hooks) => {
+        start: () => {
+          return startSessionResponse(turn);
+        },
+        run: async (hooks) => {
           const result = await generateSessionResponse({ ...turn, ...hooks });
           return {
             generationId: result.generation_id,

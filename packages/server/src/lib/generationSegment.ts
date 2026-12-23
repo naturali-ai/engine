@@ -3,9 +3,10 @@
  * that renew it and enforce its deadline, and the one abort signal every model
  * and tool call of the segment runs under.
  *
- * Only the two claim writes start one (`createGenerationRecord`,
- * `claimPausedGeneration`), and only `settleGeneration` ends one, so the token
- * a settle fences by is always the one its own claim wrote.
+ * Only a claim write starts one (`createGenerationRecord`,
+ * `claimQueuedGeneration`, `claimPausedGeneration`), and only
+ * `settleGeneration` ends one, so the token a settle fences by is always the
+ * one its own claim wrote.
  */
 import { Op } from '@ttoss/postgresdb';
 import type { StopCondition, Tool, ToolSet } from 'ai';

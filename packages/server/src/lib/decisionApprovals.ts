@@ -8,13 +8,10 @@ import {
   approvalQuestionOf,
 } from './approvalQuestion';
 import type { DecisionChain } from './decisionChain';
-import {
-  announceDecision,
-  type DecisionRow,
-  decisions,
-  registerDecisionSettledHandler,
-} from './decisionRecord';
+import { registerDecisionSettledHandler } from './decisionHeldWork';
+import { type DecisionRow, decisions } from './decisionRecord';
 import { decisionSourceResource } from './decisionSource';
+import { insertDecision } from './decisionWrites';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
 import { isUniqueViolation } from './uniqueViolation';
@@ -147,7 +144,7 @@ const failureReasonOf = (row: DecisionRow): string | null => {
     : 'The decision failed.';
 };
 
-const decisionOutputOf = (row: DecisionRow): DecisionOutput => {
+export const decisionOutputOf = (row: DecisionRow): DecisionOutput => {
   const answer = approvalAnswerOf(row.answers);
   const answeredBy = (row.answeredBy ?? {}) as { type?: string; id?: string };
   const failure = failureReasonOf(row);
@@ -319,9 +316,11 @@ export const openApprovalDecision = async (
   }
   let created: InstanceType<(typeof db)['Decision']>;
   try {
-    created = await db.Decision.create({
-      ...approvalDecisionRow(args),
-      previousDecisionId: await previousRejectedId(args),
+    created = await insertDecision({
+      values: {
+        ...approvalDecisionRow(args),
+        previousDecisionId: await previousRejectedId(args),
+      },
     });
   } catch (error) {
     // A concurrent proposal won the pending `dedup_key`; answer with it.
@@ -335,7 +334,6 @@ export const openApprovalDecision = async (
     throw error;
   }
   log('openApprovalDecision: created id=%s', created.publicId);
-  await announceDecision({ decisionDbId: created.id as number });
   return heldOrThrow(await decisions.reload(created));
 };
 

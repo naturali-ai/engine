@@ -3,15 +3,18 @@ import { db } from 'src/db';
 
 import { DomainError, notFound } from '../errors';
 import type { Transaction } from './dbTransaction';
+import { emitEvents } from './eventBus';
 import { claimIdempotencyKey } from './idempotencyClaim';
-import { emitDependencyMoments } from './taskDependencyMoments';
-import { emitTaskEvent } from './taskEvents';
+import {
+  dependencyMomentsEvents,
+  fireDependencyMoments,
+} from './taskDependencyMoments';
+import { buildTaskEvent } from './taskEvents';
 import { appendTaskHistory } from './taskHistory';
 import { freedByClose, unheldByClose } from './taskReadiness';
 import {
   type ActiveDispatch,
   computeStallDeadline,
-  dispatchOnEnter,
   findTaskInstance,
   mergeTaskPayload,
   presentTask,
@@ -20,7 +23,10 @@ import {
 } from './tasks';
 import { parkTransitionForApproval } from './tasksApprovalGate';
 import { cancelDispatchOnExit } from './tasksCancelOnExit';
+import { scheduleTaskDeadlines } from './tasksDeadlines';
 import { resolveDispatchAuthority } from './tasksDispatchAuthority';
+import { enqueueStateDispatch, kickTaskDispatches } from './tasksQueue';
+import { NO_RESUMER } from './tasksResumer';
 import {
   assertAutomationHasProvenance,
   dispatchProvenance,
@@ -31,7 +37,7 @@ import { assertTransitionAllowed } from './tasksTransitionCheck';
 import { findTransitionClaim } from './tasksTransitionIdempotency';
 import { resolveTaskDefinition } from './taskWorkflowDefinition';
 import { acceptStoredToolContextUpdate } from './toolContextCarrier';
-import { parseWorkAuthority, storedAuthority } from './workAuthority';
+import { storedAuthority } from './workAuthority';
 import type { WorkflowState, WorkflowTransition } from './workflowsValidation';
 
 const log = createDebug('naturali-engine:tasks');
@@ -153,8 +159,7 @@ const moveTaskRow = (args: {
   task.activeDispatch = null;
   task.automationStatus = null;
   task.automationChainDepth = chainDepth;
-  // The gate (if any) is discharged by this move; clear it. Re-arm the stall
-  // sweeper for the new state.
+  // The gate (if any) is discharged by this move; clear it.
   task.pendingTransition = null;
   task.pendingApprovalId = null;
   // Last writer wins, and a terminal move scrubs: a closed task can never
@@ -172,9 +177,55 @@ const moveTaskRow = (args: {
   return closed;
 };
 
+/** What the move freed and released, and that it was its cause. */
+type TransitionMoments = Omit<
+  Parameters<typeof dependencyMomentsEvents>[0],
+  'transaction'
+>;
+
+/**
+ * Stores what the move announces, for every task it touches, in one call: the
+ * last step of its transaction, since each task's events are locked in one
+ * order until the commit.
+ */
+const storeMoveEvents = async (args: {
+  task: TaskInstance;
+  closed: boolean;
+  facts: { transition: string; from_state: string };
+  moments: TransitionMoments;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { transaction } = args;
+  const event = {
+    projectId: args.task.projectId as number,
+    task: await presentTask({ task: args.task, transaction }),
+    transaction,
+  };
+  const own = [
+    await buildTaskEvent({
+      ...event,
+      type: 'tasks.transitioned',
+      facts: args.facts,
+    }),
+    args.closed
+      ? await buildTaskEvent({ ...event, type: 'tasks.closed' })
+      : null,
+  ];
+  await emitEvents({
+    events: [
+      ...own.flatMap((built) => {
+        return built ?? [];
+      }),
+      ...(await dependencyMomentsEvents({ ...args.moments, transaction })),
+    ],
+    transaction,
+  });
+};
+
 // Runs the atomic state change under a row lock: re-reads the committed state,
 // re-validates the transition against it, evaluates the guard, applies the move,
-// and appends the history record. Returns what the post-commit steps need.
+// queues what the new state owes and appends the history record. Returns what the
+// post-commit steps need.
 const performTransitionTxn = async (args: {
   transitionArgs: TransitionArgs;
   transitions: WorkflowTransition[];
@@ -194,9 +245,7 @@ const performTransitionTxn = async (args: {
       replayed: false;
       previousDispatch: ActiveDispatch | null;
       toState: string;
-      closed: boolean;
-      freed: number[];
-      unheld: number[];
+      moments: TransitionMoments;
       chainDepth: number;
     }
 > => {
@@ -230,6 +279,13 @@ const performTransitionTxn = async (args: {
     const previousDispatch = task.activeDispatch as ActiveDispatch | null;
     const closed = moveTaskRow({ ...args, task, transition, chainDepth });
     await task.save({ transaction: t });
+    await scheduleTaskDeadlines({ task, transaction: t });
+    await enqueueStateDispatch({
+      task,
+      state: stateByName({ states: args.states, name: task.state }),
+      resumedBy: NO_RESUMER,
+      transaction: t,
+    });
 
     const { freed, unheld } = await recordMove({
       taskId: task.id as number,
@@ -240,13 +296,25 @@ const performTransitionTxn = async (args: {
       transaction: t,
     });
 
+    const moments = {
+      freed,
+      unheld,
+      projectId: task.projectId as number,
+      cause: { task_id: a.id, state: transition.to },
+    };
+    await storeMoveEvents({
+      task,
+      closed,
+      facts: { transition: transition.name, from_state: fromState },
+      moments,
+      transaction: t,
+    });
+
     return {
       replayed: false as const,
       previousDispatch,
       toState: transition.to,
-      closed,
-      freed,
-      unheld,
+      moments,
       chainDepth,
     };
   });
@@ -323,32 +391,12 @@ const applyTransition = async (input: {
   const updated = await findTaskInstance({ id: args.id });
   const mapped = await presentTask({ task: updated! });
 
-  await emitTaskEvent({
-    type: 'tasks.transitioned',
-    projectId,
-    task: mapped,
-    facts: { transition: args.transition, from_state: loaded.state },
-  });
-  if (result.closed) {
-    await emitTaskEvent({ type: 'tasks.closed', projectId, task: mapped });
-  }
-  await emitDependencyMoments({
-    freed: result.freed,
-    unheld: result.unheld,
-    projectId,
-    cause: { task_id: args.id, state: result.toState },
+  await fireDependencyMoments({
+    ...result.moments,
     chainDepth: result.chainDepth,
   });
 
-  const toStateDef = stateByName({ states, name: result.toState });
-  if (toStateDef) {
-    dispatchOnEnter({
-      taskPublicId: args.id,
-      projectId,
-      state: toStateDef,
-      authority: parseWorkAuthority(updated!.authority),
-    });
-  }
+  kickTaskDispatches();
 
   return mapped;
 };
@@ -357,8 +405,8 @@ const applyTransition = async (input: {
  * The single path every task state change routes through — human, API,
  * automation outcome, approval resolution. Validates the transition exists,
  * applies it atomically under a row lock (guards enforced, history appended),
- * cancels any dispatch the task is leaving, emits events, and fires the new
- * state's on_enter automation.
+ * cancels any dispatch the task is leaving, emits events, and runs the new
+ * state's on_enter automation from the queue.
  */
 export const transitionTask = async (args: TransitionArgs) => {
   log(

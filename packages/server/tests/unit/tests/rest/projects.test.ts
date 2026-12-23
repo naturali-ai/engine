@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 
 import { db } from 'src/db';
+import { enqueueRunTask } from 'src/lib/orchestrationQueue';
 import { signToken } from 'src/lib/signedTokens';
 
 import { createAllowAllPolicy, testGrant } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
+import { runTaskRows } from '../../fixtures/queuedTasks';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 describe('Projects', () => {
@@ -1254,8 +1256,8 @@ describe('Projects', () => {
         status: 'queued',
         input: {},
       });
-      const runTask = await db.OrchestrationRunTask.create({
-        orchestrationRunId: orchestrationRun.get('id'),
+      const runTask = await enqueueRunTask({
+        orchestrationRunId: orchestrationRun.get('id') as number,
         kind: 'continue',
       });
 
@@ -1265,7 +1267,7 @@ describe('Projects', () => {
         exceptionId: exception.get('id') as number,
         guardrailEvaluationId: guardrailEvaluation.get('id') as number,
         orchestrationRunId: orchestrationRun.get('id') as number,
-        runTaskId: runTask.get('id') as number,
+        runTaskId: runTask.id as number,
       };
     };
 
@@ -1391,7 +1393,7 @@ describe('Projects', () => {
         })
       ).toBeNull();
       expect(
-        await db.OrchestrationRunTask.findOne({
+        await runTaskRows.findOne({
           where: { id: records.runTaskId },
         })
       ).toBeNull();

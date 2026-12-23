@@ -1,21 +1,21 @@
-// Side-effect import: registers the tool-call approval resume handler (Milestone
-// 1) so a resolved `origin: tool_call` item fires its continuation generation.
-import 'src/lib/agentQuestionContinuation';
-import 'src/lib/agentToolApprovalContinuation';
+// Side-effect import: registers what runs the turn a settled decision resumes.
+import 'src/lib/sessionTurnWorker';
 
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 import {
-  type AcceptedGeneration,
   createGeneration,
   createIdempotentGeneration,
-  startGeneration,
   submitToolOutputs,
 } from 'src/lib/agentGeneration';
 import { mapGenerationResult } from 'src/lib/agentGenerationHelpers';
 import type { GenerationIds } from 'src/lib/agentGenerationTypes';
 import type { StreamedGenerationPart } from 'src/lib/agentStreamGeneration';
+import {
+  type AcceptedGeneration,
+  startGeneration,
+} from 'src/lib/backgroundGeneration';
 import { storeResumedConversationTurn } from 'src/lib/conversationGeneration';
 import type { GenerationInputMessage } from 'src/lib/generationInputMessages';
 import { validateMetadataBag } from 'src/lib/metadataBag';

@@ -47,6 +47,7 @@ const NAMED_THROUGH_ASSERTION: Record<DeniedPrincipal['type'], boolean> = {
   ingestion_rule: true,
   memory_rule: true,
   playbook_version: true,
+  channel: true,
 };
 
 const capOf = (args: {

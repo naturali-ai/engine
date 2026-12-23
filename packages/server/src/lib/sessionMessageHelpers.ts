@@ -105,7 +105,6 @@ export type GenerateSessionResponseFn = (args: {
   connectionNotice?: boolean;
   authority: WorkAuthority | null;
   authUser: AuthUser | undefined;
-  initiatorGenerationId?: string | null;
 }) => Promise<unknown>;
 
 export const triggerOrReturnMessage = (args: {
@@ -120,10 +119,6 @@ export const triggerOrReturnMessage = (args: {
   savedContent: string | null;
   savedDocumentId: string | undefined;
   generateFn: GenerateSessionResponseFn;
-  // The generation this turn continues, when a resumption drove it (an
-  // approval's continuation). Declares the chain so it is bounded and linked;
-  // a person's own message leaves it unset.
-  initiatorGenerationId?: string | null;
 }) => {
   if (args.session?.autoGenerate && !args.session.generatingAt) {
     return args.generateFn({
@@ -134,7 +129,6 @@ export const triggerOrReturnMessage = (args: {
       connectionNotice: args.connectionNotice,
       authority: args.authority,
       authUser: args.authUser,
-      initiatorGenerationId: args.initiatorGenerationId,
     });
   }
   return {

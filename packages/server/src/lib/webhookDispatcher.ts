@@ -1,21 +1,34 @@
 import { signTimestampedWebhookPayload } from '@ttoss/auth-core';
 import { readCappedBody } from '@ttoss/egress';
-import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 import { db } from 'src/db';
 
 import { DomainError } from '../errors';
 import { fetchWithEgressGuard } from './egressFetch';
 import type { NaturaliEngineEvent } from './eventBus';
-import { onEvent, recordDroppedEvent } from './eventBus';
 import { buildEventEnvelope, envelopeEventId } from './eventEnvelope';
 import { subscriberReceivesEvent } from './eventMatching';
+import { handleEvents } from './eventOutbox';
 import { naturaliEngineHeader } from './headerPrefix';
 import { signatureHeader } from './hmacSignature';
-import { loggableError } from './loggableError';
-import { createScheduler, createSweep } from './scheduler';
+import {
+  completeItem,
+  drainQueue,
+  heldItemCount,
+  type QueueItem,
+  registerQueue,
+  retryItem,
+} from './queue';
 import { INTERNAL_FAILURE, toStoredError } from './storedError';
 import { retryTransient } from './transientRetry';
+import { isUniqueViolationOf } from './uniqueViolation';
+import {
+  createQueuedDelivery,
+  findQueuedDelivery,
+  kickDeliveries,
+  webhookDeliveryQueue,
+  type WebhookDeliveryRow,
+} from './webhookDeliveryQueue';
 import { decryptWebhookSecret } from './webhooks';
 
 const log = createDebug('naturali-engine:webhooks');
@@ -36,14 +49,11 @@ const MAX_RESPONSE_BODY_CHARS = 1024;
 const BASE_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 60_000;
 
-/**
- * How long a process may hold a delivery before another one may take it over.
- * This is the window an interrupted attempt stays stranded, so it is a
- * trade-off between duplicate sends (too short) and slow recovery (too long).
- */
-const LEASE_MS = 60_000;
+/** Deliveries one drain claims at most. */
+const BATCH = 20;
 
-type DeliveryRow = InstanceType<(typeof db)['WebhookDelivery']>;
+/** Deliveries a process sends at once, before it stops claiming more. */
+const CONCURRENCY = 50;
 
 /**
  * The signature header for one attempt.
@@ -67,94 +77,63 @@ const backoffMs = (args: { attempts: number }) => {
   return exponential + Math.floor(Math.random() * exponential * 0.25);
 };
 
-/**
- * A delivery is due when it is still queued, its backoff has elapsed, and no
- * live lease is held on it. `nextAttemptAt: null` counts as due, so a stranded
- * `queued` row with no due time is picked up by the next sweep.
- */
-const duePredicate = (args: { now: Date }) => {
-  return {
-    status: 'queued',
-    [Op.and]: [
-      {
-        [Op.or]: [
-          { nextAttemptAt: null },
-          { nextAttemptAt: { [Op.lte]: args.now } },
-        ],
-      },
-      {
-        [Op.or]: [
-          { leaseExpiresAt: null },
-          { leaseExpiresAt: { [Op.lt]: args.now } },
-        ],
-      },
-    ],
-  };
-};
-
+/** What an attempt leaves on the row. */
 type DeliveryOutcome = {
-  status?: 'queued' | 'completed' | 'failed';
+  status: 'queued' | 'completed' | 'failed';
   attempts?: number;
-  lastAttemptAt?: Date;
   statusCode?: number | null;
-  responseBody?: string | null;
-  nextAttemptAt?: Date | null;
-  leaseExpiresAt?: Date | null;
+  responseBody: string | null;
+  /** When a delivery still queued is due again; null once it is over. */
+  nextAttemptAt: Date | null;
 };
 
 /**
- * Writes an attempt's outcome by primary key rather than through the instance's
- * `update`.
- *
- * The row was leased by a conditional `UPDATE` in the sweep's claim, which the
- * in-memory instance never saw. Instance `update` only writes attributes it
- * believes changed, so `leaseExpiresAt: null` against a stale `null` would be
- * dropped from the statement and the lease would stay in the database until it
- * expired — stalling every subsequent retry of that delivery.
+ * Writes an attempt's outcome on the row and settles its item by it, both or
+ * neither: a delivery waiting for a retry is due when `next_attempt_at` says.
+ * A worker whose item another one took over writes nothing.
  */
-const writeOutcome = async (args: {
-  delivery: DeliveryRow;
-  values: DeliveryOutcome;
-}) => {
-  await db.WebhookDelivery.update(args.values, {
-    where: { id: args.delivery.id as number },
+const recordOutcome = async (args: {
+  item: QueueItem;
+  delivery: WebhookDeliveryRow;
+  outcome: DeliveryOutcome;
+}): Promise<void> => {
+  const { delivery, item, outcome } = args;
+  await db.sequelize.transaction(async (transaction) => {
+    const { nextAttemptAt } = outcome;
+    const held = nextAttemptAt
+      ? await retryItem({ item, availableAt: nextAttemptAt, transaction })
+      : await completeItem({ item, transaction });
+    if (!held) return;
+    await db.WebhookDelivery.update(
+      { ...outcome, lastAttemptAt: new Date() },
+      { where: { id: delivery.id as number, status: 'queued' }, transaction }
+    );
   });
+  log(
+    'recordOutcome: delivery=%s status=%s attempts=%d',
+    delivery.publicId,
+    outcome.status,
+    outcome.attempts ?? delivery.attempts
+  );
 };
 
-/**
- * Records the outcome of a failed attempt: either schedule the next one behind
- * a backoff, or give up at the cap. The lease is always released, because the
- * process that would have held it is done with this row either way.
- */
-const recordFailedAttempt = async (args: {
-  delivery: DeliveryRow;
+/** A failed attempt: the next one behind a backoff, or the end at the cap. */
+const failedAttempt = (args: {
   attempt: number;
   statusCode: number | null;
   responseBody: string | null;
-}) => {
-  const exhausted = args.attempt >= MAX_ATTEMPTS;
-
-  await writeOutcome({
-    delivery: args.delivery,
-    values: {
-      attempts: args.attempt,
-      lastAttemptAt: new Date(),
-      statusCode: args.statusCode,
-      responseBody: args.responseBody,
-      status: exhausted ? 'failed' : 'queued',
-      nextAttemptAt: exhausted
-        ? null
-        : new Date(Date.now() + backoffMs({ attempts: args.attempt })),
-      leaseExpiresAt: null,
-    },
-  });
-
-  log(
-    'recordFailedAttempt: delivery=%s attempt=%d exhausted=%s',
-    args.delivery.publicId,
-    args.attempt,
-    exhausted
-  );
+}): DeliveryOutcome => {
+  const { attempt, responseBody, statusCode } = args;
+  const exhausted = attempt >= MAX_ATTEMPTS;
+  return {
+    status: exhausted ? 'failed' : 'queued',
+    attempts: attempt,
+    statusCode,
+    responseBody,
+    nextAttemptAt: exhausted
+      ? null
+      : new Date(Date.now() + backoffMs({ attempts: attempt })),
+  };
 };
 
 /**
@@ -181,74 +160,76 @@ const closingReason = (error: unknown): string => {
  * and a null `statusCode` keep it distinguishable from an endpoint that
  * rejected the call.
  */
-const abandonDelivery = async (args: {
-  delivery: DeliveryRow;
-  reason: string;
-}) => {
-  await writeOutcome({
-    delivery: args.delivery,
-    values: {
-      status: 'failed',
-      lastAttemptAt: new Date(),
-      responseBody: args.reason,
-      nextAttemptAt: null,
-      leaseExpiresAt: null,
-    },
-  });
-  log('abandonDelivery: delivery=%s', args.delivery.publicId);
+const abandoned = (error: unknown): DeliveryOutcome => {
+  return {
+    status: 'failed',
+    responseBody: closingReason(error),
+    nextAttemptAt: null,
+  };
 };
 
 /**
- * Resolves everything an attempt needs before it touches the network, or closes
- * the delivery and returns `null` when it cannot.
- *
- * Signing happens here — before the request — so that a secret which cannot be
- * decrypted (a changed
- * `SECRETS_ENCRYPTION_KEY`) is *recorded* rather than thrown past the
- * fire-and-forget `.catch()` in `handleEvent`, which would leave the webhook
- * silently undelivered with nothing in the log to say why. An unsigned delivery
- * is worse than none, so the request is never made.
+ * The signed request of one attempt. A secret that cannot be decrypted (a
+ * changed `SECRETS_ENCRYPTION_KEY`) throws here, before the request: an
+ * unsigned delivery is worse than none.
  */
-const prepareAttempt = async (args: { delivery: DeliveryRow }) => {
-  const { delivery } = args;
-
-  const webhook = await db.Webhook.findByPk(delivery.webhookId);
-  if (!webhook) {
-    await abandonDelivery({ delivery, reason: 'Webhook no longer exists.' });
-    return null;
-  }
-
-  const payload = JSON.stringify(delivery.payload);
-
-  try {
-    return {
-      webhook,
-      payload,
-      headers: signatureHeaders({
-        payload,
+const signedRequest = (args: {
+  delivery: WebhookDeliveryRow;
+  webhook: InstanceType<(typeof db)['Webhook']>;
+}) => {
+  const { delivery, webhook } = args;
+  const body = JSON.stringify(delivery.payload);
+  const eventId = envelopeEventId({ payload: delivery.payload });
+  return {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...signatureHeaders({
+        payload: body,
         secret: decryptWebhookSecret(webhook.secret),
       }),
-    };
-  } catch (error) {
-    await abandonDelivery({ delivery, reason: closingReason(error) });
+      [naturaliEngineHeader('Event')]: delivery.eventType,
+      [naturaliEngineHeader('Delivery')]: delivery.publicId,
+      ...(eventId ? { [naturaliEngineHeader('Event-Id')]: eventId } : {}),
+    },
+    body,
+  };
+};
+
+/** The stored prefix of an answer's body; null for one that cannot be read. */
+const readAnswer = async (response: Response): Promise<string | null> => {
+  try {
+    // A UTF-8 character is at most 4 bytes, so this many bytes always decode
+    // to at least `MAX_RESPONSE_BODY_CHARS` characters when the body has them.
+    const body = await readCappedBody({
+      response,
+      maxBytes: 4 * MAX_RESPONSE_BODY_CHARS,
+      onOverflow: 'cut',
+      onReadError: 'rethrow',
+    });
+    return new TextDecoder().decode(body).slice(0, MAX_RESPONSE_BODY_CHARS);
+  } catch {
     return null;
   }
 };
 
 /**
- * Performs exactly one HTTP attempt for an already-persisted delivery, and
- * writes the outcome back to the row. It never loops: the next attempt, if
- * there is one, is a separate claim by whichever process sweeps the row next.
- * That is what lets a delivery survive the process that started it.
+ * Performs exactly one HTTP attempt and answers what it leaves on the row. It
+ * never loops: the next attempt, if there is one, is another claim of the item,
+ * by whichever process makes it.
  */
-const attemptDelivery = async (args: { delivery: DeliveryRow }) => {
-  const { delivery } = args;
+const attemptDelivery = async (args: {
+  delivery: WebhookDeliveryRow;
+  webhook: InstanceType<(typeof db)['Webhook']>;
+}): Promise<DeliveryOutcome> => {
+  const { delivery, webhook } = args;
 
-  const prepared = await prepareAttempt({ delivery });
-  if (!prepared) return;
-
-  const { webhook, payload, headers } = prepared;
-  const eventId = envelopeEventId({ payload: delivery.payload });
+  let request: ReturnType<typeof signedRequest>;
+  try {
+    request = signedRequest(args);
+  } catch (error) {
+    return abandoned(error);
+  }
 
   const attempt = delivery.attempts + 1;
   const controller = new AbortController();
@@ -262,70 +243,29 @@ const attemptDelivery = async (args: { delivery: DeliveryRow }) => {
     // so a public hostname cannot bounce the delivery into the deployment's own
     // network (`egressFetch.ts`).
     const response = await fetchWithEgressGuard(webhook.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...headers,
-        [naturaliEngineHeader('Event')]: delivery.eventType,
-        [naturaliEngineHeader('Delivery')]: delivery.publicId,
-        ...(eventId ? { [naturaliEngineHeader('Event-Id')]: eventId } : {}),
-      },
-      body: payload,
+      ...request,
       signal: controller.signal,
     });
-
-    // A UTF-8 character is at most 4 bytes, so this many bytes always decode
-    // to at least `MAX_RESPONSE_BODY_CHARS` characters when the body has them.
-    const responseBody = await readCappedBody({
-      response,
-      maxBytes: 4 * MAX_RESPONSE_BODY_CHARS,
-      onOverflow: 'cut',
-      onReadError: 'rethrow',
-    })
-      .then((body) => {
-        return new TextDecoder().decode(body).slice(0, MAX_RESPONSE_BODY_CHARS);
-      })
-      .catch(() => {
-        return null;
-      });
-
-    if (response.ok) {
-      await writeOutcome({
-        delivery,
-        values: {
-          status: 'completed',
-          attempts: attempt,
-          lastAttemptAt: new Date(),
-          statusCode: response.status,
-          responseBody,
-          nextAttemptAt: null,
-          leaseExpiresAt: null,
-        },
-      });
-      log(
-        'attemptDelivery: delivery=%s completed attempt=%d',
-        delivery.publicId,
-        attempt
-      );
-      return;
+    const responseBody = await readAnswer(response);
+    const statusCode = response.status;
+    if (!response.ok) {
+      return failedAttempt({ attempt, statusCode, responseBody });
     }
-
-    await recordFailedAttempt({
-      delivery,
-      attempt,
-      statusCode: response.status,
+    return {
+      status: 'completed',
+      attempts: attempt,
+      statusCode,
       responseBody,
-    });
+      nextAttemptAt: null,
+    };
   } catch (error) {
     // A refused destination is not a transient failure: no retry moves the URL,
     // and each attempt would be one more probe of the host it names. So the
     // delivery is closed with the reason, the way an unsignable one is.
     if (error instanceof DomainError && error.code === 'TOOL_EGRESS_BLOCKED') {
-      await abandonDelivery({ delivery, reason: closingReason(error) });
-      return;
+      return abandoned(error);
     }
-    await recordFailedAttempt({
-      delivery,
+    return failedAttempt({
       attempt,
       statusCode: null,
       responseBody: error instanceof Error ? error.message : String(error),
@@ -336,56 +276,68 @@ const attemptDelivery = async (args: { delivery: DeliveryRow }) => {
 };
 
 /**
- * Writes the delivery row for one webhook/event pair. The row exists — with its
- * payload and its due time — before any HTTP call is made, which is the whole
- * point: from here on the delivery is owned by the database, not by whichever
- * process happened to be handling the request that emitted the event.
- *
- * The lease is taken at insert time because the caller attempts it immediately;
- * a concurrent sweep must not pick the same row up for a second, parallel send.
+ * Sends the delivery an item names. A throw is the engine's own failure, never
+ * the endpoint's, so it leaves the row as it is and the item is run again.
  */
-const enqueueDelivery = async (args: {
-  webhook: InstanceType<(typeof db)['Webhook']>;
-  event: NaturaliEngineEvent;
-}) => {
-  const now = new Date();
-
-  return db.WebhookDelivery.create({
-    webhookId: args.webhook.id,
-    eventType: args.event.type,
-    payload: buildEventEnvelope({ event: args.event }),
-    status: 'queued',
-    attempts: 0,
-    nextAttemptAt: now,
-    leaseExpiresAt: new Date(now.getTime() + LEASE_MS),
+const sendDelivery = async (args: { item: QueueItem }): Promise<void> => {
+  const { item } = args;
+  const found = await retryTransient({
+    label: 'sendDelivery.find',
+    operation: async () => {
+      const delivery = await findQueuedDelivery(item);
+      const webhook =
+        delivery && (await db.Webhook.findByPk(delivery.webhookId));
+      return webhook && { delivery, webhook };
+    },
+  });
+  // Settled already, or deleted with its webhook.
+  if (!found) return;
+  const outcome = await attemptDelivery(found);
+  await retryTransient({
+    label: 'sendDelivery.recordOutcome',
+    operation: () => {
+      return recordOutcome({ item, delivery: found.delivery, outcome });
+    },
   });
 };
 
-const handleEvent = async (event: NaturaliEngineEvent) => {
-  let webhooks;
+/** Writes the delivery of one webhook/event pair, unless it is written. */
+const writeDelivery = async (args: {
+  webhook: InstanceType<(typeof db)['Webhook']>;
+  event: NaturaliEngineEvent;
+}): Promise<void> => {
+  const { event, webhook } = args;
   try {
-    webhooks = await retryTransient({
-      label: 'handleEvent.findWebhooks',
-      operation: () => {
-        return db.Webhook.findAll({
-          where: {
-            projectId: event.projectId,
-            active: true,
-          },
-        });
-      },
+    await createQueuedDelivery({
+      webhookId: webhook.id as number,
+      eventId: event.id,
+      eventType: event.type,
+      payload: buildEventEnvelope({ event }),
     });
   } catch (error) {
-    // Was a bare `catch { return }`: a blip on this one read silently unhooked
-    // every subscription in the project for that event.
-    recordDroppedEvent({
-      stage: 'webhook_lookup',
-      type: event.type,
-      resourceId: event.resourceId,
+    const written = isUniqueViolationOf({
       error,
+      index: 'webhook_deliveries_webhook_id_event_id_unique',
     });
-    return;
+    if (!written) throw error;
+    log(
+      'writeDelivery: already written webhook=%s event=%s',
+      webhook.publicId,
+      event.id
+    );
   }
+};
+
+/** Writes one delivery per webhook the event matches. */
+const handleEvent = async (event: NaturaliEngineEvent): Promise<void> => {
+  const webhooks = await retryTransient({
+    label: 'handleEvent.findWebhooks',
+    operation: () => {
+      return db.Webhook.findAll({
+        where: { projectId: event.projectId, active: true },
+      });
+    },
+  });
 
   for (const webhook of webhooks) {
     const matched = await subscriberReceivesEvent({
@@ -400,100 +352,40 @@ const handleEvent = async (event: NaturaliEngineEvent) => {
     });
     if (!matched) continue;
 
-    // Separated deliberately: a failed *attempt* is on the row and retried by
-    // the sweep, while a failed *row write* leaves the sweep nothing to find.
-    // Only the second is a lost event, and only it is counted.
-    void retryTransient({
-      label: 'handleEvent.enqueueDelivery',
+    await retryTransient({
+      label: 'handleEvent.writeDelivery',
       operation: () => {
-        return enqueueDelivery({ webhook, event });
+        return writeDelivery({ webhook, event });
       },
-    })
-      .then((delivery) => {
-        return attemptDelivery({ delivery }).catch((error: unknown) => {
-          // The row exists; its own attempt bookkeeping and the sweep own the
-          // retry from here.
-          log(
-            'handleEvent: first attempt failed for %s %o',
-            event.type,
-            loggableError(error)
-          );
-        });
-      })
-      .catch((error: unknown) => {
-        recordDroppedEvent({
-          stage: 'delivery_write',
-          type: event.type,
-          resourceId: event.resourceId,
-          error,
-        });
-      });
+    });
+    kickDeliveries();
   }
 };
 
-/**
- * Claims due deliveries and drives one attempt each.
- *
- * This is what makes delivery durable: a row whose attempt was interrupted by a
- * restart keeps its `queued` status and its lease, and is reclaimed here once
- * that lease expires. A row waiting out a backoff is picked up when its
- * `nextAttemptAt` arrives. Neither depends on the process that emitted the
- * event still being alive.
- *
- * Exported for direct testing — unit tests never import `server.ts`, so the
- * interval timer does not exist there and they drive this sweep by hand.
- */
-export const sweepDueWebhookDeliveries = createSweep<DeliveryRow>({
-  log,
-  name: 'sweepDueWebhookDeliveries',
-  inFlight: new Set<number>(),
-  findDue: ({ now, limit }) => {
-    return db.WebhookDelivery.findAll({
-      where: duePredicate({ now }),
-      order: [['nextAttemptAt', 'ASC']],
-      limit,
-    });
+registerQueue({
+  queue: webhookDeliveryQueue,
+  handle: sendDelivery,
+  retryDelayMs: ({ failures }) => {
+    return backoffMs({ attempts: failures });
   },
-  idOf: (delivery) => {
-    return delivery.id as number;
-  },
-  // Atomic claim: taking the lease under the same predicate that selected the
-  // row means overlapping ticks, or several server instances, still send each
-  // attempt exactly once. Must stay a conditional UPDATE — never read-then-write.
-  claim: async ({ row, now }) => {
-    const [claimed] = await db.WebhookDelivery.update(
-      { leaseExpiresAt: new Date(now.getTime() + LEASE_MS) },
-      {
-        where: {
-          id: row.id as number,
-          ...duePredicate({ now }),
-        },
-      }
-    );
-    return claimed > 0;
-  },
-  handle: async ({ row }) => {
-    await attemptDelivery({ delivery: row });
+  worker: {
+    // Bounded here rather than by `concurrency`, under which a claim reserves
+    // every free slot until it ends and a drain beside it claims nothing.
+    batch: () => {
+      const free = CONCURRENCY - heldItemCount({ queue: webhookDeliveryQueue });
+      return Math.max(0, Math.min(BATCH, free));
+    },
+    intervalMs: 5_000,
+    intervalEnv: 'WEBHOOK_SCHEDULER_INTERVAL_MS',
+    disabledEnv: 'WEBHOOK_SCHEDULER_DISABLED',
   },
 });
 
-const scheduler = createScheduler({
-  log,
-  defaultIntervalMs: 5_000,
-  envVar: 'WEBHOOK_SCHEDULER_INTERVAL_MS',
-  disabledEnvVar: 'WEBHOOK_SCHEDULER_DISABLED',
-  sweeps: [sweepDueWebhookDeliveries],
-});
-
-/**
- * Starts the outbox sweep loop. Called once from `server.ts`; it is the
- * backstop that retries deliveries and recovers ones a restart interrupted.
- */
-export const startWebhookScheduler = scheduler.start;
-
-export const initializeDispatcher = () => {
-  // Deliberately unfiltered: a webhook can subscribe to `*`, and to the
-  // user-authored names an orchestration `emit_event` node produces, so this
-  // dispatcher is the one subscriber that must see every envelope on the bus.
-  onEvent({ handler: handleEvent });
+/** One tick of the deliveries' queue, which the tests drive by hand. */
+export const sweepDueWebhookDeliveries = (
+  args: { now?: Date } = {}
+): Promise<number> => {
+  return drainQueue({ queue: webhookDeliveryQueue, now: args.now });
 };
+
+handleEvents({ subscriber: 'webhooks', handle: handleEvent });

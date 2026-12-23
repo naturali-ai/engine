@@ -164,15 +164,17 @@ export const createMemory = async (args: {
       similarity: null,
       source: args.assertion,
     },
+    announce: async ({ memory, transaction }) => {
+      await emitMemoryEvent({
+        type: 'memories.created',
+        memoryStoreId: args.memoryStoreId,
+        row: memory,
+        transaction,
+      });
+    },
   });
 
-  const mapped = mapMemory(await memories.reload(entry));
-  await emitMemoryEvent({
-    type: 'memories.created',
-    memoryStoreId: args.memoryStoreId,
-    memory: mapped,
-  });
-  return mapped;
+  return mapMemory(await memories.reload(entry));
 };
 
 export const listMemories = async (args: {
@@ -323,12 +325,21 @@ export const updateMemory = async (args: {
   // learns it lost from the statement's own row count rather than from a
   // comparison against a value that may already be stale.
   const currentVersion = entry.version;
-  const [claimed] = await db.Memory.update(
-    { ...updates, version: currentVersion + 1 },
-    { where: { id: entry.id, version: currentVersion } }
-  );
+  const updated = await db.sequelize.transaction(async (transaction) => {
+    const [claimed] = await db.Memory.update(
+      { ...updates, version: currentVersion + 1 },
+      { where: { id: entry.id, version: currentVersion }, transaction }
+    );
+    if (claimed === 0) return null;
+    return emitMemoryEvent({
+      type: 'memories.updated',
+      memoryStoreId: entry.memoryStoreId,
+      row: entry,
+      transaction,
+    });
+  });
 
-  if (claimed === 0) {
+  if (updated === null) {
     const live = await db.Memory.findOne({ where: { id: entry.id } });
     throw versionConflict({
       currentVersion: live?.version ?? currentVersion,
@@ -338,13 +349,7 @@ export const updateMemory = async (args: {
     });
   }
 
-  const mapped = mapMemory(await memories.reload(entry));
-  await emitMemoryEvent({
-    type: 'memories.updated',
-    memoryStoreId: entry.memoryStoreId,
-    memory: mapped,
-  });
-  return mapped;
+  return updated;
 };
 
 export const deleteMemory = async (args: {

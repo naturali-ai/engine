@@ -648,7 +648,7 @@ curl -X PATCH https://api.example.com/api/v1/agents/agent_xyz \
 </TabItem>
 </Tabs>
 
-`null` (default) inherits the project's `trace_content_mode`; an agent may only tighten (`full` under a `none` project is `400 VALIDATION_FAILED`). Skeleton, usage attribution and cost metering are unaffected; a client-tool pause is unrecoverable after a server restart. Fields: [Traces — Zero-Retention Mode](./traces.md#zero-retention-mode).
+`null` (default) inherits the project's `trace_content_mode`; an agent may only tighten (`full` under a `none` project is `400 VALIDATION_FAILED`). Skeleton, usage attribution and cost metering are unaffected; a client-tool pause, or a background generation not yet started, is unrecoverable after a server restart. Fields: [Traces — Zero-Retention Mode](./traces.md#zero-retention-mode).
 
 ### Single Session Per Actor
 
@@ -1328,7 +1328,7 @@ A project prices an agent it owns with [resource price rows](./usage.md#resource
 
 ### Deletion
 
-Deleting an agent with dependent generations or traces, or one another project accepted a [share](./shares.md#accepted-shares-are-dependents) of, is `409 Conflict` with error code `AGENT_HAS_DEPENDENTS` and `meta.generation_count` / `meta.trace_count` / `meta.accepted_share_count`. So is one its own project's [ingestion rules](./ingestion-rules.md#when-the-converter-is-deleted) convert with, with `meta.ingestion_rule_count`; `?force=true` deletes the generations and traces with the agent, along with archived versions and each deleted trace's backing [file](./files.md) and stored bytes, and revokes the shares. The agent's sessions go with it.
+Deleting an agent with dependent generations or traces, or one another project accepted a [share](./shares.md#accepted-shares-are-dependents) of, is `409 Conflict` with error code `AGENT_HAS_DEPENDENTS` and `meta.generation_count` / `meta.trace_count` / `meta.accepted_share_count`. So is one its own project's [ingestion rules](./ingestion-rules.md#when-the-converter-is-deleted) convert with, with `meta.ingestion_rule_count`, and one its own project's [channels](./channels.md), [channel routes](./channel-routes.md) or [addresses](./addresses.md) answer with, with `meta.channel_action_count`; `?force=true` deletes the generations and traces with the agent, along with archived versions and each deleted trace's backing [file](./files.md) and stored bytes, and revokes the shares. The agent's sessions go with it.
 
 Only the agent's own project is counted and deleted. Generations, traces and sessions a grantee project recorded while running it through a [share](./shares.md#using-a-shared-agent) belong to that project, and keep `agent_id` after the agent is gone.
 

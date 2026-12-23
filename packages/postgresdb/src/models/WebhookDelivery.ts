@@ -18,11 +18,17 @@ import { Webhook } from './Webhook';
       unique: true,
       fields: ['public_id'],
     },
-    // Drives the outbox sweep's due query, which is the one statement that runs
-    // on every scheduler tick for the lifetime of the process.
+    // The sweep for queued deliveries no queue item names.
     {
       name: 'webhook_deliveries_status_next_attempt_at_idx',
       fields: ['status', 'next_attempt_at'],
+    },
+    // One delivery per (webhook, event), however often the event is run. NULLs
+    // do not collide, so a redelivery is a row of its own.
+    {
+      name: 'webhook_deliveries_webhook_id_event_id_unique',
+      unique: true,
+      fields: ['webhook_id', 'event_id'],
     },
   ],
   hooks: {
@@ -61,6 +67,10 @@ export class WebhookDelivery extends Model {
     allowNull: false,
   })
   declare eventType: string;
+
+  /** The event's `id`; null on a redelivery, which repeats another row. */
+  @Column({ type: DataType.STRING(64), allowNull: true })
+  declare eventId: string | null;
 
   @Column({
     type: DataType.JSON,
@@ -101,31 +111,14 @@ export class WebhookDelivery extends Model {
   declare responseBody: string | null;
 
   /**
-   * When this delivery becomes eligible for its next attempt. Set at insert
-   * time (before the first HTTP call) and pushed out by the backoff after each
-   * failure, so a `queued` row always carries its own due time rather than
-   * depending on a retry loop living in some process's memory.
-   *
-   * Nullable for rows with no due time; the sweep treats
-   * `null` as "due now" so a deploy recovers deliveries a restart had stranded.
+   * When the next attempt is due, as the API shows it: the time the delivery's
+   * queue item becomes claimable. Null once the delivery completed or failed.
    */
   @Column({
     type: DataType.DATE,
     allowNull: true,
   })
   declare nextAttemptAt: Date | null;
-
-  /**
-   * Set while a process is attempting this delivery, and cleared when it
-   * schedules the next attempt. A crash leaves the lease behind; the sweep
-   * reclaims the row once it expires, which is what makes an interrupted
-   * delivery resume instead of being stranded in `queued` forever.
-   */
-  @Column({
-    type: DataType.DATE,
-    allowNull: true,
-  })
-  declare leaseExpiresAt: Date | null;
 
   @Column({ type: DataType.DATE })
   declare createdAt: Date;

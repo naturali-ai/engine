@@ -1,0 +1,314 @@
+import type { ChildProcess } from 'node:child_process';
+
+import { db } from 'src/db';
+import { builtInChannelKinds } from 'src/lib/channelRegistry';
+import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
+
+import {
+  outcomesOf,
+  postsOf,
+  settledOutcomes,
+  tell,
+} from '../../fixtures/channels/channelFlow';
+import { setupChannelProject } from '../../fixtures/channels/connectedKinds';
+import {
+  closeGate,
+  createCrashGate,
+  heldWrites,
+  holdInsert,
+  kill,
+  lapseLeases,
+  query,
+  removeHolds,
+} from '../../fixtures/channels/crashHarness';
+import { startWorker } from '../../fixtures/channels/crashWorkerProcess';
+import {
+  type DiscordServer,
+  startDiscordServer,
+} from '../../fixtures/channels/discordServer';
+import { registerFixtureKinds } from '../../fixtures/channels/fixtureKinds';
+import { KIND_DRIVERS } from '../../fixtures/channels/kindDrivers';
+import {
+  httpProvider,
+  startProviderServer,
+} from '../../fixtures/channels/providerServer';
+import { pollUntil } from '../../fixtures/poll';
+import {
+  startStubChatProvider,
+  type StubChatProvider,
+  stubCompletion,
+} from '../../fixtures/stubChatProvider';
+
+/**
+ * A worker is killed with `SIGKILL`, no cleanup, while it holds one
+ * conversation at each step; another takes over and every contact is answered.
+ * A step is held where the worker writes to the database by a trigger, and
+ * where it waits on the model or the provider by one that never answers, so no
+ * production code knows of it.
+ */
+
+/** Who is held at each step, by the text they write. */
+const PEOPLE = {
+  /** Acknowledged, and not routed yet. */
+  unrouted: 1,
+  /** The message is in the session; no turn is recorded. */
+  stored: 2,
+  /** The model is answering. */
+  running: 3,
+  /** The turn settled; its reply is not stored. */
+  settled: 4,
+  /** The provider took the answer; that is not recorded. */
+  posting: 5,
+  /** The model is answering the last attempt. */
+  exhausted: 6,
+} as const;
+
+type Step = keyof typeof PEOPLE;
+const STEPS = Object.keys(PEOPLE) as Step[];
+
+let project: Awaited<ReturnType<typeof setupChannelProject>>;
+let model: StubChatProvider;
+let discord: DiscordServer;
+let provider: Awaited<ReturnType<typeof startProviderServer>>;
+let disconnect: () => void;
+/** Whether the model and the provider leave their step's request unanswered. */
+let holding = true;
+let heldByModel = 0;
+let heldByProvider = 0;
+
+beforeAll(async () => {
+  process.env.CHANNEL_WORKER_DISABLED = 'true';
+  process.env.CHANNEL_WORKER_INTERVAL_MS = '50';
+  model = await startStubChatProvider({
+    reply: async (request) => {
+      const text = JSON.stringify(request.messages?.at(-1)?.content);
+      if (holding && /running|exhausted/.test(text)) {
+        heldByModel += 1;
+        await new Promise(() => {});
+      }
+      const step = STEPS.find((candidate) => {
+        return text.includes(candidate);
+      });
+      return stubCompletion({ content: `answer to ${step}` });
+    },
+  });
+  provider = await startProviderServer({
+    hangs: ({ payload }) => {
+      const hangs =
+        holding && JSON.stringify(payload).includes('answer to posting');
+      if (hangs) heldByProvider += 1;
+      return hangs;
+    },
+  });
+  disconnect = registerFixtureKinds(httpProvider(provider.url));
+  // The worker inherits its address.
+  discord = await startDiscordServer({ call: httpProvider(provider.url) });
+  project = await setupChannelProject({ prefix: 'chcrash', policyActions: [] });
+  await createCrashGate();
+});
+
+afterAll(async () => {
+  await stopQueueWorker({ timeoutMs: 1000 });
+  delete process.env.CHANNEL_WORKER_DISABLED;
+  disconnect();
+  await discord.close();
+  await provider.close();
+  void model.close();
+});
+
+test('every kind the server has, set up here or not, has a driver to crash with', () => {
+  const driven = KIND_DRIVERS.map(({ kind }) => {
+    return kind;
+  });
+  expect(driven).toEqual(expect.arrayContaining(builtInChannelKinds()));
+});
+
+describe.each(KIND_DRIVERS)(
+  'a worker killed holding $kind messages',
+  (driver) => {
+    const account = 9100 + KIND_DRIVERS.indexOf(driver);
+    let channelId: string;
+    let worker: ChildProcess | undefined;
+    const agents = new Map<Step, string>();
+
+    const write = async (step: Step) => {
+      const person = PEOPLE[step];
+      return tell({
+        driver,
+        servers: { discord },
+        message: { account, channelId, person, text: step, id: person },
+      });
+    };
+
+    const createModelAgent = async () => {
+      const providerId = await project.post('/api/v1/ai-providers', {
+        project_id: project.projectId,
+        name: `crash-${driver.kind}-${agents.size}`,
+        provider: 'ollama',
+        default_model: 'stub-model',
+        base_url: model.baseUrl,
+      });
+      return project.createAgent({ ai_provider_id: providerId });
+    };
+
+    beforeAll(async () => {
+      holding = true;
+      heldByModel = 0;
+      heldByProvider = 0;
+      provider.requests.length = 0;
+      for (const step of STEPS) agents.set(step, await createModelAgent());
+      channelId = await project.post('/api/v1/channels', {
+        project_id: project.projectId,
+        kind: driver.kind,
+        config: driver.config?.(account),
+        credentials: driver.credentials(account),
+        default: { action: 'agent', agent_id: agents.get('unrouted') },
+      });
+      for (const step of STEPS) {
+        if (step === 'unrouted') continue;
+        await project.post('/api/v1/addresses', {
+          project_id: project.projectId,
+          identifier: driver.identifier({ account, person: PEOPLE[step] }),
+          action: 'agent',
+          agent_id: agents.get(step),
+        });
+      }
+      const settledAgent = await db.Agent.findOne({
+        where: { publicId: agents.get('settled') },
+        rejectOnEmpty: true,
+      });
+      const unrouted = driver.identifier({ account, person: PEOPLE.unrouted });
+      await holdInsert({
+        table: 'addresses',
+        when: `NEW.identifier = '${unrouted}'`,
+      });
+      await holdInsert({
+        table: 'generations',
+        when: `NEW.agent_public_id = '${agents.get('stored')}'`,
+      });
+      await holdInsert({
+        table: 'conversation_messages',
+        when: `NEW.role = 'assistant' AND NEW.agent_id = ${settledAgent.id}`,
+      });
+
+      for (const step of STEPS) {
+        expect((await write(step)).status).toBe(200);
+      }
+      await closeGate();
+      worker = await startWorker({ providerUrl: provider.url });
+      await pollUntil({
+        read: async () => {
+          const held = await heldWrites();
+          return { database: held, heldByModel, heldByProvider };
+        },
+        done: (seen) => {
+          return (
+            seen.database === 3 &&
+            seen.heldByModel === 2 &&
+            seen.heldByProvider === 1
+          );
+        },
+      });
+      await kill(worker);
+
+      await removeHolds(['addresses', 'generations', 'conversation_messages']);
+      holding = false;
+      await lapseLeases();
+      // Its two earlier attempts were interrupted as this one was.
+      await query(
+        `UPDATE queue_items SET failures = 2 WHERE queue = 'channel_turns'
+        AND (payload->>'inbound_id')::int = (
+          SELECT id FROM channel_inbound WHERE turn->>'text' = 'exhausted'
+            AND channel_id = (SELECT id FROM channels WHERE public_id = '${channelId}'))`
+      );
+      await stopQueueWorker({ timeoutMs: 0 });
+      process.env.CHANNEL_WORKER_DISABLED = 'false';
+      // The suite's fake clock falls behind on a loaded machine: to this worker,
+      // what the killed one and the database stamped would not be due yet.
+      jest.setSystemTime(jest.getRealSystemTime());
+      startQueueWorker();
+      try {
+        await settledOutcomes({ channelId, events: STEPS.length });
+      } finally {
+        process.env.CHANNEL_WORKER_DISABLED = 'true';
+        await stopQueueWorker({ timeoutMs: 1000 });
+      }
+    });
+
+    afterAll(async () => {
+      if (worker) await kill(worker);
+    });
+
+    const postsTo = (step: Step): string[] => {
+      return postsOf({ driver, requests: provider.requests })
+        .filter(({ person }) => {
+          return person === String(PEOPLE[step]);
+        })
+        .map(({ text }) => {
+          return text;
+        });
+    };
+
+    test.each<Step>(['unrouted', 'stored', 'running', 'settled'])(
+      'one answer is delivered to a message it left %s',
+      (step) => {
+        expect(postsTo(step)).toEqual([`answer to ${step}`]);
+      }
+    );
+
+    test('an answer posted but not recorded is sent again, never lost', () => {
+      expect(postsTo('posting')).toEqual([
+        'answer to posting',
+        'answer to posting',
+      ]);
+      const [first, resent] = provider.requests.filter(({ payload }) => {
+        return JSON.stringify(payload).includes('answer to posting');
+      });
+      expect(resent).toEqual(first);
+    });
+
+    test('the error line is delivered once the attempts are spent', () => {
+      expect(postsTo('exhausted')).toEqual([
+        'This assistant can’t reply right now. Please try again later.',
+      ]);
+    });
+
+    test('every event ends in one outcome, and none is left pending', async () => {
+      const outcomes = await outcomesOf(channelId);
+      expect(
+        outcomes.map(({ status }) => {
+          return status;
+        })
+      ).toEqual([
+        'answered',
+        'answered',
+        'answered',
+        'answered',
+        'answered',
+        'failed',
+      ]);
+      expect(
+        await db.ChannelDelivery.count({ where: { status: 'pending' } })
+      ).toBe(0);
+    });
+
+    test('the session holds each message and its reply once', async () => {
+      for (const step of ['stored', 'running', 'settled'] as const) {
+        const sessions = await project.admin.get(
+          `/api/v1/sessions?agent_id=${agents.get(step)}`
+        );
+        expect(sessions.body.data).toHaveLength(1);
+        const messages = await project.admin.get(
+          `/api/v1/sessions/${sessions.body.data[0].id}/messages`
+        );
+        expect(
+          messages.body.data
+            .map(({ role }: { role: string }) => {
+              return role;
+            })
+            .sort()
+        ).toEqual(['assistant', 'user']);
+      }
+    });
+  }
+);
