@@ -1,7 +1,7 @@
 import type { LineEvent, StepResult } from 'src/index';
 
 import { start, tick } from '../fixtures/line';
-import { age, canonicalOf, NOW } from './canonical';
+import { age, canonicalOf } from './canonical';
 import { type Edge, firstRestless, firstStuck } from './graph';
 import {
   apply,
@@ -12,7 +12,7 @@ import {
   pendingOf,
   take,
 } from './host';
-import type { Exploring, State, Verdict } from './model';
+import { type Exploring, NOW, type State, type Verdict } from './model';
 
 type Next<World> = {
   label: string;

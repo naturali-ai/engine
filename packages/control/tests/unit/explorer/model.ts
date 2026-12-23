@@ -11,6 +11,11 @@ import type {
 
 import type { run } from '../fixtures/line';
 
+/** The time never moves: what is in the past moves away from it. */
+export const NOW = '2026-01-01T10:00:00.000Z';
+
+export const JUST_BEFORE = '2026-01-01T09:59:59.999Z';
+
 /** What happens in the world, or what somebody in it asks of the line. */
 export type Move<World> = {
   label: string;

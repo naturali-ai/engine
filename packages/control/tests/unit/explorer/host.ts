@@ -6,8 +6,15 @@ import {
 } from 'src/index';
 
 import { reading, run, tick } from '../fixtures/line';
-import { before, JUST_BEFORE, NOW } from './canonical';
-import type { Exploring, Move, State } from './model';
+import { before } from './canonical';
+import {
+  type Exploring,
+  JUST_BEFORE,
+  type Move,
+  NOW,
+  type State,
+} from './model';
+import { requireModelledInput, requireModelledReading } from './modelled';
 
 /** Whether the sweep of the host would take the line now. */
 export const isDue = <W>(
@@ -63,6 +70,7 @@ export const ask = <W>(
   if (event !== tick && verdict !== 'allowed') {
     throw new Error(`the world sends "${type}" as somebody who may not`);
   }
+  requireModelledInput(event);
   const stop = isStopped ? { id: 'stop_1' } : undefined;
   const whole = { ...line, config };
   const answer = decide({ kind, line: whole, now: NOW, event, readings, stop });
@@ -151,6 +159,7 @@ const record = <W>(
     stream_seq: last + 1,
     ...observes,
   });
+  requireModelledReading(state.readings, observation);
   return { ...state, readings: [...others, observation] };
 };
 

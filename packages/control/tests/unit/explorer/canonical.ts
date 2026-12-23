@@ -1,11 +1,19 @@
-import type { JsonValue, Kind, Line, Observation } from 'src/index';
+import {
+  evaluate,
+  type JsonValue,
+  type Kind,
+  type Line,
+  type Observation,
+} from 'src/index';
 
-import { type Exploring, mapLeaves, type State } from './model';
-
-/** The time never moves: what is in the past moves away from it. */
-export const NOW = '2026-01-01T10:00:00.000Z';
-
-export const JUST_BEFORE = '2026-01-01T09:59:59.999Z';
+import {
+  type Exploring,
+  JUST_BEFORE,
+  mapLeaves,
+  NOW,
+  type State,
+} from './model';
+import { generationKeys, requireModelled } from './modelled';
 
 const CAUSATION = /^line:line_1:(\d+)$/;
 
@@ -18,39 +26,16 @@ const isTime = (text: string): boolean => {
   return text.length === NOW.length && text.endsWith('Z');
 };
 
-/** The keys of the memory that a row sets to the generation. */
-const generationKeys = (kind: Kind): string[] => {
-  const keys: string[] = [];
-  JSON.stringify(kind.machine, (_, node) => {
-    for (const [key, value] of Object.entries(node?.set ?? {})) {
-      if (JSON.stringify(value) === '{"var":"generation"}') keys.push(key);
-    }
-    return node;
-  });
-  return keys;
-};
-
-/** Refuses what the reduction would change, instead of answering for it. */
-const requireModelled = (kind: Kind): void => {
-  const text = JSON.stringify([kind.machine, kind.inputs]);
-  const sets = generationKeys(kind).length;
-  const isModelled =
-    text.split('{"var":"generation"}').length - 1 === sets &&
-    !/"var":"inputs\.[^"]*(observed_at|recorded_at|deadline|observation_id)/.test(
-      text
-    ) &&
-    !text.includes('"age_from":"observed"');
-  if (!isModelled) throw new Error('the explorer cannot reduce this kind');
-};
-
-/** Seconds after which no constant tells one time from another. */
+/** Seconds after which no deadline and no age tells one time from another. */
 const horizonOf = <W>({ kind, config, slack }: Exploring<W>): number => {
-  let most = 0;
-  mapLeaves([config, kind.inputs, kind.machine] as JsonValue, (leaf) => {
-    if (typeof leaf === 'number') most = Math.max(most, leaf);
-    return leaf;
+  const deadlines = Object.values(kind.machine.states).map(({ timeout }) => {
+    if (!timeout) return 0;
+    return Number(evaluate({ expression: timeout.after, scope: { config } }));
   });
-  return most + slack + 2;
+  const ages = kind.inputs.map(({ max_age }) => {
+    return max_age ?? 0;
+  });
+  return Math.max(...deadlines, ...ages) + slack + 2;
 };
 
 /** Anchors only move forward: what came before one stays before it. */
@@ -173,9 +158,8 @@ const rankGenerations = <W>(state: State<W>, keys: Set<string>) => {
  */
 export const canonicalOf = <W>(exploring: Exploring<W>) => {
   const { kind } = exploring;
-  requireModelled(kind);
+  requireModelled(exploring);
   const oldest = before(NOW, horizonOf(exploring));
-  const readsEntry = JSON.stringify(kind.machine).includes('memory.entered_at');
   const readsActions = kind.inputs.some(({ after, causation }) => {
     return after === 'last_action' || causation;
   });
@@ -186,7 +170,7 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
     const { memory } = line;
     const readings = readable(kind, state);
     const settle = placeAnchor(line.last_settle, readings);
-    const isTimed = readsEntry || kind.machine.states[memory.state].timeout;
+    const isTimed = kind.machine.states[memory.state].timeout;
     return {
       ...state,
       readings: renumber(readings),

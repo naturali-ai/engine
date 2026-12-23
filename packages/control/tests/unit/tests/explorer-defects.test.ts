@@ -1,7 +1,7 @@
 import type { JsonValue } from 'src/index';
 
 import { explore } from '../explorer/explore';
-import type { Decide, Exploring } from '../explorer/model';
+import type { Decide, Exploring, World } from '../explorer/model';
 import {
   type Edit,
   edited,
@@ -123,6 +123,31 @@ const TURNING: Edit = {
   },
 };
 
+/** The clock changes only the memory, back and forth. */
+const BLINKING: Edit = {
+  set: {
+    '/memory/schema/properties/isOn': { type: 'boolean' },
+    '/memory/initial/isOn': false,
+    [`${STATES}/idle/on/tick/rows/0/set`]: {
+      isOn: { '!': [{ var: 'memory.isOn' }] },
+    },
+  },
+};
+
+/** A count too old to be evidence is taken for a reason to order. */
+const ACTS_ON_OLD: Edit = {
+  set: {
+    [`${STATES}/normal/on/tick/rows/0/when`]: {
+      '==': [{ var: 'inputs.level.status' }, 'expired'],
+    },
+    [`${STATES}/normal/on/tick/rows/0/action`]: { order_qty: 1 },
+  },
+  remove: [
+    `${STATES}/normal/on/tick/needs`,
+    `${STATES}/normal/on/tick/on_missing`,
+  ],
+};
+
 const NEVER_ORDERS: Edit = {
   set: {
     [`${STATES}/normal/on/tick/rows/0/when`]: false,
@@ -150,7 +175,7 @@ const NO_WAY_OUT: Edit = {
 const BAD_SETTLE: Edit = {
   set: {
     [`${STATES}/review/on/settle/rows/0/set`]: {
-      proposal: { var: 'event.input.outcome' },
+      approvers: { var: 'event.input.outcome' },
     },
   },
 };
@@ -172,6 +197,13 @@ type Plant = [
   ReturnType<typeof find>,
   [string, number, string | undefined],
 ];
+
+const NOTHING_HAPPENS: World<null> = {
+  initial: null,
+  moves: () => {
+    return [];
+  },
+};
 
 const inRules: Plant[] = [
   [
@@ -248,16 +280,18 @@ const inRules: Plant[] = [
   ],
   [
     'wakes itself for ever',
-    find({
-      ...fourEyes(TURNING),
-      world: {
-        initial: null,
-        moves: () => {
-          return [];
-        },
-      },
-    }),
+    find({ ...fourEyes(TURNING), world: NOTHING_HAPPENS }),
     ['never rests', 0, undefined],
+  ],
+  [
+    'blinks for ever',
+    find({ ...fourEyes(BLINKING), world: NOTHING_HAPPENS }),
+    ['never rests', 0, undefined],
+  ],
+  [
+    'orders on an old count',
+    find(restock(ACTS_ON_OLD)),
+    ['acts without evidence', 7, 'clock: below_min -> ordered'],
   ],
 ];
 

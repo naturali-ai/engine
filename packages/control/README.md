@@ -89,7 +89,8 @@ model of what it controls, through every order of events until no new state
 appears. It finds with a shortest path an action with another open, or without
 evidence; a line nobody wakes, that wakes itself for ever, or from where there is no way
 back; and a decision that fails. It holds for that config and that model, and proves nothing
-of a host.
+of a host. It refuses a kind that does with times, generations or readings what it
+cannot follow.
 
 A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,

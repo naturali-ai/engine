@@ -1,6 +1,5 @@
 import { sent } from '../fixtures/line';
-import { JUST_BEFORE } from './canonical';
-import type { Move, World } from './model';
+import { JUST_BEFORE, type Move, type World } from './model';
 
 type Stock = {
   stock: number;

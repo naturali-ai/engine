@@ -83,15 +83,85 @@ describe('the explorer', () => {
     }).toThrow('sends "settle" as somebody who may not');
   });
 
-  test.each<JsonObject>([
-    { '<': [{ var: 'inputs.level.recorded_at' }, { var: 'now' }] },
-    { '==': [{ '-': [{ var: 'generation' }, 1] }, 1] },
-  ])('takes no kind that its reduction would change: %j', (when) => {
-    const at = '/machine/states/normal/on/tick/rows/0/when';
-    const kind = edited('restock', { set: { [at]: when } });
+  const ROW = '/machine/states/normal/on/tick/rows/0/when';
+  const INPUT = '/inputs/0';
+  const LEVEL = { var: 'inputs.level.value.qty' };
+
+  test.each<[string, JsonObject]>([
+    [
+      'recorded_at',
+      { [ROW]: { '<': [{ var: 'inputs.level.recorded_at' }, 'x'] } },
+    ],
+    ['now', { [ROW]: { '<': [{ var: 'now' }, '2027-01-01T00:00:00.000Z'] } }],
+    ['entered_at', { [ROW]: { '==': [{ var: 'memory.entered_at' }, 'x'] } }],
+    ['inputs.level', { [ROW]: { is_null: [{ var: 'inputs.level' }] } }],
+    ['value.generation', { [ROW]: { var: 'inputs.level.value.generation' } }],
+    ['generations', { [ROW]: { '>': [{ var: 'generation' }, 6] } }],
+    ['generations', { [ROW]: { '>': [{ var: 'memory.open_action' }, 6] } }],
+    ['a time of its own', { [ROW]: { '<': [LEVEL, { time_add: ['x', 1] }] } }],
+    [
+      'a time of its own',
+      { [ROW]: { '==': ['2026-01-01T00:00:00.000Z', 'x'] } },
+    ],
+    ['many readings', { [`${INPUT}/pick`]: 'all' }],
+    ['the age of', { [`${INPUT}/age_from`]: 'observed' }],
+    ['a revision', { [`${INPUT}/observation/revision`]: 'r1' }],
+  ])('takes no kind that its reduction would change: %s', (what, set) => {
+    const kind = edited('restock', { set });
     expect(() => {
       return explore({ ...restock(), kind });
-    }).toThrow('cannot reduce this kind');
+    }).toThrow(what);
+  });
+
+  test('takes no kind with two inputs of one name', () => {
+    const { kind } = restock();
+    const twice = { ...kind.inputs[0], name: 'again' };
+    expect(() => {
+      const inputs = [...kind.inputs, twice];
+      return explore({ ...restock(), kind: { ...kind, inputs } });
+    }).toThrow('two inputs of one name');
+  });
+
+  const PROPOSAL = '/memory/schema/properties/proposal';
+  const OPEN = '/machine/states/idle/on/propose/rows/0/set';
+
+  test.each<[string, JsonObject]>([
+    ['bounded', { [PROPOSAL]: { type: 'integer', maximum: 6 } }],
+    [
+      'copied',
+      {
+        '/memory/schema/properties/kept': { type: 'integer' },
+        [`${OPEN}/kept`]: { var: 'memory.proposal' },
+      },
+    ],
+    [
+      'written as a number',
+      { '/machine/states/idle/on/tick/rows/0/set': { proposal: 5 } },
+    ],
+    ['counted', { [`${OPEN}/proposal`]: { '+': [{ var: 'generation' }, 1] } }],
+  ])('takes no kind where a generation is %s', (_, set) => {
+    expect(() => {
+      return explore(fourEyes({ set }));
+    }).toThrow('cannot reduce');
+  });
+
+  const level = (edit: object) => {
+    const observes = { stream_id: 's', value: { qty: 1 }, ...edit };
+    return { label: 'records', observes };
+  };
+
+  test.each([
+    ['a name with two streams', [level({}), level({ stream_id: 'other' })]],
+    ['two names', [level({}), level({ name: 'other' })]],
+    ['observed when', [level({ observed_at: '2026-01-01T10:00:02.000Z' })]],
+    ['of a time', [level({ value: { at: '2026-01-01T10:00:02.000Z' } })]],
+  ])('takes no world that its reduction would change: %s', (what, all) => {
+    const moves = () => {
+      return all;
+    };
+    expect(() => {
+      return explore({ ...restock(), world: { initial: null, moves } });
+    }).toThrow(what);
   });
 
   /** One same path, over states as they are and over the reduced ones. */
