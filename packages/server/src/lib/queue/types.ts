@@ -12,6 +12,8 @@ export type QueueItem = {
   attempts: number;
   /** Attempts that threw or were interrupted before this one. */
   failures: number;
+  /** An earlier claim called `startEffect`: what it did may have happened. */
+  effectStarted: boolean;
   /** The latest failure. */
   error: StoredError | null;
 };

@@ -10,6 +10,7 @@ import {
 import {
   completeItem,
   failItem,
+  hasStartedEffect,
   recordLastFailure,
   renewLease,
   retryItem,
@@ -96,7 +97,11 @@ const runHeld = async (args: RunArgs): Promise<void> => {
   }
 
   const failures = item.failures + 1;
-  const last = lastConsumer({ consumer, failures });
+  const effectStarted = await hasStartedEffect({ item });
+  const last = lastConsumer({
+    consumer,
+    failures: effectStarted ? Infinity : failures,
+  });
   if (!last) {
     const availableAt = nextAttemptAt({ ...args, failures, error });
     await retryItem({ item, availableAt, failure: { failures, error } });
@@ -106,7 +111,7 @@ const runHeld = async (args: RunArgs): Promise<void> => {
   await giveUp({
     ...args,
     consumer: last,
-    item: { ...item, failures },
+    item: { ...item, failures, effectStarted },
     error,
   });
 };

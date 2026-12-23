@@ -7,7 +7,7 @@ import { createScheduler } from '../scheduler';
 import { claimItems } from './claim';
 import { consumerOf, registeredConsumers } from './registry';
 import { runItem } from './run';
-import { retryItem } from './settle';
+import { releaseItem } from './settle';
 import type { Queue, QueueConsumer, QueueItem } from './types';
 
 const log = createDebug('naturali-engine:queue');
@@ -159,9 +159,9 @@ const settledWithin = async (timeoutMs: number): Promise<void> => {
 
 /**
  * Stops claiming and waits up to `timeoutMs` for what is running. Items still
- * running then are released for another worker where the queue repeats an
- * interrupted item, and left to their lease where it does not. Returns how many
- * were still running.
+ * running then are released for another worker where an interrupted one repeats,
+ * and left to their lease where it does not. Returns how many were still
+ * running.
  */
 export const stopQueueWorker = async (args: {
   timeoutMs: number;
@@ -174,7 +174,7 @@ export const stopQueueWorker = async (args: {
   await Promise.all(
     remaining.map(async ({ consumer, item }) => {
       if (consumer.queue.onInterrupted !== 'repeat') return;
-      await retryItem({ item, availableAt: new Date() });
+      await releaseItem({ item });
     })
   );
   log('stopQueueWorker: %d item(s) still running', remaining.length);

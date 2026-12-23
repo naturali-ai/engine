@@ -29,6 +29,10 @@
  * - **Threads.** Items of one thread run one at a time, in the order their
  *   enqueues committed, retries and delays included; a failed item lets the
  *   thread go on. Different threads run in parallel.
+ * - **An effect that must not repeat.** A handler about to bill a call or run a
+ *   tool that acts on the world calls {@link startEffect} first. Interrupted
+ *   before it, the item runs again; after it, the item ends through `onFailed`,
+ *   which states the failure.
  * - **An outcome for every item.** Done, it is deleted; its attempts over, the
  *   queue's `onFailed` runs and the item stays, marked failed. Only its own
  *   module discards one.
@@ -47,7 +51,7 @@ export {
   wakeItems,
 } from './items';
 export { registerQueue } from './registry';
-export { completeItem, renewLease, retryItem } from './settle';
+export { completeItem, renewLease, retryItem, startEffect } from './settle';
 export { type QueueReport, queueStats, queueStatsBy } from './stats';
 export type { Queue, QueueClaim, QueueItem } from './types';
 export {
