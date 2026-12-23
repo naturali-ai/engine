@@ -857,7 +857,7 @@ Tags are key-value pairs on resources, enabling ABAC via conditions. One mechani
 
 Every resource that carries `tags` honors `iam:ResourceTag/<key>` in a policy condition.
 
-A memory is the one resource governed by two tag bags — its own, and its memory store's. Both are evaluated, so a memory is never more visible than the store holding it; see [Memories — Tag Conditions](memories.md#tag-conditions).
+A memory and a task are each governed by two tag bags — their own, and their memory store's or workflow's. Both are evaluated, so a memory is never more visible than the store holding it, nor a task than its workflow; see [Memories — Tag Conditions](memories.md#tag-conditions) and [Workflows — Tags and system tags](workflows.md#tags-and-system-tags).
 
 [Tag-Based Access Control](../tutorials/tag-based-access-control.md) walks the whole mechanism: tag two documents, condition a policy on the tag, and watch the listing and knowledge search narrow.
 
@@ -894,7 +894,7 @@ GET /api/v1/<resources>?tags=env:prod&tags=team:finance
 
 ### System tags
 
-Every tagged resource, and every [AI provider](ai-providers.md), [formation](formations.md), [ingestion rule](ingestion-rules.md), [channel](channels.md), [policy](policies.md), [workflow](workflows.md) and [task](workflows.md#task), also returns `system_tags`: pairs only the platform writes, beside the tenant's `tags`. A [conversation](conversations.md#what-a-turn-is-stamped-with) turn and a fact a [memory rule](memories.md#memory-rules) learned from one carry `conversation`, `actor`, `agent` and `role`; a resource the platform stamped nothing on reads `{}`.
+Every tagged resource, and every [AI provider](ai-providers.md), [formation](formations.md), [ingestion rule](ingestion-rules.md), [channel](channels.md) and [policy](policies.md), also returns `system_tags`: pairs only the platform writes, beside the tenant's `tags`. A [conversation](conversations.md#what-a-turn-is-stamped-with) turn and a fact a [memory rule](memories.md#memory-rules) learned from one carry `conversation`, `actor`, `agent` and `role`; a resource the platform stamped nothing on reads `{}`.
 
 - No create or update body accepts `system_tags`, except an [AI provider](ai-providers.md#system-tags)'s create from an unrestricted credential: any other create, update or [formation](formations.md) template naming it is `400 VALIDATION_FAILED`.
 - A deployment names a key prefix of its own (`NATURALI_ENGINE_SYSTEM_TAG_PREFIX`, see [Configuration](#configuration)); an unrestricted credential writes keys under it on each of these records through `PUT` (replace) or `PATCH` (merge) on `/api/v1/<resource>/:id/system-tags`, which answers the resulting `system_tags`. A key outside the prefix, or any key when the deployment names none, is `400 VALIDATION_FAILED` (`meta.keys`); keys outside the prefix, the platform's own among them, are kept by both. Any other credential is `403 FORBIDDEN`.

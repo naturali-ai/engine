@@ -155,7 +155,7 @@ export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
   trigger: flat('triggers'),
   usage_threshold: def(PROJECT),
   webhook: flat('webhooks'),
-  workflow: flat('workflows'),
+  workflow: flat('workflows', { tagged: true }),
   actor: flat('actors', { tagged: true }),
   conversation: flat('conversations', { tagged: true }),
   document: def(PROJECT, {
@@ -182,7 +182,7 @@ export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
   orchestration_run: def(['orchestration'], { checkedBy: ['orchestrations'] }),
   eval_run: def(['eval'], { checkedBy: ['evaluations'] }),
   trigger_firing: def(['trigger'], { checkedBy: ['triggers'] }),
-  task: def(['workflow'], { checkedBy: ['tasks'] }),
+  task: def(['workflow'], { tagged: true, checkedBy: ['tasks'] }),
   playbook_case: def(['playbook'], { checkedBy: ['playbooks'] }),
   session: def(['agent'], { tagged: true, checkedBy: ['agents'] }),
   tool: flat('tools', { shareActions: ['tools:CallTool', 'tools:GetTool'] }),

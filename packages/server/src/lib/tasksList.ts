@@ -12,6 +12,7 @@ import {
   compileStructuredWhere,
   type StructuredFilter,
 } from './structuredFilter';
+import { applyTagFilter } from './tags';
 import { linkWhereSql } from './taskLinks';
 import {
   blockedWhereSql,
@@ -38,6 +39,8 @@ registerResourceFieldMap({
   parentType: 'workflow',
   publicIdColumn: { column: 'publicId' },
   parentIdColumn: { column: 'publicId', alias: 'workflow' },
+  tagsColumn: { column: 'tags' },
+  parentTagsColumn: { column: 'tags', alias: 'workflow' },
 });
 
 /** How many task ids one `ids` filter names at most. */
@@ -71,6 +74,8 @@ export type TaskListFilters = {
   linkKind?: string;
   /** Structured question about the bag; see {@link compileStructuredWhere}. */
   metadata?: StructuredFilter;
+  /** Only the tasks carrying every pair. */
+  tags?: Record<string, string>;
   /** The compiled read policy: only the tasks evaluation allows. */
   policyWhere?: Record<string, unknown>;
 };
@@ -145,6 +150,7 @@ const listWhere = (
       ...policyFragments(args.policyWhere),
     ],
   });
+  applyTagFilter({ where, tags: args.tags });
   return where;
 };
 

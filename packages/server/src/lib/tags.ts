@@ -182,7 +182,26 @@ export const resourceTagCheck = (args: {
   resourceType: string;
   tags: Record<string, string> | null | undefined;
   systemTags: SystemTags | null | undefined;
-}): { context: Record<string, string>; systemTagBags: SystemTags[] } => {
+  /**
+   * A tagged parent's bags: each node of the chain is then decided on its own
+   * bags, as a listing decides its rows and their parent's.
+   */
+  parent?: {
+    tags: Record<string, string> | null | undefined;
+    systemTags: SystemTags | null | undefined;
+  };
+}): {
+  context: Record<string, string>;
+  tagBags?: Record<string, string>[];
+  systemTagBags: SystemTags[];
+} => {
+  if (args.parent) {
+    return {
+      context: { [RESOURCE_TYPE_KEY]: args.resourceType },
+      tagBags: [args.parent.tags ?? {}, args.tags ?? {}],
+      systemTagBags: [args.parent.systemTags ?? {}, args.systemTags ?? {}],
+    };
+  }
   return {
     context: buildResourceTagContext(args),
     systemTagBags: [args.systemTags ?? {}],

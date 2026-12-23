@@ -2,6 +2,7 @@ import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { callerDenied } from 'src/lib/authorizationDenial';
 import { projectSrn } from 'src/lib/srnNames';
+import { resourceTagCheck } from 'src/lib/tags';
 import {
   getWorkflowMigration,
   startWorkflowMigration,
@@ -54,7 +55,12 @@ workflowMigrationsRouter.post(
         const allowed = await authUser.isAllowed({
           projectPublicId: workflow.project_id!,
           ...check,
-          systemTagBags: [task.systemTags],
+          ...resourceTagCheck({
+            resourceType: 'task',
+            tags: task.tags,
+            systemTags: task.systemTags,
+            parent: { tags: workflow.tags, systemTags: workflow.system_tags },
+          }),
         });
         return allowed ? null : callerDenied({ authUser, ...check });
       },

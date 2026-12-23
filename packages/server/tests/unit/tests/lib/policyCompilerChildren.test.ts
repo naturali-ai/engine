@@ -17,23 +17,52 @@ import { projectSrn } from 'src/lib/srnNames';
 const PROJECT = 'prj_1';
 const ACTION = 'children:ListChildren';
 
-/** Each child type with its parent, and whether its list spans parents. */
+/**
+ * Each child type with its parent, whether its list spans parents, and
+ * whether both carry tags.
+ */
 const CHILD_TYPES = [
-  { type: 'task', parent: 'workflow', acrossParents: true },
-  { type: 'orchestration_run', parent: 'orchestration', acrossParents: true },
-  { type: 'playbook_case', parent: 'playbook', acrossParents: true },
-  { type: 'eval_run', parent: 'eval', acrossParents: false },
-  { type: 'trigger_firing', parent: 'trigger', acrossParents: false },
-  { type: 'dataset_item', parent: 'dataset', acrossParents: false },
+  { type: 'task', parent: 'workflow', acrossParents: true, tagged: true },
+  {
+    type: 'orchestration_run',
+    parent: 'orchestration',
+    acrossParents: true,
+    tagged: false,
+  },
+  {
+    type: 'playbook_case',
+    parent: 'playbook',
+    acrossParents: true,
+    tagged: false,
+  },
+  { type: 'eval_run', parent: 'eval', acrossParents: false, tagged: false },
+  {
+    type: 'trigger_firing',
+    parent: 'trigger',
+    acrossParents: false,
+    tagged: false,
+  },
+  {
+    type: 'dataset_item',
+    parent: 'dataset',
+    acrossParents: false,
+    tagged: false,
+  },
 ] as const;
 
-for (const { type, parent, acrossParents } of CHILD_TYPES) {
+for (const { type, parent, acrossParents, tagged } of CHILD_TYPES) {
   registerResourceFieldMap({
     resourceType: type,
     parentType: parent,
     publicIdColumn: { column: 'publicId' },
     ...(acrossParents
       ? { parentIdColumn: { column: 'publicId', alias: parent } }
+      : {}),
+    ...(tagged
+      ? {
+          tagsColumn: { column: 'tags' },
+          parentTagsColumn: { column: 'tags', alias: parent },
+        }
       : {}),
   });
 }

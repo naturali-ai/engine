@@ -1287,6 +1287,7 @@ paths:
         - INVALID_TOOL_CONTEXT_KEY
         - QUERY_TIMEOUT
         - RESOURCE_NOT_FOUND
+        - TASK_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
