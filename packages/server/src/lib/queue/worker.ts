@@ -18,7 +18,7 @@ const held = new Set<Held>();
 const drains = new Set<Promise<number>>();
 /** Slots a claim in progress may fill, counted so concurrent drains share the cap. */
 const reserved = new Map<string, number>();
-/** Queues to drain again once the claim in progress ends ({@link workQueue}). */
+/** Queues to drain again once no claim is in progress ({@link workQueue}). */
 const missed = new Set<string>();
 const schedulers: Array<ReturnType<typeof createScheduler>> = [];
 let stopping = false;
@@ -112,13 +112,16 @@ export const drainQueue = async (args: DrainArgs): Promise<number> => {
 /**
  * A drain that goes on with each thread it frees, rather than at the next tick.
  * A claim in progress may hold every slot and have read before the item this
- * drain is for was committed, so the queue is drained again once it ends.
+ * drain is for was committed, so the queue is drained again: once, after the
+ * last claim in progress. After each, overlapping claims would restart one
+ * another for good.
  */
 const workQueue = (queue: Queue): Promise<number> => {
   if ((reserved.get(queue.name) ?? 0) > 0) missed.add(queue.name);
   return drainQueue({
     queue,
     onClaimed: () => {
+      if (reserved.get(queue.name)) return;
       if (missed.delete(queue.name)) void workQueue(queue);
     },
     onSettled: ({ item }) => {

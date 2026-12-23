@@ -905,6 +905,32 @@ describe('the worker', () => {
     }
   });
 
+  test('kicks that overlap on an empty queue come to rest', async () => {
+    const query = jest.spyOn(db.sequelize, 'query');
+    const claims = () => {
+      return query.mock.calls.filter(([sql]) => {
+        return String(sql).includes('SKIP LOCKED');
+      }).length;
+    };
+    try {
+      for (let kick = 0; kick < 5; kick += 1) kickQueue({ queue: repeating });
+      let before = -1;
+      await pollUntil({
+        read: async () => {
+          const settled = claims() === before && before > 0;
+          before = claims();
+          return settled;
+        },
+        done: (settled) => {
+          return settled;
+        },
+      });
+      expect(claims()).toBeLessThanOrEqual(10);
+    } finally {
+      query.mockRestore();
+    }
+  });
+
   test('concurrent drains share the concurrency cap', async () => {
     concurrency = 2;
     const work = gate();
