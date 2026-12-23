@@ -1,10 +1,11 @@
 import { db } from 'src/db';
 import { flushProjectResumes } from 'src/lib/projectPauseActions';
 import { signToken } from 'src/lib/signedTokens';
-import { type ActiveDispatch, flushTaskAutomations } from 'src/lib/tasks';
+import { type ActiveDispatch } from 'src/lib/tasks';
 import { parseWorkAuthority } from 'src/lib/workAuthority';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient } from '../../testClient';
 
 /**

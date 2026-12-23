@@ -6,7 +6,6 @@ import { DomainError, notFound } from '../errors';
 import type { ActsFor } from './actsFor';
 import type { Transaction } from './dbTransaction';
 import { claimIdempotencyKey } from './idempotencyClaim';
-import { loggableError } from './loggableError';
 import type { ResourceIncludes } from './modelIncludes';
 import type { ActingPrincipalType, RecordedPrincipal } from './principals';
 import { rowSrn } from './srnNames';
@@ -17,12 +16,14 @@ import { createTaskContext } from './taskChecks';
 import { emitTaskEvent } from './taskEvents';
 import { appendCreationHistory } from './taskHistory';
 import { readinessOfTask, type TaskReadiness } from './taskReadiness';
-import { runStateAutomation } from './tasksAutomation';
 import {
   findCreatedTask,
   type TaskCreateIdempotency,
   taskIdempotencyColumns,
 } from './tasksCreateIdempotency';
+import { scheduleTaskDeadlines } from './tasksDeadlines';
+import { enqueueStateDispatch, kickTaskDispatches } from './tasksQueue';
+import { NO_RESUMER } from './tasksResumer';
 import { assertStateHasRoom } from './tasksStateCapacity';
 import { acceptStoredToolContext } from './toolContextCarrier';
 import { storedAuthority, type WorkAuthority } from './workAuthority';
@@ -91,8 +92,8 @@ export type ActiveDispatch = {
    */
   attempt?: number;
   /**
-   * When a running `tool_call` attempt started: the record the reconciler
-   * reads to find a call interrupted with no recorded result.
+   * When a running `tool_call` attempt started: what says when a call
+   * interrupted with no recorded result may be settled.
    */
   started_at?: string;
 };
@@ -151,8 +152,7 @@ export type MappedTask = ReturnType<typeof mapTask>;
 /**
  * The wall-clock instant a task in `state` becomes stalled, or `null` when the
  * state declares no positive `stalled_after`. Computed from the state-entry
- * timestamp so the stall sweeper can select due tasks with a single indexed
- * range query rather than scanning every open task.
+ * timestamp.
  */
 export const computeStallDeadline = (args: {
   state: WorkflowState;
@@ -232,51 +232,6 @@ export const stateByName = (args: {
   });
 };
 
-// Dispatch is fire-and-forget, but this lets callers needing determinism —
-// tests, a graceful shutdown — drain the trailing writes via
-// `flushTaskAutomations` rather than leaving them in flight past teardown.
-const pendingAutomations = new Set<Promise<void>>();
-
-/**
- * Awaits every currently-pending on_enter automation, transitively: routing an
- * automation outcome can enter a new automated state, so it loops until the set
- * drains. Used by tests to avoid worker-teardown leaks from detached dispatch.
- */
-export const flushTaskAutomations = async (): Promise<void> => {
-  while (pendingAutomations.size > 0) {
-    await Promise.allSettled([...pendingAutomations]);
-  }
-};
-
-/** Kicks off a state's on_enter automation in the background, if any. */
-export const dispatchOnEnter = (args: {
-  taskPublicId: string;
-  projectId: number;
-  state: WorkflowState;
-  // A task dispatch is request-less: it runs under the task's stored authority.
-  authority: WorkAuthority | null;
-}): void => {
-  if (!args.state.onEnter || args.state.kind === 'human') return;
-  const promise = runStateAutomation({
-    taskPublicId: args.taskPublicId,
-    projectId: args.projectId,
-    stateName: args.state.name,
-    onEnter: args.state.onEnter,
-    authority: args.authority,
-  })
-    .catch((error: unknown) => {
-      log(
-        'dispatchOnEnter: automation failed task=%s %o',
-        args.taskPublicId,
-        loggableError(error)
-      );
-    })
-    .finally(() => {
-      pendingAutomations.delete(promise);
-    });
-  pendingAutomations.add(promise);
-};
-
 /**
  * Resolves a task's entry state: the named `state` when given (an alternate
  * entry point), otherwise the workflow's `initial` state. Throws
@@ -301,13 +256,11 @@ const resolveEntryState = (args: {
 
 // ── Create ────────────────────────────────────────────────────────────────────
 
-/** Emits `tasks.created`/`tasks.closed`, kicks off `on_enter`, and returns the mapped task. */
+/** Emits `tasks.created`/`tasks.closed`, kicks the queued `on_enter`, and returns the mapped task. */
 const finalizeCreatedTask = async (args: {
   taskPublicId: string;
   projectId: number;
-  entryState: WorkflowState;
   closed: boolean;
-  authority: WorkAuthority | null;
 }) => {
   const created = await findTaskInstance({ id: args.taskPublicId });
   const mapped = await presentTask({ task: created! });
@@ -324,15 +277,7 @@ const finalizeCreatedTask = async (args: {
     });
   }
 
-  dispatchOnEnter({
-    taskPublicId: args.taskPublicId,
-    projectId: args.projectId,
-    state: args.entryState,
-    // The creator's authority, which the task stores; every later hop
-    // inherits it (see `resolveDispatchAuthority`).
-    authority: args.authority,
-  });
-
+  kickTaskDispatches();
   return mapped;
 };
 
@@ -470,7 +415,7 @@ const insertTask = async (args: CreateTaskArgs) => {
         pendingTransition: null,
         pendingApprovalId: null,
         enteredStateAt,
-        // A terminal entry state never stalls; otherwise arm the sweeper.
+        // A terminal entry state never stalls; otherwise arm its deadline.
         stallDeadlineAt: closed
           ? null
           : computeStallDeadline({ state: entryState, enteredStateAt }),
@@ -484,15 +429,20 @@ const insertTask = async (args: CreateTaskArgs) => {
       principal: args.principal,
       transaction: t,
     });
+    await scheduleTaskDeadlines({ task, transaction: t });
+    await enqueueStateDispatch({
+      task,
+      state: entryState,
+      resumedBy: NO_RESUMER,
+      transaction: t,
+    });
     return task.publicId;
   });
 
   return finalizeCreatedTask({
     taskPublicId,
     projectId: args.projectId,
-    entryState,
     closed,
-    authority: args.authority,
   });
 };
 
