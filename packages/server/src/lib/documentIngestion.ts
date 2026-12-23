@@ -1,25 +1,24 @@
-import {
-  generatePublicId,
-  PUBLIC_ID_PREFIXES,
-} from '@naturali/engine-postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { outliveCaller } from './callerSignal';
 import type { ChunkStrategy } from './chunking';
 import { withoutContentBoundTags } from './contentBoundTags';
 import { assertCorpusWriteQuotas } from './corpusWriteQuotas';
-import { DOCUMENT_FAILURES, ingestionFailure } from './documentFailures';
+import type { Transaction } from './dbTransaction';
+import { newAttemptId, NO_ATTEMPT } from './documentIngestionAttempt';
 import {
-  type ChunkConfigInput,
-  emitIngestFailed,
   fetchIngestedDocById,
   fileProjectInclude,
-  finalizeIngestedPages,
   type IngestedDoc,
-  resolveChunkConfig,
 } from './documentIngestionCore';
+import { runIngestion } from './documentIngestionPipeline';
+import {
+  enqueueIngestion,
+  type IngestionInput,
+  wakeIngestions,
+} from './documentIngestionQueue';
+import { kickIngestionWorker } from './documentIngestionWorker';
 import { ingestedDocumentPath, sourceFilename } from './documentIngestPath';
 import {
   assertFileTypeIngestible,
@@ -36,13 +35,9 @@ import {
   assertCallerEndUser,
   type GenerationEndUser,
 } from './generationAttribution';
-import { loggableError } from './loggableError';
 import { principalOfAuthority } from './principals';
-import { resolveSourcePages } from './sourcePageResolver';
 import { isUniqueViolation } from './uniqueViolation';
 import type { WorkAuthority } from './workAuthority';
-
-export { finalizeIngestedPages } from './documentIngestionCore';
 
 const log = createDebug('naturali-engine:documents');
 
@@ -73,200 +68,79 @@ const assertSyncIngestible = (
   }
 };
 
-const createDocumentOrThrowConflict = async (args: {
+/** The unique violation of a file that already backs a document, named. */
+const rethrowAsAlreadyIngested = async (args: {
+  error: unknown;
   file: InstanceType<(typeof db)['File']>;
-  fileId: string;
-  filename: string;
-  tags?: Record<string, string>;
-}) => {
-  try {
-    return await db.Document.create({
-      fileId: args.file.id,
-      title: args.filename,
-      status: 'pending',
-      tags: args.tags ?? null,
-    });
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      const existing = await db.Document.findOne({
-        where: { fileId: args.file.id },
-      });
-      throw new DomainError(
-        'FILE_ALREADY_INGESTED',
-        `File '${args.fileId}' already backs Document '${existing?.publicId}'.`,
-        { file_id: args.fileId, document_id: existing?.publicId }
-      );
-    }
-    throw error;
-  }
-};
-
-type IngestionPipelineArgs = ChunkConfigInput & {
-  doc: InstanceType<(typeof db)['Document']>;
-  attemptId: string;
-  fileId: string;
-  docPath: string;
-  isAsync: boolean;
-  endUser: GenerationEndUser;
-  /** The ingest request's authority, which the converter runs under. */
-  authority: WorkAuthority | null;
-  ask: EmbeddingWriteAsk;
-};
-
-const runIngestionPipeline = async (args: IngestionPipelineArgs) => {
-  const { doc, attemptId } = args;
-  const docId = doc.id as number;
-
-  const file = (await db.File.findByPk(doc.fileId, {
-    include: [{ model: db.Project, as: 'project' }],
-  })) as
-    | (InstanceType<(typeof db)['File']> & {
-        project?: InstanceType<(typeof db)['Project']>;
-      })
-    | null;
-
-  if (!file) {
-    await doc.update({
-      status: 'failed',
-      error: DOCUMENT_FAILURES.FILE_NOT_FOUND,
-    });
-    await emitIngestFailed({ docId, error: DOCUMENT_FAILURES.FILE_NOT_FOUND });
-    return;
-  }
-
-  const resolved = await resolveSourcePages(file, {
-    documentId: doc.publicId,
-    attemptId,
-    endUser: args.endUser,
-    authority: args.authority,
-  });
-
-  if (resolved.status === 'pending') {
-    if (!args.isAsync) {
-      // Synchronous ingestion (?wait=true) cannot wait for a callback that
-      // may arrive arbitrarily later — the converter must respond inline.
-      throw new DomainError(
-        'CONVERTER_FAILED',
-        `Converter '${resolved.converterId}' deferred with { status: "pending" }, which synchronous ingestion (?wait=true) cannot wait for.`
-      );
-    }
-
-    // Written now because the callback reads them back before
-    // `finalizeIngestedPages` rewrites them with the same values.
-    const chunkConfig = resolveChunkConfig(args, resolved.rule);
-    await doc.update({
-      conversionAttemptId: attemptId,
-      pendingDocPath: args.docPath,
-      pendingSessionId: args.endUser.sessionId ?? null,
-      pendingActorId: args.endUser.actorId ?? null,
-      chunkStrategy: chunkConfig.strategy,
-      chunkSize: chunkConfig.chunkSize ?? null,
-      chunkOverlap: chunkConfig.chunkOverlap ?? null,
-    });
-    log(
-      'runIngestionPipeline: awaiting async conversion docId=%d attemptId=%s',
-      docId,
-      attemptId
-    );
-    return;
-  }
-
-  await finalizeIngestedPages({
-    doc,
-    docId,
-    projectId: file.projectId,
-    docPath: args.docPath,
-    pages: resolved.pages,
-    rule: resolved.rule,
-    chunkStrategy: args.chunkStrategy,
-    chunkSize: args.chunkSize,
-    chunkOverlap: args.chunkOverlap,
-    endUser: args.endUser,
-    ask: args.ask,
-  });
-};
-
-const processDocumentIngestion = async (args: {
-  docId: number;
-  fileId: string;
-  docPath: string;
-  chunkStrategy?: ChunkStrategy;
-  chunkSize?: number;
-  chunkOverlap?: number;
-  isAsync: boolean;
-  endUser: GenerationEndUser;
-  /** The ingest request's authority, which the converter runs under. */
-  authority: WorkAuthority | null;
-  /** Asked when the ingest was enqueued, before its document was written. */
-  ask: EmbeddingWriteAsk;
-}): Promise<void> => {
-  log('processDocumentIngestion: docId=%d fileId=%s', args.docId, args.fileId);
-
-  const doc = await db.Document.findByPk(args.docId);
-  if (!doc) return;
-
-  await doc.update({ status: 'processing' });
-
-  const attemptId = generatePublicId(PUBLIC_ID_PREFIXES.ingestionAttempt);
-
-  try {
-    await runIngestionPipeline({ doc, attemptId, ...args });
-  } catch (error) {
-    log(
-      'processDocumentIngestion: failed docId=%d error=%o',
-      args.docId,
-      loggableError(error)
-    );
-    try {
-      const failure = ingestionFailure(error);
-      await doc.update({
-        status: 'failed',
-        conversionAttemptId: null,
-        pendingDocPath: null,
-        error: failure,
-      });
-      await emitIngestFailed({ docId: args.docId, error: failure });
-    } catch {
-      // ignore secondary failure
-    }
-  }
+}): Promise<never> => {
+  const { error, file } = args;
+  if (!isUniqueViolation(error)) throw error;
+  const existing = await db.Document.findOne({ where: { fileId: file.id } });
+  throw new DomainError(
+    'FILE_ALREADY_INGESTED',
+    `File '${file.publicId}' already backs Document '${existing?.publicId}'.`,
+    { file_id: file.publicId, document_id: existing?.publicId }
+  );
 };
 
 /** An ingest answer: the document plus the chunks indexed so far. */
-const toIngestedRecord = async (args: { docId: number }) => {
-  const fetched = await fetchIngestedDocById(args.docId);
+const toIngestedRecord = async (args: {
+  docId: number;
+  transaction?: Transaction;
+}) => {
+  const { docId, transaction } = args;
+  const fetched = await fetchIngestedDocById(docId, transaction);
   return {
     ...mapDocument(fetched!),
-    chunk_count: await countIndexedChunks({ documentId: args.docId }),
+    chunk_count: await countIndexedChunks({ documentId: docId, transaction }),
   };
 };
 
 /**
- * The background run moves the document to `processing` as soon as it starts,
- * so its `202` answer is read before the run is scheduled.
+ * Writes the document and starts its ingest: within the request under `wait`,
+ * else as an item of the queue committed with the document. A worker may claim
+ * the item as soon as it commits and move the document to `processing`, so the
+ * `202` answer is read in the same transaction.
  */
 const startDocumentIngestion = async (args: {
-  pipelineArgs: Parameters<typeof processDocumentIngestion>[0];
+  /** Writes the document as owned by the attempt, and answers its id. */
+  write: (args: {
+    attemptId: string;
+    transaction: Transaction;
+  }) => Promise<number>;
+  projectId: number;
+  input: IngestionInput;
   runAsync: boolean;
+  /** Asked before the document is written. */
+  ask: EmbeddingWriteAsk;
 }) => {
-  const { pipelineArgs } = args;
-  if (!args.runAsync) {
-    await processDocumentIngestion(pipelineArgs);
-    return toIngestedRecord({ docId: pipelineArgs.docId });
-  }
-  const answer = await toIngestedRecord({ docId: pipelineArgs.docId });
-  outliveCaller(() => {
-    setImmediate(() => {
-      void processDocumentIngestion(pipelineArgs);
+  const { ask, input, projectId, runAsync } = args;
+  const attemptId = newAttemptId();
+  const accepted = await db.sequelize.transaction(async (transaction) => {
+    const docId = await args.write({ attemptId, transaction });
+    if (!runAsync) return { docId, answer: null };
+    await enqueueIngestion({
+      attempt: { docId, attemptId },
+      projectId,
+      input,
+      transaction,
     });
+    return { docId, answer: await toIngestedRecord({ docId, transaction }) };
   });
-  return answer;
+  if (accepted.answer) {
+    kickIngestionWorker();
+    return accepted.answer;
+  }
+  await runIngestion({
+    attempt: { docId: accepted.docId, attemptId },
+    run: { mode: 'inline', input, ask },
+  });
+  return toIngestedRecord({ docId: accepted.docId });
 };
 
 /**
  * Validate the file and create a Document record. When `wait` is false
- * (default) processing is deferred to the next event loop tick and the
- * document is returned with `status=pending` (HTTP 202). When `wait` is
+ * (default) the ingest is queued and the document is returned with `status=pending` (HTTP 202). When `wait` is
  * true the pipeline runs synchronously and the document is returned with
  * `status=ready` (HTTP 201).
  */
@@ -330,28 +204,36 @@ export const enqueueDocumentIngestion = async (args: {
     exceptFileId: file.id as number,
   });
 
-  const doc = await createDocumentOrThrowConflict({
-    file,
-    fileId: args.fileId,
-    filename,
-    tags: args.tags,
-  });
-
-  const docId = doc.id as number;
-  const pipelineArgs = {
-    docId,
-    fileId: args.fileId,
-    docPath,
-    chunkStrategy: args.chunkStrategy,
-    chunkSize: args.chunkSize,
-    chunkOverlap: args.chunkOverlap,
-    isAsync: runAsync,
-    endUser: args.endUser,
-    authority: args.authority,
-    ask,
-  };
-
-  return startDocumentIngestion({ pipelineArgs, runAsync });
+  try {
+    return await startDocumentIngestion({
+      write: async ({ attemptId, transaction }) => {
+        const doc = await db.Document.create(
+          {
+            fileId: file.id,
+            title: filename,
+            status: 'pending',
+            tags: args.tags ?? null,
+            ingestionAttemptId: attemptId,
+          },
+          { transaction }
+        );
+        return doc.id as number;
+      },
+      projectId: args.projectId,
+      input: {
+        docPath,
+        chunkStrategy: args.chunkStrategy,
+        chunkSize: args.chunkSize,
+        chunkOverlap: args.chunkOverlap,
+        endUser: args.endUser,
+        authority: args.authority,
+      },
+      runAsync,
+      ask,
+    });
+  } catch (error) {
+    return rethrowAsAlreadyIngested({ error, file });
+  }
 };
 
 const ensureReingestibleFile = async (args: {
@@ -424,37 +306,46 @@ export const reingestDocument = async (args: {
 
   const docId = doc.id as number;
 
-  // Start from a clean slate so re-processing does not accumulate chunks.
-  await db.DocumentChunk.destroy({ where: { documentId: docId } });
-  await doc.update({
-    status: 'pending',
-    conversionAttemptId: null,
-    pendingDocPath: null,
-    error: null,
-    totalPages: null,
-    totalChunks: null,
-    indexedChunks: null,
-    // The text is about to be read again from the source, so a judgment about
-    // the text it replaces no longer holds.
-    tags: withoutContentBoundTags({
-      keys: doc.file?.project?.contentBoundTagKeys ?? [],
-      tags: doc.tags,
-    }),
-  });
-
-  const docPath = file.path ?? `/${file.filename ?? 'document'}`;
-  const pipelineArgs = {
-    docId,
-    fileId: file.publicId,
-    docPath,
-    chunkStrategy: args.chunkStrategy,
-    chunkSize: args.chunkSize,
-    chunkOverlap: args.chunkOverlap,
-    isAsync: runAsync,
-    endUser: args.endUser,
-    authority: args.authority,
+  return startDocumentIngestion({
+    write: async ({ attemptId, transaction }) => {
+      // The new attempt takes the document over first: from then on the ingest
+      // it supersedes stores no chunk among the ones cleared here.
+      await doc.update(
+        {
+          ...NO_ATTEMPT,
+          ingestionAttemptId: attemptId,
+          status: 'pending',
+          error: null,
+          totalPages: null,
+          totalChunks: null,
+          indexedChunks: null,
+          // The text is about to be read again from the source, so a judgment
+          // about the text it replaces no longer holds.
+          tags: withoutContentBoundTags({
+            keys: doc.file?.project?.contentBoundTagKeys ?? [],
+            tags: doc.tags,
+          }),
+        },
+        { transaction }
+      );
+      await db.DocumentChunk.destroy({
+        where: { documentId: docId },
+        transaction,
+      });
+      // One waiting for its converter would hold the thread to its deadline.
+      await wakeIngestions({ docId, transaction });
+      return docId;
+    },
+    projectId: file.projectId,
+    input: {
+      docPath: file.path ?? `/${file.filename ?? 'document'}`,
+      chunkStrategy: args.chunkStrategy,
+      chunkSize: args.chunkSize,
+      chunkOverlap: args.chunkOverlap,
+      endUser: args.endUser,
+      authority: args.authority,
+    },
+    runAsync,
     ask,
-  };
-
-  return startDocumentIngestion({ pipelineArgs, runAsync });
+  });
 };

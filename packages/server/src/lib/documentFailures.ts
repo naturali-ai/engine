@@ -14,6 +14,11 @@ export const DOCUMENT_FAILURES = {
     code: 'INGESTION_TIMEOUT',
     message: 'The ingestion made no progress within the stall window.',
   },
+  INGESTION_FAILED: {
+    code: 'INGESTION_FAILED',
+    message:
+      'The ingestion was interrupted before it finished, at every attempt.',
+  },
   CONVERSION_TIMEOUT: {
     code: 'CONVERSION_TIMEOUT',
     message: 'The converter did not call back within the stall window.',

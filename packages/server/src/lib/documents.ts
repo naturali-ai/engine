@@ -19,6 +19,7 @@ import {
   readFileContent,
 } from './documentContent';
 import { type DocumentFiling, resolveDocumentFiling } from './documentFiling';
+import { recoverStaleDocument } from './documentIngestionRecovery';
 import {
   emitDocumentLifecycleEvent,
   fetchDocumentByIdWithContext,
@@ -38,7 +39,6 @@ import {
 } from './embeddingAdmission';
 import { assertCallerPath, pathPrefixPattern } from './filePaths';
 import { getStorageProvider } from './fileStorage';
-import { recoverStaleDocument } from './ingestionCallback';
 import { assertCreatedDocumentMetadataValid } from './metadataSchemas';
 import { emptyPage, paginatedList } from './pagination';
 import type { PathWrite } from './pathWriteAccess';

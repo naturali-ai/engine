@@ -101,6 +101,10 @@ export const emitDocumentLifecycleEvent = (args: {
  */
 export const countIndexedChunks = (args: {
   documentId: number;
+  transaction?: Transaction;
 }): Promise<number> => {
-  return db.DocumentChunk.count({ where: { documentId: args.documentId } });
+  return db.DocumentChunk.count({
+    where: { documentId: args.documentId },
+    transaction: args.transaction,
+  });
 };
