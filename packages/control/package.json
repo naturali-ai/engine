@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "@naturali/control",
-  "version": "0.194.3",
+  "version": "0.197.0",
   "description": "Supervisory control in closed loop: a pure core that decides from observations and records why",
   "license": "Apache-2.0",
   "author": "Ennio Politi Lopes",
