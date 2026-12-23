@@ -195,6 +195,13 @@ describe('a pasted token', () => {
       undefined,
     ],
     [
+      'an answer larger than any Meta gives',
+      { body: Buffer.alloc(8 * 1024 * 1024 + 1) },
+      502,
+      'CHANNEL_PROVIDER_UNAVAILABLE',
+      undefined,
+    ],
+    [
       'Meta asking to try again',
       { status: 400, body: { error: { code: 4, is_transient: true } } },
       502,
