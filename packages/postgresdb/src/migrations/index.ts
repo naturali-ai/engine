@@ -139,6 +139,7 @@ import { aiProviderSystemTags } from './2026-12-19-aiProviderSystemTags';
 import { ledgerTransferAllowBelowMinBalance } from './2026-12-19-ledgerTransferAllowBelowMinBalance';
 import { queueItems } from './2026-12-22-queueItems';
 import { queueItemsContracted } from './2026-12-23-queueItemsContracted';
+import { repeatedIndexesDropped } from './2026-12-23-repeatedIndexesDropped';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -299,4 +300,5 @@ export const MIGRATIONS: Migration[] = [
   ledgerTransferAllowBelowMinBalance,
   queueItems,
   queueItemsContracted,
+  repeatedIndexesDropped,
 ];
