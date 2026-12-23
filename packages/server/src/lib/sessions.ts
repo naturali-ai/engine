@@ -8,11 +8,11 @@ import { emptyPage, paginatedList } from './pagination';
 import { registerResourceFieldMap } from './policyCompiler';
 import { projectScopeWhere } from './projectScope';
 import { sessionIncludes, sessions } from './sessionAccessor';
-import { cancelDelayTimer } from './sessionDelayHelpers';
 import { emitSessionEvent, readSessionRecord } from './sessionEvents';
 import { mapSession } from './sessionMapper';
 import { abortSessionGeneration } from './sessionOperations';
 import { createSessionTransaction } from './sessionTransaction';
+import { cancelDelayedTurn } from './sessionTurnQueue';
 import { applySystemTagFilter, applyTagFilter, type SystemTags } from './tags';
 import {
   acceptStoredToolContext,
@@ -410,13 +410,11 @@ export const updateSession = async (args: {
 
   await session.save();
 
-  // When a session is closed, cancel any pending delay timers and abort any
-  // in-flight LLM call for this session. This prevents a closed session from
-  // replaying its message history and re-executing tool calls via a stale timer.
+  // A closed session answers nothing more: its delayed turn is dropped and its
+  // model call in flight aborted.
   if (closesSession) {
-    const sessionKey = `${args.agentId}#${args.sessionId}`;
-    cancelDelayTimer(sessionKey);
-    abortSessionGeneration(sessionKey);
+    await cancelDelayedTurn({ sessionId: args.sessionId });
+    abortSessionGeneration(`${args.agentId}#${args.sessionId}`);
   }
 
   const mapped = mapSession(await sessions.reload(session));
@@ -434,6 +432,7 @@ export const removeSession = async (args: {
   // Read before the delete: the event carries the session as it stood.
   const record = await readSessionRecord(await sessions.reload(session));
 
+  await cancelDelayedTurn({ sessionId: session.publicId });
   // The session cascades with its conversation.
   await destroyConversation({ conversationId: session.conversationId });
 

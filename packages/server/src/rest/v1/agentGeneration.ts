@@ -1,7 +1,5 @@
-// Side-effect import: registers the tool-call approval resume handler (Milestone
-// 1) so a resolved `origin: tool_call` item fires its continuation generation.
-import 'src/lib/agentQuestionContinuation';
-import 'src/lib/agentToolApprovalContinuation';
+// Side-effect import: registers what runs the turn a settled decision resumes.
+import 'src/lib/sessionTurnWorker';
 
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';

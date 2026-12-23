@@ -1,3 +1,4 @@
+import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
@@ -7,16 +8,17 @@ import { DECIDER_USAGE_SOURCE } from './deciderQuestions';
 import { openApprovalDecision } from './decisionApprovals';
 import { type ChainStep, decisionChainOf } from './decisionChain';
 import {
-  type DecisionRow,
-  decisions,
   registerDecisionChainAdvancer,
+  releaseFromGate,
   settleHeldWork,
-} from './decisionRecord';
+} from './decisionHeldWork';
+import { type DecisionRow, decisions } from './decisionRecord';
 import { createDecision } from './decisions';
 import type { CollectedGuardrail } from './guardrailCollection';
 import type { GuardrailEvaluationResult } from './guardrailEvaluation';
 import { awaitedDecisionId } from './orchestrationDecisionResume';
 import { isPlainObject } from './plainObject';
+import { stableDigest } from './stableDigest';
 import { parseWorkAuthority, type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:guardrails');
@@ -272,10 +274,10 @@ export const handToSettlement = async (
 ): Promise<DecisionRow> => {
   const chain = decisionChainOf(row);
   if (chain?.drivenBy === 'gate') {
-    await db.Decision.update(
-      { chain: { ...chain, drivenBy: 'settlement' } },
-      { where: { id: row.id } }
-    );
+    await releaseFromGate({
+      decisionDbId: row.id as number,
+      chain: { ...chain, drivenBy: 'settlement' },
+    });
   }
   const current = await decisions.reload(row);
   if (current.status !== 'pending') await settleHeldWork({ row: current });
@@ -368,6 +370,28 @@ const advanceChain = async (args: { row: DecisionRow }): Promise<void> => {
   if (!next) return;
   await rebindHeldWork({ from: row, to: next });
   await handToSettlement(next);
+};
+
+/**
+ * Whether a held call went on to a later decision that will settle it: an
+ * advance interrupted past that point left nothing undone.
+ */
+export const wasHandedOn = async (row: DecisionRow): Promise<boolean> => {
+  const later = await db.Decision.findAll({
+    where: {
+      id: { [Op.gt]: row.id as number },
+      sourceType: row.sourceType,
+      sourceId: row.sourceId,
+    },
+    attributes: ['chain', 'proposedAction'],
+  });
+  const call = stableDigest(heldCallOf(row).proposedAction);
+  return later.some((next) => {
+    return (
+      decisionChainOf(next)?.drivenBy === 'settlement' &&
+      stableDigest(next.proposedAction) === call
+    );
+  });
 };
 
 registerDecisionChainAdvancer(advanceChain);

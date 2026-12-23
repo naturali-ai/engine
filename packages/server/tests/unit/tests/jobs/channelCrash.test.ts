@@ -144,7 +144,9 @@ const kill = async (args: { worker: ChildProcess; own: number[] }) => {
 
 beforeAll(async () => {
   process.env.CHANNEL_WORKER_DISABLED = 'true';
-  process.env.CHANNEL_WORKER_INTERVAL_MS = '50';
+  // Polled faster, three queues hold the pool's few connections on a loaded
+  // machine, and the turns wait for one longer than a poll's budget.
+  process.env.CHANNEL_WORKER_INTERVAL_MS = '500';
   model = await startStubChatProvider({
     reply: async (request) => {
       const text = JSON.stringify(request.messages?.at(-1)?.content);

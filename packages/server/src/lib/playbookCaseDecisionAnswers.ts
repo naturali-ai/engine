@@ -2,10 +2,8 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { approvalAnswerOf } from './approvalQuestion';
-import {
-  type DecisionRow,
-  registerDecisionSettledHandler,
-} from './decisionRecord';
+import { registerDecisionSettledHandler } from './decisionHeldWork';
+import { type DecisionRow } from './decisionRecord';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
 import { advancePlaybookCase } from './playbookCascade';
