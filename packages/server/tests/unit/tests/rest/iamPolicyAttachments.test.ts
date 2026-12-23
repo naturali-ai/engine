@@ -5,6 +5,7 @@ import {
   registerIamRegistrations,
   unregisterIamRegistrations,
 } from 'src/lib/iamRegistrations';
+import { findPolicyDeletionBlocker } from 'src/lib/policies';
 
 import {
   type AgentToolTurn,
@@ -313,6 +314,28 @@ describe('a front end’s resource', () => {
       expect(refused.status).toBe(403);
       expect(refused.body.error.code).toBe('POLICY_GRANT_NOT_HELD');
       expect((await widen(fullKey)).status).toBe(200);
+    });
+
+    test('is held by no resource torn down along with it', async () => {
+      const policyId = await createPolicy({ statement: [READ_DOCS] });
+      const resource = relay('rly_torn_down');
+      const res = await attach({
+        credential: fullKey,
+        resource,
+        policyIds: [policyId],
+      });
+      expect(res.status).toBe(200);
+      const blockerAmong = (ids: string[]) => {
+        return findPolicyDeletionBlocker({
+          policyId,
+          alsoDeleting: new Set(ids),
+        });
+      };
+      expect(await blockerAmong(['rly_other', projectId])).toMatchObject({
+        code: 'POLICY_HAS_DEPENDENTS',
+        meta: { policy_attachment_sample: [resource] },
+      });
+      expect(await blockerAmong(['rly_torn_down'])).toBeNull();
     });
 
     test('is deleted only once nothing carries it', async () => {
