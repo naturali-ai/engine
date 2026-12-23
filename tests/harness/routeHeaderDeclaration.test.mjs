@@ -5,10 +5,9 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
-
 import { mountedRoutes, ROUTE_METHODS } from './iamRouteChecks.mjs';
 import { isFunction, lookup } from './sourceBindings.mjs';
+import { ts } from './typescript.mjs';
 
 /**
  * A request header a route reads is declared `in: header` on its operation:
@@ -46,7 +45,7 @@ const isRequest = (node) => {
 
 const literalName = (file, node) => {
   if (!node) return undefined;
-  if (ts.isStringLiteralLike(node)) return node.text;
+  if (ts.isStringLiteralLikeNode(node)) return node.text;
   if (ts.isIdentifier(node)) return lookup(file, node.text, 'consts')?.value;
   return undefined;
 };
@@ -117,7 +116,7 @@ const headersIn = (args) => {
   const visit = (child) => {
     record(headerRead(file, child));
     if (ts.isIdentifier(child)) follow(child);
-    ts.forEachChild(child, visit);
+    child.forEachChild(visit);
   };
   visit(node);
 };

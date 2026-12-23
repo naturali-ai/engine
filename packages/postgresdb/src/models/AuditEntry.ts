@@ -8,6 +8,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { Organization } from './Organization';
 import { Project } from './Project';
 
 const APPEND_ONLY_MESSAGE =
@@ -47,6 +48,10 @@ const APPEND_ONLY_MESSAGE =
     {
       name: 'audit_entries_project_id_created_at_public_id_idx',
       fields: ['project_id', 'created_at', 'public_id'],
+    },
+    {
+      name: 'audit_entries_organization_id_created_at_public_id_idx',
+      fields: ['organization_id', 'created_at', 'public_id'],
     },
     {
       name: 'audit_entries_principal_id_created_at_idx',
@@ -102,6 +107,21 @@ export class AuditEntry extends Model {
     return Project;
   })
   declare project: Project | null;
+
+  /** The organization a service wrote the entry under; set only with no `projectId`. */
+  @ForeignKey(() => {
+    return Organization;
+  })
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare organizationId: number | null;
+
+  @BelongsTo(
+    () => {
+      return Organization;
+    },
+    { foreignKey: 'organizationId', as: 'organization' }
+  )
+  declare organization: Organization | null;
 
   /**
    * `user` | `api_key` — the kind of principal that made the request. Null for

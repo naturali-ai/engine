@@ -4,9 +4,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
-
 import { parse, propName } from './sourceBindings.mjs';
+import { ts } from './typescript.mjs';
 
 /**
  * A record carrying `system_tags` is checked with its bag: every model
@@ -33,7 +32,7 @@ const CHECKS = new Set([
 
 const walk = (node, visit) => {
   visit(node);
-  ts.forEachChild(node, (child) => {
+  node.forEachChild((child) => {
     return walk(child, visit);
   });
 };
@@ -109,7 +108,7 @@ const namedRecordType = (node) => {
   if (!names.has('id') || !type || !ts.isPropertyAssignment(type)) {
     return undefined;
   }
-  return ts.isStringLiteralLike(type.initializer)
+  return ts.isStringLiteralLikeNode(type.initializer)
     ? type.initializer.text
     : undefined;
 };
@@ -174,7 +173,7 @@ const systemTagRouteTargets = () => {
         if (
           type &&
           ts.isPropertyAssignment(type) &&
-          ts.isStringLiteralLike(type.initializer)
+          ts.isStringLiteralLikeNode(type.initializer)
         ) {
           targets.add(type.initializer.text);
         }
