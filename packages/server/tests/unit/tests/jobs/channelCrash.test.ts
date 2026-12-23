@@ -261,17 +261,19 @@ describe.each(KIND_DRIVERS)(
         await query(`DROP TRIGGER crash_hold ON "${table}"`);
       }
       holding = false;
-      // The leases the dead worker renews no more, once they lapse.
+      // The leases the dead worker renews no more, once they lapse. Set far back:
+      // this process's clock is jest's, which falls behind the database's by as
+      // long as the process was busy.
       await query(
-        `UPDATE queue_items SET lease_expires_at = now() - interval '1 second'
+        `UPDATE queue_items SET lease_expires_at = now() - interval '1 hour'
         WHERE claimed_at IS NOT NULL`
       );
       await query(
-        `UPDATE generations SET lease_expires_at = now() - interval '1 second'
+        `UPDATE generations SET lease_expires_at = now() - interval '1 hour'
         WHERE status = 'running'`
       );
       await query(
-        `UPDATE sessions SET generating_at = now() - interval '61 seconds'
+        `UPDATE sessions SET generating_at = now() - interval '1 hour'
         WHERE generating_at IS NOT NULL`
       );
       // Its two earlier attempts were interrupted as this one was.
