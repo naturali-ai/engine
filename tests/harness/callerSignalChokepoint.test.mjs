@@ -49,6 +49,7 @@ const ALLOWED = {
     'lib/generationSegment.ts',
     'lib/knowledge.ts',
     'lib/knowledgeEmbedding.ts',
+    'lib/triggerFiringWait.ts',
   ],
   withCallerSignal: ['lib/modelInputBoundary.ts', 'lib/modelRouteExecutor.ts'],
   // Work meant to outlive its caller leaves the scope here.
@@ -61,7 +62,6 @@ const ALLOWED = {
     'lib/orchestrationWorker.ts',
     'lib/playbookWorker.ts',
     'lib/queue/worker.ts',
-    'lib/triggerEventDispatch.ts',
   ],
 };
 

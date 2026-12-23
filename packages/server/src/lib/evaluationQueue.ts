@@ -82,6 +82,8 @@ export const enqueueEvalItemTasks = async (args: {
    * first task before any other item may start. `due`: every task is due.
    */
   start: 'held' | 'due';
+  /** The run's own write. */
+  transaction: Transaction;
 }): Promise<void> => {
   log(
     'enqueueEvalItemTasks: evalRunId=%d items=%d start=%s',
@@ -99,6 +101,7 @@ export const enqueueEvalItemTasks = async (args: {
         ...(args.start === 'held' && index > 0 && { availableAt: HELD_UNTIL }),
       };
     }),
+    transaction: args.transaction,
   });
 };
 

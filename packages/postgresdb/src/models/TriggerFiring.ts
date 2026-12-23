@@ -26,8 +26,8 @@ import { Trigger } from './Trigger';
       unique: true,
       fields: ['idempotency_key'],
     },
-    // Drives the redelivery sweep's due query, the one statement that runs on
-    // every scheduler tick for the lifetime of the process.
+    // Drives the sweep for open firings no queue item names, the one statement
+    // that runs on every scheduler tick for the lifetime of the process.
     {
       name: 'trigger_firings_status_lease_expires_at_idx',
       fields: ['status', 'lease_expires_at'],
@@ -110,26 +110,23 @@ export class TriggerFiring extends Model {
   declare idempotencyKey: string | null;
 
   /**
-   * The causation chain this firing dispatches under, including its own
-   * trigger.
+   * The causation chain this firing dispatches under: its caller's, and for an
+   * event firing its own trigger too.
    *
-   * Stored rather than carried: the chain travels in `AsyncLocalStorage`, which
-   * a firing recovered by the sweep runs outside of. Without it a redelivered
-   * firing would dispatch with an empty chain, and the loop guard that refused
-   * the cycle in the first place would not refuse it again.
+   * Stored rather than carried: the chain travels in `AsyncLocalStorage`, and
+   * the queue runs a firing outside its caller's. With an empty chain the loop
+   * guard would refuse no cycle.
    */
   @Column({ type: DataType.JSON, allowNull: true })
   declare causationChain: string[] | null;
 
-  /** Dispatch attempts started. Bounds redelivery of a firing that kills its process. */
+  /** Starts made; the queue item's own count bounds them. */
   @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 })
   declare attempts: number;
 
   /**
-   * How long this firing is claimed for. Taken when the row is written, since
-   * the writer attempts it immediately; the sweep reclaims a firing whose lease
-   * has lapsed without a terminal status, which is exactly the firing whose
-   * process died mid-dispatch.
+   * Until when a process of the previous release holds this event firing. Null
+   * for a firing the queue runs, whose item holds the lease.
    */
   @Column({ type: DataType.DATE, allowNull: true })
   declare leaseExpiresAt: Date | null;

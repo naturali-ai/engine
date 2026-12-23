@@ -1,3 +1,7 @@
+import {
+  generatePublicId,
+  PUBLIC_ID_PREFIXES,
+} from '@naturali/engine-postgresdb';
 import type { AuthUser } from 'src/Context';
 
 import type { GenerationIds } from './agentGenerationTypes';
@@ -55,6 +59,9 @@ export type CreateGenerationArgs = {
   // Copied onto the usage event at the metering choke point, so verification
   // spend stays separable from production spend.
   source?: string | null;
+  // The id the record takes, fixed beforehand by a starter that must find its
+  // generation again: a second start under it is refused. Internal only.
+  generationId?: string;
   // Written only by `claimKeyedGeneration`, which checks the key first.
   idempotency?: GenerationIdempotency;
   // The schema a decider's question set compiles to. Internal only: no route
@@ -76,4 +83,11 @@ export type CreateGenerationArgs = {
   onRecorded?: (args: GenerationIds) => Promise<void> | void;
   // Hands an unstreamed turn's answer text to a caller streaming it. Internal only.
   onTextDelta?: TextDeltaSink;
+};
+
+/** The id its starter fixed, or a new one. */
+export const generationIdOf = (
+  args: Pick<CreateGenerationArgs, 'generationId'>
+): string => {
+  return args.generationId ?? generatePublicId(PUBLIC_ID_PREFIXES.generation);
 };

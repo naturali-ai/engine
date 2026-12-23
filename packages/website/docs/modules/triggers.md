@@ -17,7 +17,8 @@ A trigger is a project-scoped resource connecting one starter type to one
 target; any starter can activate any target. Every activation is recorded as a
 **trigger firing**. A manual fire is **synchronous** and returns the terminal
 firing; webhook, schedule, and event fires are **fire-and-forget** and the
-firing record holds the outcome.
+firing record holds the outcome. Every firing runs on the durable queue, so it
+survives a restart ([Delivery Guarantees](#delivery-guarantees)).
 
 [`GET /api/v1/triggers/count`](/docs/api/triggers/count-triggers) returns `{ "count": n }` for the same project and
 filters (`type`, `target_type`) the list takes, under the same
@@ -258,7 +259,7 @@ Security invariants:
   generation it starts, stores the authority it acts under: the trigger's
   `policy_ids` alone for a firing nobody called, or those ∩ the caller's whole
   authority for a manual fire. Every later drive of that work
-  runs under it. A firing the sweep redelivers runs under the stored one.
+  runs under it. A firing another process takes over runs under the stored one.
 - **A firing nobody called acts as the trigger, for nobody.** The trigger
   is its own principal (`trigger`), the way an eval or a decider is: its
   `policy_ids` are the whole grant, and no person's credential stands behind
@@ -467,14 +468,31 @@ apply; the firing arrives on no API key, and an `api_key`-scope cap is a cap on 
 
 An event is stored in the transaction of the write that caused it, and matched
 from there: a write that fails fires nothing, and a process killed right after
-it still fires. A matched event is written as a `queued` firing before the
-trigger's credentials are resolved and before its target is touched. From that point the
-firing belongs to the database, so a process that dies mid-dispatch leaves a
-row another process redelivers.
+it still fires.
 
-- **At-least-once.** A firing whose dispatch was interrupted is retried once
-  its lease lapses, up to three starts. A firing interrupted _after_ its target
-  started runs that target again, so an event target must be idempotent.
+A firing of any source, `event`, `schedule`, `webhook` or `manual`, is stored
+`queued` together with the queue item that runs it, and a schedule's firing
+together with the advance of its `next_fire_at`. A process that dies leaves an
+item another one takes over once its lease (60 seconds) lapses; a process that
+stops gracefully gives it back at once.
+
+- **Interrupted before its target starts**, a firing starts again, up to three
+  attempts.
+- **Interrupted after an orchestration, agent or eval target started**, the
+  firing finds the run or generation it started and records its outcome; it
+  starts no second one. An interrupted orchestration run resumes; an
+  interrupted generation fails with `GENERATION_INTERRUPTED`, and so does the
+  firing.
+- **Interrupted after a tool or workflow target started**, the firing is
+  `failed` with `error.code = TRIGGER_FIRING_ABANDONED` and
+  `meta.target_started: true`: the call may or may not have taken effect, and is
+  not repeated.
+- **A manual fire waits for the outcome** whichever process runs it. A client
+  that disconnects leaves the firing running; a request cut by a restart is
+  answered by the firing's record.
+- **Caller context at rest.** The `tool_context` a manual fire sends is stored
+  encrypted with the queue item, and dropped when the target starts. A webhook's
+  JSON body is stored as the firing's `input`; its headers are not stored.
 - **Deduplicated per (event, trigger).** Each event firing carries an
   `idempotency_key` of `<event_id>:<trigger_id>`, so the same event reaching
   the same trigger twice produces one firing. A target that must not act twice
@@ -484,7 +502,7 @@ row another process redelivers.
   matched in the order of its writes, but a later event's firing may start
   before an earlier one's ends.
 
-`attempts` above 1 means a start was interrupted. A target that _refused_ the
+`attempts` counts the starts made; above 1, one was interrupted. A target that _refused_ the
 work is different: that firing is `failed` with the reason in `error`, and is
 never retried.
 
@@ -493,9 +511,8 @@ refuses, `400 TRIGGER_INPUT_INVALID`, or an authority that no longer resolves)
 is recorded as a `failed` firing with the refusal in `error`; a manual or
 webhook fire answers the refusal to its caller and records none.
 
-A firing interrupted three times without reaching a result is closed `failed`
-with `error.code = TRIGGER_FIRING_ABANDONED`, so it does not sit `queued` with
-nothing coming for it.
+A firing interrupted three times before its target starts is closed `failed`
+with `error.code = TRIGGER_FIRING_ABANDONED`.
 
 ### Schedules and Misfire Coalescing
 
@@ -526,8 +543,9 @@ REST, a `builtin` tool, and a formation once its `cron` is resolved. A trigger
 stored before the floor was set keeps firing and is refused at its next
 update; `fire` and firings are not measured.
 
-Each due trigger is claimed with an atomic
-conditional update, so exactly one instance fires it.
+Each due trigger is claimed with an atomic conditional update, which commits
+together with the firing it writes, so exactly one instance fires it and no
+occurrence is spent without a firing.
 
 **Misfire coalescing:** `next_fire_at` is recomputed from _now_ after each
 claim, so firings missed while the server was down **coalesce into at most one**
@@ -559,7 +577,7 @@ Inbound webhook endpoint errors: see the [table above](#inbound-webhook-endpoint
 
 **A `schedule` trigger never fires:** confirm `active` is `true`, `next_fire_at` is set, and the server was not started with `NATURALI_ENGINE_TRIGGER_SCHEDULER_DISABLED=true`.
 
-**A firing's `status` never leaves `queued`/`running`:** webhook and schedule firings are fire-and-forget; poll [`GET /trigger-firings/{id}`](/docs/api/triggers/get-trigger-firing). Only `event` firings are redelivered ([Delivery Guarantees](#delivery-guarantees)); for the others, inspect `error.code`/`error.message` and re-fire manually.
+**A firing's `status` stays `queued`:** no process runs the queue. At least one, the API or `worker.js`, must be started without `TRIGGER_WORKER_DISABLED=true`. One that stays `running` waits for its target: read the run or generation with the firing's `trigger_id`.
 
 ### Formation Support
 
@@ -662,6 +680,8 @@ a tool is told, not what the firing is allowed to reach.
 | ----------------------------------------------- | -------- | --------------------------------------------------------- |
 | `NATURALI_ENGINE_TRIGGER_SCHEDULER_INTERVAL_MS` | No       | Scheduler poll interval in milliseconds (default `30000`) |
 | `NATURALI_ENGINE_TRIGGER_SCHEDULER_DISABLED`    | No       | Set to `true` to disable the schedule poller              |
+| `TRIGGER_WORKER_INTERVAL_MS`                    | No       | How often a process looks for firings it did not store itself, or that were interrupted, in ms (default `1000`). Its own are run at once. |
+| `TRIGGER_WORKER_DISABLED`                       | No       | Set to `true` to keep a process from running firings, leaving them to a [separate worker](./orchestrations.md#durable-background-execution) |
 
 ## Examples
 

@@ -232,7 +232,7 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
   DOCUMENT_ALREADY_WITHDRAWN:
     'The document is already out of every default read. To bring it back, restore the version before the withdrawal.',
   TRIGGER_FIRING_ABANDONED:
-    'The dispatch did not survive long enough to record an outcome. Check the target named by the trigger for work that ends the process, then re-fire the trigger manually.',
+    'The process running the firing stopped before it recorded an outcome. Where `meta.target_started` is `true`, check whether the target took effect; then re-fire the trigger manually.',
   TASK_MIGRATION_STATE_UNMAPPED:
     'Add `state_map: { "<meta.state>": "<a state the target version declares>" }` to the migration.',
   TASK_DEPENDENCY_CYCLE:
