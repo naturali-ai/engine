@@ -145,6 +145,7 @@ export const replaceItem = async (
 export const releaseHeldItems = async (args: {
   queue: Queue;
   group: string;
+  transaction?: Transaction;
 }): Promise<number> => {
   const [released] = await db.QueueItem.update(
     { availableAt: new Date() },
@@ -154,6 +155,7 @@ export const releaseHeldItems = async (args: {
         groupKey: args.group,
         availableAt: HELD_UNTIL,
       },
+      transaction: args.transaction,
     }
   );
   log('releaseHeldItems: queue=%s released=%d', args.queue.name, released);

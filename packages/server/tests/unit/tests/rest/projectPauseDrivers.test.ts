@@ -4,7 +4,6 @@ import { db } from 'src/db';
 import { drainEvalQueueOnce } from 'src/lib/evaluationWorker';
 import * as orchestrationRunActions from 'src/lib/orchestrationRunActions';
 import { flushProjectResumes } from 'src/lib/projectPauseActions';
-import { flushTaskAutomations } from 'src/lib/tasks';
 import { fireDueTriggers } from 'src/lib/triggerScheduler';
 
 import {
@@ -13,6 +12,7 @@ import {
   testGrant,
 } from '../../fixtures/bootstrap';
 import { pollFor, pollUntil } from '../../fixtures/poll';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { mockCreateGeneration } from '../../setupTestsAfterEnv';
 import { authenticatedTestClient } from '../../testClient';
 

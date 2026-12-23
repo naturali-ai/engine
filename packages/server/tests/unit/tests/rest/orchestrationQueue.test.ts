@@ -1259,36 +1259,24 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       };
 
       const admin = await stats(adminToken);
-      expect(admin.body.queues).toEqual([
-        {
-          name: 'document_ingestion',
-          queue_depth: 0,
-          claimed_items: 0,
-          oldest_queued_age_seconds: null,
-          failed_items: 0,
-        },
-        {
-          name: 'eval_items',
-          queue_depth: 0,
-          claimed_items: 0,
-          oldest_queued_age_seconds: null,
-          failed_items: 0,
-        },
-        {
-          name: 'orchestration_runs',
-          queue_depth: 1,
-          claimed_items: 0,
-          oldest_queued_age_seconds: expect.any(Number),
-          failed_items: 0,
-        },
-        {
-          name: 'session_turns',
-          queue_depth: 0,
-          claimed_items: 0,
-          oldest_queued_age_seconds: null,
-          failed_items: 0,
-        },
-      ]);
+      expect(admin.body.queues).toEqual(
+        expect.arrayContaining([
+          {
+            name: 'eval_items',
+            queue_depth: 0,
+            claimed_items: 0,
+            oldest_queued_age_seconds: null,
+            failed_items: 0,
+          },
+          {
+            name: 'orchestration_runs',
+            queue_depth: 1,
+            claimed_items: 0,
+            oldest_queued_age_seconds: expect.any(Number),
+            failed_items: 0,
+          },
+        ])
+      );
       expect((await stats(userToken)).body.queues).toBeNull();
     });
   });

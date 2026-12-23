@@ -930,7 +930,7 @@ components:
           type: integer
           nullable: true
           description: >-
-            Seconds a task may sit in this state before the stall sweeper emits a
+            Seconds a task may sit in this state before the engine emits a
             `tasks.stalled` event (once per stall episode, re-armed on the next
             transition). Must be a positive integer when set. Omit or null to
             never stall. The event does not move the task — route on it with a

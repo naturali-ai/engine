@@ -78,6 +78,7 @@ import {
 } from './orchestrationStartRun';
 import { kickWorker } from './orchestrationWorker';
 import { assertProjectAcceptsWork } from './projectPause';
+import { writeRunAtRest } from './tasksQueue';
 import { acceptStoredToolContext } from './toolContextCarrier';
 import {
   forWork,
@@ -559,6 +560,7 @@ const createRunRecord = async (args: {
   wait?: boolean;
   parent?: NestedRunParent;
   idempotencyKey?: string;
+  runId?: string;
 }): Promise<InstanceType<typeof db.OrchestrationRun>> => {
   const runDepth = await resolveNewRunDepth({
     projectId: args.projectId,
@@ -567,6 +569,8 @@ const createRunRecord = async (args: {
   });
 
   return db.OrchestrationRun.create({
+    // Minted by the model when omitted.
+    ...(args.runId ? { publicId: args.runId } : {}),
     orchestrationId: args.orchestration.id as number,
     // Pin the run to the graph it starts on, so an `update-orchestration` that
     // lands while it is parked cannot re-shape it.
@@ -673,6 +677,9 @@ export type StartOrchestrationRunArgs = {
   // route sets it; every platform-started run has no ambiguous timeout to
   // recover from.
   idempotencyKey?: string;
+  // The id the run takes, minted beforehand by a starter that must find its run
+  // again: a second start under it is refused by the unique index.
+  runId?: string;
 };
 
 export const startOrchestrationRun = async (
@@ -724,6 +731,7 @@ export const startOrchestrationRun = async (
       wait: args.wait,
       parent: args.parent,
       idempotencyKey: args.idempotencyKey,
+      runId: args.runId,
     },
   });
   if ('replayed' in claimed) return claimed.replayed;
@@ -813,7 +821,7 @@ const runAuthority = (args: {
 const failRunOrchestrationGone = async (args: {
   run: InstanceType<typeof db.OrchestrationRun>;
 }): Promise<void> => {
-  await args.run.update({
+  const values = {
     status: 'failed',
     error: { code: 'ORCHESTRATION_NOT_FOUND', message: 'Orchestration gone' },
     wakeAt: null,
@@ -824,6 +832,12 @@ const failRunOrchestrationGone = async (args: {
     // would only park a credential — possibly a resolved secret plaintext, if
     // a trigger started the run — at rest.
     toolContext: null,
+  };
+  await writeRunAtRest({
+    runDbId: args.run.id as number,
+    write: (transaction) => {
+      return args.run.update(values, { transaction });
+    },
   });
 };
 

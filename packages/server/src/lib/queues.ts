@@ -7,5 +7,6 @@ import './documentIngestionWorker';
 import './evaluationWorker';
 import './orchestrationWorker';
 import './sessionTurnWorker';
+import './tasksWorker';
 
 export { queueStats, startQueueWorker, stopQueueWorker } from './queue';
