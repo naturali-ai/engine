@@ -54,6 +54,7 @@ export type FakeFormationHandler = {
     capabilities?: Array<'validate' | 'read'>;
     timeoutMs?: number;
     writeOnlyProperties?: string[];
+    attributes?: string[];
   }) => FormationResourceTypeRegistration;
   reset: () => void;
   close: () => Promise<void>;
@@ -64,6 +65,7 @@ const buildRegistration = (args: {
   capabilities?: Array<'validate' | 'read'>;
   timeoutMs?: number;
   writeOnlyProperties?: string[];
+  attributes?: string[];
 }): FormationResourceTypeRegistration => {
   // Held in a variable rather than inlined: as a literal in the return, `type`
   // trips the excess-property check against `SchemaWithProperties`.
@@ -90,6 +92,7 @@ const buildRegistration = (args: {
     },
     capabilities: new Set(args.capabilities ?? []),
     writeOnlyProperties: new Set(args.writeOnlyProperties ?? []),
+    ...(args.attributes ? { attributes: new Set(args.attributes) } : {}),
     writer: {
       resourceType: 'test_channel',
       actions: {

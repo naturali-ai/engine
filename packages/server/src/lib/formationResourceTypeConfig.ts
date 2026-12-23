@@ -15,6 +15,7 @@
  * inlined, so the file itself carries nothing confidential.
  */
 
+import { parsePublishedAttributes } from './formationResourceTypeAttributes';
 import {
   type FormationTypeWriter,
   parseFormationTypeWriter,
@@ -70,6 +71,8 @@ export type FormationResourceTypeRegistration = {
   overridesBuiltin: boolean;
   handler: FormationHandlerConfig;
   capabilities: ReadonlySet<HandlerCapability>;
+  /** The attributes its `read` publishes; absent, any `ref_attr` attribute is accepted. */
+  attributes?: ReadonlySet<string>;
   /**
    * Properties the engine must never persist. See {@link parseWriteOnlyProperties}.
    */
@@ -286,6 +289,28 @@ const parseOverridesBuiltin = (args: {
   return overrides;
 };
 
+/** The optional operations, and the attributes `read` publishes. */
+const parseReadContract = (args: {
+  entry: Record<string, unknown>;
+  source: string;
+  at: string;
+}): Pick<FormationResourceTypeRegistration, 'capabilities' | 'attributes'> => {
+  const { entry, source, at } = args;
+  const capabilities = parseCapabilities({
+    capabilities: entry.capabilities,
+    source,
+    at,
+  });
+  const attributes = parsePublishedAttributes({
+    value: entry.attributes,
+    capabilities,
+    fail: (message) => {
+      return fail({ source, message: `${at}${message}` });
+    },
+  });
+  return { capabilities, ...(attributes ? { attributes } : {}) };
+};
+
 const parseEntry = (args: {
   entry: unknown;
   index: number;
@@ -345,11 +370,7 @@ const parseEntry = (args: {
     ...(typeof description === 'string' ? { description } : {}),
     overridesBuiltin,
     handler: parseHandler({ handler: entry.handler, env, source, at }),
-    capabilities: parseCapabilities({
-      capabilities: entry.capabilities,
-      source,
-      at,
-    }),
+    ...parseReadContract({ entry, source, at }),
     writeOnlyProperties: parseWriteOnlyProperties({
       writeOnly: entry.write_only_properties,
       schemaFields,

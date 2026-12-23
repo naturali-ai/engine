@@ -425,6 +425,7 @@ Resource logical IDs inside subs are implicit dependencies, like `ref`.
 
 - It is an implicit dependency, like a `ref`.
 - In `properties`, validation refuses one naming a resource the template does not declare, a malformed one, a credential (`secret`), or a type that publishes no attributes (a built-in type: name its id with `ref`). An attribute that does not resolve at deploy fails the resource with `VALIDATION_FAILED`, naming the expression.
+- In `properties` and `outputs`, validation refuses an attribute the type's registration does not list in [`attributes`](#registering-a-type), naming it.
 - In `outputs`, one that does not resolve is left out.
 
 Main use: a [secret reference](./secrets.md#secret-references-secret) to a secret in the same template. The logical ID resolves to the `sec_...` physical ID, storing a `{{secret:sec_...}}` token the tool resolves at call time:
@@ -788,6 +789,7 @@ A registration declares:
 - **`capabilities`** — the **optional** operations the handler implements (below). `create`, `update` and `delete` are always required and never listed.
 - **`schema`** — JSON Schema for `properties`; the sole allowlist. An undeclared field is `VALIDATION_FAILED` naming the field; a missing `required` field fails a create.
 - **`write_only_properties`** — properties whose values are never stored. See [Credentials](#credentials-and-write-only-properties).
+- **`attributes`** — the `outputs` keys `read` publishes, `["agent_id"]`; requires the `read` capability. Validate, plan, create and update refuse a [`ref_attr`](#attribute-expressions) naming any other attribute of the type with `VALIDATION_FAILED`. Omitted, any attribute is accepted and one that does not resolve fails only at deploy.
 - **`writer`** — required: what a write performs, asserted for the deployer before the handler is called. See [What a write performs](#what-a-write-performs).
 
 #### What a write performs
@@ -914,6 +916,7 @@ The un-deleted id stays on the record as pending cleanup; the next deploy and th
         "timeout_seconds": 30
       },
       "capabilities": ["validate", "read"],
+      "attributes": ["agent_id"],
       "write_only_properties": ["access_token"],
       "writer": {
         "resource_type": "channel",
@@ -948,7 +951,7 @@ The un-deleted id stays on the record as pending cleanup; the next deploy and th
 
 The secret is referenced by variable **name**, never inlined, so the file carries nothing confidential. It is read **once, at boot**; changes take effect on the next restart.
 
-Every problem with the file is a **hard boot failure** naming the file and the offending entry: a built-in name without `overrides_builtin: true`, an `overrides_builtin` on a name that is not a built-in or that is not a boolean, a name that repeats within the file, a handler URL that is not `http(s)`, a `secret_env` naming a variable that is unset or empty, a non-positive timeout, an unknown capability, a `write_only_properties` entry the schema does not declare, a missing or malformed `writer`, a `carries` property whose root the schema does not declare, a `name` that is no SRN type, a `writer` action `iam/check` does not answer on its type (IAM registrations load first), a `schema` that is not an object schema, or a `disabled_resource_types` entry that is not a built-in, repeats, or is also registered in `resource_types`.
+Every problem with the file is a **hard boot failure** naming the file and the offending entry: a built-in name without `overrides_builtin: true`, an `overrides_builtin` on a name that is not a built-in or that is not a boolean, a name that repeats within the file, a handler URL that is not `http(s)`, a `secret_env` naming a variable that is unset or empty, a non-positive timeout, an unknown capability, a `write_only_properties` entry the schema does not declare, an `attributes` that is not a list of distinct non-empty strings or is declared without the `read` capability, a missing or malformed `writer`, a `carries` property whose root the schema does not declare, a `name` that is no SRN type, a `writer` action `iam/check` does not answer on its type (IAM registrations load first), a `schema` that is not an object schema, or a `disabled_resource_types` entry that is not a built-in, repeats, or is also registered in `resource_types`.
 
 ## Examples
 
