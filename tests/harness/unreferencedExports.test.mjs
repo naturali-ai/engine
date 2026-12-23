@@ -54,6 +54,7 @@ const TEST_SEAMS = [
   'packages/server/src/lib/traceContentPolicy.ts GENERATION_PROGRESS_COLUMNS',
   'packages/server/src/lib/usageRequests.ts resetRequestCounters',
   'packages/server/src/lib/vertexAwsCredentials.ts resetAwsExternalAccountAuthClientCache',
+  'packages/server/src/lib/webhookDispatcher.ts sweepDueWebhookDeliveries',
 ];
 
 /**
