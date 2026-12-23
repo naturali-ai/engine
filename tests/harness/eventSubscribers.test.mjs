@@ -43,7 +43,7 @@ const BUS = 'lib/eventBus.ts';
 const OUTBOX = 'lib/eventOutbox.ts';
 
 /** A listener on the in-memory bus, which hears nothing a stopped process emitted. */
-const FOLLOWS = /\bonEvent\(|\beventBus\.\w+\(/;
+const FOLLOWS = /(?<!\.)\bonEvent\(|\beventBus\.\w+\(/;
 
 /**
  * The followers of the in-memory bus, and why each loses nothing that matters
@@ -170,6 +170,7 @@ describe('the checks on fixtures', () => {
       { file: 'c.ts', text: 'await emitTaskEvent({ transaction: null });' },
       { file: 'd.ts', text: 'write({ transaction: null });' },
       { file: 'e.ts', text: '  void emitTaskEvent({ transaction });' },
+      { file: 'f.ts', text: 'await session.onEvent(inbound);' },
     ];
     assert.deepEqual(filesMatching({ sources: fixtures, pattern: FOLLOWS }), [
       'a.ts',
