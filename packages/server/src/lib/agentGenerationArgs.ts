@@ -68,6 +68,9 @@ export type CreateGenerationArgs = {
   // Off, the turn's unavailable-tools note never asks the person to connect
   // their account. Default on.
   connectionNotice?: boolean;
+  // The engine itself runs the turn of a channel's conversation, so the start
+  // asks for the agent alone (`gateGenerationStart`). Internal only.
+  channelTurn?: boolean;
   // Called once the record exists and before the provider is, so a caller
   // blocked on the turn can name it while it runs. Internal only.
   onRecorded?: (args: GenerationIds) => Promise<void> | void;

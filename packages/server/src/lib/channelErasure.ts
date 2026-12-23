@@ -3,6 +3,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { removeSession } from './sessions';
 import { containment } from './structuredFilter';
+import { SYSTEM_FILE_RELEASES } from './systemFileRelease';
 import type { SystemTags } from './tags';
 
 /**
@@ -56,16 +57,19 @@ const eraseWhere = async (args: {
   };
 };
 
-export const eraseChannelConversations = (channel: {
+export const eraseChannelConversations = async (channel: {
   id?: number;
   publicId: string;
   projectId: number;
 }): Promise<ErasedConversations> => {
-  return eraseWhere({
-    projectId: channel.projectId,
+  const { projectId, publicId } = channel;
+  const erased = await eraseWhere({
+    projectId,
     where: { channelId: channel.id as number },
-    tag: { channel: channel.publicId },
+    tag: { channel: publicId },
   });
+  await SYSTEM_FILE_RELEASES.channels({ projectId, channelPublicId: publicId });
+  return erased;
 };
 
 export const eraseAddressConversations = (address: {

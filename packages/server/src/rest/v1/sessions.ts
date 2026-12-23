@@ -15,7 +15,12 @@ import {
   updateSession,
 } from 'src/lib/sessions';
 import { projectSrn } from 'src/lib/srnNames';
-import { readTagBag, readTagQuery, resourceTagCheck } from 'src/lib/tags';
+import {
+  readSystemTagQuery,
+  readTagBag,
+  readTagQuery,
+  resourceTagCheck,
+} from 'src/lib/tags';
 import { setAuditResourceHint } from 'src/middleware/audit';
 
 import {
@@ -197,6 +202,7 @@ sessionsRouter.get('/sessions', async (ctx: Context) => {
   const agentId = sessionPins.read(ctx, 'agent_id');
   const { actor_id: actorId } = ctx.query as Record<string, string | undefined>;
   const tags = readTagQuery(ctx.query.tags);
+  const systemTags = readSystemTagQuery(ctx.query.system_tags);
 
   const { projectIds, projectPublicId } = await resolveListScope({
     ctx,
@@ -240,6 +246,7 @@ sessionsRouter.get('/sessions', async (ctx: Context) => {
       allowed: SESSION_STATUSES,
     }),
     tags,
+    systemTags,
     policyWhere,
     ...parsePagination(ctx),
   });

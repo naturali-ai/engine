@@ -82,6 +82,8 @@ type InsertMessageArgs = {
   idempotencyDigest?: string | null;
   /** What the message's content feeds a turn it is sent to. */
   provenance: ProvenanceCounts;
+  /** Writes that commit with the message. */
+  within?: (transaction: Transaction) => Promise<void>;
 };
 
 // Absent and empty optional bags are both stored as null; `citations` keeps
@@ -140,10 +142,12 @@ export const insertMessage = async (
         transaction: t,
       });
 
-      return db.ConversationMessage.create(
+      const message = await db.ConversationMessage.create(
         { ...messageColumns(args), position },
         { transaction: t }
       );
+      await args.within?.(t);
+      return message;
     });
   } catch (error) {
     if (!isUniqueViolationOf({ error, index: POSITION_INDEX })) throw error;

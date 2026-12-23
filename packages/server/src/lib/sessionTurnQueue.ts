@@ -30,12 +30,12 @@ import { storedAuthority, type WorkAuthority } from './workAuthority';
 const log = createDebug('naturali-engine:sessions');
 
 /**
- * Enough attempts, `sessionTurnWorker.ts` spacing them, to outlast a session
- * left marked as generating by a process that died.
+ * Enough attempts, `sessionTurnWorker.ts` spacing them a minute apart, to
+ * outlast the turn a busy session runs (`generationDeadlineMs`).
  */
 export const sessionTurns = {
   name: 'session_turns',
-  attempts: 12,
+  attempts: 40,
   onInterrupted: 'repeat',
   leaseTtlMs: () => {
     return 60_000;

@@ -31,5 +31,5 @@ export {
   ERROR_RESOLUTIONS,
   errorCodesDocsUrl,
   resolutionFor,
-  STATUS_RESOLUTIONS,
 } from './resolutions';
+export { STATUS_RESOLUTIONS } from './statusResolutions';

@@ -29,8 +29,11 @@ const RENEWALS_PER_LEASE = 3;
 
 type RunArgs = { consumer: QueueConsumer; item: QueueItem; now?: Date };
 
-const nextAttemptAt = (args: RunArgs & { failures: number }): Date => {
-  const delay = args.consumer.retryDelayMs({ failures: args.failures });
+const nextAttemptAt = (
+  args: RunArgs & { failures: number; error: StoredError | null }
+): Date => {
+  const { error, failures } = args;
+  const delay = args.consumer.retryDelayMs({ failures, error });
   return new Date((args.now ?? new Date()).getTime() + delay);
 };
 
@@ -111,7 +114,7 @@ const runHeld = async (args: RunArgs): Promise<void> => {
     failures: effectStarted || failure.final ? Infinity : failures,
   });
   if (!last) {
-    const availableAt = nextAttemptAt({ ...args, failures });
+    const availableAt = nextAttemptAt({ ...args, failures, error });
     await retryItem({ item, availableAt, failure: { failures, error } });
     return;
   }

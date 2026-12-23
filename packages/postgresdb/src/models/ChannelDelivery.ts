@@ -13,6 +13,7 @@ import { ChannelConversation } from './ChannelConversation';
 
 /**
  * An answer to send to the provider, written with the message it carries.
+ * `status` ends as `sent` or `failed`.
  */
 @Table({
   tableName: 'channel_deliveries',
@@ -75,7 +76,14 @@ export class ChannelDelivery extends Model {
   @Column({ type: DataType.STRING, allowNull: false })
   declare messageKey: string;
 
-  /** The provider request, deleted once it is settled. */
+  @Column({ type: DataType.STRING, allowNull: false })
+  declare surface: string;
+
+  /** The provider's id of the message it answers. */
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare answersMessageId: string | null;
+
+  /** The answer, then the provider requests left to send; deleted once settled. */
   @Column({ type: DataType.JSON, allowNull: true })
   declare payload: object | null;
 

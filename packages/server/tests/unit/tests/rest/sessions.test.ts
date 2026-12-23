@@ -1714,6 +1714,48 @@ describe('Sessions', () => {
       });
       expect(recoveredRes.status).toBe(200);
     });
+
+    test('a turn another process still runs blocks a new one however long it has run', async () => {
+      const created = await authenticatedTestClient(userToken)
+        .post('/api/v1/sessions')
+        .send({ agent_id: agentId, name: 'long-turn-test' });
+      await authenticatedTestClient(userToken)
+        .post(`/api/v1/sessions/${created.body.id}/messages`)
+        .send({ message: 'Take your time' });
+      const session = await db.Session.findOne({
+        where: { publicId: created.body.id },
+        rejectOnEmpty: true,
+      });
+      const agent = await db.Agent.findOne({
+        where: { publicId: agentId },
+        rejectOnEmpty: true,
+      });
+      const trace = await db.Trace.create({
+        projectId: session.projectId,
+        agentId: agent.id,
+        agentPublicId: agentId,
+      });
+      await db.Generation.create({
+        projectId: session.projectId,
+        agentId: agent.id,
+        agentPublicId: agentId,
+        traceId: trace.id,
+        sessionId: session.id,
+        status: 'running',
+        startedAt: new Date(),
+        leaseExpiresAt: new Date(Date.now() + 60_000),
+      });
+      await session.update({
+        generatingAt: new Date(Date.now() - 6 * 60 * 1000),
+      });
+
+      const res = await authenticatedTestClient(userToken).post(
+        `/api/v1/sessions/${created.body.id}/generate?wait=true`
+      );
+
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('GENERATION_ALREADY_IN_PROGRESS');
+    });
   });
 
   describe('autoGenerate', () => {
