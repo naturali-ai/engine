@@ -290,44 +290,47 @@ const serveTurnStream = async (args: {
 };
 
 /**
- * Answers a turn that does not block: once its record exists, the `202`
- * handle, or with `stream` that handle's stream. `handle` names the resource
- * the turn belongs to (`{ session_id }`).
+ * Answers a turn that does not block, once its record exists: with the `202`
+ * handle of a turn left to the queue (`start`), or with `stream` that handle's
+ * stream of one this request runs (`run`). `handle` names the resource the turn
+ * belongs to (`{ session_id }`).
  */
 export const respondAcceptedTurn = async (args: {
   ctx: Context;
   stream: boolean;
   handle: Record<string, string>;
   label: string;
-  start: (hooks: {
+  start: () => Promise<GenerationIds>;
+  run: (hooks: {
     onRecorded: (ids: GenerationIds) => void;
-    // Set only for a streamed turn.
-    onTextDelta: TextDeltaSink | undefined;
+    onTextDelta: TextDeltaSink;
   }) => Promise<GenerationIds>;
 }): Promise<void> => {
   const { ctx } = args;
-  const deltas = args.stream ? textDeltaQueue() : undefined;
-  const ids = await acceptTurn({
-    start: (onRecorded) => {
-      return args.start({ onRecorded, onTextDelta: deltas?.push });
-    },
-  });
-  const accepted = {
-    status: 'accepted',
-    ...args.handle,
-    generation_id: ids.generationId,
-    trace_id: ids.traceId,
+  const acceptedOf = (ids: GenerationIds) => {
+    return {
+      status: 'accepted',
+      ...args.handle,
+      generation_id: ids.generationId,
+      trace_id: ids.traceId,
+    };
   };
-  if (deltas) {
-    await serveTurnStream({
-      ctx,
-      generationId: ids.generationId,
-      accepted,
-      label: args.label,
-      deltas,
-    });
+  if (!args.stream) {
+    ctx.body = acceptedOf(await args.start());
+    ctx.status = 202;
     return;
   }
-  ctx.status = 202;
-  ctx.body = accepted;
+  const deltas = textDeltaQueue();
+  const ids = await acceptTurn({
+    start: (onRecorded) => {
+      return args.run({ onRecorded, onTextDelta: deltas.push });
+    },
+  });
+  await serveTurnStream({
+    ctx,
+    generationId: ids.generationId,
+    accepted: acceptedOf(ids),
+    label: args.label,
+    deltas,
+  });
 };

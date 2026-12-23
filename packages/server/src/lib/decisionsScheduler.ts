@@ -90,14 +90,24 @@ export const sweepInterruptedDecisions = createSweep<DecisionInstance>({
   },
 });
 
-/** Settles as `expired` every `pending` decision past `expires_at`. */
-export const sweepExpiredDecisions = createSweep<DecisionInstance>({
+/** Past it, a decision's own item has expired it if there was one. */
+const OVERDUE_MS = 30_000;
+
+/**
+ * Settles as `expired` every decision `pending` well past `expires_at`: one a
+ * process running the previous release opened, with no item to expire it, while
+ * this one deploys.
+ */
+export const sweepOverdueDecisions = createSweep<DecisionInstance>({
   log,
-  name: 'sweepExpiredDecisions',
+  name: 'sweepOverdueDecisions',
   inFlight: new Set<number>(),
   findDue: ({ now, limit }) => {
     return db.Decision.findAll({
-      where: { status: 'pending', expiresAt: { [Op.lte]: now } },
+      where: {
+        status: 'pending',
+        expiresAt: { [Op.lte]: new Date(now.getTime() - OVERDUE_MS) },
+      },
       order: [['expiresAt', 'ASC']],
       limit,
     });
@@ -115,11 +125,10 @@ export const sweepExpiredDecisions = createSweep<DecisionInstance>({
 
 const scheduler = createScheduler({
   log,
-  // Short, so a lapsed approval resumes its work soon after `expires_at`.
   defaultIntervalMs: 5000,
   envVar: 'DECISIONS_SCHEDULER_INTERVAL_MS',
-  sweeps: [sweepInterruptedDecisions, sweepExpiredDecisions],
+  sweeps: [sweepInterruptedDecisions, sweepOverdueDecisions],
 });
 
-/** Starts the interrupted- and expired-decision sweeps. Called once from `server.ts`. */
+/** Starts the interrupted- and overdue-decision sweeps. Called once from `server.ts`. */
 export const startDecisionsScheduler = scheduler.start;

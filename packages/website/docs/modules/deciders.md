@@ -1143,7 +1143,7 @@ A `decider` [formation](./formations.md) resource (`DeciderResourceProperties`) 
 
 | Variable                          | Default | Description                                                |
 | --------------------------------- | ------- | ---------------------------------------------------------- |
-| `DECISIONS_SCHEDULER_INTERVAL_MS` | `5000` | How often the interrupted- and expired-decision sweeps run |
+| `DECISIONS_SCHEDULER_INTERVAL_MS` | `5000` | How often a process looks for decisions past `expires_at`, and for interrupted ones |
 
 ## Errors
 

@@ -45,6 +45,7 @@ import {
   announceDecision,
   DECISION_LEASE_MS,
   decisions,
+  insertDecision,
   mapDecision,
   type MappedDecision,
   settleUnsettled,
@@ -169,14 +170,16 @@ const rowOf = (args: DecisionRecord) => {
 const recordForPerson = async (
   args: DecisionRecord & { expiresIn: number | null }
 ): Promise<MappedDecision> => {
-  const decision = await db.Decision.create({
-    ...rowOf(args),
-    status: 'pending',
-    input: args.input,
-    expiresAt:
-      args.expiresIn === null
-        ? null
-        : new Date(Date.now() + args.expiresIn * 1000),
+  const decision = await insertDecision({
+    values: {
+      ...rowOf(args),
+      status: 'pending',
+      input: args.input,
+      expiresAt:
+        args.expiresIn === null
+          ? null
+          : new Date(Date.now() + args.expiresIn * 1000),
+    },
   });
   log('recordForPerson: created id=%s', decision.publicId);
   await announceDecision({ decisionDbId: decision.id as number });
@@ -192,13 +195,15 @@ const recordAndEvaluate = async (
   }
 ): Promise<MappedDecision> => {
   const { escalation } = args;
-  const decision = await db.Decision.create({
-    ...rowOf(args),
-    status: 'queued',
-    // Kept only where a person may come to answer it.
-    input: escalation ? args.input : null,
-    escalationExpiresIn: escalation?.expires_in ?? null,
-    leaseExpiresAt: new Date(Date.now() + DECISION_LEASE_MS),
+  const decision = await insertDecision({
+    values: {
+      ...rowOf(args),
+      status: 'queued',
+      // Kept only where a person may come to answer it.
+      input: escalation ? args.input : null,
+      escalationExpiresIn: escalation?.expires_in ?? null,
+      leaseExpiresAt: new Date(Date.now() + DECISION_LEASE_MS),
+    },
   });
   log('recordAndEvaluate: created id=%s', decision.publicId);
 

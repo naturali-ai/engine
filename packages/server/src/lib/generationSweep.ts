@@ -6,24 +6,17 @@
  */
 import createDebug from 'debug';
 
-import { DomainError } from '../errors';
-import { findExpiredGenerations, settleGeneration } from './generationSettle';
+import {
+  failUnrunGeneration,
+  generationInterrupted,
+} from './generationFailure';
+import { findExpiredGenerations } from './generationSettle';
 import { createScheduler } from './scheduler';
-import { toStoredErrorKeepingMessage } from './storedError';
-import { recordTraceError } from './traceWrite';
 
 const log = createDebug('naturali-engine:generation-sweep');
 
 const BATCH_LIMIT = 50;
 const DEFAULT_INTERVAL_MS = 60 * 1000;
-
-const interrupted = (generationId: string): DomainError => {
-  return new DomainError(
-    'GENERATION_INTERRUPTED',
-    'The process running the generation stopped renewing its lease.',
-    { generation_id: generationId }
-  );
-};
 
 /** Fails every generation whose lease lapsed by `now`; the count it settled. */
 export const sweepExpiredGenerations = async (args?: {
@@ -33,18 +26,11 @@ export const sweepExpiredGenerations = async (args?: {
   const due = await findExpiredGenerations({ now, limit: BATCH_LIMIT });
   let swept = 0;
   for (const gen of due) {
-    const error = toStoredErrorKeepingMessage({
-      error: interrupted(gen.generationId),
-      code: 'GENERATION_INTERRUPTED',
-    });
-    const settled = await settleGeneration({
-      generationId: gen.generationId,
+    const settled = await failUnrunGeneration({
+      ...gen,
       fence: 'expired',
       now,
-      outcome: { status: 'failed', error },
-      effects: () => {
-        return [recordTraceError({ traceId: gen.tracePublicId, error })];
-      },
+      error: generationInterrupted(gen.generationId),
     });
     if (settled) swept += 1;
   }

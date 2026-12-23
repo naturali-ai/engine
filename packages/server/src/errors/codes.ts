@@ -236,7 +236,7 @@ export const ERROR_CODES = {
   GENERATION_ABORTED: {
     httpStatus: 409,
     description:
-      'A running generation segment was stopped because the work waiting on it stopped waiting: a `builtin` call whose generation segment was abandoned (a deadline, a lease lost, a superseding request), or a session turn superseded by a newer request. The model call and every tool call it was waiting on stop with it.',
+      'A running generation segment was stopped because the work waiting on it stopped waiting: a `builtin` call whose generation segment was abandoned (a deadline, a lease lost, a superseding request), or a session turn superseded by a newer request. The model call and every tool call it was waiting on stop with it. Also a background generation whose content was purged before it started, which never starts.',
   },
   SESSION_EXPIRED: {
     httpStatus: 410,

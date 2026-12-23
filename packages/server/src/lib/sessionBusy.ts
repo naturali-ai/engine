@@ -10,13 +10,13 @@ type BusyMark = Pick<
   'id' | 'generatingAt'
 >;
 
-/** Whether a turn recorded in the session still renews its lease. */
+/** Whether a turn recorded in the session waits on the queue or renews its lease. */
 const runsRecordedTurn = async (session: BusyMark): Promise<boolean> => {
   const running = await db.Generation.count({
     where: {
       sessionId: session.id as number,
       status: 'running',
-      leaseExpiresAt: { [Op.gt]: new Date() },
+      leaseExpiresAt: { [Op.or]: [null, { [Op.gt]: new Date() }] },
     },
   });
   return running > 0;

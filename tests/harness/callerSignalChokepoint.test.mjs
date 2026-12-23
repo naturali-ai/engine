@@ -54,7 +54,7 @@ const ALLOWED = {
   // Work meant to outlive its caller leaves the scope here.
   outliveCaller: [
     'lib/acceptedTurn.ts',
-    'lib/agentGeneration.ts',
+    'lib/backgroundGeneration.ts',
     'lib/decisions.ts',
     'lib/eventBus.ts',
     'lib/generationEvents.ts',

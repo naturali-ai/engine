@@ -1,5 +1,8 @@
+import { db } from 'src/db';
 import { sweepExpiredTraceContent } from 'src/lib/contentRetention';
-import { sweepExpiredDecisions } from 'src/lib/decisionsScheduler';
+import { decisionExpiries } from 'src/lib/decisionExpiryQueue';
+import { sweepOverdueDecisions } from 'src/lib/decisionsScheduler';
+import { claimItems, drainQueue } from 'src/lib/queue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { captureEvents } from '../../fixtures/eventCapture';
@@ -8,10 +11,18 @@ import { authenticatedTestClient } from '../../testClient';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The sweeps that settle what a person was asked, driven as the scheduler
- * tick (unit tests never import `server.ts`): a `pending` decision past
- * `expires_at` settles `expired`, and the retention sweep purges its input.
+ * What settles or purges what a person was asked, driven as its worker or
+ * scheduler tick (unit tests never import `server.ts`): the queue expires a
+ * `pending` decision at `expires_at`, and the retention sweep purges its input.
  */
+const later = (ms: number) => {
+  return new Date(Date.now() + ms);
+};
+
+const drain = (ms: number) => {
+  return drainQueue({ queue: decisionExpiries, now: later(ms) });
+};
+
 describe('decisions waiting on a person', () => {
   let adminToken: string;
   let projectId: string;
@@ -66,7 +77,7 @@ describe('decisions waiting on a person', () => {
         return event.resourceId === decisionId;
       },
       action: () => {
-        return sweepExpiredDecisions({ now: new Date(Date.now() + DAY_MS) });
+        return drain(DAY_MS);
       },
     });
 
@@ -82,9 +93,69 @@ describe('decisions waiting on a person', () => {
   test('a decision inside its window is left pending', async () => {
     const decisionId = await askPending();
 
-    await sweepExpiredDecisions({ now: new Date() });
+    expect(await drain(0)).toBe(0);
 
     expect((await read(decisionId)).body.status).toBe('pending');
+  });
+
+  const expiredEvents = (decisionId: string, action: () => Promise<number>) => {
+    return captureEvents({
+      type: 'decisions.expired',
+      where: (event) => {
+        return event.resourceId === decisionId;
+      },
+      action,
+    });
+  };
+
+  test('an answer before the deadline makes its item do nothing', async () => {
+    const decisionId = await askPending();
+    const answered = await authenticatedTestClient(adminToken)
+      .post(`/api/v1/decisions/${decisionId}/answer`)
+      .send({ answers: [{ name: 'approve', probability: 1 }] });
+    expect(answered.status).toBe(200);
+
+    const events = await expiredEvents(decisionId, () => {
+      return drain(DAY_MS);
+    });
+
+    expect(events).toHaveLength(0);
+    expect((await read(decisionId)).body.status).toBe('completed');
+    expect(
+      await db.QueueItem.count({ where: { queue: decisionExpiries.name } })
+    ).toBe(0);
+  });
+
+  test('a worker that died after the write leaves the expiry to be announced', async () => {
+    const decisionId = await askPending();
+    await claimItems({
+      queue: decisionExpiries,
+      limit: 10,
+      now: later(DAY_MS),
+    });
+    await db.Decision.update(
+      { status: 'expired' },
+      { where: { publicId: decisionId } }
+    );
+
+    const events = await expiredEvents(decisionId, () => {
+      return drain(2 * DAY_MS);
+    });
+
+    expect(events).toHaveLength(1);
+  });
+
+  test('one the previous release opened, with no item, expires past the grace', async () => {
+    const decisionId = await askPending();
+    await db.QueueItem.destroy({ where: { queue: decisionExpiries.name } });
+
+    expect(await sweepOverdueDecisions({ now: later(61_000) })).toBe(0);
+    const events = await expiredEvents(decisionId, () => {
+      return sweepOverdueDecisions({ now: later(DAY_MS) });
+    });
+
+    expect(events).toHaveLength(1);
+    expect((await read(decisionId)).body.status).toBe('expired');
   });
 
   test('the retention sweep purges the stored input past the project window', async () => {

@@ -142,7 +142,7 @@ export type GenerationContext = {
  * the API answers with. (The resumed path reports it as an unrecoverable
  * pending generation instead — the one thing the two chains never shared.)
  */
-const resolveGenerationModel = async (args: {
+export const resolveGenerationModel = async (args: {
   agentId: string;
   typedAgent: TypedAgent;
   /** The turn's input, refused here when the model declares it cannot read it. */
@@ -306,7 +306,7 @@ export type BuildGenerationContextArgs = {
   connectionNotice?: boolean;
 };
 
-const requireLiveAgent = async (args: {
+export const requireLiveAgent = async (args: {
   agentId: string;
   projectIds?: number[];
   runProjectId?: number;
@@ -379,6 +379,29 @@ const boundToolIds = (typedAgent: TypedAgent): string[] => {
   return splitToolBindings(readAgentToolBindings(typedAgent)).toolIds;
 };
 
+/** The authority the served agent acts under. */
+export const resolveServedAuthority = (args: {
+  agentId: string;
+  typedAgent: TypedAgent;
+  agentVersion: number;
+  toolContext?: Record<string, string> | null;
+}): Promise<AgentAuthority> => {
+  const { typedAgent } = args;
+  return resolveAgentAuthority({
+    agentId: args.agentId,
+    runAs: typedAgent.runAs,
+    policyIds: typedAgent.policyIds,
+    actorId: args.toolContext?.actor_id,
+    projectPublicId: typedAgent.project.publicId,
+    ownerProjectId: ownerProjectId(typedAgent),
+    // `typedAgent.version` is the live row's even when an archive is served.
+    servedVersion:
+      args.agentVersion === (typedAgent.version ?? 1)
+        ? null
+        : args.agentVersion,
+  });
+};
+
 /**
  * The authority the agent acts under and the messages it is sent, resolved
  * against that authority and the identity-pinned tool context.
@@ -392,19 +415,7 @@ const resolveTurnInput = async (
   }
 ) => {
   const { typedAgent, toolContext } = args;
-  const agentAuthority = await resolveAgentAuthority({
-    agentId: args.agentId,
-    runAs: typedAgent.runAs,
-    policyIds: typedAgent.policyIds,
-    actorId: toolContext?.actor_id,
-    projectPublicId: typedAgent.project.publicId,
-    ownerProjectId: ownerProjectId(typedAgent),
-    // `typedAgent.version` is the live row's even when an archive is served.
-    servedVersion:
-      args.agentVersion === (typedAgent.version ?? 1)
-        ? null
-        : args.agentVersion,
-  });
+  const agentAuthority = await resolveServedAuthority(args);
 
   const callerMessages = await resolveGenerationInputMessages({
     turnProjectId: typedAgent.project.id,

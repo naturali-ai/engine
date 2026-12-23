@@ -5,11 +5,13 @@ import {
   type CreateGenerationArgs,
   submitToolOutputs,
 } from './agentGeneration';
+import type { GenerationIds } from './agentGenerationTypes';
 import {
   assertGenerationAnswersConversation,
   generateConversationMessage,
   storeResumedConversationTurn,
 } from './conversationGeneration';
+import { startConversationMessage } from './conversationTurnStart';
 import { mapGeneratedTurn } from './generatedTurn';
 import { requireCallerActor } from './generationAttribution';
 import { sessionIncludes } from './sessionAccessor';
@@ -117,7 +119,7 @@ const requireSessionAgent = (
   return session.agent;
 };
 
-export const generateSessionResponse = async (args: {
+type SessionTurnArgs = {
   agentId: number;
   sessionId: string;
   // The author of the message the turn answers, when not the session's actor.
@@ -141,7 +143,13 @@ export const generateSessionResponse = async (args: {
   onRecorded?: CreateGenerationArgs['onRecorded'];
   // Called with each delta of the answer's text, for a caller streaming it.
   onTextDelta?: CreateGenerationArgs['onTextDelta'];
-}) => {
+};
+
+/**
+ * Checks that the session takes a turn and marks it busy. `forget` drops this
+ * process's hold on the turn; `end` also frees the session.
+ */
+const openSessionTurn = async (args: SessionTurnArgs) => {
   const session = await findSessionRecord({
     agentId: args.agentId,
     sessionId: args.sessionId,
@@ -187,10 +195,20 @@ export const generateSessionResponse = async (args: {
   await session.update({ generatingAt: new Date() });
   emitGenerationStarted(session);
 
-  let result: Awaited<ReturnType<typeof generateConversationMessage>>;
-
-  try {
-    result = await generateConversationMessage({
+  const forget = () => {
+    if (sessionAbortControllers.get(sessionKey) === controller) {
+      sessionAbortControllers.delete(sessionKey);
+    }
+  };
+  return {
+    forget,
+    end: async () => {
+      if (!controller.signal.aborted) {
+        await session.update({ generatingAt: null });
+      }
+      forget();
+    },
+    turn: {
       conversationId: conversation.publicId,
       agentId: agent.publicId,
       model: args.model,
@@ -209,17 +227,38 @@ export const generateSessionResponse = async (args: {
       channelTurn: args.channelTurn,
       onRecorded: args.onRecorded,
       onTextDelta: args.onTextDelta,
-    });
-  } finally {
-    if (!controller.signal.aborted) {
-      await session.update({ generatingAt: null });
-    }
-    if (sessionAbortControllers.get(sessionKey) === controller) {
-      sessionAbortControllers.delete(sessionKey);
-    }
-  }
+    },
+  };
+};
 
-  return buildGenerationResult(result);
+export const generateSessionResponse = async (args: SessionTurnArgs) => {
+  const { end, turn } = await openSessionTurn(args);
+  try {
+    return buildGenerationResult(await generateConversationMessage(turn));
+  } finally {
+    await end();
+  }
+};
+
+/**
+ * Starts the session's turn on the queue. The session stays busy until the
+ * turn settles, which frees it.
+ */
+export const startSessionResponse = async (
+  args: SessionTurnArgs
+): Promise<GenerationIds> => {
+  const { end, forget, turn } = await openSessionTurn(args);
+  let started = false;
+  try {
+    const { refused, ...ids } = await startConversationMessage({
+      ...turn,
+      onLeft: forget,
+    });
+    started = !refused;
+    return ids;
+  } finally {
+    if (!started) await end();
+  }
 };
 
 const findSessionAcceptingMessages = async (args: {

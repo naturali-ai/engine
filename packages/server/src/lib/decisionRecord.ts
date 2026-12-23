@@ -6,6 +6,7 @@ import type { CheckedAnswers } from './approvalEdit';
 import type { Transaction } from './dbTransaction';
 import { answersByName } from './deciderQuestions';
 import type { DecisionOutcome } from './decisionBackends';
+import { enqueueExpiry } from './decisionExpiryQueue';
 import { enqueueHeldWork, settleHeldWork } from './decisionHeldWork';
 import { decisionSourceResource } from './decisionSource';
 import { emitResourceEvent } from './eventBus';
@@ -21,7 +22,7 @@ const log = createDebug('naturali-engine:decisions');
  * A decision's row and every write that moves its status. Each write is
  * conditional on the status it leaves, so a decision settles exactly once
  * whichever writer — the evaluation, the lease sweep, a person, the expiry
- * sweep — gets there first; this module is the only writer of `answers`.
+ * — gets there first; this module is the only writer of `answers`.
  */
 
 export const DECISION_STATUSES = [
@@ -53,7 +54,9 @@ export const OPEN_DECISION_STATUSES = [
  */
 export const DECISION_LEASE_MS = 15 * 60 * 1000;
 
-export type DecisionRow = InstanceType<(typeof db)['Decision']> & {
+type DecisionInstance = InstanceType<(typeof db)['Decision']>;
+
+export type DecisionRow = DecisionInstance & {
   project: { publicId: string };
 };
 
@@ -231,7 +234,7 @@ export type EscalatedFrom = {
 
 /**
  * One conditional write of a status, with the queued work it lets go on
- * (`enqueueHeldWork`) in the same transaction. Returns the ids it moved.
+ * (`enqueueHeldWork`) or that will expire it, in the same transaction. Returns the ids it moved.
  */
 const writeStatus = async (args: {
   values: Record<string, unknown>;
@@ -251,6 +254,7 @@ const writeStatus = async (args: {
         toolContext: args.toolContext ?? null,
         transaction,
       });
+      await enqueueExpiry({ row, transaction });
     }
     return rows.map((row) => {
       return row.id as number;
@@ -259,6 +263,30 @@ const writeStatus = async (args: {
   return args.transaction
     ? write(args.transaction)
     : db.sequelize.transaction(write);
+};
+
+/**
+ * Writes a decision, with the item that expires a pending one. Every decision
+ * is created here (`tests/harness/decisionWrites.test.mjs`).
+ */
+export const insertDecision = (args: {
+  values: Record<string, unknown>;
+  /** Writes what must commit with it. */
+  within?: (args: {
+    row: DecisionInstance;
+    transaction: Transaction;
+  }) => Promise<void>;
+  transaction?: Transaction;
+}): Promise<DecisionInstance> => {
+  const insert = async (transaction: Transaction) => {
+    const row = await db.Decision.create(args.values, { transaction });
+    await enqueueExpiry({ row, transaction });
+    await args.within?.({ row, transaction });
+    return row;
+  };
+  return args.transaction
+    ? insert(args.transaction)
+    : db.sequelize.transaction(insert);
 };
 
 type SettledWrite =

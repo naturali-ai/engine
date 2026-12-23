@@ -1,5 +1,4 @@
-import { db } from 'src/db';
-
+import { expireDueDecisions } from '../../fixtures/approvalDecisions';
 import {
   createScopedPrincipal,
   setupProjectWithUsers,
@@ -31,7 +30,10 @@ const createTask = async (title = 'waits') => {
   return res.body.id as string;
 };
 
-const askPerson = async (project = projectId) => {
+const askPerson = async (
+  project = projectId,
+  expiresIn: number | null = null
+) => {
   const res = await authenticatedTestClient(userToken)
     .post('/api/v1/decisions')
     .send({
@@ -39,7 +41,7 @@ const askPerson = async (project = projectId) => {
       answerer: { type: 'person' },
       questions: [ROUTE],
       input: 'Refund my order.',
-      expires_in: null,
+      expires_in: expiresIn,
     });
   expect(res.status).toBe(201);
   return res.body.id as string;
@@ -337,18 +339,12 @@ describe('settling the decision frees the task', () => {
   });
 
   test('an expiry frees it', async () => {
-    const decisionId = await askPerson();
+    const decisionId = await askPerson(projectId, 60);
     const taskId = await createTask();
     await waitOn(taskId, decisionId);
-    await db.Decision.update(
-      { expiresAt: new Date(Date.now() - 1000) },
-      { where: { publicId: decisionId } }
-    );
 
     const events = await unblockedDuring(taskId, async () => {
-      const { sweepExpiredDecisions } =
-        await import('src/lib/decisionsScheduler');
-      await sweepExpiredDecisions({ now: new Date() });
+      await expireDueDecisions({ now: new Date(Date.now() + 61_000) });
     });
 
     expect(events).toHaveLength(1);

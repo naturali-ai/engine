@@ -116,14 +116,15 @@ const workQueue = (queue: Queue): Promise<number> => {
 
 /**
  * Drains `queue` now rather than at the next tick, detached from the caller.
- * Call it once the enqueue has committed.
+ * Call it once the enqueue has committed. Whether this process runs the queue.
  */
-export const kickQueue = (args: { queue: Queue }): void => {
+export const kickQueue = (args: { queue: Queue }): boolean => {
   const { disabledEnv } = consumerOf(args.queue).worker;
-  if (disabledEnv && process.env[disabledEnv] === 'true') return;
+  if (disabledEnv && process.env[disabledEnv] === 'true') return false;
   outliveCaller(() => {
     void workQueue(args.queue);
   });
+  return true;
 };
 
 /** Starts the one worker: a drain per registered queue, each on its interval. */

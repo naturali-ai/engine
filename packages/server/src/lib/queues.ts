@@ -4,8 +4,10 @@
  * (`tests/harness/queueBoundary.test.mjs`).
  */
 import './channelWorker';
+import './decisionExpiryWorker';
 import './documentIngestionWorker';
 import './evaluationWorker';
+import './generationWorker';
 import './orchestrationWorker';
 import './playbookWorker';
 import './sessionTurnWorker';

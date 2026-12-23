@@ -13,6 +13,7 @@ import {
   announceDecision,
   type DecisionRow,
   decisions,
+  insertDecision,
 } from './decisionRecord';
 import { decisionSourceResource } from './decisionSource';
 import { loggableError } from './loggableError';
@@ -319,9 +320,11 @@ export const openApprovalDecision = async (
   }
   let created: InstanceType<(typeof db)['Decision']>;
   try {
-    created = await db.Decision.create({
-      ...approvalDecisionRow(args),
-      previousDecisionId: await previousRejectedId(args),
+    created = await insertDecision({
+      values: {
+        ...approvalDecisionRow(args),
+        previousDecisionId: await previousRejectedId(args),
+      },
     });
   } catch (error) {
     // A concurrent proposal won the pending `dedup_key`; answer with it.
