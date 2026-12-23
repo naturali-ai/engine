@@ -2,6 +2,7 @@ import { DomainError } from '../errors';
 import type { ChannelDefinition } from './channelDefinition';
 import { discordChannel } from './discordChannel';
 import { whatsappChannel } from './whatsappChannel';
+import { xChannel } from './xChannel';
 
 /**
  * Every kind of channel the server has: the one place that lists them
@@ -10,6 +11,7 @@ import { whatsappChannel } from './whatsappChannel';
 const CHANNEL_DEFINITIONS: readonly ChannelDefinition[] = [
   discordChannel,
   whatsappChannel,
+  xChannel,
 ];
 
 const definitions = new Map<string, ChannelDefinition>(

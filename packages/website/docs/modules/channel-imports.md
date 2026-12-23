@@ -61,6 +61,8 @@ An id, an identifier, a session or an actor that something else holds is `409 CH
 
 They are stored encrypted, and never returned, logged or quoted in an error. They are not checked with the provider: `config` and `credentials` hold the keys the [kind](./channels.md#kinds) stores, for WhatsApp every `config` field and `credentials.access_token`.
 
+An X bot is imported with the keys it has, as no other reads its conversations. Its `routing_key` is the bot's user id, `config` holds `bot_user_id`, `username`, `chat_key_version`, `webhook_id` and `subscription_id`, and `credentials` all four of its fields. `webhook_id` and `subscription_id` are what deleting the channel removes at X: the webhook keeps its URL, whose requests the other system passes on to `/hooks/channels/x/{channel_id}` unchanged.
+
 ### Deleting an imported channel
 
 An imported conversation is the channel's from then on: [deleting the channel](/docs/api/channels/delete-channel) deletes its sessions and disconnects the account at the provider.

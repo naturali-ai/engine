@@ -28,13 +28,14 @@ const requestOf = (ctx: Context): WebhookRequest => {
 
 const receive = async (ctx: Context): Promise<void> => {
   const { kind, channel_id: channelId } = ctx.params;
-  const { status, body } = await receiveWebhook({
+  const { status, body, contentType } = await receiveWebhook({
     kind,
     channelId: channelId ?? null,
     request: requestOf(ctx),
   });
   ctx.status = status;
   ctx.body = body;
+  if (contentType) ctx.type = contentType;
 };
 
 /**

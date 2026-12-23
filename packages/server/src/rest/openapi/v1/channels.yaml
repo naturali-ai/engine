@@ -34,8 +34,10 @@ paths:
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_KEY_REGISTRATION_LIMITED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
+        - CHANNEL_PROVISIONING_FAILED
         - FORBIDDEN
         - INVALID_CURSOR
         - UNAUTHORIZED
@@ -95,8 +97,10 @@ paths:
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_KEY_REGISTRATION_LIMITED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
+        - CHANNEL_PROVISIONING_FAILED
         - FORBIDDEN
         - INVALID_CURSOR
         - UNAUTHORIZED
@@ -161,8 +165,10 @@ paths:
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_ALREADY_CONNECTED
         - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_KEY_REGISTRATION_LIMITED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
+        - CHANNEL_PROVISIONING_FAILED
         - FORBIDDEN
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
@@ -226,7 +232,15 @@ paths:
         '4XX':
           $ref: './errors.yaml#/components/responses/AdmissionRefused'
         '502':
-          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+          description: >-
+            The provider refused to register what the channel needs —
+            `CHANNEL_PROVISIONING_FAILED` — or did not answer —
+            `CHANNEL_PROVIDER_UNAVAILABLE`. Also `ADMISSION_UNAVAILABLE`: the
+            deployment's admission service did not answer. No channel is kept
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
   /api/v1/channels/{channel_id}:
@@ -242,8 +256,10 @@ paths:
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_KEY_REGISTRATION_LIMITED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
+        - CHANNEL_PROVISIONING_FAILED
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
@@ -309,8 +325,10 @@ paths:
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_ALREADY_CONNECTED
         - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_KEY_REGISTRATION_LIMITED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
+        - CHANNEL_PROVISIONING_FAILED
         - FORBIDDEN
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
@@ -384,7 +402,14 @@ paths:
         '4XX':
           $ref: './errors.yaml#/components/responses/AdmissionRefused'
         '502':
-          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+          description: >-
+            The provider did not answer — `CHANNEL_PROVIDER_UNAVAILABLE` — or
+            the deployment's admission service — `ADMISSION_UNAVAILABLE`.
+            Nothing changed
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
     delete:
@@ -400,8 +425,10 @@ paths:
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_KEY_REGISTRATION_LIMITED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
+        - CHANNEL_PROVISIONING_FAILED
         - FILE_HAS_DEPENDENTS
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN

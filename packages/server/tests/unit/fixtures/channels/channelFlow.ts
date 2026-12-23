@@ -26,7 +26,7 @@ export const tell = async (args: {
   servers: ProviderServers;
 }): Promise<{ status: number }> => {
   const { driver, message, servers } = args;
-  if ('message' in driver) return sendHook(driver.message(message));
+  if ('message' in driver) return sendHook(await driver.message(message));
   driver.say({ message, servers });
   return { status: 200 };
 };
@@ -87,6 +87,32 @@ export const settledOutcomes = async (args: {
     },
   });
   return outcomes;
+};
+
+/** Lets every waiting attempt of a queue run now, until the events settle. */
+export const settledInHaste = async (args: {
+  channelId: string;
+  queue: string;
+}) => {
+  const channel = await db.Channel.findOne({
+    where: { publicId: args.channelId },
+    rejectOnEmpty: true,
+  });
+  await pollUntil({
+    read: async () => {
+      await db.QueueItem.update(
+        { availableAt: new Date() },
+        { where: { queue: args.queue, leaseExpiresAt: null } }
+      );
+      return db.ChannelInbound.count({
+        where: { channelId: channel.id as number, status: 'pending' },
+      });
+    },
+    done: (pending) => {
+      return pending === 0;
+    },
+  });
+  return settledOutcomes({ channelId: args.channelId, events: 1 });
 };
 
 /** The session the channel keeps with an address, once it has one. */

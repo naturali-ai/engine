@@ -11,7 +11,10 @@ import { deliveryQueue } from 'src/lib/channelQueueNames';
 import { registerChannelKind } from 'src/lib/channelRegistry';
 import { enqueue } from 'src/lib/queue';
 
-import { settledOutcomes } from '../../fixtures/channels/channelFlow';
+import {
+  settledInHaste,
+  settledOutcomes,
+} from '../../fixtures/channels/channelFlow';
 import { TELEGRAM_WEBHOOK_KEY } from '../../fixtures/channels/fixtureKinds';
 import { startChannelFlow } from '../../fixtures/channels/flowSetup';
 import {
@@ -84,8 +87,8 @@ const registerLab = (args: {
   return {
     ...telegram,
     kind: args.kind,
-    message: (message) => {
-      const request = telegram.message(message);
+    message: async (message) => {
+      const request = await telegram.message(message);
       return {
         ...request,
         path: request.path.replace('/telegram/', `/${args.kind}/`),
@@ -122,7 +125,7 @@ const send = (request: HookRequest) => {
 };
 
 /** An update with these message fields over a private one's. */
-const sendMessage = (args: {
+const sendMessage = async (args: {
   driver: WebhookDriver;
   account: number;
   channelId: string;
@@ -130,7 +133,7 @@ const sendMessage = (args: {
 }) => {
   update += 1;
   const { account, channelId, driver } = args;
-  const request = driver.message({
+  const request = await driver.message({
     account,
     channelId,
     person: 42,
@@ -145,29 +148,6 @@ const sendMessage = (args: {
       message: { ...body.message, ...args.message },
     }),
   });
-};
-
-/** Lets every waiting attempt of a queue run now, until the events settle. */
-const settledInHaste = async (args: { channelId: string; queue: string }) => {
-  const channel = await db.Channel.findOne({
-    where: { publicId: args.channelId },
-    rejectOnEmpty: true,
-  });
-  await pollUntil({
-    read: async () => {
-      await db.QueueItem.update(
-        { availableAt: new Date() },
-        { where: { queue: args.queue, leaseExpiresAt: null } }
-      );
-      return db.ChannelInbound.count({
-        where: { channelId: channel.id as number, status: 'pending' },
-      });
-    },
-    done: (pending) => {
-      return pending === 0;
-    },
-  });
-  return settledOutcomes({ channelId: args.channelId, events: 1 });
 };
 
 /** A server that answers every request with one JSON body. */

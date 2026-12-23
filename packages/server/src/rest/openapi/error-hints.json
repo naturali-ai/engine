@@ -236,6 +236,11 @@
       "hint": "Import a channel before it is enabled, and name each address, session and actor under the one conversation that holds it.",
       "routes": []
     },
+    "CHANNEL_KEY_REGISTRATION_LIMITED": {
+      "http_status": 429,
+      "hint": "Connect the channel again after `meta.reset_at`, or send a key the account registered already.",
+      "routes": []
+    },
     "CHANNEL_POST_REJECTED": {
       "http_status": 502,
       "hint": "Check the channel’s credentials and `meta.provider_status`; PATCH /api/v1/channels/{channel_id} replaces the credentials.",
@@ -249,6 +254,11 @@
     "CHANNEL_PROVIDER_UNAVAILABLE": {
       "http_status": 502,
       "hint": "Send the request again once the provider’s status is good; an answer a contact did not get is in the session of the event.",
+      "routes": []
+    },
+    "CHANNEL_PROVISIONING_FAILED": {
+      "http_status": 502,
+      "hint": "Correct what the provider says in the message, usually a permission the app lacks or a webhook too many, and connect the channel again.",
       "routes": []
     },
     "CHANNEL_TURN_UNANSWERED": {

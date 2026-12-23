@@ -861,6 +861,16 @@ export const ERROR_CODES = {
     description:
       'The provider does not accept the channel’s credentials, or not for the account its `config` names. `meta.field` is what to correct.',
   },
+  CHANNEL_PROVISIONING_FAILED: {
+    httpStatus: 502,
+    description:
+      'The channel’s provider refused to register what the channel needs there, so the channel was not kept. `meta.provider_status` is the status it gave.',
+  },
+  CHANNEL_KEY_REGISTRATION_LIMITED: {
+    httpStatus: 429,
+    description:
+      'The channel’s provider takes no more encryption keys of the account for now, so the channel was not kept. `meta.reset_at` is when it takes the next, if it says.',
+  },
   CHANNEL_ALREADY_CONNECTED: {
     httpStatus: 409,
     description:

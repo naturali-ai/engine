@@ -93,7 +93,9 @@ const channelConnector = (args: {
       default: { action: 'agent', agent_id: agentId, ...connection.default },
       ...connection.body,
     });
-    const write = (message: Partial<PersonMessage> & { text: string }) => {
+    const write = async (
+      message: Partial<PersonMessage> & { text: string }
+    ) => {
       messageId += 1;
       return tell({
         driver,

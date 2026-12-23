@@ -4,8 +4,14 @@ import { type DiscordServer, POST_MESSAGE } from './discordServer';
 import { DIRECT_CHANNEL_PREFIX } from './discordServerRoutes';
 import { SLACK_SIGNING_SECRET, TELEGRAM_WEBHOOK_KEY } from './fixtureKinds';
 import { graphApi, metaHeaders } from './graphApi';
-import { type ProviderApi, recordAt, textAt } from './providerPayload';
+import {
+  type Eventually,
+  type ProviderApi,
+  recordAt,
+  textAt,
+} from './providerPayload';
 import { telegramSecretToken } from './telegramChannel';
+import { xDriver } from './xDriver';
 
 /** A provider's request to the deployment. */
 export type HookRequest = {
@@ -52,7 +58,7 @@ export type ProviderServers = { discord: DiscordServer };
 
 /** A kind whose provider calls a hook. */
 export type WebhookDriver = Driver & {
-  message: (args: PersonMessage) => HookRequest;
+  message: (args: PersonMessage) => Eventually<HookRequest>;
 };
 
 /** A kind whose provider speaks on a socket. */
@@ -260,6 +266,7 @@ export const WEBHOOK_DRIVERS: readonly WebhookDriver[] = [
   telegram,
   slack,
   whatsapp,
+  xDriver,
 ];
 
 export const KIND_DRIVERS: readonly KindDriver[] = [

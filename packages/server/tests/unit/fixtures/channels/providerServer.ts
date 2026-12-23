@@ -54,7 +54,9 @@ const apiRequestOf = (args: { req: IncomingMessage; raw: string }) => {
     path: `/${path.join('/')}`,
     query: Object.fromEntries(url.searchParams),
     token: args.req.headers.authorization?.replace(/^Bearer /, '') ?? null,
-    body: args.raw ? (JSON.parse(args.raw) as Record<string, unknown>) : {},
+    body: args.raw.startsWith('{')
+      ? (JSON.parse(args.raw) as Record<string, unknown>)
+      : {},
   };
   const api = KIND_DRIVERS.find((driver) => {
     return driver.kind === kind;
@@ -98,26 +100,29 @@ export const startProviderServer = async (args: ServerArgs = {}) => {
     send(res, { body: providerAnswer({ method, token }) });
   };
 
-  const answerApi = (
+  const answerApi = async (
     req: IncomingMessage,
     raw: string,
     res: ServerResponse
-  ): void => {
+  ): Promise<void> => {
     const { api, request } = apiRequestOf({ req, raw });
-    const recorded = { method: api.methodOf(request), payload: request.body };
+    const recorded = {
+      method: api.methodOf(request),
+      payload: (await api.payloadOf?.(request)) ?? request.body,
+    };
     apiRequests.push(request);
     requests.push(recorded);
     if (hangs?.(recorded)) return;
     const refusal = refusalOf?.(recorded.method);
     if (refusal) return send(res, refused(refusal));
-    const answer = args.answer?.(request) ?? api.answer(request);
+    const answer = args.answer?.(request) ?? (await api.answer(request));
     if (answer !== 'none') send(res, answer);
   };
 
   const server = createServer((req, res) => {
     void bodyOf(req).then((raw) => {
-      if (req.url === '/') answerFixture(raw, res);
-      else answerApi(req, raw, res);
+      if (req.url === '/') return answerFixture(raw, res);
+      return answerApi(req, raw, res);
     });
   });
   await new Promise<void>((resolve) => {

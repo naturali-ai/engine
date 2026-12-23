@@ -9,6 +9,10 @@ export const CHANNEL_RESOLUTIONS: Record<string, string> = {
     'Use the channel already connected to the account, or delete it with {{DELETE /channels/{channel_id}}} first.',
   CHANNEL_CREDENTIALS_REJECTED:
     'Correct what `meta.field` names, with a credential the provider gives for that account, and send it again.',
+  CHANNEL_PROVISIONING_FAILED:
+    'Correct what the provider says in the message, usually a permission the app lacks or a webhook too many, and connect the channel again.',
+  CHANNEL_KEY_REGISTRATION_LIMITED:
+    'Connect the channel again after `meta.reset_at`, or send a key the account registered already.',
   CHANNEL_PROVIDER_UNAVAILABLE:
     'Send the request again once the provider’s status is good; an answer a contact did not get is in the session of the event.',
   CHANNEL_POST_REJECTED:

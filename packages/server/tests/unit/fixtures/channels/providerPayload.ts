@@ -26,8 +26,12 @@ export type ApiRequest = {
   path: string;
   query: Record<string, string>;
   token: string | null;
+  /** Empty where the request sends none, or one that is not JSON. */
   body: Record<string, unknown>;
 };
+
+/** Given at once, or once a kind has worked it out. */
+export type Eventually<T> = T | Promise<T>;
 
 export type ApiAnswer = {
   status?: number;
@@ -41,5 +45,7 @@ export type ProviderApi = {
   env: (url: string) => Record<string, string>;
   /** What a request is recorded and refused as. */
   methodOf: (request: ApiRequest) => string;
-  answer: (request: ApiRequest) => ApiAnswer;
+  /** What a request is recorded with, where it is not its body. */
+  payloadOf?: (request: ApiRequest) => Eventually<object>;
+  answer: (request: ApiRequest) => Eventually<ApiAnswer>;
 };

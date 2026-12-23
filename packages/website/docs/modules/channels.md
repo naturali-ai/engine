@@ -206,6 +206,24 @@ One process at a time holds a channel's connection to Discord, under a lease. Wh
 
 In the Meta app, set the webhook's callback URL to `https://<your deployment>/hooks/channels/whatsapp`, its verify token to `WHATSAPP_VERIFY_TOKEN`, and subscribe it to `messages`. One URL serves every channel.
 
+#### X
+
+`kind: x` is one bot account of X, whose direct messages are end-to-end encrypted. It has one surface, `dm`, and its addresses are `x:dm:<the person's X user id>`. X sends each channel's messages to a URL of its own, so the deployment needs `NATURALI_ENGINE_BASE_URL`: without it, it does not connect the kind.
+
+| Field | Description |
+| --- | --- |
+| `credentials.bot_token` | The bot's token, from Chat bots in the X developer portal; required |
+| `credentials.consumer_key`, `credentials.consumer_secret` | The key pair of the app that owns the bot; required |
+| `credentials.chat_private_keys` | The exported keys, in base64, of a bot that registered its chat key already. Generated and registered when absent |
+| `config.chat_key_version` | The version X gave that key; sent with `chat_private_keys`, or not at all |
+| `config.bot_user_id`, `config.username` | The bot's account. Read-only |
+
+- Connecting registers a webhook, a subscription to the bot's messages and, last, the chat key. One X refuses is `502 CHANNEL_PROVISIONING_FAILED`, with X's own words, and what was registered before it is taken back. X takes a few chat keys of a bot each day: past them it is `429 CHANNEL_KEY_REGISTRATION_LIMITED`, with `meta.reset_at` where X says it.
+- The keys are the only way to read what people write the bot. They are stored encrypted with the credentials and are fixed: an update takes a new `bot_token` of the same bot and a new key pair of the same app, never other keys.
+- Only text is answered. An attachment alone is answered as [media](#media) nobody reads; a reaction, an edit or a message that does not verify gets no answer.
+- An answer is encrypted before it is stored to be sent, and each resend is the same message to X.
+- Deleting the channel removes the webhook and the subscription. The chat key stays on the account, so connecting the bot again registers another unless `chat_private_keys` is sent.
+
 ### Deleting a channel
 
 [`DELETE /channels/{channel_id}`](/docs/api/channels/delete-channel) disconnects it at the provider and deletes its routes, its conversations with their sessions, the actors created for them and the messages stored from the provider. Addresses stay: they belong to the project.
@@ -218,6 +236,7 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | --- | --- |
 | `isAvailable` | Whether the deployment holds what the kind needs, such as its provider app's secret; where it does not, the kind is not connected |
 | `connection.connect` | Checks and acquires the credential, in seconds and without the database: `assertFree` refuses an account another channel holds before a single-use code is spent |
+| `connection.provision` | Registers at the provider what needs the stored channel, such as a webhook of its own. It passes each id it is given to `saveConfig` before the next step, so `teardown`, which runs when a later one fails, takes it back |
 | `transports[].receive` | Verifies the request and names its events: `routingKey` (the account), `dedupeKey` (the event) and `orderKey`, the same for every event of one conversation. It calls no provider. Webhooks arrive at `/hooks/channels/{kind}`, or `/hooks/channels/{kind}/{channel_id}` for one URL per channel |
 | `transports[].run` | A socket, held by one process at a time: `onEvent` stores an event, and `saveResumeState` waits for every one before it. The signal's `reason` says whether to leave the session resumable (`handover`) or end it (`over`); a refusal it returns is the channel's `connection_error` |
 | `parse` | Reads a stored event, in a worker: it may decrypt or call the provider |
@@ -241,6 +260,8 @@ A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestra
 | `WHATSAPP_VERIFY_TOKEN` | For WhatsApp | The verify token set on the Meta app's webhook. Without it Meta's check of the URL is refused |
 | `WHATSAPP_APP_ID` | No | The Meta app's id, to exchange the `code` of an embedded signup |
 | `WHATSAPP_GRAPH_URL` | No | The Graph API with its version. Default `https://graph.facebook.com/v25.0` |
+| `NATURALI_ENGINE_BASE_URL` | For X | The public URL of the deployment, which X sends messages to. Without it the deployment does not connect `x` |
+| `X_API_URL` | No | The X API. Default `https://api.x.com` |
 | `CHANNEL_WORKER_DISABLED` | No | `true` keeps this process from handling channel messages and holding connections, for an API tier beside a worker fleet |
 | `CHANNEL_WORKER_INTERVAL_MS` | No | How often each process looks for channel work it was not told of. Default `1000` |
 | `DISCORD_API_URL` | No | The base URL of Discord's REST API, for a proxy of the deployment's own. Default `https://discord.com/api/v10` |
