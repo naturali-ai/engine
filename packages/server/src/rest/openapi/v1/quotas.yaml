@@ -24,7 +24,9 @@ paths:
       tags:
         - Quotas
       summary: List quotas
-      description: Returns the quotas defined in a project
+      description: >-
+        Returns the quotas defined in a project, narrowed by `scope` and
+        `scope_ref` when given
       operationId: listQuotas
       x-raises:
         - API_KEY_PROJECT_SCOPE
@@ -41,6 +43,20 @@ paths:
           schema:
             type: string
             example: proj_V1StGXR8Z5jdHi6B
+        - name: scope
+          in: query
+          description: Only quotas of this scope
+          schema:
+            type: string
+            enum: [project, api_key, agent, actor, organization, ai_provider]
+        - name: scope_ref
+          in: query
+          description: >-
+            Only quotas whose `scope_ref` is this value, such as one
+            organization's id with `scope=organization`
+          schema:
+            type: string
+            example: org_V1StGXR8Z5jdHi6B
         - $ref: './pagination.yaml#/components/parameters/Limit'
         - $ref: './pagination.yaml#/components/parameters/Cursor'
       responses:

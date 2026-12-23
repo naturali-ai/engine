@@ -550,6 +550,38 @@ curl -X POST https://api.example.com/api/v1/quotas \
 </TabItem>
 </Tabs>
 
+### List one organization's quotas
+
+[`GET /api/v1/quotas`](/docs/api/quotas/list-quotas) takes `scope` and `scope_ref`: only the quotas matching both are listed, and a cursor is bound to them. An unknown `scope`, or `scope_ref` repeated, is `400 VALIDATION_FAILED`.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine list-quotas --scope organization --scope-ref org_ABC
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.quotas.listQuotas({
+  query: { scope: 'organization', scope_ref: 'org_ABC' },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl "https://api.example.com/api/v1/quotas?scope=organization&scope_ref=org_ABC" \
+  -H "Authorization: Bearer <token>"
+```
+
+</TabItem>
+</Tabs>
+
 ### Get a quota with current usage
 
 <Tabs groupId="client">
