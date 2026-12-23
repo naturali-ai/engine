@@ -33,6 +33,9 @@ paths:
       operationId: listChannelKinds
       x-raises:
         - API_KEY_PROJECT_SCOPE
+        - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_POST_REJECTED
+        - CHANNEL_PROVIDER_UNAVAILABLE
         - FORBIDDEN
         - INVALID_CURSOR
         - UNAUTHORIZED
@@ -91,6 +94,9 @@ paths:
       operationId: listChannels
       x-raises:
         - API_KEY_PROJECT_SCOPE
+        - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_POST_REJECTED
+        - CHANNEL_PROVIDER_UNAVAILABLE
         - FORBIDDEN
         - INVALID_CURSOR
         - UNAUTHORIZED
@@ -154,6 +160,9 @@ paths:
         - AGENT_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_ALREADY_CONNECTED
+        - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_POST_REJECTED
+        - CHANNEL_PROVIDER_UNAVAILABLE
         - FORBIDDEN
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
@@ -232,11 +241,15 @@ paths:
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
+        - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_POST_REJECTED
+        - CHANNEL_PROVIDER_UNAVAILABLE
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
         - UNKNOWN_CHANNEL_KIND
+        - VALIDATION_FAILED
       x-iam-action: channels:GetChannel
       x-iam-resource-type: channel
       parameters:
@@ -295,6 +308,9 @@ paths:
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_ALREADY_CONNECTED
+        - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_POST_REJECTED
+        - CHANNEL_PROVIDER_UNAVAILABLE
         - FORBIDDEN
         - POLICY_GRANT_NOT_HELD
         - POLICY_NOT_FOUND
@@ -383,6 +399,9 @@ paths:
         - AGENT_NOT_FOUND
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
+        - CHANNEL_CREDENTIALS_REJECTED
+        - CHANNEL_POST_REJECTED
+        - CHANNEL_PROVIDER_UNAVAILABLE
         - FILE_HAS_DEPENDENTS
         - FILE_STORAGE_MISCONFIGURED
         - FORBIDDEN
