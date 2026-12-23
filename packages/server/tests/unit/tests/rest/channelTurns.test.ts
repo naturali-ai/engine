@@ -567,6 +567,37 @@ describe('a turn that waits on someone', () => {
     ]);
   });
 
+  test('delivers what the approval leads to after the session was replaced', async () => {
+    const { channelId, write } = await flow.connect({
+      driver: telegram,
+      agent: await gatedAgent(),
+      body: { session_inactivity_ttl_seconds: 60 },
+    });
+    await write({ text: 'Refund it' });
+    await settledOutcomes({ channelId, events: 1 });
+    const first = await sessionOf({ channelId });
+    await first.update({ lastActivityAt: new Date(Date.now() - 120_000) });
+    flow.answerWith(({ text }) => {
+      return stubCompletion({
+        content: text.startsWith('Approval decision')
+          ? 'The refund was declined.'
+          : 'Hello again.',
+      });
+    });
+    await write({ text: 'Hi' });
+    await settledOutcomes({ channelId, events: 2 });
+
+    await reject();
+
+    const outcomes = await settledOutcomes({ channelId, events: 3 });
+    expect(outcomes[2]).toMatchObject({
+      source: 'continuation',
+      status: 'answered',
+    });
+    expect((await sessionOf({ channelId })).publicId).not.toBe(first.publicId);
+    expect(flow.posts(telegram).at(-1)?.text).toBe('The refund was declined.');
+  });
+
   test('does not deliver what the approval of an API caller’s turn leads to', async () => {
     const agent = await gatedAgent();
     const { channelId, write } = await flow.connect({

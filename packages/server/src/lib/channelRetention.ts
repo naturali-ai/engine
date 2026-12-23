@@ -2,7 +2,6 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { isModuleBuiltIn } from './optionalModules';
 import { createScheduler } from './scheduler';
 
 const log = createDebug('naturali-engine:channel-flow');
@@ -37,7 +36,4 @@ const scheduler = createScheduler({
   sweeps: [purgeSettledChannelRecords],
 });
 
-/** Runs only where the deployment builds channels in. */
-export const startChannelRetentionScheduler = (): void => {
-  if (isModuleBuiltIn('channels')) scheduler.start();
-};
+export const startChannelRetentionScheduler = scheduler.start;

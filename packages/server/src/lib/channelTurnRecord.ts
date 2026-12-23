@@ -139,29 +139,17 @@ export const identifierOf = (args: {
   return `${args.definition.kind}:${args.surface.place.prefix}:${args.place}`;
 };
 
-/**
- * The place an identifier names, and the surface its conversation answers on:
- * the one the latest message arrived on, else the first the identifier fits.
- */
+/** The place an identifier names, on the surface its latest message arrived on. */
 export const placeOf = (args: {
   definition: ChannelDefinition;
   identifier: string;
+  /** Written with each message, so set wherever a turn runs. */
   surface: string | null;
 }): { surface: ChannelSurface; place: string } => {
-  const { definition, identifier } = args;
-  const surface =
-    args.surface === null
-      ? definition.surfaces.find((candidate) => {
-          return identifier.startsWith(
-            identifierOf({ definition, surface: candidate, place: '' })
-          );
-        })
-      : surfaceNamed({ definition, name: args.surface });
-  if (!surface) {
-    throw new Error(`no surface of '${definition.kind}' names the address`);
-  }
+  const { definition } = args;
+  const surface = surfaceNamed({ definition, name: args.surface ?? '' });
   const prefix = identifierOf({ definition, surface, place: '' });
-  return { surface, place: identifier.slice(prefix.length) };
+  return { surface, place: args.identifier.slice(prefix.length) };
 };
 
 /**

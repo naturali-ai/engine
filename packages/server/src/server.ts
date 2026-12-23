@@ -16,6 +16,7 @@ import { startFileExpiryScheduler } from './lib/fileDeletion';
 import { startGenerationSweepScheduler } from './lib/generationSweep';
 import { backfillKnowledgeConfigCasing } from './lib/knowledgeConfigBackfill';
 import { loggableError } from './lib/loggableError';
+import { isModuleBuiltIn } from './lib/optionalModules';
 import { startOrchestrationScheduler } from './lib/orchestrationScheduler';
 import { startOrchestrationWorker } from './lib/orchestrationWorker';
 import { startPlaybookScheduler } from './lib/playbookCascade';
@@ -92,7 +93,7 @@ const startServer = async () => {
     startContentRetentionScheduler();
     // Deletes the keys of channel events and the outcomes of answers settled
     // over 30 days ago. Nothing runs where the channel modules are off.
-    startChannelRetentionScheduler();
+    if (isModuleBuiltIn('channels')) startChannelRetentionScheduler();
     // Deletes files past their `expires_at`; reads already treat them as gone.
     startFileExpiryScheduler();
     // Start the daily storage-metering snapshot (one `storage` usage event per

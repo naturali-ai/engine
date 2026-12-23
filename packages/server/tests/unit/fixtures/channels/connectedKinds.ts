@@ -26,6 +26,8 @@ export const connectFixtureKinds = () => {
 
   return {
     requests,
+    /** The provider, for a kind a test registers itself. */
+    call,
     /** Makes the provider refuse a method until `allow`. */
     refuse: (
       method: string,
