@@ -4,8 +4,9 @@ import { createMigrationRunner, DEFAULT_LEDGER_TABLE } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import pkg from '../package.json' with { type: 'json' };
-import { getSchemaSyncLockTimeoutMs, syncSchemaWithAdvisoryLock } from './db';
+import { getSchemaSyncLockTimeoutMs } from './db';
 import { loggableError } from './lib/loggableError';
+import { syncSchemaIfChanged } from './schemaSyncState';
 
 const log = createDebug('naturali-engine:schema');
 
@@ -163,7 +164,7 @@ export const prepareSchema = async (args: {
     return;
   }
 
-  await syncSchemaWithAdvisoryLock({ sequelize: args.sequelize });
+  await syncSchemaIfChanged({ sequelize: args.sequelize });
 };
 
 /**

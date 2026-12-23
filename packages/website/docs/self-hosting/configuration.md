@@ -73,11 +73,15 @@ one in a `schema_migrations` ledger table it maintains itself, and then syncs
 the schema the models describe. Already-applied migrations are skipped, so this
 is safe on **every** release rather than something to remember.
 
+The sync is skipped when the models are the ones last synced and the database
+still holds the columns, indexes and constraints that sync left, both recorded
+in `schema_sync_state`. A schema changed by hand makes the next run sync again.
+
 | Command                     | Does                                       |
 | --------------------------- | ------------------------------------------ |
 | `migrate.mjs status`        | Every migration, and when each was applied |
 | `migrate.mjs run --dry-run` | What a real run would do; writes nothing   |
-| `migrate.mjs run`           | Applies what is pending, then syncs        |
+| `migrate.mjs run`           | Applies what is pending, syncs a change    |
 
 The step needs only the database settings and `EMBEDDING_DIMENSIONS`, the
 width the vector columns are built with; it reads no serving secret, so a

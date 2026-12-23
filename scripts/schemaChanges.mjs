@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 /** Where the schema is declared, migrated or synced, and what builds and runs that. */
 const SCHEMA_PATHS = [
   /^packages\/postgresdb\//,
-  /^packages\/server\/src\/(db|schema|migrate)\.ts$/,
+  /^packages\/server\/src\/(db|schema|schemaSyncState|migrate)\.ts$/,
   /^pnpm-lock\.yaml$/,
   /^Dockerfile$/,
   /^tests\/(previous-release-smoke\.sh|docker-compose\.smoke\.yml)$/,

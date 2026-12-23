@@ -2,9 +2,10 @@ import 'dotenv/config';
 
 import { initialize, parseArgv, runMigrationsCli } from '@ttoss/postgresdb';
 
-import { buildDatabaseConfig, syncSchemaWithAdvisoryLock } from './db';
+import { buildDatabaseConfig } from './db';
 import { loggableError } from './lib/loggableError';
 import { schemaRunnerOptions } from './schema';
+import { syncSchemaIfChanged } from './schemaSyncState';
 
 /**
  * The schema step a deploy runs before the service rolls.
@@ -38,7 +39,12 @@ const main = async () => {
     // sync running first would create an empty one beside the populated
     // original and then fail building an index over a column it has not got.
     if (code === 0 && command === 'run' && flags['dry-run'] !== true) {
-      await syncSchemaWithAdvisoryLock({ sequelize: database.sequelize });
+      const { synced } = await syncSchemaIfChanged({
+        sequelize: database.sequelize,
+      });
+      process.stderr.write(
+        synced ? 'schema synced\n' : 'schema unchanged, sync skipped\n'
+      );
     }
 
     process.exitCode = code;

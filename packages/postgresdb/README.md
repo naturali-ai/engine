@@ -165,7 +165,7 @@ Run them from the server package, which owns the entrypoint:
 ```bash
 node packages/server/dist/migrate.mjs status     # every migration, and when it ran
 node packages/server/dist/migrate.mjs run --dry-run
-node packages/server/dist/migrate.mjs run        # apply what is pending, then sync
+node packages/server/dist/migrate.mjs run        # apply what is pending, then sync a changed schema
 ```
 
 #### Migrations run BEFORE the sync, not after
