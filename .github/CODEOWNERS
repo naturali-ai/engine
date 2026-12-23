@@ -1,1 +1,6 @@
-* @arantespp @enniolopes
+# The protected paths: a change to one needs a code owner's approval, any other
+# file has no owner. Keep in step with `protected_paths` of the Devanity process.
+/.github/ @arantespp @enniolopes
+CLAUDE.md @arantespp @enniolopes
+AGENTS.md @arantespp @enniolopes
+/.claude/rules/ @arantespp @enniolopes
