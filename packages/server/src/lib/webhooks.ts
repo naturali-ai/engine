@@ -19,6 +19,7 @@ import {
 } from './secrets';
 import { rowSrn } from './srnNames';
 import { assertTenantHttpUrl } from './tenantUrl';
+import { createQueuedDelivery } from './webhookDeliveryQueue';
 import { assertWriterHolds, type Writer } from './writerRule';
 
 const log = createDebug('naturali-engine:webhooks');
@@ -300,8 +301,8 @@ export const getWebhookDelivery = async (args: { id: string }) => {
  * the record of what happened, and a subscriber auditing why a delivery failed
  * would lose that history if a redelivery overwrote it.
  *
- * The row is left unleased and due immediately, so the outbox sweep claims it
- * on its next tick — the same path every other delivery takes. Nothing is sent
+ * The row is due immediately, and the deliveries' queue sends it at its next
+ * tick, the same path every other delivery takes. Nothing is sent
  * from the request's own process, which is what keeps this a `202` with a
  * pollable handle rather than a call that blocks on a subscriber's endpoint.
  */
@@ -311,14 +312,11 @@ export const redeliverWebhookDelivery = async (args: { id: string }) => {
   });
   if (!original) return null;
 
-  const delivery = await db.WebhookDelivery.create({
+  const delivery = await createQueuedDelivery({
     webhookId: original.webhookId,
+    eventId: null,
     eventType: original.eventType,
     payload: original.payload,
-    status: 'queued',
-    attempts: 0,
-    nextAttemptAt: new Date(),
-    leaseExpiresAt: null,
   });
 
   const reloaded = await db.WebhookDelivery.findOne({
