@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.196.0](https://github.com/naturali-ai/engine/compare/v0.195.0...v0.196.0) (2026-12-23)
+
+### Features
+
+* **server:** channels, channel routes and addresses behind one kind contract ([#2672](https://github.com/naturali-ai/engine/issues/2672)) ([f80f4ff](https://github.com/naturali-ai/engine/commit/f80f4ff991fcd23820883697b7afea354cdbf4b1))
+* **server:** import a channel under its own id, with its open conversations ([#2678](https://github.com/naturali-ai/engine/issues/2678)) ([26bc198](https://github.com/naturali-ai/engine/commit/26bc1988a64ee9a3d87150a72d513de72d15e8f9))
+
+### BREAKING CHANGES
+
+* **server:** a deployment that turns the modules on cannot register
+  modules named channels, channel-routes or addresses.
+
 # [0.195.0](https://github.com/naturali-ai/engine/compare/v0.194.3...v0.195.0) (2026-12-22)
 
 **Note:** Version bump only for package @naturali/engine-sdk
