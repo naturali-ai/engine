@@ -19,6 +19,7 @@ import {
   startEffect,
   startQueueWorker,
   stopQueueWorker,
+  wakeItems,
 } from 'src/lib/queue';
 
 import { holdsThroughout, pollUntil } from '../../fixtures/poll';
@@ -223,6 +224,18 @@ describe('enqueue', () => {
 
     expect(await releaseHeldItems({ queue: repeating, group: 'g' })).toBe(1);
     expect(numbers(await claim({}))).toEqual([1]);
+  });
+
+  test('waiting items of a group are woken, a held or failed one left alone', async () => {
+    await add({ n: 1, group: 'g' });
+    const [held] = await claim({});
+    await add({ n: 2, group: 'g', availableAt: HELD_UNTIL });
+    await add({ n: 3, group: 'g', availableAt: later(60_000) });
+    await add({ n: 4, group: 'other', availableAt: later(60_000) });
+
+    expect(await wakeItems({ queue: repeating, group: 'g' })).toBe(2);
+    expect(numbers(await claim({ now: later(1000) }))).toEqual([2, 3]);
+    expect((await rowOf(held.id))?.claimedAt).not.toBeNull();
   });
 
   test('a group is counted and discarded within its queue', async () => {

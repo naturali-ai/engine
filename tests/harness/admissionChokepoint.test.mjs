@@ -358,15 +358,15 @@ describe('admission on embedding writes', () => {
     );
   });
 
-  test('only the converter callback reuses an ingest ask', () => {
+  test('only the ingestion pipeline reuses an ingest ask', () => {
     assert.deepEqual(
       sourceFiles.filter((entry) => {
         return (
           entry !== 'lib/embeddingAdmission.ts' &&
-          /\baskOfClaimedConversion\(/.test(code(path.join(srcDir, entry)))
+          /\baskOfAcceptedIngest\(/.test(code(path.join(srcDir, entry)))
         );
       }),
-      ['lib/ingestionCallback.ts']
+      ['lib/documentIngestionPipeline.ts']
     );
   });
 });

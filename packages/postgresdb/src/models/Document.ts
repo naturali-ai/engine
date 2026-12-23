@@ -12,6 +12,8 @@ import { File } from './File';
 
 @Table({
   tableName: 'documents',
+  // As large as the source; only the ingest that stored it reads it, unscoped.
+  defaultScope: { attributes: { exclude: ['convertedPages'] } },
   indexes: [
     {
       name: 'documents_public_id_unique',
@@ -154,10 +156,24 @@ export class Document extends Model {
   declare version: number;
 
   /**
+   * The ingest that owns the document, null once it settles. Every write of an
+   * ingest is conditional on it, so one a re-ingest superseded changes nothing.
+   */
+  @Column({ type: DataType.STRING(32), allowNull: true })
+  declare ingestionAttemptId: string | null;
+
+  /**
+   * What the converter answered, kept until the document settles: an ingest
+   * that runs again indexes it instead of paying for the conversion twice.
+   */
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare convertedPages: Array<{ text: string; pageNumber?: number }> | null;
+
+  /**
    * Set while `status = 'processing'` and a converter has deferred with
    * `{ status: "pending" }`. Cleared (to `null`) by whichever of the
-   * ingestion-callback handler or the stall-timeout sweeper wins the atomic
-   * compare-and-set race to finish the conversion — see documentIngestion.ts.
+   * ingestion callback or the conversion deadline wins the atomic
+   * compare-and-set race to end the wait — see ingestionCallback.ts.
    */
   @Column({
     type: DataType.STRING(32),
@@ -167,8 +183,8 @@ export class Document extends Model {
 
   /**
    * Destination path to apply to the backing File once ingestion completes.
-   * Computed at enqueue time and must survive the async-converter round trip
-   * (submitted here, read back by the ingestion callback), so it cannot live
+   * Written with the converter's answer or deferral, for the run that indexes
+   * it, so it cannot live
    * in `metadata` — that bag is caller-owned and callers may overwrite it
    * mid-ingestion via `PATCH /documents/:id`.
    */
