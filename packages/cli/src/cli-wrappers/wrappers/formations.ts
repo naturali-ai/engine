@@ -9,14 +9,19 @@ const FORMATION_COMMANDS = [
   'plan-formation',
   'create-formation',
   'update-formation',
+  'apply-formation',
 ];
 
 /**
- * The two commands that *deploy*. `validate-formation` and `plan-formation`
+ * The commands that *deploy*. `validate-formation` and `plan-formation`
  * report on a template without touching a resource, so their outcome is the
  * payload, not an exit code.
  */
-const DEPLOY_COMMANDS = ['create-formation', 'update-formation'];
+const DEPLOY_COMMANDS = [
+  'create-formation',
+  'update-formation',
+  'apply-formation',
+];
 
 const TEMPLATE_PATH_FLAG = 'template-path';
 const TEMPLATE_FILE_FLAG = 'template-file';

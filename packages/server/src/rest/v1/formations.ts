@@ -1,20 +1,18 @@
 import { Router } from '@ttoss/http-server';
 import type { AuthUser, Context } from 'src/Context';
-import { DomainError, notFound } from 'src/errors';
 import { callerPrincipal, requestRefusal } from 'src/lib/authorizationDenial';
 import {
   createFormation,
   deleteFormation,
-  detectStaticMetadataViolations,
-  type FormationActor,
+  findFormationIdByName,
   type FormationAuthorizer,
   type FormationTemplate,
-  getFormation,
   listFormationEvents,
   listFormations,
   parseFormationTemplateInput,
   planFormation,
   planResultToWire,
+  planTargetFormationId,
   updateFormation,
   validateFormationTemplateAsync,
 } from 'src/lib/formations';
@@ -36,16 +34,18 @@ import { admitAuthorized } from 'src/middleware/admission';
 import { recordAuthorizationDecision } from 'src/middleware/audit';
 
 import {
+  assertStaticMetadata,
+  authorizeFormation,
+  formationActorOf,
+} from './formationAccess';
+import {
   credentialProjectPublicId,
   parsePagination,
-  requestPrincipalFromCtx,
   requireAuth,
-  requireCallerUser,
   resolveWriteProjectId,
   resolveWriteProjectPublicId,
 } from './helpers';
 import { resolveListScope } from './listScope';
-import { requireAllowed } from './resourceAccess';
 import { registerSystemTagRoutes } from './tagRoutes';
 
 export const formationsRouter = new Router<Context>();
@@ -124,73 +124,6 @@ const formationAuthorizer = (args: {
     },
   };
 };
-
-/**
- * The formation `formation_id` names, once the caller may take `action` on
- * it: its system tags are the check's bag.
- */
-const authorizeFormation = async (args: { ctx: Context; action: string }) => {
-  const { ctx } = args;
-  requireAuth(ctx);
-  const formation = await getFormation({ id: ctx.params.formation_id });
-  await requireAllowed({
-    ctx,
-    check: {
-      projectPublicId: formation.project_id,
-      action: args.action,
-      resource: projectSrn({
-        projectId: formation.project_id,
-        type: 'formation',
-        id: formation.id,
-      }),
-      systemTagBags: [formation.system_tags],
-    },
-    notFound: notFound({ noun: 'Formation', id: ctx.params.formation_id }),
-  });
-  return formation;
-};
-
-/** The deploying caller: the account it acts for and the credential itself. */
-const formationActorOf = (
-  ctx: Context & { authUser: AuthUser }
-): FormationActor => {
-  return {
-    userId: requireCallerUser(ctx, 'formations:CreateFormation').id,
-    author: requestPrincipalFromCtx(ctx),
-    isAllowed: ctx.authUser.isAllowed,
-    getPolicies: ctx.authUser.getPolicies,
-    getLabeledPolicies: ctx.authUser.getLabeledPolicies,
-    iamToken: ctx.authUser.iamToken,
-    onBehalfOfPrincipal: ctx.authUser.onBehalfOfPrincipal,
-    ...(ctx.authUser.actsForIssuedAt === undefined
-      ? {}
-      : { actsForIssuedAt: ctx.authUser.actsForIssuedAt }),
-    keyPolicyBoundary: ctx.authUser.apiKeyPolicyIds,
-    narrowed: ctx.authUser.narrowing === 'beyond_key',
-    unrestricted: ctx.authUser.unrestricted,
-    recordRefusal: (action) => {
-      recordAuthorizationDecision(ctx, { action, allowed: false });
-    },
-  };
-};
-
-// Only `template.metadata` resolves at deploy, so an expression here is
-// rejected loudly instead of being stored verbatim and never resolved.
-const assertStaticMetadata = (metadata: unknown): void => {
-  if (metadata === undefined || metadata === null) return;
-  const violations = detectStaticMetadataViolations(metadata);
-  if (violations.length === 0) return;
-  throw new DomainError(
-    'FORMATION_INVALID_METADATA',
-    `Invalid formation metadata: ${violations
-      .map((v) => {
-        return v.message;
-      })
-      .join('; ')}`,
-    { details: violations }
-  );
-};
-
 formationsRouter.post('/formations/validate', async (ctx: Context) => {
   requireAuth(ctx);
   await admitAuthorized(ctx, 'formations:ValidateFormation');
@@ -240,10 +173,10 @@ formationsRouter.post('/formations/plan', async (ctx: Context) => {
   const body = ctx.request.body as {
     project_id?: string;
     formation_id?: string;
+    name?: string;
     template?: unknown;
     parameters?: Record<string, string>;
   };
-
   const targetProjectId = await resolveWriteProjectId({
     ctx,
     projectPublicId: body.project_id,
@@ -254,67 +187,150 @@ formationsRouter.post('/formations/plan', async (ctx: Context) => {
     ctx,
     projectPublicId: body.project_id,
   });
+  const formationId = await planTargetFormationId({
+    projectId: Number(targetProjectId),
+    formationId: body.formation_id,
+    name: body.name,
+  });
   const parsedTemplate = await deployableTemplate({
     input: body.template,
     parameters: body.parameters,
     projectPublicId,
-    stored: {
-      formationId: body.formation_id,
-      projectId: Number(targetProjectId),
-    },
+    stored: { formationId, projectId: Number(targetProjectId) },
   });
 
   const plan = await planFormation({
     projectId: Number(targetProjectId),
     projectPublicId,
     template: parsedTemplate,
-    formationId: body.formation_id,
+    formationId,
     parameters: body.parameters,
     authorize: formationAuthorizer({ ctx, projectPublicId }),
   });
   ctx.body = planResultToWire(plan);
 });
 
-formationsRouter.post('/formations', async (ctx: Context) => {
-  requireAuth(ctx);
-  const body = ctx.request.body as {
-    project_id?: string;
-    name: string;
-    template?: unknown;
-    metadata?: unknown;
-    parameters?: Record<string, string>;
-  };
+type DeployBody = {
+  project_id?: string;
+  name: string;
+  template?: unknown;
+  metadata?: unknown;
+  parameters?: Record<string, string>;
+};
 
-  const targetProjectId = await resolveWriteProjectId({
+type DeployScope = {
+  projectId: number;
+  projectPublicId: string;
+  metadata: Record<string, unknown> | null | undefined;
+};
+
+/** The project a deploy writes to, once `action` is allowed there. */
+const deployScope = async (args: {
+  ctx: Context & { authUser: AuthUser };
+  body: DeployBody;
+  action: string;
+}): Promise<DeployScope> => {
+  const { ctx, body } = args;
+  const projectId = await resolveWriteProjectId({
     ctx,
     projectPublicId: body.project_id,
-    action: 'formations:CreateFormation',
+    action: args.action,
     resourceType: 'formation',
   });
   const projectPublicId = resolveWriteProjectPublicId({
     ctx,
     projectPublicId: body.project_id,
   });
-  const parsedTemplate = await deployableTemplate({
-    input: body.template,
-    parameters: body.parameters,
-    projectPublicId,
-  });
   const metadata = readNullableMetadataBag(body.metadata);
   assertStaticMetadata(metadata);
+  return { projectId: Number(projectId), projectPublicId, metadata };
+};
 
-  const result = await createFormation({
-    projectId: Number(targetProjectId),
+const createFromBody = async (args: {
+  ctx: Context & { authUser: AuthUser };
+  body: DeployBody;
+  scope: DeployScope;
+}) => {
+  const { ctx, body, scope } = args;
+  const { projectPublicId } = scope;
+  return createFormation({
+    projectId: scope.projectId,
     name: body.name,
-    template: parsedTemplate as FormationTemplate,
-    metadata: metadata ?? undefined,
+    template: await deployableTemplate({
+      input: body.template,
+      parameters: body.parameters,
+      projectPublicId,
+    }),
+    metadata: scope.metadata ?? undefined,
     parameters: body.parameters,
     authorize: formationAuthorizer({ ctx, projectPublicId }),
     actor: formationActorOf(ctx),
   });
+};
 
+/** Updates the formation `formationId` names, holding `name` in the project. */
+const updateFromBody = async (args: {
+  ctx: Context & { authUser: AuthUser };
+  body: DeployBody;
+  scope: DeployScope;
+  formationId: string;
+}) => {
+  const { ctx, body, scope, formationId } = args;
+  const { projectPublicId } = scope;
+  await authorizeFormation({
+    ctx,
+    action: 'formations:ApplyFormation',
+    id: formationId,
+  });
+  return updateFormation({
+    id: formationId,
+    template: await redeployableTemplate({
+      input: body.template,
+      parameters: body.parameters,
+      projectPublicId,
+      formationId,
+    }),
+    metadata: scope.metadata,
+    parameters: body.parameters,
+    authorize: formationAuthorizer({ ctx, projectPublicId }),
+    actor: formationActorOf(ctx),
+  });
+};
+
+formationsRouter.post('/formations/apply', async (ctx: Context) => {
+  requireAuth(ctx);
+  const body = ctx.request.body as DeployBody;
+  const scope = await deployScope({
+    ctx,
+    body,
+    action: 'formations:ApplyFormation',
+  });
+
+  const formationId = await findFormationIdByName({
+    projectId: scope.projectId,
+    name: body.name,
+  });
+  if (formationId !== null) {
+    ctx.body = await updateFromBody({ ctx, body, scope, formationId });
+    return;
+  }
+  const created = await createFromBody({ ctx, body, scope });
   ctx.status = 201;
-  ctx.body = result;
+  ctx.body = created;
+});
+
+formationsRouter.post('/formations', async (ctx: Context) => {
+  requireAuth(ctx);
+  const body = ctx.request.body as DeployBody;
+  const scope = await deployScope({
+    ctx,
+    body,
+    action: 'formations:CreateFormation',
+  });
+
+  const created = await createFromBody({ ctx, body, scope });
+  ctx.status = 201;
+  ctx.body = created;
 });
 
 formationsRouter.get('/formations', async (ctx: Context) => {
@@ -339,6 +355,7 @@ formationsRouter.get('/formations/:formation_id', async (ctx: Context) => {
   const formation = await authorizeFormation({
     ctx,
     action: 'formations:GetFormation',
+    id: ctx.params.formation_id,
   });
 
   ctx.body = formation;
@@ -349,6 +366,7 @@ formationsRouter.put('/formations/:formation_id', async (ctx: Context) => {
   const formation = await authorizeFormation({
     ctx,
     action: 'formations:UpdateFormation',
+    id: ctx.params.formation_id,
   });
 
   const body = ctx.request.body as {
@@ -387,6 +405,7 @@ formationsRouter.delete('/formations/:formation_id', async (ctx: Context) => {
   const formation = await authorizeFormation({
     ctx,
     action: 'formations:DeleteFormation',
+    id: ctx.params.formation_id,
   });
 
   const result = await deleteFormation({
@@ -407,6 +426,7 @@ formationsRouter.get(
     await authorizeFormation({
       ctx,
       action: 'formations:ListFormationEvents',
+      id: ctx.params.formation_id,
     });
 
     ctx.body = await listFormationEvents({
@@ -423,6 +443,7 @@ registerSystemTagRoutes({
     const formation = await authorizeFormation({
       ctx,
       action: 'formations:UpdateFormation',
+      id: ctx.params.formation_id,
     });
     return formation.id;
   },

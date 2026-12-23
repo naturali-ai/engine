@@ -123,6 +123,44 @@ const DOC_OVERRIDES: Record<string, string> = {
   tasks: 'workflows',
 };
 
+/** The flags the formations wrapper adds to every command that deploys. */
+const DEPLOY_FLAGS: CommandFlag[] = [
+  {
+    flag: '--template-path',
+    source: 'wrapper',
+    required: false,
+    type: 'string',
+    description:
+      'Read template from a local JSON/YAML file and map it to body.template.',
+    notes: 'Mutually exclusive with --template and --template-file.',
+  },
+  {
+    flag: '--template-file',
+    source: 'wrapper',
+    required: false,
+    type: 'string',
+    description: 'Alias of --template-path.',
+    notes: 'Mutually exclusive with --template and --template-path.',
+  },
+  {
+    flag: '--parameter',
+    source: 'wrapper',
+    required: false,
+    type: 'string (repeatable key=value or key)',
+    description:
+      'Repeatable parameter assignment merged into body.parameters. Values support $VAR, ${VAR}, or @VAR_NAME (shell-safe env-file reference). Omit the value (--parameter KEY) to auto-read KEY from the merged env.',
+    notes: 'Mutually exclusive with --parameters.',
+  },
+  {
+    flag: '--env-file',
+    source: 'wrapper',
+    required: false,
+    type: 'string',
+    description:
+      'Load environment variables from file for resolving $VAR, ${VAR}, and @VAR_NAME in --parameter values.',
+  },
+];
+
 const WRAPPER_FLAG_OVERRIDES: Record<string, CommandFlag[]> = {
   'validate-formation': [
     {
@@ -179,78 +217,9 @@ const WRAPPER_FLAG_OVERRIDES: Record<string, CommandFlag[]> = {
         'Load environment variables from file for resolving $VAR, ${VAR}, and @VAR_NAME in --parameter values.',
     },
   ],
-  'create-formation': [
-    {
-      flag: '--template-path',
-      source: 'wrapper',
-      required: false,
-      type: 'string',
-      description:
-        'Read template from a local JSON/YAML file and map it to body.template.',
-      notes: 'Mutually exclusive with --template and --template-file.',
-    },
-    {
-      flag: '--template-file',
-      source: 'wrapper',
-      required: false,
-      type: 'string',
-      description: 'Alias of --template-path.',
-      notes: 'Mutually exclusive with --template and --template-path.',
-    },
-    {
-      flag: '--parameter',
-      source: 'wrapper',
-      required: false,
-      type: 'string (repeatable key=value or key)',
-      description:
-        'Repeatable parameter assignment merged into body.parameters. Values support $VAR, ${VAR}, or @VAR_NAME (shell-safe env-file reference). Omit the value (--parameter KEY) to auto-read KEY from the merged env.',
-      notes: 'Mutually exclusive with --parameters.',
-    },
-    {
-      flag: '--env-file',
-      source: 'wrapper',
-      required: false,
-      type: 'string',
-      description:
-        'Load environment variables from file for resolving $VAR, ${VAR}, and @VAR_NAME in --parameter values.',
-    },
-  ],
-  'update-formation': [
-    {
-      flag: '--template-path',
-      source: 'wrapper',
-      required: false,
-      type: 'string',
-      description:
-        'Read template from a local JSON/YAML file and map it to body.template.',
-      notes: 'Mutually exclusive with --template and --template-file.',
-    },
-    {
-      flag: '--template-file',
-      source: 'wrapper',
-      required: false,
-      type: 'string',
-      description: 'Alias of --template-path.',
-      notes: 'Mutually exclusive with --template and --template-path.',
-    },
-    {
-      flag: '--parameter',
-      source: 'wrapper',
-      required: false,
-      type: 'string (repeatable key=value or key)',
-      description:
-        'Repeatable parameter assignment merged into body.parameters. Values support $VAR, ${VAR}, or @VAR_NAME (shell-safe env-file reference). Omit the value (--parameter KEY) to auto-read KEY from the merged env.',
-      notes: 'Mutually exclusive with --parameters.',
-    },
-    {
-      flag: '--env-file',
-      source: 'wrapper',
-      required: false,
-      type: 'string',
-      description:
-        'Load environment variables from file for resolving $VAR, ${VAR}, and @VAR_NAME in --parameter values.',
-    },
-  ],
+  'create-formation': DEPLOY_FLAGS,
+  'update-formation': DEPLOY_FLAGS,
+  'apply-formation': DEPLOY_FLAGS,
 };
 
 interface ModuleConfig {

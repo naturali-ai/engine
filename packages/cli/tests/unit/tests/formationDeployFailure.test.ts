@@ -135,3 +135,35 @@ describe('update-formation exit status', () => {
     expect(exitSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('apply-formation exit status', () => {
+  beforeEach(() => {
+    cliTestClient.reset();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test('exits non-zero when the deploy failed', async () => {
+    const exitSpy = jest
+      .spyOn(process, 'exit')
+      .mockImplementation((() => {}) as never);
+    cliTestClient.setResponse({
+      body: JSON.stringify(failedDeploy),
+      contentType: 'application/json',
+    });
+
+    await cliTestClient.call([
+      'apply-formation',
+      '--name',
+      'my-stack',
+      '--template',
+      '{"resources":{}}',
+    ]);
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+  });
+});

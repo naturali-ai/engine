@@ -39,6 +39,7 @@ import {
   compileStructuredWhere,
   type StructuredFilter,
 } from './structuredFilter';
+import { rethrowAsConflict } from './uniqueViolation';
 
 const log = createDebug('naturali-engine:formations');
 
@@ -165,28 +166,45 @@ const NOT_DELETED = { status: { [Op.ne]: 'deleted' } };
 
 // ── Public API ────────────────────────────────────────────────────────────
 
-const assertNameAvailable = async (args: {
+/**
+ * The formation that holds `name` in the project, or `null`: the one lookup
+ * apply-by-name and its plan decide create or update by.
+ */
+export const findFormationIdByName = async (args: {
   projectId: number;
   name: string;
-}): Promise<void> => {
+}): Promise<string | null> => {
   const existing = await db.Formation.findOne({
-    where: {
-      projectId: args.projectId,
-      name: args.name,
-      status: { [Op.ne]: 'deleted' },
-    },
+    where: { projectId: args.projectId, name: args.name, ...NOT_DELETED },
   });
-  if (!existing) return;
+  return existing?.publicId ?? null;
+};
 
-  log(
-    'createFormation: name conflict projectId=%d name=%s',
-    args.projectId,
-    args.name
-  );
-  throw new DomainError(
-    'NAME_CONFLICT',
-    `A formation with the name '${args.name}' already exists.`
-  );
+/**
+ * The formation a plan compares against: `formationId`, or the one holding
+ * `name`; `undefined` plans a create.
+ */
+export const planTargetFormationId = async (args: {
+  projectId: number;
+  formationId?: string;
+  name?: string;
+}): Promise<string | undefined> => {
+  if (args.name === undefined) return args.formationId;
+  if (args.formationId !== undefined) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      'A plan names its formation by formation_id or by name, not both.'
+    );
+  }
+  const held = await findFormationIdByName({
+    projectId: args.projectId,
+    name: args.name,
+  });
+  return held ?? undefined;
+};
+
+const nameConflictMessage = (name: string): string => {
+  return `A formation with the name '${name}' already exists.`;
 };
 
 export const createFormation = async (args: {
@@ -217,8 +235,8 @@ export const createFormation = async (args: {
     }),
   });
 
-  await assertNameAvailable({ projectId: args.projectId, name: args.name });
-
+  // The unique index is the one name check, so a create racing another for
+  // the name answers the same 409 as a plain duplicate.
   const formation = await db.Formation.create({
     projectId: args.projectId,
     name: args.name,
@@ -226,6 +244,8 @@ export const createFormation = async (args: {
     outputs: null,
     status: 'creating',
     metadata: args.metadata ?? null,
+  }).catch((error: unknown) => {
+    throw rethrowAsConflict(error, nameConflictMessage(args.name));
   });
 
   log(

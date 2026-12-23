@@ -597,6 +597,12 @@ A resource removed from the template is deleted by the deploy, after every other
 
 The next deploy deletes the resource again, so resolving the blocker (deleting the agent's generations, detaching the policy) and deploying again removes it and clears the error. To keep the resource instead, declare it again with `deletion_policy: retain`, deploy, then remove it: a retained resource is dropped from the formation and left standing.
 
+### Apply by Name
+
+A formation's `name` is unique among the project's formations that are not `deleted`. [`POST /api/v1/formations/apply`](/docs/api/formations/apply-formation) deploys a template to the formation holding `name`: it creates one (`201`) when no formation holds the name, and updates that one (`200`) as `update-formation` does when one does, so a deploy script needs no formation id. A deleted formation frees its name. Applying needs `formations:ApplyFormation` on the project and, on an update, on the formation; an apply racing another create of the same name is `409 NAME_CONFLICT`.
+
+[`POST /api/v1/formations/plan`](/docs/api/formations/plan-formation) with `name` instead of `formation_id` compares against the same formation, or plans every resource as a `create` when the name is free; sending both is `400 VALIDATION_FAILED`.
+
 ### A Failed Deploy Still Answers 2xx
 
 A deploy is a reconciler, so the two failure kinds are reported differently:
@@ -622,7 +628,7 @@ A deploy is a reconciler, so the two failure kinds are reported differently:
 
 `error.code` is the resource's own failure (`VALIDATION_FAILED`, `SECRET_NOT_FOUND`, `RESOURCE_NOT_FOUND`, …), and `error.meta` carries its details beside `logical_id` and `resource_type`; an unexpected failure reads `INTERNAL_ERROR` with `Internal Server Error`, as every [recorded failure](/docs/api#recorded-failures) does. `error` stays on `get-formation` while the stack is `failed`; the next successful deploy clears it. `list-formation-events` keeps every operation with the same `error` bag.
 
-**The CLI exits non-zero on that body.** `create-formation` and `update-formation` print the payload to stdout (`$(…)` capture and `| jq` unaffected), write the reason to stderr and exit `1`:
+**The CLI exits non-zero on that body.** `create-formation`, `update-formation` and `apply-formation` print the payload to stdout (`$(…)` capture and `| jq` unaffected), write the reason to stderr and exit `1`:
 
 {/* single-client: CLI exit-code behaviour */}
 
@@ -697,7 +703,7 @@ A release can tighten what a resource type accepts, so a template that deployed 
 
 ### A Formation Only Does What the Caller Could Do Directly
 
-A formation is authorized twice: for the request (`formations:CreateFormation`, `formations:UpdateFormation`, `formations:DeleteFormation`, `formations:PlanFormation`) and **once per declared resource**, as the action a direct call would need: declaring a guardrail needs `guardrails:CreateGuardrail`, removing one needs `guardrails:DeleteGuardrail`. A `Deny` on a resource action applies to the formation path as to the route.
+A formation is authorized twice: for the request (`formations:CreateFormation`, `formations:UpdateFormation`, `formations:ApplyFormation`, `formations:DeleteFormation`, `formations:PlanFormation`) and **once per declared resource**, as the action a direct call would need: declaring a guardrail needs `guardrails:CreateGuardrail`, removing one needs `guardrails:DeleteGuardrail`. A `Deny` on a resource action applies to the formation path as to the route.
 
 Each action is asked on the name the route asks it on: a create on the type's collection (`srn:project/<project_id>/guardrail`), or on the path a document or file writes; an update or delete on the resource, and on a document's or file's stored path; a [child](./iam.md#resource-types) under its parent (a `dataset_item` on `…/dataset/<dataset_id>/dataset_item`, a `memory` on `…/memory_store/<memory_store_id>/memory`). A child whose parent the template creates, or a path a `ref` or `sub` builds, is asked on the parent's collection (or the type's) first, and again on the resolved name when it is applied.
 
@@ -1072,6 +1078,51 @@ curl -X PUT https://api.example.com/api/v1/formations/form_01 \
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{
+    "template": { "resources": { ... } },
+    "parameters": { "AppUrl": "https://staging.example.com" }
+  }'
+```
+
+</TabItem>
+</Tabs>
+
+### Apply a formation by name
+
+Creates `support-stack` on the first run and updates it on every later one ([Apply by Name](#apply-by-name)).
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine apply-formation \
+  --name support-stack \
+  --template-file formation.json \
+  --parameter AppUrl=https://staging.example.com
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.formations.applyFormation({
+  body: {
+    name: 'support-stack',
+    template: {/* template */},
+    parameters: { AppUrl: 'https://staging.example.com' },
+  },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/formations/apply \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "support-stack",
     "template": { "resources": { ... } },
     "parameters": { "AppUrl": "https://staging.example.com" }
   }'

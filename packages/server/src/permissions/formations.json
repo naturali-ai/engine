@@ -12,6 +12,11 @@
       "description": "Plan a formation deployment"
     },
     {
+      "operationId": "applyFormation",
+      "action": "formations:ApplyFormation",
+      "description": "Create or update the formation a name holds in a project"
+    },
+    {
       "operationId": "createFormation",
       "action": "formations:CreateFormation",
       "description": "Create a new agent formation stack"
