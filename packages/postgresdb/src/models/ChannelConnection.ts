@@ -43,7 +43,11 @@ export class ChannelConnection extends Model {
 
   /** Why the provider refused it for good; a change to the channel clears it. */
   @Column({ type: DataType.JSON, allowNull: true })
-  declare rejection: { code: string; message: string; at: string } | null;
+  declare rejection: {
+    code: string;
+    message: string;
+    meta?: Record<string, unknown>;
+  } | null;
 
   @Column({ type: DataType.STRING(64), allowNull: true })
   declare leaseToken: string | null;

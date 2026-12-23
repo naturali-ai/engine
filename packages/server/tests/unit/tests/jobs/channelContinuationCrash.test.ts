@@ -3,6 +3,10 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { db } from 'src/db';
+import {
+  startChannelSocketWorker,
+  stopChannelSocketWorker,
+} from 'src/lib/channelSocketWorker';
 import { turnOf } from 'src/lib/channelTurnRecord';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 
@@ -10,8 +14,8 @@ import { approvalAnswer } from '../../fixtures/approvalDecisions';
 import {
   outcomesOf,
   postsOf,
-  sendHook,
   settledOutcomes,
+  tell,
 } from '../../fixtures/channels/channelFlow';
 import { setupChannelProject } from '../../fixtures/channels/connectedKinds';
 import {
@@ -22,8 +26,12 @@ import {
   kill,
   lapseLeases,
   removeHolds,
-  startWorker,
 } from '../../fixtures/channels/crashHarness';
+import { startWorker } from '../../fixtures/channels/crashWorkerProcess';
+import {
+  type DiscordServer,
+  startDiscordServer,
+} from '../../fixtures/channels/discordServer';
 import { registerFixtureKinds } from '../../fixtures/channels/fixtureKinds';
 import { KIND_DRIVERS } from '../../fixtures/channels/kindDrivers';
 import {
@@ -70,6 +78,7 @@ const stepIn = (value: unknown): Step | undefined => {
 let project: Awaited<ReturnType<typeof setupChannelProject>>;
 let model: StubChatProvider;
 let provider: Awaited<ReturnType<typeof startProviderServer>>;
+let discord: DiscordServer;
 let tools: Server;
 let toolsUrl: string;
 let disconnect: () => void;
@@ -87,10 +96,12 @@ const setWorker = (on: boolean) => {
 const withWorker = async (run: () => Promise<unknown>): Promise<void> => {
   setWorker(true);
   startQueueWorker();
+  startChannelSocketWorker();
   try {
     await run();
   } finally {
     setWorker(false);
+    await stopChannelSocketWorker({ timeoutMs: 1000 });
     await stopQueueWorker({ timeoutMs: 1000 });
   }
 };
@@ -143,6 +154,8 @@ beforeAll(async () => {
     },
   });
   disconnect = registerFixtureKinds(httpProvider(provider.url));
+  // The worker inherits its address.
+  discord = await startDiscordServer({ call: httpProvider(provider.url) });
   project = await setupChannelProject({ prefix: 'chcont', policyActions: [] });
   await createCrashGate();
 });
@@ -153,6 +166,7 @@ afterAll(async () => {
   delete process.env.SESSION_TURN_WORKER_DISABLED;
   delete process.env.SESSION_TURN_WORKER_INTERVAL_MS;
   disconnect();
+  await discord.close();
   await provider.close();
   void model.close();
   tools.close();
@@ -254,15 +268,17 @@ describe.each(KIND_DRIVERS)(
             action: 'agent',
             agent_id: agents.get(step),
           });
-          await sendHook(
-            driver.message({
+          await tell({
+            driver,
+            servers: { discord },
+            message: {
               account,
               channelId,
               person,
               text: `step ${step}`,
               id: person,
-            })
-          );
+            },
+          });
         }
         await settledOutcomes({ channelId, events: STEPS.length });
       });

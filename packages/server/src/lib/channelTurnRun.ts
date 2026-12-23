@@ -63,7 +63,8 @@ const authorActorOf = async (args: {
 
 /** Where a message is answered without opening a thread. */
 export const besideMessage = (turn: PlannedTurn): ChannelTarget => {
-  return { place: turn.message.place, thread: turn.message.thread ?? '' };
+  const { place, thread } = turn.message;
+  return { place, thread: thread ?? '', beside: true };
 };
 
 /** An answer of its own to one message, outside any session. */

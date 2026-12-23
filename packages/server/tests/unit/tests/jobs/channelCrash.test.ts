@@ -7,8 +7,8 @@ import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 import {
   outcomesOf,
   postsOf,
-  sendHook,
   settledOutcomes,
+  tell,
 } from '../../fixtures/channels/channelFlow';
 import { setupChannelProject } from '../../fixtures/channels/connectedKinds';
 import {
@@ -20,8 +20,12 @@ import {
   lapseLeases,
   query,
   removeHolds,
-  startWorker,
 } from '../../fixtures/channels/crashHarness';
+import { startWorker } from '../../fixtures/channels/crashWorkerProcess';
+import {
+  type DiscordServer,
+  startDiscordServer,
+} from '../../fixtures/channels/discordServer';
 import { registerFixtureKinds } from '../../fixtures/channels/fixtureKinds';
 import { KIND_DRIVERS } from '../../fixtures/channels/kindDrivers';
 import {
@@ -64,6 +68,7 @@ const STEPS = Object.keys(PEOPLE) as Step[];
 
 let project: Awaited<ReturnType<typeof setupChannelProject>>;
 let model: StubChatProvider;
+let discord: DiscordServer;
 let provider: Awaited<ReturnType<typeof startProviderServer>>;
 let disconnect: () => void;
 /** Whether the model and the provider leave their step's request unanswered. */
@@ -98,6 +103,8 @@ beforeAll(async () => {
     },
   });
   disconnect = registerFixtureKinds(httpProvider(provider.url));
+  // The worker inherits its address.
+  discord = await startDiscordServer({ call: httpProvider(provider.url) });
   project = await setupChannelProject({ prefix: 'chcrash', policyActions: [] });
   await createCrashGate();
 });
@@ -106,6 +113,7 @@ afterAll(async () => {
   await stopQueueWorker({ timeoutMs: 1000 });
   delete process.env.CHANNEL_WORKER_DISABLED;
   disconnect();
+  await discord.close();
   await provider.close();
   void model.close();
 });
@@ -127,9 +135,11 @@ describe.each(KIND_DRIVERS)(
 
     const write = (step: Step) => {
       const person = PEOPLE[step];
-      return sendHook(
-        driver.message({ account, channelId, person, text: step, id: person })
-      );
+      return tell({
+        driver,
+        servers: { discord },
+        message: { account, channelId, person, text: step, id: person },
+      });
     };
 
     const createModelAgent = async () => {
