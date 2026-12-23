@@ -1,4 +1,4 @@
-import { readCappedText } from '@ttoss/egress';
+import { readCappedBody } from '@ttoss/egress';
 import createDebug from 'debug';
 
 import { recordAt, textAt } from './providerPayload';
@@ -63,21 +63,19 @@ export const callGraph = async (args: GraphRequest): Promise<GraphAnswer> => {
     body: body && JSON.stringify(body),
     signal,
   });
-  const raw = await readCappedText({
+  const raw = await readCappedBody({
     response,
     maxBytes: PROTOCOL_ANSWER_MAX_BYTES,
-    refusal: () => {
+    onOverflow: () => {
       return new Error('the Graph API answered more than it may');
     },
-    onReadError: () => {
-      return new Error('the Graph API’s answer was cut off');
-    },
+    onReadError: 'rethrow',
   });
   const answer = {
     ok: response.ok,
     status: response.status,
     headers: response.headers,
-    body: parsed(raw),
+    body: parsed(Buffer.from(raw).toString('utf8')),
   };
   log(
     'callGraph: %s %s status=%d code=%s',
