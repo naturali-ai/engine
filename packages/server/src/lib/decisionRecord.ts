@@ -6,10 +6,11 @@ import type { CheckedAnswers } from './approvalEdit';
 import type { Transaction } from './dbTransaction';
 import { answersByName } from './deciderQuestions';
 import type { DecisionOutcome } from './decisionBackends';
-import { chainSettlementOf } from './decisionChain';
+import { enqueueHeldWork, settleHeldWork } from './decisionHeldWork';
 import { decisionSourceResource } from './decisionSource';
 import { emitResourceEvent } from './eventBus';
 import type { ListOrderItem, ListWhere } from './pagination';
+import type { SealedToolContext } from './queuedSecrets';
 import { makeResourceAccessor } from './resourceAccessor';
 import { rowSrn } from './srnNames';
 import type { StoredError } from './storedError';
@@ -168,26 +169,6 @@ const isAnnouncedStatus = (
 };
 
 /**
- * Called once a decision settles, whoever settled it: how the work that waits
- * on it (a held tool call, a parked run or transition) resumes.
- */
-export type DecisionSettledHandler = (args: {
-  row: DecisionRow;
-  /** The answering request's `tool_context`, held only for this call. */
-  toolContext?: Record<string, string>;
-  /** The generation whose tool call answered it (`writingGenerationOf`). */
-  answeringGenerationId?: string | null;
-}) => Promise<void>;
-
-const settledHandlers: DecisionSettledHandler[] = [];
-
-export const registerDecisionSettledHandler = (
-  handler: DecisionSettledHandler
-): void => {
-  settledHandlers.push(handler);
-};
-
-/**
  * Called once any write settles a decision — answered, failed, expired or
  * cancelled — so what waits on its settling, whatever the outcome, moves on.
  */
@@ -205,45 +186,6 @@ export const registerDecisionClosedHandler = (
 
 const isOpenStatus = (status: string): boolean => {
   return (OPEN_DECISION_STATUSES as readonly string[]).includes(status);
-};
-
-type ChainAdvancer = DecisionSettledHandler;
-
-let chainAdvancer: ChainAdvancer | null = null;
-
-/** The one function that asks a held call's next decision. */
-export const registerDecisionChainAdvancer = (advancer: ChainAdvancer) => {
-  chainAdvancer = advancer;
-};
-
-/**
- * Hands a settled decision to what waits on it: the gate keeps its own, an
- * approved step with steps left asks the next, anything else resumes the
- * work. A failed chained decision resumes it too, as a refusal.
- */
-export const settleHeldWork = async (
-  args: Parameters<DecisionSettledHandler>[0]
-): Promise<void> => {
-  const { row } = args;
-  const settlement = chainSettlementOf(row);
-  if (settlement === 'gate') return;
-  if (settlement === 'advance') {
-    if (!chainAdvancer)
-      throw new Error('No decision chain advancer is registered.');
-    await chainAdvancer(args);
-    return;
-  }
-  const failedInChain = row.status === 'failed' && row.chain !== null;
-  if (
-    row.status !== 'completed' &&
-    row.status !== 'expired' &&
-    !failedInChain
-  ) {
-    return;
-  }
-  for (const handler of settledHandlers) {
-    await handler(args);
-  }
 };
 
 /**
@@ -285,6 +227,38 @@ export type EscalatedFrom = {
   answers: unknown;
   error: StoredError | null;
   generation_id: string | null;
+};
+
+/**
+ * One conditional write of a status, with the queued work it lets go on
+ * (`enqueueHeldWork`) in the same transaction. Returns the ids it moved.
+ */
+const writeStatus = async (args: {
+  values: Record<string, unknown>;
+  where: Record<string | symbol, unknown>;
+  toolContext?: SealedToolContext;
+  transaction?: Transaction;
+}): Promise<number[]> => {
+  const write = async (transaction: Transaction): Promise<number[]> => {
+    const [, rows] = await db.Decision.update(args.values, {
+      where: args.where,
+      returning: true,
+      transaction,
+    });
+    for (const row of rows) {
+      await enqueueHeldWork({
+        row,
+        toolContext: args.toolContext ?? null,
+        transaction,
+      });
+    }
+    return rows.map((row) => {
+      return row.id as number;
+    });
+  };
+  return args.transaction
+    ? write(args.transaction)
+    : db.sequelize.transaction(write);
 };
 
 type SettledWrite =
@@ -340,7 +314,8 @@ export const settleUnsettled = async (args: {
   leaseExpiredBefore?: Date;
 }): Promise<boolean> => {
   const now = new Date();
-  const [updated] = await db.Decision.update(columnsOf(args.write, now), {
+  const moved = await writeStatus({
+    values: columnsOf(args.write, now),
     where: {
       id: args.decisionDbId,
       status: UNSETTLED_STATUSES,
@@ -353,9 +328,9 @@ export const settleUnsettled = async (args: {
     'settleUnsettled: id=%d status=%s written=%s',
     args.decisionDbId,
     args.write.status,
-    updated > 0
+    moved.length > 0
   );
-  return updated > 0;
+  return moved.length > 0;
 };
 
 /** Answers a `pending` decision not yet past `expires_at`, or holding none. */
@@ -363,20 +338,25 @@ export const answerPending = async (args: {
   decisionDbId: number;
   answers: CheckedAnswers;
   answeredBy: object;
+  /** The answer's bag, for the work a generation's decision resumes. */
+  toolContext: SealedToolContext;
   now: Date;
 }): Promise<boolean> => {
-  const [updated] = await db.Decision.update(
-    { status: 'completed', answers: args.answers, answeredBy: args.answeredBy },
-    {
-      where: {
-        id: args.decisionDbId,
-        status: 'pending',
-        [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: args.now } }],
-      },
-    }
-  );
-  log('answerPending: id=%d written=%s', args.decisionDbId, updated > 0);
-  return updated > 0;
+  const moved = await writeStatus({
+    values: {
+      status: 'completed',
+      answers: args.answers,
+      answeredBy: args.answeredBy,
+    },
+    where: {
+      id: args.decisionDbId,
+      status: 'pending',
+      [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: args.now } }],
+    },
+    toolContext: args.toolContext,
+  });
+  log('answerPending: id=%d written=%s', args.decisionDbId, moved.length > 0);
+  return moved.length > 0;
 };
 
 /** Settles a `pending` decision past `expires_at` as `expired`. */
@@ -384,17 +364,15 @@ export const expirePending = async (args: {
   where: Record<string, unknown>;
   now: Date;
 }): Promise<boolean> => {
-  const [updated] = await db.Decision.update(
-    { status: 'expired' },
-    {
-      where: {
-        ...args.where,
-        status: 'pending',
-        expiresAt: { [Op.lte]: args.now },
-      },
-    }
-  );
-  return updated > 0;
+  const moved = await writeStatus({
+    values: { status: 'expired' },
+    where: {
+      ...args.where,
+      status: 'pending',
+      expiresAt: { [Op.lte]: args.now },
+    },
+  });
+  return moved.length > 0;
 };
 
 /**
@@ -461,19 +439,11 @@ export const expireDeciderPending = async (args: {
   deciderPublicId: string;
   transaction: Transaction;
 }): Promise<number[]> => {
-  const rows = await db.Decision.findAll({
+  const ids = await writeStatus({
+    values: { status: 'expired' },
     where: { deciderId: args.deciderPublicId, status: 'pending' },
-    attributes: ['id'],
     transaction: args.transaction,
   });
-  if (rows.length === 0) return [];
-  const ids = rows.map((row) => {
-    return row.id as number;
-  });
-  await db.Decision.update(
-    { status: 'expired' },
-    { where: { id: ids, status: 'pending' }, transaction: args.transaction }
-  );
   log(
     'expireDeciderPending: decider=%s expired=%d',
     args.deciderPublicId,
