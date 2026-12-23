@@ -56,7 +56,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     expect(posts()).toEqual([{ person: '42', text: 'You said: Hi' }]);
     const session = await sessionOf({ channelId });
     expect(session.systemTags).toMatchObject({ channel: channelId });
-    const [received] = flow.eventsOf('channels.message_received');
+    const received = await flow.eventOf('channels.message_received');
     expect(received.data).toMatchObject({
       id: channelId,
       surface: 'dm',
@@ -190,7 +190,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
         text: 'This assistant can’t reply right now. Please try again later.',
       },
     ]);
-    expect(flow.eventsOf('channels.turn_refused')[0].data).toMatchObject({
+    expect((await flow.eventOf('channels.turn_refused')).data).toMatchObject({
       id: channelId,
       surface: 'dm',
       error: { code: 'QUOTA_EXCEEDED' },
@@ -212,7 +212,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     }
 
     expect(posts()).toHaveLength(4);
-    const [failed] = flow.eventsOf('channels.delivery_failed');
+    const failed = await flow.eventOf('channels.delivery_failed');
     expect(failed.data).toMatchObject({
       id: channelId,
       surface: 'dm',
@@ -246,10 +246,12 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     }
 
     expect(posts()).toHaveLength(1);
-    expect(flow.eventsOf('channels.delivery_failed')[0].data).toMatchObject({
-      attempts: 1,
-      error: { code: 'CHANNEL_POST_REJECTED' },
-    });
+    expect((await flow.eventOf('channels.delivery_failed')).data).toMatchObject(
+      {
+        attempts: 1,
+        error: { code: 'CHANNEL_POST_REJECTED' },
+      }
+    );
   });
 
   test('sends a fixed text as often as `repeat` says, and nothing on silence', async () => {
@@ -305,7 +307,9 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     expect(
       await db.ChannelConversation.count({ where: { channelId: channel.id } })
     ).toBe(0);
-    expect(flow.eventsOf('channels.message_received')[0].data).toMatchObject({
+    expect(
+      (await flow.eventOf('channels.message_received')).data
+    ).toMatchObject({
       session_id: null,
     });
   });

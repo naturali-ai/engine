@@ -177,7 +177,7 @@ test.each([
   await write({ text: 'hi' });
   await settledOutcomes({ channelId, events: 1 });
 
-  const [event] = flow.eventsOf('channels.delivery_failed');
+  const event = await flow.eventOf('channels.delivery_failed');
   expect(event.data).toMatchObject({
     attempts,
     error: { meta: { provider_status: status } },

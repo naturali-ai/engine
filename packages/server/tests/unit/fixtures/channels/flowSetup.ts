@@ -5,6 +5,7 @@ import {
 import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 
+import { pollUntil } from '../poll';
 import { startStubChatProvider, stubCompletion } from '../stubChatProvider';
 import { postsOf, tell } from './channelFlow';
 import { connectFixtureKinds, setupChannelProject } from './connectedKinds';
@@ -123,6 +124,42 @@ const stopWorkers = async (): Promise<void> => {
   await stopQueueWorker({ timeoutMs: 1000 });
 };
 
+/** The channel events the process announces, until stopped. */
+const hearChannelEvents = () => {
+  const events: NaturaliEngineEvent[] = [];
+  const hear = (event: NaturaliEngineEvent) => {
+    if (event.resourceType === 'channel') events.push(event);
+  };
+  const eventsOf = (type: string) => {
+    return events.filter((event) => {
+      return event.type === type;
+    });
+  };
+  eventBus.on('naturali-engine:event', hear);
+
+  return {
+    eventsOf,
+    /** The first event of a type. It is heard after the commit it reports. */
+    eventOf: async (type: string) => {
+      const [event] = await pollUntil({
+        read: () => {
+          return eventsOf(type);
+        },
+        done: (found) => {
+          return found.length > 0;
+        },
+      });
+      return event;
+    },
+    reset: () => {
+      events.length = 0;
+    },
+    stop: () => {
+      eventBus.off('naturali-engine:event', hear);
+    },
+  };
+};
+
 /**
  * The shared flow running in this process, between a stub model and the fixture
  * providers. `reset` puts every one back to its default before a test.
@@ -131,7 +168,7 @@ export const startChannelFlow = async (args: { prefix: string }) => {
   process.env.CHANNEL_DELIVERY_RETRY_BASE_MS = '1';
   process.env.CHANNEL_WORKER_INTERVAL_MS = '25';
   const modelRequests: ModelRequest[] = [];
-  const events: NaturaliEngineEvent[] = [];
+  const heard = hearChannelEvents();
   let answer = echo;
   let sequence = 0;
 
@@ -149,10 +186,6 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     prefix: args.prefix,
     policyActions: [],
   });
-  const hear = (event: NaturaliEngineEvent) => {
-    if (event.resourceType === 'channel') events.push(event);
-  };
-  eventBus.on('naturali-engine:event', hear);
   startWorkers();
 
   /** An agent the stub model answers for. */
@@ -186,11 +219,8 @@ export const startChannelFlow = async (args: { prefix: string }) => {
       answer = next;
     },
     answerApiWith: provider.answerWith,
-    eventsOf: (type: string) => {
-      return events.filter((event) => {
-        return event.type === type;
-      });
-    },
+    eventsOf: heard.eventsOf,
+    eventOf: heard.eventOf,
     posts: (driver: KindDriver) => {
       return postsOf({ driver, requests: kinds.requests });
     },
@@ -198,13 +228,13 @@ export const startChannelFlow = async (args: { prefix: string }) => {
       answer = echo;
       provider.reset();
       modelRequests.length = 0;
-      events.length = 0;
+      heard.reset();
       kinds.requests.length = 0;
     },
     stop: async () => {
       await stopWorkers();
       await discord.close();
-      eventBus.off('naturali-engine:event', hear);
+      heard.stop();
       kinds.disconnect();
       await provider.close();
       await model.close();
