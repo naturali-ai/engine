@@ -3,7 +3,6 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import type { Transaction } from './dbTransaction';
-import { loggableError } from './loggableError';
 import type { OnBehalfOf } from './onBehalfOf';
 import { paginatedList } from './pagination';
 import {
@@ -14,16 +13,17 @@ import {
   playbookCases,
   withLockedCase,
 } from './playbookCases';
+import { waitUntil } from './playbookCaseWait';
 import type {
   PlaybookDefinition,
   PlaybookNode,
   PlaybookTransformation,
 } from './playbookDefinition';
-import { executionLeaseExpiry } from './playbookExecutionLease';
 import { readCaseNode } from './playbookExecutions';
 import { resolveRunAs } from './playbookExecutionWork';
-import { type ExportCase, renderPlaybookExport } from './playbookExportRender';
+import { enqueueExport, exportsPending } from './playbookQueues';
 import type { PlaybookCaseSnapshot, PlaybookNodeView } from './playbookState';
+import { kickPlaybookWorker } from './playbookWorker';
 import {
   createdByColumns,
   type RequestPrincipal,
@@ -178,22 +178,7 @@ const resolveRevision = async (args: {
   return entry.revision;
 };
 
-/** An export nothing awaits; a failure to settle is logged, never thrown. */
-const renderInBackground = async (
-  args: Parameters<typeof renderPlaybookExport>[0]
-): Promise<void> => {
-  try {
-    await renderPlaybookExport(args);
-  } catch (error) {
-    log(
-      'renderInBackground: %d did not settle %o',
-      args.exportId,
-      loggableError(error)
-    );
-  }
-};
-
-/** Records one `running` export per transformation, under the case's lock. */
+/** Records and queues one `running` export per transformation, under the case's lock. */
 const recordExports = (args: {
   row: PlaybookCaseRow;
   definition: PlaybookDefinition;
@@ -222,13 +207,19 @@ const recordExports = (args: {
               format: transformation.format,
               toolId: transformation.tool,
               status: 'running',
-              leaseExpiresAt: executionLeaseExpiry(),
               ...createdByColumns(args.createdBy),
               onBehalfOf: args.onBehalfOf,
             },
             { transaction }
           )
         );
+      }
+      for (const exported of rows) {
+        await enqueueExport({
+          exportId: exported.id as number,
+          caseDbId: row.id as number,
+          transaction,
+        });
       }
       return rows;
     },
@@ -288,7 +279,8 @@ export const exportPlaybookCaseNode = async (args: {
     names: args.transformations,
   });
   await assertProjectAcceptsWork({ projectId: row.projectId });
-  const runAs = await resolveRunAs({ row });
+  // The worker resolves it again as it renders.
+  await resolveRunAs({ row });
 
   const created = await recordExports({
     row,
@@ -300,30 +292,36 @@ export const exportPlaybookCaseNode = async (args: {
     onBehalfOf: args.onBehalfOf,
   });
 
-  const exportCase: ExportCase = {
-    publicId: row.publicId,
-    subject: row.subject,
-    projectId: row.projectId,
-    projectPublicId: row.project.publicId,
-  };
-  const { authority } = runAs;
-  const render = () => {
-    return Promise.all(
-      created.map((exported) => {
-        return renderInBackground({
-          exportId: exported.id as number,
-          exportCase,
-          authority,
-        });
-      })
-    );
-  };
-  if (args.wait) await render();
-
-  const answer = await readExports({ row, created });
-  // Read before the renders start, so the answer is the one recorded.
-  if (!args.wait) void render();
-  return answer;
+  if (!args.wait) {
+    // Read before the worker starts, so the answer is the one recorded.
+    const answer = await readExports({ row, created });
+    kickPlaybookWorker();
+    return answer;
+  }
+  kickPlaybookWorker();
+  const ids = created.map((exported) => {
+    return exported.id as number;
+  });
+  await waitUntil({
+    label: row.publicId,
+    done: async () => {
+      const rows = await db.PlaybookExport.findAll({
+        where: { id: ids },
+        attributes: ['status'],
+      });
+      const settled = rows.every((exported) => {
+        return exported.status !== 'running';
+      });
+      if (!settled) return false;
+      // A case deleted while rendering takes its exports: its worker still
+      // deletes the file the render leaves.
+      return (
+        rows.length === ids.length ||
+        !(await exportsPending({ caseDbId: row.id as number }))
+      );
+    },
+  });
+  return readExports({ row, created });
 };
 
 export const listPlaybookCaseExports = async (args: {

@@ -61,7 +61,7 @@ const ALLOWED = {
     'lib/eventBus.ts',
     'lib/generationEvents.ts',
     'lib/orchestrationWorker.ts',
-    'lib/playbookExecutions.ts',
+    'lib/playbookWorker.ts',
     'lib/queue/worker.ts',
     'lib/triggerEventDispatch.ts',
     'lib/webhookDispatcher.ts',

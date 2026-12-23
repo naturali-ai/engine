@@ -9,12 +9,35 @@ import {
   type PlaybookCaseRow,
   playbookCases,
 } from './playbookCases';
-import { EXECUTION_LEASE_MS } from './playbookExecutionLease';
 
 const log = createDebug('naturali-engine:playbookCases');
 
 const POLL_MIN_MS = 50;
 const POLL_MAX_MS = 1000;
+/** How long a `wait` holds its answer; past it the answer is what stands. */
+const WAIT_LIMIT_MS = 15 * 60 * 1000;
+
+/**
+ * Reads until `done` holds, or the wait limit passes. The work runs in a
+ * worker, this process's or another's, so only its records are watched.
+ */
+export const waitUntil = async (args: {
+  done: () => Promise<boolean>;
+  label: string;
+}): Promise<void> => {
+  const deadline = Date.now() + WAIT_LIMIT_MS;
+  let delay = POLL_MIN_MS;
+  while (!(await args.done())) {
+    if (Date.now() >= deadline) {
+      log('waitUntil: %s still running', args.label);
+      return;
+    }
+    await new Promise((resolve) => {
+      setTimeout(resolve, delay);
+    });
+    delay = Math.min(delay * 2, POLL_MAX_MS);
+  }
+};
 
 /**
  * At rest when the case is paused, or when nothing of its own is in flight and
@@ -47,26 +70,19 @@ const atRest = async (row: PlaybookCaseRow): Promise<boolean> => {
 /**
  * The case as a write leaves it. With `wait`, once every execution the write
  * queued, and every one those queue in turn, has settled or parked on a task
- * or run, or the case is paused; bounded by the execution lease, past which a
- * running execution is recovered as interrupted.
+ * or run, or the case is paused; bounded by the wait limit.
  */
 export const answerPlaybookCase = async (args: {
   row: PlaybookCaseRow;
   wait: boolean;
 }) => {
   if (args.wait) {
-    const deadline = Date.now() + EXECUTION_LEASE_MS;
-    let delay = POLL_MIN_MS;
-    while (!(await atRest(await playbookCases.reload(args.row)))) {
-      if (Date.now() >= deadline) {
-        log('answerPlaybookCase: %s still running', args.row.publicId);
-        break;
-      }
-      await new Promise((resolve) => {
-        setTimeout(resolve, delay);
-      });
-      delay = Math.min(delay * 2, POLL_MAX_MS);
-    }
+    await waitUntil({
+      label: args.row.publicId,
+      done: async () => {
+        return atRest(await playbookCases.reload(args.row));
+      },
+    });
   }
   return mapPlaybookCase(await playbookCases.reload(args.row));
 };

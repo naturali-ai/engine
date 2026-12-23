@@ -10,6 +10,7 @@ import './exceptionAutoFile';
 import './generationEvents';
 import './memoryRuleDispatch';
 import './orchestrationWorker';
+import './playbookWorker';
 import './tasksWorker';
 import './triggerEventDispatch';
 import './webhookDispatcher';
