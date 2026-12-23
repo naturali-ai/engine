@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.199.0](https://github.com/naturali-ai/engine/compare/v0.198.0...v0.199.0) (2026-12-23)
+
+### Features
+
+* **tools,orchestrations:** list by `ids` ([#2723](https://github.com/naturali-ai/engine/issues/2723)) ([4b94f6e](https://github.com/naturali-ai/engine/commit/4b94f6e81604057a83e858fdb0f8fc47bb401899))
+
 # [0.198.0](https://github.com/naturali-ai/engine/compare/v0.197.0...v0.198.0) (2026-12-23)
 
 ### Features
