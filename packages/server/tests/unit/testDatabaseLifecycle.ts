@@ -4,7 +4,7 @@ import { initialize } from '@ttoss/postgresdb';
 import { app } from 'src/app';
 import { initializeDatabase } from 'src/db';
 import { closeGenerationWakeup } from 'src/lib/generationWakeup';
-import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { flushPlaybookExecutions } from 'src/lib/playbookWorker';
 
 import {
   createTestDatabase,
