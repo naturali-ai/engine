@@ -8,78 +8,8 @@ import {
   mapLeaves,
   NOW,
 } from './model';
-
-type Use = {
-  path: string;
-  /** The operator around it, or the place it is written to. */
-  within: string;
-  beside: JsonValue[];
-};
-
-const isObject = (node: JsonValue): node is { [key: string]: JsonValue } => {
-  return typeof node === 'object' && node !== null && !Array.isArray(node);
-};
-
-type Node = { node: JsonValue; within: string; beside: JsonValue[] };
-
-/** What is written to the memory or sent out, each under its name. */
-const writtenIn = (key: string, value: JsonValue): Node[] | null => {
-  if ((key !== 'set' && key !== 'action') || !isObject(value)) return null;
-  return Object.entries(value).map(([name, item]) => {
-    return {
-      node: item,
-      within: key === 'set' ? `set ${name}` : key,
-      beside: [],
-    };
-  });
-};
-
-const partsOf = ({ node, within }: Node): Node[] => {
-  if (Array.isArray(node)) {
-    return node.map((item) => {
-      return { node: item, within, beside: node };
-    });
-  }
-  if (!isObject(node)) return [];
-  return Object.entries(node).flatMap(([key, value]) => {
-    return writtenIn(key, value) ?? [{ node: value, within: key, beside: [] }];
-  });
-};
-
-const USES = new WeakMap<Kind, Use[]>();
-
-/** Every `var` of the machine and of the inputs, and what is done with it. */
-const usesOf = (kind: Kind): Use[] => {
-  const known = USES.get(kind);
-  if (known) return known;
-  const { machine, inputs } = kind;
-  const node = JSON.parse(JSON.stringify([machine, inputs]));
-  const nodes: Node[] = [{ node, within: '', beside: [] }];
-  const uses: Use[] = [];
-  // The list grows while it is read.
-  for (const next of nodes) {
-    const { node: inner, within, beside } = next;
-    if (isObject(inner) && typeof inner.var === 'string') {
-      uses.push({ path: inner.var, within, beside });
-    } else nodes.push(...partsOf(next));
-  }
-  USES.set(kind, uses);
-  return uses;
-};
-
-/** What the rows write to each key of the memory. */
-const writesOf = ({ machine }: Kind): [string, JsonValue][] => {
-  const writes: [string, JsonValue][] = [];
-  JSON.stringify(machine, (key, value) => {
-    if (key === 'set' && isObject(value)) writes.push(...Object.entries(value));
-    return value;
-  });
-  return writes;
-};
-
-const isVar = (node: JsonValue, path: string): boolean => {
-  return isObject(node) && node.var === path;
-};
+import { isDomainTime, requireModelledClock, timeKeysOf } from './times';
+import { isObject, isVar, refuse, type Use, usesOf, writesOf } from './uses';
 
 /** The keys of the memory that some row sets to the generation. */
 const generationKeys = (kind: Kind): string[] => {
@@ -146,14 +76,10 @@ const areGenerationsOpaque = (kind: Kind): boolean => {
 const TIMES = /entered_at|observed_at|recorded_at|deadline|observation_id/;
 
 /** A whole value would carry times and generations along. */
-const WHOLE = /^(now|memory|event|event\.input|inputs(\.[^.]+(\.value)?)?)$/;
+const WHOLE = /^(memory|event|event\.input|inputs(\.[^.]+(\.value)?)?)$/;
 
 const holdsTime = (value: unknown): boolean => {
   return /\d{4}-\d\d-\d\dT/.test(JSON.stringify(value) ?? '');
-};
-
-export const refuse = (what: string): never => {
-  throw new Error(`the explorer cannot reduce ${what}`);
 };
 
 /** What an expression answers of many readings: some of them, or one of each. */
@@ -284,8 +210,8 @@ export const requireModelled = <W>({ kind, config }: Exploring<W>): void => {
     const isWhole = WHOLE.test(path) && !lists.has(path);
     if (TIMES.test(path) || isWhole || isNested) refuse(path);
   }
-  const adds = JSON.stringify([kind.machine, kind.inputs]).includes('time_add');
-  if (adds || holdsTime([kind, config])) refuse('a time of its own');
+  if (holdsTime([kind, config])) refuse('a time of its own');
+  requireModelledClock(kind);
   requireModelledInputs(kind, uses, lists);
 };
 
@@ -298,9 +224,23 @@ const numbersIn = (value: unknown, path: string): [string, number][] => {
   });
 };
 
+/** A time in a reading is one of the domain, or the reduction would lose it. */
+const requireModelledValue = (
+  kind: Kind,
+  name: string,
+  value: JsonValue
+): void => {
+  const isRead = Object.entries(isObject(value) ? value : { value }).every(
+    ([key, item]) => {
+      return !holdsTime(item) || isDomainTime({ kind, name, key, item });
+    }
+  );
+  if (!isRead) refuse('a reading of a time');
+};
+
 /** Refuses a reading that the reduction would not keep as it is. */
 export const requireModelledReading = (
-  { inputs }: Kind,
+  kind: Kind,
   others: Observation[],
   {
     revision,
@@ -313,6 +253,7 @@ export const requireModelledReading = (
     causation,
   }: Observation
 ): void => {
+  const { inputs } = kind;
   const source = JSON.stringify([name, subject, observer]);
   // The last of two streams would be told by its time.
   const isCounted = inputs.every(({ observation, pick }) => {
@@ -335,7 +276,7 @@ export const requireModelledReading = (
   }
   if (!observed_at || observed_at > JUST_BEFORE)
     refuse('what is observed when recorded');
-  if (holdsTime(value)) refuse('a reading of a time');
+  requireModelledValue(kind, name, value);
   const holdsGeneration = numbersIn(value, '').some(([, number]) => {
     return number >= FIRST_GENERATION;
   });
@@ -344,26 +285,34 @@ export const requireModelledReading = (
 
 /**
  * Refuses a time that the world makes up: the distance from it to those of the
- * line would be lost.
+ * line would be lost. One the kind only compares with `now` has none to lose.
  */
 export const requireModelledTimes = (
+  kind: Kind,
   from: unknown,
   world: unknown,
-  observes: unknown = null
+  observes: { value?: JsonValue } | null = null
 ): void => {
   if (world === from && !observes) return;
   const timesIn = (value: unknown): string[] => {
     return JSON.stringify(value)?.match(/\d{4}-\d\d-\d\dT[^"]*/g) ?? [];
   };
-  const known = [NOW, JUST_BEFORE, ...timesIn(from)];
-  const isKnown = timesIn([world, observes]).every((time) => {
-    return known.includes(time);
-  });
-  if (!isKnown) refuse('a time that the world makes up');
-  mapLeaves(world, (leaf, key) => {
+  const keys = timeKeysOf(kind);
+  const withoutThose = (value: unknown) => {
+    return mapLeaves(value, (leaf, key) => {
+      return keys.has(key) ? null : leaf;
+    });
+  };
+  const kept = mapLeaves(withoutThose(world), (leaf, key) => {
     if (key !== 'observed_at' && holdsTime(leaf)) refuse(`a time as ${key}`);
     return leaf;
   });
+  const known = [NOW, JUST_BEFORE, ...timesIn(withoutThose(from))];
+  const recorded = observes && { ...observes, value: null };
+  const isKnown = timesIn([kept, recorded]).every((time) => {
+    return known.includes(time);
+  });
+  if (!isKnown) refuse('a time that the world makes up');
 };
 
 /** Refuses an input where a generation and a quantity could be confused. */
