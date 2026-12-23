@@ -17,7 +17,7 @@ export const NOW = '2026-01-01T10:00:00.000Z';
 export const JUST_BEFORE = '2026-01-01T09:59:59.999Z';
 
 /** Where the generations start, so that no quantity is taken for one. */
-export const FIRST_GENERATION = 1_000_000;
+export const FIRST_GENERATION = 2 ** 40;
 
 /** What happens in the world, or what somebody in it asks of the line. */
 export type Move<World> = {
@@ -128,4 +128,13 @@ export const mapLeaves = <T>(
     );
   };
   return walk(value as JsonValue, '') as T;
+};
+
+const CAUSATION = /^line:line_1:(\d+)$/;
+
+/** The generation that a leaf is or names, whatever its key. */
+export const generationIn = (leaf: JsonValue): number | null => {
+  const named = typeof leaf === 'string' ? CAUSATION.exec(leaf)?.[1] : leaf;
+  const generation = Number(named);
+  return generation > FIRST_GENERATION ? generation : null;
 };

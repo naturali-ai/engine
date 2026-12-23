@@ -1,22 +1,15 @@
-import {
-  evaluate,
-  type JsonValue,
-  type Kind,
-  type Line,
-  type Observation,
-} from 'src/index';
+import { evaluate, type Kind, type Line, type Observation } from 'src/index';
 
 import {
   type Exploring,
   FIRST_GENERATION,
+  generationIn,
   JUST_BEFORE,
   mapLeaves,
   NOW,
   type State,
 } from './model';
-import { requireModelled } from './modelled';
-
-const CAUSATION = /^line:line_1:(\d+)$/;
+import { refuse, requireModelled } from './modelled';
 
 export const before = (time: string, seconds: number): string => {
   return new Date(Date.parse(time) - seconds * 1000).toISOString();
@@ -130,13 +123,6 @@ const renumber = (readings: Observation[]): Observation[] => {
   });
 };
 
-/** The generation that a leaf is or names, whatever its key. */
-const generationIn = (leaf: JsonValue): number | null => {
-  const named = typeof leaf === 'string' ? CAUSATION.exec(leaf)?.[1] : leaf;
-  const generation = Number(named);
-  return generation > FIRST_GENERATION ? generation : null;
-};
-
 /** Generations are only told apart, and the last is the greatest. */
 const rankGenerations = <W>(state: State<W>): Map<number, number> => {
   const found = new Set<number>();
@@ -194,6 +180,9 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
     const settled = state.line.last_settle?.evaluated_at ?? '';
     const reduced = reduce(state);
     const ranks = rankGenerations(reduced);
+    if (Math.max(0, ...ranks.keys()) > state.line.generation) {
+      refuse('a quantity as large as a generation');
+    }
     const canonical = mapLeaves(reduced, (leaf, key) => {
       const rank = ranks.get(generationIn(leaf) ?? 0);
       if (rank) return typeof leaf === 'number' ? rank : `line:line_1:${rank}`;

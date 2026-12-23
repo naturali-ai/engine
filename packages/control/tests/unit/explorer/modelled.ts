@@ -1,6 +1,11 @@
 import type { JsonValue, Kind, Observation } from 'src/index';
 
-import { type Exploring, FIRST_GENERATION, JUST_BEFORE } from './model';
+import {
+  type Exploring,
+  FIRST_GENERATION,
+  generationIn,
+  JUST_BEFORE,
+} from './model';
 
 type Use = {
   path: string;
@@ -116,7 +121,9 @@ const areGenerationsOpaque = (kind: Kind): boolean => {
     );
   });
   const areWrittenSo = writesOf(kind).every(([key, value]) => {
-    return !keys.includes(key) || value === 0 || isVar(value, 'generation');
+    if (isVar(value, 'generation')) return true;
+    const isKept = JSON.stringify(value).includes('{"var":"generation"}');
+    return !isKept && (!keys.includes(key) || value === 0);
   });
   const { schema, initial } = kind.memory;
   const { properties } = schema;
@@ -137,7 +144,7 @@ const holdsTime = (value: unknown): boolean => {
   return /\d{4}-\d\d-\d\dT/.test(JSON.stringify(value) ?? '');
 };
 
-const refuse = (what: string): never => {
+export const refuse = (what: string): never => {
   throw new Error(`the explorer cannot reduce ${what}`);
 };
 
@@ -181,7 +188,15 @@ const numbersIn = (value: unknown, path: string): [string, number][] => {
 /** Refuses a reading that the reduction would not keep as it is. */
 export const requireModelledReading = (
   others: Observation[],
-  { stream_id, name, subject, observer, value, observed_at }: Observation
+  {
+    stream_id,
+    name,
+    subject,
+    observer,
+    value,
+    observed_at,
+    causation,
+  }: Observation
 ): void => {
   const source = JSON.stringify([name, subject, observer]);
   const isAlone = others.every((other) => {
@@ -191,6 +206,9 @@ export const requireModelledReading = (
       : other.name !== name;
   });
   if (!isAlone) refuse('a name with two streams, or a stream of two sources');
+  if (causation !== null && generationIn(causation) === null) {
+    refuse('a causation by no generation');
+  }
   if (observed_at > JUST_BEFORE) refuse('what is observed when recorded');
   if (holdsTime(value)) refuse('a reading of a time');
   const holdsGeneration = numbersIn(value, '').some(([, number]) => {

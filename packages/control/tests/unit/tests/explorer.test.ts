@@ -2,7 +2,11 @@ import type { JsonObject, Kind } from 'src/index';
 
 import { canonicalOf } from '../explorer/canonical';
 import { explore, nextOf, opening } from '../explorer/explore';
-import type { Exploring } from '../explorer/model';
+import {
+  type Exploring,
+  FIRST_GENERATION,
+  type World,
+} from '../explorer/model';
 import { edited, fourEyes, restock, shelf } from '../explorer/samples';
 import { anyCount } from '../explorer/stock';
 import { accepted } from '../fixtures/kinds';
@@ -151,6 +155,13 @@ describe('the explorer', () => {
         },
       },
     ],
+    [
+      'kept in a list',
+      {
+        '/memory/schema/properties/seen': { type: 'array' },
+        [`${OPEN}/seen`]: [{ var: 'generation' }],
+      },
+    ],
     ['bounded', { [PROPOSAL]: { type: 'integer', maximum: 6 } }],
     [
       'copied',
@@ -172,7 +183,7 @@ describe('the explorer', () => {
 
   test.each<[string, JsonObject]>([
     ['proposal', { proposal: 5 }],
-    ['count', { count: 1_000_001 }],
+    ['count', { count: FIRST_GENERATION + 1 }],
   ])(
     'takes no world that confuses a generation and a number: %s',
     (_, input) => {
@@ -206,6 +217,71 @@ describe('the explorer', () => {
     );
   });
 
+  test('a quantity of millions goes out as it is', () => {
+    const exploring = restock();
+    const config = { ...exploring.config, target: 3_000_000 };
+    const broken = ({ pending }: { pending: JsonObject | null }) => {
+      return Number(pending?.order_qty) > 2_500_000 ? 'orders 3000000' : null;
+    };
+    const world = { ...anyCount([0]), broken };
+    const verdict = explore({ ...exploring, config, world });
+    expect(verdict.broken?.what).toBe('orders 3000000');
+  });
+
+  test('takes no quantity as large as a generation', () => {
+    const exploring = restock();
+    const config = { ...exploring.config, target: 2 ** 45 };
+    expect(() => {
+      return explore({ ...exploring, config, world: anyCount([0]) });
+    }).toThrow('a quantity as large');
+  });
+
+  test('the effect of the last change does not confirm this one', () => {
+    type Replay = { last: number; current: number; isFooled: boolean };
+    const initial: Replay = { last: 0, current: 0, isFooled: false };
+    const world: World<Replay> = {
+      initial,
+      moves: ({ world: { last }, memory }) => {
+        const proposal = Number(memory.proposal) || FIRST_GENERATION;
+        const observes = {
+          stream_id: 's',
+          name: 'change.applied',
+          value: {},
+          causation: `line:line_1:${last}`,
+        };
+        return [
+          { label: 'proposes', sends: sent('propose', { change: 'x' }, 'ana') },
+          {
+            label: 'bia approves',
+            sends: sent('approve', { proposal }, 'bia'),
+          },
+          {
+            label: 'caio approves',
+            sends: sent('approve', { proposal }, 'caio'),
+          },
+          {
+            label: 'settles',
+            sends: sent('settle', { outcome: 'done' }, 'bia'),
+          },
+          ...(last ? [{ label: 'records the last effect', observes }] : []),
+        ];
+      },
+      follow: ({ world: now, result: { action, record } }) => {
+        const { generation, decision } = record;
+        if (decision.reason === 'executed') return { ...now, isFooled: true };
+        return action
+          ? { ...now, last: now.current, current: generation }
+          : now;
+      },
+      broken: ({ world: { isFooled } }) => {
+        return isFooled ? 'confirmed by the last change' : null;
+      },
+    };
+    const { broken, reasons } = explore({ ...fourEyes(), world });
+    expect(broken).toBeNull();
+    expect(reasons).toContain('settled');
+  }, 60_000);
+
   test('a deadline of two durations is reached', () => {
     const after = {
       '+': [{ var: 'config.lead_time' }, { var: 'config.max_silence' }],
@@ -226,8 +302,9 @@ describe('the explorer', () => {
     ['a name with two streams', [level({}), level({ stream_id: 'other' })]],
     ['two sources', [level({}), level({ name: 'other' })]],
     ['two sources', [level({}), level({ subject: 'store:2' })]],
-    ['of a generation', [level({ value: { qty: 1_000_001 } })]],
+    ['of a generation', [level({ value: { qty: FIRST_GENERATION + 1 } })]],
     ['observed when', [level({ observed_at: '2026-01-01T10:00:02.000Z' })]],
+    ['a causation', [level({ causation: 'line:line_1:3' })]],
     ['of a time', [level({ value: { at: '2026-01-01T10:00:02.000Z' } })]],
   ])('takes no world that its reduction would change: %s', (what, all) => {
     const moves = () => {
