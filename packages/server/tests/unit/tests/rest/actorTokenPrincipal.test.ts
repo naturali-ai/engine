@@ -474,6 +474,7 @@ describe('Actor token principal', () => {
           toolContext: null,
           actor: null,
           originSession: null,
+          callerContext: {},
         })
       );
       expect(stored?.caps).toEqual(terms.caps);

@@ -138,6 +138,24 @@ export const requestCallerContext = (args: {
   return keys;
 };
 
+/**
+ * A caller context work stores: absent is none, `undefined` when it does not
+ * read, so work holding an entry outside `iam:CallerContext/` holds no
+ * authority.
+ */
+export const readStoredCallerContext = (
+  value: unknown
+): CallerContext | undefined => {
+  if (value === undefined) return {};
+  if (!isStringRecord(value)) return undefined;
+  const prefix = callerContextKey('');
+  return Object.keys(value).every((key) => {
+    return key.startsWith(prefix) && KEY_GRAMMAR.test(key.slice(prefix.length));
+  })
+    ? value
+    : undefined;
+};
+
 /** `context` without any request-context key: only the header asserts one. */
 export const withoutCallerContext = (
   context: Record<string, string> | undefined

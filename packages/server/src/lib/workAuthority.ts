@@ -6,6 +6,7 @@ import {
   type DeniedPrincipal,
   readDeniedPrincipal,
 } from './authorizationDenial';
+import { type CallerContext, readStoredCallerContext } from './callerContext';
 import { isPlainObject } from './plainObject';
 import {
   parseBound,
@@ -110,6 +111,11 @@ export type WorkAuthority = Omit<CredentialTerms, 'pinned'> & {
    * `origin_session_id` (`withOriginSession`). Server-set only.
    */
   originSession: string | null;
+  /**
+   * The `iam:CallerContext/<key>` entries the starting request asserted,
+   * which every check of the work reads; `{}` for none.
+   */
+  callerContext: CallerContext;
 };
 
 export const serializeCap = (cap: AuthorityCap): object => {
@@ -135,6 +141,9 @@ export const serializeWorkAuthority = (authority: WorkAuthority): object => {
     ...(authority.actor ? { actor: authority.actor } : {}),
     ...(authority.originSession
       ? { origin_session: authority.originSession }
+      : {}),
+    ...(Object.keys(authority.callerContext).length > 0
+      ? { caller_context: authority.callerContext }
       : {}),
   };
 };
@@ -272,7 +281,8 @@ const nullableStr = (value: unknown): string | null | undefined => {
   return str(value) ? value : undefined;
 };
 
-type ChainField = 'project' | 'trigger' | 'work' | 'actsFor' | 'toolContext';
+type ChainField =
+  'project' | 'trigger' | 'work' | 'actsFor' | 'toolContext' | 'callerContext';
 type Chain = Pick<
   WorkAuthority,
   ChainField | 'actsForIssuedAt' | 'actor' | 'originSession'
@@ -301,6 +311,7 @@ const parseChain = (value: Record<string, unknown>): Chain | null => {
     toolContext: parseLayer(value.tool_context),
     actor: nullableStr(value.actor ?? null),
     originSession: nullableStr(value.origin_session ?? null),
+    callerContext: readStoredCallerContext(value.caller_context),
   };
   if (!everyFieldRead(chain)) return null;
   const issuedAt = value.acts_for_issued_at;
@@ -393,6 +404,7 @@ const requestChain = (authUser: AuthUser): Omit<Chain, 'project'> => {
     toolContext: authUser.toolContextLayer ?? null,
     actor: authUser.actor ?? null,
     originSession: authUser.originSession ?? null,
+    callerContext: authUser.callerContext,
   };
 };
 
@@ -469,10 +481,27 @@ const chainOf = (chain?: WorkAuthority | null): Omit<Chain, 'project'> => {
       toolContext: null,
       actor: null,
       originSession: null,
+      callerContext: {},
     };
   }
-  const { trigger, work, actsFor, toolContext, actor, originSession } = chain;
-  return { trigger, work, actsFor, toolContext, actor, originSession };
+  const {
+    trigger,
+    work,
+    actsFor,
+    toolContext,
+    actor,
+    originSession,
+    callerContext,
+  } = chain;
+  return {
+    trigger,
+    work,
+    actsFor,
+    toolContext,
+    actor,
+    originSession,
+    callerContext,
+  };
 };
 
 /**
