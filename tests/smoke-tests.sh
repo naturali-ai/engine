@@ -7046,9 +7046,10 @@ expect_cli_error_status 400 create-quota \
   --project-id "$PROJECT_PUBLIC_ID" --scope api_key --metric tokens \
   --window calendar_month --limit 1000
 
-# storage_bytes is a stock, not a flow: it takes window=current, keeps no
-# counter, and refuses a corpus write with 409 rather than 429. Run on its own
-# project so an enforcing byte cap cannot starve the ingest steps above.
+# storage_bytes is a stock, not a flow: it takes window=current, reports the
+# last snapshot's footprint, and refuses a corpus write with 409 rather than
+# 429. Run on its own project so an enforcing byte cap cannot starve the
+# ingest steps above.
 STORAGE_PROJECT_ID=$($NATURALI_ENGINE_CLI create-project \
   --name smoke-storage-quota-project | jq -r '.id')
 if [ -z "$STORAGE_PROJECT_ID" ] || [ "$STORAGE_PROJECT_ID" = "null" ]; then
@@ -7063,8 +7064,9 @@ if [ -z "$STORAGE_QUOTA_ID" ] || [ "$STORAGE_QUOTA_ID" = "null" ]; then
   echo "ERROR: Failed to create storage_bytes quota" >&2
   exit 1
 fi
-if [ "$($NATURALI_ENGINE_CLI get-quota --quota-id "$STORAGE_QUOTA_ID" | jq -r '.current_usage')" != "null" ]; then
-  echo "ERROR: Expected null current_usage on a storage_bytes quota" >&2
+# Never metered: the footprint the cap compares is zero.
+if [ "$($NATURALI_ENGINE_CLI get-quota --quota-id "$STORAGE_QUOTA_ID" | jq -c '.current_usage')" != '{"window_key":"current","count":0,"resets_at":null}' ]; then
+  echo "ERROR: Expected a zero current_usage on an unmetered storage_bytes quota" >&2
   exit 1
 fi
 
