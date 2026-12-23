@@ -27,8 +27,8 @@
     "build": "pnpm generate && tsdown"
   },
   "dependencies": {
-    "@inquirer/input": "^7.0.1",
-    "@inquirer/password": "^7.0.1",
+    "@inquirer/input": "^7.0.2",
+    "@inquirer/password": "^7.0.2",
     "@naturali/engine-sdk": "workspace:*",
     "@ttoss/auth-core": "^0.35.0",
     "commander": "^15.1.0",
@@ -38,7 +38,7 @@
     "@ttoss/config": "^4.0.1",
     "@ttoss/openapi-codegen": "^0.10.2",
     "@types/jest": "^30.0.0",
-    "@types/node": "^26.6.4",
+    "@types/node": "^26.6.12",
     "jest": "^30.5.2",
     "tsdown": "^0.23.11",
     "tsx": "^4.23.16",

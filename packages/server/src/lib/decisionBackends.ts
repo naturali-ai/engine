@@ -120,6 +120,7 @@ const answerWithAgent = async (args: {
   questions: DeciderQuestions;
   input: unknown;
   authority: WorkAuthority | null;
+  onStart: () => Promise<void>;
 }): Promise<DecisionOutcome> => {
   const { text, images } = parseDecisionInput(args.input);
   const frame = renderDeciderFrame({
@@ -150,6 +151,7 @@ const answerWithAgent = async (args: {
     pinnedAgentVersion: args.agentVersion,
     source: args.source,
     outputSchemaOverride: compileAnswerSchema(args.questions),
+    onRecorded: args.onStart,
   });
   const result = await generate.catch((error: unknown) => {
     throw asAnswerError(error);
@@ -161,13 +163,54 @@ const answerWithAgent = async (args: {
   });
 };
 
-export type DecisionEvaluation = {
-  answer: () => Promise<DecisionOutcome>;
-  opaqueFailure: StoredError;
+/**
+ * An admitted evaluation, as data: the queue stores one it starts, so every
+ * worker answers it as the process that admitted it would.
+ */
+export type DecisionRequest = {
+  backend:
+    | { type: 'agent'; id: string; version: number }
+    | { type: 'tool'; id: string };
+  projectIds?: number[];
+  projectId: number;
+  questions: DeciderQuestions;
+  input: unknown;
+  authority: WorkAuthority | null;
+  /** The workload the decision serves, metered on its generation or tool call. */
+  source: string;
+};
+
+/** What a failure of the backend is stored as when it raised none of its own. */
+export const opaqueFailureOf = (request: DecisionRequest): StoredError => {
+  return request.backend.type === 'agent' ? GENERATION_FAILURE : TOOL_FAILURE;
+};
+
+/** Asks the backend. `onStart` is awaited right before the call it bills. */
+export const answerDecision = async (args: {
+  request: DecisionRequest;
+  onStart: () => Promise<void>;
+}): Promise<DecisionOutcome> => {
+  const { onStart, request } = args;
+  const { backend } = request;
+  if (backend.type === 'agent') {
+    return answerWithAgent({
+      ...request,
+      agentPublicId: backend.id,
+      agentVersion: backend.version,
+      onStart,
+    });
+  }
+  await onStart();
+  return {
+    status: 'completed',
+    answers: await answerWithTool({ ...request, toolPublicId: backend.id }),
+    generationId: null,
+    answeredBy: { type: 'tool', id: backend.id, acts_for: null },
+  };
 };
 
 /**
- * Checks the backend can answer, then returns how it will. Every check here
+ * Checks the backend can answer, then returns what asks it. Every check here
  * runs before the decision is written, so a refusal is a `4xx`.
  */
 export const admitDecisionBackend = async (args: {
@@ -184,30 +227,13 @@ export const admitDecisionBackend = async (args: {
    * an eval scorer's.
    */
   source: string;
-}): Promise<DecisionEvaluation> => {
-  const { agent, tool, questions, input } = args;
-  parseDecisionInput(input);
+}): Promise<DecisionRequest> => {
+  const { agent, tool, ...request } = args;
+  parseDecisionInput(args.input);
   if (tool) {
     assertDeciderToolCallable(tool);
     await assertProjectAcceptsWork({ projectId: args.projectId });
-    return {
-      answer: async () => {
-        return {
-          status: 'completed',
-          answers: await answerWithTool({
-            projectId: args.projectId,
-            toolPublicId: tool.publicId,
-            questions,
-            input,
-            authority: args.authority,
-            source: args.source,
-          }),
-          generationId: null,
-          answeredBy: { type: 'tool', id: tool.publicId, acts_for: null },
-        };
-      },
-      opaqueFailure: TOOL_FAILURE,
-    };
+    return { ...request, backend: { type: 'tool', id: tool.publicId } };
   }
   /* istanbul ignore next -- a decision names exactly one backend. */
   if (!agent) {
@@ -221,17 +247,7 @@ export const admitDecisionBackend = async (args: {
   });
   if (breach) throw quotaBreachError(breach);
   return {
-    answer: () => {
-      return answerWithAgent({
-        projectIds: args.projectIds,
-        agentPublicId: agent.publicId,
-        agentVersion: agent.version,
-        questions,
-        input,
-        authority: args.authority,
-        source: args.source,
-      });
-    },
-    opaqueFailure: GENERATION_FAILURE,
+    ...request,
+    backend: { type: 'agent', id: agent.publicId, version: agent.version },
   };
 };
