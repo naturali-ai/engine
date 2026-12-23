@@ -2,8 +2,10 @@ import type { Context } from 'src/Context';
 import { notFound } from 'src/errors';
 import { callerDenied } from 'src/lib/authorizationDenial';
 import { projectSrn } from 'src/lib/srnNames';
+import { resourceTagCheck } from 'src/lib/tags';
 import { TASK_TRANSITION_ACTION, transitionContext } from 'src/lib/taskChecks';
 import { findTask, getTask } from 'src/lib/tasks';
+import { findWorkflow } from 'src/lib/workflows';
 
 import { requireAuth } from './helpers';
 import { requireAllowed } from './resourceAccess';
@@ -47,6 +49,24 @@ const taskSrn = (task: {
   });
 };
 
+type TaggedTask = {
+  workflow_id?: string | null;
+  tags: Record<string, string>;
+  system_tags: Record<string, string>;
+};
+
+/** A task's bags and its workflow's: each node of its name decides on its own. */
+const taskTagCheck = async (task: TaggedTask & { id: string }) => {
+  const workflow = await findWorkflow({ id: task.workflow_id! });
+  if (!workflow) throw taskNotFound(task.id)();
+  return resourceTagCheck({
+    resourceType: 'task',
+    tags: task.tags,
+    systemTags: task.system_tags,
+    parent: { tags: workflow.tags, systemTags: workflow.system_tags },
+  });
+};
+
 /** A transition's check names the transition: `tasks:Transition` is read on it. */
 type TaskAccess = { action: TaskAction } | { transition: string };
 
@@ -69,13 +89,16 @@ export const authorizeTask = async (
 ) => {
   requireAuth(args.ctx);
   const task = await getTask({ id: args.id });
+  const { context, ...bags } = await taskTagCheck(task);
+  const check = checkOf(args);
   await requireAllowed({
     ctx: args.ctx,
     check: {
       projectPublicId: task.project_id!,
-      ...checkOf(args),
+      action: check.action,
+      context: { ...context, ...check.context },
       resource: taskSrn(task),
-      systemTagBags: [task.system_tags],
+      ...bags,
     },
     notFound: taskNotFound(args.id)(),
   });
@@ -92,20 +115,17 @@ export const authorizeTask = async (
  */
 export const mayFireTransition = (args: {
   ctx: Context;
-  task: {
-    id: string;
-    project_id?: string | null;
-    workflow_id?: string | null;
-    system_tags: Record<string, string>;
-  };
+  task: TaggedTask & { id: string; project_id?: string | null };
 }) => {
-  return (transition: string): Promise<boolean> => {
+  const tagCheck = taskTagCheck(args.task);
+  return async (transition: string): Promise<boolean> => {
+    const { context, ...bags } = await tagCheck;
     return args.ctx.authUser!.isAllowed({
       projectPublicId: args.task.project_id!,
       action: TASK_TRANSITION_ACTION,
-      context: transitionContext({ transition }),
+      context: { ...context, ...transitionContext({ transition }) },
       resource: taskSrn(args.task),
-      systemTagBags: [args.task.system_tags],
+      ...bags,
     });
   };
 };

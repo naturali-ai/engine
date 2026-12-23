@@ -58,6 +58,7 @@ paths:
         - $ref: '#/components/parameters/TaskAutomationStatusFilter'
         - $ref: '#/components/parameters/TaskPriorityFilter'
         - $ref: '#/components/parameters/TaskAssigneeFilter'
+        - $ref: './tags.yaml#/components/parameters/TagsQuery'
         - $ref: '#/components/parameters/TaskBlockedFilter'
         - $ref: '#/components/parameters/TaskUpstreamOf'
         - $ref: '#/components/parameters/TaskLinkedFrom'
@@ -258,6 +259,7 @@ paths:
         - $ref: '#/components/parameters/TaskAutomationStatusFilter'
         - $ref: '#/components/parameters/TaskPriorityFilter'
         - $ref: '#/components/parameters/TaskAssigneeFilter'
+        - $ref: './tags.yaml#/components/parameters/TagsQuery'
         - $ref: '#/components/parameters/TaskBlockedFilter'
         - $ref: '#/components/parameters/TaskUpstreamOf'
         - $ref: '#/components/parameters/TaskLinkedFrom'
@@ -485,6 +487,199 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/tasks/{task_id}/tags:
+    get:
+      tags:
+        - Tasks
+      summary: Get task tags
+      description: Returns all tags attached to the task
+      operationId: getTaskTags
+      x-raises:
+        - FORBIDDEN
+        - TASK_NOT_FOUND
+        - TASK_PAYLOAD_INVALID
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: tasks:GetTask
+      x-iam-resource-type: task
+      parameters:
+        - $ref: '#/components/parameters/WorkflowPin'
+        - name: task_id
+          in: path
+          required: true
+          description: Task ID
+          schema:
+            type: string
+            example: 'task_V1StGXR8Z5jdHi6B'
+      responses:
+        '200':
+          description: Task tags
+          content:
+            application/json:
+              schema:
+                $ref: './tags.yaml#/components/schemas/TagBag'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    put:
+      tags:
+        - Tasks
+      summary: Replace task tags
+      description: Replaces all tags on the task with the provided tags (not merged)
+      operationId: replaceTaskTags
+      x-raises:
+        - FORBIDDEN
+        - TASK_NOT_FOUND
+        - TASK_PAYLOAD_INVALID
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: tasks:UpdateTask
+      x-iam-resource-type: task
+      parameters:
+        - $ref: '#/components/parameters/WorkflowPin'
+        - name: task_id
+          in: path
+          required: true
+          description: Task ID
+          schema:
+            type: string
+            example: 'task_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './tags.yaml#/components/schemas/TagBag'
+      responses:
+        '200':
+          description: Tags replaced
+          content:
+            application/json:
+              schema:
+                $ref: './tags.yaml#/components/schemas/TagBag'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    patch:
+      tags:
+        - Tasks
+      summary: Merge task tags
+      description: Merges provided tags into the task's existing tags (existing tags are preserved unless overridden)
+      operationId: mergeTaskTags
+      x-raises:
+        - FORBIDDEN
+        - TASK_NOT_FOUND
+        - TASK_PAYLOAD_INVALID
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: tasks:UpdateTask
+      x-iam-resource-type: task
+      parameters:
+        - $ref: '#/components/parameters/WorkflowPin'
+        - name: task_id
+          in: path
+          required: true
+          description: Task ID
+          schema:
+            type: string
+            example: 'task_V1StGXR8Z5jdHi6B'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './tags.yaml#/components/schemas/TagBag'
+      responses:
+        '200':
+          description: Tags merged
+          content:
+            application/json:
+              schema:
+                $ref: './tags.yaml#/components/schemas/TagBag'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
   /api/v1/tasks/{task_id}/system-tags:
     put:
       tags:
@@ -498,6 +693,7 @@ paths:
       x-raises:
         - FORBIDDEN
         - TASK_NOT_FOUND
+        - TASK_PAYLOAD_INVALID
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: tasks:UpdateTaskSystemTags
@@ -568,6 +764,7 @@ paths:
       x-raises:
         - FORBIDDEN
         - TASK_NOT_FOUND
+        - TASK_PAYLOAD_INVALID
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: tasks:UpdateTaskSystemTags

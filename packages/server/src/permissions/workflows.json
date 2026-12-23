@@ -52,6 +52,21 @@
       "description": "Get a workflow migration with its per-task results"
     },
     {
+      "operationId": "getWorkflowTags",
+      "action": "workflows:GetWorkflow",
+      "description": "Get a workflow's tags"
+    },
+    {
+      "operationId": "replaceWorkflowTags",
+      "action": "workflows:UpdateWorkflow",
+      "description": "Replace a workflow's tags"
+    },
+    {
+      "operationId": "mergeWorkflowTags",
+      "action": "workflows:UpdateWorkflow",
+      "description": "Merge a workflow's tags"
+    },
+    {
       "operationId": "replaceWorkflowSystemTags",
       "action": "workflows:UpdateWorkflowSystemTags",
       "description": "Replace a workflow's system tags (unrestricted credential only)"

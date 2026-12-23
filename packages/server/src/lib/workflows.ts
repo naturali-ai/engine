@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 import { db } from 'src/db';
 import { paginatedList } from 'src/lib/pagination';
+import { registerResourceFieldMap } from 'src/lib/policyCompiler';
 import { toResourceRef } from 'src/lib/resourceVersions';
 import type { VersionedWrite } from 'src/lib/writePrecondition';
 
@@ -8,7 +9,7 @@ import { DomainError, notFound } from '../errors';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
 import type { StoredError } from './storedError';
-import { tagBagsOf } from './tags';
+import { applyTagFilter, mergeTags, tagBagsOf } from './tags';
 import {
   assertDispatchTargetsValid,
   assertWorkflowValid,
@@ -30,6 +31,12 @@ export type {
 } from './workflowsValidation';
 
 const log = createDebug('naturali-engine:workflows');
+
+registerResourceFieldMap({
+  resourceType: 'workflow',
+  publicIdColumn: { column: 'publicId' },
+  tagsColumn: { column: 'tags' },
+});
 
 type WorkflowInstance = InstanceType<(typeof db)['Workflow']> & {
   project?: InstanceType<(typeof db)['Project']>;
@@ -90,17 +97,26 @@ const findWorkflowInstance = async (args: { id: string }) => {
 
 export const listWorkflows = async (args: {
   projectIds: ProjectScope;
+  /** The compiled read policy: only the workflows evaluation allows. */
+  policyWhere: Record<string, unknown>;
+  tags?: Record<string, string>;
   limit?: number;
   cursor?: string;
 }) => {
   log('listWorkflows: projectIds=%o', args.projectIds);
+  const where: Record<string, unknown> = {
+    ...projectScopeWhere({ projectIds: args.projectIds }),
+    ...args.policyWhere,
+  };
+  applyTagFilter({ where, tags: args.tags });
   return paginatedList({
     limit: args.limit,
     cursor: args.cursor,
     filters: {
       projectIds: args.projectIds,
+      tags: args.tags,
     },
-    where: projectScopeWhere({ projectIds: args.projectIds }),
+    where,
     order: [['createdAt', 'DESC']],
     query: ({ where: pageWhere, limit, order }) => {
       return db.Workflow.findAll({
@@ -274,6 +290,33 @@ export const updateWorkflow = async (args: UpdateWorkflowArgs) => {
 
   const updated = await findWorkflowInstance({ id: args.id });
   return mapWorkflow(updated!);
+};
+
+/**
+ * Writes the tag bag alone, answering it: tags are no part of the definition,
+ * so the write archives no version and takes no precondition.
+ */
+export const updateWorkflowTags = async (args: {
+  id: string;
+  tags: Record<string, string>;
+  merge: boolean;
+}): Promise<Record<string, string>> => {
+  log('updateWorkflowTags: id=%s merge=%s', args.id, args.merge);
+  const workflow = await db.Workflow.findOne({ where: { publicId: args.id } });
+  if (!workflow) {
+    throw notFound({
+      noun: 'Workflow',
+      id: args.id,
+      code: 'WORKFLOW_NOT_FOUND',
+    });
+  }
+  const tags = mergeTags({
+    current: workflow.tags,
+    incoming: args.tags,
+    merge: args.merge,
+  });
+  await workflow.update({ tags });
+  return tags;
 };
 
 /** Why deleting the workflow would refuse, or `null` when it would not. */

@@ -1,11 +1,12 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
-import { readTagBag } from 'src/lib/tags';
+import { readTagBag, readTagQuery } from 'src/lib/tags';
 import {
   createWorkflow,
   deleteWorkflow,
   listWorkflows,
   updateWorkflow,
+  updateWorkflowTags,
   type WorkflowState,
   type WorkflowTransition,
 } from 'src/lib/workflows';
@@ -19,7 +20,8 @@ import {
   writePreconditionOf,
 } from './helpers';
 import { resolveListScope } from './listScope';
-import { declareBodyTags, registerSystemTagRoutes } from './tagRoutes';
+import { compileReadPolicy } from './readPolicy';
+import { declareBodyTags, registerTagRoutes } from './tagRoutes';
 import { authorizeWorkflow } from './workflowAccess';
 import { workflowMigrationsRouter } from './workflowMigrations';
 import { workflowVersionsRouter } from './workflowVersions';
@@ -37,14 +39,24 @@ const parseVersionLabel = (raw: unknown): string | undefined => {
  */
 workflowsRouter.get('/workflows', async (ctx: Context) => {
   requireAuth(ctx);
-  const { projectIds } = await resolveListScope({
+  const tags = readTagQuery(ctx.query.tags);
+  const { projectIds, projectPublicId } = await resolveListScope({
     ctx,
     action: 'workflows:ListWorkflows',
     resourceType: 'workflow',
     projectSelector: 'optional',
   });
-  ctx.body = await listWorkflows({
+  const { where: policyWhere, hasAccess } = await compileReadPolicy({
+    ctx,
+    projectPublicId,
     projectIds,
+    action: 'workflows:ListWorkflows',
+    resourceType: 'workflow',
+  });
+  ctx.body = await listWorkflows({
+    projectIds: hasAccess ? projectIds : [],
+    policyWhere,
+    tags,
     ...parsePagination(ctx),
   });
 });
@@ -143,19 +155,29 @@ workflowsRouter.delete('/workflows/:workflow_id', async (ctx: Context) => {
   ctx.status = 204;
 });
 
-registerSystemTagRoutes({
+registerTagRoutes({
   router: workflowsRouter,
-  path: '/workflows/:workflow_id/system-tags',
-  resolve: async ({ ctx }) => {
-    const workflow = await authorizeWorkflow({
+  path: '/workflows/:workflow_id/tags',
+  resolve: ({ ctx, access }) => {
+    return authorizeWorkflow({
       ctx,
-      action: 'workflows:UpdateWorkflow',
+      action:
+        access === 'read'
+          ? 'workflows:GetWorkflow'
+          : 'workflows:UpdateWorkflow',
     });
-    return workflow.id;
   },
-  action: 'workflows:UpdateWorkflowSystemTags',
-  target: ({ resource }) => {
-    return { type: 'workflow', publicId: resource };
+  readTags: async ({ resource }) => {
+    return resource.tags;
+  },
+  writeTags: ({ resource, tags, merge }) => {
+    return updateWorkflowTags({ id: resource.id, tags, merge });
+  },
+  systemTags: {
+    action: 'workflows:UpdateWorkflowSystemTags',
+    target: ({ resource }) => {
+      return { type: 'workflow', publicId: resource.id };
+    },
   },
 });
 
