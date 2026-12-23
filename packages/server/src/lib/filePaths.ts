@@ -156,7 +156,12 @@ export type SystemPath = string & { readonly [systemPathBrand]: true };
  * Each has a release in `SYSTEM_FILE_RELEASES` (`systemFileRelease.ts`), so an
  * owner's delete takes what its module wrote with it.
  */
-export const SYSTEM_MODULES = ['conversations', 'playbooks', 'traces'] as const;
+export const SYSTEM_MODULES = [
+  'channels',
+  'conversations',
+  'playbooks',
+  'traces',
+] as const;
 
 export type SystemModule = (typeof SYSTEM_MODULES)[number];
 

@@ -35,7 +35,9 @@ export const NATURALI_ENGINE_EVENTS = {
   },
   channel: {
     'channels.message_received':
-      'A channel accepted a message, before anything answers it; the payload carries the channel plus `surface`, `address_id`, `session_id` (null when no dialogue is kept) and `message_id`, the provider id. The text is read from the session.',
+      'A channel accepted a message, before anything answers it; the payload carries the channel plus `surface`, `address_id` (null when no address is kept), `session_id` (null when no dialogue is kept) and `message_id`, the provider id. The text is read from the session.',
+    'channels.turn_refused':
+      'An accepted message started no turn, so the contact reads the line of a channel that cannot answer; the payload carries the channel plus `surface`, `address_id`, `session_id`, `message_id` and the `error`, whose `code` says what refused it: a quota, an unpayable spend, a pause or a permission.',
     'channels.delivery_failed':
       'An answer was resent until the channel gave up, and never reached the contact; the payload carries the channel plus `surface`, `address_id`, `session_id`, the `message_id` it answered, `attempts` and the `error`.',
   },

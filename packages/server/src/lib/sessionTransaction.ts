@@ -2,6 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
+import type { SystemTags } from './tags';
 
 const log = createDebug('naturali-engine:sessions');
 
@@ -18,6 +19,7 @@ type SessionFields = {
   inactivityTtlSeconds: number;
   messageDelaySeconds: number | null;
   maxContextMessages: number | null;
+  systemTags?: SystemTags;
   forkedFromSessionId?: number;
   forkedFromPosition?: number | null;
 };
@@ -69,6 +71,7 @@ export const createSessionTransaction = async (args: {
   inactivityTtlSeconds?: number;
   messageDelaySeconds?: number | null;
   maxContextMessages?: number | null;
+  systemTags?: SystemTags;
   transaction: Transaction;
 }): Promise<SessionRow> => {
   return createSessionWithConversation({
@@ -84,6 +87,7 @@ export const createSessionTransaction = async (args: {
       inactivityTtlSeconds: args.inactivityTtlSeconds ?? 0,
       messageDelaySeconds: args.messageDelaySeconds ?? null,
       maxContextMessages: args.maxContextMessages ?? null,
+      ...(args.systemTags && { systemTags: args.systemTags }),
     },
     transaction: args.transaction,
   });

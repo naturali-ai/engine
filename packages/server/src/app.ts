@@ -14,6 +14,7 @@ import type { Context } from './Context';
 import { initializeActivityListener } from './lib/activity';
 import { initializeExceptionsListener } from './lib/exceptionAutoFile';
 import { initializeMemoryRuleListener } from './lib/memoryRuleDispatch';
+import { isModuleBuiltIn } from './lib/optionalModules';
 import { initializePlaybookExecutionListener } from './lib/playbookExecutions';
 import { initializeTriggerEventListener } from './lib/triggerEventDispatch';
 import { initializeDispatcher } from './lib/webhookDispatcher';
@@ -29,6 +30,7 @@ import { requestIdMiddleware } from './middleware/requestId';
 import { unansweredApiRequestMiddleware } from './middleware/unansweredApiRequest';
 import { oauthAuthorizationServer } from './oauth/server';
 import { actorIssuerKeysRouter } from './rest/actorIssuerKeys';
+import { channelHooksRouter } from './rest/channelHooks';
 import { hooksRouter } from './rest/hooks';
 import { restRouter } from './rest/router';
 import { toolAssertionKeysRouter } from './rest/toolAssertionKeys';
@@ -84,6 +86,7 @@ app.use(oauthAuthorizationServer.routes());
 // Public inbound hook receiver — outside /api/v1: HMAC-authenticated, no case
 // transform, excluded from the generated SDK/CLI/MCP surface.
 app.use(hooksRouter.routes());
+if (isModuleBuiltIn('channels')) app.use(channelHooksRouter.routes());
 
 // Public key set tool servers verify tool assertions against.
 app.use(toolAssertionKeysRouter.routes());

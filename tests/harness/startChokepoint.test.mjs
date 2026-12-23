@@ -97,6 +97,17 @@ describe('start chokepoint', () => {
     ]);
   });
 
+  test('only the engine runs a turn as a channel’s, never a route or a tool', () => {
+    // Setting it asks for the agent's start in place of the session's.
+    const setters = sourceFiles.filter((entry) => {
+      return /\bchannelTurn: (?!args\.channelTurn\b)/.test(code(entry));
+    });
+    assert.deepEqual(setters, [
+      'lib/agentContinuation.ts',
+      'lib/channelTurnRun.ts',
+    ]);
+  });
+
   test('a generation is dispatched only from the module that gates it', () => {
     assert.deepEqual(filesCalling('dispatchGeneration'), [
       'lib/agentGeneration.ts',

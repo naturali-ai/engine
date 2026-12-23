@@ -103,6 +103,13 @@ export class ChannelConversation extends Model {
   )
   declare actor: Actor | null;
 
+  /** The surface and id of the latest message, which a later answer is sent to. */
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare surface: string | null;
+
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare lastMessageId: string | null;
+
   /** The kind's own state. */
   @Column({ type: DataType.JSON, allowNull: false, defaultValue: {} })
   declare state: Record<string, unknown>;

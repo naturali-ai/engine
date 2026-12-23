@@ -3,7 +3,12 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { deleteDocument } from './documents';
-import { pathPrefixPattern, type SystemModule, systemPath } from './filePaths';
+import {
+  pathPrefixPattern,
+  type SystemModule,
+  type SystemPath,
+  systemPath,
+} from './filePaths';
 import { deleteFile } from './files';
 import { deleteStorageObjects } from './fileStorage';
 
@@ -11,12 +16,39 @@ const log = createDebug('naturali-engine:systemFileRelease');
 
 const RELEASE_BATCH = 50;
 
+/** Deletes what a module wrote under one directory of its own. */
+const releaseDirectory = async (args: {
+  projectId: number;
+  directory: SystemPath;
+}): Promise<void> => {
+  const { directory } = args;
+  log('releaseDirectory: %s', directory);
+  const files = await db.File.findAll({
+    where: {
+      projectId: args.projectId,
+      path: { [Op.like]: pathPrefixPattern(directory) },
+    },
+    attributes: ['publicId'],
+  });
+  for (const file of files) await deleteFile({ id: file.publicId });
+};
+
 /**
  * How each owner's delete releases what its module wrote under `/.system/`.
  * A caller cannot delete those files itself, so a module without an entry
  * would leave them behind. Each release runs once the owner's rows are gone.
  */
 export const SYSTEM_FILE_RELEASES = {
+  // A contact's media, deleted once read: this takes what a crash left.
+  channels: async (args: {
+    projectId: number;
+    channelPublicId: string;
+  }): Promise<void> => {
+    await releaseDirectory({
+      projectId: args.projectId,
+      directory: systemPath({ module: 'channels', leaf: args.channelPublicId }),
+    });
+  },
   // A fork's messages reference its parent's turn documents, so a document
   // still referenced by a message stays.
   conversations: async (args: { documentIds: number[] }): Promise<void> => {
@@ -51,19 +83,10 @@ export const SYSTEM_FILE_RELEASES = {
     projectId: number;
     casePublicId: string;
   }): Promise<void> => {
-    const directory = systemPath({
-      module: 'playbooks',
-      leaf: args.casePublicId,
+    await releaseDirectory({
+      projectId: args.projectId,
+      directory: systemPath({ module: 'playbooks', leaf: args.casePublicId }),
     });
-    log('playbooks: %s', directory);
-    const files = await db.File.findAll({
-      where: {
-        projectId: args.projectId,
-        path: { [Op.like]: pathPrefixPattern(directory) },
-      },
-      attributes: ['publicId'],
-    });
-    for (const file of files) await deleteFile({ id: file.publicId });
   },
   // The row goes before the object, so no read references bytes mid-delete.
   traces: async (args: { fileIds: number[] }): Promise<void> => {

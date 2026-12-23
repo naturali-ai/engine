@@ -18,6 +18,7 @@ import {
 import { windowOf } from './conversationWindow';
 import { generationPrincipal } from './embeddingAdmission';
 import { emitResourceEvent } from './eventBus';
+import { turnStoring } from './generatedTurnHook';
 import {
   readGenerationProvenance,
   storedProvenance,
@@ -72,6 +73,8 @@ const runAgentGeneration = async (args: {
   authority: WorkAuthority | null;
   authUser: AuthUser | undefined;
   initiatorGenerationId?: string | null;
+  // See `CreateGenerationArgs.channelTurn`.
+  channelTurn?: boolean;
   onRecorded?: GenerationRecorded;
   onTextDelta?: TextDeltaSink;
 }): Promise<InternalGenerationResult> => {
@@ -98,6 +101,7 @@ const runAgentGeneration = async (args: {
     authority: args.authority,
     authUser: args.authUser,
     initiatorGenerationId: args.initiatorGenerationId,
+    channelTurn: args.channelTurn,
     onRecorded: args.onRecorded,
     onTextDelta: args.onTextDelta,
   });
@@ -257,6 +261,14 @@ const storeGeneratedTurn = async (args: {
       withoutReplayed: true,
     }),
     embedAs: await generationPrincipal({ generationId: args.generationId }),
+    within: (transaction) => {
+      return turnStoring({
+        generationId: args.generationId,
+        content,
+        citations: args.output?.citations?.citations ?? [],
+        transaction,
+      });
+    },
   });
 
   if (!message) {
@@ -384,6 +396,8 @@ export const generateConversationMessage = async (args: {
   // a person's own message leaves it unset.
   initiatorGenerationId?: string | null;
   maxContextMessages?: number | null;
+  // See `CreateGenerationArgs.channelTurn`.
+  channelTurn?: boolean;
   // Called once the turn's generation record exists, before the provider is.
   onRecorded?: GenerationRecorded;
   // Called with each delta of the answer's text, for a caller streaming it.
@@ -415,6 +429,7 @@ export const generateConversationMessage = async (args: {
     authority: args.authority,
     authUser: args.authUser,
     initiatorGenerationId: args.initiatorGenerationId,
+    channelTurn: args.channelTurn,
     onRecorded: args.onRecorded,
     onTextDelta: args.onTextDelta,
   });
