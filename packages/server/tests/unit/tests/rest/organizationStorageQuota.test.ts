@@ -339,6 +339,30 @@ describe('Quotas — an organization storage_bytes quota', () => {
       }
     });
 
+    test('a read answers the summed footprint its refusal compares', async () => {
+      const quota = await createOrganizationQuota({});
+      expect(quota.status).toBe(201);
+
+      const read = await admin().get(`/api/v1/quotas/${quota.body.id}`);
+      expect(read.status).toBe(200);
+      expect(read.body.current_usage).toEqual({
+        window_key: 'current',
+        count: expect.any(Number),
+        resets_at: null,
+      });
+      expect(read.body.current_usage.count).toBe(6 * ONE_MB);
+
+      const refused = await uploadFile({
+        token: adminToken,
+        projectPublicId: projectId,
+      });
+      expect(refused.status).toBe(409);
+      // `used` adds the refused write's own 1000 bytes.
+      expect(refused.body.error.meta.used).toBe(
+        read.body.current_usage.count + 1000
+      );
+    });
+
     test('a dataset item write is never refused by it', async () => {
       await createOrganizationQuota({ body: { limit: ONE_MB } });
       const dataset = await authenticatedTestClient(userToken)

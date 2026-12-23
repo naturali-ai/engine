@@ -64,7 +64,7 @@ Counting scope mirrors [API-request metering](./usage.md#api-request-metering) e
 | `provider_system_tags` | object | A `cost_usd` cap counts only providers whose system tags carry a listed value (see [Provider scope](#provider-scope)); `null` = every provider |
 | `exclude_provider_system_tags` | object | Providers whose system tags carry a listed value are left out of a `cost_usd` cap; `null` = none |
 | `on_unpriced`   | string  | `block` \| `allow` — what an `enforce` `cost_usd` quota does over a pricing blackout (see [Unpriced usage](#unpriced-usage)). Defaults to `block`; `null` for metrics with no pricing dependency |
-| `current_usage` | object  | Current fixed-window usage for `requests` and `runs` (`window_key`, `count`, `resets_at`), the window's total for `tokens` and `cost_usd` (what the check compares to `limit`; US dollars for `cost_usd`, over the projects, agent and providers the quota counts), and the count for `triggers` and `channels` (`window_key: current`, `resets_at: null`); `null` for an `actor` quota without `scope_ref` (one budget per actor), `null` for `storage_bytes` (a stored total has no window and no counter — read the footprint from the [storage meter](./usage.md#storage-metering)), and `null` in list responses |
+| `current_usage` | object  | Current fixed-window usage for `requests` and `runs` (`window_key`, `count`, `resets_at`), the window's total for `tokens` and `cost_usd` (what the check compares to `limit`; US dollars for `cost_usd`, over the projects, agent and providers the quota counts), the count for `triggers` and `channels`, and for `storage_bytes` the bytes the project, or every project of the organization, stored at its last [storage snapshot](./usage.md#storage-metering): what a refusal's `current_bytes` (or, for an organization, `used`) adds the refused write to (`window_key: current`, `resets_at: null`); `null` for an `actor` quota without `scope_ref` (one budget per actor), and `null` in list responses |
 | `created_at`    | string  | ISO 8601 creation timestamp                                                       |
 | `updated_at`    | string  | ISO 8601 last-updated timestamp                                                   |
 
@@ -137,7 +137,7 @@ A `channels` quota caps how many [channels](./channels.md) are `active`; a disab
 | Breach | `429 QUOTA_EXCEEDED` | `409 QUOTA_STORAGE_EXCEEDED` |
 | `Retry-After` | seconds until the window resets | not sent |
 | What clears it | the window rolling | deleting stored content |
-| `current_usage` | the window's count or total | `null` |
+| `current_usage` | the window's count or total | the footprint at the last snapshot |
 
 As with [`QUOTA_UNENFORCEABLE`](#unpriced-usage), waiting is no remedy, so `409` and no `Retry-After`. `meta` carries `current_bytes` beside `limit`, no `resets_at`:
 
