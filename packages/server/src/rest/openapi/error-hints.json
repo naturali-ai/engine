@@ -823,6 +823,11 @@
         }
       ]
     },
+    "LOOP_ITEM_ACTOR_INVALID": {
+      "http_status": 422,
+      "hint": "The request was accepted and then could not be carried out. The failure is in the work, not the request shape — read `meta` and the trace for which step failed before retrying.",
+      "routes": []
+    },
     "LOOP_ITEM_TOOL_CONTEXT_INVALID": {
       "http_status": 422,
       "hint": "The request was accepted and then could not be carried out. The failure is in the work, not the request shape — read `meta` and the trace for which step failed before retrying.",

@@ -827,6 +827,7 @@ paths:
         - INTERNAL_ERROR
         - INVALID_TEMPLATE_TOKEN
         - INVALID_TOOL_CONTEXT_KEY
+        - LOOP_ITEM_ACTOR_INVALID
         - LOOP_ITEM_TOOL_CONTEXT_INVALID
         - MAX_STEPS_REACHED
         - MCP_TOOL_ERROR
@@ -905,9 +906,10 @@ paths:
         '400':
           description: >-
             Validation error (e.g. a `tool_context` key that cannot become a
-            header, `metadata` that is not a JSON object, or an
-            `idempotency_key` that is not a non-empty string of at most 255
-            characters). No run is created.
+            header, `metadata` that is not a JSON object, an `actor_id` that
+            names no actor of the orchestration's project
+            (`ACTOR_NOT_FOUND`), or an `idempotency_key` that is not a
+            non-empty string of at most 255 characters). No run is created.
           content:
             application/json:
               schema:
@@ -1302,6 +1304,7 @@ paths:
         - INPUT_MODALITY_UNSUPPORTED
         - INTERNAL_ERROR
         - INVALID_TOOL_CONTEXT_KEY
+        - LOOP_ITEM_ACTOR_INVALID
         - LOOP_ITEM_TOOL_CONTEXT_INVALID
         - MAX_STEPS_REACHED
         - MCP_TOOL_ERROR
@@ -1897,6 +1900,19 @@ components:
             `actor_external_id`, `calling_project_id`) is rejected at write
             time with `INVALID_TOOL_CONTEXT_KEY`. Ignored for other node
             types.
+        item_actor_id:
+          description: >-
+            For loop nodes — the actor each child run serves: JSON Logic
+            evaluated against `{ <item_variable>: <item>, "state": <run state> }`,
+            as `item_tool_context` is. A string names the actor, checked as the
+            run's `actor_id` is; `null` keeps the run's own actor for that
+            item. Anything else fails the item with `LOOP_ITEM_ACTOR_INVALID`,
+            and an actor outside the project with `ACTOR_NOT_FOUND`, before
+            any child starts: under `on_item_error: fail` the node fails, under
+            `collect` the item's entry in `results` carries the error. Ignored
+            for other node types.
+          example:
+            var: item.actor_id
         interval:
           type: string
           description: >
@@ -2646,9 +2662,22 @@ components:
 
             The reserved identity keys (`session_id`, `actor_id`,
             `actor_external_id`) are stripped at generation time — a caller cannot
-            address them from here.
+            address them from here; name the actor with `actor_id` instead.
           example:
             ocaToken: eyJhbGciOiJIUzI1NiJ9.abc
+        actor_id:
+          type: string
+          description: >-
+            The actor this run's tool calls serve, as `actor_id` on a direct
+            tool call: every `tool` node, and every child run a `loop` or
+            `sub_orchestration` node starts, receives `actor_id` and
+            `actor_external_id` as tool context keys, so a
+            `{{context:actor_id}}` header or preset resolves to it. A loop's
+            `item_actor_id` names another actor per item. The actor must belong
+            to the orchestration's project, or the run is refused with `400
+            ACTOR_NOT_FOUND`; the caller needs `actors:GetActor` on it, or `403
+            FORBIDDEN`. No run is created on either refusal.
+          example: actor_abc123
         metadata:
           description: >-
             Caller-supplied key/value metadata attached to the run record for

@@ -124,6 +124,9 @@ export type OrchestrationNode = {
   // loop node — `tool_context` key → JSON Logic over `{ <itemVariable>, state }`,
   // laid over each child's inherited bag (`orchestrationLoopItemContext.ts`).
   itemToolContext?: Record<string, unknown>;
+  // loop node — JSON Logic naming the actor each child run serves; `null` for
+  // an item keeps the run's own (`orchestrationLoopItemContext.ts`).
+  itemActorId?: unknown;
   // poll node — reuses the tool fields above; `exitCondition` is JSON Logic,
   // truthy to stop.
   exitCondition?: unknown;

@@ -405,6 +405,16 @@ export const toStoredToolContext = (
  * session, not supplied by the caller, and are how a downstream tool knows who
  * it acts for. The containment this provides is over *caller* data.
  */
+/**
+ * The actor a stored bag serves. Only the server pins `actor_id` into one: a
+ * caller's is stripped on the way in (`acceptStoredToolContext`).
+ */
+export const servedActorId = (
+  toolContext?: Record<string, string>
+): string | undefined => {
+  return toolContext?.actor_id;
+};
+
 export const filterToolContext = (args: {
   toolContext?: Record<string, string>;
   contextKeys?: string[] | null;
