@@ -1901,6 +1901,51 @@ components:
             Optional list of policy public IDs that further restrict the key's
             permissions
 
+    ChannelResourceProperties:
+      x-naturali-engine-module: channels
+      description: >-
+        Connects a messaging channel within the formation's project. An enabled
+        channel counts toward the `channels` quota.
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - default
+      properties:
+        kind:
+          type: string
+          description: >-
+            One of the kinds `GET /api/v1/channel-kinds` lists; a deployed
+            channel keeps its kind.
+        config:
+          type: object
+          additionalProperties: true
+          description: The fields the kind connects with, none of them secret.
+        credentials:
+          type: object
+          additionalProperties: true
+          description: >-
+            The secrets the kind connects with. Write-only: masked on every read
+            of the template, and sent again when the channel is updated.
+        default:
+          $ref: './channels.yaml#/components/schemas/ChannelDefaultWrite'
+        active:
+          type: boolean
+          default: true
+          description: >-
+            Whether it answers messages. Left out, an update keeps a channel
+            disabled outside the template disabled.
+        max_context_messages:
+          type: integer
+          nullable: true
+          description: Messages of history each turn reads; the session default when null.
+        session_inactivity_ttl_seconds:
+          type: integer
+          nullable: true
+          description: >-
+            How long a conversation's session stays open without a message. Null
+            keeps it open.
+
     ChatResourceProperties:
       description: >-
         Creates a chat within the formation's project, connected either to an AI
@@ -2582,21 +2627,21 @@ components:
             actor rather than a pooled total across all actors.
         metric:
           type: string
-          enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers]
+          enum: [requests, tokens, cost_usd, storage_bytes, runs, triggers, channels]
           description: The metric being capped
         window:
           type: string
           enum: [rolling_1m, rolling_1h, rolling_24h, calendar_month, current]
           description: >-
-            The window over which the metric is aggregated. storage_bytes and
-            triggers cap a stored total rather than a windowed one, so they
+            The window over which the metric is aggregated. storage_bytes,
+            triggers and channels cap a stored total rather than a windowed one, so they
             take current and refuse every other value; current is refused for
             every other metric.
         limit:
           type: number
           description: >-
             The cap. Positive integer for requests/tokens/storage_bytes
-            (bytes)/runs/triggers; fractional allowed for cost_usd.
+            (bytes)/runs/triggers/channels; fractional allowed for cost_usd.
         mode:
           type: string
           default: enforce
@@ -2613,14 +2658,7 @@ components:
             quotas REST contract.
         meter_type:
           type: string
-          enum:
-            [
-              llm_tokens,
-              compute_execution,
-              api_request,
-              storage,
-              tool_execution,
-            ]
+          enum: [llm_tokens, compute_execution, api_request, storage, tool_execution]
           description: >-
             Only for metric cost_usd. The meter this cap answers for; omit it
             and the cap sums every priced meter. See the quotas REST contract.
@@ -2807,7 +2845,8 @@ components:
           pattern: '^[a-z][a-z0-9_]*$'
           description: >
             Resource type. The built-in types are `ai_provider`, `tool`,
-            `agent`, `actor`, `actor_auth_static_code`, `actor_spend_binding`, `api_key`, `chat`, `collection`, `conversation`, `dataset`,
+            `agent`, `actor`, `actor_auth_static_code`, `actor_spend_binding`, `api_key`, `channel` (on a
+            deployment that builds channels in), `chat`, `collection`, `conversation`, `dataset`,
             `dataset_item`, `decider`, `document`, `file`, `guardrail`, `ingestion_rule`,
             `ledger`, `ledger_account`, `memory_store`, `memory`, `memory_rule`, `metadata_schema`,
             `model_route`, `eval`, `oauth_client`, `orchestration`, `playbook`,

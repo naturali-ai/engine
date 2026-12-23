@@ -63,9 +63,11 @@ export const definitionOf = (row: ChannelRow): ChannelDefinition => {
  */
 export const writeRouting = async <T>(args: {
   channelDbId: number;
+  /** One already open, which the write then joins. */
+  transaction?: Transaction;
   write: (transaction: Transaction) => Promise<T>;
 }): Promise<T> => {
-  return db.sequelize.transaction(async (transaction: Transaction) => {
+  const run = async (transaction: Transaction): Promise<T> => {
     await db.Channel.findByPk(args.channelDbId, { transaction, lock: true });
     const written = await args.write(transaction);
     const channel = await db.Channel.findByPk(args.channelDbId, {
@@ -88,7 +90,10 @@ export const writeRouting = async <T>(args: {
       );
     }
     return written;
-  });
+  };
+  return args.transaction
+    ? run(args.transaction)
+    : db.sequelize.transaction(run);
 };
 
 /** What a stored action or surface will not do as its writer may expect. */

@@ -73,6 +73,20 @@ const unlimited = {
   onInterrupted: 'repeat',
 } satisfies Queue;
 
+/** One key's items take a slot each; key 0 has two slots, any other one. */
+const capped = {
+  ...lease,
+  name: 'test_capped',
+  attempts: 2,
+  onInterrupted: 'repeat',
+  cap: {
+    key: `(t."payload" ->> 'key')::integer`,
+    limit: `CASE (t."payload" ->> 'key')::integer WHEN 0 THEN 2 ELSE 1 END`,
+    slot: 't."public_id"',
+    lock: 'projectConcurrency',
+  },
+} satisfies Queue;
+
 const consumer = {
   handle: (args: { item: QueueItem }) => {
     return handle(args);
@@ -99,6 +113,7 @@ const lastHandler = (args: { item: QueueItem; error: { code: string } }) => {
 registerQueue({ ...consumer, queue: repeating, onFailed: lastHandler });
 registerQueue({ ...consumer, queue: once, onFailed: lastHandler });
 registerQueue({ ...consumer, queue: unlimited });
+registerQueue({ ...consumer, queue: capped, onFailed: lastHandler });
 
 const rowOf = async (id: number | null) => {
   return db.QueueItem.findByPk(id as number);
@@ -324,6 +339,97 @@ describe('claim and lease', () => {
     work.open();
     await draining;
     expect((await rowOf(id))?.attempts).toBe(taken.attempts);
+  });
+});
+
+describe('a cap', () => {
+  /** `count` due items of `key`, after every item already enqueued. */
+  const addKey = (args: { key: number; count: number }) => {
+    return enqueueMany({
+      queue: capped,
+      items: Array.from({ length: args.count }, () => {
+        return { payload: { key: args.key } };
+      }),
+    });
+  };
+
+  const claimKeys = async (args: { limit: number }) => {
+    const items = await claim({ queue: capped, ...args });
+    return items.map((item) => {
+      return item.payload.key;
+    });
+  };
+
+  test('a key with no slot left does not hold back the others', async () => {
+    await addKey({ key: 1, count: 8 });
+    expect(await claimKeys({ limit: 1 })).toEqual([1]);
+    await addKey({ key: 2, count: 1 });
+
+    expect(await claimKeys({ limit: 3 })).toEqual([2]);
+  });
+
+  test('a claim that fills keys goes on to the ones with a slot', async () => {
+    await addKey({ key: 1, count: 8 });
+    await addKey({ key: 2, count: 8 });
+    await addKey({ key: 0, count: 8 });
+
+    expect(await claimKeys({ limit: 3 })).toEqual([1, 2, 0]);
+    expect(await claimKeys({ limit: 3 })).toEqual([0]);
+    expect(await claimKeys({ limit: 3 })).toEqual([]);
+  });
+
+  test('concurrent claims never exceed it, and none waits on another for good', async () => {
+    await addKey({ key: 2, count: 6 });
+    await addKey({ key: 1, count: 6 });
+    await addKey({ key: 0, count: 6 });
+    const claims = await Promise.all(
+      Array.from({ length: 6 }, () => {
+        return claimKeys({ limit: 4 });
+      })
+    );
+    const claimed = claims.flat();
+    for (const [key, slots] of [
+      [0, 2],
+      [1, 1],
+      [2, 1],
+    ]) {
+      expect(
+        claimed.filter((value) => {
+          return value === key;
+        }).length
+      ).toBeLessThanOrEqual(slots);
+    }
+  });
+
+  test('what a claim took is returned when it cannot go on', async () => {
+    await addKey({ key: 1, count: 4 });
+    await addKey({ key: 2, count: 1 });
+    let passes = 0;
+    const failing = {
+      ...capped,
+      leaseTtlMs: () => {
+        passes += 1;
+        if (passes > 1) throw new Error('second pass down');
+        return LEASE_TTL_MS;
+      },
+    };
+    const items = await claim({ queue: failing, limit: 2 });
+    expect(passes).toBe(2);
+    expect(items).toHaveLength(1);
+    expect(items[0].payload.key).toBe(1);
+  });
+
+  test('a failed item gives its slot back', async () => {
+    handle = async () => {
+      throw new Error('boom');
+    };
+    await addKey({ key: 1, count: 1 });
+    await drainQueue({ queue: capped });
+    await drainQueue({ queue: capped, now: later(RETRY_DELAY_MS + 1000) });
+    expect(onFailed).toHaveBeenCalledTimes(1);
+
+    await addKey({ key: 1, count: 1 });
+    expect(await claimKeys({ limit: 1 })).toEqual([1]);
   });
 });
 
