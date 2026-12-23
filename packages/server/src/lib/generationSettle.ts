@@ -49,9 +49,19 @@ export type SettleOutcome =
       requiredAction: GenerationRequiredActionWire;
     };
 
+type SettleFence = 'lease' | 'expired' | 'unheld';
+
 /** A running row whose lease lapsed. */
 const expiredLeaseWhere = (now: Date) => {
   return { status: 'running', leaseExpiresAt: { [Op.lt]: now } };
+};
+
+/** A running row no process holds: never started, or its lease lapsed. */
+const unheldWhere = (now: Date) => {
+  return {
+    status: 'running',
+    leaseExpiresAt: { [Op.or]: [null, { [Op.lt]: now }] },
+  };
 };
 
 /** The oldest `limit` generations whose lease lapsed by `now`. */
@@ -144,17 +154,18 @@ const releaseSession = async (args: {
 };
 
 /**
- * The rows a settle may write: still running under this process's lease, or,
- * for the sweep, under a lease that lapsed. Null when this process runs no
- * segment of the generation.
+ * The rows a settle may write: still running under this process's lease; for
+ * the sweep, under a lease that lapsed; for the queue giving a turn up, under
+ * none that holds. Null when this process runs no segment of the generation.
  */
 const fenceWhere = (args: {
   generationId: string;
-  fence: 'lease' | 'expired';
+  fence: SettleFence;
   now?: Date;
 }) => {
-  if (args.fence === 'expired') {
-    return expiredLeaseWhere(args.now ?? new Date());
+  if (args.fence !== 'lease') {
+    const now = args.now ?? new Date();
+    return args.fence === 'expired' ? expiredLeaseWhere(now) : unheldWhere(now);
   }
   const token = segmentLeaseToken(args.generationId);
   return token === undefined ? null : { status: 'running', leaseToken: token };
@@ -203,13 +214,14 @@ export const logSettleFailure = (generationId: string) => {
 /**
  * Settles `generationId` with `outcome`. `fence: 'lease'` (the running
  * segment) needs this process's lease token; `fence: 'expired'` (the sweep)
- * needs a lapsed lease. `effects` are writes only the winner makes, awaited
+ * needs a lapsed lease; `fence: 'unheld'` (the queue) none that holds. `effects`
+ * are writes only the winner makes, awaited
  * before the event announces the record. True when this call settled it.
  */
 export const settleGeneration = async (args: {
   generationId: string;
   outcome: SettleOutcome;
-  fence: 'lease' | 'expired';
+  fence: SettleFence;
   /** The sweep's clock, against which a lease counts as lapsed. */
   now?: Date;
   effects?: () => Array<Promise<unknown>>;

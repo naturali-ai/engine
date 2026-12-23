@@ -57,6 +57,7 @@ describe('agent grant refusal chokepoint', () => {
       'lib/agentToolResolver.ts': 'lib/agentToolSurface.ts',
       'lib/agentToolResolverExternalTools.ts': 'lib/agentToolSurface.ts',
       'lib/mcpTransport.ts': 'lib/agentToolSurface.ts',
+      'lib/queuedTurn.ts': 'lib/agentToolSurface.ts',
       'lib/tools.ts': 'lib/agentToolApprovalContinuation.ts',
       'lib/toolsCall.ts': 'lib/agentToolApprovalContinuation.ts',
       'lib/toolsCallDispatch.ts': 'lib/agentToolApprovalContinuation.ts',

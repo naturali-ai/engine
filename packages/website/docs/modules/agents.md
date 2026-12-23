@@ -648,7 +648,7 @@ curl -X PATCH https://api.example.com/api/v1/agents/agent_xyz \
 </TabItem>
 </Tabs>
 
-`null` (default) inherits the project's `trace_content_mode`; an agent may only tighten (`full` under a `none` project is `400 VALIDATION_FAILED`). Skeleton, usage attribution and cost metering are unaffected; a client-tool pause is unrecoverable after a server restart. Fields: [Traces — Zero-Retention Mode](./traces.md#zero-retention-mode).
+`null` (default) inherits the project's `trace_content_mode`; an agent may only tighten (`full` under a `none` project is `400 VALIDATION_FAILED`). Skeleton, usage attribution and cost metering are unaffected; a client-tool pause, or a background generation not yet started, is unrecoverable after a server restart. Fields: [Traces — Zero-Retention Mode](./traces.md#zero-retention-mode).
 
 ### Single Session Per Actor
 

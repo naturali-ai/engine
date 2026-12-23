@@ -11,7 +11,8 @@ import type { Queue, QueueCap, QueueItem } from './types';
 
 const log = createDebug('naturali-engine:queue');
 
-const INTERRUPTED: StoredError = {
+/** The failure of an item whose worker died. */
+export const INTERRUPTED: StoredError = {
   code: 'INTERRUPTED',
   message: 'The worker running the item stopped before it finished.',
 };

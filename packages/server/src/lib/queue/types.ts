@@ -141,3 +141,10 @@ export type EnqueuedItem = {
   /** Makes the enqueue a no-op while an item with the same key is pending. */
   dedupeKey?: string;
 };
+
+const MAX_RETRY_DELAY_MS = 60_000;
+
+/** A `retryDelayMs` that doubles from two seconds up to a minute. */
+export const doublingRetryDelayMs = (args: { failures: number }): number => {
+  return Math.min(1000 * 2 ** args.failures, MAX_RETRY_DELAY_MS);
+};

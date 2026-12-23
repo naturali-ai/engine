@@ -15,6 +15,7 @@ import {
   listConversationMessages,
   updateConversationTags,
 } from 'src/lib/conversations';
+import { startConversationMessage } from 'src/lib/conversationTurnStart';
 import { mapGeneratedTurn } from 'src/lib/generatedTurn';
 import { NO_PROVENANCE } from 'src/lib/generationProvenance';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
@@ -286,22 +287,16 @@ conversationSubResourcesRouter.post(
     });
 
     if (stream || !wait) {
-      // The reply lands as a conversation message; a failure after the
-      // record exists is on the generation the caller polls.
       await respondAcceptedTurn({
         ctx,
         stream,
         handle: { conversation_id: ctx.params.conversation_id },
         label: 'conversation generate stream',
-        start: async (hooks) => {
-          const result = await generateConversationMessage({
-            ...turn,
-            ...hooks,
-          });
-          return {
-            generationId: result.generationId,
-            traceId: result.traceId,
-          };
+        start: () => {
+          return startConversationMessage(turn);
+        },
+        run: (hooks) => {
+          return generateConversationMessage({ ...turn, ...hooks });
         },
       });
       return;

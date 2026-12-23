@@ -6,6 +6,7 @@ import type { ActsFor } from './actsFor';
 import { redactEvalResultOutputs } from './evaluationPurge';
 import { emitResourceEvent } from './eventBus';
 import { deleteStorageObjects } from './fileStorage';
+import { discardWaitingTurns } from './generationDiscard';
 import { type PersistedGeneration, readWrittenGeneration } from './generations';
 import { type ActingPrincipalType, principalColumns } from './principals';
 import { projectScopeWhere } from './projectScope';
@@ -86,6 +87,7 @@ export const purgeGenerationContent = async (args: {
 
   const alreadyRedacted = gen.contentRedactedAt !== null;
 
+  await discardWaitingTurns({ where: { id: gen.id as number } });
   return db.sequelize.transaction(async (transaction) => {
     await gen.update(
       {
@@ -285,6 +287,8 @@ export const purgeTraceContent = async (args: {
     .filter((fileId): fileId is number => {
       return fileId !== null;
     });
+
+  await discardWaitingTurns({ where: { traceId: traceDbIds } });
 
   // Read the storage locations before the transaction clears the pointers.
   const files =

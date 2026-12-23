@@ -40,7 +40,7 @@
  * It knows no other module: a condition on what is due and a cap are SQL the
  * registering module passes in (`tests/harness/queueBoundary.test.mjs`).
  */
-export { claimItems } from './claim';
+export { claimItems, INTERRUPTED } from './claim';
 export {
   countItems,
   discardItems,
@@ -55,6 +55,7 @@ export { registerQueue } from './registry';
 export { completeItem, renewLease, retryItem, startEffect } from './settle';
 export { type QueueReport, queueStats, queueStatsBy } from './stats';
 export type { Queue, QueueClaim, QueueItem } from './types';
+export { doublingRetryDelayMs } from './types';
 export {
   drainQueue,
   effectiveClaimLimit,

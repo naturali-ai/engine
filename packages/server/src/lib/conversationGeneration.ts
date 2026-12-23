@@ -51,7 +51,7 @@ type InternalGenerationResult =
       requiredAction: NonNullable<GenerationResult['requiredAction']>;
     };
 
-const runAgentGeneration = async (args: {
+const generationRequestOf = (args: {
   agent: InstanceType<(typeof db)['Agent']>;
   conversationId: string;
   snapshotPosition: number;
@@ -73,8 +73,8 @@ const runAgentGeneration = async (args: {
   channelTurn?: boolean;
   onRecorded?: GenerationRecorded;
   onTextDelta?: TextDeltaSink;
-}): Promise<InternalGenerationResult> => {
-  const result = await createGeneration({
+}): CreateGenerationArgs => {
+  return {
     agentId: args.agent.publicId,
     runProjectId: args.runProjectId,
     messages: args.messagesForModel,
@@ -100,6 +100,15 @@ const runAgentGeneration = async (args: {
     channelTurn: args.channelTurn,
     onRecorded: args.onRecorded,
     onTextDelta: args.onTextDelta,
+  };
+};
+
+const runAgentGeneration = async (
+  request: CreateGenerationArgs
+): Promise<InternalGenerationResult> => {
+  const result = await createGeneration({
+    ...request,
+    initiatorGenerationId: request.initiatorGenerationId,
   });
 
   if (result instanceof ReadableStream) {
@@ -351,7 +360,7 @@ export const storeResumedConversationTurn = async (args: {
   });
 };
 
-export const generateConversationMessage = async (args: {
+export type ConversationTurnArgs = {
   conversationId: string;
   agentId: string;
   model?: string;
@@ -383,7 +392,20 @@ export const generateConversationMessage = async (args: {
   onRecorded?: GenerationRecorded;
   // Called with each delta of the answer's text, for a caller streaming it.
   onTextDelta?: TextDeltaSink;
-}): Promise<GenerateConversationMessageResult> => {
+};
+
+/** The generation that answers the conversation as it stands. */
+export const conversationTurnOf = async (
+  args: ConversationTurnArgs
+): Promise<{
+  request: CreateGenerationArgs;
+  /** Stores the completed turn's reply after the messages it read. */
+  store: (turn: {
+    generationId: string;
+    traceId: string;
+    output?: GenerationResult['output'];
+  }) => ReturnType<typeof storeGeneratedTurn>;
+}> => {
   const ctx = await loadGenerationContext({
     conversationId: args.conversationId,
     agentId: args.agentId,
@@ -394,7 +416,7 @@ export const generateConversationMessage = async (args: {
 
   const messagesForModel = await buildConversationHistory({ messages });
 
-  const genResult = await runAgentGeneration({
+  const request = generationRequestOf({
     agent: generatingAgent,
     conversationId: args.conversationId,
     snapshotPosition,
@@ -415,16 +437,23 @@ export const generateConversationMessage = async (args: {
     onTextDelta: args.onTextDelta,
   });
 
-  if (genResult.status !== 'completed') {
-    return genResult;
-  }
+  return {
+    request,
+    store: (turn) => {
+      return storeGeneratedTurn({
+        ...turn,
+        conversation,
+        snapshotPosition,
+        agentId: args.agentId,
+      });
+    },
+  };
+};
 
-  return storeGeneratedTurn({
-    conversation,
-    agentId: args.agentId,
-    snapshotPosition,
-    generationId: genResult.generationId,
-    traceId: genResult.traceId,
-    output: genResult.output,
-  });
+export const generateConversationMessage = async (
+  args: ConversationTurnArgs
+): Promise<GenerateConversationMessageResult> => {
+  const { request, store } = await conversationTurnOf(args);
+  const result = await runAgentGeneration(request);
+  return result.status === 'completed' ? store(result) : result;
 };

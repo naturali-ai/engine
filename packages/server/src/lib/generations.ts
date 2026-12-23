@@ -29,13 +29,11 @@ import {
   appendGenerationStarted,
   type ParentToolCall,
 } from './generationProgress';
-import {
-  NO_PROVENANCE,
-  provenanceColumns,
-  type ProvenanceCounts,
-} from './generationProvenance';
+import type { ProvenanceCounts } from './generationProvenance';
+import { clockColumns, metricColumns } from './generationRecordColumns';
 import {
   newGenerationLease,
+  NO_GENERATION_LEASE,
   startGenerationSegment,
 } from './generationSegment';
 import { findOrCreateTrace, findTraceDbId } from './generationTrace';
@@ -105,13 +103,6 @@ const traceOfNewGeneration = async (helperArgs: {
   });
 };
 
-const clockColumns = (clock: GenerationClock | null) => {
-  return {
-    startedAt: clock?.now ?? new Date(),
-    timezone: clock?.timezone ?? null,
-  };
-};
-
 const commitGenerationWithTrace = async (helperArgs: {
   args: NewGenerationRecord & { inputModalities: string[] };
   agentDbId: number;
@@ -130,7 +121,8 @@ const commitGenerationWithTrace = async (helperArgs: {
     endUser,
     contentColumns,
   } = helperArgs;
-  const lease = newGenerationLease();
+  // One recorded for the queue takes its lease when its turn starts.
+  const lease = args.enqueue ? null : newGenerationLease();
 
   const gen = await db.sequelize.transaction(async (transaction) => {
     const trace = await traceOfNewGeneration({ args, agentDbId, transaction });
@@ -155,20 +147,14 @@ const commitGenerationWithTrace = async (helperArgs: {
         originSessionId: await originSessionColumn(args),
         // Created running is a claim: the creating process holds the lease.
         status: 'running',
-        ...lease,
+        ...(lease ?? NO_GENERATION_LEASE),
         ...clockColumns(args.clock),
         // Zero, not null: its steps are step objects, never the legacy object.
         stepCount: 0,
-        // Not a content column: three integers describing the request, which a
-        // purge and zero-retention both leave standing.
-        toolSurface: args.toolSurface ?? null,
+        ...metricColumns(args),
         // Part types, not content — see the column.
         inputModalities: args.inputModalities,
-        // Pointers, not text — see the column.
-        retrieval: args.retrieval ?? null,
         ...citationColumns(args),
-        // Counts, not content — see the columns.
-        ...provenanceColumns(args.provenance ?? NO_PROVENANCE),
         idempotencyKey: args.idempotency?.key ?? null,
         idempotencyDigest: args.idempotency?.digest ?? null,
         ...attributionColumns(args),
@@ -183,6 +169,7 @@ const commitGenerationWithTrace = async (helperArgs: {
       parentCall: args.parentCall,
       transaction,
     });
+    await args.enqueue?.(transaction);
     return created;
   });
   return { gen, lease };
@@ -235,6 +222,8 @@ type NewGenerationRecord = GenerationAttribution &
     // The clock the turn's instructions rendered from: its instant is the
     // record's `startedAt`. Null for a turn refused before its context.
     clock: GenerationClock | null;
+    // Enqueues the turn, for one the queue starts; else this process runs it.
+    enqueue?: (transaction: Transaction) => Promise<void>;
   };
 
 const insertGenerationRecord = async (args: NewGenerationRecord) => {
@@ -292,7 +281,7 @@ const insertGenerationRecord = async (args: NewGenerationRecord) => {
     endUser,
     contentColumns,
   });
-  startGenerationSegment({ generationId: args.publicId, lease });
+  if (lease) startGenerationSegment({ generationId: args.publicId, lease });
   // After the row commits: the content write checks the row's markers.
   await recordTurnSystem(args);
 

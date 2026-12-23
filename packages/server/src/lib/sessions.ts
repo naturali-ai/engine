@@ -474,6 +474,7 @@ export {
   generateSessionResponse,
   getSessionTags,
   sendSessionMessage,
+  startSessionResponse,
   submitSessionToolOutputs,
   updateSessionTags,
 } from './sessionOperations';

@@ -64,6 +64,23 @@ export const claimPausedGeneration = async (args: {
   return true;
 };
 
+/**
+ * Takes the lease of a generation recorded for the queue, which holds none
+ * until its turn starts. False once it settled: nothing is left to run.
+ */
+export const claimQueuedGeneration = async (args: {
+  publicId: string;
+}): Promise<boolean> => {
+  const lease = newGenerationLease();
+  const [claimed] = await db.Generation.update(
+    { ...lease },
+    { where: { publicId: args.publicId, status: 'running', leaseToken: null } }
+  );
+  if (claimed === 0) return false;
+  startGenerationSegment({ generationId: args.publicId, lease });
+  return true;
+};
+
 export const notAwaitingToolOutputs = (generationId: string): DomainError => {
   return new DomainError(
     'GENERATION_NOT_AWAITING_TOOL_OUTPUTS',
