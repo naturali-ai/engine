@@ -123,15 +123,33 @@ const renumber = (readings: Observation[]): Observation[] => {
   });
 };
 
-/** Generations are only told apart, and the last is the greatest. */
-const rankGenerations = <W>(state: State<W>): Map<number, number> => {
-  const found = new Set<number>();
-  mapLeaves(state, (leaf) => {
+const generationsOf = (value: unknown): number[] => {
+  const found: number[] = [];
+  mapLeaves(value, (leaf) => {
     const generation = generationIn(leaf);
-    if (generation !== null) found.add(generation);
+    if (generation !== null) found.push(generation);
     return leaf;
   });
-  const order = [...found].sort((left, right) => {
+  return found;
+};
+
+/** One in a key or inside a text would keep its number, and match another. */
+const requireInSight = <W>(state: State<W>): void => {
+  const { world, pending, readings, line } = state;
+  const held = [world, pending, readings, line.memory];
+  const written = JSON.stringify(held).match(/\d+/g) ?? [];
+  const { length } = written.filter((digits) => {
+    return Number(digits) > FIRST_GENERATION;
+  });
+  if (length !== generationsOf(held).length) {
+    refuse('a generation in a key or in a text');
+  }
+};
+
+/** Generations are only told apart, and the last is the greatest. */
+const rankGenerations = <W>(state: State<W>): Map<number, number> => {
+  requireInSight(state);
+  const order = [...new Set(generationsOf(state))].sort((left, right) => {
     return left - right;
   });
   return new Map(

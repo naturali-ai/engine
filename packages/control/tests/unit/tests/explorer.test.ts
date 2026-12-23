@@ -236,6 +236,35 @@ describe('the explorer', () => {
     }).toThrow('a quantity as large');
   });
 
+  test.each<[string, (proposal: number) => JsonObject]>([
+    [
+      'a key',
+      (proposal) => {
+        return { [proposal]: true };
+      },
+    ],
+    [
+      'a text',
+      (proposal) => {
+        return { name: `change-${proposal}` };
+      },
+    ],
+  ])('takes no world that hides a generation in %s', (_, hide) => {
+    const world: World<JsonObject> = {
+      initial: {},
+      moves: () => {
+        const sends = sent('propose', { change: 'x' }, 'ana');
+        return [{ label: 'proposes', sends }];
+      },
+      follow: ({ result }) => {
+        return hide(result.record.generation);
+      },
+    };
+    expect(() => {
+      return explore({ ...fourEyes(), world });
+    }).toThrow('a generation in a key or in a text');
+  });
+
   test('the effect of the last change does not confirm this one', () => {
     type Replay = { last: number; current: number; isFooled: boolean };
     const initial: Replay = { last: 0, current: 0, isFooled: false };
