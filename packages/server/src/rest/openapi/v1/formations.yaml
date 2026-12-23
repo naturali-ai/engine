@@ -98,8 +98,9 @@ paths:
       description: >
         Computes a diff between the desired template and the current stack state
         without making any changes. Returns the list of planned actions. With
-        `formation_id`, a `{ "no_echo": true }` placeholder takes that
-        formation's stored value, as on an update.
+        `formation_id`, or `name` naming a formation, a `{ "no_echo": true }`
+        placeholder takes that formation's stored value, as on an update.
+        Sending both `formation_id` and `name` is `400 VALIDATION_FAILED`.
       operationId: planFormation
       x-raises:
         - API_KEY_PROJECT_SCOPE
@@ -131,7 +132,14 @@ paths:
                   type: string
                   description: >-
                     Existing formation ID to compare against. Omit for new
-                    formation planning.
+                    formation planning. Not with `name`.
+                name:
+                  type: string
+                  description: >-
+                    Compare against the formation that holds this name in the
+                    project, as `apply-formation` decides; a name no formation
+                    holds plans a create. Not with `formation_id`.
+                  example: my-agent-stack
                 template:
                   $ref: '#/components/schemas/FormationTemplateInput'
                 parameters:
@@ -168,6 +176,137 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '403':
           description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+
+  /api/v1/formations/apply:
+    post:
+      tags:
+        - Formations
+      summary: Create or update a formation by name
+      description: >
+        Deploys `template` to the formation that holds `name` in the project:
+        creates it (`201`) when no formation holds the name, or updates it
+        (`200`) as `update-formation` does when one does. A project never
+        holds two formations by one name; an apply racing another create of
+        the same name is `409 NAME_CONFLICT`. `plan-formation` with `name`
+        previews the same decision.
+
+
+        A **template-shape** error is refused with `400`. A **deploy** failure
+        is not: the formation is returned with `status: "failed"`, and `error`
+        explains why. Read `status` — a `2xx` here means the deploy was
+        attempted, not that it worked. The `builtin` CLI exits non-zero on
+        that body.
+      operationId: applyFormation
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - FORMATION_INVALID_METADATA
+        - FORMATION_INVALID_PARAMETERS
+        - FORMATION_MISSING_PARAMETERS
+        - FORMATION_REMOVED_RESOURCE_NOT_DELETED
+        - FORMATION_REPLACE_CLEANUP_FAILED
+        - FORMATION_RESOURCE_TYPE_UNREGISTERED
+        - INTERNAL_ERROR
+        - INVALID_TOOL_CONTEXT_KEY
+        - NAME_CONFLICT
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: formations:ApplyFormation
+      x-iam-resource-type: formation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - template
+              additionalProperties: false
+              properties:
+                project_id:
+                  x-naturali-engine-ref: projects
+                  type: string
+                  description: Project ID. Optional when authenticating with a project-scoped API key, which defaults to the key's project; required otherwise.
+                  example: proj_V1StGXR8Z5jdHi6B
+                name:
+                  type: string
+                  description: The formation's name in the project; it decides create or update.
+                  example: my-agent-stack
+                template:
+                  $ref: '#/components/schemas/FormationTemplateInput'
+                parameters:
+                  type: object
+                  additionalProperties:
+                    type: string
+                  description: >
+                    Runtime parameter values that override or supply template
+                    parameter defaults, as on `create-formation`. On an update,
+                    a parameter declared with `use_previous_value: true` may be
+                    omitted to reuse its stored value.
+                  nullable: true
+                metadata:
+                  description: >
+                    Static annotations stored on the formation record, as on
+                    `create-formation`. Omitted on an update, the stored bag is
+                    kept.
+                  allOf:
+                    - $ref: './metadata.yaml#/components/schemas/NullableMetadataBag'
+      responses:
+        '200':
+          description: The formation holding `name`, updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Formation'
+        '201':
+          description: A formation created to hold `name`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Formation'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            Forbidden — either the caller may not apply formations in the
+            project or to the formation holding `name`, or it lacks an action a
+            resource this template declares requires.
+            `error.meta.denied_actions` names every missing action; nothing is
+            applied.
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: Another create took the name while this apply ran
           content:
             application/json:
               schema:
