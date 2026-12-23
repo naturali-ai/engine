@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.196.0](https://github.com/naturali-ai/engine/compare/v0.195.0...v0.196.0) (2026-12-23)
+
+### Features
+
+* **server:** channels, channel routes and addresses behind one kind contract ([#2672](https://github.com/naturali-ai/engine/issues/2672)) ([f80f4ff](https://github.com/naturali-ai/engine/commit/f80f4ff991fcd23820883697b7afea354cdbf4b1))
+
+### BREAKING CHANGES
+
+* **server:** a deployment that turns the modules on cannot register
+  modules named channels, channel-routes or addresses.
+
 # [0.195.0](https://github.com/naturali-ai/engine/compare/v0.194.3...v0.195.0) (2026-12-22)
 
 * chore(deps)!: update @inquirer/input and @inquirer/password to 7.0.1 (#2665) ([fb920a6](https://github.com/naturali-ai/engine/commit/fb920a6a14f33cf8a9a795f6324bcb46b1a16efa)), references [#2665](https://github.com/naturali-ai/engine/issues/2665)
