@@ -1,5 +1,8 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type { db } from 'src/db';
 
+import { isObjectRecord } from './formation-modules/formationSpecLoader';
 import { isOrphanedResource } from './formationsApplyHelpers';
 import {
   type DeployedResource,
@@ -16,8 +19,19 @@ import {
   getFormationModule,
   ownAppliedProperties,
 } from './formationsRegistry';
+import {
+  maskNoEchoProperties,
+  noEchoPropertiesOf,
+  redactResolvedProperties,
+  SENSITIVE_PLACEHOLDER,
+} from './formationsSensitive';
 import { collectDeletionBlockers } from './formationsTeardown';
-import type { PlanChange, ResourceDeclaration } from './formationsTypes';
+import type {
+  ChangedProperty,
+  FormationTemplate,
+  PlanChange,
+  ResourceDeclaration,
+} from './formationsTypes';
 
 // A ref to a not-yet-created resource is left unresolved rather than thrown, so
 // the raw expression surfaces in the plan's `desired` payload instead of
@@ -84,9 +98,75 @@ const driftOf = (args: {
   return driftedFrom({ ...args, live });
 };
 
+// A path under a masked value reads as the mask, never as what it hides.
+const valueAt = (args: {
+  properties: Record<string, unknown>;
+  path: string[];
+}): unknown => {
+  let value: unknown = args.properties;
+  for (const segment of args.path) {
+    if (isDeepStrictEqual(value, SENSITIVE_PLACEHOLDER)) return value;
+    if (!isObjectRecord(value)) return null;
+    value = value[segment];
+  }
+  return value ?? null;
+};
+
+/** Each changed path, its values read from the redacted sides only. */
+const changedPropertiesOf = (args: {
+  paths: string[][];
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+  resourceType: string;
+  comparison: ReturnType<typeof propertyComparisonFor>;
+  noEcho: readonly string[];
+}): ChangedProperty[] => {
+  const redact = (properties: Record<string, unknown>) => {
+    return redactResolvedProperties({
+      resourceType: args.resourceType,
+      properties: args.comparison.comparable(properties),
+      noEcho: args.noEcho,
+    });
+  };
+  const before = redact(args.before);
+  const after = redact(args.after);
+  return args.paths.map((path) => {
+    return {
+      path: path.join('.'),
+      before: valueAt({ properties: before, path }),
+      after: valueAt({ properties: after, path }),
+    };
+  });
+};
+
+const currentOf = (args: {
+  live: LiveState;
+  lastAppliedProperties: Record<string, unknown> | null | undefined;
+}): Record<string, unknown> | null => {
+  if (args.live === 'write-only') return args.lastAppliedProperties ?? null;
+  return typeof args.live === 'object' ? args.live : null;
+};
+
+// A property reading a `no_echo` parameter now or at the last deploy.
+const noEchoOf = (args: {
+  decl: ResourceDeclaration;
+  template: FormationTemplate;
+  deployed: DeployedResource | undefined;
+}): string[] => {
+  return [
+    ...noEchoPropertiesOf({ declaration: args.decl, template: args.template }),
+    ...noEchoPropertiesOf({
+      declaration: args.deployed?.declaration,
+      template: args.deployed?.template,
+    }),
+  ];
+};
+
 export const planResourceChange = async (args: {
   logicalId: string;
   decl: ResourceDeclaration;
+  /** The template `decl` is in, whose `no_echo` parameters it may read. */
+  template: FormationTemplate;
   physicalResourceId: string | undefined;
   projectId: number;
   resolvedParams: Map<string, unknown>;
@@ -98,13 +178,20 @@ export const planResourceChange = async (args: {
 }): Promise<PlanChange> => {
   const { logicalId, decl, physicalResourceId, lastAppliedProperties } = args;
   const resolvedProperties = resolveParamExpressionsForDiff(args);
+  const noEcho = noEchoOf(args);
 
   if (!physicalResourceId) {
     return {
       logicalId,
       resourceType: decl.type,
       action: 'create',
-      diff: { desired: resolvedProperties, current: null },
+      diff: {
+        desired: maskNoEchoProperties({
+          properties: resolvedProperties,
+          noEcho,
+        }),
+        current: null,
+      },
     };
   }
 
@@ -118,7 +205,11 @@ export const planResourceChange = async (args: {
   });
   // The verdict apply takes, from the same inputs: live state never decides
   // the action, so the plan previews what the deploy does.
-  const { merged: desired, changed } = mergeWithPrevious({
+  const {
+    merged: desired,
+    changed,
+    changedPaths,
+  } = mergeWithPrevious({
     resolved: resolvedProperties,
     lastApplied,
     clearable: clearablePropertiesOf(decl.type),
@@ -130,20 +221,28 @@ export const planResourceChange = async (args: {
     physicalResourceId,
     projectId: args.projectId,
   });
+  const current = currentOf({ live, lastAppliedProperties });
   return {
     logicalId,
     resourceType: decl.type,
     physicalResourceId,
-    action: changed ? 'update' : 'no-op',
+    action: changed ? 'update' : 'no_change',
     drifted: driftOf({ live, lastApplied, comparison }),
+    ...(changed
+      ? {
+          changedProperties: changedPropertiesOf({
+            paths: changedPaths,
+            before: lastApplied,
+            after: desired,
+            resourceType: decl.type,
+            comparison,
+            noEcho,
+          }),
+        }
+      : {}),
     diff: {
-      desired,
-      current:
-        live === 'write-only'
-          ? (lastAppliedProperties ?? null)
-          : typeof live === 'object'
-            ? live
-            : null,
+      desired: maskNoEchoProperties({ properties: desired, noEcho }),
+      current: current && maskNoEchoProperties({ properties: current, noEcho }),
     },
   };
 };

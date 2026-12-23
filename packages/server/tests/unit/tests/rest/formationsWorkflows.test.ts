@@ -242,7 +242,7 @@ describe('Formation with workflow resources', () => {
 
       const res = await plan({ formationId, properties });
       expect(res.status).toBe(200);
-      expect(res.body.changes[0].action).toBe('no-op');
+      expect(res.body.changes[0].action).toBe('no_change');
     });
 
     test('a workflow deleted out of band plans as a drifted no-op with no current state', async () => {
@@ -256,7 +256,7 @@ describe('Formation with workflow resources', () => {
       const res = await plan({ formationId, properties });
       expect(res.status).toBe(200);
       expect(res.body.changes[0]).toMatchObject({
-        action: 'no-op',
+        action: 'no_change',
         drifted: true,
         diff: { current: null },
       });

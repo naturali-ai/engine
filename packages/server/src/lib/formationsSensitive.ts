@@ -1,4 +1,5 @@
-import { isRefAttr, parseRefAttr } from './formationsHelpers';
+import { collectParamRefs, isRefAttr, parseRefAttr } from './formationsHelpers';
+import { normalizeDeclaredProperties } from './formationsProperties';
 import { getFormationModule } from './formationsRegistry';
 import type {
   FormationTemplate,
@@ -29,6 +30,49 @@ const redactProperties = (args: {
     if (name in redacted) redacted[name] = SENSITIVE_PLACEHOLDER;
   }
   return redacted;
+};
+
+/**
+ * The top-level properties of `declaration` whose value reads a `no_echo`
+ * parameter of `template`, so what they resolve to holds that value.
+ */
+export const noEchoPropertiesOf = (args: {
+  declaration: ResourceDeclaration | undefined;
+  template: FormationTemplate | undefined;
+}): string[] => {
+  const parameters = args.template?.parameters ?? {};
+  const properties = normalizeDeclaredProperties(
+    args.declaration?.properties ?? {}
+  );
+  return Object.keys(properties).filter((name) => {
+    return collectParamRefs(properties[name]).some((ref) => {
+      return parameters[ref]?.no_echo === true;
+    });
+  });
+};
+
+/** Resolved `properties` with each `noEcho` property masked. */
+export const maskNoEchoProperties = (args: {
+  properties: Record<string, unknown>;
+  noEcho: readonly string[];
+}): Record<string, unknown> => {
+  const masked = { ...args.properties };
+  for (const name of args.noEcho) {
+    if (name in masked) masked[name] = SENSITIVE_PLACEHOLDER;
+  }
+  return masked;
+};
+
+/** Resolved `properties` with credentials and each `noEcho` property masked. */
+export const redactResolvedProperties = (args: {
+  resourceType: string;
+  properties: Record<string, unknown>;
+  noEcho: readonly string[];
+}): Record<string, unknown> => {
+  return maskNoEchoProperties({
+    properties: redactProperties(args),
+    noEcho: args.noEcho,
+  });
 };
 
 /**

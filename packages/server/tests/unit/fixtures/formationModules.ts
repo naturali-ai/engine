@@ -206,7 +206,7 @@ const expectStoredTemplateSettled = async (args: {
     formationId: args.formationId,
     template: read.body.template,
   });
-  expect(change.action).toBe('no-op');
+  expect(change.action).toBe('no_change');
 };
 
 /**

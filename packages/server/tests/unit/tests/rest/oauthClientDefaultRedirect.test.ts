@@ -176,7 +176,7 @@ describe('the deployment default redirect_uri', () => {
           });
         expect(plan.status).toBe(200);
         expect(plan.body.changes).toMatchObject([
-          { logical_id: 'XClient', action: 'no-op' },
+          { logical_id: 'XClient', action: 'no_change' },
         ]);
       }
     );

@@ -386,7 +386,7 @@ describe('Formations — decider resources', () => {
       const change = res.body.changes.find((c: { logical_id: string }) => {
         return c.logical_id === 'Triage';
       });
-      expect(change.action).toBe('no-op');
+      expect(change.action).toBe('no_change');
     });
   });
 

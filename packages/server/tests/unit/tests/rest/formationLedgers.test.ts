@@ -105,7 +105,7 @@ describe('Formations — ledgers and ledger accounts', () => {
     const actions = plan.body.changes.map((change: { action: string }) => {
       return change.action;
     });
-    expect(actions).toEqual(['no-op', 'no-op']);
+    expect(actions).toEqual(['no_change', 'no_change']);
 
     const deleted = await admin().delete(
       `/api/v1/formations/${created.body.id}`
@@ -185,7 +185,7 @@ describe('Formations — ledgers and ledger accounts', () => {
       });
     expect(plan.status).toBe(200);
     expect(plan.body.changes[0]).toMatchObject({
-      action: 'no-op',
+      action: 'no_change',
       drifted: true,
       diff: { current: null },
     });

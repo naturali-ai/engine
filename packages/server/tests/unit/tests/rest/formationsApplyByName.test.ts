@@ -213,7 +213,7 @@ describe('POST /api/v1/formations/apply', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.changes).toEqual([
-        expect.objectContaining({ logical_id: 'Store', action: 'no-op' }),
+        expect.objectContaining({ logical_id: 'Store', action: 'no_change' }),
       ]);
     });
 

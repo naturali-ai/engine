@@ -104,7 +104,7 @@ describe('Formations: tool_context is write-only on a Trigger', () => {
       return c.logical_id === 'MyTrigger';
     });
     expect(triggerChange).toBeDefined();
-    expect(triggerChange.action).toBe('no-op');
+    expect(triggerChange.action).toBe('no_change');
     expect(triggerChange.diff.current).not.toHaveProperty('tool_context');
   });
 

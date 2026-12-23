@@ -3227,27 +3227,37 @@ components:
         action:
           type: string
           description: >-
-            What the deploy does to the resource. An update or no-op is decided
-            against the properties the last deploy applied, never the live
-            ones, so a deploy leaves a change made outside the formation alone
-            unless the template changes that property.
+            What the deploy does to the resource. An update or no_change is
+            decided against the properties the last deploy applied, never the
+            live ones, so a deploy leaves a change made outside the formation
+            alone unless the template changes that property.
           enum:
             - create
             - update
             - delete
-            - no-op
+            - no_change
         physical_resource_id:
           type: string
           description: >-
-            The existing resource's physical ID. Present for update / no-op /
-            delete actions, absent for create.
+            The existing resource's physical ID. Present for update / no_change
+            / delete actions, absent for create.
         drifted:
           type: boolean
           nullable: true
           description: >-
             Whether the live resource differs from what the last deploy
             applied, or no longer exists. `null` when its live state cannot be
-            read. Present for update and no-op actions.
+            read. Present for update and no_change actions.
+        changed_properties:
+          type: array
+          description: >-
+            On an update, each property path whose value differs from what the
+            last deploy applied, nested object fields joined by `.`. A value
+            that is a credential, a write-only property or read from a
+            `no_echo` parameter reads as `{ "no_echo": true }`. Absent for
+            every other action.
+          items:
+            $ref: '#/components/schemas/PlanChangedProperty'
         diff:
           type: object
           description: >-
@@ -3274,13 +3284,33 @@ components:
             `FORMATION_REMOVED_RESOURCE_NOT_DELETED`. Absent when no refusal is
             predicted.
 
+    PlanChangedProperty:
+      type: object
+      required: [path, before, after]
+      properties:
+        path:
+          type: string
+          example: model_settings.temperature
+        before:
+          nullable: true
+          description: The value the last deploy applied; `null` when it set none.
+        after:
+          nullable: true
+          description: The value the deploy applies; `null` when it clears it.
+
     PlanResult:
       type: object
+      required: [changes, has_changes]
       properties:
         changes:
           type: array
           items:
             $ref: '#/components/schemas/PlanChange'
+        has_changes:
+          type: boolean
+          description: >-
+            Whether applying the template would create, update or delete
+            anything: `false` when every change is `no_change`.
         unauthorized_actions:
           type: array
           description: >-

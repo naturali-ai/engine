@@ -113,7 +113,7 @@ describe('The channel formation type', () => {
     });
 
     const settled = await plan(formationId, declared);
-    expect(settled.action).toBe('no-op');
+    expect(settled.action).toBe('no_change');
     expect(settled.diff.current).toMatchObject({
       kind: 'telegram',
       active: false,
@@ -145,7 +145,7 @@ describe('The channel formation type', () => {
     });
     const { formationId, channelId } = await deploy(declared);
     expect(await plan(formationId, declared)).toMatchObject({
-      action: 'no-op',
+      action: 'no_change',
       drifted: false,
     });
 
@@ -153,7 +153,7 @@ describe('The channel formation type', () => {
       .patch(`/api/v1/channels/${channelId}`)
       .send({ default: { action: 'silence' } });
     expect(await plan(formationId, declared)).toMatchObject({
-      action: 'no-op',
+      action: 'no_change',
       drifted: true,
     });
   });
@@ -272,7 +272,7 @@ describe('The channel formation type', () => {
       const read = await project.admin.get(`/api/v1/channels/${channelId}`);
       expect(read.body.max_context_messages).toBe(9);
       expect(await plan(formationId, next)).toMatchObject({
-        action: 'no-op',
+        action: 'no_change',
         drifted: false,
       });
     });

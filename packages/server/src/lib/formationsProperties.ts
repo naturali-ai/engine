@@ -65,17 +65,39 @@ const keepUnresolved = (args: {
   return value;
 };
 
-const differs = (args: {
+// The deepest paths at which two values differ: into objects, never arrays.
+// A pair whose fields all compare equal still differs as a whole.
+const leafPathsBetween = (args: {
+  path: string[];
+  from: unknown;
+  to: unknown;
+}): string[][] => {
+  const { path, from, to } = args;
+  if (isDeepStrictEqual(from, to)) return [];
+  if (!isPlainObject(from) || !isPlainObject(to)) return [path];
+  const keys = [...new Set([...Object.keys(from), ...Object.keys(to)])];
+  const paths = keys.flatMap((key) => {
+    return leafPathsBetween({
+      path: [...path, key],
+      from: from[key],
+      to: to[key],
+    });
+  });
+  return paths.length > 0 ? paths : [path];
+};
+
+/** The property paths at which `to` differs from `from`, through `comparison`. */
+const differingPaths = (args: {
   keys: string[];
   from: Record<string, unknown>;
   to: Record<string, unknown>;
   comparison: PropertyComparison;
-}): boolean => {
+}): string[][] => {
   const from = args.comparison.comparable(args.from);
   const to = args.comparison.comparable(args.to);
-  return args.keys.some((key) => {
-    if (args.comparison.settled.has(key)) return false;
-    return !isDeepStrictEqual(from[key], to[key]);
+  return args.keys.flatMap((key) => {
+    if (args.comparison.settled.has(key)) return [];
+    return leafPathsBetween({ path: [key], from: from[key], to: to[key] });
   });
 };
 
@@ -107,6 +129,8 @@ export const mergeWithPrevious = (args: {
 }): {
   merged: Record<string, unknown>;
   changed: boolean;
+  /** Each path at which `merged` differs from `lastApplied`, as its segments. */
+  changedPaths: string[][];
   snapshot: Record<string, unknown>;
 } => {
   const { resolved, lastApplied, clearable } = args;
@@ -125,7 +149,7 @@ export const mergeWithPrevious = (args: {
       merged[key] = lastApplied[key];
     }
   }
-  const changed = differs({
+  const changedPaths = differingPaths({
     keys: Object.keys(merged),
     from: lastApplied,
     to: merged,
@@ -136,7 +160,12 @@ export const mergeWithPrevious = (args: {
       return !cleared.has(key);
     })
   );
-  return { merged, changed, snapshot };
+  return {
+    merged,
+    changed: changedPaths.length > 0,
+    changedPaths,
+    snapshot,
+  };
 };
 
 /** `live` with each extended property narrowed to the keys `lastApplied` holds. */
@@ -165,10 +194,12 @@ export const driftedFrom = (args: {
   lastApplied: Record<string, unknown>;
   comparison: PropertyComparison;
 }): boolean => {
-  return differs({
-    keys: Object.keys(args.lastApplied),
-    from: declaredKeysOf({ ...args, extended: args.comparison.extended }),
-    to: args.lastApplied,
-    comparison: args.comparison,
-  });
+  return (
+    differingPaths({
+      keys: Object.keys(args.lastApplied),
+      from: declaredKeysOf({ ...args, extended: args.comparison.extended }),
+      to: args.lastApplied,
+      comparison: args.comparison,
+    }).length > 0
+  );
 };
