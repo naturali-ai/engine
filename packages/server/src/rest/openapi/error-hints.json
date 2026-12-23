@@ -128,7 +128,7 @@
     },
     "AI_PROVIDER_ERROR": {
       "http_status": 502,
-      "hint": "The upstream model provider failed, not this server. Check the provider credential and the account behind it (credits, rate limits, model access), then retry with backoff.",
+      "hint": "The upstream model provider failed, not this server. Check the provider credential and the account behind it (credits, rate limits, model access), then retry with backoff. When the message says the response held no call to a required tool, the model ignored a forcing `tool_choice`: make the instructions ask for the tool, choose a model that can be forced, or use `output_schema` when the agent only needs JSON.",
       "routes": []
     },
     "AI_PROVIDER_FUNCTIONALITY_UNSUPPORTED": {

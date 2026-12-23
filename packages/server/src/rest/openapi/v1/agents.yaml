@@ -1809,7 +1809,7 @@ components:
             is left of it, so a turn that arrives with nothing left completes
             with `stop_reason: "max_steps"` instead of calling the model again.
         tool_choice:
-          description: 'Tool choice strategy. Accepts `"auto"`, `"required"`, `"none"` or an object (`{ "type": "tool", "tool_name": "my_tool" }`); any other value is refused with `VALIDATION_FAILED`. A forcing value (`"required"` or the object form) forbids a final assistant message on every step of every turn, including a resumed or continued one, so it requires a `has_tool_call` entry in `stop_conditions` — otherwise the write is refused with `FORCED_TOOL_CHOICE_CANNOT_STOP`. A named tool must be one the agent offers under that resolved name, or the write (or, for names only a tool server lists, the generation) is refused with `AGENT_TOOL_NOT_OFFERED`.'
+          description: 'Tool choice strategy. Accepts `"auto"`, `"required"`, `"none"` or an object (`{ "type": "tool", "tool_name": "my_tool" }`); any other value is refused with `VALIDATION_FAILED`. A forcing value (`"required"` or the object form) forbids a final assistant message on every step of every turn, including a resumed or continued one, so it requires a `has_tool_call` entry in `stop_conditions` — otherwise the write is refused with `FORCED_TOOL_CHOICE_CANNOT_STOP`. A named tool must be one the agent offers under that resolved name, or the write (or, for names only a tool server lists, the generation) is refused with `AGENT_TOOL_NOT_OFFERED`. A model whose vendor refuses forcing (Claude Opus and Sonnet 5.5 and 5.6, Fable 5.1 and 5.2) is asked for the tool instead; an answer without the call fails the generation with `AI_PROVIDER_ERROR` on every model.'
         stop_conditions:
           type: array
           nullable: true
@@ -2385,7 +2385,7 @@ components:
           type: integer
           default: 20
         tool_choice:
-          description: 'Tool choice strategy. Accepts `"auto"`, `"required"`, `"none"` or an object (`{ "type": "tool", "tool_name": "my_tool" }`); any other value is refused with `VALIDATION_FAILED`. A forcing value (`"required"` or the object form) forbids a final assistant message on every step of every turn, including a resumed or continued one, so it requires a `has_tool_call` entry in `stop_conditions` — otherwise the write is refused with `FORCED_TOOL_CHOICE_CANNOT_STOP`. A named tool must be one the agent offers under that resolved name, or the write (or, for names only a tool server lists, the generation) is refused with `AGENT_TOOL_NOT_OFFERED`.'
+          description: 'Tool choice strategy. Accepts `"auto"`, `"required"`, `"none"` or an object (`{ "type": "tool", "tool_name": "my_tool" }`); any other value is refused with `VALIDATION_FAILED`. A forcing value (`"required"` or the object form) forbids a final assistant message on every step of every turn, including a resumed or continued one, so it requires a `has_tool_call` entry in `stop_conditions` — otherwise the write is refused with `FORCED_TOOL_CHOICE_CANNOT_STOP`. A named tool must be one the agent offers under that resolved name, or the write (or, for names only a tool server lists, the generation) is refused with `AGENT_TOOL_NOT_OFFERED`. A model whose vendor refuses forcing (Claude Opus and Sonnet 5.5 and 5.6, Fable 5.1 and 5.2) is asked for the tool instead; an answer without the call fails the generation with `AI_PROVIDER_ERROR` on every model.'
         stop_conditions:
           type: array
           items:
@@ -2662,7 +2662,7 @@ components:
           type: integer
           nullable: true
         tool_choice:
-          description: 'Tool choice strategy. Accepts `"auto"`, `"required"`, `"none"` or an object (`{ "type": "tool", "tool_name": "my_tool" }`); any other value is refused with `VALIDATION_FAILED`. A forcing value (`"required"` or the object form) forbids a final assistant message on every step of every turn, including a resumed or continued one, so it requires a `has_tool_call` entry in `stop_conditions` — otherwise the write is refused with `FORCED_TOOL_CHOICE_CANNOT_STOP`. A named tool must be one the agent offers under that resolved name, or the write (or, for names only a tool server lists, the generation) is refused with `AGENT_TOOL_NOT_OFFERED`.'
+          description: 'Tool choice strategy. Accepts `"auto"`, `"required"`, `"none"` or an object (`{ "type": "tool", "tool_name": "my_tool" }`); any other value is refused with `VALIDATION_FAILED`. A forcing value (`"required"` or the object form) forbids a final assistant message on every step of every turn, including a resumed or continued one, so it requires a `has_tool_call` entry in `stop_conditions` — otherwise the write is refused with `FORCED_TOOL_CHOICE_CANNOT_STOP`. A named tool must be one the agent offers under that resolved name, or the write (or, for names only a tool server lists, the generation) is refused with `AGENT_TOOL_NOT_OFFERED`. A model whose vendor refuses forcing (Claude Opus and Sonnet 5.5 and 5.6, Fable 5.1 and 5.2) is asked for the tool instead; an answer without the call fails the generation with `AI_PROVIDER_ERROR` on every model.'
         stop_conditions:
           type: array
           nullable: true
@@ -3408,7 +3408,9 @@ components:
           description: >-
             Tool choice for this step — `auto`, `required`, `none`, `null`, or
             `{ "type": "tool", "tool_name": "search" }`. Any other value is
-            refused with `VALIDATION_FAILED`.
+            refused with `VALIDATION_FAILED`. A model whose vendor refuses
+            forcing is asked for the tool instead, and an answer without the
+            call fails the generation with `AI_PROVIDER_ERROR`.
         active_tool_ids:
           x-naturali-engine-ref: tools
           type: array

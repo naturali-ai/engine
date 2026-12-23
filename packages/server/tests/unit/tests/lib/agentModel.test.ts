@@ -84,10 +84,10 @@ describe('buildModel', () => {
       buildUnaliasedModel({
         provider: 'anthropic',
         secretValue: 'test-key',
-        model: 'claude-3-5-sonnet-20241022',
+        model: 'claude-opus-5',
       })
     );
-    expect(model.modelId).toBe('claude-3-5-sonnet-20241022');
+    expect(model.modelId).toBe('claude-opus-5');
     expect(model.config.provider).toBe('anthropic.messages');
   });
 
@@ -551,7 +551,7 @@ describe('config values spliced into a provider URL', () => {
 describe('outbound provider requests go through the egress guard', () => {
   test.each([
     ['openai', 'gpt-4o'],
-    ['anthropic', 'claude-3-5-sonnet-20241022'],
+    ['anthropic', 'claude-opus-5'],
     ['google', 'gemini-2.0-flash'],
     ['xai', 'grok-3'],
     ['groq', 'llama-3.3-70b-versatile'],
@@ -788,7 +788,7 @@ describe('buildModel — anthropic with no linked secret', () => {
       buildUnaliasedModel({
         provider: 'anthropic',
         secretValue: null,
-        model: 'claude-sonnet-4-5',
+        model: 'claude-opus-5',
         baseUrl: args.baseUrl,
       })
     );
@@ -836,7 +836,7 @@ describe('buildModel — anthropic with no linked secret', () => {
       { AI_PROVIDER_ALLOW_AMBIENT_CREDENTIALS: 'true', ...FEDERATION_ENV },
       () => {
         const model = build();
-        expect(model.modelId).toBe('claude-sonnet-4-5');
+        expect(model.modelId).toBe('claude-opus-5');
         expect(model.config.fetch).not.toBe(egressGuardedFetch);
         expect(model.config.baseURL).toBe('https://api.anthropic.com/v1');
       }
@@ -873,16 +873,22 @@ describe('Claude Opus 5.6 and Sonnet 5.6', () => {
       })
     );
     const bodies: Record<string, unknown>[] = [];
-    model.config.fetch = async (_url: string, init: { body: string }) => {
-      bodies.push(JSON.parse(init.body));
-      return new Response('{}', { status: 400 });
-    };
-    await expect(
-      model.doGenerate({
-        prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
-        ...args.call,
-      })
-    ).rejects.toThrow();
+    const vendor = jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return new Response('{}', { status: 400 });
+      });
+    try {
+      await expect(
+        model.doGenerate({
+          prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+          ...args.call,
+        })
+      ).rejects.toThrow();
+    } finally {
+      vendor.mockRestore();
+    }
     expect(bodies).toHaveLength(1);
     return bodies[0];
   };
