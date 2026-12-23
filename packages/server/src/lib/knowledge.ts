@@ -331,7 +331,6 @@ const collectScope = async (args: {
   });
   const metadataWhere = compileStructuredWhere({
     filter: scope.metadata,
-    attribute: 'metadata',
     column: DOCUMENT_METADATA_COLUMN,
   });
 

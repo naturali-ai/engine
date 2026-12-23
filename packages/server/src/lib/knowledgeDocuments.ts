@@ -62,7 +62,7 @@ export type DocumentQueryConfig = {
  * The chunk query reaches the bag through its `document` include, so an
  * ordering fragment names that alias rather than the query root.
  */
-export const DOCUMENT_METADATA_COLUMN = '"document"."metadata"';
+export const DOCUMENT_METADATA_COLUMN = 'document.metadata';
 
 export type QueryDocumentResult = {
   id: string;

@@ -42,7 +42,7 @@ const configNames = (keys: string[], ids: string[]): Condition[] => {
     keys.map((key) => {
       return jsonbFn({
         fn: 'extract_path',
-        source: { column: 'config' },
+        column: 'config',
         params: [key],
       });
     }),

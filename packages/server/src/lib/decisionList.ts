@@ -19,7 +19,7 @@ import { timeRangeWhere } from './timeRange';
 const log = createDebug('naturali-engine:decisions');
 
 /** The list roots its query at the `Decision` alias. */
-const DECISION_METADATA_COLUMN = '"Decision"."metadata_jsonb"';
+const DECISION_METADATA_COLUMN = 'Decision.metadata_jsonb';
 
 export const listDecisions = async (args: {
   projectIds?: number[];
@@ -54,7 +54,6 @@ export const listDecisions = async (args: {
     where,
     fragments: compileStructuredWhere({
       filter: args.metadata,
-      attribute: 'metadata',
       column: DECISION_METADATA_COLUMN,
     }),
   });

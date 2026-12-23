@@ -80,7 +80,7 @@ registerResourceFieldMap({
  * alias. Sequelize qualifies the containment halves itself; only the ordering
  * fragments spell the column.
  */
-const DOCUMENT_METADATA_COLUMN = '"Document"."metadata"';
+const DOCUMENT_METADATA_COLUMN = 'Document.metadata';
 
 /**
  * The rows a caller may see, as Sequelize options: the compiled policy, the
@@ -147,7 +147,6 @@ export const listDocuments = async (args: {
 
   const metadataWhere = compileStructuredWhere({
     filter: args.metadata,
-    attribute: 'metadata',
     column: DOCUMENT_METADATA_COLUMN,
   });
 
