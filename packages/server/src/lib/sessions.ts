@@ -414,6 +414,7 @@ export const removeSession = async (args: {
   // Read before the delete: the event carries the session as it stood.
   const record = await readSessionRecord(await sessions.reload(session));
 
+  await cancelDelayedTurn({ sessionId: session.publicId });
   // The session cascades with its conversation.
   await destroyConversation({ conversationId: session.conversationId });
 

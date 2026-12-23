@@ -20,9 +20,11 @@ import {
   type QueueItem,
   replaceItem,
 } from './queue';
-import { decryptValue, encryptValue } from './secrets';
-import { isStringRecord } from './stringBag';
-import { acceptQueuedToolContext } from './toolContextCarrier';
+import {
+  type SealedToolContext,
+  sealToolContext,
+  sealValue,
+} from './queuedSecrets';
 import { storedAuthority, type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:sessions');
@@ -40,55 +42,16 @@ export const sessionTurns = {
   },
 } satisfies Queue;
 
-/** A `tool_context` in the only form an item stores it: `sealToolContext`. */
-export type SealedToolContext = { tool_context: string } | null;
-
-/**
- * A bag may carry a person's credential: it is stored encrypted, and leaves
- * the item once the turn starts or the item fails (`withoutPrivateFields`).
- */
-export const sealToolContext = (
-  toolContext: Record<string, string> | undefined
-): SealedToolContext => {
-  const accepted = acceptQueuedToolContext(toolContext);
-  return accepted
-    ? { tool_context: encryptValue(JSON.stringify(accepted)) }
-    : null;
-};
-
-/** Null for text that is no JSON: the parser's own error quotes the text. */
-const parseBag = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-};
-
-/** The bag an item stores, or undefined for none. */
-export const openToolContext = (
-  payload: Record<string, unknown>
-): Record<string, string> | undefined => {
-  if (typeof payload.tool_context !== 'string') return undefined;
-  const bag = parseBag(decryptValue(payload.tool_context));
-  if (!isStringRecord(bag)) {
-    throw new Error('A queued turn stores a tool_context it cannot read.');
-  }
-  return bag;
-};
-
-/** What a continuation turn tells its agent. */
-export const openMessage = (payload: Record<string, unknown>): string => {
-  return decryptValue(String(payload.message));
-};
+/** What names the work, and nothing it carried. */
+const KEPT_FIELDS = ['kind', 'session_id', 'decision_id'];
 
 /** What an item keeps once its turn starts or it fails: which work it was. */
-export const withoutPrivateFields = (
+export const keptPayload = (
   payload: Record<string, unknown>
 ): Record<string, unknown> => {
   return Object.fromEntries(
     Object.entries(payload).filter(([key]) => {
-      return key !== 'tool_context' && key !== 'message';
+      return KEPT_FIELDS.includes(key);
     })
   );
 };
@@ -127,7 +90,8 @@ export const postponeDelayedTurn = async (
       from_generation: args.authUser?.fromGeneration ?? null,
       tool_call: args.authUser?.toolCall ?? null,
       causation_chain: currentCausationChain(),
-      authority: await storedAuthority(args),
+      // Sealed whole: it holds an IAM token's own `tool_context` layer.
+      authority: sealValue(await storedAuthority(args)),
       ...sealToolContext(args.toolContext),
     },
   });
@@ -186,7 +150,7 @@ export const leaveContinuationTurn = async (args: {
         ...item.payload,
         kind: 'continuation_turn',
         // It may carry a tool's output, which an agent may retain nowhere.
-        message: encryptValue(message),
+        message: sealValue(message),
       },
     });
   });

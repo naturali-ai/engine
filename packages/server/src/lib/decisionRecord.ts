@@ -10,8 +10,8 @@ import { enqueueHeldWork, settleHeldWork } from './decisionHeldWork';
 import { decisionSourceResource } from './decisionSource';
 import { emitResourceEvent } from './eventBus';
 import type { ListOrderItem, ListWhere } from './pagination';
+import type { SealedToolContext } from './queuedSecrets';
 import { makeResourceAccessor } from './resourceAccessor';
-import type { SealedToolContext } from './sessionTurnQueue';
 import { rowSrn } from './srnNames';
 import type { StoredError } from './storedError';
 

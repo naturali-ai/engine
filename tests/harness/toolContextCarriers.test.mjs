@@ -75,7 +75,7 @@ describe('tool_context carriers', () => {
    * A queued turn holds its bag encrypted in the item's payload, which no read
    * returns, until the turn runs or fails.
    */
-  const SEALS_THE_BAG = ['sessionTurnQueue.ts'];
+  const SEALS_THE_BAG = ['queuedSecrets.ts'];
 
   test('a queued turn takes its bag through the ingress, encrypted', () => {
     for (const entry of SEALS_THE_BAG) {
@@ -84,6 +84,32 @@ describe('tool_context carriers', () => {
       assert.match(source, /\btool_context:\s*encryptValue\(/);
       assert.equal(source.match(/\btool_context\s*:/g).length, 2);
     }
+  });
+
+  /**
+   * A serialized authority holds an IAM token's layer, so a module that queues
+   * work puts one in an item only through `sealValue`.
+   */
+  const AUTHORITY_OUTSIDE_THE_SEAL = {
+    'documentIngestionQueue.ts': 'its item holds the authority in plain text',
+    'orchestrationEngine.ts': "it is stored on the run's row, not in the item",
+  };
+
+  test('an authority enters a queued item only sealed', () => {
+    const unsealed = fs
+      .readdirSync(libDir)
+      .filter((entry) => {
+        return entry.endsWith('.ts');
+      })
+      .filter((entry) => {
+        const source = code(path.join(libDir, entry));
+        const queues = /\b(enqueue|enqueueMany|replaceItem)\(/.test(source);
+        const plain = source
+          .replace(/sealValue\(\s*await storedAuthority\(/g, '')
+          .includes('storedAuthority(');
+        return queues && plain;
+      });
+    assert.deepEqual(unsealed.sort(), Object.keys(AUTHORITY_OUTSIDE_THE_SEAL));
   });
 
   /** Source with comments dropped, so prose naming the field is not a hit. */

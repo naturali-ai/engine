@@ -3,11 +3,8 @@ import type { Transaction } from './dbTransaction';
 import { chainSettlementOf } from './decisionChain';
 import type { DecisionRow } from './decisionRecord';
 import { kickQueue } from './queue';
-import {
-  enqueueSettledDecision,
-  type SealedToolContext,
-  sessionTurns,
-} from './sessionTurnQueue';
+import type { SealedToolContext } from './queuedSecrets';
+import { enqueueSettledDecision, sessionTurns } from './sessionTurnQueue';
 
 /**
  * What waits on a decision, and how it goes on once the decision settles. An

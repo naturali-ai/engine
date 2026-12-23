@@ -118,6 +118,9 @@ registerQueue({
   failedPayload: ({ n }) => {
     return { n };
   },
+  isFinal: (error) => {
+    return error instanceof Error && error.message === 'final';
+  },
 });
 registerQueue({ ...consumer, queue: once, onFailed: lastHandler });
 registerQueue({ ...consumer, queue: unlimited });
@@ -542,6 +545,17 @@ describe('attempts', () => {
     expect(failed?.failures).toBe(2);
     expect(failed?.failedAt).not.toBeNull();
     expect(await claim({ now: later(1e9) })).toEqual([]);
+  });
+
+  test('an error its consumer calls final ends the item at its first failure', async () => {
+    handle = async () => {
+      throw new Error('final');
+    };
+    const { id } = await add();
+    await drainQueue({ queue: repeating });
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    expect(onFailed.mock.calls[0][0].item.effectStarted).toBe(false);
+    expect((await rowOf(id))?.failedAt).not.toBeNull();
   });
 
   test('a last handler that throws runs again, and the handler does not', async () => {

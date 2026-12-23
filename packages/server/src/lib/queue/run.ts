@@ -64,16 +64,26 @@ const lastConsumer = (args: {
   return failures >= consumer.queue.attempts ? consumer : null;
 };
 
-const attempt = async (args: RunArgs): Promise<StoredError | null> => {
+type Failure = {
+  error: StoredError;
+  /** No later attempt can end otherwise. */
+  final: boolean;
+};
+
+const attempt = async (args: RunArgs): Promise<Failure | null> => {
+  const { consumer, item } = args;
   try {
-    await args.consumer.handle({ item: args.item });
+    await consumer.handle({ item });
     return null;
   } catch (error) {
-    return toStoredError({
-      error,
-      opaque: INTERNAL_FAILURE,
-      label: `queue ${args.consumer.queue.name}`,
-    });
+    return {
+      error: toStoredError({
+        error,
+        opaque: INTERNAL_FAILURE,
+        label: `queue ${consumer.queue.name}`,
+      }),
+      final: hasLastHandler(consumer) && consumer.isFinal?.(error) === true,
+    };
   }
 };
 
@@ -87,17 +97,18 @@ const runHeld = async (args: RunArgs): Promise<void> => {
     return;
   }
 
-  const error = await attempt(args);
-  if (error === null) {
+  const failure = await attempt(args);
+  if (failure === null) {
     if (await completeItem({ item })) await consumer.onCompleted?.({ item });
     return;
   }
 
+  const { error } = failure;
   const failures = item.failures + 1;
   const effectStarted = await hasStartedEffect({ item });
   const last = lastConsumer({
     consumer,
-    failures: effectStarted ? Infinity : failures,
+    failures: effectStarted || failure.final ? Infinity : failures,
   });
   if (!last) {
     const availableAt = nextAttemptAt({ ...args, failures });

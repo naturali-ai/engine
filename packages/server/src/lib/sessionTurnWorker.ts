@@ -30,15 +30,14 @@ import {
   registerQueue,
   startEffect as startItemEffect,
 } from './queue';
+import { openToolContext, openValue } from './queuedSecrets';
 import { generateSessionResponse } from './sessionOperations';
 import {
   causationChainOf,
+  keptPayload,
   leaveContinuationTurn,
-  openMessage,
-  openToolContext,
   sessionTurns,
   toolCallOf,
-  withoutPrivateFields,
 } from './sessionTurnQueue';
 import type { StoredError } from './storedError';
 import { parseWorkAuthority } from './workAuthority';
@@ -51,15 +50,25 @@ const textOrNull = (value: unknown): string | null => {
   return typeof value === 'string' ? value : null;
 };
 
+/** Refusals of a state that passes, beside a limit or a service that is down. */
+const PASSING_CODES: ReadonlySet<string> = new Set([
+  'GENERATION_ALREADY_IN_PROGRESS',
+  'PROJECT_PAUSED',
+  'CONVERSATION_POSITION_CONFLICT',
+]);
+
+const PASSING_STATUSES: ReadonlySet<number> = new Set([429, 502, 503]);
+
 /**
- * Whether the turn was refused as the request that asked for it would be (the
- * session closed, a quota spent): asked again it is refused again. A busy
- * session is not refused, only not free yet.
+ * Whether the work was refused for a reason that stands (the session closed,
+ * its agent deleted): asked again it is refused again. A failure that is not a
+ * refusal may pass.
  */
-const isRefusal = (error: unknown): boolean => {
+const isStandingRefusal = (error: unknown): boolean => {
   return (
     error instanceof DomainError &&
-    error.code !== 'GENERATION_ALREADY_IN_PROGRESS'
+    !PASSING_CODES.has(error.code) &&
+    !PASSING_STATUSES.has(error.httpStatus)
   );
 };
 
@@ -78,19 +87,19 @@ const runTurn = async (args: {
       await startItemEffect({
         queue: sessionTurns,
         item,
-        payload: withoutPrivateFields(item.payload),
+        payload: keptPayload(item.payload),
       });
       recorded = true;
     });
   } catch (error) {
-    if (!recorded && !isRefusal(error)) throw error;
+    if (!recorded) throw error;
     log('runTurn: item=%s ended %o', item.publicId, loggableError(error));
   }
 };
 
 const runDelayedTurn = async (item: QueueItem): Promise<void> => {
   const { payload } = item;
-  const authority = parseWorkAuthority(payload.authority);
+  const authority = parseWorkAuthority(openValue(payload.authority));
   const sessionId = String(payload.session_id);
   await runTurn({
     item,
@@ -196,7 +205,7 @@ const runContinuationTurn = async (item: QueueItem): Promise<void> => {
         projectInternalId: row.projectId,
         sessionPublicId: row.sourceSessionId,
         initiatorGenerationId: row.sourceId,
-        message: openMessage(item.payload),
+        message: String(openValue(item.payload.message)),
         messageKey: `continuation:${row.publicId}`,
         authority: await resolveContinuationAuthority({ item: workOf(row) }),
         toolContext: openToolContext(item.payload),
@@ -262,7 +271,8 @@ registerQueue({
   queue: sessionTurns,
   handle: run,
   onFailed: giveUp,
-  failedPayload: withoutPrivateFields,
+  failedPayload: keptPayload,
+  isFinal: isStandingRefusal,
   retryDelayMs: ({ failures }) => {
     return Math.min(1000 * 2 ** failures, MAX_RETRY_DELAY_MS);
   },

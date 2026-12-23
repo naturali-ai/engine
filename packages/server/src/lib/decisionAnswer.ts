@@ -31,7 +31,7 @@ import {
 import { describeViolations, schemaViolations } from './jsonSchemaValidator';
 import { isPlainObject } from './plainObject';
 import type { RequestPrincipal } from './principals';
-import { sealToolContext } from './sessionTurnQueue';
+import { sealToolContext } from './queuedSecrets';
 import { sanitizeCallerToolContext } from './toolContext';
 
 const log = createDebug('naturali-engine:decisions');

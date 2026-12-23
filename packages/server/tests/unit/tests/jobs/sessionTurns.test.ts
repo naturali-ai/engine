@@ -260,12 +260,71 @@ describe('a delayed turn', () => {
     expect(await items()).toHaveLength(0);
   });
 
+  test("its caller's stored authority waits encrypted, and is restored whole", async () => {
+    const key = await post('/api-keys', {
+      name: 'mint',
+      project_id: projectId,
+    });
+    const minted = await authenticatedTestClient(key.key)
+      .post('/api/v1/iam/tokens')
+      .send({
+        policy: { statement: [{ effect: 'Allow', action: ['*'] }] },
+        tool_context: { layer: CREDENTIAL },
+      });
+    expect({ status: minted.status, body: minted.body }).toMatchObject({
+      status: 201,
+    });
+    const session = await openDelayed();
+    const res = await authenticatedTestClient(minted.body.token)
+      .post(`/api/v1/sessions/${session.id}/messages`)
+      .send({ message: 'hello' });
+    expect(res.status).toBe(201);
+    expect(JSON.stringify(await items())).not.toContain(CREDENTIAL);
+
+    await drain(DUE);
+    const row = await db.Session.findOne({ where: { publicId: session.id } });
+    const generation = await db.Generation.findOne({
+      where: { sessionId: row!.id as number },
+    });
+    expect(generation!.authority).toMatchObject({
+      tool_context: { layer: CREDENTIAL },
+    });
+  });
+
+  test('a refusal that may pass is asked again, and one that stands is kept as failed', async () => {
+    const session = await openDelayed();
+    await say(session, { message: 'hello' });
+    const pause = (action: string) => {
+      return asAdmin().post(`/api/v1/projects/${projectId}/${action}`).send({});
+    };
+    expect((await pause('pause')).status).toBe(200);
+    await drain(DUE);
+    expect((await items())[0]).toMatchObject({ failures: 1, failedAt: null });
+    expect((await pause('resume')).status).toBe(200);
+    await drain(DUE + LEASE_MS);
+    expect(await generationsOf(session)).toHaveLength(1);
+
+    const expired = await openDelayed();
+    await say(expired, { message: 'hello' });
+    await db.Session.update(
+      { inactivityTtlSeconds: 1, lastActivityAt: new Date(0) },
+      { where: { publicId: expired.id } }
+    );
+    await drain(DUE);
+    const [failed] = await items();
+    expect(failed.failedAt).not.toBeNull();
+    expect(failed.error).toMatchObject({ code: 'SESSION_EXPIRED' });
+    expect(failed.payload).toEqual({
+      kind: 'delayed_turn',
+      session_id: expired.id,
+    });
+  });
+
   test('one whose session is gone ends', async () => {
     const session = await openDelayed();
     await say(session, { message: 'bye' });
     const res = await asAdmin().delete(`/api/v1/sessions/${session.id}`);
     expect(res.status).toBe(204);
-    expect(await drain(DUE)).toBe(1);
     expect(await items()).toHaveLength(0);
     expect(stub.completions).toHaveLength(0);
   });
@@ -453,7 +512,7 @@ describe("a delayed turn's tool_context", () => {
     const session = await sayWithBag();
     await end(session.id);
     await drain(DUE);
-    expect(await items()).toHaveLength(0);
+    expect(await stored()).not.toContain('tool_context');
     expect(stub.completions).toHaveLength(0);
   });
 

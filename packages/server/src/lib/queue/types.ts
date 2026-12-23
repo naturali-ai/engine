@@ -109,6 +109,8 @@ export type LimitedConsumer = ConsumerBase & {
    * idempotent.
    */
   onFailed: (args: { item: QueueItem; error: StoredError }) => Promise<void>;
+  /** Whether no later attempt can end otherwise: the item fails at once. */
+  isFinal?: (error: unknown) => boolean;
   /**
    * What an item kept as failed keeps of its payload, for a queue whose payload
    * holds what must not outlive the work; all of it when omitted.
