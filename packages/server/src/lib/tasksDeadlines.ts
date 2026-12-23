@@ -16,9 +16,10 @@ const log = createDebug('naturali-engine:tasks');
 
 const LEASE_TTL_MS = 60_000;
 
+/** Repeats a deadline until it passes: none is dropped. */
 export const taskDeadlineQueue = {
   name: 'task_deadlines',
-  attempts: 5,
+  attempts: 'unlimited',
   onInterrupted: 'repeat',
   leaseTtlMs: () => {
     return LEASE_TTL_MS;

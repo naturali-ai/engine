@@ -1,8 +1,5 @@
 /** What runs the items a task keeps on the internal queue. */
-import createDebug from 'debug';
-
 import { runWithCausationChain } from './eventCausation';
-import { loggableError } from './loggableError';
 import {
   discardItems,
   type Queue,
@@ -22,26 +19,25 @@ import {
   taskRunWaitQueue,
 } from './tasksQueue';
 
-const log = createDebug('naturali-engine:tasks');
-
 /** Claimed per drain; a dispatch may hold its place for as long as a turn. */
 const BATCH = 20;
 const DISPATCH_INTERVAL_MS = 1000;
 const RETRY_BASE_MS = 5000;
+const RETRY_MAX_MS = 300_000;
 
 const batch = () => {
   return BATCH;
 };
 
 const retryDelayMs = ({ failures }: { failures: number }) => {
-  return RETRY_BASE_MS * 2 ** (failures - 1);
+  return Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS);
 };
 
 /** The task records the failure; the item, which holds credentials, is dropped. */
 const abandon = async (args: { queue: Queue; item: QueueItem }) => {
   const { item, queue } = args;
   await abandonStateAutomation({ payload: readDispatchPayload(item.payload) });
-  await discardItems({ queue, groups: item.group ? [item.group] : [] });
+  await discardItems({ queue, groups: [String(item.group)] });
 };
 
 registerQueue({
@@ -86,9 +82,6 @@ registerQueue({
     return passTaskDeadline({ payload: item.payload });
   },
   retryDelayMs,
-  onFailed: async ({ item, error }) => {
-    log('deadline %s dropped %o', item.publicId, loggableError(error));
-  },
   worker: {
     batch,
     intervalMs: 5000,

@@ -39,10 +39,6 @@ const log = createDebug('naturali-engine:tasks');
  * these stay reachable only from the routes.
  */
 
-const notFoundTask = (id: string) => {
-  return notFound({ noun: 'Task', id, code: 'TASK_NOT_FOUND' });
-};
-
 /** Runs `write` on the task's locked row: no move, begin or retry interleaves. */
 const withLockedTask = <T>(args: {
   id: string;
@@ -57,7 +53,9 @@ const withLockedTask = <T>(args: {
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
-    if (!task) throw notFoundTask(args.id);
+    if (!task) {
+      throw notFound({ noun: 'Task', id: args.id, code: 'TASK_NOT_FOUND' });
+    }
     return args.write({ task, transaction });
   });
 };
@@ -119,12 +117,11 @@ export const pauseTask = async (args: {
   });
 
   const refreshed = await findTaskInstance({ id: args.id });
-  if (!refreshed) throw notFoundTask(args.id);
-  const mapped = await presentTask({ task: refreshed });
+  const mapped = await presentTask({ task: refreshed! });
   if (!paused) return mapped;
   await emitTaskEvent({
     type: 'tasks.paused',
-    projectId: refreshed.projectId,
+    projectId: refreshed!.projectId,
     task: mapped,
   });
   return mapped;
@@ -150,7 +147,9 @@ export const resumeTask = async (args: {
   log('resumeTask: id=%s', args.id);
 
   const task = await findTaskInstance({ id: args.id });
-  if (!task) throw notFoundTask(args.id);
+  if (!task) {
+    throw notFound({ noun: 'Task', id: args.id, code: 'TASK_NOT_FOUND' });
+  }
   if (!isTaskPaused(task)) throw notPaused(args.id);
   // The project's resume hands back every task its pause holds; lifting one
   // under it would restart the dispatch the project's pause suppressed.

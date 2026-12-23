@@ -496,6 +496,34 @@ describe('a dispatched run', () => {
     expect(await runsOf(sleepingOrchestrationId)).toBe(before + 1);
   });
 
+  test('is given up as failed once the deliveries of its wait run out', async () => {
+    const taskId = await workingTask(dispatchOf(sleepingOrchestrationId));
+    const run = await runOf(taskId);
+    const spy = jest
+      .spyOn(tasksAutomationModule, 'settleRunWait')
+      .mockRejectedValue(new Error('database gone'));
+    try {
+      await post(`orchestration-runs/${run.publicId}/cancel`, {});
+      await flushTaskAutomations();
+      for (let hour = 1; hour < taskRunWaitQueue.attempts; hour += 1) {
+        await drainQueue({
+          queue: taskRunWaitQueue,
+          now: new Date(Date.now() + hour * HOUR_MS),
+        });
+      }
+    } finally {
+      spy.mockRestore();
+    }
+    const task = await readTask(taskId);
+    expect(task.state).toBe('working');
+    expect(task.automation_status).toBe('failed');
+    expect(task.active_dispatch).toMatchObject({
+      id: run.publicId,
+      status: 'failed',
+    });
+    expect(await waitsFor(run.id as number)).toBe(0);
+  });
+
   test('failed with a retry left, is started again', async () => {
     const before = await runsOf(sleepingOrchestrationId);
     const taskId = await workingTask({
