@@ -2,7 +2,6 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
-import { resumedAuthority } from './authorityNarrowing';
 import type { Transaction } from './dbTransaction';
 import { assertProjectAcceptsWork } from './projectPause';
 import { emitTaskEvent } from './taskEvents';
@@ -24,11 +23,7 @@ import {
   kickTaskDispatches,
 } from './tasksQueue';
 import { resolveTaskDefinition } from './taskWorkflowDefinition';
-import {
-  parseWorkAuthority,
-  storedAuthority,
-  type WorkAuthority,
-} from './workAuthority';
+import { serializeWorkAuthority, type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:tasks');
 
@@ -177,13 +172,10 @@ export const resumeTask = async (args: {
       await enqueueStateDispatch({
         task: locked,
         state: stateByName({ states, name: locked.state }),
-        authority: await storedAuthority({
-          authority: resumedAuthority({
-            stored: parseWorkAuthority(locked.authority),
-            resumer: args.authority,
-          }),
-          projectId: locked.projectId,
-        }),
+        // Only its grant and caps narrow, so no `tool_context` is stored.
+        resumedBy: args.authority
+          ? serializeWorkAuthority({ ...args.authority, toolContext: null })
+          : undefined,
         transaction,
       });
     },

@@ -46,14 +46,16 @@ const REJECTION_CODES: ReadonlySet<string> = new Set([
  * still current, so a concurrent transition's state is never clobbered) so
  * board queries can find it.
  */
-const surfaceUnrouted = async (args: {
+export const surfaceUnrouted = async (args: {
   taskPublicId: string;
   projectId: number;
   result: unknown;
   rejected?: { transition: string; code: string };
+  /** Marks the task `unrouted`: a rule may match, but its move was not made. */
+  flag: boolean;
 }): Promise<void> => {
   let task: TaskWithWorkflow | null = null;
-  if (args.rejected) {
+  if (args.flag) {
     task = await applyLocked({
       taskPublicId: args.taskPublicId,
       guard: (t) => {
@@ -135,6 +137,7 @@ const routeOnComplete = async (args: {
           projectId: args.projectId,
           result: args.result,
           rejected: { transition: matched.transition, code: error.code },
+          flag: true,
         });
         return;
       }
@@ -149,6 +152,7 @@ const routeOnComplete = async (args: {
     taskPublicId: args.taskPublicId,
     projectId: args.projectId,
     result: args.result,
+    flag: false,
   });
 };
 

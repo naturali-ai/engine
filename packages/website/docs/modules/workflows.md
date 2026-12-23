@@ -310,13 +310,13 @@ A run settles at `completed` (`on_complete`, with the final state as `result`), 
 
 #### Recovery after a restart
 
-A dispatch, its retries and the wait for its run are queued in the database, committed with the move that caused them. No process waits: any server goes on with them, and an outcome routes its task once. A dispatch interrupted because its server stopped never starts its work twice:
+A dispatch, its retries and the wait for its run are queued in the database, committed with the move that caused them. No process waits: any server goes on with them, and an outcome routes its task once. An attempt interrupted because its server stopped is never started twice:
 
 | `kind`          | The interrupted dispatch                                                                                                                                                       |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `orchestration` | The run goes on, and its outcome routes when it settles, however long it sleeps or waits on input.                                                                               |
 | `tool`          | The call is redelivered or settled unknown ([Interrupted tool calls](#interrupted-tool-calls)).                                                                                 |
-| `agent`         | Fails with no `retry`: what the generation did is not known. `on_failure` fires with the generation as cause; without it the task parks with `automation_status: failed`. |
+| `agent`         | Counts as a failed attempt: `retry` makes the next one when the state declares it, else `on_failure` fires with the generation as cause, or the task parks with `automation_status: failed`. |
 
 ### Pausing a task
 
@@ -828,7 +828,7 @@ A task carries a [`tool_context`](../advanced/tool-context.md): a flat `Record<s
 | `transition-task --tool-context '{}'`    | Clears it, without closing the task                          |
 | Any transition into a `terminal` state   | Cleared — a closed task holds no credential                  |
 
-A dispatch runs with the credential of whoever last moved the task. Moves supplying no bag preserve it: automated hops (`on_complete` / `on_failure`), `retry` attempts, approval resolutions (the _gated_ move's bag is stored when the gate parks and used when it resolves). A [stall](#stall-detection) is an event, not a move.
+A dispatch runs with the credential of whoever last moved the task. Moves supplying no bag preserve it: automated hops (`on_complete` / `on_failure`), `retry` attempts, approval resolutions (the _gated_ move's bag is stored when the gate parks and used when it resolves). A gated move that supplies a bag while a dispatch waits to retry ends its retries: the bag stored is no longer the one that dispatch began with. A [stall](#stall-detection) is an event, not a move.
 
 Reserved identity keys are stripped and re-derived server-side; an invalid key is `INVALID_TOOL_CONTEXT_KEY` (400) ([Validation](../advanced/tool-context.md#validation)). **The bag is write-only**: no read returns it. Confine a key to the tools that need it with [`context_keys`](./tools.md#scoping-which-context-keys-reach-a-tool).
 
@@ -921,7 +921,7 @@ Every event's `data` is the task as [`GET /api/v1/tasks/{task_id}`](/docs/api/ta
 | `tasks.unheld`              | The last open task depending on a task closes, is removed or is deleted                                                                | `unheld_by: { task_id, state }`                                                                          |
 | `tasks.hold_cleared`        | An open task's [hold](#holding-a-task-until-a-date) date passed (once per hold)                                                        | `cleared_hold: { until, reason }`                                                                        |
 | `tasks.migrated`            | A task moves onto a newer workflow version                                                                                             | `from_state`, `from_workflow_version`                                                                    |
-| `tasks.automation_unrouted` | A dispatch completed but no `on_complete` rule matched                                                                                 | `result`                                                                                                 |
+| `tasks.automation_unrouted` | A dispatch completed but no `on_complete` rule matched, or its routing kept failing (`automation_status: unrouted`) | `result`                                                                                                 |
 | `tasks.automation_unknown`  | An `on_interrupted: unknown` tool call was found interrupted and is not made again ([Interrupted tool calls](#interrupted-tool-calls)) | `tool_id`, `attempt`, `idempotency_key`                                                                  |
 | `tasks.automation_rejected` | A matched `on_complete` transition was rejected (guard, full state or conflict), or a `fire_on` move past the chain budget             | `result` (`on_complete`) or `unblocked_by` / `unheld_by` (`fire_on`), `transition`, `error_code`         |
 | `tasks.automation_retrying` | A dispatch attempt failed and a `retry` attempt remains                                                                                | `attempt`, `max_attempts`, `error` (`{ code, message, meta? }`), `generation_id`, `orchestration_run_id` |

@@ -26,6 +26,7 @@ import {
   type Queue,
   releaseHeldItems,
 } from './queue';
+import { stableDigest } from './stableDigest';
 import type { WorkflowState } from './workflowsTypes';
 
 const log = createDebug('naturali-engine:tasks');
@@ -57,12 +58,18 @@ export const taskRunWaitQueue = {
 
 /**
  * What the visit's first attempt resolved, for the ones after it: a retry runs
- * with the input and the credential the visit began with.
+ * with the input the visit began with.
  */
 export type DispatchSnapshot = {
   inputs: Record<string, unknown>;
   context: Record<string, unknown>;
-  toolContext: Record<string, unknown> | null;
+};
+
+/** A task's `tool_context`, as an item may name it: never its values. */
+export const toolContextDigest = (
+  toolContext: Record<string, string> | null
+): string => {
+  return stableDigest(toolContext);
 };
 
 export type DispatchPayload = {
@@ -75,9 +82,11 @@ export type DispatchPayload = {
    * redelivery finds the run instead of starting another.
    */
   runId: string;
-  /** Stored authority to run under; the task's own when absent. */
-  authority?: object | null;
+  /** Whoever resumed the dispatch, whose grant holds the task's authority. */
+  resumedBy?: object;
   snapshot?: DispatchSnapshot;
+  /** The `tool_context` the visit runs with; absent before its first attempt. */
+  toolContextDigest?: string;
   /** The event triggers behind the work (`eventCausation.ts`). */
   causationChain: string[];
 };
@@ -89,18 +98,9 @@ export type RunWaitPayload = DispatchPayload & {
 
 const readSnapshot = (value: unknown): DispatchSnapshot | undefined => {
   if (!isPlainObject(value)) return undefined;
-  const { inputs, context, toolContext } = value;
+  const { inputs, context } = value;
   if (!isPlainObject(inputs) || !isPlainObject(context)) return undefined;
-  return {
-    inputs,
-    context,
-    toolContext: isPlainObject(toolContext) ? toolContext : null,
-  };
-};
-
-const readAuthority = (value: unknown): Pick<DispatchPayload, 'authority'> => {
-  if (value === undefined) return {};
-  return { authority: isPlainObject(value) ? value : null };
+  return { inputs, context };
 };
 
 export const readDispatchPayload = (
@@ -112,8 +112,12 @@ export const readDispatchPayload = (
     token: Number(payload.token),
     attempt: Number(payload.attempt),
     runId: String(payload.runId),
-    ...readAuthority(payload.authority),
+    resumedBy: isPlainObject(payload.resumedBy) ? payload.resumedBy : undefined,
     snapshot: readSnapshot(payload.snapshot),
+    toolContextDigest:
+      typeof payload.toolContextDigest === 'string'
+        ? payload.toolContextDigest
+        : undefined,
     causationChain: Array.isArray(payload.causationChain)
       ? payload.causationChain.map(String)
       : [],
@@ -151,12 +155,13 @@ export const discardTaskDispatch = async (args: {
 export const replaceTaskDispatch = async (args: {
   task: TaskRow;
   attempt: number;
-  authority?: object | null;
+  resumedBy?: object;
   snapshot?: DispatchSnapshot;
+  toolContextDigest?: string;
   availableAt?: Date;
   transaction: Transaction;
 }): Promise<void> => {
-  const { task, attempt, authority, snapshot, transaction } = args;
+  const { task, attempt, transaction } = args;
   const token = task.enteredStateAt.getTime();
   log('replaceTaskDispatch: task=%s attempt=%d', task.publicId, attempt);
   await discardTaskDispatch({ taskIds: [task.id as number], transaction });
@@ -166,8 +171,9 @@ export const replaceTaskDispatch = async (args: {
     token,
     attempt,
     runId: generatePublicId(PUBLIC_ID_PREFIXES.orchestrationRun),
-    ...(authority === undefined ? {} : { authority }),
-    ...(snapshot ? { snapshot } : {}),
+    resumedBy: args.resumedBy,
+    snapshot: args.snapshot,
+    toolContextDigest: args.toolContextDigest,
     causationChain: [...currentCausationChain()],
   };
   await enqueue({
@@ -187,7 +193,7 @@ export const replaceTaskDispatch = async (args: {
 export const enqueueStateDispatch = async (args: {
   task: TaskRow;
   state: WorkflowState | undefined;
-  authority?: object | null;
+  resumedBy?: object;
   transaction: Transaction;
 }): Promise<void> => {
   const { state, task, transaction } = args;

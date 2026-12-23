@@ -36,9 +36,11 @@ export type Attempt = {
   runId: string;
   onEnter: OnEnter;
   snapshot: DispatchSnapshot;
-  /** The stored authority the visit runs under, and the same one read. */
-  storedAuthority: object | null;
   authority: WorkAuthority | null;
+  resumedBy: object | undefined;
+  toolContext: Record<string, string> | null;
+  /** The `tool_context` the visit began with, which `toolContext` may not be. */
+  toolContextDigest: string;
 };
 
 const DISPATCH_KINDS: Record<
@@ -148,6 +150,34 @@ export const recordStarted = async (args: {
   });
 };
 
+/**
+ * Fails an attempt that will not be made, or never settled: `null` once the
+ * dispatch has an outcome. The failed attempt before it stays the recorded cause.
+ */
+export const failUnsettled = (
+  attempt: Attempt
+): Promise<TaskWithWorkflow | null> => {
+  return applyLocked({
+    taskPublicId: attempt.taskPublicId,
+    guard: (task) => {
+      return (
+        stillInState(attempt)(task) &&
+        (task.automationStatus === null || task.automationStatus === 'running')
+      );
+    },
+    mutate: (task) => {
+      task.activeDispatch = isBackingOff(task)
+        ? task.activeDispatch
+        : dispatchState({
+            attempt,
+            id: activeDispatchOf(task)?.id ?? null,
+            status: 'failed',
+          });
+      task.automationStatus = 'failed';
+    },
+  });
+};
+
 /** Writes the attempt's outcome, once: `null` when it no longer runs. */
 export const settleAttempt = (args: {
   attempt: Attempt;
@@ -204,8 +234,9 @@ export const queueRetry = async (args: {
       await replaceTaskDispatch({
         task: t,
         attempt: next,
-        authority: attempt.storedAuthority,
+        resumedBy: attempt.resumedBy,
         snapshot: attempt.snapshot,
+        toolContextDigest: attempt.toolContextDigest,
         availableAt: new Date(Date.now() + waitMs),
         transaction,
       });

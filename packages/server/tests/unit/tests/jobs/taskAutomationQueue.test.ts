@@ -14,6 +14,7 @@ import {
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { captureEvents } from '../../fixtures/eventCapture';
+import { secretSentinel } from '../../fixtures/secretSentinel';
 import {
   flushTaskAutomations,
   taskDispatchItems,
@@ -171,6 +172,12 @@ const idleTask = async (onEnter: object): Promise<string> => {
       { name: 'work', from: ['idle'], to: 'working' },
       { name: 'finish', from: ['working'], to: 'done' },
       { name: 'fail', from: ['working'], to: 'failed' },
+      {
+        name: 'gated',
+        from: ['working'],
+        to: 'done',
+        requires_approval: true,
+      },
     ],
   });
   const task = await post('tasks', {
@@ -182,8 +189,15 @@ const idleTask = async (onEnter: object): Promise<string> => {
   return task.id;
 };
 
-const move = async (taskId: string, transition: string) => {
-  await post(`tasks/${taskId}/transitions`, { transition });
+const move = async (
+  taskId: string,
+  transition: string,
+  toolContext?: Record<string, string>
+) => {
+  await post(`tasks/${taskId}/transitions`, {
+    transition,
+    ...(toolContext ? { tool_context: toolContext } : {}),
+  });
 };
 
 /** A task whose `working` state was entered and driven as far as it goes. */
@@ -496,7 +510,7 @@ describe('a dispatched run', () => {
     expect(await runsOf(sleepingOrchestrationId)).toBe(before + 1);
   });
 
-  test('is given up as failed once the deliveries of its wait run out', async () => {
+  test('fires on_failure once the deliveries of its wait run out', async () => {
     const taskId = await workingTask(dispatchOf(sleepingOrchestrationId));
     const run = await runOf(taskId);
     const spy = jest
@@ -514,14 +528,10 @@ describe('a dispatched run', () => {
     } finally {
       spy.mockRestore();
     }
-    const task = await readTask(taskId);
-    expect(task.state).toBe('working');
-    expect(task.automation_status).toBe('failed');
-    expect(task.active_dispatch).toMatchObject({
-      id: run.publicId,
-      status: 'failed',
-    });
-    expect(await waitsFor(run.id as number)).toBe(0);
+    expect((await readTask(taskId)).state).toBe('failed');
+    expect(await movesOf(taskId, 'fail')).toMatchObject([
+      { orchestration_run_id: run.publicId },
+    ]);
   });
 
   test('failed with a retry left, is started again', async () => {
@@ -595,11 +605,12 @@ describe('a dispatch whose worker stopped', () => {
     expect(mockCreateGeneration).toHaveBeenCalledTimes(1);
   });
 
-  test('during a generation, fails the state and generates nothing again, retry or not', async () => {
+  test('during a generation, spends an attempt: the declared retry makes the next', async () => {
+    mockCreateGeneration.mockResolvedValue(completedGeneration('gen_next'));
     const { taskId } = await interruptedTask({
       onEnter: {
         dispatch: { kind: 'agent', agent_id: agentId },
-        retry: { max_attempts: 3 },
+        retry: { max_attempts: 2 },
       },
       automationStatus: 'running',
       activeDispatch: {
@@ -607,6 +618,34 @@ describe('a dispatch whose worker stopped', () => {
         id: 'gen_lost',
         status: 'running',
         attempt: 1,
+      },
+    });
+    const [event] = await captureEvents({
+      type: 'tasks.automation_retrying',
+      where: (e) => {
+        return e.resourceId === taskId;
+      },
+      action: flushTaskAutomations,
+    });
+    expect(event!.data).toMatchObject({
+      attempt: 1,
+      generation_id: 'gen_lost',
+      error: { code: 'GENERATION_INTERRUPTED' },
+    });
+    expect(mockCreateGeneration).toHaveBeenCalledTimes(1);
+    expect(await movesOf(taskId, 'finish')).toMatchObject([
+      { generation_id: 'gen_next' },
+    ]);
+  });
+
+  test('during a generation of a state with no retry, fails it and generates nothing again', async () => {
+    const { taskId } = await interruptedTask({
+      onEnter: { dispatch: { kind: 'agent', agent_id: agentId } },
+      automationStatus: 'running',
+      activeDispatch: {
+        kind: 'generation',
+        id: 'gen_lost',
+        status: 'running',
       },
     });
     await flushTaskAutomations();
@@ -711,10 +750,176 @@ describe('a dispatch whose worker stopped', () => {
         return payload.taskId === taskId;
       });
       expect(deliveries).toHaveLength(taskDispatchQueue.attempts);
-      expect((await readTask(taskId)).automation_status).toBe('failed');
-      expect(await taskDispatchItems(taskId)).toHaveLength(0);
+      // Nothing was started, so no cause is there for `on_failure` to record.
+      const task = await readTask(taskId);
+      expect(task.state).toBe('working');
+      expect(task.automation_status).toBe('failed');
     } finally {
       spy.mockRestore();
     }
+  });
+
+  /** Delivers the task's item until its deliveries run out, each one failing. */
+  const exhaustDeliveries = async () => {
+    const spy = jest
+      .spyOn(tasksAutomationModule, 'runStateAutomation')
+      .mockRejectedValue(new Error('database gone'));
+    try {
+      await flushTaskAutomations();
+      for (let hour = 1; hour < taskDispatchQueue.attempts; hour += 1) {
+        await drainAt(hour * HOUR_MS);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  test('fires on_failure once its deliveries run out with no outcome', async () => {
+    const { taskId } = await interruptedTask({
+      onEnter: { dispatch: { kind: 'agent', agent_id: agentId } },
+      automationStatus: 'running',
+      activeDispatch: {
+        kind: 'generation',
+        id: 'gen_lost',
+        status: 'running',
+      },
+    });
+    await exhaustDeliveries();
+    expect((await readTask(taskId)).state).toBe('failed');
+    expect(await movesOf(taskId, 'fail')).toMatchObject([
+      { generation_id: 'gen_lost' },
+    ]);
+  });
+
+  test('is surfaced as unrouted once its deliveries run out with its outcome not routed', async () => {
+    const { taskId } = await interruptedTask({
+      onEnter: { dispatch: { kind: 'agent', agent_id: agentId } },
+      automationStatus: 'completed',
+      activeDispatch: {
+        kind: 'generation',
+        id: 'gen_settled',
+        status: 'completed',
+      },
+    });
+    const events = await captureEvents({
+      type: 'tasks.automation_unrouted',
+      where: (e) => {
+        return e.resourceId === taskId;
+      },
+      action: exhaustDeliveries,
+    });
+    expect(events).toHaveLength(1);
+    const task = await readTask(taskId);
+    expect(task.state).toBe('working');
+    expect(task.automation_status).toBe('unrouted');
+  });
+});
+
+describe("the task's tool_context", () => {
+  const enterWith = async (onEnter: object, token: string) => {
+    const taskId = await idleTask(onEnter);
+    await move(taskId, 'work', { token });
+    await flushTaskAutomations();
+    return taskId;
+  };
+
+  const queuedText = async () => {
+    const items = await db.QueueItem.findAll({
+      where: { queue: [taskDispatchQueue.name, taskRunWaitQueue.name] },
+    });
+    return {
+      queues: new Set(
+        items.map((item) => {
+          return item.queue;
+        })
+      ),
+      text: JSON.stringify(items),
+    };
+  };
+
+  const agentRetry = () => {
+    return {
+      dispatch: { kind: 'agent', agent_id: agentId },
+      retry: { max_attempts: 2, backoff_seconds: 1800 },
+    };
+  };
+
+  const contextsSent = () => {
+    return mockCreateGeneration.mock.calls.map(([call]) => {
+      return call.toolContext;
+    });
+  };
+
+  test('is on no item, of a retry, a resume or a wait', async () => {
+    const token = secretSentinel({ label: 'queued-context' });
+    mockCreateGeneration.mockRejectedValue(agentDown());
+    const taskId = await enterWith(agentRetry(), token);
+    await enterWith(
+      {
+        dispatch: {
+          kind: 'orchestration',
+          orchestration_id: sleepingOrchestrationId,
+        },
+      },
+      token
+    );
+    const waiting = await queuedText();
+    expect(waiting.queues).toEqual(
+      new Set([taskDispatchQueue.name, taskRunWaitQueue.name])
+    );
+    expect(waiting.text).not.toContain(token);
+
+    await post(`tasks/${taskId}/pause`, {});
+    await post(`tasks/${taskId}/resume`, {});
+    await flushTaskAutomations();
+    expect(await taskDispatchItems(taskId)).toHaveLength(1);
+    expect((await queuedText()).text).not.toContain(token);
+  });
+
+  test('of the visit is what its retry runs with', async () => {
+    mockCreateGeneration.mockRejectedValueOnce(agentDown());
+    const taskId = await enterWith(agentRetry(), 'visit');
+    mockCreateGeneration.mockResolvedValueOnce(completedGeneration('gen_two'));
+    await drainAt(HOUR_MS);
+    expect((await readTask(taskId)).state).toBe('done');
+    expect(contextsSent()).toEqual([{ token: 'visit' }, { token: 'visit' }]);
+  });
+
+  test('replaced by a move waiting for approval, ends the retries instead of lending it', async () => {
+    mockCreateGeneration.mockRejectedValueOnce(agentDown());
+    const taskId = await enterWith(agentRetry(), 'visit');
+    await move(taskId, 'gated', { token: 'requester' });
+    await drainAt(HOUR_MS);
+
+    expect(contextsSent()).toEqual([{ token: 'visit' }]);
+    // The gate holds every other move, `on_failure` included.
+    const task = await readTask(taskId);
+    expect(task.automation_status).toBe('failed');
+    expect(task.active_dispatch).toMatchObject({
+      id: 'gen_down',
+      status: 'failed',
+      attempt: 1,
+    });
+  });
+
+  test('replaced while a redelivered call waits, is not sent with it', async () => {
+    const { taskId } = await interruptedTask({
+      onEnter: {
+        dispatch: { kind: 'tool', tool_id: toolId },
+        retry: { max_attempts: 2 },
+      },
+      automationStatus: 'running',
+      activeDispatch: {
+        kind: 'tool_call',
+        id: null,
+        status: 'running',
+        attempt: 2,
+        started_at: new Date(Date.now() - 400_000).toISOString(),
+      },
+      payload: { attempt: 2, toolContextDigest: 'of-another-bag' },
+    });
+    await flushTaskAutomations();
+    expect(toolCalls).toHaveLength(0);
+    expect((await readTask(taskId)).state).toBe('failed');
   });
 });

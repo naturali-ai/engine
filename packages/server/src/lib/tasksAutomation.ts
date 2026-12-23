@@ -3,6 +3,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { isAdmissionRefusal, refusalPauseReason } from './admission';
+import { resumedAuthority } from './authorityNarrowing';
 import { applyInputMapping } from './jsonLogicMapping';
 import { loggableError } from './loggableError';
 import { mapRunWithIncludes } from './orchestrationRunHelpers';
@@ -14,6 +15,7 @@ import {
   activeDispatchOf,
   type Attempt,
   beginAttempt,
+  failUnsettled,
   isAttemptDue,
   isAttemptRunning,
   queueRetry,
@@ -22,12 +24,15 @@ import {
   stillRunning,
 } from './tasksAttempt';
 import {
-  applyLocked,
   isStale,
   loadTask,
   type TaskWithWorkflow,
 } from './tasksAutomationLocking';
-import { buildTaskContext, routeDispatch } from './tasksAutomationRouting';
+import {
+  buildTaskContext,
+  routeDispatch,
+  surfaceUnrouted,
+} from './tasksAutomationRouting';
 import { UNKNOWN_AUTOMATION_STATUS } from './tasksAutomationStatus';
 import {
   type DispatchOutcome,
@@ -41,6 +46,7 @@ import {
   type DispatchPayload,
   RUN_SETTLED_STATUSES,
   type RunWaitPayload,
+  toolContextDigest,
   waitForRun,
 } from './tasksQueue';
 import { taskDispatchIdempotencyKey } from './tasksToolAttempt';
@@ -64,14 +70,18 @@ const resolveSnapshot = async (args: {
   return {
     context,
     inputs: applyInputMapping(args.inputMapping, context),
-    toolContext: args.task.toolContext,
   };
 };
 
-/** The attempt an item names, or `null` once the task has moved past it. */
-const loadAttempt = async (
+type LoadedAttempt = { task: TaskWithWorkflow; attempt: Attempt };
+
+/**
+ * The attempt an item names, with no input resolved, or `null` once the task has
+ * moved past it.
+ */
+const loadUnresolvedAttempt = async (
   payload: DispatchPayload
-): Promise<{ task: TaskWithWorkflow; attempt: Attempt } | null> => {
+): Promise<LoadedAttempt | null> => {
   const task = await loadTask(payload.taskId);
   const visit = { stateName: payload.stateName, token: payload.token };
   if (!task?.workflow || isStale({ task, ...visit })) return null;
@@ -81,8 +91,6 @@ const loadAttempt = async (
   });
   const onEnter = stateByName({ states, name: task.state })?.onEnter;
   if (!onEnter) return null;
-  const storedAuthority =
-    payload.authority === undefined ? task.authority : payload.authority;
   return {
     task,
     attempt: {
@@ -92,26 +100,39 @@ const loadAttempt = async (
       attempt: payload.attempt,
       runId: payload.runId,
       onEnter,
-      snapshot: await resolveSnapshot({
-        task,
-        payload,
-        inputMapping: onEnter.dispatch.inputMapping,
+      snapshot: payload.snapshot ?? { inputs: {}, context: {} },
+      authority: resumedAuthority({
+        stored: parseWorkAuthority(task.authority),
+        resumer: parseWorkAuthority(payload.resumedBy),
       }),
-      storedAuthority,
-      authority: parseWorkAuthority(storedAuthority),
+      resumedBy: payload.resumedBy,
+      toolContext: task.toolContext,
+      toolContextDigest:
+        payload.toolContextDigest ?? toolContextDigest(task.toolContext),
     },
   };
 };
 
-const headerContext = (
-  bag: Record<string, unknown> | null
-): Record<string, string> | undefined => {
-  if (!bag) return undefined;
-  return Object.fromEntries(
-    Object.entries(bag).map(([key, value]) => {
-      return [key, String(value)];
-    })
-  );
+const loadAttempt = async (
+  payload: DispatchPayload
+): Promise<LoadedAttempt | null> => {
+  const loaded = await loadUnresolvedAttempt(payload);
+  if (!loaded) return null;
+  const { attempt, task } = loaded;
+  const snapshot = await resolveSnapshot({
+    task,
+    payload,
+    inputMapping: attempt.onEnter.dispatch.inputMapping,
+  });
+  return { task, attempt: { ...attempt, snapshot } };
+};
+
+/**
+ * Whether the task still holds the `tool_context` the visit began with. A move
+ * waiting for approval stores its own, whose credential is not this visit's.
+ */
+const holdsVisitContext = (attempt: Attempt): boolean => {
+  return toolContextDigest(attempt.toolContext) === attempt.toolContextDigest;
 };
 
 /** Fails the attempt for good and fires `on_failure` when the state has it. */
@@ -209,7 +230,7 @@ const makeAttempt = async (args: {
       inputs: snapshot.inputs,
       taskContext: snapshot.context,
       authority: attempt.authority,
-      toolContext: headerContext(snapshot.toolContext),
+      toolContext: attempt.toolContext ?? undefined,
       runId: attempt.runId,
       idempotencyKey: taskDispatchIdempotencyKey({
         taskPublicId: attempt.taskPublicId,
@@ -223,8 +244,8 @@ const makeAttempt = async (args: {
         await waitForRun({
           wait: {
             ...payload,
-            authority: attempt.storedAuthority,
             snapshot,
+            toolContextDigest: attempt.toolContextDigest,
             handedOff: false,
           },
         });
@@ -240,10 +261,26 @@ const makeAttempt = async (args: {
   }
 };
 
+/** The same call again, unless it would carry another move's credential. */
+const redeliverToolCall = async (args: {
+  attempt: Attempt;
+  payload: DispatchPayload;
+}): Promise<void> => {
+  if (holdsVisitContext(args.attempt)) {
+    await makeAttempt(args);
+    return;
+  }
+  await failAttempt({
+    attempt: args.attempt,
+    error: new Error('The task holds another tool_context.'),
+  });
+};
+
 /**
  * An attempt a stopped worker had begun, which never starts its work twice. A
  * run is found again by its id, a tool call follows `on_interrupted`, and a
- * generation, whose outcome nobody recorded, fails the state with no retry.
+ * generation, whose outcome nobody recorded, is a failed attempt: `retry` makes
+ * the next one when the state declares it.
  */
 const recoverAttempt = async (args: {
   task: TaskWithWorkflow;
@@ -261,10 +298,10 @@ const recoverAttempt = async (args: {
   if (kind === 'tool') {
     const claimed = await claimInterruptedToolCall(args);
     if (claimed === 'unknown') await routeUnknownToolCall({ attempt });
-    if (claimed === 'redeliver') await makeAttempt(args);
+    if (claimed === 'redeliver') await redeliverToolCall(args);
     return;
   }
-  await failAttempt({
+  await settleFailure({
     attempt,
     error: new DomainError(
       'GENERATION_INTERRUPTED',
@@ -301,6 +338,13 @@ export const runStateAutomation = async (args: {
     return;
   }
   if (!isAttemptDue(task)) return;
+
+  if (!holdsVisitContext(attempt)) {
+    log('runStateAutomation: task=%s tool_context changed', task.publicId);
+    const failed = await failUnsettled(attempt);
+    if (failed) await routeDispatch({ attempt, task: failed });
+    return;
+  }
 
   await adoptTaskProjectPause({
     taskId: task.id as number,
@@ -368,23 +412,27 @@ export const settleRunWait = async (args: {
   await settleFromRun({ attempt, wait, run });
 };
 
-/** The item's attempts are over: a dispatch it never settled is failed. */
+/**
+ * The item's deliveries are over. A dispatch with no outcome is failed and fires
+ * `on_failure`; one that completed and could not be routed is surfaced as
+ * unrouted. Rejecting has the queue call it again.
+ */
 export const abandonStateAutomation = async (args: {
   payload: DispatchPayload;
 }): Promise<void> => {
-  const { payload } = args;
-  await applyLocked({
-    taskPublicId: payload.taskId,
-    guard: (task) => {
-      return (
-        !isStale({ task, ...payload }) &&
-        (task.automationStatus === null || task.automationStatus === 'running')
-      );
-    },
-    mutate: (task) => {
-      const dispatch = activeDispatchOf(task);
-      if (dispatch) task.activeDispatch = { ...dispatch, status: 'failed' };
-      task.automationStatus = 'failed';
-    },
-  });
+  // Unresolved: what kept failing may be the input itself.
+  const loaded = await loadUnresolvedAttempt(args.payload);
+  if (!loaded) return;
+  const { attempt, task } = loaded;
+  if (task.automationStatus === 'completed') {
+    await surfaceUnrouted({
+      taskPublicId: attempt.taskPublicId,
+      projectId: attempt.projectId,
+      result: task.lastResult,
+      flag: true,
+    });
+    return;
+  }
+  const failed = await failUnsettled(attempt);
+  await routeDispatch({ attempt, task: failed ?? task });
 };

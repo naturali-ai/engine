@@ -1,11 +1,6 @@
 /** What runs the items a task keeps on the internal queue. */
 import { runWithCausationChain } from './eventCausation';
-import {
-  discardItems,
-  type Queue,
-  type QueueItem,
-  registerQueue,
-} from './queue';
+import { type QueueItem, registerQueue } from './queue';
 import {
   abandonStateAutomation,
   runStateAutomation,
@@ -33,11 +28,8 @@ const retryDelayMs = ({ failures }: { failures: number }) => {
   return Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS);
 };
 
-/** The task records the failure; the item, which holds credentials, is dropped. */
-const abandon = async (args: { queue: Queue; item: QueueItem }) => {
-  const { item, queue } = args;
-  await abandonStateAutomation({ payload: readDispatchPayload(item.payload) });
-  await discardItems({ queue, groups: [String(item.group)] });
+const abandon = ({ item }: { item: QueueItem }) => {
+  return abandonStateAutomation({ payload: readDispatchPayload(item.payload) });
 };
 
 registerQueue({
@@ -52,9 +44,7 @@ registerQueue({
     });
   },
   retryDelayMs,
-  onFailed: ({ item }) => {
-    return abandon({ queue: taskDispatchQueue, item });
-  },
+  onFailed: abandon,
   worker: { batch, intervalMs: DISPATCH_INTERVAL_MS },
 });
 
@@ -70,9 +60,7 @@ registerQueue({
     });
   },
   retryDelayMs,
-  onFailed: ({ item }) => {
-    return abandon({ queue: taskRunWaitQueue, item });
-  },
+  onFailed: abandon,
   worker: { batch, intervalMs: DISPATCH_INTERVAL_MS },
 });
 
