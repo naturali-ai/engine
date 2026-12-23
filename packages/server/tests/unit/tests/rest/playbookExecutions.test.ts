@@ -216,19 +216,19 @@ describe('Playbook executions', () => {
     });
   };
 
+  const UNSETTLED = ['queued', 'running'];
+
   const settled = async (caseId: string, executionId: string) => {
     const execution = await pollUntil({
       read: async () => {
-        const res = await asAdmin().get(
-          `/api/v1/playbook-cases/${caseId}/executions/${executionId}`
-        );
-        return res.body;
+        const path = `/api/v1/playbook-cases/${caseId}/executions/${executionId}`;
+        return (await asAdmin().get(path)).body;
       },
       done: (body) => {
-        return body.status !== 'running';
+        return !UNSETTLED.includes(body.status);
       },
     });
-    expect(execution.status).not.toBe('running');
+    expect(UNSETTLED).not.toContain(execution.status);
     return execution;
   };
 
