@@ -14,7 +14,12 @@ import {
   NOW,
   type State,
 } from './model';
-import { requireModelledInput, requireModelledReading } from './modelled';
+import {
+  refuse,
+  requireModelledInput,
+  requireModelledReading,
+  requireModelledTimes,
+} from './modelled';
 
 /** Whether the sweep of the host would take the line now. */
 export const isDue = <W>(
@@ -112,7 +117,6 @@ export const take = <W>(args: {
   result: StepResult;
 }): State<W> => {
   const { exploring, state, event, result } = args;
-  const { world } = exploring;
   const { action, record } = result;
   const { config: _, ...line } = { ...result.line, head: '' };
   const isClock = event === tick;
@@ -121,6 +125,13 @@ export const take = <W>(args: {
   const isOver =
     (state_from !== state_to || open_action === 0) &&
     exploring.defect !== 'the_executor_reads_old_decisions';
+  const { world: from } = state;
+  // A time the reduction may change is no news for the world.
+  const memory = { ...line.memory, entered_at: NOW };
+  const told = { ...result, line: { ...result.line, memory } };
+  const world =
+    exploring.world.follow?.({ world: from, event, result: told }) ?? from;
+  requireModelledTimes(from, world);
   return {
     ...state,
     line,
@@ -129,17 +140,18 @@ export const take = <W>(args: {
     isHeld: isClock ? status === 'HELD' : state.isHeld,
     next_wake_at: wakeOf({ exploring, state, isClock, result }),
     waited: isClock ? 0 : state.waited,
-    world: world.follow?.({ world: state.world, event, result }) ?? state.world,
+    world,
   };
 };
 
 const record = <W>(
-  { config }: Exploring<W>,
+  { kind, config }: Exploring<W>,
   state: State<W>,
   observes: NonNullable<Move<W>['observes']>
 ): State<W> => {
-  const others = state.readings.filter(({ stream_id }) => {
-    return stream_id !== observes.stream_id;
+  const others = state.readings.filter(({ stream_id, revision }) => {
+    const isSame = revision === (observes.revision ?? null);
+    return stream_id !== observes.stream_id || !isSame;
   });
   const { last_action, last_settle } = state.line;
   const last = Math.max(
@@ -159,13 +171,19 @@ const record = <W>(
     stream_seq: last + 1,
     ...observes,
   });
-  requireModelledReading(state.readings, observation);
+  if (observation.recorded_at !== NOW) refuse('what is not recorded now');
+  requireModelledReading(kind, state.readings, observation);
   return { ...state, readings: [...others, observation] };
 };
 
-const withdraw = <W>(state: State<W>, stream: string): State<W> => {
+const withdraw = <W>(
+  state: State<W>,
+  { stream_id, revision }: NonNullable<Move<W>['withdraws']>
+): State<W> => {
   const readings = state.readings.map((observation) => {
-    return observation.stream_id === stream
+    const isRevision =
+      revision === undefined || observation.revision === revision;
+    return observation.stream_id === stream_id && isRevision
       ? { ...observation, withdrawn_by: 'obs_w' }
       : observation;
   });
@@ -180,6 +198,7 @@ export const apply = <W>(
 ): State<W> => {
   const { defect } = exploring;
   let next = { ...state, world };
+  requireModelledTimes(state.world, world, observes);
   if (executes) next.pending = null;
   if (observes) {
     const isUnseen = defect !== 'a_reading_wakes_nobody' || state.isUnseen;
@@ -187,7 +206,7 @@ export const apply = <W>(
   }
   if (withdraws) {
     const isUnseen = defect !== 'a_withdrawal_wakes_nobody' || state.isUnseen;
-    next = { ...withdraw(next, withdraws.stream_id), isUnseen };
+    next = { ...withdraw(next, withdraws), isUnseen };
   }
   return next;
 };

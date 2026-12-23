@@ -1,0 +1,1308 @@
+{
+  "format": "kind/1",
+  "key": "evolution-line",
+  "version": 1,
+  "evaluator": "control/1",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "subject",
+      "base",
+      "debt",
+      "checks",
+      "reduce_every",
+      "limit",
+      "evidence_within",
+      "integrate_within",
+      "roles"
+    ],
+    "properties": {
+      "subject": {
+        "type": "string",
+        "minLength": 1
+      },
+      "base": {
+        "type": "string",
+        "minLength": 1
+      },
+      "debt": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 64
+      },
+      "checks": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 64
+      },
+      "reduce_every": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "evidence_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "integrate_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "roles": {
+        "type": "object",
+        "required": [
+          "author",
+          "owner",
+          "ci",
+          "analyser",
+          "reader",
+          "integrator",
+          "provisioner"
+        ]
+      }
+    }
+  },
+  "roles": {
+    "author": {
+      "class": "actor",
+      "events": ["check"],
+      "principal_kind": ["agent", "human"]
+    },
+    "owner": {
+      "class": "actor",
+      "events": ["resolve", "settle"],
+      "principal_kind": ["human"]
+    },
+    "ci": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "analyser": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "reader": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "integrator": {
+      "class": "executor"
+    },
+    "provisioner": {
+      "class": "provisioner"
+    }
+  },
+  "events": {
+    "tick": {
+      "class": "clock"
+    },
+    "check": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["revision"],
+        "properties": {
+          "revision": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "resolve": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["adopt", "note"],
+        "properties": {
+          "adopt": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "settle": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome", "note"],
+        "properties": {
+          "outcome": {
+            "enum": ["done", "cancelled"]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "statuses": ["OK", "WAIT", "READY", "REPAIR", "REDUCE", "REVIEW"],
+  "reasons": {
+    "idle": "No change is being judged",
+    "judging": "The change waits for its evidence",
+    "replaced": "The author sent another revision",
+    "taught": "The report makes a check due from now on",
+    "awaiting_evidence": "A report has not arrived",
+    "diverged": "The reference is at a revision this line did not accept",
+    "inconclusive": "A required check has no result",
+    "repair": "A required check failed, or a forbidden import is new",
+    "returned": "The author may send another revision",
+    "reduce": "An inherited import must go before another change",
+    "attempts_exhausted": "The author used every attempt",
+    "no_evidence": "The evidence did not arrive in time",
+    "authorized": "The change may enter",
+    "awaiting_reference": "The reference has not moved",
+    "already_integrated": "This revision is the base already",
+    "integrated": "The reference is at this revision",
+    "accepted": "This revision is the base of the next change",
+    "unconfirmed": "The integration was not observed in time",
+    "in_review": "A person has not decided",
+    "settled": "A person says how the integration ended",
+    "resolved": "A person ended the review",
+    "adopted": "A person accepts the revision of the reference",
+    "busy": "Another change is on its way",
+    "nothing_to_resolve": "Nothing waits for a review",
+    "nothing_to_settle": "No integration waits for a person"
+  },
+  "inputs": [
+    {
+      "name": "report",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "ci.report",
+        "revision": {
+          "var": "memory.candidate"
+        }
+      },
+      "observer": "ci",
+      "after": "line_opened",
+      "pick": "latest"
+    },
+    {
+      "name": "imports",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "arch.imports",
+        "revision": {
+          "var": "memory.candidate"
+        }
+      },
+      "observer": "analyser",
+      "after": "line_opened",
+      "pick": "latest"
+    },
+    {
+      "name": "reference",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "git.ref"
+      },
+      "observer": "reader",
+      "after": "line_opened",
+      "pick": "latest"
+    },
+    {
+      "name": "landed",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "git.ref"
+      },
+      "observer": "reader",
+      "after": "last_action",
+      "pick": "latest"
+    }
+  ],
+  "memory": {
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "candidate",
+        "base",
+        "obligations",
+        "debt",
+        "since",
+        "next_debt",
+        "next_since",
+        "attempts"
+      ],
+      "properties": {
+        "candidate": {
+          "type": "string"
+        },
+        "base": {
+          "type": "string"
+        },
+        "obligations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64
+        },
+        "debt": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64
+        },
+        "since": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "next_debt": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64
+        },
+        "next_since": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "initial": {
+      "candidate": "",
+      "base": "",
+      "obligations": [],
+      "debt": [],
+      "since": 0,
+      "next_debt": [],
+      "next_since": 0,
+      "attempts": 0
+    },
+    "max_bytes": 4096
+  },
+  "machine": {
+    "initial": "idle",
+    "states": {
+      "idle": {
+        "on": {
+          "check": {
+            "rows": [
+              {
+                "id": "judging",
+                "when": true,
+                "status": "WAIT",
+                "reason": "judging",
+                "to": "judging",
+                "set": {
+                  "candidate": {
+                    "var": "event.input.revision"
+                  }
+                }
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "idle",
+                "when": true,
+                "status": "OK",
+                "reason": "idle"
+              }
+            ]
+          }
+        }
+      },
+      "late": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "taught",
+                "when": {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.report.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.report.value.promote"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "taught",
+                "to": "review",
+                "set": {
+                  "obligations": {
+                    "set_union": [
+                      {
+                        "var": "memory.obligations"
+                      },
+                      {
+                        "var": "inputs.report.value.promote"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "id": "without",
+                "when": true,
+                "status": "REVIEW",
+                "reason": "no_evidence",
+                "to": "review"
+              }
+            ]
+          }
+        }
+      },
+      "judging": {
+        "timeout": {
+          "after": {
+            "var": "config.evidence_within"
+          },
+          "status": "REVIEW",
+          "reason": "no_evidence",
+          "to": "late"
+        },
+        "on": {
+          "check": {
+            "rows": [
+              {
+                "id": "taught",
+                "when": {
+                  "==": [
+                    {
+                      "var": "inputs.report.status"
+                    },
+                    "ok"
+                  ]
+                },
+                "status": "WAIT",
+                "reason": "replaced",
+                "set": {
+                  "candidate": {
+                    "var": "event.input.revision"
+                  },
+                  "obligations": {
+                    "set_union": [
+                      {
+                        "var": "memory.obligations"
+                      },
+                      {
+                        "var": "inputs.report.value.promote"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "id": "replaced",
+                "when": true,
+                "status": "WAIT",
+                "reason": "replaced",
+                "set": {
+                  "candidate": {
+                    "var": "event.input.revision"
+                  }
+                }
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "taught",
+                "when": {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.report.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      ">": [
+                        {
+                          "len": [
+                            {
+                              "set_difference": [
+                                {
+                                  "var": "inputs.report.value.promote"
+                                },
+                                {
+                                  "var": "memory.obligations"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        0
+                      ]
+                    }
+                  ]
+                },
+                "status": "WAIT",
+                "reason": "taught",
+                "set": {
+                  "obligations": {
+                    "set_union": [
+                      {
+                        "var": "memory.obligations"
+                      },
+                      {
+                        "var": "inputs.report.value.promote"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "id": "awaiting",
+                "when": {
+                  "!": [
+                    {
+                      "and": [
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.report.status"
+                            },
+                            "ok"
+                          ]
+                        },
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.imports.status"
+                            },
+                            "ok"
+                          ]
+                        },
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.reference.status"
+                            },
+                            "ok"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "WAIT",
+                "reason": "awaiting_evidence"
+              },
+              {
+                "id": "diverged",
+                "when": {
+                  "!=": [
+                    {
+                      "var": "inputs.reference.value.revision"
+                    },
+                    {
+                      "if": [
+                        {
+                          "==": [
+                            {
+                              "var": "memory.base"
+                            },
+                            ""
+                          ]
+                        },
+                        {
+                          "var": "config.base"
+                        },
+                        {
+                          "var": "memory.base"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "diverged",
+                "to": "review"
+              },
+              {
+                "id": "already",
+                "when": {
+                  "==": [
+                    {
+                      "var": "memory.candidate"
+                    },
+                    {
+                      "if": [
+                        {
+                          "==": [
+                            {
+                              "var": "memory.base"
+                            },
+                            ""
+                          ]
+                        },
+                        {
+                          "var": "config.base"
+                        },
+                        {
+                          "var": "memory.base"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "already_integrated",
+                "to": "idle"
+              },
+              {
+                "id": "inconclusive",
+                "when": {
+                  ">": [
+                    {
+                      "len": [
+                        {
+                          "set_difference": [
+                            {
+                              "set_union": [
+                                {
+                                  "var": "config.checks"
+                                },
+                                {
+                                  "var": "memory.obligations"
+                                }
+                              ]
+                            },
+                            {
+                              "set_union": [
+                                {
+                                  "var": "inputs.report.value.passed"
+                                },
+                                {
+                                  "var": "inputs.report.value.failed"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    0
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "inconclusive",
+                "to": "review"
+              },
+              {
+                "id": "repair",
+                "when": {
+                  "or": [
+                    {
+                      ">": [
+                        {
+                          "len": [
+                            {
+                              "set_intersection": [
+                                {
+                                  "set_union": [
+                                    {
+                                      "var": "config.checks"
+                                    },
+                                    {
+                                      "var": "memory.obligations"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "var": "inputs.report.value.failed"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        0
+                      ]
+                    },
+                    {
+                      ">": [
+                        {
+                          "len": [
+                            {
+                              "set_difference": [
+                                {
+                                  "var": "inputs.imports.value.forbidden"
+                                },
+                                {
+                                  "if": [
+                                    {
+                                      "==": [
+                                        {
+                                          "var": "memory.base"
+                                        },
+                                        ""
+                                      ]
+                                    },
+                                    {
+                                      "var": "config.debt"
+                                    },
+                                    {
+                                      "var": "memory.debt"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        0
+                      ]
+                    }
+                  ]
+                },
+                "status": "REPAIR",
+                "reason": "repair",
+                "to": "returned",
+                "set": {
+                  "attempts": {
+                    "+": [
+                      {
+                        "var": "memory.attempts"
+                      },
+                      1
+                    ]
+                  }
+                }
+              },
+              {
+                "id": "reduce",
+                "when": {
+                  "and": [
+                    {
+                      ">": [
+                        {
+                          "var": "config.reduce_every"
+                        },
+                        0
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "if": [
+                            {
+                              "or": [
+                                {
+                                  "==": [
+                                    {
+                                      "len": [
+                                        {
+                                          "var": "inputs.imports.value.forbidden"
+                                        }
+                                      ]
+                                    },
+                                    0
+                                  ]
+                                },
+                                {
+                                  ">": [
+                                    {
+                                      "len": [
+                                        {
+                                          "set_difference": [
+                                            {
+                                              "if": [
+                                                {
+                                                  "==": [
+                                                    {
+                                                      "var": "memory.base"
+                                                    },
+                                                    ""
+                                                  ]
+                                                },
+                                                {
+                                                  "var": "config.debt"
+                                                },
+                                                {
+                                                  "var": "memory.debt"
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "var": "inputs.imports.value.forbidden"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    0
+                                  ]
+                                }
+                              ]
+                            },
+                            0,
+                            {
+                              "+": [
+                                {
+                                  "var": "memory.since"
+                                },
+                                1
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "var": "config.reduce_every"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REDUCE",
+                "reason": "reduce",
+                "to": "returned",
+                "set": {
+                  "attempts": {
+                    "+": [
+                      {
+                        "var": "memory.attempts"
+                      },
+                      1
+                    ]
+                  }
+                }
+              },
+              {
+                "id": "ready",
+                "when": true,
+                "status": "READY",
+                "reason": "authorized",
+                "to": "integrating",
+                "action": {
+                  "revision": {
+                    "var": "memory.candidate"
+                  },
+                  "base": {
+                    "if": [
+                      {
+                        "==": [
+                          {
+                            "var": "memory.base"
+                          },
+                          ""
+                        ]
+                      },
+                      {
+                        "var": "config.base"
+                      },
+                      {
+                        "var": "memory.base"
+                      }
+                    ]
+                  }
+                },
+                "set": {
+                  "next_debt": {
+                    "var": "inputs.imports.value.forbidden"
+                  },
+                  "next_since": {
+                    "if": [
+                      {
+                        "or": [
+                          {
+                            "==": [
+                              {
+                                "len": [
+                                  {
+                                    "var": "inputs.imports.value.forbidden"
+                                  }
+                                ]
+                              },
+                              0
+                            ]
+                          },
+                          {
+                            ">": [
+                              {
+                                "len": [
+                                  {
+                                    "set_difference": [
+                                      {
+                                        "if": [
+                                          {
+                                            "==": [
+                                              {
+                                                "var": "memory.base"
+                                              },
+                                              ""
+                                            ]
+                                          },
+                                          {
+                                            "var": "config.debt"
+                                          },
+                                          {
+                                            "var": "memory.debt"
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "var": "inputs.imports.value.forbidden"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              },
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      0,
+                      {
+                        "+": [
+                          {
+                            "var": "memory.since"
+                          },
+                          1
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "returned": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "exhausted",
+                "when": {
+                  ">=": [
+                    {
+                      "var": "memory.attempts"
+                    },
+                    {
+                      "var": "config.limit"
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "attempts_exhausted",
+                "to": "review"
+              },
+              {
+                "id": "again",
+                "when": true,
+                "status": "OK",
+                "reason": "returned",
+                "to": "idle"
+              }
+            ]
+          }
+        }
+      },
+      "integrating": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "integrated",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.value.revision"
+                      },
+                      {
+                        "var": "memory.candidate"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "integrated",
+              "to": "integrated"
+            },
+            {
+              "id": "diverged",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "!=": [
+                      {
+                        "var": "inputs.landed.value.revision"
+                      },
+                      {
+                        "if": [
+                          {
+                            "==": [
+                              {
+                                "var": "memory.base"
+                              },
+                              ""
+                            ]
+                          },
+                          {
+                            "var": "config.base"
+                          },
+                          {
+                            "var": "memory.base"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "REVIEW",
+              "reason": "diverged",
+              "to": "review"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.integrate_within"
+          },
+          "status": "REVIEW",
+          "reason": "unconfirmed",
+          "to": "review_integration"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_reference"
+              }
+            ]
+          }
+        }
+      },
+      "integrated": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "accepted",
+                "when": true,
+                "status": "OK",
+                "reason": "accepted",
+                "to": "idle",
+                "set": {
+                  "base": {
+                    "var": "memory.candidate"
+                  },
+                  "debt": {
+                    "var": "memory.next_debt"
+                  },
+                  "since": {
+                    "var": "memory.next_since"
+                  },
+                  "attempts": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "review_integration": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "integrated",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.value.revision"
+                      },
+                      {
+                        "var": "memory.candidate"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "integrated",
+              "to": "integrated"
+            },
+            {
+              "id": "diverged",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "!=": [
+                      {
+                        "var": "inputs.landed.value.revision"
+                      },
+                      {
+                        "if": [
+                          {
+                            "==": [
+                              {
+                                "var": "memory.base"
+                              },
+                              ""
+                            ]
+                          },
+                          {
+                            "var": "config.base"
+                          },
+                          {
+                            "var": "memory.base"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "REVIEW",
+              "reason": "diverged",
+              "to": "review"
+            }
+          ]
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "settle": {
+            "rows": [
+              {
+                "id": "done",
+                "when": {
+                  "==": [
+                    {
+                      "var": "event.input.outcome"
+                    },
+                    "done"
+                  ]
+                },
+                "status": "OK",
+                "reason": "settled",
+                "to": "idle",
+                "set": {
+                  "base": {
+                    "var": "memory.candidate"
+                  },
+                  "debt": {
+                    "var": "memory.next_debt"
+                  },
+                  "since": {
+                    "var": "memory.next_since"
+                  },
+                  "attempts": 0
+                },
+                "settle": true
+              },
+              {
+                "id": "cancelled",
+                "when": true,
+                "status": "OK",
+                "reason": "settled",
+                "to": "idle",
+                "settle": true
+              }
+            ]
+          }
+        }
+      },
+      "review": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "adopted",
+                "when": {
+                  "!=": [
+                    {
+                      "var": "event.input.adopt"
+                    },
+                    ""
+                  ]
+                },
+                "status": "OK",
+                "reason": "adopted",
+                "to": "idle",
+                "set": {
+                  "debt": {
+                    "if": [
+                      {
+                        "==": [
+                          {
+                            "var": "memory.base"
+                          },
+                          ""
+                        ]
+                      },
+                      {
+                        "var": "config.debt"
+                      },
+                      {
+                        "var": "memory.debt"
+                      }
+                    ]
+                  },
+                  "base": {
+                    "var": "event.input.adopt"
+                  },
+                  "since": 0,
+                  "attempts": 0
+                }
+              },
+              {
+                "id": "resolved",
+                "when": true,
+                "status": "OK",
+                "reason": "resolved",
+                "to": "idle",
+                "set": {
+                  "attempts": 0
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "default": {
+      "check": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "busy"
+          }
+        ]
+      },
+      "resolve": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_resolve"
+          }
+        ]
+      },
+      "settle": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_settle"
+          }
+        ]
+      }
+    }
+  }
+}

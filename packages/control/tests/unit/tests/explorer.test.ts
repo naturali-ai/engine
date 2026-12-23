@@ -1,10 +1,12 @@
-import type { JsonObject, Kind } from 'src/index';
+import type { JsonObject, JsonValue, Kind } from 'src/index';
 
-import { canonicalOf } from '../explorer/canonical';
-import { explore, nextOf, opening } from '../explorer/explore';
+import { before } from '../explorer/canonical';
+import { explore } from '../explorer/explore';
+import { walkBoth } from '../explorer/lockstep';
 import {
-  type Exploring,
   FIRST_GENERATION,
+  JUST_BEFORE,
+  NOW,
   type World,
 } from '../explorer/model';
 import { edited, fourEyes, restock, shelf } from '../explorer/samples';
@@ -107,9 +109,11 @@ describe('the explorer', () => {
       'a time of its own',
       { [ROW]: { '==': ['2026-01-01T00:00:00.000Z', 'x'] } },
     ],
-    ['many readings', { [`${INPUT}/pick`]: 'all' }],
     ['the age of', { [`${INPUT}/age_from`]: 'observed' }],
-    ['a revision', { [`${INPUT}/observation/revision`]: 'r1' }],
+    [
+      'a revision',
+      { [`${INPUT}/observation/revision`]: { var: 'event.input.r' } },
+    ],
   ])('takes no kind that its reduction would change: %s', (what, set) => {
     const kind = edited('restock', { set });
     expect(() => {
@@ -117,13 +121,46 @@ describe('the explorer', () => {
     }).toThrow(what);
   });
 
-  test('takes no kind with two inputs of one name', () => {
-    const { kind } = restock();
-    const twice = { ...kind.inputs[0], name: 'again' };
+  const ALL = { [`${INPUT}/pick`]: 'all' };
+  const COUNTS = { var: 'inputs.level.value' };
+  const OK = { '==': [{ var: 'item.status' }, 'ok'] };
+
+  test.each<[string, JsonValue]>([
+    ['a whole reading', { some: [COUNTS, { is_null: [{ var: 'item' }] }] }],
+    ['many readings at once', { '==': [COUNTS, []] }],
+    ['many readings in a list', { '==': [[COUNTS], []] }],
+    [
+      'many readings compared whole',
+      { len: [{ set_union: [COUNTS, { filter: [COUNTS, OK] }] }] },
+    ],
+    [
+      'many readings compared whole',
+      { len: [{ distinct_by: [COUNTS, 'recorded_at'] }] },
+    ],
+    ['many readings kept', { filter: [COUNTS, OK] }],
+    [
+      'many readings compared whole',
+      { len: [{ distinct_by: [COUNTS, { var: 'config.subject' }] }] },
+    ],
+    ['the first of many', { some: [COUNTS, OK] }],
+    [
+      'the first of many',
+      { len: [{ distinct_by: [{ distinct_by: [COUNTS, 'value'] }, 'value'] }] },
+    ],
+    ['the first of many', { some: [{ distinct_by: [COUNTS, 'value'] }, OK] }],
+    [
+      'the first of many',
+      { some: [{ set_union: [COUNTS, COUNTS, ['value']] }, OK] },
+    ],
+    [
+      'the status of many',
+      { '==': [{ var: 'inputs.level.status' }, 'withdrawn'] },
+    ],
+  ])('takes no kind that reads the order of readings: %s', (what, when) => {
+    const kind = edited('restock', { set: { ...ALL, [ROW]: when } });
     expect(() => {
-      const inputs = [...kind.inputs, twice];
-      return explore({ ...restock(), kind: { ...kind, inputs } });
-    }).toThrow('two inputs of one name');
+      return explore({ ...restock(), kind });
+    }).toThrow(what);
   });
 
   const PROPOSAL = '/memory/schema/properties/proposal';
@@ -332,9 +369,15 @@ describe('the explorer', () => {
     ['two sources', [level({}), level({ name: 'other' })]],
     ['two sources', [level({}), level({ subject: 'store:2' })]],
     ['of a generation', [level({ value: { qty: FIRST_GENERATION + 1 } })]],
-    ['observed when', [level({ observed_at: '2026-01-01T10:00:02.000Z' })]],
+    ['the world makes up', [level({ observed_at: before(NOW, 3) })]],
+    ['observed when', [level({ observed_at: NOW })]],
+    ['observed when', [level({ observed_at: '' })]],
+    ['a time as taken', [{ label: 'takes', world: { taken: JUST_BEFORE } }]],
+    ['not recorded now', [level({ recorded_at: JUST_BEFORE })]],
     ['a causation', [level({ causation: 'line:line_1:3' })]],
-    ['of a time', [level({ value: { at: '2026-01-01T10:00:02.000Z' } })]],
+    ['a revision that nobody', [level({ revision: 'r1' })]],
+    ['a revision that nobody', [level({ revision: '' })]],
+    ['of a time', [level({ value: { at: NOW } })]],
   ])('takes no world that its reduction would change: %s', (what, all) => {
     const moves = () => {
       return all;
@@ -344,34 +387,69 @@ describe('the explorer', () => {
     }).toThrow(what);
   });
 
-  /** One same path, over states as they are and over the reduced ones. */
-  const walkBoth = <W>(exploring: Exploring<W>, seed: number) => {
-    const canonical = canonicalOf(exploring);
-    const answersOf = (moves: ReturnType<typeof nextOf<W>>) => {
-      return moves.map(({ label, what, isChange }) => {
-        return { label, what, isChange };
-      });
-    };
-    let whole = opening(exploring);
-    let reduced = canonical(whole);
-    let random = seed;
-    for (let count = 0; count < 300; count += 1) {
-      const ways = nextOf(exploring, whole);
-      const same = nextOf(exploring, reduced);
-      expect(answersOf(same)).toEqual(answersOf(ways));
-      random = (random * 48_271) % 2_147_483_647;
-      const taken = random % ways.length;
-      whole = ways[taken].state;
-      reduced = canonical(same[taken].state);
-    }
-  };
-
   test.each([1, 2, 3, 4, 5])(
     'reduces a state without changing an answer (%i)',
     (seed) => {
       walkBoth({ ...restock(), stops: true }, seed);
       walkBoth({ ...restock(), world: ANY_COUNT }, seed);
       walkBoth(fourEyes(), seed);
+    },
+    60_000
+  );
+
+  test('a count from before a settle is not taken, however late', () => {
+    const count = (qty: number, observed_at: string) => {
+      return { stream_id: 's', value: { qty }, observed_at };
+    };
+    const settle = sent('settle', { outcome: 'done', note: '' }, 'r');
+    type Late = { step: number; observed_at: string; isLeftOut: boolean };
+    const initial: Late = {
+      step: 0,
+      observed_at: JUST_BEFORE,
+      isLeftOut: false,
+    };
+    const world: World<Late> = {
+      initial,
+      moves: ({ world: late, memory: { state } }) => {
+        const { step, observed_at } = late;
+        const next = { ...late, step: step + 1 };
+        const steps = [
+          { observes: count(0, JUST_BEFORE) },
+          state === 'ordered' && {
+            world: { ...next, observed_at: JUST_BEFORE },
+          },
+          state === 'review_overdue' && { sends: settle },
+          state === 'review_silent' && { observes: count(9, JUST_BEFORE) },
+          { sends: sent('resolve', { note: '' }, 'r') },
+          state === 'review_silent' && { observes: count(9, observed_at) },
+        ];
+        const move = steps[step];
+        const resolves = sent('resolve', { note: '' }, 'r');
+        return [
+          ...(move ? [{ label: `step ${step}`, world: next, ...move }] : []),
+          { label: 'resolves', sends: resolves },
+        ];
+      },
+      follow: ({ world: late, event, result }) => {
+        const { reason } = result.record.decision;
+        const isLeftOut = event.type === 'tick' && reason === 'no_reading';
+        return { ...late, isLeftOut: late.step === 6 && isLeftOut };
+      },
+      broken: ({ world: { isLeftOut } }) => {
+        return isLeftOut ? 'left out' : null;
+      },
+    };
+    expect(explore({ ...restock(), world }).broken?.what).toBe('left out');
+  }, 60_000);
+
+  test.each([1, 2, 3])(
+    'reads one name from the settle on, and by its age (%i)',
+    (seed) => {
+      const { kind } = restock();
+      const { max_age: _, ...since } = kind.inputs[0];
+      const aged = { ...kind.inputs[0], name: 'aged', after: 'line_opened' };
+      const inputs = JSON.parse(JSON.stringify([since, aged]));
+      walkBoth({ ...restock(), kind: { ...kind, inputs } }, seed);
     },
     60_000
   );

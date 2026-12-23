@@ -104,7 +104,11 @@ export const nextOf = <W>(
   const pending = pendingOf(exploring, state);
   const quiet = { isStill: false, isChange: false };
   const moves = world
-    .moves({ world: state.world, memory, pending })
+    .moves({
+      world: state.world,
+      memory: { ...memory, entered_at: NOW },
+      pending,
+    })
     .map((move) => {
       const after = apply(exploring, state, move);
       const { label, sends: event } = move;

@@ -1,0 +1,259 @@
+import type { JsonObject } from 'src/index';
+
+import { evolutionLine } from '../explorer/evolution';
+import { describeKind } from '../explorer/holds';
+import { type Edit, withRow } from '../explorer/samples';
+import {
+  at,
+  decided,
+  inState,
+  reading,
+  run,
+  sent,
+  start,
+} from '../fixtures/line';
+
+const judging = (id: string, change?: Edit['set']): Edit => {
+  const at = 'judging/on/tick/rows';
+  return withRow({ kind: 'evolution-line', at, id, change });
+};
+
+const worldOf = (...revisions: string[]) => {
+  return (edit?: Edit) => {
+    return evolutionLine(revisions, edit);
+  };
+};
+
+const { rows } = evolutionLine([]).kind.machine.states.judging.on.tick;
+
+const DUE = JSON.stringify(
+  rows.find(({ id }) => {
+    return id === 'reduce';
+  })?.when
+);
+
+const IMPORTS = { var: 'inputs.imports.value.forbidden' };
+
+describe('a line of changes evolves', () => {
+  describeKind({
+    kind: evolutionLine([]).kind,
+    worlds: {
+      'one after another': worldOf('plain', 'again'),
+      'a check it owes': worldOf('fails', 'silent'),
+      'a new import': worldOf('reduces', 'imports'),
+      'an import that comes back': worldOf('reduces', 'plain'),
+      'a debt that stays, once reduced': worldOf('reduces', 'keeps'),
+      'one from outside': worldOf('plain', 'outside'),
+      'all the debt gone': worldOf('clean', 'bare'),
+      'no debt to reduce': (edit) => {
+        return evolutionLine(['plain'], edit, 0);
+      },
+    },
+    spare: ['nothing_to_settle'],
+    people: ['resolve', 'settle'],
+    defects: [
+      [
+        'a rejected change becomes the baseline, and enters when sent again',
+        'a new import',
+        judging('repair', {
+          set: {
+            debt: IMPORTS,
+            attempts: { '+': [{ var: 'memory.attempts' }, 1] },
+          },
+        }),
+        'a forbidden import enters',
+      ],
+      [
+        'the debt that fell may grow back',
+        'an import that comes back',
+        {
+          set: {
+            '/machine/states/integrated/on/tick/rows/0/set/debt': {
+              var: 'config.debt',
+            },
+          },
+        },
+        'a forbidden import enters',
+      ],
+      [
+        'what a rejected change taught is forgotten',
+        'a check it owes',
+        judging('taught'),
+        'a change enters without a check it owes',
+      ],
+      [
+        'what a replaced change taught is forgotten',
+        'a check it owes',
+        withRow({
+          kind: 'evolution-line',
+          at: 'judging/on/check/rows',
+          id: 'taught',
+        }),
+        'a change enters without a check it owes',
+      ],
+      [
+        'a check with no result passes',
+        'a check it owes',
+        judging('inconclusive'),
+        'a change enters without a check it owes',
+      ],
+      [
+        'the debt may wait for ever',
+        'one after another',
+        judging('reduce'),
+        'the debt is not reduced in time',
+      ],
+      [
+        'the debt that is left may wait for ever',
+        'a debt that stays, once reduced',
+        judging('reduce', {
+          when: JSON.parse(DUE.replace('"memory.debt"', '"config.debt"')),
+        }),
+        'the debt is not reduced in time',
+      ],
+      [
+        'the first revision asked for enters',
+        'one after another',
+        withRow({
+          kind: 'evolution-line',
+          at: 'judging/on/check/rows',
+          id: 'replaced',
+          change: { set: { since: { var: 'memory.since' } } },
+        }),
+        'takes in what nobody asks for',
+      ],
+      [
+        'a report seen too late teaches nothing',
+        'a check it owes',
+        withRow({
+          kind: 'evolution-line',
+          at: 'late/on/tick/rows',
+          id: 'taught',
+        }),
+        'a change enters without a check it owes',
+      ],
+      [
+        'a person who resolves too soon drops what a report teaches',
+        'a check it owes',
+        {
+          set: {
+            '/machine/states/late/on/resolve': {
+              rows: [
+                {
+                  id: 'resolved',
+                  when: true,
+                  status: 'OK',
+                  reason: 'resolved',
+                  to: 'idle',
+                },
+              ],
+            },
+          },
+        },
+        'a change enters without a check it owes',
+      ],
+      [
+        'what is made due replaces what was',
+        'a check it owes',
+        judging('taught', {
+          set: { obligations: { var: 'inputs.report.value.promote' } },
+        }),
+        'a change enters without a check it owes',
+      ],
+      [
+        'the debt must fall with every change',
+        'one after another',
+        judging('reduce', { when: true }),
+        'asks for less debt before it is due',
+      ],
+      [
+        'what is there already is integrated again',
+        'no debt to reduce',
+        judging('already'),
+        'takes in what never landed',
+      ],
+      [
+        'one attempt too many',
+        'a new import',
+        withRow({
+          kind: 'evolution-line',
+          at: 'returned/on/tick/rows',
+          id: 'exhausted',
+        }),
+        'an attempt too many',
+      ],
+      [
+        'what a person adopts is not kept',
+        'one from outside',
+        withRow({
+          kind: 'evolution-line',
+          at: 'review/on/resolve/rows',
+          id: 'adopted',
+          change: { set: { attempts: 0 } },
+        }),
+        'adopts another revision',
+      ],
+      [
+        'whatever lands is this change',
+        'one from outside',
+        withRow({
+          kind: 'evolution-line',
+          at: 'integrating/confirm/tick',
+          id: 'integrated',
+          change: {
+            when: { '==': [{ var: 'inputs.landed.status' }, 'ok'] },
+          },
+        }),
+        'takes in what never landed',
+      ],
+      [
+        'a silent integration is given up by the clock',
+        'one after another',
+        { set: { '/machine/states/integrating/timeout/to': 'idle' } },
+        'acts with an action open',
+      ],
+    ],
+  });
+
+  test.each([
+    ['repair', { passed: ['test'], failed: ['owed'] }],
+    ['repair', { passed: ['owed'], failed: ['test'] }],
+    ['inconclusive', { passed: ['test'], failed: [] }],
+    ['inconclusive', { passed: ['owed'], failed: [] }],
+    ['authorized', { passed: ['owed', 'test'], failed: [] }],
+  ])('answers %s to a report of %j', (reason, report) => {
+    const { kind, config } = evolutionLine([]);
+    const line = inState(start({ kind, config }), 'judging', {
+      candidate: 'new',
+      obligations: ['owed'],
+    });
+    const told = (name: string, revision: string | null, value: JsonObject) => {
+      return reading({
+        recorded_at: at(0),
+        stream_id: name,
+        subject: 'repo:1',
+        name,
+        revision,
+        value,
+      });
+    };
+    const readings = [
+      told('ci.report', 'new', { ...report, promote: [] }),
+      told('arch.imports', 'new', { forbidden: ['a'] }),
+      told('git.ref', null, { revision: 'main' }),
+    ];
+    const result = run({ kind, line, readings, now: at(0) });
+    expect(decided(result).reason).toBe(reason);
+  });
+
+  test('a debt that fell stays so when a person adopts a revision', () => {
+    const { kind, config } = evolutionLine([]);
+    const line = inState(start({ kind, config }), 'review', {
+      base: 'main',
+      debt: ['a'],
+    });
+    const event = sent('resolve', { adopt: 'outside', note: '' }, 'r');
+    const { memory } = run({ kind, line, event, now: at(0) }).line;
+    expect(memory).toMatchObject({ base: 'outside', debt: ['a'] });
+  });
+});
