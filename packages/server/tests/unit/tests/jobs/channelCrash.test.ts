@@ -144,9 +144,7 @@ const kill = async (args: { worker: ChildProcess; own: number[] }) => {
 
 beforeAll(async () => {
   process.env.CHANNEL_WORKER_DISABLED = 'true';
-  // Polled faster, three queues hold the pool's few connections on a loaded
-  // machine, and the turns wait for one longer than a poll's budget.
-  process.env.CHANNEL_WORKER_INTERVAL_MS = '500';
+  process.env.CHANNEL_WORKER_INTERVAL_MS = '50';
   model = await startStubChatProvider({
     reply: async (request) => {
       const text = JSON.stringify(request.messages?.at(-1)?.content);
@@ -317,6 +315,9 @@ describe.each(KIND_DRIVERS)(
       );
       await stopQueueWorker({ timeoutMs: 0 });
       process.env.CHANNEL_WORKER_DISABLED = 'false';
+      // The suite's fake clock falls behind on a loaded machine: to this worker,
+      // what the killed one and the database stamped would not be due yet.
+      jest.setSystemTime(jest.getRealSystemTime());
       startQueueWorker();
       try {
         await settledOutcomes({ channelId, events: STEPS.length });
