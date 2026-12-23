@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
+import { parseSource, ts } from './typescript.mjs';
 
 /**
  * A server source file's top-level bindings, and the declaration a name
@@ -18,12 +18,7 @@ export const parse = (file) => {
   if (!sources.has(file)) {
     sources.set(
       file,
-      ts.createSourceFile(
-        file,
-        fs.readFileSync(file, 'utf8'),
-        ts.ScriptTarget.Latest,
-        true
-      )
+      parseSource({ file, source: fs.readFileSync(file, 'utf8') })
     );
   }
   return sources.get(file);
@@ -56,7 +51,7 @@ export const literalProp = (node, name) => {
   });
   return prop &&
     ts.isPropertyAssignment(prop) &&
-    ts.isStringLiteralLike(prop.initializer)
+    ts.isStringLiteralLikeNode(prop.initializer)
     ? prop.initializer.text
     : undefined;
 };
@@ -99,7 +94,7 @@ const addImports = (bindings, file, statement) => {
 
 const addDeclaration = (bindings, { name, initializer }) => {
   if (!ts.isIdentifier(name) || !initializer) return;
-  if (ts.isStringLiteralLike(initializer)) {
+  if (ts.isStringLiteralLikeNode(initializer)) {
     bindings.consts.set(name.text, initializer.text);
   } else if (isFunction(initializer)) {
     bindings.functions.set(name.text, initializer);

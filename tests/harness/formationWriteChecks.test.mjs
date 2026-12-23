@@ -4,10 +4,9 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
-
 import { isFunction, lookup, parse } from './sourceBindings.mjs';
 import { stripComments } from './sourceText.mjs';
+import { ts } from './typescript.mjs';
 
 const moduleDir = fileURLToPath(
   new URL('../../packages/server/src/lib/formation-modules/', import.meta.url)
@@ -29,7 +28,7 @@ const isAsync = (node) => {
 const awaits = (node) => {
   if (ts.isAwaitExpression(node)) return true;
   if (isFunction(node)) return false;
-  return ts.forEachChild(node, awaits) ?? false;
+  return node.forEachChild(awaits) ?? false;
 };
 
 /** The variables `node` reads, without property or key names. */
@@ -43,7 +42,7 @@ const readNames = (node, names = new Set()) => {
   ) {
     names.add(node.text);
   }
-  ts.forEachChild(node, (child) => {
+  node.forEachChild((child) => {
     readNames(child, names);
   });
   return names;
@@ -54,7 +53,8 @@ const boundNames = (name, names = new Set()) => {
     names.add(name.text);
   } else {
     for (const element of name.elements ?? []) {
-      if (ts.isBindingElement(element)) boundNames(element.name, names);
+      // A hole in an array pattern is a binding element with no name.
+      if (element.name) boundNames(element.name, names);
     }
   }
   return names;
@@ -87,7 +87,7 @@ const storedVariables = (fn, storedParams) => {
     ) {
       assignments.push([node.left, node.right]);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(fn.body);
   for (let size = -1; size !== stored.size;) {
@@ -178,7 +178,7 @@ const syncChecks = ({
         found.add(name);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(fn.body);
   return found;
@@ -196,7 +196,7 @@ const writeOperations = (file) => {
     ) {
       definition = node.arguments[0];
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(parse(file));
   return (definition?.properties ?? []).filter((property) => {
@@ -217,7 +217,7 @@ const importedChecks = ({ file, node, skip = [], found = new Set() }) => {
       syncChecks({ file: callee.file, fn: callee.value, found });
     }
   }
-  ts.forEachChild(node, (child) => {
+  node.forEachChild((child) => {
     importedChecks({ file, node: child, skip, found });
   });
   return found;

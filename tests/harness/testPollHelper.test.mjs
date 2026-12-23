@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
+import { parseSource, ts } from './typescript.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const unitDir = path.join(repoRoot, 'packages/server/tests/unit');
@@ -87,7 +87,7 @@ const sleepNames = (sourceFile) => {
     ]) {
       names.add(name);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return names;
@@ -95,12 +95,7 @@ const sleepNames = (sourceFile) => {
 
 /** Line numbers of every sleep a loop runs between reads. */
 export const localPollLoops = (args) => {
-  const sourceFile = ts.createSourceFile(
-    args.file,
-    args.source,
-    ts.ScriptTarget.Latest,
-    true
-  );
+  const sourceFile = parseSource({ file: args.file, source: args.source });
   const sleeps = sleepNames(sourceFile);
   const lines = [];
   const visit = (node) => {
@@ -113,7 +108,7 @@ export const localPollLoops = (args) => {
         sourceFile.getLineAndCharacterOfPosition(node.getStart()).line + 1
       );
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return lines;
@@ -123,7 +118,7 @@ const ownNodes = (loop) => {
   const nodes = [];
   const visit = (node) => {
     nodes.push(node);
-    if (!ts.isFunctionLike(node)) ts.forEachChild(node, visit);
+    if (!ts.isFunctionLike(node)) node.forEachChild(visit);
   };
   visit(loop.statement);
   return nodes;
@@ -210,12 +205,7 @@ const readsItsCounter = (loop, nodes) => {
  * read; a loop that yields produces values rather than waiting on one.
  */
 export const sleeplessPollLoops = (args) => {
-  const sourceFile = ts.createSourceFile(
-    args.file,
-    args.source,
-    ts.ScriptTarget.Latest,
-    true
-  );
+  const sourceFile = parseSource({ file: args.file, source: args.source });
   const sleeps = sleepNames(sourceFile);
   const lines = [];
   const visit = (node) => {
@@ -243,7 +233,7 @@ export const sleeplessPollLoops = (args) => {
         );
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return lines;

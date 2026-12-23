@@ -4,9 +4,8 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
-
 import { stripComments } from './sourceText.mjs';
+import { parseSource, ts } from './typescript.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const srcDir = path.join(repoRoot, 'packages/server/src');
@@ -93,12 +92,7 @@ describe('one chokepoint reads an empty policy_ids', () => {
 /** The object literal `export const <name> =` holds in the declaration. */
 const declared = (name) => {
   const file = path.join(srcDir, DECLARATION);
-  const source = ts.createSourceFile(
-    file,
-    fs.readFileSync(file, 'utf-8'),
-    ts.ScriptTarget.Latest,
-    true
-  );
+  const source = parseSource({ file, source: fs.readFileSync(file, 'utf-8') });
   let found;
   const visit = (node) => {
     if (ts.isVariableDeclaration(node) && node.name.getText(source) === name) {
@@ -106,7 +100,7 @@ const declared = (name) => {
       while (!ts.isObjectLiteralExpression(init)) init = init.expression;
       found = init;
     }
-    if (!found) ts.forEachChild(node, visit);
+    if (!found) node.forEachChild(visit);
   };
   visit(source);
   const valueOf = (node) => {
