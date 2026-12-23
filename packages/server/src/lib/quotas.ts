@@ -313,18 +313,27 @@ export const createQuota = async (args: {
 
 export const listQuotas = async (args: {
   projectIds?: number[];
+  scope?: QuotaScope;
+  scopeRef?: string;
   limit?: number;
   cursor?: string;
 }): Promise<Page<ReturnType<typeof mapQuota>>> => {
   log('listQuotas: projectIds=%o', args.projectIds);
 
-  const where: Record<string, unknown> = {};
-  Object.assign(where, projectScopeWhere({ projectIds: args.projectIds }));
+  const where: Record<string, unknown> = {
+    ...projectScopeWhere({ projectIds: args.projectIds }),
+    ...(args.scope === undefined ? {} : { scope: args.scope }),
+    ...(args.scopeRef === undefined ? {} : { scopeRef: args.scopeRef }),
+  };
 
   return paginatedList({
     limit: args.limit,
     cursor: args.cursor,
-    filters: { projectIds: args.projectIds },
+    filters: {
+      projectIds: args.projectIds,
+      scope: args.scope,
+      scopeRef: args.scopeRef,
+    },
     where,
     order: [['createdAt', 'DESC']],
     query: ({ where: pageWhere, limit, order }) => {

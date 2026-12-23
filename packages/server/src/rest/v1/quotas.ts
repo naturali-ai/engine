@@ -14,11 +14,14 @@ import {
   quotas,
   updateQuota,
 } from 'src/lib/quotas';
+import { QUOTA_SCOPES } from 'src/lib/quotaShape';
 import { projectSrn } from 'src/lib/srnNames';
 import { setAuditResourceHint } from 'src/middleware/audit';
 
 import {
+  parseEnumQuery,
   parsePagination,
+  parseStringQuery,
   requireAdmin,
   requireAuth,
   resolveWriteProjectId,
@@ -142,7 +145,12 @@ quotasRouter.get('/quotas', async (ctx: Context) => {
     projectSelector: 'optional',
   });
 
-  ctx.body = await listQuotas({ projectIds, ...parsePagination(ctx) });
+  ctx.body = await listQuotas({
+    projectIds,
+    scope: parseEnumQuery({ ctx, name: 'scope', allowed: QUOTA_SCOPES }),
+    scopeRef: parseStringQuery({ ctx, name: 'scope_ref' }),
+    ...parsePagination(ctx),
+  });
 });
 
 /**
