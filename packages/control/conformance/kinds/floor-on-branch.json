@@ -1,0 +1,682 @@
+{
+  "format": "kind/1",
+  "key": "floor-on-branch",
+  "version": 1,
+  "evaluator": "control/1",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "subject",
+      "floor",
+      "limit",
+      "fix_within",
+      "max_silence",
+      "roles"
+    ],
+    "properties": {
+      "subject": {
+        "type": "string",
+        "minLength": 1
+      },
+      "floor": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "fix_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "max_silence": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "roles": {
+        "type": "object",
+        "required": ["meter", "fixer", "owner", "provisioner"]
+      }
+    }
+  },
+  "roles": {
+    "meter": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "fixer": {
+      "class": "executor"
+    },
+    "owner": {
+      "class": "actor",
+      "events": ["resolve", "settle", "lower"],
+      "principal_kind": ["human"]
+    },
+    "provisioner": {
+      "class": "provisioner"
+    }
+  },
+  "events": {
+    "tick": {
+      "class": "clock"
+    },
+    "resolve": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["note"],
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "settle": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome", "note"],
+        "properties": {
+          "outcome": {
+            "enum": ["done", "cancelled"]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "lower": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["floor", "note"],
+        "properties": {
+          "floor": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "statuses": ["OK", "WAIT", "ACT", "REVIEW"],
+  "reasons": {
+    "at_floor": "The indicator is at its floor",
+    "raised": "The indicator rose, and its floor with it",
+    "no_reading": "There is no recent measurement",
+    "silent": "No measurement arrived in time",
+    "measured": "Measurements are back",
+    "below_floor": "The indicator fell below its floor",
+    "awaiting_fix": "The correction has not been measured",
+    "fixed": "The correction is in, and the indicator is back at its floor",
+    "insufficient": "The correction is in, and the indicator is still below its floor",
+    "fix_unconfirmed": "No measurement confirmed the correction in time",
+    "attempts_exhausted": "Every correction allowed was asked for",
+    "in_review": "A person has not decided",
+    "settled": "A person says how the correction ended",
+    "resolved": "A person ended the review",
+    "lowered": "A person changed the floor",
+    "nothing_to_resolve": "Nothing waits for a review",
+    "nothing_to_settle": "No correction waits for a person",
+    "fix_open": "A correction is on its way"
+  },
+  "inputs": [
+    {
+      "name": "level",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "indicator.score"
+      },
+      "observer": "meter",
+      "after": "last_settle",
+      "max_age": 86400,
+      "pick": "latest"
+    },
+    {
+      "name": "remeasured",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "indicator.score"
+      },
+      "observer": "meter",
+      "after": "last_action",
+      "causation": true,
+      "pick": "latest"
+    }
+  ],
+  "memory": {
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["floor", "attempts"],
+      "properties": {
+        "floor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "initial": {
+      "floor": 0,
+      "attempts": 0
+    },
+    "max_bytes": 4096
+  },
+  "machine": {
+    "initial": "normal",
+    "states": {
+      "normal": {
+        "on": {
+          "lower": {
+            "rows": [
+              {
+                "id": "lowered",
+                "when": true,
+                "status": "OK",
+                "reason": "lowered",
+                "to": "normal",
+                "set": {
+                  "floor": {
+                    "var": "event.input.floor"
+                  },
+                  "attempts": 0
+                }
+              }
+            ]
+          },
+          "tick": {
+            "needs": ["level"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading",
+              "to": "blind"
+            },
+            "rows": [
+              {
+                "id": "exhausted",
+                "when": {
+                  "and": [
+                    {
+                      "<": [
+                        {
+                          "var": "inputs.level.value.score"
+                        },
+                        {
+                          "if": [
+                            {
+                              "==": [
+                                {
+                                  "var": "memory.floor"
+                                },
+                                0
+                              ]
+                            },
+                            {
+                              "var": "config.floor"
+                            },
+                            {
+                              "var": "memory.floor"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "memory.attempts"
+                        },
+                        {
+                          "var": "config.limit"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "attempts_exhausted",
+                "to": "review"
+              },
+              {
+                "id": "below",
+                "when": {
+                  "<": [
+                    {
+                      "var": "inputs.level.value.score"
+                    },
+                    {
+                      "if": [
+                        {
+                          "==": [
+                            {
+                              "var": "memory.floor"
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "var": "config.floor"
+                        },
+                        {
+                          "var": "memory.floor"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "below_floor",
+                "to": "fixing",
+                "action": {
+                  "score": {
+                    "var": "inputs.level.value.score"
+                  },
+                  "floor": {
+                    "if": [
+                      {
+                        "==": [
+                          {
+                            "var": "memory.floor"
+                          },
+                          0
+                        ]
+                      },
+                      {
+                        "var": "config.floor"
+                      },
+                      {
+                        "var": "memory.floor"
+                      }
+                    ]
+                  }
+                },
+                "set": {
+                  "attempts": {
+                    "+": [
+                      {
+                        "var": "memory.attempts"
+                      },
+                      1
+                    ]
+                  }
+                }
+              },
+              {
+                "id": "raised",
+                "when": {
+                  ">": [
+                    {
+                      "var": "inputs.level.value.score"
+                    },
+                    {
+                      "if": [
+                        {
+                          "==": [
+                            {
+                              "var": "memory.floor"
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "var": "config.floor"
+                        },
+                        {
+                          "var": "memory.floor"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "raised",
+                "set": {
+                  "floor": {
+                    "var": "inputs.level.value.score"
+                  },
+                  "attempts": 0
+                }
+              },
+              {
+                "id": "kept",
+                "when": true,
+                "status": "OK",
+                "reason": "at_floor",
+                "set": {
+                  "attempts": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "blind": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "measured",
+              "when": {
+                "==": [
+                  {
+                    "var": "inputs.level.status"
+                  },
+                  "ok"
+                ]
+              },
+              "status": "OK",
+              "reason": "measured",
+              "to": "normal"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.max_silence"
+          },
+          "status": "REVIEW",
+          "reason": "silent",
+          "to": "review"
+        },
+        "on": {
+          "lower": {
+            "rows": [
+              {
+                "id": "lowered",
+                "when": true,
+                "status": "OK",
+                "reason": "lowered",
+                "to": "normal",
+                "set": {
+                  "floor": {
+                    "var": "event.input.floor"
+                  },
+                  "attempts": 0
+                }
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "no_reading"
+              }
+            ]
+          }
+        }
+      },
+      "fixing": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "fixed",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.remeasured.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    ">=": [
+                      {
+                        "var": "inputs.remeasured.value.score"
+                      },
+                      {
+                        "if": [
+                          {
+                            "==": [
+                              {
+                                "var": "memory.floor"
+                              },
+                              0
+                            ]
+                          },
+                          {
+                            "var": "config.floor"
+                          },
+                          {
+                            "var": "memory.floor"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "fixed",
+              "to": "normal"
+            },
+            {
+              "id": "insufficient",
+              "when": {
+                "==": [
+                  {
+                    "var": "inputs.remeasured.status"
+                  },
+                  "ok"
+                ]
+              },
+              "status": "OK",
+              "reason": "insufficient",
+              "to": "normal"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.fix_within"
+          },
+          "status": "REVIEW",
+          "reason": "fix_unconfirmed",
+          "to": "review_fix"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_fix"
+              }
+            ]
+          }
+        }
+      },
+      "review_fix": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "fixed",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.remeasured.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    ">=": [
+                      {
+                        "var": "inputs.remeasured.value.score"
+                      },
+                      {
+                        "if": [
+                          {
+                            "==": [
+                              {
+                                "var": "memory.floor"
+                              },
+                              0
+                            ]
+                          },
+                          {
+                            "var": "config.floor"
+                          },
+                          {
+                            "var": "memory.floor"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "fixed",
+              "to": "normal"
+            },
+            {
+              "id": "insufficient",
+              "when": {
+                "==": [
+                  {
+                    "var": "inputs.remeasured.status"
+                  },
+                  "ok"
+                ]
+              },
+              "status": "OK",
+              "reason": "insufficient",
+              "to": "normal"
+            }
+          ]
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "settle": {
+            "rows": [
+              {
+                "id": "settled",
+                "when": true,
+                "status": "OK",
+                "reason": "settled",
+                "to": "normal",
+                "settle": true
+              }
+            ]
+          }
+        }
+      },
+      "review": {
+        "on": {
+          "lower": {
+            "rows": [
+              {
+                "id": "lowered",
+                "when": true,
+                "status": "OK",
+                "reason": "lowered",
+                "to": "normal",
+                "set": {
+                  "floor": {
+                    "var": "event.input.floor"
+                  },
+                  "attempts": 0
+                }
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "resolved",
+                "when": true,
+                "status": "OK",
+                "reason": "resolved",
+                "to": "normal",
+                "set": {
+                  "attempts": 0
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "default": {
+      "resolve": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_resolve"
+          }
+        ]
+      },
+      "settle": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_settle"
+          }
+        ]
+      },
+      "lower": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "fix_open"
+          }
+        ]
+      }
+    }
+  }
+}

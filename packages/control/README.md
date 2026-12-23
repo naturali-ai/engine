@@ -53,7 +53,17 @@ implementation to run.
 A kind is the rule of a line, as data: a state machine in the format `kind/1`.
 Each state declares how evidence leaves it (`confirm`), its deadline
 (`timeout`) and what every event decides (`on`, or `default`).
-`conformance/kinds` holds two: `restock` and `four-eyes`.
+`conformance/kinds` holds seven:
+
+| Kind                 | What it decides                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `restock`            | An order when a shelf is low, and no second one while it is on its way                                        |
+| `four-eyes`          | A change, once enough people other than its author approve it                                                 |
+| `change-gate`        | A merge, if the change is no worse than its base; an author may contest, and only a person breaks the glass   |
+| `floor-on-branch`    | A correction when an indicator falls below its floor, which rises with it and which only a person lowers      |
+| `evolution-line`     | An integration, with the checks that earlier changes made due and a debt that must fall every so many changes |
+| `quorum-publication` | A publication, once enough independent origins say the same; it goes to review when they stop                 |
+| `composed-admission` | What every port of one round allows, for a target                                                             |
 
 `validateKind(json)` runs at publication and answers `{ kind, problems }`: the
 kind and no problems, or `null` and each problem with its `code`, its place as a
@@ -90,7 +100,8 @@ appears. It finds with a shortest path an action with another open, or without
 evidence; a line nobody wakes, that wakes itself for ever, or from where there is no way
 back; and a decision that fails. It holds for that config and that model, and proves nothing
 of a host. It refuses a kind or a model where it knows that it could take one time,
-generation or reading for another.
+generation or reading for another. `tests/unit/tests/kind-*.test.ts` hold the last five
+kinds of the table to it, each with defects planted in its rules.
 
 A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
@@ -113,7 +124,7 @@ Only a provisioner sends `close`, and nobody sends a clock. The host takes
 `principal` from the credential, never from the request.
 
 `conformance/kind-refusals.json` holds invalid kinds, each as an edit of one of
-the two kinds and the problem it has. The two refusals of the whole document,
+`restock` and `four-eyes` and the problem it has. The two refusals of the whole document,
 `too_large` and `not_canonical`, are not there.
 
 A clock compares `now` with a time (`<`, `<=`, `>`, `>=`), outside an iterator:

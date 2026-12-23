@@ -1,0 +1,883 @@
+{
+  "format": "kind/1",
+  "key": "quorum-publication",
+  "version": 1,
+  "evaluator": "control/1",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "subject",
+      "origins",
+      "minimum",
+      "limit",
+      "evidence_within",
+      "publish_within",
+      "roles"
+    ],
+    "properties": {
+      "subject": {
+        "type": "string",
+        "minLength": 1
+      },
+      "origins": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 64,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["observer", "origin"],
+          "properties": {
+            "observer": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["type", "id", "kind", "identity"],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "identity": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "origin": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "minimum": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "evidence_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "publish_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "roles": {
+        "type": "object",
+        "required": [
+          "author",
+          "reviewer",
+          "source",
+          "reader",
+          "publisher",
+          "provisioner"
+        ]
+      }
+    }
+  },
+  "roles": {
+    "author": {
+      "class": "actor",
+      "events": ["propose"],
+      "principal_kind": ["agent", "human"]
+    },
+    "reviewer": {
+      "class": "actor",
+      "events": ["resolve", "settle"],
+      "principal_kind": ["human"]
+    },
+    "source": {
+      "class": "observer",
+      "principal_kind": ["human", "service"]
+    },
+    "reader": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "publisher": {
+      "class": "executor"
+    },
+    "provisioner": {
+      "class": "provisioner"
+    }
+  },
+  "events": {
+    "tick": {
+      "class": "clock"
+    },
+    "propose": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text"],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "resolve": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["withdraws", "note"],
+        "properties": {
+          "withdraws": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "settle": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome", "note"],
+        "properties": {
+          "outcome": {
+            "enum": ["done", "cancelled"]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "statuses": ["OK", "WAIT", "ACT", "REVISE", "REVIEW"],
+  "reasons": {
+    "idle": "What is published still has its sources",
+    "weighing": "The proposal waits for its sources",
+    "awaiting_sources": "No source has spoken",
+    "too_few": "Too few independent origins support a value",
+    "disagreement": "The sources disagree",
+    "unsupported": "No source says what was proposed",
+    "attempts_exhausted": "The author used every attempt",
+    "no_evidence": "The sources did not suffice in time",
+    "already_published": "This value is already published",
+    "supported": "Enough independent origins say the same",
+    "awaiting_catalog": "The publication has not been observed",
+    "published": "The catalog holds this value",
+    "accepted": "This value is what the line watches",
+    "unconfirmed": "The publication was not observed in time",
+    "sources_changed": "What is published lost its sources",
+    "in_review": "A person has not decided",
+    "settled": "A person says how the publication ended",
+    "resolved": "A person ended the review",
+    "withdrawn": "A person takes the publication as withdrawn",
+    "busy": "Another proposal is being weighed",
+    "nothing_to_resolve": "Nothing waits for a review",
+    "nothing_to_settle": "No publication waits for a person"
+  },
+  "inputs": [
+    {
+      "name": "sources",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "fact.value"
+      },
+      "observer": "source",
+      "after": "line_opened",
+      "pick": "all"
+    },
+    {
+      "name": "catalog",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "catalog.value"
+      },
+      "observer": "reader",
+      "after": "last_action",
+      "causation": true,
+      "pick": "latest"
+    }
+  ],
+  "memory": {
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["candidate", "published", "attempts"],
+      "properties": {
+        "candidate": {
+          "type": "string"
+        },
+        "published": {
+          "type": "string"
+        },
+        "attempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "initial": {
+      "candidate": "",
+      "published": "",
+      "attempts": 0
+    },
+    "max_bytes": 4096
+  },
+  "machine": {
+    "initial": "idle",
+    "states": {
+      "idle": {
+        "on": {
+          "propose": {
+            "rows": [
+              {
+                "id": "weighing",
+                "when": true,
+                "status": "WAIT",
+                "reason": "weighing",
+                "to": "weighing",
+                "set": {
+                  "candidate": {
+                    "var": "event.input.text"
+                  }
+                }
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "nothing",
+                "when": {
+                  "==": [
+                    {
+                      "var": "memory.published"
+                    },
+                    ""
+                  ]
+                },
+                "status": "OK",
+                "reason": "idle"
+              },
+              {
+                "id": "silent",
+                "when": {
+                  "!=": [
+                    {
+                      "var": "inputs.sources.status"
+                    },
+                    "ok"
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "sources_changed",
+                "to": "review"
+              },
+              {
+                "id": "kept",
+                "when": {
+                  "and": [
+                    {
+                      "<=": [
+                        {
+                          "len": [
+                            {
+                              "distinct_by": [
+                                {
+                                  "filter": [
+                                    {
+                                      "var": "inputs.sources.value"
+                                    },
+                                    {
+                                      "==": [
+                                        {
+                                          "var": "item.status"
+                                        },
+                                        "ok"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "value"
+                              ]
+                            }
+                          ]
+                        },
+                        1
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "len": [
+                            {
+                              "distinct_by": [
+                                {
+                                  "set_intersection": [
+                                    {
+                                      "var": "config.origins"
+                                    },
+                                    {
+                                      "filter": [
+                                        {
+                                          "var": "inputs.sources.value"
+                                        },
+                                        {
+                                          "and": [
+                                            {
+                                              "==": [
+                                                {
+                                                  "var": "item.status"
+                                                },
+                                                "ok"
+                                              ]
+                                            },
+                                            {
+                                              "==": [
+                                                {
+                                                  "var": "item.value.text"
+                                                },
+                                                {
+                                                  "var": "memory.published"
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    ["observer"]
+                                  ]
+                                },
+                                "origin"
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "var": "config.minimum"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "idle"
+              },
+              {
+                "id": "changed",
+                "when": true,
+                "status": "REVIEW",
+                "reason": "sources_changed",
+                "to": "review"
+              }
+            ]
+          }
+        }
+      },
+      "weighing": {
+        "timeout": {
+          "after": {
+            "var": "config.evidence_within"
+          },
+          "status": "REVIEW",
+          "reason": "no_evidence",
+          "to": "review"
+        },
+        "on": {
+          "tick": {
+            "needs": ["sources"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "awaiting_sources"
+            },
+            "rows": [
+              {
+                "id": "disagreement",
+                "when": {
+                  "!": [
+                    {
+                      "<=": [
+                        {
+                          "len": [
+                            {
+                              "distinct_by": [
+                                {
+                                  "filter": [
+                                    {
+                                      "var": "inputs.sources.value"
+                                    },
+                                    {
+                                      "==": [
+                                        {
+                                          "var": "item.status"
+                                        },
+                                        "ok"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "value"
+                              ]
+                            }
+                          ]
+                        },
+                        1
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "disagreement",
+                "to": "review"
+              },
+              {
+                "id": "few",
+                "when": {
+                  "<": [
+                    {
+                      "len": [
+                        {
+                          "distinct_by": [
+                            {
+                              "set_intersection": [
+                                {
+                                  "var": "config.origins"
+                                },
+                                {
+                                  "filter": [
+                                    {
+                                      "var": "inputs.sources.value"
+                                    },
+                                    {
+                                      "==": [
+                                        {
+                                          "var": "item.status"
+                                        },
+                                        "ok"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                ["observer"]
+                              ]
+                            },
+                            "origin"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "var": "config.minimum"
+                    }
+                  ]
+                },
+                "status": "WAIT",
+                "reason": "too_few"
+              },
+              {
+                "id": "exhausted",
+                "when": {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "len": [
+                            {
+                              "filter": [
+                                {
+                                  "var": "inputs.sources.value"
+                                },
+                                {
+                                  "and": [
+                                    {
+                                      "==": [
+                                        {
+                                          "var": "item.status"
+                                        },
+                                        "ok"
+                                      ]
+                                    },
+                                    {
+                                      "==": [
+                                        {
+                                          "var": "item.value.text"
+                                        },
+                                        {
+                                          "var": "memory.candidate"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        0
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "+": [
+                            {
+                              "var": "memory.attempts"
+                            },
+                            1
+                          ]
+                        },
+                        {
+                          "var": "config.limit"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "attempts_exhausted",
+                "to": "review"
+              },
+              {
+                "id": "unsupported",
+                "when": {
+                  "==": [
+                    {
+                      "len": [
+                        {
+                          "filter": [
+                            {
+                              "var": "inputs.sources.value"
+                            },
+                            {
+                              "and": [
+                                {
+                                  "==": [
+                                    {
+                                      "var": "item.status"
+                                    },
+                                    "ok"
+                                  ]
+                                },
+                                {
+                                  "==": [
+                                    {
+                                      "var": "item.value.text"
+                                    },
+                                    {
+                                      "var": "memory.candidate"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    0
+                  ]
+                },
+                "status": "REVISE",
+                "reason": "unsupported",
+                "to": "idle",
+                "set": {
+                  "attempts": {
+                    "+": [
+                      {
+                        "var": "memory.attempts"
+                      },
+                      1
+                    ]
+                  }
+                }
+              },
+              {
+                "id": "same",
+                "when": {
+                  "==": [
+                    {
+                      "var": "memory.candidate"
+                    },
+                    {
+                      "var": "memory.published"
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "already_published",
+                "to": "idle",
+                "set": {
+                  "attempts": 0
+                }
+              },
+              {
+                "id": "publish",
+                "when": true,
+                "status": "ACT",
+                "reason": "supported",
+                "to": "publishing",
+                "action": {
+                  "text": {
+                    "var": "memory.candidate"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "publishing": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "published",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.catalog.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.catalog.value.text"
+                      },
+                      {
+                        "var": "memory.candidate"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "published",
+              "to": "published"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.publish_within"
+          },
+          "status": "REVIEW",
+          "reason": "unconfirmed",
+          "to": "review_publication"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_catalog"
+              }
+            ]
+          }
+        }
+      },
+      "published": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "accepted",
+                "when": true,
+                "status": "OK",
+                "reason": "accepted",
+                "to": "idle",
+                "set": {
+                  "published": {
+                    "var": "memory.candidate"
+                  },
+                  "attempts": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "review_publication": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "published",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.catalog.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.catalog.value.text"
+                      },
+                      {
+                        "var": "memory.candidate"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "published",
+              "to": "published"
+            }
+          ]
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "settle": {
+            "rows": [
+              {
+                "id": "done",
+                "when": {
+                  "==": [
+                    {
+                      "var": "event.input.outcome"
+                    },
+                    "done"
+                  ]
+                },
+                "status": "OK",
+                "reason": "settled",
+                "to": "idle",
+                "set": {
+                  "published": {
+                    "var": "memory.candidate"
+                  },
+                  "attempts": 0
+                },
+                "settle": true
+              },
+              {
+                "id": "cancelled",
+                "when": true,
+                "status": "OK",
+                "reason": "settled",
+                "to": "idle",
+                "settle": true
+              }
+            ]
+          }
+        }
+      },
+      "review": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "withdrawn",
+                "when": {
+                  "var": "event.input.withdraws"
+                },
+                "status": "OK",
+                "reason": "withdrawn",
+                "to": "idle",
+                "set": {
+                  "published": "",
+                  "attempts": 0
+                }
+              },
+              {
+                "id": "resolved",
+                "when": true,
+                "status": "OK",
+                "reason": "resolved",
+                "to": "idle",
+                "set": {
+                  "attempts": 0
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "default": {
+      "propose": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "busy"
+          }
+        ]
+      },
+      "resolve": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_resolve"
+          }
+        ]
+      },
+      "settle": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_settle"
+          }
+        ]
+      }
+    }
+  }
+}

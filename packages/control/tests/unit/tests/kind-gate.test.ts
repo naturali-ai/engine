@@ -1,0 +1,175 @@
+import { changeGate } from '../explorer/gate';
+import { describeKind } from '../explorer/holds';
+import { type Edit, withRow } from '../explorer/samples';
+import { at, decided, inState, reading, run, start } from '../fixtures/line';
+
+const REPORT = {
+  passed: ['test'],
+  violations: [],
+  worse: [],
+  against: 'main',
+};
+
+const STATES = '/machine/states';
+
+const judging = (id: string, change?: Edit['set']): Edit => {
+  const at = 'judging/on/tick/rows';
+  return withRow({ kind: 'change-gate', at, id, change });
+};
+
+const { kind } = changeGate([]);
+
+/** The gate without one of what it asks of a change. */
+const notAsking = (index: number): Edit => {
+  const approved = kind.machine.states.judging.on.tick.rows.find(({ id }) => {
+    return id === 'approved';
+  });
+  const { and } = Object(approved?.when);
+  return judging('approved', { when: { and: and.toSpliced(index, 1) } });
+};
+
+const worldOf = (...revisions: string[]) => {
+  return (edit?: Edit) => {
+    return changeGate(revisions, edit);
+  };
+};
+
+describe('a change enters by the gate', () => {
+  describeKind({
+    kind,
+    worlds: {
+      'a better one, then a poorer': worldOf('better', 'sound'),
+      'one that nobody tested': worldOf('untested'),
+      'a new violation': worldOf('violates'),
+      'one that worsens what is protected': worldOf('worsens'),
+      'one from outside': worldOf('better', 'outside'),
+      'a better one from outside': worldOf('steady', 'outside'),
+      'a floor above the base': (edit) => {
+        return changeGate(['steady', 'better'], edit, 2);
+      },
+    },
+    spare: ['nothing_to_settle'],
+    people: ['break_glass', 'resolve', 'settle'],
+    defects: [
+      [
+        'nobody asks for the tests',
+        'one that nobody tested',
+        notAsking(0),
+        'an untested change enters',
+      ],
+      [
+        'a new violation counts as an old one',
+        'a new violation',
+        notAsking(1),
+        'a new violation enters',
+      ],
+      [
+        'nothing is protected',
+        'one that worsens what is protected',
+        notAsking(2),
+        'what is protected gets worse',
+      ],
+      [
+        'the first revision proposed enters',
+        'a better one, then a poorer',
+        withRow({
+          kind: 'change-gate',
+          at: 'judging/on/propose/rows',
+          id: 'replaced',
+          change: { set: { attempts: { var: 'memory.attempts' } } },
+        }),
+        'merges what nobody asks for',
+      ],
+      [
+        'only the base is looked at',
+        'a floor above the base',
+        notAsking(3),
+        'the score falls',
+      ],
+      [
+        'the best score is not kept',
+        'a better one, then a poorer',
+        withRow({
+          kind: 'change-gate',
+          at: 'merged/on/tick/rows',
+          id: 'accepted',
+          change: { set: { base: { var: 'memory.candidate' }, attempts: 0 } },
+        }),
+        'forgets the best score',
+      ],
+      [
+        'only the floor is looked at',
+        'a better one from outside',
+        notAsking(4),
+        'the score falls',
+      ],
+      [
+        'a report against another base is taken',
+        'one from outside',
+        judging('stale'),
+        'what is protected gets worse',
+      ],
+      [
+        'what is there already is merged again',
+        'a better one, then a poorer',
+        judging('already'),
+        'two merges alive',
+      ],
+      [
+        'one attempt too many',
+        'a new violation',
+        judging('exhausted'),
+        'an attempt too many',
+      ],
+      [
+        'what a person adopts is not kept',
+        'one from outside',
+        withRow({
+          kind: 'change-gate',
+          at: 'review/on/resolve/rows',
+          id: 'adopted',
+          change: { set: { attempts: 0 } },
+        }),
+        'adopts another revision',
+      ],
+      [
+        'a silent merge is given up by the clock',
+        'a better one, then a poorer',
+        { set: { [`${STATES}/merging/timeout/to`]: 'idle' } },
+        'acts with an action open',
+      ],
+      [
+        'nobody ever settles the merge',
+        'a better one, then a poorer',
+        {
+          remove: [`${STATES}/review_merge/on/settle`],
+          set: { [`${STATES}/review_merge/confirm/tick`]: [] },
+        },
+        'has no way back',
+      ],
+    ],
+  });
+
+  test('a change below the best score waits, though its base is lower', () => {
+    const { kind, config } = changeGate([]);
+    const line = inState(start({ kind, config }), 'judging', {
+      candidate: 'new',
+      floor: 3,
+    });
+    const scored = (revision: string, score: number, stream_seq: number) => {
+      return reading({
+        recorded_at: at(0),
+        stream_seq,
+        subject: 'repo:1',
+        name: 'ci.report',
+        revision,
+        value: { ...REPORT, score },
+      });
+    };
+    const reasonOf = (score: number) => {
+      const readings = [scored('main', 1, 1), scored('new', score, 2)];
+      return decided(run({ kind, line, readings, now: at(0) })).reason;
+    };
+    expect([reasonOf(2), reasonOf(3)]).toEqual(['rejected', 'approved']);
+  });
+});

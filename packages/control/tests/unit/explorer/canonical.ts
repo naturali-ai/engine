@@ -1,4 +1,10 @@
-import { evaluate, type Kind, type Line, type Observation } from 'src/index';
+import {
+  evaluate,
+  type JsonValue,
+  type Kind,
+  type Line,
+  type Observation,
+} from 'src/index';
 
 import {
   type Exploring,
@@ -14,6 +20,8 @@ import { refuse, requireModelled } from './modelled';
 export const before = (time: string, seconds: number): string => {
   return new Date(Date.parse(time) - seconds * 1000).toISOString();
 };
+
+const LONG_AGO = '2000-01-01T00:00:00.000Z';
 
 /** No other text of a state is as long and ends so. */
 const isTime = (text: string): boolean => {
@@ -103,18 +111,23 @@ const placeAnchor = (
       return time >= evaluated_at && time < latest;
     })
     .sort();
-  const places = Object.entries(seen).map(([stream, last]) => {
+  const places = Object.entries(seen).flatMap(([stream, last]) => {
     const earlier = readings.filter(({ stream_id, stream_seq }) => {
       return stream_id === stream && stream_seq <= last;
     });
-    return [stream, earlier.length];
+    return earlier.length > 0 ? [[stream, earlier.length]] : [];
   });
   return { ...anchor, evaluated_at: first, seen: Object.fromEntries(places) };
 };
 
 const renumber = (readings: Observation[]): Observation[] => {
   const counts = new Map<string, number>();
-  return readings.map((reading) => {
+  const inOrder = [...readings].sort((left, right) => {
+    return left.stream_id === right.stream_id
+      ? left.stream_seq - right.stream_seq
+      : left.stream_id.localeCompare(right.stream_id);
+  });
+  return inOrder.map((reading) => {
     const { stream_id } = reading;
     const stream_seq = (counts.get(stream_id) ?? 0) + 1;
     counts.set(stream_id, stream_seq);
@@ -123,33 +136,38 @@ const renumber = (readings: Observation[]): Observation[] => {
   });
 };
 
+const { values } = Object;
+
+/** Every generation that is a leaf, whatever its key. */
 const generationsOf = (value: unknown): number[] => {
+  if (typeof value !== 'object' || value === null) {
+    const generation = generationIn(value as JsonValue);
+    return generation === null ? [] : [generation];
+  }
   const found: number[] = [];
-  mapLeaves(value, (leaf) => {
-    const generation = generationIn(leaf);
-    if (generation !== null) found.push(generation);
-    return leaf;
-  });
+  for (const item of values(value)) found.push(...generationsOf(item));
   return found;
 };
 
 /** One in a key or inside a text would keep its number, and match another. */
-const requireInSight = <W>(state: State<W>): void => {
-  const { world, pending, readings, line } = state;
-  const held = [world, pending, readings, line.memory];
-  const written = JSON.stringify(held).match(/\d+/g) ?? [];
+const requireInSight = (held: unknown[], found: number[]): void => {
+  const written = JSON.stringify(held).match(/\d{13,}/g) ?? [];
   const { length } = written.filter((digits) => {
     return Number(digits) > FIRST_GENERATION;
   });
-  if (length !== generationsOf(held).length) {
+  if (length !== found.length) {
     refuse('a generation in a key or in a text');
   }
 };
 
 /** Generations are only told apart, and the last is the greatest. */
 const rankGenerations = <W>(state: State<W>): Map<number, number> => {
-  requireInSight(state);
-  const order = [...new Set(generationsOf(state))].sort((left, right) => {
+  const { world, pending, readings, line } = state;
+  const held = [world, pending, readings, line.memory];
+  const found = generationsOf(held);
+  requireInSight(held, found);
+  const all = new Set([...found, ...generationsOf(line.last_action)]);
+  const order = [...all].sort((left, right) => {
     return left - right;
   });
   return new Map(
@@ -157,6 +175,54 @@ const rankGenerations = <W>(state: State<W>): Map<number, number> => {
       return [generation, FIRST_GENERATION + index + 1];
     })
   );
+};
+
+/** Whether some input counts from there. */
+const readsSince = (
+  { inputs }: Kind,
+  anchor: 'last_action' | 'last_settle'
+): boolean => {
+  return inputs.some(({ after, causation }) => {
+    return after === anchor || (causation && anchor === 'last_action');
+  });
+};
+
+/** Whether some input reads it only if it came after an anchor. */
+const isAnchored = (kind: Kind, { name }: Observation): boolean => {
+  return kind.inputs.some(({ observation, after }) => {
+    return observation.name === name && after !== 'line_opened';
+  });
+};
+
+/**
+ * Without a `max_age`, only what came before an anchor and after it differ. One
+ * recorded in this instant may still come before an anchor of this instant.
+ */
+const placeUnaged = (args: {
+  kind: Kind;
+  readings: Observation[];
+  anchors: Line['last_settle'][];
+  oldest: string;
+}): Observation[] => {
+  const { kind, readings, anchors, oldest } = args;
+  const times = anchors.flatMap((anchor) => {
+    return anchor ? [anchor.evaluated_at] : [];
+  });
+  const [first = NOW, last = first] = times.sort();
+  return readings.map((reading) => {
+    const readers = kind.inputs.filter(({ observation }) => {
+      return observation.name === reading.name;
+    });
+    const isAged = readers.some(({ max_age }) => {
+      return max_age !== undefined;
+    });
+    const { recorded_at } = reading;
+    if (isAged) return reading;
+    if (!isAnchored(kind, reading)) return { ...reading, recorded_at: oldest };
+    if (recorded_at === NOW) return reading;
+    if (recorded_at >= last) return { ...reading, recorded_at: JUST_BEFORE };
+    return recorded_at < first ? { ...reading, recorded_at: oldest } : reading;
+  });
 };
 
 /**
@@ -167,15 +233,24 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
   const { kind } = exploring;
   requireModelled(exploring);
   const oldest = before(NOW, horizonOf(exploring));
-  const readsActions = kind.inputs.some(({ after, causation }) => {
-    return after === 'last_action' || causation;
-  });
+  const readsActions = readsSince(kind, 'last_action');
+  const readsSettles = readsSince(kind, 'last_settle');
 
   const reduce = (state: State<W>): State<W> => {
     const { line, next_wake_at } = state;
     const { memory } = line;
-    const readings = readable(kind, state);
-    const settle = placeAnchor(line.last_settle, readings);
+    const last_action = readsActions ? line.last_action : null;
+    const last_settle = readsSettles ? line.last_settle : null;
+    const readings = placeUnaged({
+      kind,
+      readings: readable(kind, state),
+      anchors: [last_action, last_settle],
+      oldest,
+    });
+    const anchored = readings.filter((reading) => {
+      return isAnchored(kind, reading);
+    });
+    const settle = placeAnchor(last_settle, anchored);
     const isTimed = kind.machine.states[memory.state].timeout;
     return {
       ...state,
@@ -186,16 +261,15 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
         ...line,
         generation: 0,
         memory: { ...memory, entered_at: isTimed ? memory.entered_at : oldest },
-        last_action: readsActions
-          ? placeAnchor(line.last_action, readings)
-          : null,
+        last_action: placeAnchor(last_action, anchored),
         last_settle: settle && { ...settle, generation: 0 },
       },
     };
   };
 
   return (state: State<W>): State<W> => {
-    const settled = state.line.last_settle?.evaluated_at ?? '';
+    const { last_settle } = state.line;
+    const settled = (readsSettles && last_settle?.evaluated_at) || '';
     const reduced = reduce(state);
     const ranks = rankGenerations(reduced);
     if (Math.max(0, ...ranks.keys()) > state.line.generation) {
@@ -205,7 +279,10 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
       const rank = ranks.get(generationIn(leaf) ?? 0);
       if (rank) return typeof leaf === 'number' ? rank : `line:line_1:${rank}`;
       if (typeof leaf !== 'string') return leaf;
-      if (key === 'observed_at') return leaf >= settled ? JUST_BEFORE : oldest;
+      if (key === 'observed_at' && isTime(leaf)) {
+        // Never the time of an anchor that went as far back.
+        return leaf >= settled ? JUST_BEFORE : LONG_AGO;
+      }
       return isTime(leaf) && leaf < oldest ? oldest : leaf;
     });
     const generation = FIRST_GENERATION + ranks.size;

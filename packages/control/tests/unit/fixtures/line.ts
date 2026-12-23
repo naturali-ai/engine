@@ -1,6 +1,7 @@
 import {
   digest,
   inputQueries,
+  type InputQuery,
   type JsonObject,
   type JsonValue,
   type Kind,
@@ -107,6 +108,24 @@ export const reading = (
   };
 };
 
+/** What the host finds: the last reading of each stream that has the revision. */
+const lastOf = (
+  readings: Observation[],
+  { name, revision }: InputQuery
+): Observation[] => {
+  const matching = readings.filter((reading) => {
+    return (
+      reading.name === name &&
+      (revision === null || reading.revision === revision)
+    );
+  });
+  return matching.filter(({ stream_id, stream_seq }) => {
+    return matching.every((other) => {
+      return other.stream_id !== stream_id || other.stream_seq <= stream_seq;
+    });
+  });
+};
+
 export const run = (args: {
   kind: Kind;
   line: Line;
@@ -119,16 +138,20 @@ export const run = (args: {
   const { kind, line, event = tick, readings = [], stop = null, now } = args;
   const queries = inputQueries({ kind, line, event });
   const candidates = Object.fromEntries(
-    Object.keys(queries).map((name) => {
-      return [name, readings];
+    Object.entries(queries).map(([name, query]) => {
+      return [name, lastOf(readings, query)];
     })
   );
   const seen =
     args.seen ??
     Object.fromEntries(
-      readings.map(({ stream_id, stream_seq }) => {
-        return [stream_id, stream_seq];
-      })
+      [...readings]
+        .sort((left, right) => {
+          return left.stream_seq - right.stream_seq;
+        })
+        .map(({ stream_id, stream_seq }) => {
+          return [stream_id, stream_seq];
+        })
     );
   return step({
     kind,

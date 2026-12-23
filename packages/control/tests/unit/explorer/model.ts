@@ -23,9 +23,9 @@ export const FIRST_GENERATION = 2 ** 40;
 export type Move<World> = {
   label: string;
   world?: World;
-  /** A meter records this, or takes back the last it recorded. */
+  /** A meter records this, or takes back its last, or that of each revision. */
   observes?: Partial<Observation> & { stream_id: string };
-  withdraws?: { stream_id: string };
+  withdraws?: { stream_id: string; revision?: string };
   sends?: LineEvent;
   /** The executor carries out the pending action. */
   executes?: true;
@@ -34,11 +34,13 @@ export type Move<World> = {
 /**
  * A small model of what a kind controls, apart from its rule. It holds only
  * what can still matter, so that its states are few. A key named
- * `observed_at` holds the time a measure was taken.
+ * `observed_at` holds the time a measure was taken. The world only keeps a time
+ * and hands it on: one older than all the kind reads is just old, so a delay of
+ * its own is not found by its length.
  */
 export type World<State> = {
   initial: State;
-  /** All that may happen now, in any order, each at once. */
+  /** All that may happen now, each at once. The memory was entered `NOW`. */
   moves: (args: {
     world: State;
     memory: Memory;
@@ -109,23 +111,27 @@ export type Verdict = {
   broken: { what: string; path: string[] } | null;
 };
 
+// The global objects of a jest sandbox are slow to reach.
+const { isArray } = Array;
+const { keys } = Object;
+
 /** Every value in a JSON, rebuilt from what `visit` answers for each leaf. */
 export const mapLeaves = <T>(
   value: T,
   visit: (leaf: JsonValue, key: string) => JsonValue
 ): T => {
   const walk = (node: JsonValue, key: string): JsonValue => {
-    if (Array.isArray(node)) {
+    if (isArray(node)) {
       return node.map((item) => {
         return walk(item, key);
       });
     }
     if (typeof node !== 'object' || node === null) return visit(node, key);
-    return Object.fromEntries(
-      Object.entries(node).map(([name, item]) => {
-        return [name, walk(item, name)];
-      })
-    );
+    const rebuilt: JsonObject = {};
+    for (const name of keys(node)) {
+      rebuilt[name] = walk(node[name], name);
+    }
+    return rebuilt;
   };
   return walk(value as JsonValue, '') as T;
 };
@@ -134,7 +140,8 @@ const CAUSATION = /^line:line_1:(\d+)$/;
 
 /** The generation that a leaf is or names, whatever its key. */
 export const generationIn = (leaf: JsonValue): number | null => {
-  const named = typeof leaf === 'string' ? CAUSATION.exec(leaf)?.[1] : leaf;
-  const generation = Number(named);
+  if (typeof leaf === 'number') return leaf > FIRST_GENERATION ? leaf : null;
+  if (typeof leaf !== 'string' || !leaf.startsWith('line:')) return null;
+  const generation = Number(CAUSATION.exec(leaf)?.[1]);
   return generation > FIRST_GENERATION ? generation : null;
 };

@@ -5,6 +5,8 @@ import {
   FIRST_GENERATION,
   generationIn,
   JUST_BEFORE,
+  mapLeaves,
+  NOW,
 } from './model';
 
 type Use = {
@@ -44,8 +46,13 @@ const partsOf = ({ node, within }: Node): Node[] => {
   });
 };
 
+const USES = new WeakMap<Kind, Use[]>();
+
 /** Every `var` of the machine and of the inputs, and what is done with it. */
-const usesOf = ({ machine, inputs }: Kind): Use[] => {
+const usesOf = (kind: Kind): Use[] => {
+  const known = USES.get(kind);
+  if (known) return known;
+  const { machine, inputs } = kind;
   const node = JSON.parse(JSON.stringify([machine, inputs]));
   const nodes: Node[] = [{ node, within: '', beside: [] }];
   const uses: Use[] = [];
@@ -56,6 +63,7 @@ const usesOf = ({ machine, inputs }: Kind): Use[] => {
       uses.push({ path: inner.var, within, beside });
     } else nodes.push(...partsOf(next));
   }
+  USES.set(kind, uses);
   return uses;
 };
 
@@ -148,16 +156,115 @@ export const refuse = (what: string): never => {
   throw new Error(`the explorer cannot reduce ${what}`);
 };
 
-const requireModelledInputs = ({ inputs }: Kind): void => {
-  const names = inputs.map(({ observation }) => {
-    return observation.name;
-  });
-  if (new Set(names).size < names.length) refuse('two inputs of one name');
-  for (const { pick, age_from, observation } of inputs) {
-    if (pick !== 'latest') refuse('many readings at once');
-    if (age_from === 'observed') refuse('the age of what was observed');
-    if (observation.revision !== undefined) refuse('a revision');
+/** What an expression answers of many readings: some of them, or one of each. */
+type Held = 'none' | 'some' | 'first';
+
+/**
+ * Those that keep the first of the equal answer another reading in another
+ * order, so what they answer may only be counted. The keys are written in the
+ * kind, and none tells a time.
+ */
+const heldByKeys = (
+  operator: string,
+  args: JsonValue[],
+  held: Held[]
+): Held => {
+  const isDistinct = operator === 'distinct_by';
+  if (!isDistinct && !operator.startsWith('set_')) {
+    return refuse('many readings at once');
   }
+  const keys = args.slice(isDistinct ? 1 : 2);
+  const isPlain = keys.flat().every((key) => {
+    return typeof key === 'string' && !TIMES.test(key);
+  });
+  if (keys.length === 0 || !isPlain) refuse('many readings compared whole');
+  if (held.includes('first')) refuse('the first of many readings');
+  const isRight = held[0] === 'none' && operator !== 'set_union';
+  return isRight ? 'none' : 'first';
+};
+
+const heldByOperator = (
+  operator: string,
+  args: JsonValue[],
+  held: Held[]
+): Held => {
+  const isFree = held.every((each) => {
+    return each === 'none';
+  });
+  if (isFree || operator === 'len') return 'none';
+  if (['all', 'some'].includes(operator)) {
+    // What comes after the answer is not read, and could fail.
+    refuse('the first of many readings');
+  }
+  if (operator !== 'filter') {
+    return heldByKeys(operator, args, held);
+  }
+  if (held.includes('first')) refuse('the first of many readings');
+  return 'some';
+};
+
+/** Each reading holds its times and its place, which the reduction changes. */
+const heldIn = (node: JsonValue, lists: Set<string>): Held => {
+  const within = (item: JsonValue): Held => {
+    return heldIn(item, lists);
+  };
+  if (Array.isArray(node)) {
+    const isFree = node.every((item) => {
+      return within(item) === 'none';
+    });
+    return isFree ? 'none' : refuse('many readings in a list');
+  }
+  if (!isObject(node)) return 'none';
+  if (typeof node.var === 'string') {
+    return lists.has(node.var) ? 'some' : 'none';
+  }
+  const [[operator, given] = ['', null]] = Object.entries(node);
+  const args = Array.isArray(given) ? given : [given];
+  return heldByOperator(operator, args, args.map(within));
+};
+
+/** Every expression a rule evaluates, whole. */
+const requireModelledLists = (kind: Kind, lists: Set<string>): void => {
+  const isBare = usesOf(kind).some(({ path }) => {
+    return path === 'item';
+  });
+  if (lists.size > 0 && isBare) refuse('a whole reading');
+  // With none that is `ok`, it is the status of the first.
+  const areStatusesTold = usesOf(kind).every(({ path, within, beside }) => {
+    const isStatus = lists.has(path.replace(/status$/, 'value'));
+    const isTold = ['!=', '=='].includes(within) && beside.includes('ok');
+    return !isStatus || !path.endsWith('.status') || isTold;
+  });
+  if (!areStatusesTold) refuse('the status of many readings');
+  JSON.stringify([kind.machine, kind.inputs], (key, value) => {
+    const isWritten = key === 'set' || key === 'action';
+    const expressions = isWritten ? Object.values(value) : [];
+    if (key === 'when') expressions.push(value);
+    for (const expression of expressions) {
+      const held = heldIn(expression as JsonValue, lists);
+      if (held !== 'none') refuse('many readings kept');
+    }
+    return value;
+  });
+};
+
+const requireModelledInputs = (
+  kind: Kind,
+  uses: Use[],
+  lists: Set<string>
+): void => {
+  if (
+    kind.inputs.some(({ age_from }) => {
+      return age_from === 'observed';
+    })
+  ) {
+    refuse('the age of what was observed');
+  }
+  const queries = uses.filter(({ path, within }) => {
+    return within === 'revision' && !/^(config|memory)\./.test(path);
+  });
+  if (queries.length > 0) refuse('a revision that no state holds');
+  requireModelledLists(kind, lists);
 };
 
 /**
@@ -167,13 +274,19 @@ const requireModelledInputs = ({ inputs }: Kind): void => {
 export const requireModelled = <W>({ kind, config }: Exploring<W>): void => {
   const uses = usesOf(kind);
   if (!areGenerationsOpaque(kind)) refuse('what it does to generations');
+  const lists = new Set(
+    kind.inputs.flatMap(({ name, pick }) => {
+      return pick === 'all' ? [`inputs.${name}.value`] : [];
+    })
+  );
   for (const { path } of uses) {
     const isNested = path !== 'generation' && path.endsWith('generation');
-    if (TIMES.test(path) || WHOLE.test(path) || isNested) refuse(path);
+    const isWhole = WHOLE.test(path) && !lists.has(path);
+    if (TIMES.test(path) || isWhole || isNested) refuse(path);
   }
   const adds = JSON.stringify([kind.machine, kind.inputs]).includes('time_add');
   if (adds || holdsTime([kind, config])) refuse('a time of its own');
-  requireModelledInputs(kind);
+  requireModelledInputs(kind, uses, lists);
 };
 
 /** Every number in the value, with the path to it. */
@@ -187,8 +300,10 @@ const numbersIn = (value: unknown, path: string): [string, number][] => {
 
 /** Refuses a reading that the reduction would not keep as it is. */
 export const requireModelledReading = (
+  { inputs }: Kind,
   others: Observation[],
   {
+    revision,
     stream_id,
     name,
     subject,
@@ -199,22 +314,56 @@ export const requireModelledReading = (
   }: Observation
 ): void => {
   const source = JSON.stringify([name, subject, observer]);
+  // The last of two streams would be told by its time.
+  const isCounted = inputs.every(({ observation, pick }) => {
+    return observation.name !== name || pick === 'all';
+  });
   const isAlone = others.every((other) => {
     const known = [other.name, other.subject, other.observer];
     return other.stream_id === stream_id
       ? JSON.stringify(known) === source
-      : other.name !== name;
+      : other.name !== name || isCounted;
   });
   if (!isAlone) refuse('a name with two streams, or a stream of two sources');
+  // The last of its stream hides the others from an input that asks for none.
+  const isAsked = inputs.every(({ observation }) => {
+    return observation.name !== name || observation.revision !== undefined;
+  });
+  if (revision !== null && !isAsked) refuse('a revision that nobody asks for');
   if (causation !== null && generationIn(causation) === null) {
     refuse('a causation by no generation');
   }
-  if (observed_at > JUST_BEFORE) refuse('what is observed when recorded');
+  if (!observed_at || observed_at > JUST_BEFORE)
+    refuse('what is observed when recorded');
   if (holdsTime(value)) refuse('a reading of a time');
   const holdsGeneration = numbersIn(value, '').some(([, number]) => {
     return number >= FIRST_GENERATION;
   });
   if (holdsGeneration) refuse('a reading of a generation');
+};
+
+/**
+ * Refuses a time that the world makes up: the distance from it to those of the
+ * line would be lost.
+ */
+export const requireModelledTimes = (
+  from: unknown,
+  world: unknown,
+  observes: unknown = null
+): void => {
+  if (world === from && !observes) return;
+  const timesIn = (value: unknown): string[] => {
+    return JSON.stringify(value)?.match(/\d{4}-\d\d-\d\dT[^"]*/g) ?? [];
+  };
+  const known = [NOW, JUST_BEFORE, ...timesIn(from)];
+  const isKnown = timesIn([world, observes]).every((time) => {
+    return known.includes(time);
+  });
+  if (!isKnown) refuse('a time that the world makes up');
+  mapLeaves(world, (leaf, key) => {
+    if (key !== 'observed_at' && holdsTime(leaf)) refuse(`a time as ${key}`);
+    return leaf;
+  });
 };
 
 /** Refuses an input where a generation and a quantity could be confused. */

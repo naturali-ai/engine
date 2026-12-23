@@ -1,0 +1,870 @@
+{
+  "format": "kind/1",
+  "key": "composed-admission",
+  "version": 1,
+  "evaluator": "control/1",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["subject", "allow", "quality_allow", "answer_within", "roles"],
+    "properties": {
+      "subject": {
+        "type": "string",
+        "minLength": 1
+      },
+      "allow": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 64
+      },
+      "quality_allow": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 64
+      },
+      "answer_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "roles": {
+        "type": "object",
+        "required": [
+          "requester",
+          "owner",
+          "tests",
+          "manual",
+          "operation",
+          "collector",
+          "provisioner"
+        ]
+      }
+    }
+  },
+  "roles": {
+    "requester": {
+      "class": "actor",
+      "events": ["open"],
+      "principal_kind": ["agent", "human"]
+    },
+    "owner": {
+      "class": "actor",
+      "events": ["settle"],
+      "principal_kind": ["human"]
+    },
+    "tests": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "manual": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "operation": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "collector": {
+      "class": "executor"
+    },
+    "provisioner": {
+      "class": "provisioner"
+    }
+  },
+  "events": {
+    "tick": {
+      "class": "clock"
+    },
+    "open": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "allow"],
+        "properties": {
+          "target": {
+            "type": "string",
+            "minLength": 1
+          },
+          "allow": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64
+          }
+        }
+      }
+    },
+    "settle": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome", "note"],
+        "properties": {
+          "outcome": {
+            "enum": ["done", "cancelled"]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "statuses": ["OK", "WAIT", "COLLECT", "BLOCKED", "REVIEW"],
+  "reasons": {
+    "idle": "No round is open",
+    "nothing_asked": "No rule allows any of what was asked",
+    "collecting": "The ports are asked in this round",
+    "awaiting_answers": "A port has not answered this round",
+    "answered": "Every port answered this round",
+    "answer_withdrawn": "A port took its answer back",
+    "port_waiting": "A port is not ready any more",
+    "port_review": "A port asks for a review, or allows more than was asked",
+    "port_unknown": "A port answers what no rule knows",
+    "port_blocked": "A port refuses",
+    "nothing_in_common": "The ports allow nothing in common",
+    "eligible": "Every port allows these actions for this target",
+    "unanswered": "A port did not answer in time",
+    "in_review": "A person has not ended the round",
+    "settled": "A person ended the round",
+    "round_open": "Conclude the open round first",
+    "nothing_to_settle": "No round waits for a person"
+  },
+  "inputs": [
+    {
+      "name": "tests",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "port.tests"
+      },
+      "observer": "tests",
+      "after": "last_action",
+      "causation": true,
+      "pick": "latest"
+    },
+    {
+      "name": "manual",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "port.manual"
+      },
+      "observer": "manual",
+      "after": "last_action",
+      "causation": true,
+      "pick": "latest"
+    },
+    {
+      "name": "operation",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "port.operation"
+      },
+      "observer": "operation",
+      "after": "last_action",
+      "causation": true,
+      "pick": "latest"
+    }
+  ],
+  "memory": {
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "asked", "allowed"],
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "asked": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64
+        },
+        "allowed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64
+        }
+      }
+    },
+    "initial": {
+      "target": "",
+      "asked": [],
+      "allowed": []
+    },
+    "max_bytes": 4096
+  },
+  "machine": {
+    "initial": "idle",
+    "states": {
+      "idle": {
+        "on": {
+          "open": {
+            "rows": [
+              {
+                "id": "nothing",
+                "when": {
+                  "==": [
+                    {
+                      "len": [
+                        {
+                          "set_intersection": [
+                            {
+                              "set_intersection": [
+                                {
+                                  "var": "event.input.allow"
+                                },
+                                {
+                                  "var": "config.allow"
+                                }
+                              ]
+                            },
+                            {
+                              "var": "config.quality_allow"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    0
+                  ]
+                },
+                "status": "BLOCKED",
+                "reason": "nothing_asked",
+                "set": {
+                  "target": {
+                    "var": "event.input.target"
+                  },
+                  "asked": [],
+                  "allowed": []
+                }
+              },
+              {
+                "id": "collecting",
+                "when": true,
+                "status": "COLLECT",
+                "reason": "collecting",
+                "to": "collecting",
+                "action": {
+                  "target": {
+                    "var": "event.input.target"
+                  },
+                  "allow": {
+                    "set_intersection": [
+                      {
+                        "set_intersection": [
+                          {
+                            "var": "event.input.allow"
+                          },
+                          {
+                            "var": "config.allow"
+                          }
+                        ]
+                      },
+                      {
+                        "var": "config.quality_allow"
+                      }
+                    ]
+                  }
+                },
+                "set": {
+                  "target": {
+                    "var": "event.input.target"
+                  },
+                  "asked": {
+                    "set_intersection": [
+                      {
+                        "set_intersection": [
+                          {
+                            "var": "event.input.allow"
+                          },
+                          {
+                            "var": "config.allow"
+                          }
+                        ]
+                      },
+                      {
+                        "var": "config.quality_allow"
+                      }
+                    ]
+                  },
+                  "allowed": []
+                }
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "idle",
+                "when": true,
+                "status": "OK",
+                "reason": "idle"
+              }
+            ]
+          }
+        }
+      },
+      "collecting": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "answered",
+              "when": {
+                "and": [
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.tests.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "!=": [
+                          {
+                            "var": "inputs.tests.value.status"
+                          },
+                          "WAIT"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.manual.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "!=": [
+                          {
+                            "var": "inputs.manual.value.status"
+                          },
+                          "WAIT"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.operation.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "!=": [
+                          {
+                            "var": "inputs.operation.value.status"
+                          },
+                          "WAIT"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "answered",
+              "to": "answered"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.answer_within"
+          },
+          "status": "REVIEW",
+          "reason": "unanswered",
+          "to": "review"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_answers"
+              }
+            ]
+          }
+        }
+      },
+      "answered": {
+        "on": {
+          "tick": {
+            "needs": ["tests", "manual", "operation"],
+            "on_missing": {
+              "status": "REVIEW",
+              "reason": "answer_withdrawn",
+              "to": "idle"
+            },
+            "rows": [
+              {
+                "id": "unready",
+                "when": {
+                  "or": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.tests.value.status"
+                        },
+                        "WAIT"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.manual.value.status"
+                        },
+                        "WAIT"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.operation.value.status"
+                        },
+                        "WAIT"
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "port_waiting",
+                "to": "idle"
+              },
+              {
+                "id": "review",
+                "when": {
+                  "or": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.tests.value.status"
+                        },
+                        "REVIEW"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.manual.value.status"
+                        },
+                        "REVIEW"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.operation.value.status"
+                        },
+                        "REVIEW"
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "port_review",
+                "to": "idle"
+              },
+              {
+                "id": "blocked",
+                "when": {
+                  "or": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.tests.value.status"
+                        },
+                        "BLOCKED"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.manual.value.status"
+                        },
+                        "BLOCKED"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.operation.value.status"
+                        },
+                        "BLOCKED"
+                      ]
+                    }
+                  ]
+                },
+                "status": "BLOCKED",
+                "reason": "port_blocked",
+                "to": "idle"
+              },
+              {
+                "id": "unknown",
+                "when": {
+                  "!": [
+                    {
+                      "and": [
+                        {
+                          "and": [
+                            {
+                              "==": [
+                                {
+                                  "var": "inputs.tests.value.status"
+                                },
+                                "OK"
+                              ]
+                            },
+                            {
+                              "!": [
+                                {
+                                  "is_null": [
+                                    {
+                                      "var": "inputs.tests.value.allow"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "and": [
+                            {
+                              "==": [
+                                {
+                                  "var": "inputs.manual.value.status"
+                                },
+                                "OK"
+                              ]
+                            },
+                            {
+                              "!": [
+                                {
+                                  "is_null": [
+                                    {
+                                      "var": "inputs.manual.value.allow"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "and": [
+                            {
+                              "==": [
+                                {
+                                  "var": "inputs.operation.value.status"
+                                },
+                                "OK"
+                              ]
+                            },
+                            {
+                              "!": [
+                                {
+                                  "is_null": [
+                                    {
+                                      "var": "inputs.operation.value.allow"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "port_unknown",
+                "to": "idle"
+              },
+              {
+                "id": "over",
+                "when": {
+                  "or": [
+                    {
+                      ">": [
+                        {
+                          "len": [
+                            {
+                              "set_difference": [
+                                {
+                                  "var": "inputs.tests.value.allow"
+                                },
+                                {
+                                  "var": "memory.asked"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        0
+                      ]
+                    },
+                    {
+                      ">": [
+                        {
+                          "len": [
+                            {
+                              "set_difference": [
+                                {
+                                  "var": "inputs.manual.value.allow"
+                                },
+                                {
+                                  "var": "memory.asked"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        0
+                      ]
+                    },
+                    {
+                      ">": [
+                        {
+                          "len": [
+                            {
+                              "set_difference": [
+                                {
+                                  "var": "inputs.operation.value.allow"
+                                },
+                                {
+                                  "var": "memory.asked"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        0
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "port_review",
+                "to": "idle"
+              },
+              {
+                "id": "disjoint",
+                "when": {
+                  "==": [
+                    {
+                      "len": [
+                        {
+                          "set_intersection": [
+                            {
+                              "set_intersection": [
+                                {
+                                  "var": "inputs.tests.value.allow"
+                                },
+                                {
+                                  "var": "inputs.manual.value.allow"
+                                }
+                              ]
+                            },
+                            {
+                              "var": "inputs.operation.value.allow"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    0
+                  ]
+                },
+                "status": "BLOCKED",
+                "reason": "nothing_in_common",
+                "to": "idle"
+              },
+              {
+                "id": "eligible",
+                "when": true,
+                "status": "OK",
+                "reason": "eligible",
+                "to": "idle",
+                "set": {
+                  "allowed": {
+                    "set_intersection": [
+                      {
+                        "set_intersection": [
+                          {
+                            "var": "inputs.tests.value.allow"
+                          },
+                          {
+                            "var": "inputs.manual.value.allow"
+                          }
+                        ]
+                      },
+                      {
+                        "var": "inputs.operation.value.allow"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "review": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "answered",
+              "when": {
+                "and": [
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.tests.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "!=": [
+                          {
+                            "var": "inputs.tests.value.status"
+                          },
+                          "WAIT"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.manual.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "!=": [
+                          {
+                            "var": "inputs.manual.value.status"
+                          },
+                          "WAIT"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.operation.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "!=": [
+                          {
+                            "var": "inputs.operation.value.status"
+                          },
+                          "WAIT"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "answered",
+              "to": "answered"
+            }
+          ]
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "settle": {
+            "rows": [
+              {
+                "id": "settled",
+                "when": true,
+                "status": "OK",
+                "reason": "settled",
+                "to": "idle",
+                "settle": true
+              }
+            ]
+          }
+        }
+      }
+    },
+    "default": {
+      "open": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "round_open"
+          }
+        ]
+      },
+      "settle": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_settle"
+          }
+        ]
+      }
+    }
+  }
+}
