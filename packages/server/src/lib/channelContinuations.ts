@@ -3,9 +3,9 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { actionOf } from './channelActions';
 import type { ContinuedTurn } from './channelTurnRecord';
-import { waitForIdleSession } from './channelTurnRecovery';
 import { enqueueTurn } from './channelTurns';
 import type { Transaction } from './dbTransaction';
+import { sealToolContext, sealValue } from './queuedSecrets';
 import { stableDigest } from './stableDigest';
 import { storedAuthority, type WorkAuthority } from './workAuthority';
 
@@ -17,6 +17,8 @@ type Continuation = {
   message: string;
   authority: WorkAuthority | null;
   toolContext?: Record<string, string>;
+  /** Names the continuation, so one handed over twice is stored once. */
+  messageKey?: string;
 };
 
 /** The conversation a turn belongs to: its session's, or the one it answered. */
@@ -60,12 +62,18 @@ const authorOf = async (
   return generation?.startedByActor?.publicId ?? null;
 };
 
+/** The same for one continuation however often it is handed over. */
+const keyOf = (args: Continuation): string => {
+  if (args.messageKey) return args.messageKey;
+  const digest = stableDigest(args.message).slice(0, 32);
+  return `continuation:${args.initiatorGenerationId}:${digest}`;
+};
+
 /**
  * Takes the continuation of a turn a channel began, so it runs in the
- * conversation's order and its answer is delivered. `false` leaves any other,
- * such as one an API caller's turn on the session began, and one that carries a
- * `tool_context`: a decision's may hold a person's credential and is never
- * stored, so that turn runs from memory once the session is idle.
+ * conversation's order and its answer is delivered. It answers once the turn is
+ * stored: whoever hands it over drops its own copy then. `false` leaves any
+ * other, such as one an API caller's turn on the session began.
  */
 export const takeContinuation = async (
   args: Continuation
@@ -73,25 +81,26 @@ export const takeContinuation = async (
   if (args.authority?.principal.type !== 'channel') return false;
   const conversation = await conversationOf(args);
   if (!conversation) return false;
-  if (args.toolContext && Object.keys(args.toolContext).length > 0) {
-    if (conversation.sessionId !== null) {
-      await waitForIdleSession(conversation.sessionId);
-    }
-    return false;
-  }
   const { address, channel } = conversation;
+  const toolContext = sealToolContext(args.toolContext);
   const turn: ContinuedTurn = {
     type: 'continuation',
-    text: args.message,
     language: actionOf(address).language ?? actionOf(channel).language,
     initiatorGenerationId: args.initiatorGenerationId,
     actorId: await authorOf(args.initiatorGenerationId),
-    authority: await storedAuthority({
-      authority: args.authority,
-      projectId: channel.projectId,
-    }),
+    holdsCredential:
+      toolContext !== null || args.authority.toolContext !== null,
+    sealed: {
+      message: sealValue(args.message),
+      authority: sealValue(
+        await storedAuthority({
+          authority: args.authority,
+          projectId: channel.projectId,
+        })
+      ),
+      ...toolContext,
+    },
   };
-  const digest = stableDigest(args.message).slice(0, 32);
   await db.sequelize.transaction(async (transaction: Transaction) => {
     const [row] = await db.ChannelInbound.bulkCreate(
       [
@@ -100,7 +109,7 @@ export const takeContinuation = async (
           addressId: conversation.addressId,
           channelConversationId: conversation.id as number,
           source: 'continuation',
-          dedupeKey: `continuation:${args.initiatorGenerationId}:${digest}`,
+          dedupeKey: keyOf(args),
           turn,
         },
       ],

@@ -11,7 +11,7 @@ import {
   startChannelFlow,
 } from '../../fixtures/channels/flowSetup';
 import { KIND_DRIVERS } from '../../fixtures/channels/kindDrivers';
-import { pollUntil } from '../../fixtures/poll';
+import { holdsThroughout, pollUntil } from '../../fixtures/poll';
 import { secretSentinel } from '../../fixtures/secretSentinel';
 import { stubCompletion } from '../../fixtures/stubChatProvider';
 
@@ -177,7 +177,7 @@ describe('an approval answered with a tool_context', () => {
     });
   };
 
-  test('reaches the contact, each time, and stores the context nowhere', async () => {
+  test('reaches the contact, each time, and stores the context only encrypted', async () => {
     const secret = secretSentinel({ label: 'approver' });
     const { agent, name } = await gatedAgent();
     let decisions = 0;
@@ -218,6 +218,16 @@ describe('an approval answered with a tool_context', () => {
       'It was declined twice.',
     ]);
     expect(decisions).toBe(2);
+    const outcomes = await settledOutcomes({ channelId, events: 3 });
+    expect(
+      outcomes.map(({ source, status }) => {
+        return [source, status];
+      })
+    ).toEqual([
+      ['provider', 'answered'],
+      ['continuation', 'answered'],
+      ['continuation', 'answered'],
+    ]);
     expect(JSON.stringify(stored)).not.toContain(secret);
   });
 
@@ -263,4 +273,64 @@ describe('an approval answered with a tool_context', () => {
       'Your invoice is attached.',
     ]);
   });
+});
+
+test('a contact is answered after the turn an API caller runs in the session', async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started = () => {};
+  const running = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  flow.answerWith(async ({ text }) => {
+    if (text === 'from the API') {
+      started();
+      await held;
+    }
+    return stubCompletion({ content: `You said: ${text}` });
+  });
+  const { channelId, write } = await flow.connect({ driver });
+  await write({ text: 'one' });
+  await settledOutcomes({ channelId, events: 1 });
+  const { publicId } = await sessionOf({ channelId });
+  await flow.project.admin
+    .post(`/api/v1/sessions/${publicId}/messages`)
+    .send({ message: 'from the API' });
+  const generated = flow.project.admin
+    .post(`/api/v1/sessions/${publicId}/generate?wait=true`)
+    .then((response) => {
+      return response.status;
+    });
+  await running;
+
+  await write({ text: 'two' });
+  await pollUntil({
+    read: () => {
+      return db.ChannelInbound.count({
+        where: { status: 'pending', messageKey: { [Op.ne]: null } },
+      });
+    },
+    done: (waiting) => {
+      return waiting === 1;
+    },
+  });
+  await holdsThroughout({
+    read: () => {
+      return flow.modelRequests.length;
+    },
+    check: (requests) => {
+      expect(requests).toBe(2);
+    },
+  });
+  release();
+
+  await settledOutcomes({ channelId, events: 2 });
+  expect(await generated).toBe(200);
+  expect(
+    flow.posts(driver).map(({ text }) => {
+      return text;
+    })
+  ).toEqual(['You said: one', 'You said: two']);
 });

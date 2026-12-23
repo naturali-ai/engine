@@ -7,6 +7,9 @@ import { readTestDatabaseConnection } from '../../testDatabase';
 
 const SERVER_DIR = path.join(__dirname, '../../../..');
 
+/** Names the worker's connections, so killing it cuts no other. */
+export const WORKER_NAME = 'crash_worker';
+
 /** A worker in a process of its own (`crashWorker.ts`), over this test's database. */
 export const startWorker = async (args: {
   providerUrl: string;
@@ -21,6 +24,8 @@ export const startWorker = async (args: {
         ...process.env,
         TSX_TSCONFIG_PATH: path.join(SERVER_DIR, 'tests/tsconfig.json'),
         CHANNEL_WORKER_DISABLED: 'false',
+        SESSION_TURN_WORKER_DISABLED: 'false',
+        PGAPPNAME: WORKER_NAME,
         CRASH_PROVIDER_URL: args.providerUrl,
         DATABASE_HOST: connection.host,
         DATABASE_PORT: String(connection.port),

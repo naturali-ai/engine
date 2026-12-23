@@ -1,10 +1,13 @@
 import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
+import { fireAgentContinuation } from 'src/lib/agentContinuation';
 import { deliveryQueue, turnQueue } from 'src/lib/channelQueueNames';
 import { enqueue } from 'src/lib/queue';
+import { parseWorkAuthority } from 'src/lib/workAuthority';
 
 import {
   outcomesOf,
+  sessionOf,
   settledOutcomes,
 } from '../../fixtures/channels/channelFlow';
 import { startChannelFlow } from '../../fixtures/channels/flowSetup';
@@ -213,6 +216,36 @@ describe('an attempt that loses its database', () => {
     expect(texts()).toHaveLength(1);
     expect(flow.modelRequests).toEqual([]);
   });
+});
+
+test('runs once a continuation handed over twice', async () => {
+  const { channelId, write } = await flow.connect({ driver });
+  await write({ text: 'Hi' });
+  await settledOutcomes({ channelId, events: 1 });
+  const session = await sessionOf({ channelId });
+  const first = await db.Generation.findOne({
+    where: { sessionId: session.id as number },
+    rejectOnEmpty: true,
+  });
+  const handOver = () => {
+    return fireAgentContinuation({
+      agentPublicId: first.agentPublicId,
+      projectInternalId: session.projectId,
+      sessionPublicId: session.publicId,
+      initiatorGenerationId: first.publicId,
+      message: 'It was approved',
+      messageKey: 'continuation:twice',
+      authority: parseWorkAuthority(first.authority),
+      toolContext: { approver: 'token' },
+    });
+  };
+
+  await handOver();
+  await handOver();
+
+  const outcomes = await settledOutcomes({ channelId, events: 2 });
+  expect(outcomes).toHaveLength(2);
+  expect(texts()).toEqual(['You said: Hi', 'You said: It was approved']);
 });
 
 test('drops the delivery of an answer erased meanwhile', async () => {
