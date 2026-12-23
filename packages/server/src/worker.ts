@@ -23,8 +23,9 @@ const log = createDebug('naturali-engine:worker');
  * `ORCHESTRATION_WORKER_CONCURRENCY`; a fleet of P workers bounds it at
  * `P × CONCURRENCY`. On `SIGTERM`/`SIGINT` the process stops claiming and
  * finishes or releases what it holds before exiting. Run the API tier with
- * `ORCHESTRATION_WORKER_DISABLED=true` and `EVAL_WORKER_DISABLED=true` so it
- * stays request-only and this process owns draining.
+ * `ORCHESTRATION_WORKER_DISABLED=true`, `EVAL_WORKER_DISABLED=true` and
+ * `PLAYBOOK_WORKER_DISABLED=true` so it stays request-only and this process
+ * owns draining.
  */
 const startWorker = async () => {
   loadBootConfigOrExit();

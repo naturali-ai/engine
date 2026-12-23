@@ -1274,6 +1274,20 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
           oldest_queued_age_seconds: expect.any(Number),
           failed_items: 0,
         },
+        {
+          name: 'playbook_executions',
+          queue_depth: 0,
+          claimed_items: 0,
+          oldest_queued_age_seconds: null,
+          failed_items: 0,
+        },
+        {
+          name: 'playbook_exports',
+          queue_depth: 0,
+          claimed_items: 0,
+          oldest_queued_age_seconds: null,
+          failed_items: 0,
+        },
       ]);
       expect((await stats(userToken)).body.queues).toBeNull();
     });

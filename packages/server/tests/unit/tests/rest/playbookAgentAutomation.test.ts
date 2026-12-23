@@ -1,4 +1,4 @@
-import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { flushPlaybookExecutions } from 'src/lib/playbookWorker';
 
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
 import {

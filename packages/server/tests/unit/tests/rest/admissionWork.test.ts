@@ -1,5 +1,5 @@
 import { drainEvalQueueOnce } from 'src/lib/evaluationWorker';
-import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { flushPlaybookExecutions } from 'src/lib/playbookWorker';
 import { flushTaskAutomations } from 'src/lib/tasks';
 
 import {

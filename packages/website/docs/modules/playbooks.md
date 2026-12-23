@@ -114,7 +114,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `node_id`                                               | string          | The node that ran                                                                                 |
 | `playbook_version`                                      | integer         | The version the case runs on                                                                      |
 | `executor`                                              | object \| null  | `{ type, id }` as the node names it; null for a `collect` node                                    |
-| `status`                                                | string          | `queued` until a worker claims it, `running`, then `completed` or `failed`                        |
+| `status`                                                | string          | `queued` until its executor starts, `running`, then `completed` or `failed`                       |
 | `result`                                                | string \| null  | Once settled: `current`, or `superseded` when the node's inputs changed while it ran              |
 | `run_id`                                                | string \| null  | The generation, decision, task or orchestration run it started                                    |
 | `input`                                                 | any             | What the executor was given                                                                       |
@@ -312,7 +312,7 @@ A definition's `instructions`, and a node's, tell the agent working a case how t
 
 ### The cascade
 
-Every write that can make a node runnable — a case created, inputs written, an execution settled, a pause lifted — queues an [execution](#execution) for each node that is now `ready` or `stale` with every required input set, and opens or cancels the decisions of its [decision nodes](#decision-nodes). A `decision` node never runs. Queued executions are run by the server's worker; a node reading another runs once that one is `done`, so a node reading two changed nodes runs once.
+Every write that can make a node runnable — a case created, inputs written, an execution settled, a pause lifted — queues an [execution](#execution) for each node that is now `ready` or `stale` with every required input set, and opens or cancels the decisions of its [decision nodes](#decision-nodes). A `decision` node never runs. Queued executions are run by the server's worker, the independent nodes of a case at once; a node reading another runs once that one is `done`, so a node reading two changed nodes runs once.
 
 A `collect` node's output is its input values. Any other node starts its executor with the node's input values, mapped through the executor's `input` when it declares one:
 
@@ -330,7 +330,7 @@ When an execution settles, its output is written as an `output` entry and the no
 - an execution whose node's inputs changed while it was queued or running settles as `superseded`, writes nothing, and the node runs again on the new inputs;
 - a failed executor, a failed decision or orchestration run, or an agent that answers with neither text nor an object fails the execution with its cause in `error`. The node is `failed` and is not run again until [run by hand](#running-a-node);
 - a decider that can leave its decision `pending` (answered by a person, or declaring `escalation`, since the definition was written) fails the execution with `DECIDER_WAITS_ON_PERSON` and starts nothing;
-- an agent, tool or decider whose server stopped while running it fails as `PLAYBOOK_EXECUTION_INTERRUPTED` and is never re-run on its own, so a call with side effects runs at most once.
+- an execution whose worker stopped before its executor started runs again; an agent, tool or decider whose worker stopped while running it fails as `PLAYBOOK_EXECUTION_INTERRUPTED` and is never re-run on its own, so a call with side effects runs at most once.
 
 A workflow task or an orchestration run settles its node when the task closes or the run ends. One that ends without an event — a run `cancelled` or `expired` — is read again every few minutes and settles the node then.
 
@@ -338,11 +338,11 @@ A workflow task or an orchestration run settles its node when the task closes or
 
 [`POST /api/v1/playbook-cases/{case_id}/nodes/{node}/run`](/docs/api/playbooks/run-playbook-case-node) runs one node now; it is how a `failed` node is retried, and how a `done` node is recomputed. Only a `ready`, `stale`, `failed` or `done` node with every required input set runs; a `decision` node, a blocked one, a `running` one and a `waiting` one answer `409 PLAYBOOK_NODE_NOT_RUNNABLE`, `meta` carrying its `state`, `missing` and `blocked_by`. A paused case answers `409 PLAYBOOK_CASE_PAUSED`.
 
-Without `wait` the request answers `201` with the execution `running` and it settles in the background; poll [`GET /api/v1/playbook-cases/{case_id}/executions/{execution_id}`](/docs/api/playbooks/get-playbook-case-execution). With `wait: true` it answers once the executor settles, or once it parks: a workflow task still open, or an orchestration run waiting on a person or a timer, settles the node when it closes or ends. See [Sync and Async](../advanced/sync-and-async.md). [`GET /api/v1/playbook-cases/{case_id}/executions`](/docs/api/playbooks/list-playbook-case-executions) lists a case's executions, newest first.
+Without `wait` the request answers `201` with the execution `queued`, and a worker runs it; poll [`GET /api/v1/playbook-cases/{case_id}/executions/{execution_id}`](/docs/api/playbooks/get-playbook-case-execution). With `wait: true` it answers once the executor settles, or once it parks: a workflow task still open, or an orchestration run waiting on a person or a timer, settles the node when it closes or ends. See [Sync and Async](../advanced/sync-and-async.md). [`GET /api/v1/playbook-cases/{case_id}/executions`](/docs/api/playbooks/list-playbook-case-executions) lists a case's executions, newest first.
 
 ### Waiting on the cascade
 
-[`POST /api/v1/playbook-cases/{case_id}/inputs`](/docs/api/playbooks/write-playbook-case-inputs) and [`POST /api/v1/playbook-cases/{case_id}/upgrade`](/docs/api/playbooks/upgrade-playbook-case) answer once the write is done; the executions it queues run in the background, and the case reads `automation_status: running` until they settle. With `wait: true` the answer waits until every execution the write queued, and every one those queue in turn, has settled or parked on a task or run, and returns the case as it then stands. A paused case answers at once. The wait is bounded by the execution lease (15 minutes); a case still running then answers as it stands. See [Sync and Async](../advanced/sync-and-async.md).
+[`POST /api/v1/playbook-cases/{case_id}/inputs`](/docs/api/playbooks/write-playbook-case-inputs) and [`POST /api/v1/playbook-cases/{case_id}/upgrade`](/docs/api/playbooks/upgrade-playbook-case) answer once the write is done; the executions it queues run in the background, and the case reads `automation_status: running` until they settle. With `wait: true` the answer waits until every execution the write queued, and every one those queue in turn, has settled or parked on a task or run, and returns the case as it then stands. A paused case answers at once. The wait is bounded at 15 minutes; a case still running then answers as it stands. See [Sync and Async](../advanced/sync-and-async.md).
 
 ### Pausing a case
 
@@ -549,7 +549,7 @@ The file is kept in the project's [files](./files.md) under `/.system/playbooks/
 - Without `revision`, the node's current output is exported, which needs the node `done`: otherwise `409 PLAYBOOK_NODE_NOT_EXPORTABLE`, `meta` carrying its `state`. A `revision` names any earlier output or confirmation of the node (an [entry](#entries)); another is `400 VALIDATION_FAILED`.
 - An export is `stale` once its revision is not the node's current output, or the node is not `done`.
 - A node without transformations, or a name it does not declare, is `400 VALIDATION_FAILED`. A paused case is `409 PLAYBOOK_CASE_PAUSED`.
-- A tool that fails or answers no file fails the export with `PLAYBOOK_EXPORT_FAILED`; a file of another content type with `PLAYBOOK_EXPORT_FORMAT_MISMATCH`. An export whose server stopped while rendering it fails as `PLAYBOOK_EXPORT_INTERRUPTED` and is not rendered again on its own.
+- A tool that fails or answers no file fails the export with `PLAYBOOK_EXPORT_FAILED`; a file of another content type with `PLAYBOOK_EXPORT_FORMAT_MISMATCH`. An export whose worker stopped before calling its tool is rendered again; one whose worker stopped while its tool ran fails as `PLAYBOOK_EXPORT_INTERRUPTED` and is not rendered again on its own.
 
 Without `wait` the request answers `201` with every export `running`; poll [`GET /api/v1/playbook-cases/{case_id}/exports/{export_id}`](/docs/api/playbooks/get-playbook-case-export). With `wait: true` it answers once each has its `file_id` or its `error`; a tool call always waits. See [Sync and Async](../advanced/sync-and-async.md). [`GET /api/v1/playbook-cases/{case_id}/exports`](/docs/api/playbooks/list-playbook-case-exports) lists a case's exports, newest first, optionally for one `node_id` or `transformation`.
 
@@ -1144,6 +1144,13 @@ curl -X POST https://api.example.com/api/v1/playbook-cases/pbk_case_…/resume \
 </TabItem>
 </Tabs>
 
+## Configuration
+
+| Variable                      | Required | Description                                                                                                                                           |
+| ----------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PLAYBOOK_WORKER_DISABLED`    | No       | Set to `true` to keep the API process from running executions and exports, leaving them to a dedicated worker (`node dist/worker.js`).                |
+| `PLAYBOOK_WORKER_INTERVAL_MS` | No       | How often a worker claims due executions and exports, in ms (default `5000`); work a request queues is claimed at once by the process that queued it. |
+
 ## Errors
 
 | Code                              | Status | When                                                                                                                                                                                                                                                                                                             |
@@ -1168,6 +1175,6 @@ curl -X POST https://api.example.com/api/v1/playbook-cases/pbk_case_…/resume \
 | `PLAYBOOK_NODE_NOT_EXPORTABLE`    | 409    | An export of the latest revision of a node that is not `done`                                                                                                                                                                                                                                                    |
 | `PLAYBOOK_EXPORT_FAILED`          | 422    | On an export's `error`: its tool failed or answered no file                                                                                                                                                                                                                                                      |
 | `PLAYBOOK_EXPORT_FORMAT_MISMATCH` | 422    | On an export's `error`: its file is not of the transformation's `format`                                                                                                                                                                                                                                         |
-| `PLAYBOOK_EXPORT_INTERRUPTED`     | 500    | On an export's `error`: the server stopped while rendering it                                                                                                                                                                                                                                                    |
+| `PLAYBOOK_EXPORT_INTERRUPTED`     | 500    | On an export's `error`: its worker stopped while its tool ran                                                                                                                                                                                                                                                    |
 | `PLAYBOOK_CASE_BUSY`              | 409    | An upgrade while one of the case's executions is running                                                                                                                                                                                                                                                         |
 | `DECIDER_WAITS_ON_PERSON`         | 400    | On an execution's `error`: its `decider` executor can leave the decision `pending` (a person answerer or an `escalation`)                                                                                                                                                                                        |

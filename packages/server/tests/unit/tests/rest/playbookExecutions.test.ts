@@ -1,4 +1,4 @@
-import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { flushPlaybookExecutions } from 'src/lib/playbookWorker';
 
 import {
   createProjectPolicy,
@@ -686,7 +686,7 @@ describe('Playbook executions', () => {
   });
 
   describe('POST /api/v1/playbook-cases/{case_id}/nodes/{node}/run', () => {
-    test('without wait it answers running and settles in the background', async () => {
+    test('without wait it answers queued and a worker runs it', async () => {
       const caseId = await newCase({
         definition: runsOnAmount({ type: 'tool', id: failingToolId }),
       });
@@ -698,7 +698,7 @@ describe('Playbook executions', () => {
       expect(res.body).toMatchObject({
         id: expect.stringMatching(/^pbk_exe_/),
         case_id: caseId,
-        status: 'running',
+        status: 'queued',
         created_by_principal_type: 'user',
         created_by_principal_id: expect.stringMatching(/^user_/),
       });

@@ -5,5 +5,6 @@
  */
 import './evaluationWorker';
 import './orchestrationWorker';
+import './playbookWorker';
 
 export { queueStats, startQueueWorker, stopQueueWorker } from './queue';

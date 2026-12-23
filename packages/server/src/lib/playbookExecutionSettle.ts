@@ -14,7 +14,6 @@ import {
   playbookCases,
 } from './playbookCases';
 import type { JsonValue } from './playbookDefinition';
-import { PARKED_RECHECK_MS } from './playbookExecutionLease';
 import {
   type ExecutorOutcome,
   orchestrationOutcome,
@@ -196,6 +195,12 @@ export const settleExecution = async (args: {
 type PendingOutcome = Extract<ExecutorOutcome, { kind: 'pending' }>;
 
 /**
+ * Where an execution stands once its work returns: settled, parked on a task
+ * or run it started, or back to `queued` behind its case's pause.
+ */
+export type ExecutionProgress = 'settled' | 'parked' | 'requeued';
+
+/**
  * Admission refused the executor's start: the execution goes back to `queued`,
  * the refusal as its `error`, and its case pauses, so resuming the case runs it.
  */
@@ -206,17 +211,19 @@ const parkRefusedExecution = async (args: {
   const { execution } = args;
   log('parkRefusedExecution: %s refused', execution.publicId);
   await db.sequelize.transaction(async (transaction) => {
-    await execution.update(
+    await db.PlaybookExecution.update(
       {
         status: 'queued',
-        leaseExpiresAt: null,
         error: toStoredError({
           error: args.error,
           opaque: INTERNAL_FAILURE,
           label: 'playbook execution',
         }),
       },
-      { transaction }
+      {
+        where: { id: execution.id as number, status: 'running' },
+        transaction,
+      }
     );
     await db.PlaybookCase.update(
       { pauseRequestedAt: new Date() },
@@ -232,7 +239,7 @@ const parkRefusedExecution = async (args: {
 const settleUnlessPending = async (args: {
   execution: ExecutionRow;
   outcome: () => Promise<ExecutorOutcome>;
-}): Promise<PendingOutcome | null> => {
+}): Promise<PendingOutcome | ExecutionProgress> => {
   const executionId = args.execution.id as number;
   let outcome: ExecutorOutcome;
   try {
@@ -240,7 +247,7 @@ const settleUnlessPending = async (args: {
   } catch (error) {
     if (isAdmissionRefusal(error)) {
       await parkRefusedExecution({ execution: args.execution, error });
-      return null;
+      return 'requeued';
     }
     await settleExecution({
       executionId,
@@ -252,14 +259,14 @@ const settleUnlessPending = async (args: {
         }),
       },
     });
-    return null;
+    return 'settled';
   }
   if (outcome.kind === 'pending') return outcome;
   await settleExecution({
     executionId,
     settlement: { output: outcome.output, runId: outcome.runId },
   });
-  return null;
+  return 'settled';
 };
 
 /** Where a pending execution's task or run has got to. */
@@ -283,9 +290,9 @@ const readRunOutcome = async (args: {
 /** Settles a pending execution if its task or run has ended. */
 export const settleFromRun = async (args: {
   execution: ExecutionRow;
-}): Promise<void> => {
+}): Promise<ExecutionProgress> => {
   const { execution } = args;
-  await settleUnlessPending({
+  const progress = await settleUnlessPending({
     execution,
     outcome: () => {
       return readRunOutcome({
@@ -294,22 +301,20 @@ export const settleFromRun = async (args: {
       });
     },
   });
+  return typeof progress === 'string' ? progress : 'parked';
 };
 
 /** Settles an execution from what its executor came to. */
 export const settleFromOutcome = async (args: {
   execution: ExecutionRow;
   outcome: () => Promise<ExecutorOutcome>;
-}): Promise<void> => {
+}): Promise<ExecutionProgress> => {
   const pending = await settleUnlessPending(args);
-  if (!pending) return;
+  if (typeof pending === 'string') return pending;
 
   // The run id is stored before the run is read back, so a completion event
   // arriving in between finds the execution, and one that arrived before it
   // is caught by the read.
-  await args.execution.update({
-    runId: pending.runId,
-    leaseExpiresAt: new Date(Date.now() + PARKED_RECHECK_MS),
-  });
-  await settleFromRun({ execution: args.execution });
+  await args.execution.update({ runId: pending.runId });
+  return settleFromRun({ execution: args.execution });
 };

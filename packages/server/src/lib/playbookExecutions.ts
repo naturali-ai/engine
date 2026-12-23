@@ -2,15 +2,14 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
-import { outliveCaller } from './callerSignal';
 import {
   type NaturaliEngineEvent,
   onEvent,
   retryOrRecordDrop,
 } from './eventBus';
-import { loggableError } from './loggableError';
 import type { OnBehalfOf } from './onBehalfOf';
 import { paginatedList } from './pagination';
+import { isParkedExecution } from './playbookCaseAutomation';
 import {
   assertCaseAcceptsWork,
   caseDefinition,
@@ -18,13 +17,15 @@ import {
   playbookCases,
   withLockedCase,
 } from './playbookCases';
+import { waitUntil } from './playbookCaseWait';
 import type { PlaybookNode } from './playbookDefinition';
-import { executionLeaseExpiry } from './playbookExecutionLease';
 import { settleFromRun } from './playbookExecutionSettle';
-import { caseAuthority, executeClaimed } from './playbookExecutionWork';
+import { caseAuthority } from './playbookExecutionWork';
 import { executorInput } from './playbookExecutors';
 import { nodesByKey } from './playbookGraph';
+import { enqueueExecution } from './playbookQueues';
 import type { PlaybookNodeView } from './playbookState';
+import { kickPlaybookWorker } from './playbookWorker';
 import {
   createdByColumns,
   type RequestPrincipal,
@@ -142,26 +143,67 @@ export const getPlaybookCaseExecution = async (args: {
   });
 };
 
-/** An execution nothing awaits; settling never throws back at the caller. */
-const executeInBackground = async (args: {
-  executionId: number;
-}): Promise<void> => {
-  try {
-    await executeClaimed(args);
-  } catch (error) {
-    log(
-      'executeInBackground: %d did not settle: %o',
-      args.executionId,
-      loggableError(error)
-    );
+/**
+ * Settled, parked on a task or run it started, or held `queued` by a pause:
+ * nothing more happens until something outside it does.
+ */
+const executionAtRest = async (executionId: number): Promise<boolean> => {
+  const execution = await db.PlaybookExecution.findByPk(executionId, {
+    include: [
+      {
+        model: db.PlaybookCase,
+        as: 'case',
+        attributes: ['pauseRequestedAt'],
+        include: [
+          { model: db.Project, as: 'project', attributes: ['pausedAt'] },
+        ],
+      },
+    ],
+  });
+  if (!execution) return true;
+  if (execution.status === 'running') return isParkedExecution(execution);
+  if (execution.status !== 'queued') return true;
+  return Boolean(
+    execution.case.pauseRequestedAt || execution.case.project.pausedAt
+  );
+};
+
+/** Kicks the worker; with `wait`, answers once the execution is at rest. */
+const answerRun = async (args: {
+  projectIds?: number[];
+  caseId: string;
+  wait: boolean;
+  execution: ExecutionRow;
+}) => {
+  const { execution } = args;
+  const answer = () => {
+    return getPlaybookCaseExecution({
+      projectIds: args.projectIds,
+      caseId: args.caseId,
+      id: execution.publicId,
+    });
+  };
+  if (!args.wait) {
+    // Read before the worker starts, so the answer is the one recorded.
+    const queued = await answer();
+    kickPlaybookWorker();
+    return queued;
   }
+  kickPlaybookWorker();
+  await waitUntil({
+    label: execution.publicId,
+    done: () => {
+      return executionAtRest(execution.id as number);
+    },
+  });
+  return answer();
 };
 
 /**
  * Runs one node of a case now. The node and its state are checked before
- * the execution is recorded; the executor's start, where it starts. Without `wait` it answers `running` and settles in
- * the background; with it, it answers once the executor settles or parks on a
- * task or a run that settles it later.
+ * the execution is queued; the executor's start, where it starts. Without `wait`
+ * it answers `queued` and a worker runs it; with it, it answers once the
+ * executor settles or parks on a task or a run that settles it later.
  */
 export const runPlaybookNode = async (args: {
   projectIds?: number[];
@@ -193,16 +235,14 @@ export const runPlaybookNode = async (args: {
         })
       ).views.get(node.id)!;
       assertRunnable({ node, view });
-      // Recorded as claimed by this process, so the drain never runs it too.
-      return db.PlaybookExecution.create(
+      const created = await db.PlaybookExecution.create(
         {
           caseId: row.id as number,
           node: node.id,
           playbookVersion: row.playbookVersion,
           executorType: node.executor?.type ?? null,
           executorId: node.executor?.id ?? null,
-          status: 'running',
-          leaseExpiresAt: executionLeaseExpiry(),
+          status: 'queued',
           basis: view.basis,
           input: executorInput({
             executor: node.executor,
@@ -217,22 +257,16 @@ export const runPlaybookNode = async (args: {
         },
         { transaction }
       );
+      await enqueueExecution({
+        executionId: created.id as number,
+        caseDbId: row.id as number,
+        transaction,
+      });
+      return created;
     },
   });
 
-  if (args.wait) {
-    await executeClaimed({ executionId: execution.id as number });
-  } else {
-    outliveCaller(() => {
-      void executeInBackground({ executionId: execution.id as number });
-    });
-  }
-
-  return getPlaybookCaseExecution({
-    projectIds: args.projectIds,
-    caseId: args.caseId,
-    id: execution.publicId,
-  });
+  return answerRun({ ...args, execution });
 };
 
 export const listPlaybookCaseExecutions = async (args: {

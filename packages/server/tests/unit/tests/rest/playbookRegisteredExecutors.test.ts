@@ -1,4 +1,4 @@
-import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { flushPlaybookExecutions } from 'src/lib/playbookWorker';
 import { PROTOCOL_ANSWER_MAX_BYTES } from 'src/lib/requestBounds';
 
 import {

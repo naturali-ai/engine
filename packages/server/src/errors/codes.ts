@@ -1177,7 +1177,7 @@ export const ERROR_CODES = {
   PLAYBOOK_EXECUTION_INTERRUPTED: {
     httpStatus: 500,
     description:
-      "Recorded on an execution, never returned by a request: the process running the node's agent, tool or decider stopped before it settled. It is not run again on its own, so a call with side effects never runs twice; run the node again.",
+      "Recorded on an execution, never returned by a request: the worker running the node's agent, tool or decider stopped after it started and before it settled. It is not run again on its own, so a call with side effects never runs twice; run the node again.",
   },
   PLAYBOOK_CASE_PAUSED: {
     httpStatus: 409,
@@ -1221,7 +1221,7 @@ export const ERROR_CODES = {
   PLAYBOOK_EXPORT_INTERRUPTED: {
     httpStatus: 500,
     description:
-      'Recorded on an export, never returned by a request: the process rendering it stopped before it settled. It is not rendered again on its own; export the node again.',
+      'Recorded on an export, never returned by a request: the worker rendering it stopped after calling its tool and before it settled. It is not rendered again on its own; export the node again.',
   },
   PLAYBOOK_CASE_BUSY: {
     httpStatus: 409,

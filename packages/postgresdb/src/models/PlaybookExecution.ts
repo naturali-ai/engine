@@ -139,9 +139,8 @@ export class PlaybookExecution extends Model {
   declare onBehalfOf: Record<string, string | null> | null;
 
   /**
-   * Until when a `running` execution is known alive: extended while a worker
-   * runs it, and the next re-read of a task or run it waits on. A sweep
-   * recovers it once past.
+   * Until when a `running` execution a previous release claimed is known
+   * alive. Null for one the queue runs: its item holds the lease.
    */
   @Column({ type: DataType.DATE, allowNull: true })
   declare leaseExpiresAt: Date | null;
