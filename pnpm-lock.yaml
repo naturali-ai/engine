@@ -371,6 +371,27 @@ importers:
         specifier: ~7.1.2
         version: 7.1.2
 
+  packages/control:
+    devDependencies:
+      '@ttoss/config':
+        specifier: ^4.0.1
+        version: 4.0.1(supports-color@8.1.1)
+      '@types/jest':
+        specifier: ^30.0.0
+        version: 30.0.0
+      '@types/node':
+        specifier: ^26.6.4
+        version: 26.6.12
+      jest:
+        specifier: ^30.5.2
+        version: 30.5.2(@types/node@26.6.12)(supports-color@8.1.1)
+      tsdown:
+        specifier: ^0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+      typescript:
+        specifier: ~7.1.2
+        version: 7.1.2
+
   packages/postgresdb:
     dependencies:
       '@ttoss/ids':
