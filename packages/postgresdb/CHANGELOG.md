@@ -3,6 +3,29 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.196.0](https://github.com/naturali-ai/engine/compare/v0.195.0...v0.196.0) (2026-12-23)
+
+* refactor(server)!: run playbook executions and exports on the internal queue (#2687) ([cffb033](https://github.com/naturali-ai/engine/commit/cffb03372ff7c86290787bb6be4a6f8a2b9e8d01)), references [#2687](https://github.com/naturali-ai/engine/issues/2687)
+
+### Bug Fixes
+
+* **server:** a trigger firing of any source survives a crash ([#2696](https://github.com/naturali-ai/engine/issues/2696)) ([cd71650](https://github.com/naturali-ai/engine/commit/cd7165064a8a12611ccb1397f6606be7579301a3))
+* **server:** store a platform event with the write that caused it ([#2685](https://github.com/naturali-ai/engine/issues/2685)) ([8a38468](https://github.com/naturali-ai/engine/commit/8a38468322a1f92226dfc8e3e0bfa44c1ccf664f)), references [#2691](https://github.com/naturali-ai/engine/issues/2691)
+
+### Features
+
+* **server:** a channel message is stored, answered once and delivered across a crash ([#2686](https://github.com/naturali-ai/engine/issues/2686)) ([671bae7](https://github.com/naturali-ai/engine/commit/671bae72e233d47c5ab196cdef6e1c8176ae2eaf))
+* **server:** channels, channel routes and addresses behind one kind contract ([#2672](https://github.com/naturali-ai/engine/issues/2672)) ([f80f4ff](https://github.com/naturali-ai/engine/commit/f80f4ff991fcd23820883697b7afea354cdbf4b1))
+* **server:** connect Discord channels, on a socket any worker holds ([#2689](https://github.com/naturali-ai/engine/issues/2689)) ([e1ddd22](https://github.com/naturali-ai/engine/commit/e1ddd22e49edc4b16a480ca20d1e4c04bc7dec90))
+* **server:** let a queue item record that its effect started ([#2684](https://github.com/naturali-ai/engine/issues/2684)) ([a8f43c4](https://github.com/naturali-ai/engine/commit/a8f43c41f8daac0689d9644ab4c3fb5a4a69219c))
+* **server:** run background work on one internal queue with threads ([#2675](https://github.com/naturali-ai/engine/issues/2675)) ([bb10892](https://github.com/naturali-ai/engine/commit/bb10892a39b18a6468594cc3de6a636199a52f63))
+
+### BREAKING CHANGES
+
+* **server:** a deployment that turns the modules on cannot register
+  modules named channels, channel-routes or addresses.
+* running a playbook node without `wait` answers `status: queued`, not `running`; `wait: true` on run and export waits for a worker.
+
 # [0.195.0](https://github.com/naturali-ai/engine/compare/v0.194.3...v0.195.0) (2026-12-22)
 
 ### Features

@@ -3,6 +3,42 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.196.0](https://github.com/naturali-ai/engine/compare/v0.195.0...v0.196.0) (2026-12-23)
+
+* fix(server)!: a delayed turn and the turn after a decision survive a crash (#2682) ([668e46f](https://github.com/naturali-ai/engine/commit/668e46f8c7f1f7b12dffb2b96c0edd2de26969da)), references [#2682](https://github.com/naturali-ai/engine/issues/2682)
+* refactor(server)!: run playbook executions and exports on the internal queue (#2687) ([cffb033](https://github.com/naturali-ai/engine/commit/cffb03372ff7c86290787bb6be4a6f8a2b9e8d01)), references [#2687](https://github.com/naturali-ai/engine/issues/2687)
+* feat(server)!: channels have a quota, a formation type and events (#2679) ([a88b5c5](https://github.com/naturali-ai/engine/commit/a88b5c522393763be820c1d4aa551f6c549de97a)), references [#2679](https://github.com/naturali-ai/engine/issues/2679)
+
+### Bug Fixes
+
+* **server:** a memory rule's run survives a crash ([#2695](https://github.com/naturali-ai/engine/issues/2695)) ([33e70c9](https://github.com/naturali-ai/engine/commit/33e70c9a238f5dc7b67951537bfb55d22f7a4294))
+* **server:** a project at its run cap holds back only its own queued work ([#2680](https://github.com/naturali-ai/engine/issues/2680)) ([0a1c544](https://github.com/naturali-ai/engine/commit/0a1c544cb3a56e62215cc34d62ae5c024a52aaf8))
+* **server:** a trigger firing of any source survives a crash ([#2696](https://github.com/naturali-ai/engine/issues/2696)) ([cd71650](https://github.com/naturali-ai/engine/commit/cd7165064a8a12611ccb1397f6606be7579301a3))
+* **server:** store a platform event with the write that caused it ([#2685](https://github.com/naturali-ai/engine/issues/2685)) ([8a38468](https://github.com/naturali-ai/engine/commit/8a38468322a1f92226dfc8e3e0bfa44c1ccf664f)), references [#2691](https://github.com/naturali-ai/engine/issues/2691)
+* **server:** what an approval leads to on a channel survives a crash ([#2692](https://github.com/naturali-ai/engine/issues/2692)) ([65764fa](https://github.com/naturali-ai/engine/commit/65764faf56935e8b182c1f58791de126d6f5f949))
+
+### Features
+
+* **server:** a background generation survives a restart before its model call ([#2693](https://github.com/naturali-ai/engine/issues/2693)) ([8eb2598](https://github.com/naturali-ai/engine/commit/8eb25984a0f8a00f353854806d50d991225b3693))
+* **server:** a channel message is stored, answered once and delivered across a crash ([#2686](https://github.com/naturali-ai/engine/issues/2686)) ([671bae7](https://github.com/naturali-ai/engine/commit/671bae72e233d47c5ab196cdef6e1c8176ae2eaf))
+* **server:** channels, channel routes and addresses behind one kind contract ([#2672](https://github.com/naturali-ai/engine/issues/2672)) ([f80f4ff](https://github.com/naturali-ai/engine/commit/f80f4ff991fcd23820883697b7afea354cdbf4b1))
+* **server:** connect Discord channels, on a socket any worker holds ([#2689](https://github.com/naturali-ai/engine/issues/2689)) ([e1ddd22](https://github.com/naturali-ai/engine/commit/e1ddd22e49edc4b16a480ca20d1e4c04bc7dec90))
+* **server:** connect WhatsApp numbers as a channel kind ([#2688](https://github.com/naturali-ai/engine/issues/2688)) ([bcbed5f](https://github.com/naturali-ai/engine/commit/bcbed5fa92237d293da89470de26e26fb5826a37))
+* **server:** connect X bots as a channel kind ([#2690](https://github.com/naturali-ai/engine/issues/2690)) ([ab24bcd](https://github.com/naturali-ai/engine/commit/ab24bcd4fe5301aa2817d8bbe2760f1a36b7696c))
+* **server:** import a channel under its own id, with its open conversations ([#2678](https://github.com/naturali-ai/engine/issues/2678)) ([26bc198](https://github.com/naturali-ai/engine/commit/26bc1988a64ee9a3d87150a72d513de72d15e8f9))
+* **server:** run background work on one internal queue with threads ([#2675](https://github.com/naturali-ai/engine/issues/2675)) ([bb10892](https://github.com/naturali-ai/engine/commit/bb10892a39b18a6468594cc3de6a636199a52f63))
+
+### BREAKING CHANGES
+
+* a deployment that turns the channel modules on cannot
+  register a formation type named channel, or those two events.
+* **server:** a deployment that turns the modules on cannot register
+  modules named channels, channel-routes or addresses.
+* running a playbook node without `wait` answers `status: queued`, not `running`; `wait: true` on run and export waits for a worker.
+* **server:** the tool_context sent with a decision's answer is stored, encrypted, until the turn it is for starts, or until that turn can no longer start.
+* **server:** an ingestion callback answers `204` once its result is stored, before the document is indexed; one with an unrecognized output, still `422`, also fails the document, so a corrected retry is `409`. ([#2681](https://github.com/naturali-ai/engine/issues/2681))
+* **server:** `WEBHOOK_SCHEDULER_DISABLED=true` keeps a process from sending any webhook delivery, its first attempt included; at least one process must leave it unset. ([#2694](https://github.com/naturali-ai/engine/issues/2694))
+
 # [0.195.0](https://github.com/naturali-ai/engine/compare/v0.194.3...v0.195.0) (2026-12-22)
 
 * chore(deps)!: update croner to 11.2.0 (#2666) ([c3e4715](https://github.com/naturali-ai/engine/commit/c3e471597f3c0cc2118478a66f9a5a925527156f)), references [#2666](https://github.com/naturali-ai/engine/issues/2666)
