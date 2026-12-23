@@ -16,6 +16,7 @@ import type {
   PlaceMoved,
 } from './channelDefinition';
 import { answerWithText, routeFixedText } from './channelFixedText';
+import { isAnsweredNo } from './channelPost';
 import { connectedChannel, definitionOf } from './channelRecords';
 import { resolveChannelAction } from './channelResolver';
 import {
@@ -275,9 +276,7 @@ const failRefused = async (args: {
 }): Promise<void> => {
   const { error } = args;
   if (!(error instanceof DomainError)) throw error;
-  if (error.httpStatus >= 500 && error.code !== 'CHANNEL_POST_REJECTED') {
-    throw error;
-  }
+  if (error.httpStatus >= 500 && !isAnsweredNo(error)) throw error;
   const row = await findPendingInbound({ id: args.id });
   if (row) await failTurn({ row, failure: failureOf(error) });
 };

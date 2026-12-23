@@ -364,6 +364,31 @@ describe('a mention in a server', () => {
     ]);
   });
 
+  test.each([
+    ['asks to wait long', { status: 429, headers: { 'retry-after': '120' } }],
+    ['asks to wait', { status: 429, headers: { 'retry-after': '1' } }],
+    ['fails', { status: 503 }],
+    ['does not answer', null],
+  ])('waits for its thread when Discord %s', async (_, refusal) => {
+    const discord = await connectDiscord({ flow });
+    const asked = {
+      ...discord.naming('oi'),
+      id: nextId(),
+      channel_id: nextId(),
+    };
+    const route = `POST /channels/${asked.channel_id}/messages/${asked.id}/threads`;
+    flow.discord.overrides.set(route, () => {
+      flow.discord.overrides.delete(route);
+      return refusal && { body: {}, ...refusal };
+    });
+    discord.inServer(asked);
+
+    expect(await discord.ends(1)).toEqual([['answered', null]]);
+    expect(postedTo(flow)).toMatchObject([
+      { channel: asked.id, content: 'You said: oi' },
+    ]);
+  });
+
   test('a route on the server’s id answers its messages alone', async () => {
     const discord = await connectDiscord({
       flow,

@@ -48,8 +48,14 @@ const discordRest = (args: {
 }) => {
   const requests: DiscordRestRequest[] = [];
   const world = createWorld();
-  /** Answers a request in place of Discord's own answer, until removed. */
-  const overrides = new Map<string, () => RestAnswer | Promise<RestAnswer>>();
+  /**
+   * Answers a request in place of Discord's own answer, until removed; `null`
+   * drops the connection.
+   */
+  const overrides = new Map<
+    string,
+    () => RestAnswer | null | Promise<RestAnswer>
+  >();
 
   /** Has the provider behind it take a post, or refuse it. */
   const post = async (request: DiscordRestRequest & { token: string }) => {
@@ -62,7 +68,9 @@ const discordRest = (args: {
     });
   };
 
-  const answerOf = async (request: IncomingMessage): Promise<RestAnswer> => {
+  const answerOf = async (
+    request: IncomingMessage
+  ): Promise<RestAnswer | null> => {
     const { method = '', url: path = '' } = request;
     const token = String(request.headers.authorization).replace('Bot ', '');
     const body = await readBody(request);
@@ -81,7 +89,12 @@ const discordRest = (args: {
   };
 
   const listener: RequestListener = (request, response) => {
-    void answerOf(request).then(({ body, headers, status }) => {
+    void answerOf(request).then((answer) => {
+      if (!answer) {
+        request.socket.destroy();
+        return;
+      }
+      const { body, headers, status } = answer;
       response.writeHead(status, {
         'content-type': 'application/json',
         ...headers,
