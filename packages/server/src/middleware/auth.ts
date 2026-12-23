@@ -406,7 +406,7 @@ export const authUserOfWork = async (args: {
     resolved: await resolveWork(args),
     replayed: true,
     db: args.db,
-    callerContext: {},
+    callerContext: args.authority.callerContext,
   });
 };
 
