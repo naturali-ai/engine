@@ -1,3 +1,5 @@
+import { db } from 'src/db';
+
 import {
   type ChatCompletionsStub,
   startChatCompletionsStub,
@@ -180,5 +182,56 @@ describe('a session whose background turn is running', () => {
     expect(held).toHaveLength(1);
     held[0](textCompletion('Done'));
     await untilSettled(generationId);
+  });
+
+  test('a streamed turn refused before it is recorded answers the refusal', async () => {
+    const session = await post('/sessions', { agent_id: agentId }, 201);
+    const closed = await authenticatedTestClient(token)
+      .patch(`/api/v1/sessions/${session.id}`)
+      .send({ status: 'closed' });
+    expect(closed.status).toBe(200);
+
+    const refused = await post(
+      `/sessions/${session.id}/generate`,
+      { stream: true },
+      409
+    );
+
+    expect(refused.error.code).toBe('SESSION_CLOSED');
+  });
+
+  describe('taken by another process', () => {
+    // Claims each item as it commits, as a faster process would.
+    beforeAll(async () => {
+      await db.sequelize.query(
+        `CREATE FUNCTION taken_elsewhere() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+           NEW.claimed_at := now();
+           NEW.lease_expires_at := now() + interval '1 hour';
+           RETURN NEW;
+         END $$`
+      );
+      await db.sequelize.query(
+        `CREATE TRIGGER taken_elsewhere BEFORE INSERT ON queue_items
+           FOR EACH ROW WHEN (NEW.queue = 'background_generations')
+           EXECUTE FUNCTION taken_elsewhere()`
+      );
+    });
+
+    afterAll(async () => {
+      await db.sequelize.query('DROP TRIGGER taken_elsewhere ON queue_items');
+    });
+
+    test('this process lets go of it, and refuses a second turn meanwhile', async () => {
+      const session = await post('/sessions', { agent_id: agentId }, 201);
+      await say(session.id, 'Hello');
+      await post(`/sessions/${session.id}/generate`, {}, 202);
+
+      await jest.advanceTimersByTimeAsync(61_000);
+
+      const second = await post(`/sessions/${session.id}/generate`, {}, 409);
+      expect(second.error.code).toBe('GENERATION_ALREADY_IN_PROGRESS');
+      expect(held).toHaveLength(0);
+    });
   });
 });

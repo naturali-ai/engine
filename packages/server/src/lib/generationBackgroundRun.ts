@@ -19,6 +19,7 @@ export const runBackgroundTurn = async (args: HeldTurn): Promise<void> => {
       turn,
       abortSignal: args.abortSignal,
     });
+    /* istanbul ignore next -- a turn nobody waits on is never streamed. */
     if (result instanceof ReadableStream) return;
     await storeResumedConversationTurn({ result, agentId: turn.agentId });
   } catch (error) {

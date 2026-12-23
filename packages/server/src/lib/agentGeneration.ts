@@ -408,7 +408,7 @@ export const createIdempotentGeneration = async (
 
 /**
  * The recorded turn of a generation no caller waits for, left to the queue
- * unless its content may not be written. `startTurn` runs or hands it over.
+ * unless its content may not be written. `startGeneration` runs or hands it over.
  */
 export const prepareBackgroundGeneration = (args: RequestedGenerationArgs) => {
   return claimKeyedGeneration({

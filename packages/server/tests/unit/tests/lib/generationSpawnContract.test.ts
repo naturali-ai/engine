@@ -61,7 +61,7 @@ const CHAINLESS_RECORDS: Record<string, string> = {
 };
 
 /** What starts a generation, waited for or left to the queue. */
-const SPAWNS = ['createGeneration', 'startTurn'];
+const SPAWNS = ['createGeneration', 'startGeneration'];
 
 /** Where each of them is defined: not a spawn site. */
 const DEFINITIONS = new Set([

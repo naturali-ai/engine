@@ -1,25 +1,28 @@
 import type { GenerationIds } from './agentGenerationTypes';
-import { startTurn } from './backgroundGeneration';
+import { startGeneration } from './backgroundGeneration';
 import {
   type ConversationTurnArgs,
   conversationTurnOf,
 } from './conversationGeneration';
 
+/** A turn a request starts, which continues no chain: no limit refuses it. */
+export type StartedConversationTurn = Omit<
+  ConversationTurnArgs,
+  'initiatorGenerationId'
+>;
+
 /**
  * Starts the turn that answers the conversation on the queue, which stores its
- * reply. One refused by its depth or chain limit is `refused`: it settled at
- * once, and its reply is stored here.
+ * reply.
  */
 export const startConversationMessage = async (
-  args: ConversationTurnArgs & { onLeft?: () => void }
-): Promise<GenerationIds & { refused: boolean }> => {
-  const { request, store } = await conversationTurnOf(args);
-  const { accepted, refused } = await startTurn({
+  args: StartedConversationTurn & { onLeft?: () => void }
+): Promise<GenerationIds> => {
+  const { request } = await conversationTurnOf(args);
+  const { id, traceId } = await startGeneration({
     ...request,
-    initiatorGenerationId: request.initiatorGenerationId,
+    initiatorGenerationId: null,
     onLeft: args.onLeft,
   });
-  const ids = { generationId: accepted.id, traceId: accepted.traceId };
-  if (refused) await store({ ...ids, output: refused.output });
-  return { ...ids, refused: refused !== undefined };
+  return { generationId: id, traceId };
 };

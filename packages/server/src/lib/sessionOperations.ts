@@ -245,19 +245,14 @@ export const generateSessionResponse = async (args: SessionTurnArgs) => {
  * turn settles, which frees it.
  */
 export const startSessionResponse = async (
-  args: SessionTurnArgs
+  args: Omit<SessionTurnArgs, 'initiatorGenerationId'>
 ): Promise<GenerationIds> => {
   const { end, forget, turn } = await openSessionTurn(args);
-  let started = false;
   try {
-    const { refused, ...ids } = await startConversationMessage({
-      ...turn,
-      onLeft: forget,
-    });
-    started = !refused;
-    return ids;
-  } finally {
-    if (!started) await end();
+    return await startConversationMessage({ ...turn, onLeft: forget });
+  } catch (error) {
+    await end();
+    throw error;
   }
 };
 
