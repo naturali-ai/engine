@@ -82,8 +82,11 @@ export const retryItem = async (args: {
 export const startEffect = async (args: {
   queue: LimitedQueue;
   item: QueueClaim;
+  /** What the item keeps of its payload from here on; all of it when omitted. */
+  payload?: Record<string, unknown>;
 }): Promise<void> => {
-  const values = { effectStartedAt: new Date() };
+  const { payload } = args;
+  const values = { effectStartedAt: new Date(), ...(payload && { payload }) };
   if (await updateHeld({ item: args.item, values })) return;
   throw new Error(
     `An item of queue '${args.queue.name}' was taken by another worker.`

@@ -75,7 +75,11 @@ const runTurn = async (args: {
   let recorded = false;
   try {
     await args.run(async () => {
-      await startItemEffect({ queue: sessionTurns, item });
+      await startItemEffect({
+        queue: sessionTurns,
+        item,
+        payload: withoutPrivateFields(item.payload),
+      });
       recorded = true;
     });
   } catch (error) {

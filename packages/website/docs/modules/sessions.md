@@ -288,7 +288,7 @@ When `message_delay_seconds` is set, `POST .../messages` does **not** trigger LL
 
 `POST .../messages` always returns immediately with the saved user message; generation fires asynchronously after the delay. `message_delay_seconds` has no effect when `auto_generate` is `false` or when a generation is already in progress.
 
-The pending turn is stored, so it survives a restart, and a message received by any process postpones it. It runs under the authority of the last message, with that message's `tool_context`, held encrypted until then. Closing the session cancels it.
+The pending turn is stored, so it survives a restart, and a message received by any process postpones it. It runs under the authority of the last message, with that message's `tool_context`, held encrypted until the turn starts and deleted then, or when it never starts. Closing the session cancels it.
 
 ### Context window
 

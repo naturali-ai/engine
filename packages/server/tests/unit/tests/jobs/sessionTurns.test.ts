@@ -3,6 +3,7 @@ import { withOutboundToolHeaders } from 'src/lib/causationHeader';
 import { createInlineDecision } from 'src/lib/decisions';
 import { runWithCausationChain } from 'src/lib/eventCausation';
 import { claimItems, drainQueue, startEffect } from 'src/lib/queue';
+import { encryptValue } from 'src/lib/secrets';
 import { sessionTurns } from 'src/lib/sessionTurnQueue';
 
 import { approvalAnswer } from '../../fixtures/approvalDecisions';
@@ -27,6 +28,8 @@ import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
  */
 const DELAY_SECONDS = 60;
 const LEASE_MS = sessionTurns.leaseTtlMs() + 1000;
+const DUE = DELAY_SECONDS * 1000 + 1000;
+const CREDENTIAL = secretSentinel({ label: 'turns' });
 const RETRIES_MS = 24 * 3600 * 1000;
 
 const later = (ms: number) => {
@@ -219,8 +222,6 @@ afterAll(async () => {
 });
 
 describe('a delayed turn', () => {
-  const DUE = DELAY_SECONDS * 1000 + 1000;
-
   test('waits its delay on the queue, then runs once', async () => {
     const session = await openDelayed();
     expect((await say(session, { message: 'hello' })).role).toBe('user');
@@ -385,9 +386,97 @@ describe('a delayed turn', () => {
   });
 });
 
-describe('the turn after an approval', () => {
-  const CREDENTIAL = secretSentinel({ label: 'turns' });
+describe("a delayed turn's tool_context", () => {
+  const bag = { tool_context: { credential: CREDENTIAL } };
 
+  const stored = async () => {
+    return JSON.stringify(await items());
+  };
+
+  const sayWithBag = async () => {
+    const session = await openDelayed();
+    const said = await say(session, { message: 'hello', ...bag });
+    expect(JSON.stringify(said)).not.toContain(CREDENTIAL);
+    expect(await stored()).toContain('tool_context');
+    expect(await stored()).not.toContain(CREDENTIAL);
+    return session;
+  };
+
+  test('leaves the item once the turn starts, before the model answers', async () => {
+    await sayWithBag();
+    const held = gate();
+    stub.reply(async () => {
+      await held.opened;
+      return textCompletion('Late.');
+    });
+    const running = drain(DUE);
+    await pollUntil({
+      read: () => {
+        return stub.completions.length;
+      },
+      done: (count) => {
+        return count === 1;
+      },
+    });
+    const during = await items();
+    held.open();
+    await running;
+    expect(during).toHaveLength(1);
+    expect(during[0].payload).not.toHaveProperty('tool_context');
+  });
+
+  test.each([
+    [
+      'the session is closed',
+      (id: string) => {
+        return asAdmin()
+          .patch(`/api/v1/sessions/${id}`)
+          .send({ status: 'closed' });
+      },
+    ],
+    [
+      'the session is deleted',
+      (id: string) => {
+        return asAdmin().delete(`/api/v1/sessions/${id}`);
+      },
+    ],
+    [
+      'the session expires',
+      (id: string) => {
+        return db.Session.update(
+          { inactivityTtlSeconds: 1, lastActivityAt: new Date(0) },
+          { where: { publicId: id } }
+        );
+      },
+    ],
+  ])('is gone when %s before the turn', async (_name, end) => {
+    const session = await sayWithBag();
+    await end(session.id);
+    await drain(DUE);
+    expect(await items()).toHaveLength(0);
+    expect(stub.completions).toHaveLength(0);
+  });
+
+  test('one that cannot be read is named in no log or error, and is not kept', async () => {
+    await sayWithBag();
+    const [item] = await items();
+    await item.update({
+      payload: { ...item.payload, tool_context: encryptValue(CREDENTIAL) },
+    });
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+    for (let hour = 1; hour <= sessionTurns.attempts; hour += 1) {
+      await drain(DUE + hour * 3600 * 1000);
+    }
+    const [failed] = await items();
+    expect(failed.failedAt).not.toBeNull();
+    expect(failed.payload).not.toHaveProperty('tool_context');
+    expect(JSON.stringify(failed)).not.toContain(CREDENTIAL);
+    expect(logged).toHaveBeenCalled();
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(CREDENTIAL);
+  });
+});
+
+describe('the turn after an approval', () => {
   /** A session turn that proposed a refund a person must approve. */
   const propose = async (args: object = {}) => {
     const session = await openSession(args);
@@ -562,6 +651,8 @@ describe('the turn after an approval', () => {
       approved: true,
       tool_context: { credential: CREDENTIAL },
     });
+    const read = await asAdmin().get(`/api/v1/decisions/${decisionId}`);
+    expect(JSON.stringify(read.body)).not.toContain(CREDENTIAL);
     const stored = JSON.stringify(await items());
     expect(stored).not.toContain(CREDENTIAL);
     expect(stored).toContain('tool_context');

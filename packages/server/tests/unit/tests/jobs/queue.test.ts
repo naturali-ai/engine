@@ -665,6 +665,13 @@ describe('an effect that must not repeat', () => {
     expect(seen).toEqual([2]);
   });
 
+  test('an item keeps from there on what the handler says of its payload', async () => {
+    const { id } = await add({ payload: { n: 1, secret: 's' } });
+    const [item] = await claim({});
+    await startEffect({ queue: repeating, item, payload: { n: 1 } });
+    expect((await rowOf(id))?.payload).toEqual({ n: 1 });
+  });
+
   test('a holder that lost its item starts no effect', async () => {
     const { id } = await add();
     const [dead] = await claim({});
