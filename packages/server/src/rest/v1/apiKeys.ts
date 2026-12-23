@@ -1,7 +1,7 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { db } from 'src/db';
-import { DomainError, notFound } from 'src/errors';
+import { notFound } from 'src/errors';
 import {
   boundKeyPolicyIds,
   createApiKey,
@@ -9,6 +9,7 @@ import {
   getApiKey,
   heldKeyPolicyIds,
   listApiKeys,
+  resolveKeyProjectId,
   updateApiKey,
 } from 'src/lib/apiKeys';
 import {
@@ -51,33 +52,6 @@ const credentialProjectPublicId = (ctx: Context): string | undefined => {
   return (
     ctx.authUser?.apiKeyProjectPublicId ?? ctx.authUser?.oauthProjectPublicId
   );
-};
-
-/**
- * Resolves a project public ID to its internal ID.
- *
- * API keys may be scoped to a single project or left unscoped:
- * - `undefined` means "not provided", an unscoped key on create.
- * - `null` is an unscoped key.
- * - a public ID resolves to the project's internal ID, or errors if unknown.
- */
-const resolveProjectId = async (args: {
-  projectId: string | null | undefined;
-}): Promise<{ id: number | null | undefined; error?: string }> => {
-  if (args.projectId === undefined) {
-    return { id: undefined };
-  }
-  if (args.projectId === null) {
-    return { id: null };
-  }
-
-  const project = await db.Project.findOne({
-    where: { publicId: args.projectId },
-  });
-  if (!project) {
-    return { id: undefined, error: 'Invalid project' };
-  }
-  return { id: project.id as number };
 };
 
 /** The database id of the organization a key is of; null for none. */
@@ -214,10 +188,7 @@ apiKeysRouter.post('/api-keys', async (ctx: Context) => {
   });
 
   // project_id is optional: an omitted or null value creates an unscoped key.
-  const projectResult = await resolveProjectId({ projectId: targetProjectId });
-  if (projectResult.error) {
-    throw new DomainError('VALIDATION_FAILED', projectResult.error);
-  }
+  const keyProjectId = await resolveKeyProjectId(targetProjectId);
 
   const boundedPolicyIds = await boundKeyPolicyIds({
     narrowed: ctx.authUser.narrowing === 'beyond_key',
@@ -225,7 +196,7 @@ apiKeysRouter.post('/api-keys', async (ctx: Context) => {
     requestedPolicyIds: await heldKeyPolicyIds({
       writer: ctx.authUser,
       policyIds,
-      projectId: projectResult.id ?? null,
+      projectId: keyProjectId,
       organizationId: group.id,
     }),
     inheritWhenOmitted: true,
@@ -250,7 +221,7 @@ apiKeysRouter.post('/api-keys', async (ctx: Context) => {
   const apiKey = await createApiKey({
     userId,
     name,
-    projectId: projectResult.id,
+    projectId: keyProjectId,
     organizationId: group.id,
     policyIds: boundedPolicyIds,
   });
@@ -331,9 +302,7 @@ apiKeysRouter.patch('/api-keys/:api_key_id', async (ctx: Context) => {
     requestedPolicyIds: await heldKeyPolicyIds({
       writer: ctx.authUser,
       policyIds,
-      projectId:
-        (await resolveProjectId({ projectId: existing.project_id ?? null }))
-          .id ?? null,
+      projectId: await resolveKeyProjectId(existing.project_id),
       organizationId: await keyOrganizationId(existing.organization_id),
     }),
     inheritWhenOmitted: false,

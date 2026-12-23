@@ -25,6 +25,11 @@
       "operationId": "attachUserPolicies",
       "action": "users:AttachUserPolicies",
       "description": "Replace the full set of policies attached to a user"
+    },
+    {
+      "operationId": "createUserApiKey",
+      "action": "users:CreateUserApiKey",
+      "description": "Create an API key a user holds"
     }
   ]
 }

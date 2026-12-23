@@ -65,10 +65,14 @@ With both set and no users, the server creates the admin before accepting reques
 
 The user-policies endpoint replaces the user's full policy list. User create/delete require the `admin` role and bypass the policy engine.
 
+### Keys for another user
+
+[`POST /api/v1/users/{user_id}/api-keys`](/docs/api/users/create-user-api-key) creates an [API key](./api-keys.md) another user holds, so a service that provisions users never logs in as them. The key holds what its user holds, inside the `project_id` or `organization_id` it names; naming both, or one that does not exist, is `400 VALIDATION_FAILED`. The raw `key` is returned only in this response. Users create their own keys with [`POST /api/v1/api-keys`](/docs/api/api-keys/create-api-key).
+
 ## Configuration
 
-| Environment Variable | Required | Description                                                                                                                                               |
-| -------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Environment Variable            | Required | Description                                                                                                                                               |
+| ------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NATURALI_ENGINE_BCRYPT_ROUNDS` | No       | bcrypt cost passwords are hashed at, an integer from 4 to 31; defaults to `12`. A login for an unknown username compares against a hash of the same cost. |
 
 ## Examples
@@ -87,7 +91,9 @@ naturali-engine bootstrap-user --username admin --password supersecret
 
 ```ts
 import { NaturaliEngineClient } from '@naturali/engine-sdk';
-const naturaliEngine = new NaturaliEngineClient({ baseUrl: 'https://api.example.com' });
+const naturaliEngine = new NaturaliEngineClient({
+  baseUrl: 'https://api.example.com',
+});
 
 const { data, error } = await naturaliEngine.users.bootstrapUser({
   body: { username: 'admin', password: 'supersecret' },
@@ -171,6 +177,42 @@ curl -X POST https://api.example.com/api/v1/users \
   -H "Authorization: Bearer <admin-token>" \
   -H "Content-Type: application/json" \
   -d '{"username": "alice", "password": "alicepass"}'
+```
+
+</TabItem>
+</Tabs>
+
+### Create an API key for a user
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine create-user-api-key \
+  --user-id user_V1StGXR8Z5jdHi6B \
+  --name "Tenant service" \
+  --project-id proj_V1StGXR8Z5jdHi6B
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await authedNaturaliEngine.users.createUserApiKey({
+  path: { user_id: 'user_V1StGXR8Z5jdHi6B' },
+  body: { name: 'Tenant service', project_id: 'proj_V1StGXR8Z5jdHi6B' },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/users/user_V1StGXR8Z5jdHi6B/api-keys \
+  -H "Authorization: Bearer <admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Tenant service", "project_id": "proj_V1StGXR8Z5jdHi6B"}'
 ```
 
 </TabItem>
