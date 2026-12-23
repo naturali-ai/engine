@@ -147,8 +147,8 @@ counts if it came after that decision, by its place in the stream and by its tim
 **Failures.** What the data makes impossible is a record with `CONTROL_INVALID`,
 its `reason` and the rule, and the memory stays. An input with over 64 streams,
 or whose query fails, is `unreadable` and fails only the decision that reads it.
-`step` throws for a request the host should have refused and for a time in
-another form.
+`step` throws for a request the host should have refused, for a time in another form
+and for two readings of one stream in an input.
 
 **Waking.** `wake_at` is when time alone may change the decision: a second after the
 state or the memory changes, or else the first of the deadline of the state, the
@@ -163,16 +163,52 @@ clear. `digest` covers it all and `prev` is the digest before, or the genesis, s
 erasing a content and its salt leaves the chain whole. The host never lets a
 caller write `cause`, which is in the clear.
 
+## Audit
+
+`audit({ header, entries })` redoes the history of a line from what the host kept,
+one record at a time: it opens the line from the `header`, checks what each record
+commits to, calls `step` with the same evidence and compares the whole record. It
+answers `{ verified, diverged, unverifiable }`:
+
+- `diverged` is the first generation that does not hold, and why; the audit ends
+  there. `sequence`: out of place, of another line, or after the `close`. `chain`:
+  a digest. `input`: an evidence, an event or an action that is not the one
+  committed to. `sender`: the config gives them no role to send it. `decision`,
+  `memory`: the rule gives another. `record`: nothing the core writes, or observations other than those it names,
+  once each. `head`: the
+  history ends before or after the head of the header.
+- `unverifiable` lists the generations an erased content keeps from being redone.
+  The chain covers them, and their record still says a person decided. What is left
+  of them must match its commitment, if its salt is left too, and name states,
+  events and versions of the line. Their decision is what the record says.
+- `verified` is true only if every generation was redone.
+
+It proves that the rule gives these decisions for this evidence. It does not prove
+that the evidence is true, nor that the head is the one the host published: compare
+it with a head kept elsewhere. It throws for a header that is no line.
+
+An export is JSON Lines: the header, then one entry a record (`AuditHeader` and
+`AuditEntry`). An absent content was erased; `null` is a content.
+`conformance/lines/restock.jsonl` is one.
+
+```
+naturali-control-audit line.jsonl
+```
+
+exits with 0 if verified, 1 on a divergence, 2 if the file is no export, and 3 if the
+chain holds but something was erased.
+
 ## Digests
 
 `digest(value)` is the SHA-256 of the canonical JSON, for what names nobody.
 `commit({ value, salt })` puts 16 random bytes first, for what a person wrote or
 is: without the salt, a value with few possibilities is found by trying each.
-`requestDigest` commits a request, and `genesis` is what the first record of a
+`digestObservation` commits an observation, `commitPrincipal` who sent or observed,
+`requestDigest` a request, and `genesis` is what the first record of a
 line follows.
 
 ## Boundary
 
-The source imports `ajv`, `createHash` of `node:crypto`, and itself. A host imports
+The source in `src` imports `ajv`, `createHash` of `node:crypto`, and itself. Only `cli` reads files. A host imports
 `@naturali/control` and no file inside it. `tests/harness/controlBoundary.test.mjs`
 holds both, the exact version of `ajv`, and the authorship credit in `NOTICE`.

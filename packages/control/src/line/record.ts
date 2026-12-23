@@ -1,6 +1,7 @@
 import { commit, digest, requestDigest } from '../digest';
 import type { JsonObject, JsonValue } from '../json';
 import type { Kind, PrincipalKind } from '../kind/types';
+import { commitPrincipal } from './commits';
 import type { ResolvedInput } from './inputs';
 import type { Line, LineEvent, Seen } from './types';
 
@@ -69,6 +70,16 @@ export const recordDigest = (
   return digest(body);
 };
 
+export const versionsOf = (kind: Kind, line: Line): LineRecord['versions'] => {
+  const { evaluator: control, key, version } = kind;
+  const { kind_digest, config_digest } = line;
+  return {
+    control,
+    kind: { key, version, digest: kind_digest },
+    config_digest,
+  };
+};
+
 const inputRecord = (input: ResolvedInput): LineRecord['inputs'][number] => {
   const { name, status, chosen, deadline, candidates } = input;
   return {
@@ -109,7 +120,6 @@ export const writeRecord = (args: {
 }): LineRecord => {
   const { kind, line, event, stop, salts, decision, action, memory } = args;
   const { type, input } = event;
-  const { kind: nature, ...who } = event.principal;
   const body = {
     line_id: line.line_id,
     generation: line.generation + 1,
@@ -128,19 +138,14 @@ export const writeRecord = (args: {
       salt: salts.request,
     }),
     principal: {
-      kind: nature,
-      commit: commit({ value: who, salt: salts.principal }),
+      kind: event.principal.kind,
+      commit: commitPrincipal({
+        principal: event.principal,
+        salt: salts.principal,
+      }),
     },
     evaluated_at: args.now,
-    versions: {
-      control: kind.evaluator,
-      kind: {
-        key: kind.key,
-        version: kind.version,
-        digest: line.kind_digest,
-      },
-      config_digest: line.config_digest,
-    },
+    versions: versionsOf(kind, line),
     seen: args.seen,
     inputs: args.inputs.map(inputRecord),
     decision: {

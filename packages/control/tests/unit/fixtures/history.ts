@@ -1,0 +1,159 @@
+import {
+  type AuditEntry,
+  type AuditHeader,
+  commitPrincipal,
+  digestObservation,
+  type JsonObject,
+  type Kind,
+  type Line,
+  type LineEvent,
+  type Observation,
+  type ObservationBody,
+  type StepResult,
+} from 'src/index';
+
+import { RESTOCK_CONFIG } from './kinds';
+import { at, level, restock, run, SALTS, sent, start, tick } from './line';
+
+const hex = (salt: Uint8Array): string => {
+  return Buffer.from(salt).toString('hex');
+};
+
+const SALT = new Uint8Array(16).fill(7);
+
+const bodyOf = (observation: Observation): ObservationBody => {
+  const {
+    observer: _observer,
+    value_commit: _value,
+    observer_commit: _who,
+    withdrawn_by: _withdrawn,
+    redacted: _redacted,
+    ...body
+  } = observation;
+  return { ...body, withdraws: null };
+};
+
+/** A reading as the host stores it, with the commitments of its content. */
+export const stored = (observation: Observation): Observation => {
+  return {
+    ...observation,
+    value_commit: digestObservation({ body: bodyOf(observation), salt: SALT }),
+    observer_commit: commitPrincipal({
+      principal: observation.observer,
+      salt: SALT,
+    }),
+  };
+};
+
+const entryOf = (args: {
+  event: LineEvent;
+  readings: Observation[];
+  result: StepResult;
+}): AuditEntry => {
+  const { event, readings, result } = args;
+  const named = result.record.inputs.flatMap(({ candidates }) => {
+    return candidates.map(({ observation_id }) => {
+      return observation_id;
+    });
+  });
+  const { event_id, request, input, principal, action, memory } = SALTS;
+  return structuredClone({
+    record: result.record,
+    content: {
+      event_id: event.id,
+      input: event.input,
+      principal: event.principal,
+      action: result.action,
+      memory: result.line.memory,
+    },
+    salts: {
+      event_id: hex(event_id),
+      request: hex(request),
+      input: hex(input),
+      principal: hex(principal),
+      action: hex(action),
+      memory: hex(memory),
+    },
+    observations: readings
+      .filter(({ observation_id }) => {
+        return named.includes(observation_id);
+      })
+      .map((observation) => {
+        return {
+          observation_id: observation.observation_id,
+          body: bodyOf(observation),
+          salt: hex(SALT),
+          observer: observation.observer,
+          observer_salt: hex(SALT),
+        };
+      }),
+  });
+};
+
+type Move = {
+  now: string;
+  event?: LineEvent;
+  readings?: Observation[];
+  stop?: { id: string };
+  /** What a host that forges the record would tell the step. */
+  forged?: Partial<Line>;
+};
+
+/** What a host would export of a line that took these events. */
+export const historyOf = (args: {
+  kind: Kind;
+  config: JsonObject;
+  moves: Move[];
+}): { header: AuditHeader; entries: AuditEntry[]; line: Line } => {
+  const { kind, config } = args;
+  let line = start({ kind, config });
+  const { line_id, created_at } = line;
+  const entries = args.moves.map(({ event = tick, forged, ...move }) => {
+    const readings = (move.readings ?? []).map(stored);
+    const result = run({
+      ...move,
+      kind,
+      line: { ...line, ...forged },
+      event,
+      readings,
+    });
+    line = result.line;
+    return entryOf({ event, readings, result });
+  });
+  return {
+    header: {
+      format: 'line/1',
+      line_id,
+      created_at,
+      kind,
+      config,
+      config_salt: hex(new Uint8Array(16).fill(9)),
+      head: line.head,
+    },
+    entries,
+    line,
+  };
+};
+
+/** Orders, sees it arrive, orders again, runs late and a person settles. */
+export const restocked = () => {
+  return historyOf({
+    kind: restock,
+    config: RESTOCK_CONFIG,
+    moves: [
+      { now: at(10), readings: [level(9, 2)] },
+      { now: at(20), readings: [level(19, 15, 2)] },
+      { now: at(30), readings: [level(29, 1, 3)], stop: { id: 'stop_1' } },
+      { now: at(40), readings: [level(39, 1, 4)] },
+      { now: at(3640), readings: [level(39, 1, 4)] },
+      {
+        now: at(3700),
+        event: sent('settle', { outcome: 'done', note: 'x' }, 'r'),
+        readings: [level(39, 1, 4)],
+      },
+      { now: at(3710), readings: [level(39, 1, 4)] },
+      { now: at(3720), readings: [level(3715, 12, 5)] },
+      { now: at(3730), event: sent('close', null, 'p') },
+    ],
+  });
+};

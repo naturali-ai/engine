@@ -118,6 +118,16 @@ const requireRequest = (args: StepArgs): void => {
   if (event.type === CLOSE && line.memory.open_action !== 0) {
     throw new RangeError('a line with an open action cannot be closed');
   }
+  for (const [name, observations] of Object.entries(candidates)) {
+    const streams = new Set(
+      observations.map(({ stream_id }) => {
+        return stream_id;
+      })
+    );
+    if (streams.size < observations.length) {
+      throw new RangeError(`the input "${name}" has two readings of a stream`);
+    }
+  }
   requireTimes([
     now,
     ...Object.values(candidates).flatMap((observations) => {
