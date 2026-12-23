@@ -1,6 +1,11 @@
 import { db } from '../db';
+import { channelGrantDocument } from './channelGrantDocument';
+import type { PolicyDocument } from './iam';
 import { isPlainObject } from './plainObject';
-import type { ResourceGrantCarrier } from './resourceGrantCarriers';
+import type {
+  DerivedGrantCarrier,
+  PolicyIdsGrantCarrier,
+} from './resourceGrantCarriers';
 
 const ownPolicyIds = async (
   row: Promise<{ policyIds: string[] | null } | null>
@@ -19,7 +24,7 @@ const configPolicyIds = (config: unknown): string[] | null => {
  * for a row that is gone or names none: such a grant allows nothing.
  */
 const POLICY_IDS_OF: Record<
-  ResourceGrantCarrier,
+  PolicyIdsGrantCarrier,
   (publicId: string, version?: number) => Promise<string[] | null>
 > = {
   // A turn serving an archived version holds that version's grant; one
@@ -92,9 +97,29 @@ const POLICY_IDS_OF: Record<
 
 /** What the resource's grant names now. */
 export const resourcePolicyIds = (args: {
-  carrier: ResourceGrantCarrier;
+  carrier: PolicyIdsGrantCarrier;
   id: string;
   version?: number;
 }): Promise<string[] | null> => {
   return POLICY_IDS_OF[args.carrier](args.id, args.version);
+};
+
+/**
+ * The policy each carrier without `policy_ids` holds now, derived from what
+ * its rows name; `null` for a row that is gone. Nothing outside this module
+ * derives a grant (`tests/harness/resourceGrants.test.mjs`).
+ */
+const DERIVED_GRANT_OF: Record<
+  DerivedGrantCarrier,
+  (publicId: string) => Promise<PolicyDocument | null>
+> = {
+  channels: channelGrantDocument,
+};
+
+/** What a derived grant allows now. */
+export const derivedGrantDocument = (args: {
+  carrier: DerivedGrantCarrier;
+  id: string;
+}): Promise<PolicyDocument | null> => {
+  return DERIVED_GRANT_OF[args.carrier](args.id);
 };

@@ -6,7 +6,8 @@ import createDebug from 'debug';
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
 import { approvalDecisionRow } from './decisionApprovals';
-import { announceDecision, cancelPending } from './decisionRecord';
+import { announceDecision } from './decisionRecord';
+import { cancelPending, insertDecision } from './decisionWrites';
 import type { PlaybookDefinition, PlaybookNode } from './playbookDefinition';
 import type { PlaybookBasis, PlaybookNodeView } from './playbookState';
 
@@ -135,8 +136,8 @@ export const reconcileDecisionNodes = async (args: {
     if (await keyStands({ projectId: row.projectId, key, transaction })) {
       continue;
     }
-    const created = await db.Decision.create(
-      approvalDecisionRow({
+    const created = await insertDecision({
+      values: approvalDecisionRow({
         projectId: row.projectId,
         source: {
           type: PLAYBOOK_DECISION_SOURCE,
@@ -148,15 +149,15 @@ export const reconcileDecisionNodes = async (args: {
         expiresInSeconds: node.expires_in ?? null,
         dedupKey: key,
       }),
-      { transaction }
-    );
+      transaction,
+    });
     moved.push(created.id as number);
   }
   log('reconcileDecisionNodes: case=%s moved=%d', row.publicId, moved.length);
   return moved;
 };
 
-/** Fires the event of each decision a committed reconcile moved. */
+/** Resumes what waits on each decision a committed reconcile moved. */
 export const announceDecisions = async (args: {
   decisionDbIds: number[];
 }): Promise<void> => {
@@ -182,7 +183,7 @@ export const pendingDecisionIds = async (args: {
 /** Cancels the pending decisions of a case being deleted. */
 export const cancelCaseDecisions = async (args: {
   casePublicId: string;
-  transaction?: Transaction;
+  transaction: Transaction;
 }): Promise<number[]> => {
   const pending = await pendingOf(args);
   return cancelPending({

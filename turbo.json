@@ -14,6 +14,7 @@
         "../server/src/rest/openapi/v1/**",
         "../server/src/errors/codes.ts",
         "../server/src/lib/formationIntrinsics.ts",
+        "../server/src/lib/optionalModules.ts",
         "../server/src/lib/srn.ts",
         "../server/src/lib/srnRegistry.ts"
       ],

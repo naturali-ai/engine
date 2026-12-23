@@ -2,6 +2,7 @@ import type { MemorySource } from '@naturali/engine-postgresdb';
 import createDebug from 'debug';
 import { db } from 'src/db';
 import { DomainError, notFound } from 'src/errors';
+import type { Transaction } from 'src/lib/dbTransaction';
 import type { MemoryAssertionSource } from 'src/lib/memoryAssertions';
 import { writeAssertedMemory } from 'src/lib/memoryAssertions';
 import { resolveMemoryContent } from 'src/lib/memoryContents';
@@ -296,6 +297,11 @@ export type WriteMemoryArgs = {
   assertion: MemoryAssertionSource;
   /** Who the write's embedding acts as: the caller, or the turn's authority. */
   embedAs: RequestPrincipal | null;
+  /** Commits with the write, whatever its outcome; a throw rolls both back. */
+  commitWith?: (written: {
+    action: MemoryWriteAction;
+    transaction: Transaction;
+  }) => Promise<void>;
 };
 
 /**
@@ -348,6 +354,7 @@ const settleWrite = async (
     similarity: number | null;
     declared: boolean;
     assertion: MemoryAssertionSource;
+    commitWith: WriteMemoryArgs['commitWith'];
   }
 ): Promise<MemoryWriteResult> => {
   const memory = await writeAssertedMemory({
@@ -360,20 +367,25 @@ const settleWrite = async (
       declared: args.declared,
       source: args.assertion,
     },
+    announce: async (written) => {
+      const { transaction } = written;
+      await args.commitWith?.({ action: args.action, transaction });
+      // A skip stored nothing; a supersede stored its replacement.
+      if (args.action === 'skipped') return;
+      await emitMemoryEvent({
+        type: 'memories.created',
+        memoryStoreId: args.memoryStoreId,
+        projectId: args.projectId ?? undefined,
+        row: written.memory,
+        transaction,
+      });
+    },
   });
 
-  const entry = mapMemory(await memories.reload(memory));
-  // A skip stored nothing; a supersede stored its replacement.
-  if (args.action !== 'skipped') {
-    await emitMemoryEvent({
-      type: 'memories.created',
-      memoryStoreId: args.memoryStoreId,
-      projectId: args.projectId ?? undefined,
-      memory: entry,
-    });
-  }
-
-  return { action: args.action, entry };
+  return {
+    action: args.action,
+    entry: mapMemory(await memories.reload(memory)),
+  };
 };
 
 /**
@@ -463,5 +475,6 @@ export const writeMemory = async (
     similarity,
     declared: declaredTarget !== null,
     assertion: args.assertion,
+    commitWith: args.commitWith,
   });
 };

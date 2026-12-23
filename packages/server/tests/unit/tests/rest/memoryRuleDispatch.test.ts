@@ -2,8 +2,8 @@ import type { Server } from 'node:http';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { droppedEventCount } from 'src/lib/eventBus';
-import * as generationsModule from 'src/lib/generations';
+import { db } from 'src/db';
+import { droppedEventCount } from 'src/lib/eventDrops';
 
 import { testGrant } from '../../fixtures/bootstrap';
 import { pollFor, pollUntil } from '../../fixtures/poll';
@@ -15,7 +15,7 @@ import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
  * its event reaches the rule dispatcher on the bus, and the rule's handler
  * proposes facts that land in the store. Outcomes are read back through
  * `GET /api/v1/memories` and the `extraction` summary on
- * `GET /api/v1/generations/:generation_id`, which the dispatcher writes last.
+ * `GET /api/v1/generations/:generation_id`, each rule's written last.
  *
  * Every provider points at a local OpenAI-compatible stub, so the turn, the
  * built-in extractor's completion and a handler agent's own turn all run for
@@ -240,14 +240,19 @@ describe('Memory rule dispatch', () => {
     };
   };
 
-  /** The summary is the dispatcher's last write, so it marks the firing done. */
-  const waitForSummary = (generationId: string): Promise<Summary> => {
+  /** A rule's counts are its last write, so they mark its run done. */
+  const waitForSummary = (
+    generationId: string,
+    rules = 1
+  ): Promise<Summary> => {
     return pollFor({
       read: () => {
         return getGeneration(generationId);
       },
       pick: ({ extraction }) => {
-        return extraction ?? undefined;
+        return extraction && Object.keys(extraction).length >= rules
+          ? extraction
+          : undefined;
       },
     });
   };
@@ -468,7 +473,7 @@ describe('Memory rule dispatch', () => {
 
       // One summary per rule that ran: a flat pair of counts could not say
       // which rule produced them.
-      expect(Object.keys(await waitForSummary(generationId)).sort()).toEqual(
+      expect(Object.keys(await waitForSummary(generationId, 2)).sort()).toEqual(
         [named, unscoped].sort()
       );
     });
@@ -497,7 +502,7 @@ describe('Memory rule dispatch', () => {
         message: 'The invoice is paid and my cat is called Mia.',
       });
 
-      const summary = await waitForSummary(generationId);
+      const summary = await waitForSummary(generationId, 2);
       expect(summary[general].candidates).toBe(1);
       expect(summary[billing].candidates).toBe(1);
       expect(requestsOf('extractor')).toHaveLength(2);
@@ -943,38 +948,60 @@ describe('Memory rule dispatch', () => {
     });
   });
 
-  describe('a firing the database refuses', () => {
-    test('is counted as a dropped event, and the facts already written stay', async () => {
+  describe('a process that stops around its rules', () => {
+    beforeEach(() => {
+      // The emitting process runs none of what it stores, as if killed.
+      process.env.EVENT_WORKER_DISABLED = 'true';
+    });
+
+    afterEach(() => {
+      delete process.env.EVENT_WORKER_DISABLED;
+    });
+
+    test('a zero-retention reply is stored nowhere, and its rules still run', async () => {
       const scope = await createProject();
       const storeId = await scope.createStore();
-      const agentId = await scope.createAgent();
+      const agentId = await scope.createAgent({ trace_content_mode: 'none' });
       await createRule({ memory_store_id: storeId, source_agent_ids: null });
-      stub.replies.extractor = '["The lock combination is 12-4-31"]';
-      // Sanctioned force-failure stub for the subscriber's `.catch()`: only the
-      // summary write rejects, after the turn and the candidates have
-      // committed on the real database.
-      const original = generationsModule.updateGenerationRecord;
-      jest
-        .spyOn(generationsModule, 'updateGenerationRecord')
-        .mockImplementation((args) => {
-          return 'extraction' in args
-            ? Promise.reject(new Error('database unavailable'))
-            : original(args);
-        });
-      const before = droppedEventCount({ stage: 'memory_rule_dispatch' });
+      const reply = 'zero-retention-reply-text';
+      stub.replies.turn = reply;
+      stub.replies.extractor = '["The alarm code is 4410"]';
+      const enqueued = jest.spyOn(db.QueueItem, 'bulkCreate');
 
-      await turn({ agentId, message: 'The lock combination is 12-4-31.' });
+      await turn({ agentId, message: 'The alarm code is 4410.' });
+
+      expect(await waitForMemories(storeId)).toHaveLength(1);
+      expect(requestsOf('extractor')[0].text).toContain(reply);
+      const stored = JSON.stringify(
+        enqueued.mock.calls.map(([items]) => {
+          return items;
+        })
+      );
+      expect(stored).toContain('generations.completed');
+      expect(stored).not.toContain(reply);
+    });
+  });
+
+  describe('a firing the database refuses', () => {
+    test('is printed when its turn may not be stored to run again', async () => {
+      const scope = await createProject();
+      const agentId = await scope.createAgent({ trace_content_mode: 'none' });
+      jest
+        .spyOn(db.MemoryRule, 'findAll')
+        .mockRejectedValue(new Error('database unavailable'));
+      const before = droppedEventCount({ stage: 'event_dispatch' });
+
+      await turn({ agentId, message: 'Nothing keeps this turn.' });
 
       const dropped = await pollUntil({
         read: () => {
-          return droppedEventCount({ stage: 'memory_rule_dispatch' });
+          return droppedEventCount({ stage: 'event_dispatch' });
         },
         done: (count) => {
           return count !== before;
         },
       });
       expect(dropped).toBe(before + 1);
-      expect(await listMemories(storeId)).toHaveLength(1);
     });
   });
 });

@@ -6,12 +6,7 @@ import {
   unresolvedAgentAuthority,
 } from './agentAuthority';
 import { emitClientToolReHandoff } from './agentClientToolReHandoff';
-import { fireAgentContinuation } from './agentContinuation';
-import {
-  recordChainExpiry,
-  reportsExpiryToAgent,
-  resolveContinuationAuthority,
-} from './agentDecisionContinuation';
+import { resolveContinuationAuthority } from './agentDecisionContinuation';
 import { runAgentToolCall } from './agentGrantRefusals';
 import {
   runApprovedWriteMemory,
@@ -20,13 +15,7 @@ import {
   writeMemoryInputError,
 } from './agentKnowledge';
 import { isInlineProposal, isNativeProposal } from './agentToolApproval';
-import { outliveCaller } from './callerSignal';
-import {
-  type ApprovalResumeHandler,
-  type DecisionOutput,
-  type HeldApproval,
-  registerApprovalResumeHandler,
-} from './decisionApprovals';
+import type { DecisionOutput, HeldApproval } from './decisionApprovals';
 import { countStoredToolResult } from './generationProvenance';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
@@ -350,131 +339,51 @@ const buildContinuationMessage = (args: {
 };
 
 /**
- * Fires the continuation that closes the return-pending loop (§4.2), feeding
- * the decision back into the agent's context (`fireAgentContinuation`).
+ * Runs what a settled approval lets go on, and returns what its agent is told;
+ * null when nothing is left to tell. `startEffect` is called before an approved
+ * call can act on the world.
  */
-const fireContinuation = async (args: {
-  item: HeldApproval;
-  decision: DecisionOutput;
-  projectInternalId: number;
-  authority: WorkAuthority | null;
-  toolContext?: Record<string, string>;
-}): Promise<void> => {
-  const { item } = args;
-  if (!item.agentId) return;
-  log('fireContinuation: id=%s session=%s', item.id, item.sessionId);
-  await fireAgentContinuation({
-    agentPublicId: item.agentId,
-    projectInternalId: args.projectInternalId,
-    sessionPublicId: item.sessionId ?? null,
-    initiatorGenerationId: item.generationId ?? null,
-    message: buildContinuationMessage({ item, decision: args.decision }),
-    authority: args.authority,
-    toolContext: args.toolContext,
-  });
-};
-
-/**
- * Runs the full tool-call continuation for a resolved `tool_call` item: execute
- * the approved action (populating the decision `result`), then fire the
- * continuation generation. Self-contained — it never rejects, so the resume
- * handler can fire it and forget it without an unhandled rejection.
- */
-const runToolCallContinuation = async (args: {
+export const resumeHeldCall = async (args: {
   item: HeldApproval;
   decision: DecisionOutput;
   toolContext?: Record<string, string>;
-}): Promise<void> => {
-  const { item } = args;
+  startEffect: () => Promise<void>;
+}): Promise<string | null> => {
+  const { item, decision, toolContext } = args;
+  if (decision.decision !== 'approved') {
+    return buildContinuationMessage({ item, decision });
+  }
+  const projectInternalId = item.projectId;
+  const authority = await resolveContinuationAuthority({ item });
+  await args.startEffect();
   try {
-    const projectInternalId = item.projectId;
-
-    const authority = await resolveContinuationAuthority({ item });
-
-    let result: object | null = null;
-    if (args.decision.decision === 'approved') {
-      // A client tool cannot run server-side, so approval re-hands the call off
-      // via a fresh linked generation and there is no server-side result or NL
-      // continuation — the client resumes the loop itself.
-      const reHandedOff = await emitClientToolReHandoff({
-        item,
-        editedArgs: args.decision.editedArgs,
-        projectInternalId,
-        authority,
-        toolContext: args.toolContext,
-      });
-      if (reHandedOff) return;
-
-      result = await executeApprovedAction({
-        item,
-        editedArgs: args.decision.editedArgs,
-        projectInternalId,
-        authority,
-        toolContext: args.toolContext,
-      }).catch((error: unknown) => {
-        log(
-          'executeApprovedAction failed id=%s %o',
-          item.id,
-          loggableError(error)
-        );
-        // An error this API relays or decides keeps the code and meta a model
-        // reads elsewhere.
-        return toolErrorAnswer(error)?.result ?? { error: errorMessage(error) };
-      });
-    }
-
-    // An expiry means nobody was at the wheel, so by default there is nobody to
-    // report to and nothing a turn would add: the `expired` row, the
-    // `decisions.expired` event and the auto-filed exception are already the
-    // whole record. Continuing instead compounds a runaway chain — under a
-    // forcing `tool_choice` the reported-to turn can only propose more gated
-    // calls, which expire, which continue again.
-    if (
-      args.decision.decision === 'expired' &&
-      !(await reportsExpiryToAgent({ item, projectInternalId }))
-    ) {
-      log('runToolCallContinuation: expiry is terminal id=%s', item.id);
-      await recordChainExpiry(item);
-      return;
-    }
-
-    await fireContinuation({
+    // A client tool cannot run server-side, so approval re-hands the call off
+    // via a fresh linked generation and there is no server-side result or NL
+    // continuation — the client resumes the loop itself.
+    const { editedArgs } = decision;
+    const call = {
       item,
-      decision: { ...args.decision, result },
+      editedArgs,
       projectInternalId,
       authority,
-      toolContext: args.toolContext,
+      toolContext,
+    };
+    if (await emitClientToolReHandoff(call)) return null;
+    const result = await executeApprovedAction(call);
+    return buildContinuationMessage({
+      item,
+      decision: { ...decision, result },
     });
   } catch (error) {
-    // The continuation is best-effort: the decision is already persisted and
-    // its webhook emitted. A failure here (e.g. the proposing agent was since
-    // deleted) is logged, never thrown — the resolve request must not fail.
-    log(
-      'runToolCallContinuation failed id=%s %o',
-      item.id,
-      loggableError(error)
-    );
+    log('resumeHeldCall failed id=%s %o', item.id, loggableError(error));
+    // An error this API relays or decides keeps the code and meta a model
+    // reads elsewhere.
+    const result = toolErrorAnswer(error)?.result ?? {
+      error: errorMessage(error),
+    };
+    return buildContinuationMessage({
+      item,
+      decision: { ...decision, result },
+    });
   }
 };
-
-/**
- * The tool-call producer's resumption callback. Registered alongside the
- * `approval` node's handler; each guards on `sourceType` so only its own
- * decisions are handled. Kicks the continuation off fire-and-forget so the resolve request
- * (approve/reject) returns promptly — the decision is already persisted and its
- * lifecycle webhook already emitted, matching the manage-by-exception model
- * ("the agent proposed; you'll be notified when it executes"). Safe without a
- * `.catch` because {@link runToolCallContinuation} never rejects.
- */
-export const resumeToolCallApproval: ApprovalResumeHandler = async ({
-  item,
-  decision,
-  toolContext,
-}) => {
-  if (item.sourceType !== 'generation') return;
-  outliveCaller(() => {
-    void runToolCallContinuation({ item, decision, toolContext });
-  });
-};
-
-registerApprovalResumeHandler(resumeToolCallApproval);

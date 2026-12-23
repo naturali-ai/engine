@@ -1,7 +1,7 @@
 import type { Context } from '../Context';
 import type { DeniedPrincipal } from '../lib/authorizationDenial';
 import { RESOURCE_GRANT_READINGS } from '../lib/resourceGrantCarriers';
-import { resourcePolicyIds } from '../lib/resourceGrants';
+import { derivedGrantDocument, resourcePolicyIds } from '../lib/resourceGrants';
 import type {
   AuthorityCap,
   AuthorityGrant,
@@ -17,6 +17,7 @@ import {
 } from './authority';
 import {
   capBound,
+  derivedGrant,
   keyBound,
   oauthScopeCap,
   ownPoliciesGrant,
@@ -107,14 +108,23 @@ const holderOf = (grant: AuthorityGrant): DeniedPrincipal => {
   }
 };
 
-/** A resource's own `policy_ids`, read live as its carrier's reading says. */
+/** A resource's own grant, read live as its carrier's reading says. */
 const resourceGrantOf = (grant: ResourceGrant): Grant => {
-  const reading = RESOURCE_GRANT_READINGS[grant.carrier];
+  const { carrier, id, version } = grant;
+  if (carrier === 'channels') {
+    return derivedGrant({
+      principal: holderOf(grant),
+      document: () => {
+        return derivedGrantDocument({ carrier, id });
+      },
+    });
+  }
+  const reading = RESOURCE_GRANT_READINGS[carrier];
   return ownPoliciesGrant({
     carrier: reading.carrier,
     principal: holderOf(grant),
     policyIds: () => {
-      return resourcePolicyIds(grant);
+      return resourcePolicyIds({ carrier, id, version });
     },
     actorId: reading.actor === 'bound' ? (grant.actor ?? null) : null,
     owner: reading.owner,

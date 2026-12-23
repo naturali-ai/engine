@@ -127,6 +127,8 @@ A policy confining a principal to one agent's sessions:
 
 Key-value string pairs, set on [`POST /api/v1/sessions`](/docs/api/sessions/create-session) and managed via the tag sub-endpoints. [`GET /api/v1/sessions`](/docs/api/sessions/list-sessions) filters by pair with `?tags=key:value` (repeatable, all must match). Policy conditions read the same pairs through `iam:ResourceTag/<key>`; pass `?project_id=` for a conditioned policy to narrow the listing. See [IAM — Tags](iam.md#tags).
 
+`?system_tags=key:value` filters the same way by the pairs the platform wrote: `channel:chan_…` lists the sessions a [channel](./channels.md#sessions-of-a-channel) opened.
+
 ### The Session's End User (Actor)
 
 A session has an end user only when `actor_id` is supplied on create; [Actors](./actors.md) are never auto-created here. End-user attribution on the resulting [usage](./usage.md#end-user-attribution) events is derived from the session's actor (or [a message's author](#a-messages-author)), so a session without one produces generations that match no `actor`-scoped [quota](./quotas.md#actor-scope). Attach an actor before relying on a per-user spend cap.
@@ -288,6 +290,8 @@ When `message_delay_seconds` is set, `POST .../messages` does **not** trigger LL
 
 `POST .../messages` always returns immediately with the saved user message; generation fires asynchronously after the delay. `message_delay_seconds` has no effect when `auto_generate` is `false` or when a generation is already in progress.
 
+The pending turn is stored, so it survives a restart, and a message received by any process postpones it. It runs under the authority of the last message, with that message's `tool_context`, held encrypted until the turn starts and deleted then, or when it never starts. Closing the session cancels it.
+
 ### Context window
 
 A generation sends the conversation's most recent messages and drops the oldest: the session's `max_context_messages` when set, else the agent's [`max_context_messages`](./agents.md#context-window-limiting), else the whole history. The agent's instructions are not counted. The value is a positive integer; `0` or a negative is `400 VALIDATION_FAILED`. A [fork](#forking) keeps its parent's value.
@@ -442,6 +446,13 @@ needs `agents:CreateSession` on that agent's sessions,
   ]
 }
 ```
+
+## Configuration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SESSION_TURN_WORKER_INTERVAL_MS` | `1000` | How often a process looks for turns that are due: a [delayed turn](#message-delay-debounce), or the one after a [decision](./deciders.md#how-the-work-resumes) |
+| `SESSION_TURN_WORKER_DISABLED` | unset | `true` keeps this process from running them. At least one process, the API or `worker.js`, must run them |
 
 ## Examples
 

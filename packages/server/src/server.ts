@@ -6,17 +6,22 @@ import pkg from '../package.json' with { type: 'json' };
 import { app } from './app';
 import { initializeDatabase, logDatabaseConnectionError } from './db';
 import { startAuditRetentionScheduler } from './lib/auditScheduler';
+import { stopOnSignal } from './lib/backgroundStop';
 import { loadBootConfigOrExit } from './lib/bootConfig';
+import { startChannelRetentionScheduler } from './lib/channelRetention';
+import { startChannelSocketWorker } from './lib/channelSocketWorker';
 import { startContentRetentionScheduler } from './lib/contentRetentionScheduler';
 import { startDecisionsScheduler } from './lib/decisionsScheduler';
-import { startEvalWorker } from './lib/evaluationWorker';
+import { startEvalReaper } from './lib/evaluationWorker';
 import { startFileExpiryScheduler } from './lib/fileDeletion';
 import { startGenerationSweepScheduler } from './lib/generationSweep';
 import { backfillKnowledgeConfigCasing } from './lib/knowledgeConfigBackfill';
 import { loggableError } from './lib/loggableError';
+import { isModuleBuiltIn } from './lib/optionalModules';
 import { startOrchestrationScheduler } from './lib/orchestrationScheduler';
 import { startOrchestrationWorker } from './lib/orchestrationWorker';
-import { startPlaybookScheduler } from './lib/playbookCascade';
+import { startPlaybookScheduler } from './lib/playbookUnqueuedWork';
+import { startQueueWorker } from './lib/queues';
 import { applyServerTimeouts } from './lib/serverTimeouts';
 import { startTasksScheduler } from './lib/tasksScheduler';
 import { startTriggerScheduler } from './lib/triggerScheduler';
@@ -24,7 +29,7 @@ import { backfillUsageRenames } from './lib/usageRenameBackfill';
 import { startUsageRequestScheduler } from './lib/usageRequestScheduler';
 import { startUsageStorageScheduler } from './lib/usageStorageScheduler';
 import { createFirstAdminUser } from './lib/users';
-import { startWebhookScheduler } from './lib/webhookDispatcher';
+import { startWebhookScheduler } from './lib/webhookUnqueuedDeliveries';
 import { prepareSchemaOrExit } from './schema';
 
 const log = createDebug('naturali-engine:server');
@@ -56,15 +61,20 @@ const startServer = async () => {
     // it can wake sleeping runs whose delay/poll waits are due (including runs
     // that were parked before a restart).
     startOrchestrationScheduler();
-    // Makes this API process a valid single-process worker, draining the tasks
-    // the scheduler and start-run enqueue. `ORCHESTRATION_WORKER_DISABLED`
-    // turns it off for a dedicated worker fleet.
+    // Makes this API process a valid single-process worker of every queue: the
+    // orchestration tasks the scheduler and start-run enqueue, and async eval
+    // runs' items. Each queue's `*_WORKER_DISABLED` turns it off here for a
+    // dedicated worker fleet.
     startOrchestrationWorker();
+    startQueueWorker();
+    // Holds the connection of each channel that receives on a socket and that
+    // no other process holds.
+    startChannelSocketWorker();
     // Start the trigger scheduler so due schedule triggers fire (including
     // occurrences whose next_fire_at elapsed while the server was down).
     startTriggerScheduler();
-    // Start the task stall sweeper so tasks parked past their `stalled_after`
-    // threshold emit `tasks.stalled` (once per episode, re-armed on transition).
+    // Queues task work no queue item names, and resumes interrupted workflow
+    // migrations.
     startTasksScheduler();
     // Settles decisions a restart left unsettled, and expires those past
     // `expires_at`, resuming the work an approval held.
@@ -74,9 +84,7 @@ const startServer = async () => {
     // Runs queued playbook node executions, and recovers ones a restart left
     // running or whose task or run ended without an event.
     startPlaybookScheduler();
-    // Start the webhook delivery outbox sweep so failed deliveries are retried
-    // behind their backoff, and so deliveries interrupted mid-attempt by a
-    // restart are reclaimed once their lease expires instead of being stranded.
+    // Queues the webhook deliveries no queue item names.
     startWebhookScheduler();
     // Start the audit-log retention sweep so entries older than
     // AUDIT_RETENTION_DAYS are pruned on a daily tick.
@@ -85,6 +93,9 @@ const startServer = async () => {
     // trace_content_retention_days is purged on a daily tick. Projects that
     // leave the window null are skipped — retention is opt-in.
     startContentRetentionScheduler();
+    // Deletes the keys of channel events and the outcomes of answers settled
+    // over 30 days ago. Nothing runs where the channel modules are off.
+    if (isModuleBuiltIn('channels')) startChannelRetentionScheduler();
     // Deletes files past their `expires_at`; reads already treat them as gone.
     startFileExpiryScheduler();
     // Start the daily storage-metering snapshot (one `storage` usage event per
@@ -92,10 +103,9 @@ const startServer = async () => {
     // `api_request` events per window).
     startUsageStorageScheduler();
     startUsageRequestScheduler();
-    // Executes async eval runs' items, and reaps runs a disconnected client
-    // left mid-flight instead of leaving them `running` forever.
-    // `EVAL_WORKER_DISABLED` turns it off for a dedicated worker fleet.
-    startEvalWorker();
+    // Reaps eval runs a disconnected client left mid-flight instead of leaving
+    // them `running` forever.
+    startEvalReaper();
   } catch (error) {
     // This is a fatal, process-terminating failure, so print to stderr
     // unconditionally rather than via the opt-in `debug` logger — otherwise the
@@ -133,6 +143,12 @@ const startServer = async () => {
   });
 
   applyServerTimeouts({ server });
+
+  stopOnSignal({
+    onSignal: () => {
+      server.close();
+    },
+  });
 };
 
 startServer();

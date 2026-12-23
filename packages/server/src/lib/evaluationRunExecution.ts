@@ -439,17 +439,28 @@ export const finalizeEvalRun = async (args: {
     return row.error !== null;
   }).length;
 
-  await args.run.update({
-    status: 'completed',
-    aggregateScores: aggregate,
-    verdict,
-    verdictReasons: reasons,
-    // The bag is only needed while items execute, and a finished run is a
-    // report that outlives the work.
-    toolContext: null,
-    completedCount: results.length - erroredCount,
-    erroredCount,
-    finishedAt: new Date(),
+  await db.sequelize.transaction(async (transaction) => {
+    await args.run.update(
+      {
+        status: 'completed',
+        aggregateScores: aggregate,
+        verdict,
+        verdictReasons: reasons,
+        // The bag is only needed while items execute, and a finished run is a
+        // report that outlives the work.
+        toolContext: null,
+        completedCount: results.length - erroredCount,
+        erroredCount,
+        finishedAt: new Date(),
+      },
+      { transaction }
+    );
+    await emitEvalRunEvent({
+      event: EVAL_RUN_COMPLETED_EVENT,
+      projectId: args.projectId,
+      run: args.run,
+      transaction,
+    });
   });
 
   log(
@@ -459,12 +470,6 @@ export const finalizeEvalRun = async (args: {
     erroredCount,
     verdict
   );
-
-  await emitEvalRunEvent({
-    event: EVAL_RUN_COMPLETED_EVENT,
-    projectId: args.projectId,
-    run: args.run,
-  });
 };
 
 /**
@@ -482,17 +487,22 @@ export const failEvalRun = async (args: {
 }): Promise<void> => {
   log('failEvalRun: run=%s code=%s', args.run.publicId, args.error.code);
 
-  await args.run.update({
-    status: 'failed',
-    error: args.error,
-    finishedAt: new Date(),
-    toolContext: null,
-  });
-
-  await emitEvalRunEvent({
-    event: 'eval_runs.failed',
-    projectId: args.projectId,
-    run: args.run,
+  await db.sequelize.transaction(async (transaction) => {
+    await args.run.update(
+      {
+        status: 'failed',
+        error: args.error,
+        finishedAt: new Date(),
+        toolContext: null,
+      },
+      { transaction }
+    );
+    await emitEvalRunEvent({
+      event: 'eval_runs.failed',
+      projectId: args.projectId,
+      run: args.run,
+      transaction,
+    });
   });
 };
 

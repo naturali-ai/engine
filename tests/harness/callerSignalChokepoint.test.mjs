@@ -26,7 +26,7 @@ const sources = () => {
 };
 
 const IMPORT =
-  /import\s*\{([^}]*)\}\s*from\s*'(?:\.\/|\.\.\/lib\/|src\/lib\/)callerSignal'/;
+  /import\s*\{([^}]*)\}\s*from\s*'(?:\.\/|(?:\.\.\/)+(?:lib\/)?|src\/lib\/)callerSignal'/;
 
 const importedNames = (text) => {
   const match = IMPORT.exec(text);
@@ -49,21 +49,19 @@ const ALLOWED = {
     'lib/generationSegment.ts',
     'lib/knowledge.ts',
     'lib/knowledgeEmbedding.ts',
+    'lib/triggerFiringWait.ts',
   ],
   withCallerSignal: ['lib/modelInputBoundary.ts', 'lib/modelRouteExecutor.ts'],
   // Work meant to outlive its caller leaves the scope here.
   outliveCaller: [
     'lib/acceptedTurn.ts',
-    'lib/agentGeneration.ts',
-    'lib/agentQuestionContinuation.ts',
-    'lib/agentToolApprovalContinuation.ts',
+    'lib/backgroundGeneration.ts',
     'lib/decisions.ts',
-    'lib/documentIngestion.ts',
-    'lib/evaluationWorker.ts',
     'lib/eventBus.ts',
     'lib/generationEvents.ts',
     'lib/orchestrationWorker.ts',
-    'lib/playbookExecutions.ts',
+    'lib/playbookWorker.ts',
+    'lib/queue/worker.ts',
   ],
 };
 

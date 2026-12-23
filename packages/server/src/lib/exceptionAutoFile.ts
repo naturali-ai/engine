@@ -4,27 +4,21 @@
  * the existing `orchestration_runs.failed` / `decisions.expired` events with
  * no change to those modules; a guardrail tripwire and a refused continuation
  * chain emit dedicated `guardrails.tripwire` / `generations.chain_limit`
- * events. Every handler is fire-and-forget — a filing
- * failure must never disturb the producer.
+ * events. A filing failure never disturbs the producer: it is a durable
+ * subscriber (`eventOutbox.ts`), run again until it files.
  *
  * `exceptions.ts` carries the CRUD/query half of the module; this half shares
  * only its `fileException` writer.
  */
 import { db } from '../db';
 import { approvalOriginOf } from './decisionApprovals';
-import {
-  type NaturaliEngineEvent,
-  onEvent,
-  retryOrRecordDrop,
-} from './eventBus';
+import type { NaturaliEngineEvent } from './eventBus';
+import { type EXCEPTION_FILING_EVENTS, handleEvents } from './eventOutbox';
 import { fileException } from './exceptions';
 import { generations, getGeneration } from './generations';
 import { guardrails, mapGuardrail } from './guardrails';
-import {
-  isNaturaliEngineEventType,
-  type NaturaliEngineEventType,
-} from './naturaliEngineEvents';
 import { emitLoadedRecordEvent } from './recordEvents';
+import { retryTransient } from './transientRetry';
 
 const asRecord = (value: unknown): Record<string, unknown> => {
   return typeof value === 'object' && value !== null
@@ -165,53 +159,45 @@ const fileChainLimitException = async (
   });
 };
 
-/**
- * The events that auto-file an exception, keyed by name. A `Map` rather than an
- * object literal so the keys stay typed as registered event names: the
- * subscription below is derived from them, so a renamed event is a compile error
- * here instead of a filer that quietly stops firing.
- */
-const EXCEPTION_FILERS = new Map<
-  NaturaliEngineEventType,
+type FilingEvent = (typeof EXCEPTION_FILING_EVENTS)[number];
+
+/** What files each event the module subscribes to: a type without one does not compile. */
+const EXCEPTION_FILERS: Record<
+  FilingEvent,
   (event: NaturaliEngineEvent) => Promise<void>
->([
-  ['orchestration_runs.failed', fileRunFailedException],
-  ['decisions.expired', fileDecisionExpiredException],
-  ['guardrails.tripwire', fileGuardrailTripwireException],
-  ['generations.chain_limit', fileChainLimitException],
-]);
+> = {
+  'orchestration_runs.failed': fileRunFailedException,
+  'decisions.expired': fileDecisionExpiredException,
+  'guardrails.tripwire': fileGuardrailTripwireException,
+  'generations.chain_limit': fileChainLimitException,
+};
 
-const handleEvent = (event: NaturaliEngineEvent): void => {
-  const filer = isNaturaliEngineEventType(event.type)
-    ? EXCEPTION_FILERS.get(event.type)
-    : undefined;
-  if (!filer) return;
-  // A failed insert is retried or recorded as a drop, never lost silently.
-  retryOrRecordDrop({
-    stage: 'exception_file',
-    label: 'handleEvent.fileException',
-    event,
-    operation: () => {
-      return filer(event);
-    },
-  });
+const isFilingEvent = (type: string): type is FilingEvent => {
+  return type in EXCEPTION_FILERS;
 };
 
 /**
- * Subscribes the exceptions module to the platform event bus so failures and
- * anomalies auto-file. Wired once at startup from `app.ts`, mirroring the
- * webhook dispatcher.
+ * Files the exceptions of failures and anomalies the platform announces.
  */
-export const initializeExceptionsListener = (): void => {
-  onEvent({ types: [...EXCEPTION_FILERS.keys()], handler: handleEvent });
-};
+handleEvents({
+  subscriber: 'exceptions',
+  handle: async (event) => {
+    if (!isFilingEvent(event.type)) return;
+    const file = EXCEPTION_FILERS[event.type];
+    await retryTransient({
+      label: 'fileException',
+      operation: () => {
+        return file(event);
+      },
+    });
+  },
+});
 
 /**
  * Emits a `guardrails.tripwire` event the exceptions listener turns into a
  * `guardrail_tripwire` exception: `data` is the guardrail that tripped, as
  * `GET` answers it, with the version that governed and the aborted call beside
- * it. Fire-and-forget from the guardrail dispatch path — mirrors how audit
- * records are persisted there.
+ * it. No write carries it: the refused call is the only fact.
  */
 export const emitGuardrailTripwireEvent = (args: {
   projectId: number;
@@ -226,6 +212,7 @@ export const emitGuardrailTripwireEvent = (args: {
   generationId?: string | null;
 }): Promise<void> => {
   return emitLoadedRecordEvent({
+    transaction: null,
     type: 'guardrails.tripwire',
     projectId: args.projectId,
     projectPublicId: args.projectPublicId,
@@ -273,6 +260,7 @@ export const emitChainLimitEvent = (args: {
   limitSource: 'agent' | 'project' | 'platform';
 }): Promise<void> => {
   return emitLoadedRecordEvent({
+    transaction: null,
     type: 'generations.chain_limit',
     projectId: args.projectId,
     projectPublicId: args.projectPublicId,

@@ -14,8 +14,15 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { type Transaction } from './dbTransaction';
+import { discardTasksOfEvals } from './evaluationQueue';
+import { discardProjectEvents } from './eventOutbox';
 import { INCLUDING_EXPIRED_FILES } from './expiredFiles';
 import { deleteStorageObjects } from './fileStorage';
+import { discardRuleRuns } from './memoryRuleQueue';
+import { orchestrationQueue } from './orchestrationQueue';
+import { discardItems } from './queue';
+import { discardTaskDeadlines } from './tasksDeadlines';
+import { discardTaskDispatch, taskRunWaitQueue } from './tasksQueue';
 
 const log = createDebug('naturali-engine:projects');
 
@@ -94,6 +101,12 @@ export const PROJECT_CASCADE_ORDER = [
   'Generation',
   'Trace',
 
+  // Before Session, Actor and Agent, which their FKs point at; their inbound,
+  // deliveries, conversations and connections cascade at the DB level.
+  'ChannelRoute',
+  'Channel',
+  'Address',
+
   'Conversation',
   'Session',
   'ActorSignInCode',
@@ -144,6 +157,8 @@ export const PROJECT_CASCADE_ORDER = [
   'Policy',
   // Cascades from Project; names principals by opaque id, not by foreign key.
   'PrincipalRevocation',
+  // Cascades from Project; records what a front end's resource acts under.
+  'PolicyAttachment',
 
   // UsageComponent cascades from UsageEvent at the DB level; force=true is the
   // deliberate opt-in to erase billing history.
@@ -170,8 +185,10 @@ type ProjectScopedModelName = (typeof PROJECT_CASCADE_ORDER)[number];
 export const PROJECT_COUNTED_MODELS = [
   'ActivityEntry',
   'Actor',
+  'Address',
   'Agent',
   'AiProvider',
+  'Channel',
   'Chat',
   'Collection',
   'Conversation',
@@ -230,7 +247,6 @@ export const PROJECT_NON_DEPENDENT_ROWS: Partial<
 export const PROJECT_PARENT_SCOPED_MODELS = [
   'OrchestrationCheckpoint',
   'OrchestrationNodeExecution',
-  'OrchestrationRunTask',
   'ConversationMessage',
   'AgentVersion',
   'DocumentVersion',
@@ -297,6 +313,10 @@ export const deleteProjectWithNonDependents = async (args: {
       });
     }
 
+    await discardProjectEvents({
+      projectPublicId: args.project.publicId,
+      transaction,
+    });
     await args.project.destroy({ transaction });
   });
 };
@@ -350,6 +370,7 @@ const findProjectDependentIds = async (args: { projectId: number }) => {
 type ProjectDependentIds = Awaited<ReturnType<typeof findProjectDependentIds>>;
 
 type CascadePreStep = (args: {
+  projectId: number;
   ids: ProjectDependentIds;
   transaction: Transaction;
 }) => Promise<void>;
@@ -362,8 +383,8 @@ type CascadePreStep = (args: {
 const PROJECT_CASCADE_PRE_STEPS: Partial<
   Record<ProjectScopedModelName, CascadePreStep>
 > = {
-  // A run's queue task, checkpoints and node executions all point at it with
-  // NO ACTION.
+  // A run's checkpoints and node executions point at it with NO ACTION; its
+  // queued tasks name it with no foreign key.
   OrchestrationRun: async ({ ids, transaction }) => {
     if (ids.orchestrationRunIds.length === 0) return;
 
@@ -371,7 +392,34 @@ const PROJECT_CASCADE_PRE_STEPS: Partial<
 
     await db.OrchestrationCheckpoint.destroy({ where, transaction });
     await db.OrchestrationNodeExecution.destroy({ where, transaction });
-    await db.OrchestrationRunTask.destroy({ where, transaction });
+    await discardItems({
+      queue: orchestrationQueue,
+      groups: ids.orchestrationRunIds.map(String),
+      transaction,
+    });
+    await discardItems({
+      queue: taskRunWaitQueue,
+      groups: ids.orchestrationRunIds.map(String),
+      transaction,
+    });
+  },
+
+  // A task's queued items name it with no foreign key.
+  Task: async ({ projectId, transaction }) => {
+    const tasks = await db.Task.findAll({
+      where: { projectId },
+      attributes: ['id'],
+      transaction,
+    });
+    const taskIds = collectIds(tasks);
+    await discardTaskDispatch({ taskIds, transaction });
+    await discardTaskDeadlines({ taskIds, transaction });
+  },
+
+  // The runs cascade from it, but their queued items name them with no foreign
+  // key.
+  Eval: async ({ projectId, transaction }) => {
+    await discardTasksOfEvals({ evals: { projectId }, transaction });
   },
 
   // `ConversationMessage.documentId` is RESTRICT, so such messages must go
@@ -470,13 +518,22 @@ export const forceDeleteProjectWithDependents = async (args: {
     });
 
     for (const name of PROJECT_CASCADE_ORDER) {
-      await PROJECT_CASCADE_PRE_STEPS[name]?.({ ids, transaction });
+      await PROJECT_CASCADE_PRE_STEPS[name]?.({
+        projectId,
+        ids,
+        transaction,
+      });
       await projectScopedModel(name).destroy({
         where: { projectId },
         transaction,
       });
     }
 
+    await discardRuleRuns({ generationDbIds: ids.generationIds, transaction });
+    await discardProjectEvents({
+      projectPublicId: args.project.publicId,
+      transaction,
+    });
     await args.project.destroy({ transaction });
   });
 

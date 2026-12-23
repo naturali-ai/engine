@@ -9,7 +9,8 @@ import {
 } from 'src/lib/resource-inputs/normalizers';
 
 import { servedActsFor } from './actsFor';
-import { emitResourceEvent } from './eventBus';
+import type { Transaction } from './dbTransaction';
+import { buildResourceEvent, type NaturaliEngineEvent } from './eventBus';
 import { EXPORT_ORDER, streamNdjson, whereAfterCursor } from './ndjsonExport';
 import { type Page, type PageBounds, paginatedList } from './pagination';
 import type { ActingPrincipalType } from './principals';
@@ -205,17 +206,19 @@ const toSnakeAuditEntry = (
 };
 
 /**
- * Fires {@link AUDIT_ENTRY_CREATED_EVENT} for a stored entry. Only
- * project-scoped entries emit: webhooks are project-scoped, so a global entry
- * has no possible subscriber.
+ * The {@link AUDIT_ENTRY_CREATED_EVENT} of a stored entry. Only project-scoped
+ * entries have one: webhooks are project-scoped, so a global entry has no
+ * possible subscriber.
  */
-export const emitAuditEntryCreated = (args: {
+export const auditEntryCreatedEvent = async (args: {
   entry: InstanceType<(typeof db)['AuditEntry']>;
   projectPublicId: string | null;
-}): void => {
+  transaction: Transaction;
+}): Promise<NaturaliEngineEvent | null> => {
   const { entry, projectPublicId } = args;
-  if (entry.projectId === null || !projectPublicId) return;
-  emitResourceEvent({
+  if (entry.projectId === null || !projectPublicId) return null;
+  return buildResourceEvent({
+    transaction: args.transaction,
     type: AUDIT_ENTRY_CREATED_EVENT,
     projectId: entry.projectId,
     projectPublicId,

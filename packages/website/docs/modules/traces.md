@@ -227,7 +227,7 @@ What is **not written** is exactly the field set a [content purge](#content-purg
 
 The skeleton is still written: ids, timestamps, `status`, `stop_reason`, `step_count`, and every usage-attribution column, so metering, cost, quotas and audit are unchanged. Rows carry `content_redacted_at` with `content_redacted_by_principal_id: "zero_retention"`.
 
-**Trade-off:** `pending_state` (the message history of a generation paused on a client tool) is content and is not persisted, so **a generation paused across a server restart cannot be recovered**. If that matters, use [retention](#retention-policy) instead.
+**Trade-off:** `pending_state` (the message history of a generation paused on a client tool) is content and is not persisted, so **a generation paused across a server restart cannot be recovered**. For the same reason a background generation stays in the process that accepted it, and fails as interrupted if that process stops before starting it. If that matters, use [retention](#retention-policy) instead.
 
 ### Who may act on a trace
 

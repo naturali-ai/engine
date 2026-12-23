@@ -388,7 +388,7 @@ Nested `loop` / `sub_orchestration` children inherit the parent's authority; a [
 
 | | `postgres` (default) | `sqs` |
 | --- | --- | --- |
-| Backing store | `orchestration_run_tasks` table (`SELECT … FOR UPDATE SKIP LOCKED` + lease) | an SQS queue (visibility timeout **is** the lease) |
+| Backing store | the server's background queue, a table of its database (row lock + lease) | an SQS queue (visibility timeout **is** the lease) |
 | Per-project `max_concurrent_runs` | **enforced** at claim time | **not enforced** |
 | `oldest_queued_age_seconds`, per-project stats | reported | `null` / empty |
 
@@ -396,7 +396,7 @@ Postgres needs no extra infrastructure. A backoff longer than SQS's 15-minute ma
 
 A worker holds the lease for as long as its drive takes, re-arming it every third of `ORCHESTRATION_TASK_LEASE_TTL_MS`, so a node slower than one lease is not handed to a second worker. Redelivery is reserved for a worker that stopped; when one does, `dispatches` on the node's execution record counts the side effects the run issued twice.
 
-**Separate worker process.** `node dist/worker.js` runs only the scheduler tick + worker loop (no HTTP listener); set `ORCHESTRATION_WORKER_DISABLED=true` on the request-only API tier. On `SIGTERM`/`SIGINT` it stops claiming, finishes claimed tasks and leaves the rest un-acked for redelivery. It writes a heartbeat file after every **successful** claim (`ORCHESTRATION_WORKER_HEARTBEAT_FILE`); `workerHealthcheck.mjs` exits `0` only while that file is younger than `ORCHESTRATION_WORKER_HEARTBEAT_STALE_MS`.
+**Separate worker process.** `node dist/worker.js` runs only the scheduler tick + worker loop (no HTTP listener); set `ORCHESTRATION_WORKER_DISABLED=true` on the request-only API tier, and [`EVENT_WORKER_DISABLED=true` and `WEBHOOK_SCHEDULER_DISABLED=true`](./webhooks.md#configuration) to leave it the platform's events and the webhook deliveries too. On `SIGTERM`/`SIGINT` a process stops claiming, gives claimed tasks 20 seconds to finish and, on `postgres`, releases the rest for another worker at once; on `sqs` they are redelivered when their lease expires. It writes a heartbeat file after every **successful** claim (`ORCHESTRATION_WORKER_HEARTBEAT_FILE`); `workerHealthcheck.mjs` exits `0` only while that file is younger than `ORCHESTRATION_WORKER_HEARTBEAT_STALE_MS`.
 
 **Crash recovery.** A `running` run holds a **lease** (`lease_expires_at`), refreshed after every completed round. A reaper reclaims expired leases and enqueues a `continue` task; completed nodes are skipped and only the unfinished frontier re-executes.
 
@@ -522,14 +522,14 @@ The listing is newest-first; without the filter, finding live work means paging 
 
 ### Concurrency limits
 
-- **Per project.** [`max_concurrent_runs`](./projects.md) caps runs actively driven at once, enforced at queue **claim time**: excess tasks stay `queued` (never failed) until a slot frees. `null` (default) is unlimited. A run parked `sleeping` or `awaiting_input` holds no task or slot; a run never blocks on itself. **Postgres** driver only.
+- **Per project.** [`max_concurrent_runs`](./projects.md) caps runs actively driven at once, enforced at queue **claim time**: excess tasks stay `queued` (never failed) until a slot frees, and hold back no other project's. `null` (default) is unlimited. A run parked `sleeping` or `awaiting_input` holds no task or slot; a run never blocks on itself. **Postgres** driver only.
 - **Global (per worker).** `ORCHESTRATION_WORKER_CONCURRENCY` caps claimed-and-unacked tasks per worker process; `ORCHESTRATION_WORKER_BATCH` is the per-tick claim size, so each tick claims `min(BATCH, CONCURRENCY − in-flight)`. P workers bound global parallelism at `P × CONCURRENCY`.
 
 ### Queue metrics
 
-[`GET /api/v1/orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats) snapshots waiting vs. claimed task counts, the oldest waiting task's age, and claim-latency percentiles (in-process, rolling 5-minute window). [`GET /api/v1/orchestrations/queue/stats/projects`](/docs/api/orchestrations/list-queue-stats-projects) pages the per-project breakdown, one `{ project_id, queued, claimed }` row per project with queued or claimed work, ordered by project ID. `driver` names the backend; under `sqs`, `oldest_queued_age_seconds` is `null` and the project listing is empty. Both are guarded by `orchestrations:GetQueueStats`.
+[`GET /api/v1/orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats) snapshots waiting vs. claimed task counts, the oldest waiting task's age, and claim-latency percentiles (in-process, rolling 5-minute window). [`GET /api/v1/orchestrations/queue/stats/projects`](/docs/api/orchestrations/list-queue-stats-projects) pages the per-project breakdown, one `{ project_id, queued, claimed }` row per project with queued or claimed work, ordered by project ID. `driver` names the backend; under `sqs`, `oldest_queued_age_seconds` is `null` and the project listing is empty. Both are guarded by `orchestrations:GetQueueStats`. `queues` reports every background queue the server keeps in its database, each by its `name`: `queue_depth`, `claimed_items`, `oldest_queued_age_seconds` and `failed_items`, those whose attempts ended without success.
 
-A project-scoped caller gets project rows for its own projects only, `queue_depth` and `claimed_tasks` summed over them, and `null` for `oldest_queued_age_seconds` and both `claim_latency_ms` percentiles (deployment-wide, not narrowable). A caller granted the action on every project gets deployment-wide figures.
+A project-scoped caller gets project rows for its own projects only, `queue_depth` and `claimed_tasks` summed over them, and `null` for `oldest_queued_age_seconds` both `claim_latency_ms` percentiles and `queues` (deployment-wide, not narrowable). A caller granted the action on every project gets deployment-wide figures.
 
 ### State and Mappings
 

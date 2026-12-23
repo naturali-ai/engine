@@ -1,6 +1,7 @@
 import { db } from '../db';
 import { notFound } from '../errors';
 import type { Transaction } from './dbTransaction';
+import { mapDocument } from './documentMapper';
 import { emitResourceEvent } from './eventBus';
 import type { NaturaliEngineEventTypeFor } from './naturaliEngineEvents';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
@@ -70,20 +71,22 @@ export const fetchDocumentByIdWithContext = (
   }) as Promise<LoadedDoc | null>;
 };
 
-export const emitDocumentLifecycleEvent = (args: {
+export const emitDocumentLifecycleEvent = async (args: {
   type: NaturaliEngineEventTypeFor<'document'>;
   doc: LoadedDoc;
   data: Record<string, unknown>;
   /** The path the document left, on a move. */
   previousPath?: string | null;
-}) => {
+  transaction: Transaction;
+}): Promise<void> => {
   const project = args.doc.file?.project;
   /* istanbul ignore next -- `file_id` is NOT NULL on a document and
      `project_id` NOT NULL on a file, and every caller loads both through
      `fileAndProjectInclude`, so this narrows the association's optional type
      rather than guarding a state a row can be in. */
   if (!project) return;
-  emitResourceEvent({
+  await emitResourceEvent({
+    transaction: args.transaction,
     type: args.type,
     projectId: project.id,
     projectPublicId: project.publicId,
@@ -95,12 +98,35 @@ export const emitDocumentLifecycleEvent = (args: {
   });
 };
 
+/** Announces the document as an update left it, revived when it was withdrawn. */
+export const announceUpdatedDocument = async (args: {
+  doc: LoadedDoc;
+  previousPath: string | null | undefined;
+  revived: boolean;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { doc, transaction } = args;
+  const event = { doc, data: mapDocument(doc), transaction };
+  await emitDocumentLifecycleEvent({
+    ...event,
+    type: 'documents.updated',
+    previousPath: args.previousPath,
+  });
+  if (args.revived) {
+    await emitDocumentLifecycleEvent({ ...event, type: 'documents.restored' });
+  }
+};
+
 /**
  * Chunks currently indexed for a document — the one count every response
  * naming `chunk_count` reports, so a poller and an ingest answer agree.
  */
 export const countIndexedChunks = (args: {
   documentId: number;
+  transaction?: Transaction;
 }): Promise<number> => {
-  return db.DocumentChunk.count({ where: { documentId: args.documentId } });
+  return db.DocumentChunk.count({
+    where: { documentId: args.documentId },
+    transaction: args.transaction,
+  });
 };

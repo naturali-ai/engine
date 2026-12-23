@@ -10,6 +10,7 @@ import {
   hasProperties,
   isObjectRecord,
 } from './openapiSchemaFields';
+import { isModuleBuiltIn } from './optionalModules';
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 
@@ -42,6 +43,23 @@ const getSpecDir = (): string => {
   return fs.existsSync(candidate1) ? candidate1 : candidate2;
 };
 
+/** The spec files of the modules this deployment builds in, in filename order. */
+export const listSpecFiles = (): string[] => {
+  const specDir = getSpecDir();
+  if (!fs.existsSync(specDir)) return [];
+  return fs
+    .readdirSync(specDir)
+    .filter((file) => {
+      return (
+        file.endsWith('.yaml') && isModuleBuiltIn(path.basename(file, '.yaml'))
+      );
+    })
+    .sort()
+    .map((file) => {
+      return path.join(specDir, file);
+    });
+};
+
 // Every `components` section merged across the per-module spec files. A section
 // missing here is one whose `$ref`s dangle in the published document.
 const COMPONENT_SECTIONS = [
@@ -49,6 +67,17 @@ const COMPONENT_SECTIONS = [
   'securitySchemes',
   'parameters',
 ] as const;
+
+/**
+ * Names, on a component schema of a spec every deployment serves, the module
+ * it belongs to: a deployment that leaves the module off serves no schema of it.
+ */
+const SCHEMA_MODULE = 'x-naturali-engine-module';
+
+const isSchemaBuiltIn = (schema: unknown): boolean => {
+  const module = isObjectRecord(schema) ? schema[SCHEMA_MODULE] : undefined;
+  return typeof module !== 'string' || isModuleBuiltIn(module);
+};
 
 const loadSpecFile = (filePath: string): SpecFile | null => {
   try {
@@ -59,7 +88,6 @@ const loadSpecFile = (filePath: string): SpecFile | null => {
 };
 
 export const loadMergedOpenApiSpec = (): MergedSpec => {
-  const specDir = getSpecDir();
   const merged: MergedSpec = {
     openapi: '3.0.3',
     info: { title: 'naturali engine API', version: '1.0.0' },
@@ -67,23 +95,20 @@ export const loadMergedOpenApiSpec = (): MergedSpec => {
     components: { schemas: {}, securitySchemes: {}, parameters: {} },
   };
 
-  if (!fs.existsSync(specDir)) return merged;
-
-  const files = fs
-    .readdirSync(specDir)
-    .filter((f) => {
-      return f.endsWith('.yaml');
-    })
-    .sort();
-
-  for (const file of files) {
-    const spec = loadSpecFile(path.join(specDir, file));
+  for (const file of listSpecFiles()) {
+    const spec = loadSpecFile(file);
     if (!spec) continue;
     Object.assign(merged.paths, spec.paths ?? {});
     for (const section of COMPONENT_SECTIONS) {
       Object.assign(
         merged.components[section],
-        spec.components?.[section] ?? {}
+        Object.fromEntries(
+          Object.entries(spec.components?.[section] ?? {}).filter(
+            ([, schema]) => {
+              return isSchemaBuiltIn(schema);
+            }
+          )
+        )
       );
     }
   }

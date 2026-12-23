@@ -1,5 +1,5 @@
 import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
-import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { flushPlaybookExecutions } from 'src/lib/playbookWorker';
 
 import {
   approvalAnswer,

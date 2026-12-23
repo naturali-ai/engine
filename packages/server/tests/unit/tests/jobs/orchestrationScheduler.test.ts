@@ -1,7 +1,7 @@
 import { db } from 'src/db';
 import * as eventBusModule from 'src/lib/eventBus';
 import { postgresQueueDriver } from 'src/lib/orchestration-queue-drivers/postgresQueueDriver';
-import { enqueueRunTask } from 'src/lib/orchestrationQueue';
+import { enqueueRunTask, orchestrationQueue } from 'src/lib/orchestrationQueue';
 import {
   reapOrphanedRuns,
   startOrchestrationScheduler,
@@ -9,10 +9,12 @@ import {
   wakeDueRuns,
 } from 'src/lib/orchestrationScheduler';
 import { drainQueueOnce } from 'src/lib/orchestrationWorker';
+import { discardItems, enqueue } from 'src/lib/queue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { drainOnceEnqueued } from '../../fixtures/orchestrationDrain';
 import { pollUntil } from '../../fixtures/poll';
+import { runTaskRows } from '../../fixtures/queuedTasks';
 import { authenticatedTestClient } from '../../testClient';
 
 /**
@@ -77,7 +79,7 @@ const reload = async (run: RunInstance): Promise<RunInstance> => {
 };
 
 const tasksOf = (run: RunInstance) => {
-  return db.OrchestrationRunTask.count({
+  return runTaskRows.count({
     where: { orchestrationRunId: run.id as number },
   });
 };
@@ -492,10 +494,28 @@ describe('the worker', () => {
 
   test('a claim that fails drains nothing', async () => {
     jest
-      .spyOn(postgresQueueDriver, 'claim')
+      .spyOn(db.sequelize, 'transaction')
       .mockRejectedValueOnce(new Error('queue unavailable'));
 
     expect(await drainQueueOnce()).toBe(0);
+  });
+
+  test('a task of a kind this release does not know is left, and the others run', async () => {
+    const run = await startInBackground(chainOrchestrationId);
+    await enqueue({
+      queue: orchestrationQueue,
+      group: String(run.id),
+      payload: { kind: 'from_a_later_release' },
+    });
+
+    expect(await drainQueueOnce()).toBe(2);
+
+    expect((await reload(run)).status).toBe('completed');
+    expect(await tasksOf(run)).toBe(1);
+    await discardItems({
+      queue: orchestrationQueue,
+      groups: [String(run.id)],
+    });
   });
 
   test('a drive that throws leaves its task for redelivery and the start answers queued', async () => {
@@ -512,7 +532,7 @@ describe('the worker', () => {
     expect(await drainQueueOnce()).toBe(1);
 
     expect(await tasksOf(run)).toBe(1);
-    await db.OrchestrationRunTask.destroy({
+    await runTaskRows.destroy({
       where: { orchestrationRunId: run.id as number },
     });
     await (await reload(run)).update({ status: 'cancelled' });
@@ -520,50 +540,18 @@ describe('the worker', () => {
 });
 
 describe('run lifecycle events', () => {
-  test('a lookup failure drops the event and leaves the run unaffected', async () => {
-    const events: eventBusModule.NaturaliEngineEvent[] = [];
-    const capture = (event: eventBusModule.NaturaliEngineEvent) => {
-      events.push(event);
-    };
-    eventBusModule.eventBus.on('naturali-engine:event', capture);
+  test('a run whose event cannot be stored is not started', async () => {
+    const before = await db.OrchestrationRun.count();
+    // Sanctioned force-failure: rejects inside the transaction of the insert.
     jest
       .spyOn(eventBusModule, 'resolveProjectPublicId')
       .mockRejectedValueOnce(new Error('database unavailable'));
-    try {
-      const res = await authenticatedTestClient(userToken)
-        .post('/api/v1/orchestration-runs')
-        .send({
-          wait: true,
-          orchestration_id: chainOrchestrationId,
-          input: {},
-        });
 
-      expect(res.status).toBe(201);
-      expect(res.body.status).toBe('completed');
-      // The completed event resolves its project id asynchronously; each
-      // database round trip yields until it lands.
-      const row = await runByPublicId(res.body.id as string);
-      const settled = () => {
-        return events.some((event) => {
-          return (
-            event.resourceId === res.body.id &&
-            event.type === 'orchestration_runs.completed'
-          );
-        });
-      };
-      for (let i = 0; i < 1000 && !settled(); i += 1) {
-        await reload(row);
-      }
-      const types = events
-        .filter((event) => {
-          return event.resourceId === res.body.id;
-        })
-        .map((event) => {
-          return event.type;
-        });
-      expect(types).toEqual(['orchestration_runs.completed']);
-    } finally {
-      eventBusModule.eventBus.off('naturali-engine:event', capture);
-    }
+    const res = await authenticatedTestClient(userToken)
+      .post('/api/v1/orchestration-runs')
+      .send({ wait: true, orchestration_id: chainOrchestrationId, input: {} });
+
+    expect(res.status).toBe(500);
+    expect(await db.OrchestrationRun.count()).toBe(before);
   });
 });

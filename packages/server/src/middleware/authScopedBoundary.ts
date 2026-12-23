@@ -4,7 +4,7 @@ import {
   resolveCarriedPolicies,
 } from '../lib/attachedPolicies';
 import type { DeniedPrincipal } from '../lib/authorizationDenial';
-import { ownedBy, type OwnedPolicy } from '../lib/iam';
+import { ownedBy, type OwnedPolicy, type PolicyDocument } from '../lib/iam';
 import { buildConsentPolicyFromScopeClaim } from '../lib/oauthConsent';
 import {
   loadOrganizationConfinement,
@@ -185,6 +185,30 @@ export const ownPoliciesGrant = (args: {
               return document;
             }),
           }),
+        ];
+      },
+    },
+  };
+};
+
+/**
+ * The grant of a resource carrying no `policy_ids`: the policy its own
+ * configuration derives (`lib/resourceGrants.ts`), read live and held to the
+ * project the work is pinned to. A resource no longer stored grants nothing.
+ */
+export const derivedGrant = (args: {
+  principal: DeniedPrincipal;
+  document: () => Promise<PolicyDocument | null>;
+}): Grant => {
+  return {
+    principal: args.principal,
+    holder: 'resource',
+    bound: {
+      allows: 'policies',
+      load: async (pinned) => {
+        const document = await args.document();
+        return [
+          document ? ownedBy({ owner: pinned, documents: [document] }) : [],
         ];
       },
     },

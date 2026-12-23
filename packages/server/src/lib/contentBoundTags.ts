@@ -1,5 +1,6 @@
 import createDebug from 'debug';
 import { db } from 'src/db';
+import type { Transaction } from 'src/lib/dbTransaction';
 import {
   emitDocumentLifecycleEvent,
   fetchDocumentByIdWithContext,
@@ -132,21 +133,25 @@ export const restoredTags = (args: {
  */
 export const releaseContentBoundTagsOfMovedFile = async (args: {
   fileId: number;
+  transaction: Transaction;
 }): Promise<void> => {
+  const { transaction } = args;
   const row = await db.Document.findOne({
     where: { fileId: args.fileId },
     attributes: ['id'],
+    transaction,
   });
   if (!row) return;
-  const doc = await fetchDocumentByIdWithContext(row.id as number);
+  const doc = await fetchDocumentByIdWithContext(row.id as number, transaction);
   if (!doc) return;
   const tags = withoutContentBoundTags({
     keys: doc.file?.project?.contentBoundTagKeys ?? [],
     tags: doc.tags,
   });
   if (tags === doc.tags) return;
-  await doc.update({ tags });
-  emitDocumentLifecycleEvent({
+  await doc.update({ tags }, { transaction });
+  await emitDocumentLifecycleEvent({
+    transaction,
     type: 'documents.updated',
     doc,
     data: mapDocument(doc),

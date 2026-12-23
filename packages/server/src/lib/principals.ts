@@ -23,6 +23,7 @@ export const PRINCIPAL_TYPES = [
   'ingestion_rule',
   'memory_rule',
   'playbook_version',
+  'channel',
 ] as const;
 
 export type PrincipalType = (typeof PRINCIPAL_TYPES)[number];

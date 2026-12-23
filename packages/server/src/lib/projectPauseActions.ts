@@ -3,6 +3,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
 import { loggableError } from './loggableError';
 import {
@@ -10,7 +11,7 @@ import {
   resumeOrchestrationRun,
 } from './orchestrationRunActions';
 import { clearRunPause, PAUSABLE_RUN_STATUSES } from './orchestrationRunPause';
-import { kickPlaybookWorker } from './playbookCascade';
+import { kickPlaybookWorker } from './playbookWorker';
 import { readPauseReason } from './projectPause';
 import { getProjectOrThrow, mapProject } from './projects';
 import { pauseTask, resumeTask } from './tasksPauseActions';
@@ -104,8 +105,10 @@ const emitProjectEvent = (args: {
   type: 'projects.paused' | 'projects.resumed';
   projectId: number;
   project: MappedProject;
-}): void => {
-  emitResourceEvent({
+  transaction: Transaction;
+}): Promise<void> => {
+  return emitResourceEvent({
+    transaction: args.transaction,
     type: args.type,
     projectId: args.projectId,
     projectPublicId: args.project.id,
@@ -136,12 +139,23 @@ export const pauseProject = async (args: {
   const project = await getProjectOrThrow(args.id);
   const projectId = project.id as number;
 
-  const [claimed] = await db.Project.update(
-    { pausedAt: new Date(), pauseReason: reason },
-    { where: { id: projectId, pausedAt: null } }
-  );
-  await project.reload();
-  if (claimed === 0) {
+  const claimed = await db.sequelize.transaction(async (transaction) => {
+    const [updated] = await db.Project.update(
+      { pausedAt: new Date(), pauseReason: reason },
+      { where: { id: projectId, pausedAt: null }, transaction }
+    );
+    await project.reload({ transaction });
+    if (updated > 0) {
+      await emitProjectEvent({
+        type: 'projects.paused',
+        projectId,
+        project: mapProject(project),
+        transaction,
+      });
+    }
+    return updated > 0;
+  });
+  if (!claimed) {
     log('pauseProject: id=%s already paused', args.id);
     return mapProject(project);
   }
@@ -149,9 +163,7 @@ export const pauseProject = async (args: {
   await pauseLiveRuns({ projectId, reason });
   await pauseOpenTasks({ projectId, reason });
 
-  const mapped = mapProject(project);
-  emitProjectEvent({ type: 'projects.paused', projectId, project: mapped });
-  return mapped;
+  return mapProject(project);
 };
 
 /**
@@ -238,17 +250,27 @@ export const resumeProject = async (args: {
   const project = await getProjectOrThrow(args.id);
   const projectId = project.id as number;
 
-  const [claimed] = await db.Project.update(
-    { pausedAt: null, pauseReason: null },
-    { where: { id: projectId, pausedAt: { [Op.ne]: null } } }
-  );
-  if (claimed === 0) {
+  const claimed = await db.sequelize.transaction(async (transaction) => {
+    const [updated] = await db.Project.update(
+      { pausedAt: null, pauseReason: null },
+      { where: { id: projectId, pausedAt: { [Op.ne]: null } }, transaction }
+    );
+    if (updated === 0) return false;
+    await project.reload({ transaction });
+    await emitProjectEvent({
+      type: 'projects.resumed',
+      projectId,
+      project: mapProject(project),
+      transaction,
+    });
+    return true;
+  });
+  if (!claimed) {
     throw new DomainError(
       'PROJECT_NOT_PAUSED',
       `Project '${args.id}' is not paused.`
     );
   }
-  await project.reload();
 
   await reanchorSchedules({ projectId });
 
@@ -272,7 +294,5 @@ export const resumeProject = async (args: {
   // project, so the drain picks them up now.
   kickPlaybookWorker();
 
-  const mapped = mapProject(project);
-  emitProjectEvent({ type: 'projects.resumed', projectId, project: mapped });
-  return mapped;
+  return mapProject(project);
 };

@@ -151,17 +151,24 @@ describe('POST /api/v1/agents/:agent_id/generate — guardrail deciders', () => 
     expect((await approve(firstId)).status).toBe(200);
     expect(turn.target.bodiesAt(`/${tool.name}`)).toHaveLength(0);
 
-    const pending = await turn
-      .api()
-      .get(`/api/v1/decisions?project_id=${turn.projectId}&status=pending`);
-    const second = pending.body.data.find(
-      (decision: { source: { id: string } | null; id: string }) => {
-        return (
-          decision.id !== firstId &&
-          decision.source?.id === first.body.source.id
+    // The next step is asked from the queue, after the answer.
+    const second = await pollFor({
+      read: () => {
+        return turn
+          .api()
+          .get(`/api/v1/decisions?project_id=${turn.projectId}&status=pending`);
+      },
+      pick: (pending) => {
+        return pending.body.data.find(
+          (decision: { source: { id: string } | null; id: string }) => {
+            return (
+              decision.id !== firstId &&
+              decision.source?.id === first.body.source.id
+            );
+          }
         );
-      }
-    );
+      },
+    });
     expect(second).toMatchObject({ decider_id: null });
 
     expect((await approve(second.id)).status).toBe(200);

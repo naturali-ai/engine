@@ -2,8 +2,10 @@ import createDebug from 'debug';
 import { db } from 'src/db';
 
 import { DomainError } from '../errors';
+import type { Transaction } from './dbTransaction';
+import type { NaturaliEngineEvent } from './eventBus';
 import { loggableError } from './loggableError';
-import { emitTaskEvent } from './taskEvents';
+import { buildTaskEvent, emitTaskEvent } from './taskEvents';
 import {
   presentTask,
   taskIncludes,
@@ -91,7 +93,9 @@ const onFireRefused = async (args: {
   if (error.code !== 'TASK_AUTOMATION_CHAIN_LIMIT') return;
   const current = await loadTask(task.id as number);
   if (!current) return;
+  // The refused move wrote nothing.
   await emitTaskEvent({
+    transaction: null,
     type: 'tasks.automation_rejected',
     projectId: args.projectId,
     task: await presentTask({ task: current }),
@@ -103,49 +107,99 @@ const onFireRefused = async (args: {
   });
 };
 
-/**
- * The one place a dependency moment lands: for each task a committed write
- * freed (`unblocked`) or released (`unheld`), emits the moment's event and
- * fires the transition the task's workflow marks with that `fire_on`. The
- * firing is detached from the causing write, so no refusal fails or undoes it.
- */
-export const emitDependencyMoment = async (args: {
+type DependencyMoment = {
   moment: FireOnMoment;
   taskIds: number[];
   projectId: number;
   cause: DependencyMomentCause;
-  chainDepth: number;
-}): Promise<void> => {
-  const event = MOMENT_EVENTS[args.moment];
+};
+
+/**
+ * The event of each task a write freed (`unblocked`) or released (`unheld`),
+ * for the write to store with its own ({@link fireDependencyMoment} follows).
+ */
+export const dependencyMomentEvents = async (
+  args: DependencyMoment & { transaction: Transaction }
+): Promise<NaturaliEngineEvent[]> => {
+  const { transaction } = args;
+  const { type, fact } = MOMENT_EVENTS[args.moment];
+  const tasks = (await db.Task.findAll({
+    where: { id: args.taskIds },
+    include: taskIncludes(),
+    order: [['id', 'ASC']],
+    transaction,
+  })) as TaskInstance[];
+  const events: Array<NaturaliEngineEvent | null> = [];
+  for (const task of tasks) {
+    events.push(
+      await buildTaskEvent({
+        transaction,
+        type,
+        projectId: args.projectId,
+        task: await presentTask({ task, transaction }),
+        facts: { [fact]: args.cause },
+      })
+    );
+  }
+  return events.filter((event) => {
+    return event !== null;
+  });
+};
+
+/**
+ * Fires, for each task of a committed moment, the transition its workflow
+ * marks with that `fire_on`. Detached from the causing write, so no refusal
+ * fails or undoes it.
+ */
+export const fireDependencyMoment = async (
+  args: DependencyMoment & { chainDepth: number }
+): Promise<void> => {
+  const { moment, cause, chainDepth, projectId } = args;
+  const firing = { moment, cause, chainDepth };
   for (const id of args.taskIds) {
     const task = await loadTask(id);
     if (!task) continue;
-    await emitTaskEvent({
-      type: event.type,
-      projectId: args.projectId,
-      task: await presentTask({ task }),
-      facts: { [event.fact]: args.cause },
-    });
-    const firing = {
-      moment: args.moment,
-      cause: args.cause,
-      chainDepth: args.chainDepth,
-    };
     await fireOn({ task, firing }).catch((error: unknown) => {
-      return onFireRefused({ error, task, projectId: args.projectId, firing });
+      return onFireRefused({ error, task, projectId, firing });
     });
   }
 };
 
 /** Both moments of a write whose one task is the cause of each. */
-export const emitDependencyMoments = async (args: {
+type DependencyMoments = {
   freed: number[];
   unheld: number[];
   projectId: number;
   cause: DependencyMomentCause;
-  chainDepth: number;
-}): Promise<void> => {
-  const { freed, unheld, ...rest } = args;
-  await emitDependencyMoment({ moment: 'unblocked', taskIds: freed, ...rest });
-  await emitDependencyMoment({ moment: 'unheld', taskIds: unheld, ...rest });
+};
+
+const bothMoments = (args: DependencyMoments): DependencyMoment[] => {
+  const { freed, unheld, projectId, cause } = args;
+  return [
+    { moment: 'unblocked', taskIds: freed, projectId, cause },
+    { moment: 'unheld', taskIds: unheld, projectId, cause },
+  ];
+};
+
+export const dependencyMomentsEvents = async (
+  args: DependencyMoments & { transaction: Transaction }
+): Promise<NaturaliEngineEvent[]> => {
+  const events: NaturaliEngineEvent[] = [];
+  for (const moment of bothMoments(args)) {
+    events.push(
+      ...(await dependencyMomentEvents({
+        ...moment,
+        transaction: args.transaction,
+      }))
+    );
+  }
+  return events;
+};
+
+export const fireDependencyMoments = async (
+  args: DependencyMoments & { chainDepth: number }
+): Promise<void> => {
+  for (const moment of bothMoments(args)) {
+    await fireDependencyMoment({ ...moment, chainDepth: args.chainDepth });
+  }
 };

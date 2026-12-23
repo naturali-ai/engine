@@ -32,14 +32,14 @@ import {
 
 const BUILT_INS = new Set(['agent', 'tool', 'model_route']);
 
-const ENV = { CHANNEL_HANDLER_SECRET: 'shhh' };
+const ENV = { RELAY_HANDLER_SECRET: 'shhh' };
 
 const VALID_ENTRY = {
-  name: 'channel',
-  description: 'A messaging channel.',
+  name: 'relay',
+  description: 'A messaging relay.',
   handler: {
     url: 'https://platform.internal/v1/formation-resources',
-    secret_env: 'CHANNEL_HANDLER_SECRET',
+    secret_env: 'RELAY_HANDLER_SECRET',
   },
   capabilities: ['validate', 'read'],
   // Built-in actions, so the registry's `iam/check` test passes without a
@@ -83,8 +83,8 @@ describe('parseFormationResourceTypeConfig', () => {
       const registrations = parse({ resource_types: [VALID_ENTRY] });
 
       expect(registrations).toHaveLength(1);
-      expect(registrations[0].name).toBe('channel');
-      expect(registrations[0].description).toBe('A messaging channel.');
+      expect(registrations[0].name).toBe('relay');
+      expect(registrations[0].description).toBe('A messaging relay.');
       expect(registrations[0].handler.url).toBe(
         'https://platform.internal/v1/formation-resources'
       );
@@ -210,18 +210,18 @@ describe('parseFormationResourceTypeConfig', () => {
     });
 
     test('rejects a non-object entry', () => {
-      rejects({ resource_types: ['channel'] }, /must be an object/);
+      rejects({ resource_types: ['relay'] }, /must be an object/);
     });
 
     test('rejects a missing or malformed name', () => {
       const { name: _dropped, ...noName } = VALID_ENTRY;
       rejects({ resource_types: [noName] }, /`name` is required/);
       rejects(
-        { resource_types: [{ ...VALID_ENTRY, name: 'Channel' }] },
+        { resource_types: [{ ...VALID_ENTRY, name: 'Relay' }] },
         /`name` must match/
       );
       rejects(
-        { resource_types: [{ ...VALID_ENTRY, name: 'my-channel' }] },
+        { resource_types: [{ ...VALID_ENTRY, name: 'my-relay' }] },
         /`name` must match/
       );
     });
@@ -240,7 +240,7 @@ describe('parseFormationResourceTypeConfig', () => {
       // built-in it meant to replace kept running.
       rejects(
         { resource_types: [{ ...VALID_ENTRY, overrides_builtin: true }] },
-        /'channel' is not a built-in formation resource type/
+        /'relay' is not a built-in formation resource type/
       );
     });
 
@@ -273,7 +273,7 @@ describe('parseFormationResourceTypeConfig', () => {
           resource_types: [
             {
               ...VALID_ENTRY,
-              handler: { secret_env: 'CHANNEL_HANDLER_SECRET' },
+              handler: { secret_env: 'RELAY_HANDLER_SECRET' },
             },
           ],
         },
@@ -636,7 +636,7 @@ describe('loadFormationResourceTypeConfig', () => {
       registrations.map((r) => {
         return r.name;
       })
-    ).toEqual(['channel']);
+    ).toEqual(['relay']);
     expect(disabledTypes).toEqual(new Set());
   });
 
@@ -683,22 +683,22 @@ describe('loadFormationResourceTypeConfig', () => {
     writeConfig({ resource_types: [VALID_ENTRY] });
     const previous = process.env[FORMATION_RESOURCE_TYPES_CONFIG_ENV];
     process.env[FORMATION_RESOURCE_TYPES_CONFIG_ENV] = configPath;
-    process.env.CHANNEL_HANDLER_SECRET = ENV.CHANNEL_HANDLER_SECRET;
+    process.env.RELAY_HANDLER_SECRET = ENV.RELAY_HANDLER_SECRET;
 
     try {
       registerSrnTypes({
         registrant: PLATFORM,
-        types: [{ type: 'channel', parents: ['project'] }],
+        types: [{ type: 'relay', parents: ['project'] }],
       });
       initFormationResourceTypes();
-      expect(getFormationModule({ resourceType: 'channel' })).toBeDefined();
-      expect(supportedResourceTypes().has('channel')).toBe(true);
+      expect(getFormationModule({ resourceType: 'relay' })).toBeDefined();
+      expect(supportedResourceTypes().has('relay')).toBe(true);
     } finally {
       // A registry mutation must never leak into another test file
       // (`.claude/rules/tests.md` — no global singleton state).
-      unregisterFormationResourceTypes({ names: ['channel'] });
-      unregisterSrnTypes({ types: ['channel'] });
-      delete process.env.CHANNEL_HANDLER_SECRET;
+      unregisterFormationResourceTypes({ names: ['relay'] });
+      unregisterSrnTypes({ types: ['relay'] });
+      delete process.env.RELAY_HANDLER_SECRET;
       if (previous === undefined) {
         delete process.env[FORMATION_RESOURCE_TYPES_CONFIG_ENV];
       } else {
@@ -706,7 +706,7 @@ describe('loadFormationResourceTypeConfig', () => {
       }
     }
 
-    expect(getFormationModule({ resourceType: 'channel' })).toBeUndefined();
+    expect(getFormationModule({ resourceType: 'relay' })).toBeUndefined();
   });
 
   test('reads the built-ins the file disables', () => {
@@ -769,22 +769,22 @@ describe('formation types are SRN types', () => {
     const [registration] = parse({ resource_types: [VALID_ENTRY] });
     expect(() => {
       registerFormationResourceTypes({ registrations: [registration] });
-    }).toThrow(/'channel': it is not an SRN type/);
-    expect(getFormationModule({ resourceType: 'channel' })).toBeUndefined();
+    }).toThrow(/'relay': it is not an SRN type/);
+    expect(getFormationModule({ resourceType: 'relay' })).toBeUndefined();
   });
 
   test('a registration naming a deployment-registered SRN type is declarable', () => {
     const [registration] = parse({ resource_types: [VALID_ENTRY] });
     registerSrnTypes({
       registrant: PLATFORM,
-      types: [{ type: 'channel', parents: ['project'] }],
+      types: [{ type: 'relay', parents: ['project'] }],
     });
     try {
       registerFormationResourceTypes({ registrations: [registration] });
-      expect(supportedResourceTypes().has('channel')).toBe(true);
+      expect(supportedResourceTypes().has('relay')).toBe(true);
     } finally {
-      unregisterFormationResourceTypes({ names: ['channel'] });
-      unregisterSrnTypes({ types: ['channel'] });
+      unregisterFormationResourceTypes({ names: ['relay'] });
+      unregisterSrnTypes({ types: ['relay'] });
     }
   });
 });
@@ -951,7 +951,7 @@ describe('parseDisabledResourceTypes', () => {
 describe('disableFormationResourceTypes', () => {
   afterEach(() => {
     enableFormationResourceTypes({ names: ['chat', 'webhook'] });
-    unregisterFormationResourceTypes({ names: ['webhook', 'channel'] });
+    unregisterFormationResourceTypes({ names: ['webhook', 'relay'] });
   });
 
   test('a disabled built-in leaves the declarable set, not the registry', () => {

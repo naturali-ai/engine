@@ -4,10 +4,8 @@ import type { AuthUser } from '../Context';
 import { db } from '../db';
 import { notFound } from '../errors';
 import { openApprovalDecision } from './decisionApprovals';
-import {
-  type DecisionRow,
-  registerDecisionSettledHandler,
-} from './decisionRecord';
+import { registerDecisionSettledHandler } from './decisionHeldWork';
+import { type DecisionRow } from './decisionRecord';
 import { claimIdempotencyKey } from './idempotencyClaim';
 import { loggableError } from './loggableError';
 import { getOrchestrationQueueDriver } from './orchestration-queue-drivers';
@@ -80,6 +78,7 @@ import {
 } from './orchestrationStartRun';
 import { kickWorker } from './orchestrationWorker';
 import { assertProjectAcceptsWork } from './projectPause';
+import { writeRunAtRest } from './tasksQueue';
 import { acceptStoredToolContext } from './toolContextCarrier';
 import {
   forWork,
@@ -244,27 +243,32 @@ const settleRun = async (args: {
   });
 
   const { runStatus, runError, output } = await resolveSettledOutput(args);
-  await updateRunRecord({
-    runRecord,
-    runStatus,
-    requiredAction,
-    runError,
-    state,
-    artifacts,
-    output,
-    traceId,
-  });
-
-  const mapped = await mapRunWithIncludes(runRecord.id as number);
-
-  const event = lifecycleEventForStatus(runStatus);
-  if (event) {
-    emitRunLifecycleEvent({
-      event,
-      projectId: runRecord.projectId as number,
-      run: mapped,
+  const mapped = await db.sequelize.transaction(async (transaction) => {
+    await updateRunRecord({
+      runRecord,
+      runStatus,
+      requiredAction,
+      runError,
+      state,
+      artifacts,
+      output,
+      traceId,
+      transaction,
     });
-  }
+    const run = await mapRunWithIncludes(runRecord.id as number, {
+      transaction,
+    });
+    const event = lifecycleEventForStatus(runStatus);
+    if (event) {
+      await emitRunLifecycleEvent({
+        event,
+        projectId: runRecord.projectId as number,
+        run,
+        transaction,
+      });
+    }
+    return run;
+  });
 
   const woken = await wakeAfterSettle({ run: runRecord });
   if (woken) return woken;
@@ -286,14 +290,19 @@ const settlePausedRun = async (args: {
   scheduledWait?: ScheduledWait;
   traceId?: string | null;
 }): Promise<MappedOrchestrationRun> => {
-  await parkPausedRun(args);
-  const mapped = await mapRunWithIncludes(args.runRecord.id as number);
-  emitRunLifecycleEvent({
-    event: 'awaitingInput',
-    projectId: args.runRecord.projectId as number,
-    run: mapped,
+  return db.sequelize.transaction(async (transaction) => {
+    await parkPausedRun({ ...args, transaction });
+    const run = await mapRunWithIncludes(args.runRecord.id as number, {
+      transaction,
+    });
+    await emitRunLifecycleEvent({
+      event: 'awaitingInput',
+      projectId: args.runRecord.projectId as number,
+      run,
+      transaction,
+    });
+    return run;
   });
-  return mapped;
 };
 
 /**
@@ -561,6 +570,7 @@ const createRunRecord = async (args: {
   wait?: boolean;
   parent?: NestedRunParent;
   idempotencyKey?: string;
+  runId?: string;
 }): Promise<InstanceType<typeof db.OrchestrationRun>> => {
   const runDepth = await resolveNewRunDepth({
     projectId: args.projectId,
@@ -568,48 +578,65 @@ const createRunRecord = async (args: {
     parent: args.parent,
   });
 
-  return db.OrchestrationRun.create({
-    orchestrationId: args.orchestration.id as number,
-    // Pin the run to the graph it starts on, so an `update-orchestration` that
-    // lands while it is parked cannot re-shape it.
-    orchestrationVersion: args.orchestration.version,
+  const authority = await storedAuthority({
+    authority: args.authority,
     projectId: args.projectId,
-    // Synchronous mode enters `running` immediately (it drives in-process);
-    // async mode enters `queued` — the run is enqueued and a worker picks it up.
-    status: args.wait ? 'running' : 'queued',
-    state: args.state,
-    activeNodes: [],
-    artifacts: args.artifacts,
-    input: args.input ?? null,
-    toolContext: args.toolContext ?? null,
-    // Written alongside `input`, never into `state`: the label is the caller's,
-    // the state is the graph's.
-    metadata: args.metadata ?? null,
-    idempotencyKey: args.idempotencyKey ?? null,
-    triggerId: args.triggerId ?? null,
-    // The run and node that spawned this one, when it is a `loop` /
-    // `sub_orchestration` child. What makes a parent's spend reachable from the
-    // parent instead of only from the project's aggregate.
-    ...resolveRunParent(args.parent),
-    orchestrationRunDepth: runDepth,
-    // Every later drive of the run, queued, woken or redriven, runs under it.
-    authority: await storedAuthority({
-      authority: args.authority,
+  });
+  const pause = await inheritedPause({
+    parentRunId: args.parent?.runId,
+    projectId: args.projectId,
+  });
+
+  return db.sequelize.transaction(async (transaction) => {
+    const run = await db.OrchestrationRun.create(
+      {
+        // Minted by the model when omitted.
+        ...(args.runId ? { publicId: args.runId } : {}),
+        orchestrationId: args.orchestration.id as number,
+        // Pin the run to the graph it starts on, so an `update-orchestration` that
+        // lands while it is parked cannot re-shape it.
+        orchestrationVersion: args.orchestration.version,
+        projectId: args.projectId,
+        // Synchronous mode enters `running` immediately (it drives in-process);
+        // async mode enters `queued` — the run is enqueued and a worker picks it up.
+        status: args.wait ? 'running' : 'queued',
+        state: args.state,
+        activeNodes: [],
+        artifacts: args.artifacts,
+        input: args.input ?? null,
+        toolContext: args.toolContext ?? null,
+        // Written alongside `input`, never into `state`: the label is the caller's,
+        // the state is the graph's.
+        metadata: args.metadata ?? null,
+        idempotencyKey: args.idempotencyKey ?? null,
+        triggerId: args.triggerId ?? null,
+        // The run and node that spawned this one, when it is a `loop` /
+        // `sub_orchestration` child. What makes a parent's spend reachable from the
+        // parent instead of only from the project's aggregate.
+        ...resolveRunParent(args.parent),
+        orchestrationRunDepth: runDepth,
+        // Every later drive of the run, queued, woken or redriven, runs under it.
+        authority,
+        // A child of a paused parent is born paused, so it parks at its own first
+        // checkpoint rather than running a whole graph its parent was already
+        // stopped from entering. The tree walk at pause time cannot reach
+        // it — this row does not exist yet then.
+        ...pause,
+        startedAt: new Date(),
+        // In `wait` mode the run is `running` immediately, so acquire a lease so the
+        // reaper can reclaim it if this driver crashes before the first checkpoint.
+        // A `queued` run holds no lease until a worker claims and drives it.
+        leaseExpiresAt: args.wait ? newLeaseExpiry() : null,
+      },
+      { transaction }
+    );
+    await emitRunLifecycleEvent({
+      event: 'started',
       projectId: args.projectId,
-    }),
-    // A child of a paused parent is born paused, so it parks at its own first
-    // checkpoint rather than running a whole graph its parent was already
-    // stopped from entering. The tree walk at pause time cannot reach
-    // it — this row does not exist yet then.
-    ...(await inheritedPause({
-      parentRunId: args.parent?.runId,
-      projectId: args.projectId,
-    })),
-    startedAt: new Date(),
-    // In `wait` mode the run is `running` immediately, so acquire a lease so the
-    // reaper can reclaim it if this driver crashes before the first checkpoint.
-    // A `queued` run holds no lease until a worker claims and drives it.
-    leaseExpiresAt: args.wait ? newLeaseExpiry() : null,
+      run: await mapRunWithIncludes(run.id as number, { transaction }),
+      transaction,
+    });
+    return run;
   });
 };
 
@@ -675,6 +702,9 @@ export type StartOrchestrationRunArgs = {
   // route sets it; every platform-started run has no ambiguous timeout to
   // recover from.
   idempotencyKey?: string;
+  // The id the run takes, minted beforehand by a starter that must find its run
+  // again: a second start under it is refused by the unique index.
+  runId?: string;
 };
 
 export const startOrchestrationRun = async (
@@ -726,17 +756,11 @@ export const startOrchestrationRun = async (
       wait: args.wait,
       parent: args.parent,
       idempotencyKey: args.idempotencyKey,
+      runId: args.runId,
     },
   });
   if ('replayed' in claimed) return claimed.replayed;
   const runRecord = claimed.created;
-
-  const startMapped = await mapRunWithIncludes(runRecord.id as number);
-  emitRunLifecycleEvent({
-    event: 'started',
-    projectId: effectiveProjectId,
-    run: startMapped,
-  });
 
   // Surface the run id before any (blocking, in `wait` mode) execution begins,
   // so a caller can record it while the run is still in flight.
@@ -770,6 +794,9 @@ export const startOrchestrationRun = async (
     });
   }
 
+  // Read before the enqueue: the answer is the run as it was admitted.
+  const queued = await mapRunWithIncludes(runRecord.id as number);
+
   // Durable mode: no node executes inside this request; a worker claims the
   // task and drives the run. `kickWorker` lets a single-process deployment
   // start draining without a separate worker.
@@ -779,7 +806,7 @@ export const startOrchestrationRun = async (
   });
   kickWorker();
 
-  return startMapped;
+  return queued;
 };
 
 /**
@@ -815,7 +842,7 @@ const runAuthority = (args: {
 const failRunOrchestrationGone = async (args: {
   run: InstanceType<typeof db.OrchestrationRun>;
 }): Promise<void> => {
-  await args.run.update({
+  const values = {
     status: 'failed',
     error: { code: 'ORCHESTRATION_NOT_FOUND', message: 'Orchestration gone' },
     wakeAt: null,
@@ -826,6 +853,12 @@ const failRunOrchestrationGone = async (args: {
     // would only park a credential — possibly a resolved secret plaintext, if
     // a trigger started the run — at rest.
     toolContext: null,
+  };
+  await writeRunAtRest({
+    runDbId: args.run.id as number,
+    write: (transaction) => {
+      return args.run.update(values, { transaction });
+    },
   });
 };
 

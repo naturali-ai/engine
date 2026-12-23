@@ -236,7 +236,7 @@ export const ERROR_CODES = {
   GENERATION_ABORTED: {
     httpStatus: 409,
     description:
-      'A running generation segment was stopped because the work waiting on it stopped waiting: a `builtin` call whose generation segment was abandoned (a deadline, a lease lost, a superseding request), or a session turn superseded by a newer request. The model call and every tool call it was waiting on stop with it.',
+      'A running generation segment was stopped because the work waiting on it stopped waiting: a `builtin` call whose generation segment was abandoned (a deadline, a lease lost, a superseding request), or a session turn superseded by a newer request. The model call and every tool call it was waiting on stop with it. Also a background generation whose content was purged before it started, which never starts.',
   },
   SESSION_EXPIRED: {
     httpStatus: 410,
@@ -331,7 +331,7 @@ export const ERROR_CODES = {
   AGENT_HAS_DEPENDENTS: {
     httpStatus: 409,
     description:
-      "The agent is referenced by one or more generations, traces, deciders, accepted shares or ingestion rules and cannot be deleted. `meta.decider_count` names the deciders, which block deletion even under `force=true` and must be deleted or repointed first; generations, traces, accepted shares (`meta.accepted_share_count`) and its own project's ingestion rules (`meta.ingestion_rule_count`) block only until `force=true`, which revokes the shares and leaves the rules naming a converter that is gone.",
+      "The agent is referenced by one or more generations, traces, deciders, accepted shares, ingestion rules, channels, channel routes or addresses and cannot be deleted. `meta.decider_count` names the deciders, which block deletion even under `force=true` and must be deleted or repointed first; generations, traces, accepted shares (`meta.accepted_share_count`), its own project's ingestion rules (`meta.ingestion_rule_count`) and what a channel answers with it (`meta.channel_action_count`) block only until `force=true`, which revokes the shares and leaves the rules and channels naming an agent that is gone.",
   },
   DECIDER_AGENT_NOT_TOOL_LESS: {
     httpStatus: 400,
@@ -831,6 +831,91 @@ export const ERROR_CODES = {
     description:
       'The memory rule configuration is invalid (e.g. agent_id and tool_id are both set, `on` is not a supported event, the built-in extractor is bound to conversation_messages.generated, an extractor override is combined with a handler, or source_agent_ids is not an array of agent ids).',
   },
+  MEMORY_RULE_INTERRUPTED: {
+    httpStatus: 500,
+    description:
+      'Recorded on a generation, under the rule in `extraction`, never returned by a request: the worker running the rule stopped after calling its handler and before recording the answer, or at every attempt to run it. A handler that was called is not called again, so its model is not billed twice. The counts beside the error are the facts written before it.',
+  },
+  UNKNOWN_CHANNEL_KIND: {
+    httpStatus: 400,
+    description:
+      'The channel `kind` is not one this deployment connects. `meta.kinds` lists those it does.',
+  },
+  CHANNEL_PROVIDER_UNAVAILABLE: {
+    httpStatus: 502,
+    description:
+      'The channel’s provider gave no usable response, or asked to try again. Connecting or updating a channel answers it and stores nothing; for an answer to a contact it is recorded on `channels.delivery_failed` once the resends are over; `meta.provider_status` is the status it gave, null for none.',
+  },
+  CHANNEL_POST_REJECTED: {
+    httpStatus: 502,
+    description:
+      'The channel’s provider refused an answer for good, so it was not resent. Recorded on `channels.delivery_failed`; `meta.provider_status` is the status it gave.',
+  },
+  CHANNEL_CONNECTION_REFUSED: {
+    httpStatus: 502,
+    description:
+      'The channel’s provider refuses the connection it receives messages on, which stays closed until the channel is updated. Recorded on the channel’s `connection_error`; `meta.reason` tells the causes apart and `meta.provider_code` is the provider’s own.',
+  },
+  CHANNEL_TURN_UNANSWERED: {
+    httpStatus: 504,
+    description:
+      'A channel’s turn waited on tool outputs that no client submitted in time, so the contact read the channel’s error line.',
+  },
+  CHANNEL_CREDENTIALS_REJECTED: {
+    httpStatus: 400,
+    description:
+      'The provider does not accept the channel’s credentials, or not for the account its `config` names. `meta.field` is what to correct.',
+  },
+  CHANNEL_PROVISIONING_FAILED: {
+    httpStatus: 502,
+    description:
+      'The channel’s provider refused to register what the channel needs there, so the channel was not kept. `meta.provider_status` is the status it gave.',
+  },
+  CHANNEL_KEY_REGISTRATION_LIMITED: {
+    httpStatus: 429,
+    description:
+      'The channel’s provider takes no more encryption keys of the account for now, so the channel was not kept. `meta.reset_at` is when it takes the next, if it says.',
+  },
+  CHANNEL_ALREADY_CONNECTED: {
+    httpStatus: 409,
+    description:
+      'A channel is already connected to this provider account; an account connects one channel, in any project.',
+  },
+  UNKNOWN_SURFACE: {
+    httpStatus: 400,
+    description:
+      "A channel route's `surface` is not one the channel's kind has. `meta.surfaces` lists them.",
+  },
+  UNKNOWN_PREDICATE: {
+    httpStatus: 400,
+    description:
+      "A channel route's `match` names a predicate the channel's kind does not match on, or gives one a value it does not take. `meta.predicate` names it.",
+  },
+  UNKNOWN_CONFIG_KEY: {
+    httpStatus: 400,
+    description:
+      "A channel action's `config` holds a key the channel's kind does not read for that action, a dotted key, or a value of the wrong shape. `meta.key` names it.",
+  },
+  ROUTE_CONFLICT: {
+    httpStatus: 409,
+    description:
+      'Another active route of the channel has the same `surface` and `match`, so one of them would never answer. `meta.channel_route_id` names it.',
+  },
+  SENDER_ROUTE_AGENT_MISMATCH: {
+    httpStatus: 400,
+    description:
+      'On a surface several people write in, a route chosen by who sends would move a conversation to another agent. `meta` carries the `surface` and the `action` and `agent_id` the conversation can also reach.',
+  },
+  ACTOR_MINTED_FOR_ADDRESS: {
+    httpStatus: 409,
+    description:
+      'The actor was created for another address or channel conversation, which deletes it when it goes; an address binds only an actor of your own.',
+  },
+  CHANNEL_IMPORT_CONFLICT: {
+    httpStatus: 409,
+    description:
+      'A channel import names an id something else holds, a channel already at work, or a session or actor another conversation or address holds. `meta` names it.',
+  },
   INGESTION_RULE_GLOB_CONFLICT: {
     httpStatus: 409,
     description:
@@ -986,7 +1071,8 @@ export const ERROR_CODES = {
   },
   HOOK_PAYLOAD_TOO_LARGE: {
     httpStatus: 413,
-    description: 'The inbound hook request body exceeds the 1 MiB limit.',
+    description:
+      'The inbound hook request body exceeds its limit: 4 MiB for a channel, 1 MiB for any other hook.',
   },
   HOOK_INVALID_JSON: {
     httpStatus: 400,
@@ -1137,7 +1223,7 @@ export const ERROR_CODES = {
   PLAYBOOK_EXECUTION_INTERRUPTED: {
     httpStatus: 500,
     description:
-      "Recorded on an execution, never returned by a request: the process running the node's agent, tool or decider stopped before it settled. It is not run again on its own, so a call with side effects never runs twice; run the node again.",
+      "Recorded on an execution, never returned by a request: the worker running the node's agent, tool or decider stopped after it started and before it settled. It is not run again on its own, so a call with side effects never runs twice; run the node again.",
   },
   PLAYBOOK_CASE_PAUSED: {
     httpStatus: 409,
@@ -1181,7 +1267,7 @@ export const ERROR_CODES = {
   PLAYBOOK_EXPORT_INTERRUPTED: {
     httpStatus: 500,
     description:
-      'Recorded on an export, never returned by a request: the process rendering it stopped before it settled. It is not rendered again on its own; export the node again.',
+      'Recorded on an export, never returned by a request: the worker rendering it stopped after calling its tool and before it settled. It is not rendered again on its own; export the node again.',
   },
   PLAYBOOK_CASE_BUSY: {
     httpStatus: 409,
@@ -1281,7 +1367,7 @@ export const ERROR_CODES = {
   TRIGGER_FIRING_ABANDONED: {
     httpStatus: 500,
     description:
-      "An event firing was interrupted without reaching a result, repeatedly, and is not attempted again. `meta.attempts` is how many starts it had. It appears as a firing's recorded `error`, never as a response: by the time it is written there is nobody left to answer.",
+      "A firing was interrupted without reaching a result and is not attempted again: repeatedly before its target started, or once after a tool or workflow target did (`meta.target_started`), which may then have taken effect. `meta.attempts` is how many starts it had. It appears as a firing's recorded `error`, never as a response: by the time it is written there is nobody left to answer.",
   },
   VERSION_CONFLICT: {
     httpStatus: 409,
@@ -1345,7 +1431,7 @@ export const ERROR_CODES = {
   QUOTA_EXCEEDED: {
     httpStatus: 429,
     description:
-      'An enforced quota has been exceeded for the request scope. The response carries a `Retry-After` header (seconds until the window resets) and a `meta` block naming the breached quota, metric, limit, window, and reset time; a `runs` breach adds `used`, and an organization breach names no quota. A `triggers` breach has no window: it carries `used` and no `Retry-After`, and deleting a trigger clears it.',
+      'An enforced quota has been exceeded for the request scope. The response carries a `Retry-After` header (seconds until the window resets) and a `meta` block naming the breached quota, metric, limit, window, and reset time; a `runs` breach adds `used`, and an organization breach names no quota. A `triggers` breach has no window: it carries `used` and no `Retry-After`, and deleting a trigger clears it. A `channels` breach is the same, and disabling a channel clears it.',
   },
   QUOTA_UNENFORCEABLE: {
     httpStatus: 409,

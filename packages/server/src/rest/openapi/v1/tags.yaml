@@ -79,6 +79,21 @@ components:
         unset leaves the field out.
       example: { team: 'finance', env: 'prod' }
   parameters:
+    SystemTagsQuery:
+      name: system_tags
+      in: query
+      required: false
+      description: >
+        Filter by the platform's tag pairs, written `key:value` as `tags`
+        is. A session a channel opened carries `channel` and `address`.
+      schema:
+        type: array
+        items:
+          type: string
+      style: form
+      explode: true
+      example:
+        - channel:chan_V1StGXR8Z5jdHi6B
     TagsQuery:
       name: tags
       in: query

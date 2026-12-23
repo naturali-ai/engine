@@ -2,8 +2,14 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 import { db } from 'src/db';
 
-import { emitDependencyMoments } from './taskDependencyMoments';
+import { emitEvents } from './eventBus';
+import {
+  dependencyMomentsEvents,
+  fireDependencyMoments,
+} from './taskDependencyMoments';
 import { freedAmong, unheldAmong } from './taskReadiness';
+import { discardTaskDeadlines } from './tasksDeadlines';
+import { discardTaskDispatch } from './tasksQueue';
 
 const log = createDebug('naturali-engine:tasks');
 
@@ -29,8 +35,11 @@ export const deleteTask = async (args: { id: string }) => {
       attributes: ['dependsOnTaskId'],
       transaction: t,
     });
+    const taskIds = [task.id as number];
+    await discardTaskDispatch({ taskIds, transaction: t });
+    await discardTaskDeadlines({ taskIds, transaction: t });
     await task.destroy({ transaction: t });
-    if (task.status !== 'open') return { freed: [], unheld: [] };
+    if (task.status !== 'open') return null;
     const freed = await freedAmong({
       candidateIds: dependents.map((edge) => {
         return edge.taskId;
@@ -43,12 +52,17 @@ export const deleteTask = async (args: { id: string }) => {
       }),
       transaction: t,
     });
-    return { freed, unheld };
+    const left = {
+      freed,
+      unheld,
+      projectId: task.projectId as number,
+      cause: { task_id: task.publicId, state: task.state },
+    };
+    await emitEvents({
+      events: await dependencyMomentsEvents({ ...left, transaction: t }),
+      transaction: t,
+    });
+    return left;
   });
-  await emitDependencyMoments({
-    ...moments,
-    projectId: task.projectId as number,
-    cause: { task_id: task.publicId, state: task.state },
-    chainDepth: 0,
-  });
+  if (moments) await fireDependencyMoments({ ...moments, chainDepth: 0 });
 };

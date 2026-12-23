@@ -7,6 +7,7 @@
  * and the formation module must never drift apart on what a valid quota is.
  */
 
+import { isModuleBuiltIn } from './optionalModules';
 import { validateMeterType } from './quotaMeterScope';
 import { validateOnUnpriced } from './quotaPricingPosture';
 import { validateProviderSelector } from './quotaProviderSelector';
@@ -27,6 +28,7 @@ export const QUOTA_METRICS = [
   'storage_bytes',
   'runs',
   'triggers',
+  'channels',
 ] as const;
 export const QUOTA_MODES = ['enforce', 'monitor'] as const;
 
@@ -35,7 +37,19 @@ export const QUOTA_MODES = ['enforce', 'monitor'] as const;
  * inside a window and empties when it rolls; a stock is what the project holds
  * right now, so it carries `window: 'current'` and none of the window math.
  */
-export const QUOTA_STOCK_METRICS = ['storage_bytes', 'triggers'] as const;
+export const QUOTA_STOCK_METRICS = [
+  'storage_bytes',
+  'triggers',
+  'channels',
+] as const;
+
+/** The stock metrics that count records (`quotaRecordCount.ts`). */
+const RECORD_COUNT_METRICS = [
+  'triggers',
+  'channels',
+] as const satisfies readonly (typeof QUOTA_STOCK_METRICS)[number][];
+
+export type RecordCountMetric = (typeof RECORD_COUNT_METRICS)[number];
 
 export type QuotaScope = (typeof QUOTA_SCOPES)[number];
 export type QuotaMetric = (typeof QUOTA_METRICS)[number];
@@ -50,13 +64,19 @@ export const isOneOf = <T extends readonly string[]>(
   );
 };
 
+export const isRecordCountMetric = (
+  metric: string
+): metric is RecordCountMetric => {
+  return isOneOf(RECORD_COUNT_METRICS, metric);
+};
+
 export const isStockMetric = (metric: QuotaMetric): boolean => {
   return (QUOTA_STOCK_METRICS as readonly string[]).includes(metric);
 };
 
 /**
  * `limit` must be a number > 0. For every metric but `cost_usd` it must be a
- * positive integer — requests, tokens, bytes, runs and triggers are counted in whole
+ * positive integer — requests, tokens, bytes, runs and records are counted in whole
  * units; fractional limits are valid only for money.
  */
 export const validateQuotaLimit = (args: {
@@ -101,6 +121,7 @@ export const validateQuotaLimit = (args: {
  *   projects.
  * - `triggers` counts the trigger records of the project, or of every project
  *   of the organization.
+ * - `channels` counts the active channels of the same two.
  *
  * Widening a row here is backward-compatible; narrowing one is not.
  */
@@ -111,6 +132,7 @@ const SCOPES_BY_METRIC: Record<QuotaMetric, readonly QuotaScope[]> = {
   storage_bytes: ['project', 'organization'],
   runs: ['project', 'organization'],
   triggers: ['project', 'organization'],
+  channels: ['project', 'organization'],
 };
 
 /** The organization metrics whose breach is found in a project's work, and recorded there. */
@@ -120,7 +142,7 @@ const ORGANIZATION_MONITORED_METRICS = ['runs', 'cost_usd'];
  * An organization's `runs` or `cost_usd` quota delivers its `quotas.exceeded`
  * event and monitor audit entry in the project whose work crossed it. Any other
  * organization quota has no project to record a breach in, so a `monitor`
- * one would record nothing. A `triggers` quota records no breach anywhere.
+ * one would record nothing. A record count records no breach anywhere.
  */
 export const validateQuotaMode = (args: {
   scope: string;
@@ -128,8 +150,8 @@ export const validateQuotaMode = (args: {
   mode: QuotaMode;
 }): string | null => {
   if (args.mode === 'enforce') return null;
-  if (args.metric === 'triggers') {
-    return 'mode must be "enforce" for metric "triggers".';
+  if (isRecordCountMetric(args.metric)) {
+    return `mode must be "enforce" for metric "${args.metric}".`;
   }
   return args.scope === 'organization' &&
     !ORGANIZATION_MONITORED_METRICS.includes(args.metric)
@@ -159,6 +181,13 @@ const validateQuotaWindow = (args: {
     : `window must be one of ${QUOTA_WINDOWS.join(' / ')}.`;
 };
 
+/** Every metric but one counting records of a module the deployment leaves off. */
+const availableMetrics = (): QuotaMetric[] => {
+  return QUOTA_METRICS.filter((metric) => {
+    return metric !== 'channels' || isModuleBuiltIn(metric);
+  });
+};
+
 /**
  * Validates the immutable shape of a quota at create time. Returns a message on
  * the first problem, or `null` when valid. Pure — shared as the single source of
@@ -178,8 +207,9 @@ export const validateQuotaShape = (args: {
   if (!isOneOf(QUOTA_SCOPES, args.scope)) {
     return `scope must be one of ${QUOTA_SCOPES.join(' / ')}.`;
   }
-  if (!isOneOf(QUOTA_METRICS, args.metric)) {
-    return `metric must be one of ${QUOTA_METRICS.join(' / ')}.`;
+  const metrics = availableMetrics();
+  if (!isOneOf(metrics, args.metric)) {
+    return `metric must be one of ${metrics.join(' / ')}.`;
   }
   const windowError = validateQuotaWindow({
     metric: args.metric,

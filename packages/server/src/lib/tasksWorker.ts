@@ -1,0 +1,78 @@
+/** What runs the items a task keeps on the internal queue. */
+import { runWithCausationChain } from './eventCausation';
+import { type QueueItem, registerQueue } from './queue';
+import {
+  abandonStateAutomation,
+  runStateAutomation,
+  settleRunWait,
+} from './tasksAutomation';
+import { passTaskDeadline, taskDeadlineQueue } from './tasksDeadlines';
+import {
+  readDispatchPayload,
+  readRunWaitPayload,
+  taskDispatchQueue,
+  taskRunWaitQueue,
+} from './tasksQueue';
+
+/** Claimed per drain; a dispatch may hold its place for as long as a turn. */
+const BATCH = 20;
+const DISPATCH_INTERVAL_MS = 1000;
+const RETRY_BASE_MS = 5000;
+const RETRY_MAX_MS = 300_000;
+
+const batch = () => {
+  return BATCH;
+};
+
+const retryDelayMs = ({ failures }: { failures: number }) => {
+  return Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS);
+};
+
+const abandon = ({ item }: { item: QueueItem }) => {
+  return abandonStateAutomation({ payload: readDispatchPayload(item.payload) });
+};
+
+registerQueue({
+  queue: taskDispatchQueue,
+  handle: ({ item }) => {
+    const payload = readDispatchPayload(item.payload);
+    return runWithCausationChain({
+      chain: payload.causationChain,
+      fn: () => {
+        return runStateAutomation({ payload, item });
+      },
+    });
+  },
+  retryDelayMs,
+  onFailed: abandon,
+  worker: { batch, intervalMs: DISPATCH_INTERVAL_MS },
+});
+
+registerQueue({
+  queue: taskRunWaitQueue,
+  handle: ({ item }) => {
+    const wait = readRunWaitPayload(item.payload);
+    return runWithCausationChain({
+      chain: wait.causationChain,
+      fn: () => {
+        return settleRunWait({ wait });
+      },
+    });
+  },
+  retryDelayMs,
+  onFailed: abandon,
+  worker: { batch, intervalMs: DISPATCH_INTERVAL_MS },
+});
+
+registerQueue({
+  queue: taskDeadlineQueue,
+  handle: ({ item }) => {
+    return passTaskDeadline({ payload: item.payload });
+  },
+  retryDelayMs,
+  worker: {
+    batch,
+    intervalMs: 5000,
+    intervalEnv: 'TASKS_SCHEDULER_INTERVAL_MS',
+  },
+});

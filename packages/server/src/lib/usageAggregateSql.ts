@@ -1,4 +1,5 @@
 import { db } from '../db';
+import type { Transaction } from './dbTransaction';
 import {
   asSqlRow,
   readSqlCount,
@@ -263,9 +264,11 @@ export const bucketKeyOf = (args: {
 const runQuery = async (args: {
   sql: string;
   replacements: Record<string, unknown>;
+  transaction?: Transaction;
 }): Promise<Array<Record<string, unknown>>> => {
   const [rows] = await db.sequelize.query(args.sql, {
     replacements: args.replacements,
+    transaction: args.transaction,
   });
   return rows.map(asSqlRow);
 };
@@ -357,7 +360,7 @@ const readDistinctCounts = (
  */
 export const loadWindowTotals = async (
   filter: EventFilter,
-  options?: { distinct?: boolean }
+  options?: { distinct?: boolean; transaction?: Transaction }
 ): Promise<{
   costUsd: string | null;
   eventCount: number;
@@ -369,6 +372,7 @@ export const loadWindowTotals = async (
     sql: `SELECT ${windowTotalsSelect({ distinct })}
             FROM "${EVENT_TABLE}" e
            WHERE ${where.sql}`,
+    transaction: options?.transaction,
     replacements: where.replacements,
   });
   const row = rows[0];
@@ -382,7 +386,8 @@ export const loadWindowTotals = async (
 
 /** Every `(component, unit)` measured in the window, summed exactly by Postgres. */
 export const loadWindowComponents = async (
-  filter: EventFilter
+  filter: EventFilter,
+  options?: { transaction?: Transaction }
 ): Promise<ComponentSum[]> => {
   const where = eventFilter(filter);
   const rows = await runQuery({
@@ -394,6 +399,7 @@ export const loadWindowComponents = async (
             JOIN "${EVENT_TABLE}" e ON e."id" = c."usage_event_id"
            WHERE ${where.sql}
            GROUP BY c."component", c."unit"`,
+    transaction: options?.transaction,
     replacements: where.replacements,
   });
   return rows.map((row) => {

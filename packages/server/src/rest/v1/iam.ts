@@ -1,9 +1,14 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
+import { actsForOf } from 'src/lib/actsFor';
 import { callerDenied } from 'src/lib/authorizationDenial';
 import { issueCallerContextToken } from 'src/lib/callerContextTokens';
 import { checkIamPermission } from 'src/lib/iamCheck';
 import { assertIamTokenIssuer, createIamToken } from 'src/lib/iamTokens';
+import {
+  assertAttachableAction,
+  attachPolicies,
+} from 'src/lib/policyAttachments';
 import { revokePrincipal } from 'src/lib/principalRevocations';
 import { projectSrn } from 'src/lib/srnNames';
 import { isReservedPrefixKey } from 'src/lib/toolContext';
@@ -50,6 +55,48 @@ iamRouter.post('/iam/check', async (ctx: Context) => {
     keys: body.context?.keys,
   });
   discardAuthorizationChecks(ctx);
+});
+
+/**
+ * @openapi
+ * Managed via packages/server/src/rest/openapi/v1/iam.yaml
+ */
+iamRouter.get('/iam/caller', async (ctx: Context) => {
+  requireAuth(ctx);
+  ctx.body = { acts_for: actsForOf(ctx.authUser) };
+});
+
+/**
+ * @openapi
+ * Managed via packages/server/src/rest/openapi/v1/iam.yaml
+ */
+iamRouter.put('/iam/policy-attachments', async (ctx: Context) => {
+  requireAuth(ctx);
+  const { authUser } = ctx;
+  const body = ctx.request.body as {
+    action?: unknown;
+    resource?: unknown;
+    context?: { tags?: unknown; keys?: unknown };
+    policy_ids?: unknown;
+  };
+  assertAttachableAction(body.action);
+  const { allowed } = await checkIamPermission({
+    isAllowed: authUser.isAllowed,
+    isAllowedOnOrganization: authUser.isAllowedOnOrganization,
+    action: body.action,
+    resource: body.resource,
+    tags: body.context?.tags,
+    keys: body.context?.keys,
+  });
+  const resource = body.resource as string;
+  if (!allowed) {
+    throw callerDenied({ authUser, action: body.action as string, resource });
+  }
+  ctx.body = await attachPolicies({
+    resource,
+    policyIds: body.policy_ids,
+    writer: authUser,
+  });
 });
 
 /** The key issuing a token, its refusal recorded as `action`'s. */

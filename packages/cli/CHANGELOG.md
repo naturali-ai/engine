@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.195.0](https://github.com/naturali-ai/engine/compare/v0.194.3...v0.195.0) (2026-12-22)
+
+* chore(deps)!: update @inquirer/input and @inquirer/password to 7.0.1 (#2665) ([fb920a6](https://github.com/naturali-ai/engine/commit/fb920a6a14f33cf8a9a795f6324bcb46b1a16efa)), references [#2665](https://github.com/naturali-ai/engine/issues/2665)
+
+### BREAKING CHANGES
+
+* @naturali/engine-cli needs Node ^22.22.2 || ^24.15.0 || >=26.0.0
+
 ## [0.194.3](https://github.com/naturali-ai/engine/compare/v0.194.2...v0.194.3) (2026-12-22)
 
 **Note:** Version bump only for package @naturali/engine-cli

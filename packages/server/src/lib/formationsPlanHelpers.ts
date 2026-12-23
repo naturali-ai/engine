@@ -14,6 +14,7 @@ import {
 import {
   clearablePropertiesOf,
   getFormationModule,
+  ownAppliedProperties,
 } from './formationsRegistry';
 import { collectDeletionBlockers } from './formationsTeardown';
 import type { PlanChange, ResourceDeclaration } from './formationsTypes';
@@ -107,7 +108,10 @@ export const planResourceChange = async (args: {
     };
   }
 
-  const lastApplied = lastAppliedProperties ?? {};
+  const lastApplied = ownAppliedProperties({
+    resourceType: decl.type,
+    lastApplied: lastAppliedProperties,
+  });
   const comparison = propertyComparisonFor({
     declared: { type: decl.type, properties: resolvedProperties },
     deployed: args.deployed,

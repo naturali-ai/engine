@@ -232,6 +232,8 @@ export const writeAssertedMemory = async <
   T extends InstanceType<(typeof db)['Memory']>,
 >(args: {
   write: (options: { transaction: Transaction }) => Promise<T>;
+  /** Stores the write's event, in its transaction. */
+  announce: (written: { memory: T; transaction: Transaction }) => Promise<void>;
   assertion: MemoryAssertionRecord;
 }): Promise<T> => {
   const { assertion } = args;
@@ -266,6 +268,7 @@ export const writeAssertedMemory = async <
       },
       { transaction }
     );
+    await args.announce({ memory, transaction });
     return memory;
   });
 };

@@ -3,13 +3,15 @@ import { EventEmitter } from 'node:events';
 
 import { db } from '../db';
 import { outliveCaller } from './callerSignal';
+import type { Transaction } from './dbTransaction';
 import { currentCausationChain } from './eventCausation';
+import { type EventDropStage, recordDroppedEvent } from './eventDrops';
+import { dispatchStoredEvents, storeEvents } from './eventOutbox';
 import {
   type EventPlacement,
   eventResourceName,
   readEventPlacement,
 } from './eventPlacement';
-import { loggableError } from './loggableError';
 import type {
   EventResourceType,
   NaturaliEngineEventName,
@@ -34,58 +36,6 @@ export type {
   NaturaliEngineEventTypeFor,
   NaturaliEngineResourceType,
 } from './naturaliEngineEvents';
-
-/**
- * The points between a committed domain write and a durable delivery row where
- * an event can still be lost, and where a failure is therefore never silent.
- *
- * Each stage is a database read or write that the pipeline retries (see
- * {@link retryTransient}); this counter records the events that did not survive
- * even that. Without it — a bare `catch {}`, a swallowed rejection — a lost
- * event is indistinguishable from an event nobody subscribed to.
- */
-export type EventDropStage =
-  | 'project_lookup'
-  | 'webhook_lookup'
-  | 'delivery_write'
-  | 'activity_write'
-  | 'trigger_lookup'
-  | 'policy_lookup'
-  | 'exception_file'
-  | 'memory_rule_dispatch'
-  | 'playbook_execution_settle'
-  | 'generation_lookup'
-  | 'record_lookup'
-  | 'placement';
-
-const droppedEvents = new Map<EventDropStage, number>();
-
-/**
- * Records an event the pipeline could not recover, on the one path where the
- * operation that produced it has already committed and cannot be failed.
- *
- * Logged through `console.error` rather than `log`: `debug` output is disabled
- * in production, so a `debug`-only line would leave silent loss silent (`db.ts`
- * makes the same call for the same reason).
- */
-export const recordDroppedEvent = (args: {
-  stage: EventDropStage;
-  type: string;
-  resourceId: string;
-  error: unknown;
-}): void => {
-  droppedEvents.set(args.stage, (droppedEvents.get(args.stage) ?? 0) + 1);
-  // eslint-disable-next-line no-console
-  console.error(
-    `event dropped at ${args.stage}: ${args.type} (${args.resourceId})`,
-    loggableError(args.error)
-  );
-};
-
-/** How many events this process has dropped at a stage. */
-export const droppedEventCount = (args: { stage: EventDropStage }): number => {
-  return droppedEvents.get(args.stage) ?? 0;
-};
 
 /**
  * Runs a fire-and-forget subscriber write with {@link retryTransient}, and
@@ -154,11 +104,12 @@ export interface NaturaliEngineEvent {
    */
   causationChain?: readonly string[];
   /**
-   * The turn's assistant text, on `generations.completed` only, for the
-   * memory rule dispatcher. In-process: no subscriber serializes it, and a
-   * zero-retention turn stores no reply anywhere else.
+   * The turn's assistant text, on `generations.completed` only, for the memory
+   * rules. No other subscriber stores or serializes it.
    */
   assistantContent?: string;
+  /** The turn's content may be written nowhere, `assistantContent` included. */
+  zeroRetention?: boolean;
 }
 
 /**
@@ -167,9 +118,11 @@ export interface NaturaliEngineEvent {
  */
 export const resolveProjectPublicId = async (args: {
   projectId: number;
+  transaction?: Transaction | null;
 }): Promise<string> => {
   const project = await db.Project.findByPk(args.projectId, {
     attributes: ['publicId'],
+    transaction: args.transaction ?? undefined,
   });
   return project?.publicId ?? '';
 };
@@ -178,23 +131,91 @@ class NaturaliEngineEventBus extends EventEmitter {}
 
 const eventBus = new NaturaliEngineEventBus();
 
-/** Subscribers' work outlives the emitter: it starts outside its caller. */
-export const emitEvent = (event: NaturaliEngineEvent) => {
+/**
+ * Announces events whose write is committed: to this process's followers, and
+ * to the durable subscribers' queues, which hold them already. Their work
+ * outlives the emitter: it starts outside its caller.
+ */
+const announce = (events: readonly NaturaliEngineEvent[]): void => {
   outliveCaller(() => {
-    return eventBus.emit('naturali-engine:event', event);
+    for (const event of events) eventBus.emit('naturali-engine:event', event);
+    dispatchStoredEvents(events);
   });
 };
 
 /**
- * Subscribes to the bus. Pass `types` to declare which events the subscriber
+ * Runs `run` once the outermost transaction commits, a savepoint's own end not
+ * counting. The commit waits for it, so it never rejects.
+ */
+export const onCommitted = (args: {
+  transaction: Transaction;
+  run: () => void | Promise<void>;
+}): void => {
+  // Sequelize runs a savepoint's hooks when the savepoint ends; its types omit
+  // the `parent` that tells one.
+  const { parent } = args.transaction as Transaction & { parent?: Transaction };
+  args.transaction.afterCommit(() => {
+    if (!parent) return args.run();
+    onCommitted({ transaction: parent, run: args.run });
+  });
+};
+
+/**
+ * What every emit takes: the transaction of the write the event announces, so
+ * the two commit or roll back together. `null` is an event no write can carry;
+ * it is stored on its own, and one that cannot be is counted, never thrown.
+ * `tests/harness/eventSubscribers.test.mjs` lists each such site.
+ */
+export type EmitTransaction = { transaction: Transaction | null };
+
+/** Stores the events for the durable subscribers, then announces them. */
+export const emitEvents = async (
+  args: { events: readonly NaturaliEngineEvent[] } & EmitTransaction
+): Promise<void> => {
+  const { events, transaction } = args;
+  if (events.length === 0) return;
+  if (transaction) {
+    await storeEvents({ events, transaction });
+    onCommitted({
+      transaction,
+      run: () => {
+        announce(events);
+      },
+    });
+    return;
+  }
+  try {
+    await retryTransient({
+      label: 'emitEvents.storeEvents',
+      operation: () => {
+        return db.sequelize.transaction((own) => {
+          return storeEvents({ events, transaction: own });
+        });
+      },
+    });
+  } catch (error) {
+    for (const event of events) {
+      recordDroppedEvent({
+        stage: 'event_store',
+        type: event.type,
+        resourceId: event.resourceId,
+        error,
+      });
+    }
+  }
+  announce(events);
+};
+
+/**
+ * Follows the bus from memory: a process that stops tells its followers
+ * nothing. What must act on an event is a durable subscriber instead
+ * (`eventOutbox.ts`). Pass `types` to declare which events the subscriber
  * cares about; omit it to receive every event.
  *
  * The filter is here rather than in each subscriber because the names it takes
  * are checked against the registry: a renamed event breaks the subscription at
  * compile time, where a hand-rolled `if (event.type === '…')` silently stops
- * matching. A subscriber that genuinely needs everything — the webhook
- * dispatcher, which forwards user-authored orchestration events too — omits
- * `types` and says so.
+ * matching.
  */
 export const onEvent = (args: {
   types?: readonly NaturaliEngineEventType[];
@@ -214,19 +235,7 @@ export const onEvent = (args: {
   });
 };
 
-/**
- * The shared dispatch behind {@link emitResourceEvent} and
- * {@link emitCustomEvent}: the `timestamp`, the project public-id lookup, and
- * the `.catch()` on it.
- *
- * The lookup runs after the write committed, so it is retried and only a
- * failure outliving the retries drops, through {@link recordDroppedEvent}:
- * an emit never fails the operation behind it, nor crashes the process.
- *
- * `data` is forwarded as an opaque value, so no key-walking surface is added
- * (`case-convention.md`).
- */
-const emitEnvelope = (args: {
+type EnvelopeArgs = {
   type: NaturaliEngineEventName;
   projectId: number;
   projectPublicId?: string;
@@ -244,15 +253,47 @@ const emitEnvelope = (args: {
    */
   timestamp?: string;
   assistantContent?: string;
-}): void => {
-  // Captured here rather than inside `emit`, so the deferred branch below
-  // stamps the chain in scope at the emit *site* even if the store were ever
-  // to differ by the time the project lookup resolves.
-  const causationChain = currentCausationChain();
+  zeroRetention?: boolean;
+} & EmitTransaction;
 
-  // Minted alongside the chain, for the same reason: the deferred branch must
-  // carry the id this emission had at its site, not one per resolution.
-  const id = randomUUID();
+/**
+ * The project's public id, which builds the SRN a subscriber's policy is
+ * evaluated against. `null` is a drop: only an event no write carries can lose
+ * its lookup, the others fail the write with it.
+ */
+const projectPublicIdOf = async (
+  args: EnvelopeArgs
+): Promise<string | null> => {
+  if (args.projectPublicId !== undefined) return args.projectPublicId;
+  const { projectId, transaction } = args;
+  if (transaction) return resolveProjectPublicId({ projectId, transaction });
+  try {
+    return await retryTransient({
+      label: 'buildEvent.resolveProjectPublicId',
+      operation: () => {
+        return resolveProjectPublicId({ projectId });
+      },
+    });
+  } catch (error) {
+    recordDroppedEvent({
+      stage: 'project_lookup',
+      type: args.type,
+      resourceId: args.resourceId,
+      error,
+    });
+    return null;
+  }
+};
+
+/**
+ * The event an emit site describes, its identity and causal chain stamped;
+ * `null` when it was dropped. `data` is forwarded as an opaque value, so no
+ * key-walking surface is added (`case-convention.md`).
+ */
+const buildEvent = async (
+  args: EnvelopeArgs
+): Promise<NaturaliEngineEvent | null> => {
+  const causationChain = currentCausationChain();
 
   // A child without its parent has no name to match or check: never emitted.
   const placement = readEventPlacement(args);
@@ -263,62 +304,45 @@ const emitEnvelope = (args: {
       resourceId: args.resourceId,
       error: new Error(`${args.resourceType} event carries no parent id`),
     });
-    return;
+    return null;
   }
 
-  const emit = (projectPublicId: string) => {
-    emitEvent({
-      id,
-      type: args.type,
-      projectId: args.projectId,
+  const projectPublicId = await projectPublicIdOf(args);
+  if (projectPublicId === null) return null;
+
+  const { parentId, ...paths } = placement;
+  return {
+    id: randomUUID(),
+    type: args.type,
+    projectId: args.projectId,
+    projectPublicId,
+    resourceType: args.resourceType,
+    resourceId: args.resourceId,
+    name: eventResourceName({
       projectPublicId,
       resourceType: args.resourceType,
       resourceId: args.resourceId,
-      name: eventResourceName({
-        projectPublicId,
-        resourceType: args.resourceType,
-        resourceId: args.resourceId,
-        parentId: placement.parentId,
-      }),
-      ...(placement.path === undefined ? {} : { path: placement.path }),
-      ...(placement.previousPath === undefined
-        ? {}
-        : { previousPath: placement.previousPath }),
-      // TypeScript will not assign a mapper's return type to an index
-      // signature even though every key is a string. Asserted once here so the
-      // call sites carry no `as unknown` double casts; nothing reads a key.
-      data: args.data as Record<string, unknown>,
-      timestamp: args.timestamp ?? new Date().toISOString(),
-      causationChain,
-      ...(args.assistantContent === undefined
-        ? {}
-        : { assistantContent: args.assistantContent }),
-    });
+      parentId,
+    }),
+    ...paths,
+    // TypeScript will not assign a mapper's return type to an index
+    // signature even though every key is a string. Asserted once here so the
+    // call sites carry no double casts; nothing reads a key.
+    data: args.data as Record<string, unknown>,
+    timestamp: args.timestamp ?? new Date().toISOString(),
+    causationChain,
+    ...(args.assistantContent === undefined
+      ? {}
+      : { assistantContent: args.assistantContent }),
+    ...(args.zeroRetention ? { zeroRetention: true } : {}),
   };
+};
 
-  if (args.projectPublicId !== undefined) {
-    emit(args.projectPublicId);
-    return;
+const emitEnvelope = async (args: EnvelopeArgs): Promise<void> => {
+  const event = await buildEvent(args);
+  if (event) {
+    await emitEvents({ events: [event], transaction: args.transaction });
   }
-
-  void retryTransient({
-    label: 'emitEnvelope.resolveProjectPublicId',
-    operation: () => {
-      return resolveProjectPublicId({ projectId: args.projectId });
-    },
-  })
-    .then(emit)
-    .catch((error: unknown) => {
-      // Reachable only once the retries are spent. The event is genuinely lost
-      // — the public id is what builds the SRN a webhook policy evaluates
-      // against — so it is counted and printed, not dropped on a `debug` line.
-      recordDroppedEvent({
-        stage: 'project_lookup',
-        type: args.type,
-        resourceId: args.resourceId,
-        error,
-      });
-    });
 };
 
 /**
@@ -333,8 +357,19 @@ const emitEnvelope = (args: {
  */
 export const emitResourceEvent = <R extends NaturaliEngineResourceType>(
   args: EmitResourceEventArgs<R>
-): void => {
-  emitEnvelope(args);
+): Promise<void> => {
+  return emitEnvelope(args);
+};
+
+/**
+ * The event {@link emitResourceEvent} would emit, for a write announcing
+ * several resources at once: they go through one {@link emitEvents}, which
+ * locks them in one order.
+ */
+export const buildResourceEvent = <R extends NaturaliEngineResourceType>(
+  args: EmitResourceEventArgs<R>
+): Promise<NaturaliEngineEvent | null> => {
+  return buildEvent(args);
 };
 
 export type EmitResourceEventArgs<R extends NaturaliEngineResourceType> = {
@@ -345,10 +380,14 @@ export type EmitResourceEventArgs<R extends NaturaliEngineResourceType> = {
   resourceType: R;
   resourceId: string;
   data: object;
-  /** Pass when the event's moment is not the emit's; see {@link emitEnvelope}. */
+  /** Pass when the event's moment is not the emit's; see {@link EnvelopeArgs}. */
   timestamp?: string;
   /** See {@link NaturaliEngineEvent.assistantContent}. */
   assistantContent?: string;
+  /** See {@link NaturaliEngineEvent.zeroRetention}. */
+  zeroRetention?: boolean;
+  /** See {@link EmitTransaction}. */
+  transaction: Transaction | null;
 } & EventPlacement<R>;
 
 /**
@@ -370,9 +409,13 @@ export const emitCustomEvent = <R extends NaturaliEngineResourceType>(
     resourceType: R;
     resourceId: string;
     data: object;
-  } & EventPlacement<R>
-): void => {
-  emitEnvelope({ ...args, type: asCustomEventName({ name: args.type }) });
+  } & EventPlacement<R> &
+    EmitTransaction
+): Promise<void> => {
+  return emitEnvelope({
+    ...args,
+    type: asCustomEventName({ name: args.type }),
+  });
 };
 
 /**
@@ -380,7 +423,7 @@ export const emitCustomEvent = <R extends NaturaliEngineResourceType>(
  * project, and answers it. Its type is a project-held resource
  * (`eventRegistrations.ts`), so the name needs no parent or path.
  */
-export const emitRegisteredEvent = (args: {
+export const emitRegisteredEvent = async (args: {
   type: RegisteredEventName;
   projectId: number;
   projectPublicId: string;
@@ -389,7 +432,8 @@ export const emitRegisteredEvent = (args: {
   /** Required by the caller exactly when the type is named under a parent. */
   parentId: string | undefined;
   data: Record<string, unknown>;
-}): NaturaliEngineEvent => {
+  transaction: Transaction;
+}): Promise<NaturaliEngineEvent> => {
   const event: NaturaliEngineEvent = {
     id: randomUUID(),
     type: args.type,
@@ -407,7 +451,7 @@ export const emitRegisteredEvent = (args: {
     timestamp: new Date().toISOString(),
     causationChain: currentCausationChain(),
   };
-  emitEvent(event);
+  await emitEvents({ events: [event], transaction: args.transaction });
   return event;
 };
 

@@ -7,6 +7,7 @@ import {
 } from 'src/lib/formationsRegistry';
 import { resolveSchemaRef } from 'src/lib/openapiSpec';
 
+import { connectFixtureKinds } from '../../fixtures/channels/connectedKinds';
 import {
   nextSeed,
   planChange,
@@ -48,11 +49,17 @@ const CLEAR_CASES = UPDATABLE_TYPES.flatMap((type) => {
 });
 
 let fx: NullableFixtures;
+let kinds: ReturnType<typeof connectFixtureKinds>;
 
 beforeAll(async () => {
+  kinds = connectFixtureKinds();
   fx = await setupNullableFixtures(
     await setupFormationModuleFixtures({ prefix: 'fmnull' })
   );
+});
+
+afterAll(() => {
+  kinds.disconnect();
 });
 
 const sets = (properties: Record<string, unknown>, field: string) => {

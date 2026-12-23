@@ -72,7 +72,7 @@ A [relation](../modules/documents.md#relations) is a typed edge one document ass
 
 ## Delivery
 
-An [event trigger](../modules/triggers.md#event-triggers) writes its firing before the target is touched, so a process that dies mid-dispatch leaves a row another process redelivers. Delivery is at-least-once and deduplicated per `(event, trigger)`, so an event target must be idempotent. [Webhooks](../modules/webhooks.md) deliver the same events outside the platform. The names are listed in [Webhook Events](../webhook-events.md).
+An event is stored with the write that caused it, so a change is never committed without it. An [event trigger](../modules/triggers.md#event-triggers) then writes its firing before the target is touched, so a process that dies at either point leaves a row another process takes over. Delivery is at-least-once and deduplicated per `(event, trigger)`, so an event target must be idempotent. [Webhooks](../modules/webhooks.md) deliver the same events outside the platform. The names are listed in [Webhook Events](../webhook-events.md).
 
 ## Export
 

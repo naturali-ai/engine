@@ -162,6 +162,7 @@ paths:
           style: form
           explode: true
         - $ref: './tags.yaml#/components/parameters/TagsQuery'
+        - $ref: './tags.yaml#/components/parameters/SystemTagsQuery'
         - $ref: './pagination.yaml#/components/parameters/Limit'
         - $ref: './pagination.yaml#/components/parameters/Cursor'
       responses:
@@ -442,6 +443,7 @@ paths:
         - GENERATION_FAILED
         - GENERATION_INTERRUPTED
         - IDEMPOTENCY_KEY_REUSED
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
         - INPUT_LIMIT_EXCEEDED
         - INPUT_MODALITY_UNSUPPORTED
@@ -615,6 +617,7 @@ paths:
         - GENERATION_INTERRUPTED
         - GENERATION_NOT_FOUND
         - IDEMPOTENCY_KEY_REUSED
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
         - INPUT_LIMIT_EXCEEDED
         - INPUT_MODALITY_UNSUPPORTED
@@ -842,6 +845,7 @@ paths:
         - GENERATION_NOT_AWAITING_TOOL_OUTPUTS
         - GENERATION_NOT_FOUND
         - IDEMPOTENCY_KEY_REUSED
+        - INGESTION_FAILED
         - INGESTION_TIMEOUT
         - INPUT_LIMIT_EXCEEDED
         - INPUT_MODALITY_UNSUPPORTED

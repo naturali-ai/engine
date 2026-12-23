@@ -87,14 +87,18 @@ export const publishProjectEvent = async (args: {
   if (!project) {
     throw notFound({ noun: 'Project', id: args.projectPublicId });
   }
-  const event = emitRegisteredEvent({
-    type: registered.event,
-    projectId: project.id as number,
-    projectPublicId: project.publicId as string,
-    resourceType: registered.resourceType,
-    resourceId: args.resourceId,
-    parentId,
-    data: args.data ?? {},
+  const data = args.data ?? {};
+  const event = await db.sequelize.transaction((transaction) => {
+    return emitRegisteredEvent({
+      transaction,
+      type: registered.event,
+      projectId: project.id as number,
+      projectPublicId: project.publicId as string,
+      resourceType: registered.resourceType,
+      resourceId: args.resourceId,
+      parentId,
+      data,
+    });
   });
   return buildEventEnvelope({ event });
 };

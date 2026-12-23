@@ -6,10 +6,20 @@ import { loggableError } from './loggableError';
 import {
   type ClaimedTask,
   getOrchestrationQueueDriver,
+  type OrchestrationQueueDriver,
+  queueDriverName,
 } from './orchestration-queue-drivers';
+import { taskLeaseTtlMs } from './orchestration-queue-drivers/config';
 import { driveQueuedRun, redriveRun, wakeRun } from './orchestrationEngine';
+import { orchestrationQueue, toRunTask } from './orchestrationQueue';
 import { withTaskLeaseHeld } from './orchestrationTaskLease';
 import { writeWorkerHeartbeat } from './orchestrationWorkerHealth';
+import {
+  drainQueue,
+  effectiveClaimLimit,
+  heldItemCount,
+  registerQueue,
+} from './queue';
 import { runAsJob } from './requestCorrelation';
 import { createScheduler } from './scheduler';
 
@@ -28,21 +38,21 @@ const workerBatchLimit = (): number => {
  * The global per-worker-process concurrency cap (`ORCHESTRATION_WORKER_CONCURRENCY`,
  * D10): the maximum number of simultaneously claimed, unacked tasks this process
  * may hold at any instant, across ticks. Unset (or invalid) means no cross-tick
- * cap — today's behavior, bounded only by the per-tick batch size. A fleet of P
- * workers bounds global concurrency at `P × CONCURRENCY`.
+ * cap: the per-tick batch size alone bounds it. A fleet of P workers bounds
+ * global concurrency at `P × CONCURRENCY`.
  */
 const workerConcurrencyLimit = (): number | undefined => {
   const configured = Number(process.env.ORCHESTRATION_WORKER_CONCURRENCY);
   return Number.isFinite(configured) && configured > 0 ? configured : undefined;
 };
 
-// Tracked across ticks so the concurrency cap holds when a slow task spans
-// several: each tick may claim at most `CONCURRENCY − inFlight`.
-let inFlight = 0;
+// Of a driver outside the internal queue, tracked across ticks so the
+// concurrency cap holds when a slow task spans several.
+let externalInFlight = 0;
 
 /** The tasks currently claimed-and-unacked by this worker process. */
 export const inFlightTaskCount = (): number => {
-  return inFlight;
+  return externalInFlight + heldItemCount({ queue: orchestrationQueue });
 };
 
 // A failed claim deliberately does not update this, so the value ages out and
@@ -59,28 +69,16 @@ export const lastSuccessfulDrainAtMs = (): number | null => {
   return lastSuccessfulDrainAt;
 };
 
+const recordSuccessfulDrain = (args: { at: number }): void => {
+  lastSuccessfulDrainAt = args.at;
+};
+
 /** Test-only: forgets the last successful drain so liveness starts cold. */
 export const resetLastSuccessfulDrain = (): void => {
   lastSuccessfulDrainAt = null;
 };
 
-/**
- * The number of tasks this tick may claim: the per-tick `batch` size, further
- * bounded by the cross-tick concurrency headroom (`concurrency − inFlight`)
- * when a global cap is set (D10). `undefined` concurrency means no cross-tick
- * cap — just the batch. Never negative. Pure; the single source of truth for
- * the claim size shared by `drainQueueOnce` and its tests.
- */
-export const effectiveClaimLimit = (args: {
-  batch: number;
-  concurrency: number | undefined;
-  inFlight: number;
-}): number => {
-  if (args.concurrency === undefined) return args.batch;
-  const remaining = args.concurrency - args.inFlight;
-  if (remaining <= 0) return 0;
-  return Math.min(args.batch, remaining);
-};
+export { effectiveClaimLimit };
 
 // A run in one of these states has nothing to drive: the task is a no-op left
 // over from a cancel or a completed drive, so the worker just acks it.
@@ -103,7 +101,7 @@ const TERMINAL_STATUSES = new Set([
  * redelivery.
  */
 export const handleRunTask = async (args: {
-  task: ClaimedTask;
+  task: Pick<ClaimedTask, 'id' | 'kind' | 'orchestrationRunId'>;
 }): Promise<void> => {
   const { task } = args;
   const run = await db.OrchestrationRun.findByPk(task.orchestrationRunId);
@@ -160,49 +158,57 @@ export const handleRunTask = async (args: {
   await redriveRun({ run });
 };
 
+registerQueue({
+  queue: orchestrationQueue,
+  handle: ({ item }) => {
+    const task = toRunTask(item);
+    return handleRunTask({ task: { ...task, id: task.publicId } });
+  },
+  retryDelayMs: taskLeaseTtlMs,
+  onPolled: recordSuccessfulDrain,
+  worker: {
+    batch: workerBatchLimit,
+    concurrency: workerConcurrencyLimit,
+    intervalMs: 5000,
+    intervalEnv: 'ORCHESTRATION_WORKER_INTERVAL_MS',
+    disabledEnv: 'ORCHESTRATION_WORKER_DISABLED',
+    active: () => {
+      return queueDriverName() === 'postgres';
+    },
+  },
+});
+
 /**
- * Claims one batch of due tasks and drives each to its next resting point,
- * acking on completion. Tasks in a batch are driven concurrently, each with its
- * lease heartbeaten for the length of its drive; a task whose handler throws is
- * left un-acked (its lease expires → redelivery) while the rest still ack.
- * Returns the number of tasks claimed this call.
+ * Claims one batch from a driver outside the internal queue and drives each
+ * task to its next resting point, acking on completion. The lease is heartbeaten
+ * for the length of the drive; a task whose handler throws is left un-acked, so
+ * its lease expires and it is redelivered.
  */
-export const drainQueueOnce = async (args?: {
+const drainExternalDriver = async (args: {
+  driver: OrchestrationQueueDriver;
   limit?: number;
   now?: Date;
 }): Promise<number> => {
-  const batch = args?.limit ?? workerBatchLimit();
-
-  // Cross-tick concurrency cap (D10): never let claimed-and-unacked tasks exceed
-  // CONCURRENCY. The effective claim size this tick is `min(batch, remaining)`;
-  // when the process is already at the cap this is 0 and the claim returns none.
+  const { driver } = args;
   const limit = effectiveClaimLimit({
-    batch,
+    batch: args.limit ?? workerBatchLimit(),
     concurrency: workerConcurrencyLimit(),
-    inFlight,
+    inFlight: externalInFlight,
   });
-
-  const driver = getOrchestrationQueueDriver();
 
   let tasks: ClaimedTask[];
   try {
-    tasks = await driver.claim({ limit, now: args?.now });
+    tasks = await driver.claim({ limit, now: args.now });
   } catch (error) {
-    log('drainQueueOnce: claim failed %o', loggableError(error));
+    log('drainExternalDriver: claim failed %o', loggableError(error));
     return 0;
   }
+  recordSuccessfulDrain({ at: (args.now ?? new Date()).getTime() });
 
-  // A completed claim (even an empty one) proves this process can still reach
-  // the queue — the liveness signal the worker healthcheck reads.
-  lastSuccessfulDrainAt = (args?.now ?? new Date()).getTime();
-
-  inFlight += tasks.length;
-
+  externalInFlight += tasks.length;
   await Promise.all(
     tasks.map(async (task) => {
       try {
-        // The lease is held for the whole drive: redelivery is for a worker
-        // that stopped, and a node slower than one lease is not that.
         await runAsJob(() => {
           return withTaskLeaseHeld({
             task,
@@ -213,14 +219,13 @@ export const drainQueueOnce = async (args?: {
         });
         await driver.ack({ task });
       } catch (error) {
-        // Leave the task un-acked so its lease expires and it is redelivered.
         log(
-          'drainQueueOnce: handle failed task=%s %o',
+          'drainExternalDriver: handle failed task=%s %o',
           task.id,
           loggableError(error)
         );
       } finally {
-        inFlight -= 1;
+        externalInFlight -= 1;
       }
     })
   );
@@ -228,16 +233,54 @@ export const drainQueueOnce = async (args?: {
   return tasks.length;
 };
 
+/**
+ * Claims one batch of due tasks from the active driver and drives each to its
+ * next resting point. Returns the number of tasks claimed this call.
+ */
+export const drainQueueOnce = async (args?: {
+  limit?: number;
+  now?: Date;
+}): Promise<number> => {
+  const driver = getOrchestrationQueueDriver();
+  return driver.name === 'postgres'
+    ? drainQueue({ queue: orchestrationQueue, ...args })
+    : drainExternalDriver({ driver, ...args });
+};
+
 // Lets a single-process deployment drive the queue without a separate worker.
 // `ORCHESTRATION_WORKER_DISABLED=true` keeps the API tier request-only for
 // deployments running a dedicated worker fleet.
 export const kickWorker = (): void => {
   if (process.env.ORCHESTRATION_WORKER_DISABLED === 'true') return;
-  // `drainQueueOnce` catches its own claim and per-task errors and resolves to a
-  // count, so this fire-and-forget kick never rejects.
+  // A drain catches its own claim and per-task errors, so this never rejects.
   outliveCaller(() => {
     void drainQueueOnce();
   });
+};
+
+const SETTLE_POLL_MS = 50;
+
+/**
+ * Waits up to `timeoutMs` for the tasks held from a driver outside the internal
+ * queue. One still running is left un-acked: its lease expires and it is
+ * redelivered. Returns how many are.
+ */
+export const settleExternalTasks = async (args: {
+  timeoutMs: number;
+}): Promise<number> => {
+  const deadline = Date.now() + args.timeoutMs;
+  while (externalInFlight > 0 && Date.now() < deadline) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, SETTLE_POLL_MS);
+    });
+  }
+  return externalInFlight;
+};
+
+/** The tick of a driver the queue worker does not drive. */
+const drainExternalQueue = async (): Promise<number> => {
+  const driver = getOrchestrationQueueDriver();
+  return driver.name === 'postgres' ? 0 : drainExternalDriver({ driver });
 };
 
 /**
@@ -258,19 +301,16 @@ const scheduler = createScheduler({
   defaultIntervalMs: 5000,
   envVar: 'ORCHESTRATION_WORKER_INTERVAL_MS',
   disabledEnvVar: 'ORCHESTRATION_WORKER_DISABLED',
-  // The first sweep is the queue drain — its `(args?: { now? })` signature is a
-  // superset of the Sweep contract, so it is used directly. The second
-  // publishes the heartbeat the worker healthcheck reads.
-  sweeps: [drainQueueOnce, publishWorkerHeartbeat],
+  sweeps: [drainExternalQueue, publishWorkerHeartbeat],
 });
 
 /**
- * Starts the background worker loop that drains the orchestration queue on an
- * interval. Runs inside the API process by default (single-process worker) and
- * is also the loop the standalone `worker.ts` entrypoint starts. Repeated calls
- * are a no-op and the timer is unref'd.
+ * Starts what the orchestration worker runs beside the queue worker
+ * (`startQueueWorker`): the liveness heartbeat, and the drain of a driver
+ * outside the internal queue. Repeated calls are a no-op and the timer is
+ * unref'd.
  */
 export const startOrchestrationWorker = scheduler.start;
 
-/** Stops the background worker loop (graceful shutdown / test teardown). */
+/** Stops it (graceful shutdown / test teardown). */
 export const stopOrchestrationWorker = scheduler.stop;

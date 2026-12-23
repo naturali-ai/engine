@@ -214,5 +214,19 @@ describe('SessionTags', () => {
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe('VALIDATION_FAILED');
     });
+
+    test('system_tags narrows by the platform pairs, and a pair without a colon is 400', async () => {
+      const none = await authenticatedTestClient(userToken).get(
+        '/api/v1/sessions?system_tags=channel:chan_none'
+      );
+      expect(none.status).toBe(200);
+      expect(none.body.data).toEqual([]);
+
+      const malformed = await authenticatedTestClient(userToken).get(
+        '/api/v1/sessions?system_tags=channel'
+      );
+      expect(malformed.status).toBe(400);
+      expect(malformed.body.error.code).toBe('VALIDATION_FAILED');
+    });
   });
 });

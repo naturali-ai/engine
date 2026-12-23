@@ -41,3 +41,15 @@ export const runWithCausationChain = <T>(args: {
 }): T => {
   return causationStore.run(args.chain, args.fn);
 };
+
+/** The chain a queued item's `causation_chain` stores, oldest first. */
+export const causationChainOf = (
+  payload: Record<string, unknown>
+): string[] => {
+  const { causation_chain: chain } = payload;
+  return Array.isArray(chain)
+    ? chain.filter((id) => {
+        return typeof id === 'string';
+      })
+    : [];
+};

@@ -30,6 +30,7 @@ import { registerResourceFieldMap } from './policyCompiler';
 import { projectScopeWhere } from './projectScope';
 import { toResourceRef } from './resourceVersions';
 import { rowSrn } from './srnNames';
+import { releaseRunWaits, RUN_SETTLED_STATUSES } from './tasksQueue';
 import { getOrchestrationRunUsageRollups } from './usageReceipt';
 import type { UsageTotals } from './usageTotals';
 import type { VersionedWrite } from './writePrecondition';
@@ -578,9 +579,15 @@ export const deleteOrchestration = async (args: {
   await db.sequelize.transaction(async (t) => {
     const runs = await db.OrchestrationRun.findAll({
       where: { orchestrationId: orch.id as number },
-      attributes: ['id'],
+      attributes: ['id', 'status'],
       transaction: t,
     });
+
+    // A task waiting on one of them is told its run is gone.
+    for (const run of runs) {
+      if (RUN_SETTLED_STATUSES.has(run.status)) continue;
+      await releaseRunWaits({ runDbId: run.id as number, transaction: t });
+    }
 
     const runIds = runs
       .map((run) => {

@@ -1,6 +1,6 @@
 import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
-import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { flushPlaybookExecutions } from 'src/lib/playbookWorker';
 
 import {
   createProjectPolicy,

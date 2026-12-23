@@ -2,7 +2,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { adoptProjectPause } from './projectPause';
-import { applyLocked, stillInState } from './tasksAutomationLocking';
+import { applyLocked, type TaskWithWorkflow } from './tasksAutomationLocking';
 
 const log = createDebug('naturali-engine:tasks');
 
@@ -38,29 +38,14 @@ export const isTaskPaused = (task: {
   return task.pauseRequestedAt != null;
 };
 
-/**
- * Records that the state's dispatch was suppressed by the pause, under the same
- * staleness guard every other dispatch write uses — a task that left the state
- * meanwhile has nothing to suppress. `activeDispatch` is cleared because none
- * was started; a `null` id with a `running` status would read as one in flight.
- */
-export const markDispatchPaused = async (args: {
-  taskPublicId: string;
-  stateName: string;
-  token: number;
-}): Promise<void> => {
-  await applyLocked({
-    taskPublicId: args.taskPublicId,
-    guard: stillInState({ stateName: args.stateName, token: args.token }),
-    mutate: (task) => {
-      task.activeDispatch = null;
-      task.automationStatus = PAUSED_AUTOMATION_STATUS;
-    },
-  });
-  log(
-    'markDispatchPaused: task=%s state=%s',
-    args.taskPublicId,
-    args.stateName
+/** Whether the task waits out the backoff between two attempts of a dispatch. */
+export const isBackingOff = (task: {
+  automationStatus: string | null;
+  activeDispatch: Record<string, unknown> | null;
+}): boolean => {
+  return (
+    task.automationStatus === 'running' &&
+    task.activeDispatch?.status === 'failed'
   );
 };
 
@@ -71,14 +56,17 @@ export const markDispatchPaused = async (args: {
  */
 export const pauseDispatchOnRefusal = async (args: {
   taskPublicId: string;
-  stateName: string;
-  token: number;
+  /** Holds while the refused attempt is still the task's. */
+  guard: (task: TaskWithWorkflow) => boolean;
   reason: string;
+  /** Stores the pause's event, in its transaction. */
+  announce: NonNullable<Parameters<typeof applyLocked>[0]['announce']>;
 }) => {
   log('pauseDispatchOnRefusal: task=%s', args.taskPublicId);
   return applyLocked({
+    announce: args.announce,
     taskPublicId: args.taskPublicId,
-    guard: stillInState({ stateName: args.stateName, token: args.token }),
+    guard: args.guard,
     mutate: (task) => {
       task.pauseRequestedAt = task.pauseRequestedAt ?? new Date();
       task.pauseReason = task.pauseReason ?? args.reason;

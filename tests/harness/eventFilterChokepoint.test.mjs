@@ -29,7 +29,7 @@ const filesMatching = (pattern) => {
 };
 
 /**
- * Every bus subscriber that declares which events it wants filters through
+ * Every event subscriber that declares which events it wants filters through
  * `subscriberReceivesEvent` (`lib/eventMatching.ts`): the type, resource and
  * data match, then the read guard against its `policy_ids`.
  */
@@ -55,7 +55,7 @@ describe('event filter chokepoint', () => {
 
   test('every subscriber storing an event filter receives through it', () => {
     const readsFilter = filesMatching(/\.eventResources\b/);
-    const subscribers = filesMatching(/\bonEvent\(/).filter((file) => {
+    const subscribers = filesMatching(/\bhandleEvents\(/).filter((file) => {
       return readsFilter.includes(file);
     });
     assert.deepEqual(subscribers, [

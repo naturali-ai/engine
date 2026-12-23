@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
+import type { Transaction } from './dbTransaction';
 import { getEmbedding, projectEmbeddingBilling } from './embedding';
 import type { EmbeddingWriteAsk } from './embeddingAdmission';
 import type { GenerationEndUser } from './generationAttribution';
@@ -208,6 +209,25 @@ export const embedChunks = async (args: {
   return embedded;
 };
 
+/** Writes one chunk's row. */
+export const createChunk = async (args: {
+  documentId: number;
+  chunk: EmbeddedChunk;
+  transaction?: Transaction;
+}): Promise<void> => {
+  const { chunk } = args;
+  await db.DocumentChunk.create(
+    {
+      documentId: args.documentId,
+      content: chunk.content,
+      chunkIndex: chunk.chunkIndex,
+      pageNumber: chunk.pageNumber ?? null,
+      embedding: chunk.embedding,
+    },
+    { transaction: args.transaction }
+  );
+};
+
 export const persistChunks = async (args: {
   documentId: number;
   projectId: number;
@@ -221,9 +241,16 @@ export const persistChunks = async (args: {
   ask: EmbeddingWriteAsk | null;
   /** Who the ingest runs for; its embeddings are metered against them. */
   endUser?: GenerationEndUser;
+  /** How a chunk is written, for a caller whose write is conditional. */
+  store?: (chunk: EmbeddedChunk) => Promise<void>;
   onProgress?: (completed: number) => Promise<void> | void;
 }): Promise<void> => {
   const concurrency = args.concurrency ?? DEFAULT_EMBEDDING_CONCURRENCY;
+  const store =
+    args.store ??
+    ((chunk: EmbeddedChunk) => {
+      return createChunk({ documentId: args.documentId, chunk });
+    });
   log(
     'persistChunks: documentId=%d count=%d concurrency=%d',
     args.documentId,
@@ -243,13 +270,7 @@ export const persistChunks = async (args: {
       endUser: args.endUser,
     });
 
-    await db.DocumentChunk.create({
-      documentId: args.documentId,
-      content: chunk.content,
-      chunkIndex: chunk.chunkIndex,
-      pageNumber: chunk.pageNumber ?? null,
-      embedding,
-    });
+    await store({ ...chunk, embedding });
 
     completed += 1;
     if (args.onProgress) await args.onProgress(completed);

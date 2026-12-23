@@ -118,9 +118,10 @@ const isDatabaseUnreachable = (error: unknown): boolean => {
  */
 const normalizeError = (error: unknown): unknown => {
   if (isBodyParseError(error)) {
+    // The parser's message quotes the body, which may hold a credential.
     return new DomainError(
       'VALIDATION_FAILED',
-      `Malformed request body: ${error.message}`
+      'Malformed request body: it does not parse as its content type.'
     );
   }
 
@@ -154,6 +155,13 @@ const getErrorStatus = (args: { error: unknown }) => {
   return 500;
 };
 
+/** A body-parse failure by its name alone: its message quotes the body. */
+const loggableCause = (thrown: unknown): unknown => {
+  return isBodyParseError(thrown)
+    ? { name: thrown.name }
+    : loggableError(thrown);
+};
+
 const writeErrorLog = (args: {
   ctx: Context;
   status: number;
@@ -168,7 +176,7 @@ const writeErrorLog = (args: {
     requestId: args.ctx.state?.requestId,
     userAgent: args.ctx.get('user-agent') || undefined,
     error: loggableError(args.error),
-    ...(args.thrown !== args.error && { cause: loggableError(args.thrown) }),
+    ...(args.thrown !== args.error && { cause: loggableCause(args.thrown) }),
     ...toDatabaseErrorDetails(args.error),
   };
 

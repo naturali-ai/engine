@@ -1,15 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
 import { db } from 'src/db';
-import { emitEvent } from 'src/lib/eventBus';
+import { emitEvents } from 'src/lib/eventBus';
 import { asCustomEventName } from 'src/lib/naturaliEngineEvents';
-import {
-  EVENT_FIRING_LEASE_MS,
-  failExhaustedEventFirings,
-  MAX_EVENT_FIRING_ATTEMPTS,
-  sweepDueEventFirings,
-} from 'src/lib/triggerEventFirings';
+import { enqueue } from 'src/lib/queue';
+import { triggerFirings } from 'src/lib/triggerFiringQueue';
 import { triggerAuthorityIn } from 'src/lib/triggerFirings';
+import { settleUnqueuedFirings } from 'src/lib/triggerUnqueuedFirings';
 import { storedAuthority } from 'src/lib/workAuthority';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
@@ -17,17 +14,18 @@ import { pollUntil } from '../../fixtures/poll';
 import { authenticatedTestClient } from '../../testClient';
 
 const EVENT_NAME = 'durable.tick';
+const MINUTE_MS = 60_000;
+const LAPSED = new Date('2020-01-01T00:00:00.000Z');
+
+const later = (ms: number) => {
+  return new Date(Date.now() + ms);
+};
 
 /**
- * Durable event firings: the firing row exists before the dispatch, so a
- * process that dies mid-dispatch leaves the trigger scheduler's sweeps
- * something to find. The sweeps are the scheduler tick, driven by hand because
- * unit tests never import `server.ts`; outcomes are read back through
- * `GET /api/v1/trigger-firings/:firing_id`.
- *
- * The interruption is written rather than caused: a test cannot kill the
- * process it runs in, and what a dead process leaves behind — a `pending` or
- * `running` row whose lease nobody renewed — is exactly reproducible.
+ * One firing per (event, trigger), and the firings a process of the previous
+ * release left with no queue item, which the scheduler's tick takes over. What
+ * such a process leaves is written rather than caused; outcomes are read back
+ * through `GET /api/v1/trigger-firings/:firing_id`.
  */
 
 type Firing = {
@@ -74,7 +72,7 @@ describe('Durable event firings', () => {
     source?: string;
     attempts?: number;
     causationChain?: string[] | null;
-    leaseExpiresAt?: Date;
+    leaseExpiresAt?: Date | null;
   }): Promise<string> => {
     const firing = await db.TriggerFiring.create({
       // What the writer stores: the trigger's own authority.
@@ -97,7 +95,7 @@ describe('Durable event firings', () => {
         args.causationChain === undefined ? [] : args.causationChain,
       attempts: args.attempts ?? 1,
       leaseExpiresAt:
-        args.leaseExpiresAt ?? new Date(Date.now() - EVENT_FIRING_LEASE_MS),
+        args.leaseExpiresAt === undefined ? LAPSED : args.leaseExpiresAt,
       startedAt: null,
       completedAt: null,
     });
@@ -110,7 +108,7 @@ describe('Durable event firings', () => {
     return res.body;
   };
 
-  /** The sweep dispatches detached, so poll the firing. */
+  /** The queue runs it detached, so poll the firing. */
   const waitForTerminal = (firingId: string): Promise<Firing> => {
     return pollUntil({
       read: () => {
@@ -158,16 +156,21 @@ describe('Durable event firings', () => {
     test('the second delivery of the same event reserves nothing', async () => {
       const trigger = await createEventTrigger();
       const emit = (id: string) => {
-        emitEvent({
-          id,
-          type: asCustomEventName({ name: EVENT_NAME }),
-          projectId: projectDbId,
-          projectPublicId: projectId,
-          resourceType: 'orchestration_run',
-          resourceId: `run_durable_${id}`,
-          name: `srn:project/${projectId}/orchestration/${inertOrchestrationId}/orchestration_run/run_durable_${id}`,
-          data: {},
-          timestamp: new Date().toISOString(),
+        void emitEvents({
+          transaction: null,
+          events: [
+            {
+              id,
+              type: asCustomEventName({ name: EVENT_NAME }),
+              projectId: projectDbId,
+              projectPublicId: projectId,
+              resourceType: 'orchestration_run',
+              resourceId: `run_durable_${id}`,
+              name: `srn:project/${projectId}/orchestration/${inertOrchestrationId}/orchestration_run/run_durable_${id}`,
+              data: {},
+              timestamp: new Date().toISOString(),
+            },
+          ],
         });
       };
       const listFirings = async () => {
@@ -204,110 +207,120 @@ describe('Durable event firings', () => {
     }, 60_000);
   });
 
-  describe('sweepDueEventFirings → a stranded firing', () => {
-    test('a pending firing is picked up and run to a result', async () => {
+  describe('settleUnqueuedFirings → a firing the previous release left', () => {
+    test.each(['queued', 'running'])(
+      'an event one %s past its lease is queued and run',
+      async (status) => {
+        const firingId = await strandedFiring({
+          trigger: await createEventTrigger(),
+          status,
+        });
+
+        await settleUnqueuedFirings();
+
+        const settled = await waitForTerminal(firingId);
+        expect(settled.status).toBe('completed');
+        expect(settled.attempts).toBe(2);
+      },
+      60_000
+    );
+
+    test('overlapping ticks run it once', async () => {
       const firingId = await strandedFiring({
         trigger: await createEventTrigger(),
       });
 
-      await sweepDueEventFirings();
+      await Promise.all([settleUnqueuedFirings(), settleUnqueuedFirings()]);
 
-      const settled = await waitForTerminal(firingId);
-      expect(settled.status).toBe('completed');
-      expect(settled.attempts).toBe(2);
-    }, 60_000);
-
-    test('a firing left mid-dispatch is redelivered too', async () => {
-      const firingId = await strandedFiring({
-        trigger: await createEventTrigger(),
-        status: 'running',
-      });
-
-      await sweepDueEventFirings();
-
-      expect((await waitForTerminal(firingId)).status).toBe('completed');
-    }, 60_000);
-
-    test('overlapping ticks redeliver it once', async () => {
-      const firingId = await strandedFiring({
-        trigger: await createEventTrigger(),
-      });
-
-      await Promise.all([sweepDueEventFirings(), sweepDueEventFirings()]);
-
-      // Each claim adds an attempt, so a second dispatch would read 3.
+      // Each start adds an attempt, so a second one would read 3.
       expect((await waitForTerminal(firingId)).attempts).toBe(2);
     }, 60_000);
 
-    test('a firing with no stored chain runs under an empty one', async () => {
-      const firingId = await strandedFiring({
-        trigger: await createEventTrigger(),
-        causationChain: null,
-      });
-
-      await sweepDueEventFirings();
-
-      expect((await waitForTerminal(firingId)).status).toBe('completed');
+    test('a schedule or webhook one never started is run', async () => {
+      const trigger = await createEventTrigger();
+      for (const source of ['schedule', 'webhook']) {
+        const firingId = await strandedFiring({
+          trigger,
+          source,
+          leaseExpiresAt: null,
+          causationChain: null,
+        });
+        await settleUnqueuedFirings({ now: later(5 * MINUTE_MS) });
+        expect((await waitForTerminal(firingId)).status).toBe('completed');
+      }
     }, 60_000);
 
-    test('a live lease, a result, or another source is left alone', async () => {
+    test('one whose holder may be alive is left alone', async () => {
       const trigger = await createEventTrigger();
       const leased = await strandedFiring({
         trigger,
         status: 'running',
-        leaseExpiresAt: new Date(Date.now() + EVENT_FIRING_LEASE_MS),
+        leaseExpiresAt: later(24 * 60 * MINUTE_MS),
       });
-      const finished = await strandedFiring({ trigger, status: 'failed' });
-      // A schedule firing recovers from `next_fire_at`; a manual or webhook
-      // fire had a caller that was told what happened.
-      const scheduled = await strandedFiring({ trigger, source: 'schedule' });
+      const started = await strandedFiring({
+        trigger,
+        source: 'webhook',
+        status: 'running',
+        leaseExpiresAt: null,
+      });
+      const manual = await strandedFiring({
+        trigger,
+        source: 'manual',
+        leaseExpiresAt: null,
+      });
 
-      await sweepDueEventFirings();
+      await settleUnqueuedFirings({ now: later(5 * MINUTE_MS) });
 
-      for (const [firingId, status] of [
-        [leased, 'running'],
-        [finished, 'failed'],
-        [scheduled, 'queued'],
-      ]) {
-        const firing = await getFiring(firingId);
-        expect(firing.status).toBe(status);
-        expect(firing.attempts).toBe(1);
+      expect((await getFiring(leased)).status).toBe('running');
+      expect((await getFiring(started)).status).toBe('running');
+      expect((await getFiring(manual)).status).toBe('queued');
+    });
+
+    test('one that cannot be run again is closed as abandoned', async () => {
+      const trigger = await createEventTrigger();
+      const abandoned = [
+        // An event one out of attempts, and two an hour old.
+        await strandedFiring({ trigger, attempts: 3 }),
+        await strandedFiring({
+          trigger,
+          source: 'webhook',
+          status: 'running',
+          leaseExpiresAt: null,
+        }),
+        await strandedFiring({
+          trigger,
+          source: 'manual',
+          leaseExpiresAt: null,
+        }),
+      ];
+
+      await settleUnqueuedFirings({ now: later(61 * MINUTE_MS) });
+
+      for (const firingId of abandoned) {
+        expect(await getFiring(firingId)).toMatchObject({
+          status: 'failed',
+          error: { code: 'TRIGGER_FIRING_ABANDONED' },
+        });
       }
     });
-  });
 
-  describe('failExhaustedEventFirings → a firing out of attempts', () => {
-    test('is closed rather than retried', async () => {
+    test('one the queue holds is left to it', async () => {
+      const trigger = await createEventTrigger();
       const firingId = await strandedFiring({
-        trigger: await createEventTrigger(),
-        attempts: MAX_EVENT_FIRING_ATTEMPTS,
+        trigger,
+        source: 'webhook',
+        leaseExpiresAt: null,
+      });
+      await enqueue({
+        queue: triggerFirings,
+        group: firingId,
+        dedupeKey: firingId,
+        payload: { firing_id: firingId },
       });
 
-      await sweepDueEventFirings();
+      await settleUnqueuedFirings({ now: later(61 * MINUTE_MS) });
+
       expect((await getFiring(firingId)).status).toBe('queued');
-
-      await failExhaustedEventFirings();
-
-      const closed = await getFiring(firingId);
-      expect(closed.status).toBe('failed');
-      expect(closed.attempts).toBe(MAX_EVENT_FIRING_ATTEMPTS);
-      expect(closed.error).toMatchObject({ code: 'TRIGGER_FIRING_ABANDONED' });
-    });
-
-    test('a firing with attempts left is not closed', async () => {
-      const firingId = await strandedFiring({
-        trigger: await createEventTrigger(),
-        attempts: MAX_EVENT_FIRING_ATTEMPTS - 1,
-        status: 'running',
-        // Still leased, so the redelivery sweep of another test leaves it be.
-        leaseExpiresAt: new Date(Date.now() + EVENT_FIRING_LEASE_MS),
-      });
-
-      await failExhaustedEventFirings({
-        now: new Date(Date.now() + 2 * EVENT_FIRING_LEASE_MS),
-      });
-
-      expect((await getFiring(firingId)).status).toBe('running');
     });
   });
 });

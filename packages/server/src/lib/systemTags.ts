@@ -5,7 +5,7 @@ import { assertTagBagLimits, type SystemTags } from './tags';
 
 /**
  * The keys the engine itself stamps into `system_tags`
- * (`conversationSystemTags.ts`). The operator's prefix may neither prefix one
+ * (`conversationSystemTags.ts`, a channel's sessions). The operator's prefix may neither prefix one
  * nor be prefixed by one, so no operator write reaches them.
  */
 export const ENGINE_SYSTEM_TAG_KEYS = [
@@ -13,6 +13,8 @@ export const ENGINE_SYSTEM_TAG_KEYS = [
   'actor',
   'agent',
   'role',
+  'channel',
+  'address',
 ] as const;
 
 export type EngineSystemTagKey = (typeof ENGINE_SYSTEM_TAG_KEYS)[number];
