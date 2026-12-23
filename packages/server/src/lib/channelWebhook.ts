@@ -74,7 +74,7 @@ export const receiveWebhook = async (args: {
   kind: string;
   channelId: string | null;
   request: WebhookRequest;
-}): Promise<{ status: number; body: string }> => {
+}): Promise<{ status: number; body: string; contentType?: string }> => {
   const { channelId, kind, request } = args;
   const webhook = webhookOf({ kind, url: channelId ? 'channel' : 'app' });
   if (!webhook) throw notFound({ noun: 'Channel', id: channelId ?? kind });
@@ -84,7 +84,8 @@ export const receiveWebhook = async (args: {
     channel: named && connectedChannel(named),
   });
   if (outcome.type === 'reply') {
-    return { status: outcome.status, body: outcome.body };
+    const { body, contentType, status } = outcome;
+    return { status, body, contentType };
   }
   if (outcome.type === 'rejected') {
     log('receiveWebhook: rejected kind=%s status=%d', kind, outcome.status);

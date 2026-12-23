@@ -3,12 +3,36 @@ import crypto from 'node:crypto';
 import { SLACK_SIGNING_SECRET, TELEGRAM_WEBHOOK_KEY } from './fixtureKinds';
 import { textAt } from './providerPayload';
 import { telegramSecretToken } from './telegramChannel';
+import { xDriver } from './xDriver';
 
 /** A provider's request to the deployment. */
 export type HookRequest = {
   path: string;
   headers: Record<string, string>;
   body: string;
+};
+
+type Eventually<T> = T | Promise<T>;
+
+/** A provider's own HTTP API, for a kind that calls it by URL. */
+export type ProviderApi = {
+  /** The settings that point the kind at the API, read by every process. */
+  env: (url: string) => Record<string, string>;
+  /** Names a request, says what a test sees of it, and answers it once taken. */
+  read: (request: {
+    method: string;
+    path: string;
+    authorization: string;
+    raw: string;
+  }) => Promise<{
+    method: string;
+    payload: object;
+    answer: () => Eventually<{
+      status: number;
+      body: object;
+      headers?: Record<string, string>;
+    }>;
+  }>;
 };
 
 /** A message one person writes the channel in their one-to-one conversation. */
@@ -32,11 +56,13 @@ export type KindDriver = {
   credentials: (account: number) => Record<string, unknown>;
   /** The address of a person's one-to-one conversation. */
   identifier: (args: { account: number; person: number }) => string;
-  message: (args: PersonMessage) => HookRequest;
+  message: (args: PersonMessage) => Eventually<HookRequest>;
   /** The provider method that posts an answer. */
   postMethod: string;
   /** Who a posted answer goes to, as `person`, and its text. */
   readPost: (payload: object) => { person: string; text: string };
+  /** Absent for a fixture kind, whose provider the test hands it. */
+  api?: ProviderApi;
 };
 
 const telegram: KindDriver = {
@@ -126,4 +152,4 @@ const slack: KindDriver = {
   },
 };
 
-export const KIND_DRIVERS: readonly KindDriver[] = [telegram, slack];
+export const KIND_DRIVERS: readonly KindDriver[] = [telegram, slack, xDriver];

@@ -226,6 +226,9 @@ export const createChannel = async (
   try {
     await definition.connection.provision?.({
       channel: connectedChannel(channel),
+      saveConfig: async (config) => {
+        await channel.update({ config });
+      },
     });
   } catch (error) {
     await teardownQuietly(channel);

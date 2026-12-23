@@ -81,8 +81,8 @@ const registerLab = (args: { kind: string; oneToOne: boolean }): KindDriver => {
   return {
     ...telegram,
     kind: args.kind,
-    message: (message) => {
-      const request = telegram.message(message);
+    message: async (message) => {
+      const request = await telegram.message(message);
       return {
         ...request,
         path: request.path.replace('/telegram/', `/${args.kind}/`),
@@ -119,7 +119,7 @@ const send = (request: HookRequest) => {
 };
 
 /** An update with these message fields over a private one's. */
-const sendMessage = (args: {
+const sendMessage = async (args: {
   driver: KindDriver;
   account: number;
   channelId: string;
@@ -127,7 +127,7 @@ const sendMessage = (args: {
 }) => {
   update += 1;
   const { account, channelId, driver } = args;
-  const request = driver.message({
+  const request = await driver.message({
     account,
     channelId,
     person: 42,

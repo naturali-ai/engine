@@ -223,6 +223,7 @@ describe('telegram', () => {
         config: {},
         credentials: { bot_token: '123:secret' },
       },
+      saveConfig: async () => {},
     });
     const [{ secret_token: secret }] = registered as { secret_token: string }[];
     const body = Buffer.from(

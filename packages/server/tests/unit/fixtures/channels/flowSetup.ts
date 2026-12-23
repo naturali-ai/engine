@@ -5,6 +5,7 @@ import { startStubChatProvider, stubCompletion } from '../stubChatProvider';
 import { postsOf, sendHook } from './channelFlow';
 import { connectFixtureKinds, setupChannelProject } from './connectedKinds';
 import type { KindDriver, PersonMessage } from './kindDrivers';
+import { startProviderServer } from './providerServer';
 
 export type ModelRequest = {
   messages: Array<{ role: string; content: unknown }>;
@@ -55,10 +56,12 @@ const channelConnector = (args: {
       default: { action: 'agent', agent_id: agentId, ...connection.default },
       ...connection.body,
     });
-    const write = (message: Partial<PersonMessage> & { text: string }) => {
+    const write = async (
+      message: Partial<PersonMessage> & { text: string }
+    ) => {
       messageId += 1;
-      return sendHook(
-        driver.message({
+      const sent = await sendHook(
+        await driver.message({
           account: own,
           channelId,
           person: 42,
@@ -66,6 +69,7 @@ const channelConnector = (args: {
           ...message,
         })
       );
+      return { status: sent.status };
     };
     return { account: own, agentId, channelId, write };
   };
@@ -91,6 +95,11 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     },
   });
   const kinds = connectFixtureKinds();
+  const provider = await startProviderServer({
+    take: async (request) => {
+      await kinds.call({ ...request, token: '' });
+    },
+  });
   const project = await setupChannelProject({
     prefix: args.prefix,
     policyActions: [],
@@ -143,6 +152,7 @@ export const startChannelFlow = async (args: { prefix: string }) => {
       await stopQueueWorker({ timeoutMs: 1000 });
       eventBus.off('naturali-engine:event', hear);
       kinds.disconnect();
+      await provider.close();
       await model.close();
     },
   };

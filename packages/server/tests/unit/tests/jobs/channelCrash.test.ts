@@ -207,10 +207,16 @@ describe.each(KIND_DRIVERS)(
     let own: number[] = [];
     const agents = new Map<Step, string>();
 
-    const write = (step: Step) => {
+    const write = async (step: Step) => {
       const person = PEOPLE[step];
       return sendHook(
-        driver.message({ account, channelId, person, text: step, id: person })
+        await driver.message({
+          account,
+          channelId,
+          person,
+          text: step,
+          id: person,
+        })
       );
     };
 
@@ -313,7 +319,7 @@ describe.each(KIND_DRIVERS)(
       await query(
         `UPDATE queue_items SET failures = 2 WHERE queue = 'channel_turns'
         AND (payload->>'inbound_id')::int = (
-          SELECT id FROM channel_inbound WHERE message_id LIKE '%${PEOPLE.exhausted}'
+          SELECT id FROM channel_inbound WHERE turn->>'text' = 'exhausted'
             AND channel_id = (SELECT id FROM channels WHERE public_id = '${channelId}'))`
       );
       await stopQueueWorker({ timeoutMs: 0 });
@@ -353,6 +359,10 @@ describe.each(KIND_DRIVERS)(
         'answer to posting',
         'answer to posting',
       ]);
+      const [first, resent] = provider.requests.filter(({ payload }) => {
+        return JSON.stringify(payload).includes('answer to posting');
+      });
+      expect(resent).toEqual(first);
     });
 
     test('the error line is delivered once the attempts are spent', () => {

@@ -836,10 +836,30 @@ export const ERROR_CODES = {
     description:
       'The channel `kind` is not one this deployment connects. `meta.kinds` lists those it does.',
   },
+  CHANNEL_KIND_NOT_CONFIGURED: {
+    httpStatus: 501,
+    description:
+      'The deployment has not the configuration the channel’s kind needs. `meta.setting` names the variable.',
+  },
+  CHANNEL_CREDENTIALS_REJECTED: {
+    httpStatus: 400,
+    description:
+      'The channel’s provider refused the credentials sent to connect or update it. `meta.field` names the one refused.',
+  },
+  CHANNEL_PROVISIONING_FAILED: {
+    httpStatus: 502,
+    description:
+      'The channel’s provider refused to register what the channel needs there, so the channel was not kept. `meta.provider_status` is the status it gave.',
+  },
+  CHANNEL_KEY_REGISTRATION_LIMITED: {
+    httpStatus: 429,
+    description:
+      'The channel’s provider takes no more encryption keys of the account for now, so the channel was not kept. `meta.reset_at` is when it takes the next, if it says.',
+  },
   CHANNEL_PROVIDER_UNAVAILABLE: {
     httpStatus: 502,
     description:
-      'The channel’s provider did not take an answer: it gave no response, or asked to try again. Recorded on `channels.delivery_failed` once the resends are over; `meta.provider_status` is the status it gave, null for none.',
+      'The channel’s provider gave no response, or asked to try again, while a channel was connected or updated or an answer was sent. An answer is resent first, and the code recorded on `channels.delivery_failed` once the resends are over; `meta.provider_status` is the status it gave, null for none.',
   },
   CHANNEL_POST_REJECTED: {
     httpStatus: 502,

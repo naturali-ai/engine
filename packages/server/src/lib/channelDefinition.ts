@@ -99,7 +99,13 @@ export type WebhookRequest = {
 };
 
 export type WebhookOutcome =
-  | { type: 'reply'; status: number; body: string }
+  | {
+      type: 'reply';
+      status: number;
+      body: string;
+      /** Plain text when absent. */
+      contentType?: string;
+    }
   | { type: 'events'; events: readonly WebhookEvent[] }
   | { type: 'rejected'; status: number };
 
@@ -284,7 +290,15 @@ export type ChannelDefinition = {
       credentials: Record<string, unknown> | undefined;
     }) => Promise<ChannelConnectionFields>;
     /** What needs the stored channel, such as a webhook calling back into it. */
-    provision?: (args: { channel: ConnectedChannel }) => Promise<void>;
+    provision?: (args: {
+      channel: ConnectedChannel;
+      /**
+       * Stores the channel's `config` whole. A step that registers something at
+       * the provider saves its id before the next, so that `teardown`, which
+       * runs when a later one fails, finds it.
+       */
+      saveConfig: (config: Record<string, unknown>) => Promise<void>;
+    }) => Promise<void>;
     teardown: (args: { channel: ConnectedChannel }) => Promise<void>;
     /** The part of `config` a response shows. */
     toWire: (config: Record<string, unknown>) => Record<string, unknown>;

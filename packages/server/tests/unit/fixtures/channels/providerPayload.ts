@@ -33,6 +33,19 @@ export type ProviderCall = (args: {
   payload: object;
 }) => Promise<Record<string, unknown>>;
 
+/** What a provider reached over HTTP answers a request it does not take. */
+export class ProviderRefusal extends Error {
+  constructor(
+    readonly answer: {
+      status: number;
+      headers?: Record<string, string>;
+      body?: object;
+    }
+  ) {
+    super(`the provider answers ${answer.status}`);
+  }
+}
+
 /** Compares two secrets in a time that says nothing of where they differ. */
 export const sameSecret = (a: string, b: string): boolean => {
   const [left, right] = [a, b].map((value) => {
