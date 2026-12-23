@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.200.0](https://github.com/naturali-ai/engine/compare/v0.199.0...v0.200.0) (2026-12-23)
+
+* feat(formations)!: a plan answers one action per resource and whether anything would change (#2726) ([aa6181f](https://github.com/naturali-ai/engine/commit/aa6181f03392ffe43b5bb539c3cbe295ec6e6377)), references [#2726](https://github.com/naturali-ai/engine/issues/2726)
+
+### BREAKING CHANGES
+
+* a plan's unchanged resource has action `no_change`
+  instead of `no-op`, and PlanResult requires has_changes.
+
 # [0.199.0](https://github.com/naturali-ai/engine/compare/v0.198.0...v0.199.0) (2026-12-23)
 
 ### Features
