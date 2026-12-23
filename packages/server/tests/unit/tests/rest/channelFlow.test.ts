@@ -41,7 +41,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
   test('answers a message once, in a session named by channel and address', async () => {
     const { channelId, write } = await connect();
 
-    expect((await write({ text: 'Hi' })).status).toBe(200);
+    expect((await write({ text: 'Hi there' })).status).toBe(200);
 
     expect(await settledOutcomes({ channelId, events: 1 })).toEqual([
       {
@@ -53,7 +53,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
         source: 'provider',
       },
     ]);
-    expect(posts()).toEqual([{ person: '42', text: 'You said: Hi' }]);
+    expect(posts()).toEqual([{ person: '42', text: 'You said: Hi there' }]);
     const session = await sessionOf({ channelId });
     expect(session.systemTags).toMatchObject({ channel: channelId });
     const received = await flow.eventOf('channels.message_received');
@@ -63,7 +63,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
       address_id: session.systemTags.address,
       session_id: session.publicId,
     });
-    expect(JSON.stringify(received.data)).not.toContain('Hi"');
+    expect(JSON.stringify(received.data)).not.toContain('Hi there');
   });
 
   test('starts nothing for a redelivered event', async () => {
