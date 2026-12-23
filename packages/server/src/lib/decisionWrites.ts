@@ -68,11 +68,17 @@ const writeStatus = async (args: {
  */
 export const insertDecision = (args: {
   values: Record<string, unknown>;
+  /** Writes what must commit with it. */
+  within?: (args: {
+    row: DecisionInstance;
+    transaction: Transaction;
+  }) => Promise<void>;
   transaction?: Transaction;
 }): Promise<DecisionInstance> => {
   const insert = async (transaction: Transaction) => {
     const row = await db.Decision.create(args.values, { transaction });
     await enqueueExpiry({ row, transaction });
+    await args.within?.({ row, transaction });
     if (row.status === 'pending') {
       await storeDecisionEvent({ decisionDbId: row.id as number, transaction });
     }

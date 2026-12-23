@@ -68,7 +68,7 @@ describe('decision answer edits are checked at one chokepoint', () => {
   test('every answer path crosses the chokepoint', () => {
     assert.deepEqual(filesMatching(/\bcheckAnswerEdits\(/), [
       'lib/decisionAnswer.ts',
-      'lib/decisions.ts',
+      'lib/decisionEvaluation.ts',
     ]);
   });
 });

@@ -1,9 +1,7 @@
 import createDebug from 'debug';
 
 import type { AuthUser } from '../Context';
-import { db } from '../db';
 import { DomainError } from '../errors';
-import { checkAnswerEdits, type CheckedAnswers } from './approvalEdit';
 import { outliveCaller } from './callerSignal';
 import {
   answererOf,
@@ -14,8 +12,6 @@ import {
 } from './deciderAnswerer';
 import {
   type DeciderEscalation,
-  escalatedOutcome,
-  type Escalation,
   parsePersonExpiresIn,
 } from './deciderEscalation';
 import { parseDecisionInput } from './deciderInput';
@@ -25,13 +21,16 @@ import {
 } from './deciderQuestions';
 import { deciderQuestionSetAt } from './deciderQuestionSet';
 import { deciders } from './deciders';
-import type { ProposedAction } from './decisionApprovals';
+import { admitDecisionBackend, type DecisionRequest } from './decisionBackends';
 import {
-  admitDecisionBackend,
-  type DecisionEvaluation,
-  type DecisionOutcome,
-  failedOutcome,
-} from './decisionBackends';
+  decisionLeaseExpiry,
+  evaluateDecision,
+  retainsContent,
+} from './decisionEvaluation';
+import {
+  decisionEvaluations,
+  enqueueEvaluation,
+} from './decisionEvaluationQueue';
 import {
   assertQuestionsFitCall,
   type HeldCallColumns,
@@ -41,15 +40,10 @@ import {
   personDecisionOrigin,
   sourceColumnsOf,
 } from './decisionOrigin';
-import {
-  announceDecision,
-  DECISION_LEASE_MS,
-  decisions,
-  mapDecision,
-  type MappedDecision,
-} from './decisionRecord';
-import { insertDecision, settleUnsettled } from './decisionWrites';
+import { decisions, mapDecision, type MappedDecision } from './decisionRecord';
+import { insertDecision } from './decisionWrites';
 import { loggableError } from './loggableError';
+import { kickQueue } from './queue';
 import { resourceWorkAuthority } from './resourceWork';
 import { gateStart } from './startGate';
 import type { WorkAuthority } from './workAuthority';
@@ -85,55 +79,6 @@ const waitsOnPersonError = (deciderId: string): DomainError => {
     `Decider '${deciderId}' can leave a decision waiting on a person, which this caller cannot wait for.`,
     { decider_id: deciderId }
   );
-};
-
-/**
- * Runs the backend and settles the decision. Never throws: a failure after
- * admission is recorded on the decision, since a background caller has no
- * request left to receive it.
- */
-const evaluateDecision = async (args: {
-  decisionDbId: number;
-  projectId: number;
-  proposedAction: ProposedAction;
-  evaluation: DecisionEvaluation;
-  escalation: Escalation | null;
-}): Promise<void> => {
-  await db.Decision.update(
-    { status: 'running' },
-    { where: { id: args.decisionDbId, status: 'queued' } }
-  );
-
-  let outcome: DecisionOutcome<CheckedAnswers>;
-  try {
-    const answered = await args.evaluation.answer();
-    outcome =
-      answered.status === 'completed'
-        ? {
-            ...answered,
-            answers: await checkAnswerEdits({
-              answers: answered.answers,
-              proposedAction: args.proposedAction,
-              projectId: args.projectId,
-            }),
-          }
-        : answered;
-  } catch (error) {
-    outcome = failedOutcome({
-      error,
-      opaque: args.evaluation.opaqueFailure,
-    });
-  }
-
-  const written = await settleUnsettled({
-    decisionDbId: args.decisionDbId,
-    write: args.escalation
-      ? escalatedOutcome({ outcome, escalation: args.escalation })
-      : outcome.status === 'completed'
-        ? { status: 'completed', outcome }
-        : { status: 'failed', error: outcome.error },
-  });
-  if (written) await announceDecision(args);
 };
 
 type DecisionRecord = {
@@ -184,43 +129,55 @@ const recordForPerson = async (
   return mapDecision(await decisions.reload(decision));
 };
 
-/** Writes the admitted decision, then evaluates it now or in the background. */
+/**
+ * Writes the admitted decision, then evaluates it now or leaves it to the
+ * queue. The queue stores what it evaluates, so a decision of a zero-retention
+ * agent or project is evaluated by this process instead.
+ */
 const recordAndEvaluate = async (
   args: DecisionRecord & {
     wait: boolean;
-    evaluation: DecisionEvaluation;
+    request: DecisionRequest;
     escalation: DeciderEscalation | null;
   }
 ): Promise<MappedDecision> => {
-  const { escalation } = args;
+  const { request } = args;
+  const escalation = args.escalation && {
+    when: args.escalation.when,
+    expiresIn: args.escalation.expires_in,
+    answerer: args.answerer,
+  };
+  const queued = !args.wait && (await retainsContent(request));
   const decision = await insertDecision({
     values: {
       ...rowOf(args),
       status: 'queued',
       // Kept only where a person may come to answer it.
       input: escalation ? args.input : null,
-      escalationExpiresIn: escalation?.expires_in ?? null,
-      leaseExpiresAt: new Date(Date.now() + DECISION_LEASE_MS),
+      escalationExpiresIn: escalation?.expiresIn ?? null,
+      // One on the queue is held by its item until it starts.
+      leaseExpiresAt: queued ? null : decisionLeaseExpiry(),
+    },
+    within: async ({ row, transaction }) => {
+      if (!queued) return;
+      await enqueueEvaluation({
+        decisionId: row.publicId,
+        request,
+        escalation,
+        transaction,
+      });
     },
   });
-  log('recordAndEvaluate: created id=%s', decision.publicId);
+  log('recordAndEvaluate: created id=%s queued=%s', decision.publicId, queued);
 
   const evaluate = () => {
     return evaluateDecision({
       decisionDbId: decision.id as number,
-      projectId: args.projectId,
       proposedAction: args.held?.proposedAction ?? null,
-      evaluation: args.evaluation,
-      escalation: escalation
-        ? {
-            when: escalation.when,
-            expiresIn: escalation.expires_in,
-            answerer: args.answerer,
-          }
-        : null,
+      request,
+      escalation,
     });
   };
-
   if (args.wait) {
     await evaluate();
     return mapDecision(await decisions.reload(decision));
@@ -228,7 +185,11 @@ const recordAndEvaluate = async (
 
   // Read before the evaluation starts, whose first write moves the row to
   // `running`: the background answer is the decision as it was admitted.
-  const queued = await mapDecision(await decisions.reload(decision));
+  const admitted = await mapDecision(await decisions.reload(decision));
+  if (queued) {
+    kickQueue({ queue: decisionEvaluations });
+    return admitted;
+  }
   outliveCaller(() => {
     void evaluate().catch((error: unknown) => {
       log(
@@ -238,7 +199,7 @@ const recordAndEvaluate = async (
       );
     });
   });
-  return queued;
+  return admitted;
 };
 
 const refuseMachineExpiry = (expiresIn: unknown): void => {
@@ -257,9 +218,8 @@ type CreateDecisionArgs = {
   wait: boolean;
   expiresIn?: unknown;
   /**
-   * Who asked, held to the decider's `policy_ids` for its backend. Borrowed,
-   * not stored: evaluation never outlives this process, since an interrupted
-   * decision is failed rather than re-run.
+   * Who asked, held to the decider's `policy_ids` for its backend. Stored with
+   * a queued evaluation, until it starts.
    */
   authority: WorkAuthority | null;
   /** The request making the start, checked with its caller context; absent for work. */
@@ -337,7 +297,7 @@ export const createDecision = async (
     throw waitsOnPersonError(decider.publicId);
   }
 
-  const evaluation = await admitDecisionBackend({
+  const request = await admitDecisionBackend({
     projectIds: args.projectIds,
     projectId: decider.projectId,
     agent: decider.agent,
@@ -357,7 +317,7 @@ export const createDecision = async (
   return recordAndEvaluate({
     ...record,
     wait: args.wait,
-    evaluation,
+    request,
     escalation: args.personAnswers === 'wait' ? questionSet.escalation : null,
   });
 };
@@ -419,7 +379,7 @@ export const createInlineDecision = async (args: {
     });
   }
   refuseMachineExpiry(args.expiresIn);
-  const evaluation = await admitDecisionBackend({
+  const request = await admitDecisionBackend({
     projectIds: [args.projectId],
     projectId: args.projectId,
     agent: answerer.agent,
@@ -433,7 +393,7 @@ export const createInlineDecision = async (args: {
   return recordAndEvaluate({
     ...record,
     wait: args.wait,
-    evaluation,
+    request,
     escalation: null,
   });
 };

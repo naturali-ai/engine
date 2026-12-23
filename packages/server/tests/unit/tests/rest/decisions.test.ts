@@ -877,6 +877,17 @@ describe('Decisions', () => {
       });
       const res = await decide({ body: { wait: false } });
       expect(res.body.status).toBe('queued');
+      await pollUntil({
+        read: async () => {
+          const read = await authenticatedTestClient(userToken).get(
+            `/api/v1/decisions/${res.body.id}`
+          );
+          return read.body.status;
+        },
+        done: (status) => {
+          return status === 'running';
+        },
+      });
 
       const { sweepInterruptedDecisions } =
         await import('src/lib/decisionsScheduler');

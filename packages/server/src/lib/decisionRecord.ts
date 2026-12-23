@@ -34,7 +34,7 @@ export const OPEN_DECISION_STATUSES = [
 ] as const satisfies readonly DecisionStatus[];
 
 /**
- * How long the evaluating process owns an unsettled decision. Past it, the
+ * How long an evaluation may run from its start. Past it, the
  * sweep in `decisionsScheduler.ts` settles the decision as interrupted.
  */
 export const DECISION_LEASE_MS = 15 * 60 * 1000;

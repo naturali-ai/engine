@@ -84,7 +84,7 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `created_at`      | string  | ISO 8601 creation timestamp                                                                                      |
 | `updated_at`      | string  | ISO 8601 last-updated timestamp                                                                                  |
 
-A machine's input is **not stored**. Put the id of what was judged in `metadata` (`{ "ticket_id": "ZD-48213" }`) to find a decision again.
+A machine's input is **not stored** on the decision. One answered in the background waits encrypted until its evaluation starts or fails, and is then deleted; under [zero retention](./traces.md#zero-retention-mode) it is never stored. Put the id of what was judged in `metadata` (`{ "ticket_id": "ZD-48213" }`) to find a decision again.
 
 `answers_by_name` lets a JSON Logic path read an answer by name — `answers_by_name.route.choice` — rather than by position, `answers.0.choice`.
 
@@ -1073,7 +1073,9 @@ The IAM action is `deciders:CreateInlineDecision`, on the `decision` resource ty
 
 ### Interrupted decisions
 
-A decision is evaluated by the process that accepted it. One still unsettled when its lease expires — the process stopped — is settled `failed` with `DECISION_INTERRUPTED` by a sweep, or, under its decider's [escalation](#escalation), handed to a person. It is not re-run: request a new decision.
+A background decision waits on a queue any process reads, so one whose process stops before the machine is asked is evaluated again. Once the machine has been asked it is never asked twice, since each call is billed: an evaluation that stops then is settled `failed` with `DECISION_INTERRUPTED`, or, under its decider's [escalation](#escalation), handed to a person. Request a new decision to ask again.
+
+An evaluation stays in the process that accepted it, and is settled the same way whenever that process stops, when the request waits for it (`wait: true`) or its agent or project is under [zero retention](./traces.md#zero-retention-mode), whose content is written nowhere. An evaluation still running after 15 minutes is settled as interrupted too.
 
 ### Metering
 
@@ -1144,6 +1146,8 @@ A `decider` [formation](./formations.md) resource (`DeciderResourceProperties`) 
 | Variable                          | Default | Description                                                |
 | --------------------------------- | ------- | ---------------------------------------------------------- |
 | `DECISIONS_SCHEDULER_INTERVAL_MS` | `5000` | How often a process looks for decisions past `expires_at`, and for interrupted ones |
+| `DECISION_WORKER_INTERVAL_MS` | `1000` | How often a process looks for background decisions it was not told of |
+| `DECISION_WORKER_DISABLED` | unset | `true` keeps this process from evaluating them. At least one process, the API or `worker.js`, must |
 
 ## Errors
 
