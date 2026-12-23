@@ -56,7 +56,7 @@ export type TaskSearchConfig = {
 };
 
 const TASK_ALIAS = 'Task';
-const TASK_METADATA_COLUMN = `"${TASK_ALIAS}"."metadata"`;
+const TASK_METADATA_COLUMN = `${TASK_ALIAS}.metadata`;
 const EMBEDDING_COLUMN = '"searchEmbedding"."embedding"';
 const SNIPPET_CHARS = 200;
 
@@ -138,7 +138,6 @@ const baseWhere = (args: {
         : []),
       ...compileStructuredWhere({
         filter: config.metadata,
-        attribute: 'metadata',
         column: TASK_METADATA_COLUMN,
       }),
     ],

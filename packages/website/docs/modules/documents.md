@@ -378,15 +378,19 @@ The export is not an MCP tool (an unbounded stream has no JSON projection); tool
 | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | `"field": value`                                             | The bag holds that field with exactly that value                                                                |
 | `{ "in": [...] }`                                            | Any one of the listed values                                                                                    |
+| `{ "neq": v }`, `{ "not_in": [...] }`                        | Any other value, or no such field                                                                               |
 | `{ "gt": v }`, `{ "gte": v }`, `{ "lt": v }`, `{ "lte": v }` | Ordering; bounds on one field combine                                                                           |
 | `{ "prefix": "text" }`                                       | A string starting with `text`, read literally (`%` and `_` are characters, not wildcards); combines with bounds |
 | `{ "exists": true }`, `{ "exists": false }`                  | The field is present, whatever its value, or absent                                                             |
+| `"$or": [...]`, `"$and": [...]`                              | Any one, or every one, of the listed filters                                                                    |
+| `"$not": {...}`                                              | Every document the filter does not match                                                                        |
 
 - **The match is exact.** `{"revision": 3}` and `{"revision": "3"}` are different filters, which is why the filter travels as JSON rather than as `key:value` pairs.
-- **Ordering compares by the operand's type.** `gt`/`gte`/`lt`/`lte` order the field against the value given: a number orders numerically, a string lexicographically. Any field, any scope. An operand with no ordering — a boolean, `null`, a list, an object — is `400 VALIDATION_FAILED` with `error.meta.field` naming it.
+- **Ordering compares by the operand's type.** `gt`/`gte`/`lt`/`lte` order the field against the value given: a number orders numerically, a string by code point. Any field, any scope. An operand with no ordering — a boolean, `null`, a list, an object — is `400 VALIDATION_FAILED` with `error.meta.field` naming it.
 - **`exists` takes a boolean.** `true` keeps the documents holding the field, `false` those without it, a document with no `metadata` among them; any other operand is `400 VALIDATION_FAILED`.
 - **A prefix matches only text.** Its operand must be a string, or the filter is `400 VALIDATION_FAILED`; a field holding a number or a boolean is left out, never converted.
 - **A range never matches another type.** A document whose field holds text is not below every number; it is not comparable, so it is left out of both directions rather than failing the query.
+- **Combinators nest and sit beside fields**, as in `{"quarter":"Q1","$or":[{"revision":{"gte":3}},{"approved":true}]}`: up to 8 levels and 256 conditions, each value of a list counted. Past either limit, or with an empty list, the filter is `400 VALIDATION_FAILED`.
 - **A filter narrows what the caller may already see.** It is applied on top of the [IAM](./iam.md) policy, never instead of it.
 
 ### File Ingestion and Chunking

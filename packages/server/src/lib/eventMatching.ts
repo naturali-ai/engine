@@ -1,3 +1,5 @@
+import { matchesMetadataFilter } from '@ttoss/metadata';
+
 import { db } from '../db';
 import { DomainError } from '../errors';
 import type { NaturaliEngineEvent } from './eventBus';
@@ -17,7 +19,6 @@ import {
   srnPatternsOverlap,
 } from './srn';
 import { readStructuredFilter } from './structuredFilter';
-import { matchesStructuredFilter } from './structuredFilterMatch';
 import { retryTransient } from './transientRetry';
 
 /**
@@ -210,13 +211,15 @@ export const matchesEventFilter = (args: {
   ) {
     return false;
   }
-  return matchesStructuredFilter({
+  return matchesMetadataFilter({
     filter: readStructuredFilter({
       // Stryker disable next-line StringLiteral: a stored filter was validated on write, so the name never reaches an error.
       name: 'event_data',
       value: filter.eventData,
+      // Limits are for a request; a stored filter keeps matching.
+      limits: { maxConditions: Infinity, maxDepth: Infinity },
     }),
-    data: event.data,
+    metadata: event.data,
   });
 };
 

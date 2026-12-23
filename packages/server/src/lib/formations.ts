@@ -42,7 +42,7 @@ import {
 
 const log = createDebug('naturali-engine:formations');
 
-const FORMATION_METADATA_COLUMN = '"Formation"."metadata_jsonb"';
+const FORMATION_METADATA_COLUMN = 'Formation.metadata_jsonb';
 
 export { getMissingParams } from './formationsHelpers';
 // Plan lives next to its own helpers: it shares no query, no mapper and no
@@ -285,7 +285,6 @@ export const listFormations = async (args: {
     where,
     fragments: compileStructuredWhere({
       filter: args.metadata,
-      attribute: 'metadata',
       column: FORMATION_METADATA_COLUMN,
     }),
   });

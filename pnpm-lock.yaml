@@ -522,6 +522,12 @@ importers:
       '@ttoss/iam-postgresdb':
         specifier: ^0.3.2
         version: 0.3.2(@ttoss/iam@0.7.0)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))
+      '@ttoss/metadata':
+        specifier: ^0.1.0
+        version: 0.1.0
+      '@ttoss/metadata-postgresdb':
+        specifier: ^0.1.0
+        version: 0.1.0(@ttoss/metadata@0.1.0)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))
       '@ttoss/oauth-client':
         specifier: ^0.10.4
         version: 0.10.4
@@ -5000,6 +5006,15 @@ packages:
 
   '@ttoss/ids@0.9.0':
     resolution: {integrity: sha512-tx0VT8MaW0WCTRORo8HCTsASo/M9H1nt8T6oIotVa54WOIPLZhfPf+w3qCHOM8l6mCkrF/89AV8ipaJydqzeAA==}
+
+  '@ttoss/metadata-postgresdb@0.1.0':
+    resolution: {integrity: sha512-2pz7m6ATgu2grZU3Yy2utSRWvD743JmfLZtdwMicqm/dtHPcA2laYv5Kh5Z0Hd5o1NPfpvN8RrrrjVi0uX6exw==}
+    peerDependencies:
+      '@ttoss/metadata': ^0.1.0
+      sequelize: ^6.37.8
+
+  '@ttoss/metadata@0.1.0':
+    resolution: {integrity: sha512-mE1p3E+jwtTp/jVFol6mFY/9BbZfqLmlBXWsr6vg1cgE9GxmD3haDvKlATUKRV1U39Vd1ksfi53hnnB/5qs0yA==}
 
   '@ttoss/monorepo@3.0.1':
     resolution: {integrity: sha512-UO4wjIdiyAdmRWjBSyNxbMPIKpp+K8E0bLRy3jtypmMB02ArBEbnAQ0GpDxKyu9cEMjl/JOLqzvqz2aV5f4VTw==}
@@ -18735,6 +18750,13 @@ snapshots:
   '@ttoss/iam@0.7.0': {}
 
   '@ttoss/ids@0.9.0': {}
+
+  '@ttoss/metadata-postgresdb@0.1.0(@ttoss/metadata@0.1.0)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))':
+    dependencies:
+      '@ttoss/metadata': 0.1.0
+      sequelize: 6.37.8(pg@8.23.1)(supports-color@8.1.1)
+
+  '@ttoss/metadata@0.1.0': {}
 
   '@ttoss/monorepo@3.0.1':
     dependencies:

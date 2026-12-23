@@ -52,8 +52,7 @@ export const listLedgerAccountEntries = async (args: {
     where,
     fragments: compileStructuredWhere({
       filter: args.metadata,
-      attribute: 'metadata',
-      column: '"LedgerEntry"."metadata"',
+      column: 'LedgerEntry.metadata',
     }),
   });
   const bounded = isBounded(account);

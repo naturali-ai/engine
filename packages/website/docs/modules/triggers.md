@@ -118,7 +118,7 @@ reads the same time. Tool targets do not receive it: their input is the call's
 arguments, checked against the tool's own schema.
 
 A scheduled run builds time filters from it, such as a node's `input_mapping`
-for a list filtered by `data`. `lt`/`gt` compare strings lexicographically,
+for a list filtered by `data`. `lt`/`gt` compare strings by code point,
 which orders ISO 8601 UTC strings of this form by time, so compare against
 data stored in the same form:
 
@@ -347,8 +347,8 @@ on a move, the path it left, so `srn:project/proj_ABC/path/reports/**/*` fires
 when a document enters `/reports/` and when one leaves it
 ([webhook event filter](./webhooks.md#event-filter)). `event_data`
 is the [structured filter](./documents.md#metadata-filters) grammar: a top-level field to a
-value, or to `in`, `gt`, `gte`, `lt`, `lte`, `prefix`, `exists`, ANDed across fields; an
-absent field matches only `exists: false`. A different combination per type (X only from A, Y only
+value or to operators, ANDed across fields unless `$or` or `$not` says otherwise; an
+absent field matches only `exists: false` and the negations (`neq`, `not_in`, `$not`). A different combination per type (X only from A, Y only
 from B) is two triggers.
 
 The filter and the read guard below are the ones a [webhook](./webhooks.md#event-filter) applies, field for field.

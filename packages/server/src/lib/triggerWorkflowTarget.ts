@@ -157,7 +157,7 @@ const evaluateMatch = (args: {
   match: Record<string, unknown>;
   data: Record<string, unknown>;
 }): { metadata: StructuredFilter; assignee?: string } | null => {
-  const metadata: StructuredFilter = {};
+  const filters: StructuredFilter[] = [];
   let assignee: string | undefined;
   for (const [field, expression] of Object.entries(args.match)) {
     const value = evaluateLogic(expression, args.data);
@@ -171,10 +171,14 @@ const evaluateMatch = (args: {
     if (field === 'assignee') {
       assignee = String(value);
     } else {
-      metadata[field.slice(METADATA_PREFIX.length)] = { kind: 'eq', value };
+      filters.push({
+        kind: 'eq',
+        field: field.slice(METADATA_PREFIX.length),
+        value,
+      });
     }
   }
-  return { metadata, assignee };
+  return { metadata: { kind: 'and', filters }, assignee };
 };
 
 type WorkflowFiring = {
