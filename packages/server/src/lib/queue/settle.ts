@@ -78,6 +78,8 @@ export const retryItem = async (args: {
   failure?: { failures: number; error: StoredError };
   /** What the item keeps of its payload; all of it when omitted. */
   payload?: Record<string, unknown>;
+  /** Gives the item back together with what the attempt leaves on its record. */
+  transaction?: Transaction;
 }): Promise<boolean> => {
   const { payload } = args;
   return updateHeld({
@@ -89,6 +91,7 @@ export const retryItem = async (args: {
       ...args.failure,
       ...(payload && { payload }),
     },
+    transaction: args.transaction,
   });
 };
 

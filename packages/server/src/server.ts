@@ -29,7 +29,7 @@ import { backfillUsageRenames } from './lib/usageRenameBackfill';
 import { startUsageRequestScheduler } from './lib/usageRequestScheduler';
 import { startUsageStorageScheduler } from './lib/usageStorageScheduler';
 import { createFirstAdminUser } from './lib/users';
-import { startWebhookScheduler } from './lib/webhookDispatcher';
+import { startWebhookScheduler } from './lib/webhookUnqueuedDeliveries';
 import { prepareSchemaOrExit } from './schema';
 
 const log = createDebug('naturali-engine:server');
@@ -84,9 +84,7 @@ const startServer = async () => {
     // Runs queued playbook node executions, and recovers ones a restart left
     // running or whose task or run ended without an event.
     startPlaybookScheduler();
-    // Start the webhook delivery outbox sweep so failed deliveries are retried
-    // behind their backoff, and so deliveries interrupted mid-attempt by a
-    // restart are reclaimed once their lease expires instead of being stranded.
+    // Queues the webhook deliveries no queue item names.
     startWebhookScheduler();
     // Start the audit-log retention sweep so entries older than
     // AUDIT_RETENTION_DAYS are pruned on a daily tick.

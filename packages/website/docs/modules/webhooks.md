@@ -118,10 +118,11 @@ Such a delivery is closed as `failed` without a retry, `attempts` still `0`, its
 
 ### Delivery durability
 
-A delivery row (payload and next due time) is written **before** the first HTTP request; every later attempt is claimed from that row by a background sweep.
+A delivery row (payload and next due time) is written **before** the first HTTP request, in one transaction with the queued work that sends it; every attempt is claimed by a background worker.
 
-- **A restart does not lose a delivery.** A row left `queued` by a killed process is picked up once its lease expires (about a minute).
+- **A restart does not lose a delivery.** One a killed process was sending is sent again once its lease expires (about a minute), so an endpoint may receive it twice; the interrupted send is not counted in `attempts`.
 - **Retries are spaced.** Exponential backoff with jitter (roughly 1s, then 2s); `next_attempt_at` says when the next is due.
+- **A slow endpoint delays only itself.** One webhook has at most 10 requests open at once, over every process; its further deliveries wait, `queued`, for one to finish, and other webhooks' go on.
 
 After three failed attempts the delivery is marked `failed` and is not retried automatically. Use [redelivery](#redelivery) to send it again.
 
@@ -399,3 +400,5 @@ curl -X POST https://api.example.com/api/v1/webhook-deliveries/wh_deliv_ABC/rede
 | --- | --- | --- |
 | `EVENT_WORKER_INTERVAL_MS` | No | How often a process looks for stored events it did not store itself, or whose attempt failed, in ms (default `2000`). Its own are run at once. |
 | `EVENT_WORKER_DISABLED` | No | Set to `true` to keep a process from running stored events, for webhooks and event triggers alike, leaving them to a [separate worker](./orchestrations.md#durable-background-execution). |
+| `WEBHOOK_SCHEDULER_INTERVAL_MS` | No | How often a process looks for deliveries that are due: a retry, a redelivery, or one another process queued, in ms (default `5000`). The first attempt of its own is made at once. |
+| `WEBHOOK_SCHEDULER_DISABLED` | No | Set to `true` to keep a process from sending deliveries, leaving them to a [separate worker](./orchestrations.md#durable-background-execution). |

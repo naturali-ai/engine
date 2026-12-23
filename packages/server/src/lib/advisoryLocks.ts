@@ -26,6 +26,7 @@ const ADVISORY_LOCK_NAMESPACES = {
   queueThread: 0x50a7_c00c,
   projectChannelCount: 0x50a7_c00d,
   organizationChannelCount: 0x50a7_c00e,
+  webhookSends: 0x50a7_c00f,
 } as const;
 
 export type AdvisoryLockNamespace = keyof typeof ADVISORY_LOCK_NAMESPACES;
