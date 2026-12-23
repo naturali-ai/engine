@@ -12,8 +12,10 @@ import { Channel } from './Channel';
 import { ChannelConversation } from './ChannelConversation';
 
 /**
- * A verified provider event, stored before it is acknowledged. The row outlives
- * its `raw` event, so a redelivery of its key starts nothing.
+ * What a channel has to handle: a verified provider event, stored before it is
+ * acknowledged, or the continuation of a turn one began. The row outlives its
+ * content, so a redelivery of its key starts nothing, and `status` ends as its
+ * one outcome.
  */
 @Table({
   tableName: 'channel_inbound',
@@ -22,6 +24,15 @@ import { ChannelConversation } from './ChannelConversation';
       name: 'channel_inbound_channel_id_dedupe_key_unique',
       unique: true,
       fields: ['channel_id', 'dedupe_key'],
+    },
+    {
+      name: 'channel_inbound_channel_id_message_key_unique',
+      unique: true,
+      fields: ['channel_id', 'message_key'],
+    },
+    {
+      name: 'channel_inbound_channel_conversation_id_idx',
+      fields: ['channel_conversation_id'],
     },
     {
       name: 'channel_inbound_address_id_idx',
@@ -75,8 +86,29 @@ export class ChannelInbound extends Model {
   @Column({ type: DataType.STRING, allowNull: false })
   declare dedupeKey: string;
 
+  /** `provider`, or `continuation` of a turn that left work pending. */
+  @Column({
+    type: DataType.STRING(16),
+    allowNull: false,
+    defaultValue: 'provider',
+  })
+  declare source: string;
+
+  /** The event as received, or what a continuation runs; deleted once settled. */
   @Column({ type: DataType.JSON, allowNull: true })
   declare raw: object | null;
+
+  /** What routing made of it: the message, and what answers it; deleted with it. */
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare turn: object | null;
+
+  /** The provider's id of the message. */
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare messageId: string | null;
+
+  /** The message's place and id: one two events report is handled once. */
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare messageKey: string | null;
 
   @Column({
     type: DataType.STRING(16),
@@ -84,6 +116,10 @@ export class ChannelInbound extends Model {
     defaultValue: 'pending',
   })
   declare status: string;
+
+  /** Why it ended as it did, where `status` alone does not say. */
+  @Column({ type: DataType.STRING(32), allowNull: true })
+  declare reason: string | null;
 
   @Column({ type: DataType.STRING(32), allowNull: true })
   declare generationPublicId: string | null;

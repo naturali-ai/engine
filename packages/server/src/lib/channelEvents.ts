@@ -6,11 +6,12 @@ import type { StoredError } from './storedError';
 
 type MessageFacts = {
   surface: string;
-  address_id: string;
+  /** `null` for a message whose action keeps no address. */
+  address_id: string | null;
   /** `null` for an action that keeps no dialogue. */
   session_id: string | null;
   /** The provider's id of the message received, or of the one answered. */
-  message_id: string;
+  message_id: string | null;
 };
 
 /**
@@ -19,6 +20,12 @@ type MessageFacts = {
  */
 export type ChannelEventFacts = {
   'channels.message_received': MessageFacts;
+  'channels.turn_refused': Omit<MessageFacts, 'surface'> & {
+    /** `null` for an event its kind could not read. */
+    surface: string | null;
+    /** Its `code` is the refusal's own, a deployment's registered one included. */
+    error: StoredError;
+  };
   'channels.delivery_failed': MessageFacts & {
     attempts: number;
     error: StoredError;

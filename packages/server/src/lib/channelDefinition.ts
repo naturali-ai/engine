@@ -77,11 +77,18 @@ export type PlaceMoved = {
 };
 
 export type RawInbound = {
+  /** The provider's id of the event, the same in every redelivery. */
   dedupeKey: string;
-  /** Events sharing one are handled in the order they arrived. */
+  /**
+   * Events sharing one are routed in the order they arrived: every event of
+   * one conversation carries the same.
+   */
   orderKey: string;
   raw: object;
 };
+
+/** A webhook's event, and the account it is for: one request may carry several. */
+export type WebhookEvent = RawInbound & { routingKey: string };
 
 export type WebhookRequest = {
   method: string;
@@ -93,30 +100,48 @@ export type WebhookRequest = {
 
 export type WebhookOutcome =
   | { type: 'reply'; status: number; body: string }
-  | { type: 'events'; routingKey: string; events: readonly RawInbound[] }
+  | { type: 'events'; events: readonly WebhookEvent[] }
   | { type: 'rejected'; status: number };
 
 export type SocketSession = {
   channel: ConnectedChannel;
   resumeState: Record<string, unknown> | null;
+  /** Resolves once the event is stored. */
   onEvent: (event: RawInbound) => Promise<void>;
+  /** Saves where to resume, once every event handed over before it is stored. */
   saveResumeState: (state: Record<string, unknown>) => Promise<void>;
   signal: AbortSignal;
 };
 
 /**
  * How a kind's messages arrive. A webhook's `receive` only verifies and names
- * its events: it calls no provider and decrypts nothing of the tenant's, so
- * the event is stored before it is acknowledged.
+ * its events: it calls no provider and reads no message, so the event is
+ * stored before it is acknowledged.
  */
 export type ChannelTransport =
   | {
       type: 'webhook';
       /** One URL for the deployment's provider app, or one per channel. */
       url: 'app' | 'channel';
-      receive: (request: WebhookRequest) => WebhookOutcome;
+      receive: (args: {
+        request: WebhookRequest;
+        /** The channel a `channel` URL names; `null` on the app's. */
+        channel: ConnectedChannel | null;
+      }) => WebhookOutcome;
     }
   | { type: 'socket'; run: (session: SocketSession) => Promise<void> };
+
+/** A source an answer cites: `start` and `end` count code points of its text. */
+export type AnswerCitation = {
+  start: number;
+  end: number;
+  sourceName: string;
+  page: number | null;
+  pageEnd: number | null;
+};
+
+/** The message an answer is for; its author is unknown to a later answer. */
+export type AnsweredMessage = { messageId: string; authorId: string | null };
 
 export type ChannelSurface = {
   /** Stable, unique within the kind. */
@@ -130,22 +155,48 @@ export type ChannelSurface = {
     | { by: 'place' }
     | {
         by: 'thread';
-        /** Opens a thread under the message it answers. */
+        /**
+         * Opens a thread under the message it answers. Called again for the
+         * same message after a crash: it answers the thread already open where
+         * the provider can tell.
+         */
         start: (args: {
           channel: ConnectedChannel;
           message: InboundMessage;
           title: string;
         }) => Promise<ChannelTarget>;
       };
-  /** The provider requests an answer takes, storable and free of credentials. */
-  prepare: (args: { target: ChannelTarget; text: string }) => object[];
+  /**
+   * The provider requests one part of an answer takes, storable and free of
+   * credentials: they are stored before the first is posted, and a resend posts
+   * the same ones. `target.thread` is empty for an answer beside the message.
+   */
+  prepare: (args: {
+    channel: ConnectedChannel;
+    target: ChannelTarget;
+    text: string;
+    answers: AnsweredMessage | null;
+  }) => object[] | Promise<object[]>;
+  /**
+   * Sends one request, for the delivery worker alone
+   * (`tests/harness/channelDelivery.test.mjs`). A provider that does not take
+   * it throws `postRefused` (`channelPost.ts`); anything else thrown is no
+   * answer, and is resent.
+   */
   post: (args: {
     channel: ConnectedChannel;
     payload: object;
+    /** The same in every resend, 24 characters of `[0-9a-f]`: a provider that takes one sends the request once. */
+    idempotencyKey: string;
   }) => Promise<{ messageId: string | null }>;
+  /**
+   * Reads one attachment. It stops at `maxBytes` by itself, before the bytes are
+   * in memory.
+   */
   downloadMedia?: (args: {
     channel: ConnectedChannel;
     media: InboundMedia;
+    maxBytes: number;
   }) => Promise<Buffer>;
   react?: (args: {
     channel: ConnectedChannel;
@@ -155,14 +206,48 @@ export type ChannelSurface = {
 };
 
 /**
+ * Where a `oneshot`'s outcome goes: a thread, beside the message, or a reaction
+ * on it that asserts the run called a tool. `react_or_message` reacts when the
+ * agent says nothing.
+ */
+export type OneshotReply =
+  | { mode: 'thread' | 'message' | 'none' }
+  | { mode: 'react' | 'react_or_message'; emoji: string };
+
+/** What a kind's own config keys make of a message before anything answers it. */
+export type MessageHandling =
+  | { type: 'ignore' }
+  /** Answers this text beside the message, and runs nothing. */
+  | { type: 'reply'; text: string }
+  | {
+      type: 'answer';
+      /** What the agent reads, in place of the message's text. */
+      text?: string;
+      /**
+       * Pinned on every tool call of the turn. It is stored with the message
+       * in plain JSON until the turn settles, so a kind puts no credential in it.
+       */
+      toolContext?: Record<string, string>;
+      /** Read by a `oneshot` alone; `thread` when absent. */
+      oneshot?: OneshotReply;
+    };
+
+/**
  * Everything one kind of channel is. A kind is one of these and its line in
- * `channelRegistry.ts`; nothing else names a kind.
+ * `channelRegistry.ts`; nothing else names a kind. It states how to verify,
+ * parse and post: storing, ordering, retrying and announcing are the shared
+ * flow's (`channelInbound.ts`).
  */
 export type ChannelDefinition = {
   kind: string;
   title: string;
-  /** The longest text one message takes; a longer answer is split. */
+  /** The longest text one message takes; the shared flow splits a longer answer. */
   textLimit: number;
+  /** The answer as this kind writes it, its citations included; as is when absent. */
+  render?: (args: {
+    text: string;
+    citations: readonly AnswerCitation[];
+  }) => string;
   formatting: 'markdown' | 'plain' | 'html' | 'mrkdwn' | 'whatsapp';
   surfaces: readonly [ChannelSurface, ...ChannelSurface[]];
   /** What its routes match on, beside the predicates every kind has. */
@@ -170,7 +255,23 @@ export type ChannelDefinition = {
   /** What its actions read under `config.<kind>`. */
   configKeys: readonly ChannelConfigKey[];
   transports: readonly [ChannelTransport, ...ChannelTransport[]];
-  parse: (raw: object) => InboundMessage | PlaceMoved | null;
+  /** Reads a stored event; run by a worker, it may call the provider. */
+  parse: (args: {
+    channel: ConnectedChannel;
+    raw: object;
+  }) =>
+    | InboundMessage
+    | PlaceMoved
+    | null
+    | Promise<InboundMessage | PlaceMoved | null>;
+  /** Reads the action's `config.<kind>` against a message; absent, it is answered as is. */
+  handle?: (args: {
+    action: Exclude<ChannelActionName, 'silence'>;
+    config: Record<string, unknown>;
+    message: InboundMessage;
+    /** Whether the message is in a thread this channel already answers in. */
+    ownsThread: boolean;
+  }) => MessageHandling;
   connection: {
     /** Validates the body and acquires the credential. */
     connect: (args: {

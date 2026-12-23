@@ -1,0 +1,96 @@
+import { db } from 'src/db';
+
+import { testClient } from '../../testClient';
+import { pollFor, pollUntil } from '../poll';
+import type { ProviderRequest } from './connectedKinds';
+import type { HookRequest, KindDriver } from './kindDrivers';
+
+/** Sends a provider's request to the deployment's public hook. */
+export const sendHook = (request: HookRequest) => {
+  const sent = testClient.post(request.path).type('application/json');
+  for (const [name, value] of Object.entries(request.headers)) {
+    sent.set(name, value);
+  }
+  return sent.send(request.body);
+};
+
+/** The answers the provider took, in order. */
+export const postsOf = (args: {
+  driver: KindDriver;
+  requests: readonly ProviderRequest[];
+}): Array<{ person: string; text: string }> => {
+  return args.requests
+    .filter(({ method }) => {
+      return method === args.driver.postMethod;
+    })
+    .map(({ payload }) => {
+      return args.driver.readPost(payload);
+    });
+};
+
+/** The outcomes of a channel's events, oldest first. */
+export const outcomesOf = async (channelId: string) => {
+  const channel = await db.Channel.findOne({
+    where: { publicId: channelId },
+    rejectOnEmpty: true,
+  });
+  const rows = await db.ChannelInbound.findAll({
+    where: { channelId: channel.id as number },
+    order: [['id', 'ASC']],
+  });
+  return rows.map(({ status, reason, error, raw, turn, source }) => {
+    return { status, reason, code: error?.code ?? null, raw, turn, source };
+  });
+};
+
+/** Waits until every event of the channel is settled and every answer posted. */
+export const settledOutcomes = async (args: {
+  channelId: string;
+  events: number;
+}) => {
+  const outcomes = await pollUntil({
+    read: () => {
+      return outcomesOf(args.channelId);
+    },
+    done: (rows) => {
+      return (
+        rows.length >= args.events &&
+        rows.every(({ status }) => {
+          return status !== 'pending';
+        })
+      );
+    },
+  });
+  await pollUntil({
+    read: () => {
+      return db.ChannelDelivery.count({ where: { status: 'pending' } });
+    },
+    done: (pending) => {
+      return pending === 0;
+    },
+  });
+  return outcomes;
+};
+
+/** The session the channel keeps with an address, once it has one. */
+export const sessionOf = (args: {
+  channelId: string;
+}): Promise<InstanceType<(typeof db)['Session']>> => {
+  return pollFor({
+    read: () => {
+      return db.ChannelConversation.findOne({
+        include: [
+          {
+            model: db.Channel,
+            as: 'channel',
+            where: { publicId: args.channelId },
+          },
+          { model: db.Session, as: 'session' },
+        ],
+      });
+    },
+    pick: (row) => {
+      return row?.session ?? undefined;
+    },
+  });
+};

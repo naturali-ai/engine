@@ -1,6 +1,7 @@
 import { db } from 'src/db';
 import type { InboundMessage } from 'src/lib/channelDefinition';
 import { channelAuthority } from 'src/lib/channelGrant';
+import { channelGrantDocument } from 'src/lib/channelGrantDocument';
 import { channelDefinition } from 'src/lib/channelRegistry';
 import { resolveChannelAction } from 'src/lib/channelResolver';
 
@@ -20,19 +21,22 @@ let agentId: string;
 let update = 0;
 
 /** A documented Telegram update, its `message` fields over a private chat's. */
-const telegramMessage = (
+const telegramMessage = async (
   message: Record<string, unknown> = {}
-): InboundMessage => {
+): Promise<InboundMessage> => {
   update += 1;
-  const parsed = channelDefinition('telegram').parse({
-    update_id: update,
-    message: {
-      message_id: update,
-      from: { id: 42, is_bot: false, first_name: 'Ana', username: 'ana' },
-      chat: { id: 42, type: 'private' },
-      date: 1_700_000_000,
-      text: 'Hi',
-      ...message,
+  const parsed = await channelDefinition('telegram').parse({
+    channel: { id: 'chan_1', config: {}, credentials: {} },
+    raw: {
+      update_id: update,
+      message: {
+        message_id: update,
+        from: { id: 42, is_bot: false, first_name: 'Ana', username: 'ana' },
+        chat: { id: 42, type: 'private' },
+        date: 1_700_000_000,
+        text: 'Hi',
+        ...message,
+      },
     },
   });
   if (parsed?.type !== 'message') throw new Error('not a message');
@@ -103,7 +107,10 @@ describe('resolveChannelAction', () => {
   });
 
   test('is the channel’s default when nothing decides', async () => {
-    const resolved = await resolve({ channelId, message: telegramMessage() });
+    const resolved = await resolve({
+      channelId,
+      message: await telegramMessage(),
+    });
 
     expect(resolved).toMatchObject({
       source: 'default',
@@ -119,7 +126,7 @@ describe('resolveChannelAction', () => {
       match: { sender_has_identity: 'x' },
       text: 'x',
     });
-    await resolve({ channelId, message: telegramMessage() });
+    await resolve({ channelId, message: await telegramMessage() });
 
     expect(await Promise.all([db.Address.count(), db.Actor.count()])).toEqual(
       before
@@ -127,7 +134,7 @@ describe('resolveChannelAction', () => {
   });
 
   test('prefers more predicates, then a named surface, then priority, then age', async () => {
-    const message = telegramMessage();
+    const message = await telegramMessage();
     const expectText = async (text: string) => {
       expect(await textOf({ channelId, message })).toEqual({
         source: 'route',
@@ -174,7 +181,10 @@ describe('resolveChannelAction', () => {
       text: 'bia',
     });
 
-    const { source } = await resolve({ channelId, message: telegramMessage() });
+    const { source } = await resolve({
+      channelId,
+      message: await telegramMessage(),
+    });
     expect(source).toBe('default');
   });
 
@@ -190,7 +200,7 @@ describe('resolveChannelAction', () => {
       action: 'message',
       text: 'address',
     });
-    const message = telegramMessage();
+    const message = await telegramMessage();
     expect(await textOf({ channelId, message })).toEqual({
       source: 'address',
       text: 'address',
@@ -229,11 +239,11 @@ describe('resolveChannelAction', () => {
       });
     };
 
-    expect(await textOf({ channelId, message: from(7) })).toEqual({
+    expect(await textOf({ channelId, message: await from(7) })).toEqual({
       source: 'route',
       text: 'linked',
     });
-    expect((await resolve({ channelId, message: from(8) })).source).toBe(
+    expect((await resolve({ channelId, message: await from(8) })).source).toBe(
       'default'
     );
   });
@@ -279,6 +289,16 @@ describe('channelAuthority', () => {
         authorityFor({ channelId, agentId: id })
       ).rejects.toMatchObject({ code: 'ACTION_NOT_HELD' });
     }
+  });
+
+  test('allows starting an agent and nothing in a session', async () => {
+    const channelId = await project.createTelegramChannel({ agentId });
+    const document = await channelGrantDocument(channelId);
+
+    const actions = document?.statement.flatMap(({ action }) => {
+      return action;
+    });
+    expect([...new Set(actions)]).toEqual(['agents:CreateAgentGeneration']);
   });
 
   test('follows the channel: an agent it stops naming is refused at once', async () => {

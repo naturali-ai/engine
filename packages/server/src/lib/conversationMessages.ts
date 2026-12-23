@@ -9,6 +9,7 @@ import {
   ownerActorPublicId,
 } from './conversationSystemTags';
 import { destroyConversationMessage } from './conversationTurnDocuments';
+import type { Transaction } from './dbTransaction';
 import { createDocument } from './documents';
 import { assertEnumField } from './enumField';
 import { emitResourceEvent } from './eventBus';
@@ -195,6 +196,8 @@ type AddConversationMessageArgs = {
   provenance: ProvenanceCounts;
   /** Who the turn's embedding acts as, when the conversation embeds turns. */
   embedAs: RequestPrincipal | null;
+  /** Writes that commit with the message. */
+  within?: (transaction: Transaction) => Promise<void>;
 };
 
 type ConversationRow = InstanceType<(typeof db)['Conversation']>;
@@ -262,6 +265,7 @@ const createTextMessage = async (
     idempotencyKey: args.idempotencyKey ?? null,
     idempotencyDigest: args.idempotencyDigest,
     provenance: args.provenance,
+    within: args.within,
   });
 
   const messageWithAssociations = await conversationMessages.reload(result);

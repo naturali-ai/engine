@@ -54,6 +54,21 @@ const insertActor = async (args: {
   return actor;
 };
 
+/** An actor the engine creates for what a row names, linked in its transaction. */
+export const mintActor = (args: {
+  projectId: number;
+  name: string;
+  transaction: Transaction;
+}): Promise<InstanceType<(typeof db)['Actor']>> => {
+  log('mintActor: projectId=%d', args.projectId);
+  const { transaction, ...actor } = args;
+  return insertActor({
+    actor,
+    source: { type: 'caller', principal: null },
+    transaction,
+  });
+};
+
 export const createActor = async (
   args: NewActor & { externalId?: string; source: IdentitySource }
 ) => {

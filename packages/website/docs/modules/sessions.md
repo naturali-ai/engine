@@ -127,6 +127,8 @@ A policy confining a principal to one agent's sessions:
 
 Key-value string pairs, set on [`POST /api/v1/sessions`](/docs/api/sessions/create-session) and managed via the tag sub-endpoints. [`GET /api/v1/sessions`](/docs/api/sessions/list-sessions) filters by pair with `?tags=key:value` (repeatable, all must match). Policy conditions read the same pairs through `iam:ResourceTag/<key>`; pass `?project_id=` for a conditioned policy to narrow the listing. See [IAM — Tags](iam.md#tags).
 
+`?system_tags=key:value` filters the same way by the pairs the platform wrote: `channel:chan_…` lists the sessions a [channel](./channels.md#sessions-of-a-channel) opened.
+
 ### The Session's End User (Actor)
 
 A session has an end user only when `actor_id` is supplied on create; [Actors](./actors.md) are never auto-created here. End-user attribution on the resulting [usage](./usage.md#end-user-attribution) events is derived from the session's actor (or [a message's author](#a-messages-author)), so a session without one produces generations that match no `actor`-scoped [quota](./quotas.md#actor-scope). Attach an actor before relying on a per-user spend cap.
