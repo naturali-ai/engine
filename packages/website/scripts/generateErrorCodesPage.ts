@@ -17,11 +17,8 @@ import * as path from 'node:path';
 import * as url from 'node:url';
 
 import { ERROR_CODES } from '../../server/src/errors/codes';
-import {
-  docsUrlFor,
-  resolutionFor,
-  STATUS_RESOLUTIONS,
-} from '../../server/src/errors/resolutions';
+import { docsUrlFor, resolutionFor } from '../../server/src/errors/resolutions';
+import { STATUS_RESOLUTIONS } from '../../server/src/errors/statusResolutions';
 import { escapeMdx } from './mdx';
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));

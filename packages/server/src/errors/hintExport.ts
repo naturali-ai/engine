@@ -5,7 +5,8 @@ import {
   hintRoutes,
   renderHint,
 } from './hintRoutes';
-import { ERROR_RESOLUTIONS, STATUS_RESOLUTIONS } from './resolutions';
+import { ERROR_RESOLUTIONS } from './resolutions';
+import { STATUS_RESOLUTIONS } from './statusResolutions';
 
 /**
  * Where `pnpm generate-error-hints` writes the export, beside the specs a
