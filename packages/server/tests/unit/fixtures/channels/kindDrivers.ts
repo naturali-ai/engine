@@ -40,6 +40,8 @@ export type KindDriver = {
     message: PersonMessage;
     servers: ProviderServers;
   }) => PromiseLike<{ status: number }>;
+  /** What has a `oneshot` post its text, where the kind does not by default. */
+  oneshotConfig?: Record<string, unknown>;
   /** The provider method that posts an answer. */
   postMethod: string;
   /** Who a posted answer goes to, as `person`, and its text. */
@@ -176,6 +178,7 @@ const discord: KindDriver = {
     });
     return { status: 200 };
   },
+  oneshotConfig: { discord: { reply: 'mention' } },
   postMethod: POST_MESSAGE,
   readPost: (payload) => {
     const channel = textAt({ value: payload, key: 'channel_id' }) ?? '';

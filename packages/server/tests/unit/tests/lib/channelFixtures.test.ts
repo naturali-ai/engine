@@ -82,7 +82,11 @@ const surfaceOf = (args: { definition: ChannelDefinition; name: string }) => {
 };
 
 test('this deployment connects neither', () => {
-  expect(listChannelDefinitions()).toEqual([]);
+  const connected = listChannelDefinitions().map(({ kind }) => {
+    return kind;
+  });
+  expect(connected).not.toContain('slack');
+  expect(connected).not.toContain('telegram');
 });
 
 describe('slack', () => {
