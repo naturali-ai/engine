@@ -3,7 +3,7 @@ import { Op } from '@ttoss/postgresdb';
 import { db } from '../../db';
 import { leaseExpiry } from '../leases';
 import type { StoredError } from '../storedError';
-import type { Queue, QueueClaim } from './types';
+import type { LimitedQueue, Queue, QueueClaim } from './types';
 
 /**
  * The item, while `claim` is still its latest: every settlement writes through
@@ -64,6 +64,46 @@ export const retryItem = async (args: {
       ...args.failure,
     },
   });
+};
+
+/**
+ * Records that the item is about to do what must not happen twice (a billed
+ * call, a tool that acts on the world). From here on, an interruption or a
+ * throw ends the item through its queue's `onFailed`; the handler never runs
+ * again. Throws where another worker took the item, so the effect is not
+ * started by both. An unlimited queue never ends an item, so it has none.
+ */
+export const startEffect = async (args: {
+  queue: LimitedQueue;
+  item: QueueClaim;
+}): Promise<void> => {
+  const values = { effectStartedAt: new Date() };
+  if (await updateHeld({ item: args.item, values })) return;
+  throw new Error(
+    `An item of queue '${args.queue.name}' was taken by another worker.`
+  );
+};
+
+export const hasStartedEffect = async (args: {
+  item: QueueClaim;
+}): Promise<boolean> => {
+  const started = await db.QueueItem.count({
+    where: { id: args.item.id, effectStartedAt: { [Op.ne]: null } },
+  });
+  return started > 0;
+};
+
+/**
+ * Gives back an item this process will not finish, at no cost in attempts. One
+ * whose effect started stays held, for its lapsed lease to tell.
+ */
+export const releaseItem = async (args: {
+  item: QueueClaim;
+}): Promise<void> => {
+  await db.QueueItem.update(
+    { claimedAt: null, leaseExpiresAt: null, availableAt: new Date() },
+    { where: { ...heldBy(args.item), effectStartedAt: null } }
+  );
 };
 
 /** Records the failure that ended the attempts, keeping the item held. */
