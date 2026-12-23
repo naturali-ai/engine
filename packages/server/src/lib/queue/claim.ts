@@ -164,15 +164,21 @@ const toItem = (row: InstanceType<typeof db.QueueItem>): QueueItem => {
     payload: row.payload,
     attempts: row.attempts,
     failures: row.failures,
+    effectStarted: row.effectStartedAt !== null,
     error: row.error,
   };
 };
 
-/** Failures an interruption leaves: all of them where the queue never repeats. */
+/**
+ * Failures an interruption leaves: all of them where the item's effect had
+ * started, or the queue never repeats.
+ */
 const failuresAfterInterruption = (queue: Queue): string => {
-  return queue.attempts !== 'unlimited' && queue.onInterrupted === 'fail'
-    ? `GREATEST("failures" + 1, ${queue.attempts})`
-    : '"failures" + 1';
+  if (queue.attempts === 'unlimited') return '"failures" + 1';
+  const spent = `GREATEST("failures" + 1, ${queue.attempts})`;
+  return queue.onInterrupted === 'fail'
+    ? spent
+    : `CASE WHEN "effect_started_at" IS NULL THEN "failures" + 1 ELSE ${spent} END`;
 };
 
 const markClaimed = async (
