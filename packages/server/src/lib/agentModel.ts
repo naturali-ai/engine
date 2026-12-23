@@ -1,5 +1,6 @@
 import { createAmazonBedrock } from '@ai-sdk/amazon-bedrock';
 import { createAnthropic } from '@ai-sdk/anthropic';
+import { getModelCapabilities } from '@ai-sdk/anthropic/internal';
 import { createAzure } from '@ai-sdk/azure';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import type { GoogleVertexProviderSettings } from '@ai-sdk/google-vertex';
@@ -31,6 +32,10 @@ import {
   withAnthropicFederatedToken,
 } from './anthropicFederation';
 import { egressGuardedFetch } from './egressFetch';
+import {
+  askingForForcedTool,
+  type ForcedToolRefusal,
+} from './forcedToolRequest';
 import {
   parseBedrockSecret,
   parseVertexSecret,
@@ -316,6 +321,23 @@ const PROVIDER_BUILDERS: Partial<Record<AiProviderSlug, ProviderBuilder>> = {
   custom: buildSimpleOpenAiCompatModel,
 };
 
+/**
+ * Where a forcing `tool_choice` is refused, from the capabilities both vendor
+ * SDKs read: by the model, or with the budget thinking only Anthropic's own
+ * API is sent for a model without adaptive thinking.
+ */
+const forcedToolRefusal = (args: {
+  provider: AiProviderSlug;
+  vendorModel: string;
+}): ForcedToolRefusal | null => {
+  if (args.provider !== 'anthropic' && args.provider !== 'bedrock') return null;
+  const capabilities = getModelCapabilities(args.vendorModel);
+  if (capabilities.rejectsForcedToolUse) return 'every_call';
+  return args.provider === 'anthropic' && !capabilities.supportsAdaptiveThinking
+    ? 'reasoning_calls'
+    : null;
+};
+
 const buildVendorModel = (args: {
   endpoint: ModelEndpoint;
   vendorModel: string;
@@ -325,13 +347,20 @@ const buildVendorModel = (args: {
   if (!builder) {
     throw new Error(`Unsupported AI provider: ${endpoint.provider}`);
   }
-  return builder({
+  const model = builder({
     project: endpoint.projectPublicId,
     provider: endpoint.provider,
     secretValue: endpoint.secretValue,
     model: args.vendorModel,
     baseUrl: endpoint.baseUrl,
     config: endpoint.config,
+  });
+  return askingForForcedTool({
+    model,
+    refusal: forcedToolRefusal({
+      provider: endpoint.provider,
+      vendorModel: args.vendorModel,
+    }),
   });
 };
 
