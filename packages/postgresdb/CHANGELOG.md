@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.198.0](https://github.com/naturali-ai/engine/compare/v0.197.0...v0.198.0) (2026-12-23)
+
+### Performance Improvements
+
+* **server:** the migrate step syncs only a schema that changed ([#2713](https://github.com/naturali-ai/engine/issues/2713)) ([3f125f4](https://github.com/naturali-ai/engine/commit/3f125f4f7ce62f1540d67d6e59eca834bfc92814))
+
 # [0.197.0](https://github.com/naturali-ai/engine/compare/v0.196.0...v0.197.0) (2026-12-23)
 
 * feat(server)!: read structured filters through @ttoss/metadata (#2705) ([ed22afe](https://github.com/naturali-ai/engine/commit/ed22afefe8e7c11175de2dcc2b5e6a6ef45de920)), references [#2705](https://github.com/naturali-ai/engine/issues/2705)
