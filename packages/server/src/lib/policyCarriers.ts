@@ -29,7 +29,7 @@ type PolicyDependents = {
   name?: string;
   /** Further columns of the row naming policies the same way. */
   also?: string[];
-  /** The column a refusal names each row by, when it is not `public_id`. */
+  /** The column a refusal names each row by, when it is not `public_id`: an SRN. */
   identity?: string;
   noun: string;
   meta: { count: string; sample: string };
@@ -358,7 +358,11 @@ export const findPolicyDependents = async (args: {
   return Promise.all(
     dependentsOn('refuse').map(async (dependents) => {
       const identity = dependents.identity ?? 'public_id';
-      const where = `FROM ${dependents.table} WHERE (${namingPolicy(dependents)}) AND NOT (:excluding::jsonb @> to_jsonb(${identity}))`;
+      // An SRN ends in the id of the resource it names.
+      const rowId = dependents.identity
+        ? `regexp_replace(${identity}, '^.*/', '')`
+        : identity;
+      const where = `FROM ${dependents.table} WHERE (${namingPolicy(dependents)}) AND NOT (:excluding::jsonb @> to_jsonb(${rowId}))`;
       const [sample, [rows]] = await Promise.all([
         publicIdsOf({
           sql: `SELECT ${identity} AS public_id ${where} ORDER BY id LIMIT ${Number(args.limit)}`,
