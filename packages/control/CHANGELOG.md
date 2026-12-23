@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.198.0](https://github.com/naturali-ai/engine/compare/v0.197.0...v0.198.0) (2026-12-23)
+
+### Features
+
+* **control:** audit the history of a line offline ([#2716](https://github.com/naturali-ai/engine/issues/2716)) ([1ecc203](https://github.com/naturali-ai/engine/commit/1ecc2032eaaf5ca2439797a1b53a45ba1f4526f2))
+
 # [0.197.0](https://github.com/naturali-ai/engine/compare/v0.196.0...v0.197.0) (2026-12-23)
 
 ### Features

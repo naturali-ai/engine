@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.198.0](https://github.com/naturali-ai/engine/compare/v0.197.0...v0.198.0) (2026-12-23)
+
+### Features
+
+* **server:** apply a formation by name ([#2717](https://github.com/naturali-ai/engine/issues/2717)) ([01e09dc](https://github.com/naturali-ai/engine/commit/01e09dc5029a9cefc97fcf7494b2cbd00bc8e814))
+
 # [0.197.0](https://github.com/naturali-ai/engine/compare/v0.196.0...v0.197.0) (2026-12-23)
 
 **Note:** Version bump only for package @naturali/engine-cli

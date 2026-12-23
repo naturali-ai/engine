@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.198.0](https://github.com/naturali-ai/engine/compare/v0.197.0...v0.198.0) (2026-12-23)
+
+### Features
+
+* **control:** audit the history of a line offline ([#2716](https://github.com/naturali-ai/engine/issues/2716)) ([1ecc203](https://github.com/naturali-ai/engine/commit/1ecc2032eaaf5ca2439797a1b53a45ba1f4526f2))
+* **formations:** refuse a ref_attr naming an attribute a registered type does not declare ([#2720](https://github.com/naturali-ai/engine/issues/2720)) ([e6ca7d3](https://github.com/naturali-ai/engine/commit/e6ca7d331d55bb57a8482f5c9377264d858657f0))
+* **server:** a storage_bytes quota read answers its current_usage ([#2718](https://github.com/naturali-ai/engine/issues/2718)) ([90e3abc](https://github.com/naturali-ai/engine/commit/90e3abc0797077c1a4716239591e120a6c9e0658))
+* **server:** apply a formation by name ([#2717](https://github.com/naturali-ai/engine/issues/2717)) ([01e09dc](https://github.com/naturali-ai/engine/commit/01e09dc5029a9cefc97fcf7494b2cbd00bc8e814))
+
+### Performance Improvements
+
+* **server:** the migrate step syncs only a schema that changed ([#2713](https://github.com/naturali-ai/engine/issues/2713)) ([3f125f4](https://github.com/naturali-ai/engine/commit/3f125f4f7ce62f1540d67d6e59eca834bfc92814))
+
 # [0.197.0](https://github.com/naturali-ai/engine/compare/v0.196.0...v0.197.0) (2026-12-23)
 
 * feat(server)!: read structured filters through @ttoss/metadata (#2705) ([ed22afe](https://github.com/naturali-ai/engine/commit/ed22afefe8e7c11175de2dcc2b5e6a6ef45de920)), references [#2705](https://github.com/naturali-ai/engine/issues/2705)
