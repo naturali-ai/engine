@@ -7,8 +7,10 @@ export const CHANNEL_RESOLUTIONS: Record<string, string> = {
     'Connect one of `meta.kinds`; {{GET /channel-kinds}} describes each.',
   CHANNEL_ALREADY_CONNECTED:
     'Use the channel already connected to the account, or delete it with {{DELETE /channels/{channel_id}}} first.',
+  CHANNEL_CREDENTIALS_REJECTED:
+    'Correct what `meta.field` names, with a credential the provider gives for that account, and send it again.',
   CHANNEL_PROVIDER_UNAVAILABLE:
-    'Check the provider’s status; the answer itself is in the session of the event.',
+    'Send the request again once the provider’s status is good; an answer a contact did not get is in the session of the event.',
   CHANNEL_POST_REJECTED:
     'Check the channel’s credentials and `meta.provider_status`; {{PATCH /channels/{channel_id}}} replaces the credentials.',
   CHANNEL_TURN_UNANSWERED:

@@ -26,6 +26,7 @@ const TEST_SEAMS = [
   'packages/server/src/lib/builtinActionCatalog.ts resetBuiltinActionCatalog',
   'packages/server/src/lib/channelInbound.ts openSocketSession',
   'packages/server/src/lib/channelPost.ts retryAfterHeaderMs',
+  'packages/server/src/lib/channelRegistry.ts builtInChannelKinds',
   'packages/server/src/lib/channelRegistry.ts registerChannelKind',
   'packages/server/src/lib/documentIngestionWorker.ts drainIngestionOnce',
   'packages/server/src/lib/evaluationWorker.ts drainEvalQueueOnce',

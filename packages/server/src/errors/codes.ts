@@ -839,7 +839,7 @@ export const ERROR_CODES = {
   CHANNEL_PROVIDER_UNAVAILABLE: {
     httpStatus: 502,
     description:
-      'The channel’s provider did not take an answer: it gave no response, or asked to try again. Recorded on `channels.delivery_failed` once the resends are over; `meta.provider_status` is the status it gave, null for none.',
+      'The channel’s provider gave no usable response, or asked to try again. Connecting or updating a channel answers it and stores nothing; for an answer to a contact it is recorded on `channels.delivery_failed` once the resends are over; `meta.provider_status` is the status it gave, null for none.',
   },
   CHANNEL_POST_REJECTED: {
     httpStatus: 502,
@@ -850,6 +850,11 @@ export const ERROR_CODES = {
     httpStatus: 504,
     description:
       'A channel’s turn waited on tool outputs that no client submitted in time, so the contact read the channel’s error line.',
+  },
+  CHANNEL_CREDENTIALS_REJECTED: {
+    httpStatus: 400,
+    description:
+      'The provider does not accept the channel’s credentials, or not for the account its `config` names. `meta.field` is what to correct.',
   },
   CHANNEL_ALREADY_CONNECTED: {
     httpStatus: 409,

@@ -36,6 +36,8 @@ const REQUEST_SITES = {
   'lib/oauthClientIdentity.ts': 'reads the signed-in account at a provider',
   'lib/toolAuthGcp.ts': 'a credential exchange for a tool’s auth',
   'lib/docs.ts': 'reads published docs',
+  'lib/whatsappGraph.ts': 'the Graph API acts on WhatsApp, never on this one',
+  'lib/whatsappMessaging.ts': 'reads the media Meta names',
   'lib/webhookDispatcher.ts':
     'an external receiver: loops through it are outside the guard (triggers.md)',
 };
