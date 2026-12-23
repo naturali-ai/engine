@@ -10,7 +10,7 @@ import {
   resumeOrchestrationRun,
 } from './orchestrationRunActions';
 import { clearRunPause, PAUSABLE_RUN_STATUSES } from './orchestrationRunPause';
-import { kickPlaybookWorker } from './playbookCascade';
+import { kickPlaybookWorker } from './playbookWorker';
 import { readPauseReason } from './projectPause';
 import { getProjectOrThrow, mapProject } from './projects';
 import { pauseTask, resumeTask } from './tasksPauseActions';

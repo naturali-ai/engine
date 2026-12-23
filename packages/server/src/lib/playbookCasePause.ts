@@ -1,8 +1,9 @@
 import createDebug from 'debug';
 
 import { DomainError } from '../errors';
-import { advancePlaybookCase, kickPlaybookWorker } from './playbookCascade';
+import { advancePlaybookCase } from './playbookCascade';
 import { mapPlaybookCase, playbookCases } from './playbookCases';
+import { kickPlaybookWorker } from './playbookWorker';
 import { assertProjectAcceptsWork } from './projectPause';
 
 const log = createDebug('naturali-engine:playbookCases');

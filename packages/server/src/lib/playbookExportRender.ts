@@ -1,4 +1,3 @@
-import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
@@ -7,7 +6,9 @@ import { systemPath } from './filePaths';
 import { deleteFile, upsertFileByPath } from './files';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
+import { playbookCases } from './playbookCases';
 import { PLAYBOOK_EXPORT_FORMATS } from './playbookDefinition';
+import { resolveRunAs } from './playbookExecutionWork';
 import { assertStorageQuota } from './quotaStorage';
 import {
   INTERNAL_FAILURE,
@@ -22,7 +23,7 @@ const log = createDebug('naturali-engine:playbookExports');
 type ExportRow = InstanceType<(typeof db)['PlaybookExport']>;
 
 /** The case an export renders, as the render needs it. */
-export type ExportCase = {
+type ExportCase = {
   publicId: string;
   subject: string;
   projectId: number;
@@ -118,25 +119,92 @@ const renderFile = async (args: {
   return row!.id as number;
 };
 
+const INTERRUPTED: StoredError = {
+  code: 'PLAYBOOK_EXPORT_INTERRUPTED',
+  message:
+    'The worker rendering this export stopped after its tool was called.',
+};
+
+type ExportSettlement = { fileId: number } | { error: StoredError };
+
 /**
- * Renders an export this process recorded as `running` and settles it. Never
- * throws: whatever stops the render is the export's `error`.
+ * Settles a `running` export once. A file rendered for one settled meanwhile,
+ * as interrupted or by its case's delete, is deleted: no export holds it, and
+ * nothing else would reach it.
  */
-export const renderPlaybookExport = async (args: {
+const settleExport = async (args: {
   exportId: number;
-  exportCase: ExportCase;
-  authority: WorkAuthority;
+  settlement: ExportSettlement;
+}): Promise<void> => {
+  const { settlement } = args;
+  const [settled] = await db.PlaybookExport.update(
+    {
+      ...settlement,
+      status: 'fileId' in settlement ? 'completed' : 'failed',
+      finishedAt: new Date(),
+    },
+    { where: { id: args.exportId, status: 'running' } }
+  );
+  if (settled === 0 && 'fileId' in settlement) {
+    const file = await db.File.findByPk(settlement.fileId, {
+      attributes: ['publicId'],
+    });
+    if (file) await deleteFile({ id: file.publicId });
+  }
+};
+
+/** Marks the export started; false when another worker marked it first. */
+const markStarted = async (exported: ExportRow): Promise<boolean> => {
+  const [started] = await db.PlaybookExport.update(
+    { startedAt: new Date() },
+    { where: { id: exported.id as number, status: 'running', startedAt: null } }
+  );
+  return started === 1;
+};
+
+/** Renders under the case's version grant, as the request that recorded it checked. */
+const renderForCase = async (exported: ExportRow): Promise<number> => {
+  const row = await playbookCases.reload(
+    (await db.PlaybookCase.findByPk(exported.caseId))!
+  );
+  const { authority } = await resolveRunAs({ row });
+  return renderFile({
+    exported,
+    authority,
+    exportCase: {
+      publicId: row.publicId,
+      subject: row.subject,
+      projectId: row.projectId,
+      projectPublicId: row.project.publicId,
+    },
+  });
+};
+
+/**
+ * Renders the export a queue item names and settles it; whatever stops the
+ * render is the export's `error`. One found started was rendering in a worker
+ * that stopped, and fails as interrupted rather than calling its tool twice:
+ * the tool may have done more than answer a file.
+ */
+export const renderQueuedExport = async (args: {
+  exportId: number;
 }): Promise<void> => {
   const exported = await db.PlaybookExport.findByPk(args.exportId);
-  // Its case was deleted before the render started.
-  if (!exported) return;
-  log('renderPlaybookExport: %s', exported.publicId);
-  let settlement: { fileId: number } | { error: StoredError };
+  // Settled, or its case deleted.
+  if (!exported || exported.status !== 'running') return;
+  if (exported.startedAt) {
+    log('renderQueuedExport: %s interrupted', exported.publicId);
+    await settleExport({ ...args, settlement: { error: INTERRUPTED } });
+    return;
+  }
+  if (!(await markStarted(exported))) return;
+  log('renderQueuedExport: %s', exported.publicId);
+  let settlement: ExportSettlement;
   try {
-    settlement = { fileId: await renderFile({ ...args, exported }) };
+    settlement = { fileId: await renderForCase(exported) };
   } catch (error) {
     log(
-      'renderPlaybookExport: %s failed %o',
+      'renderQueuedExport: %s failed %o',
       exported.publicId,
       loggableError(error)
     );
@@ -148,46 +216,16 @@ export const renderPlaybookExport = async (args: {
       }),
     };
   }
-  const [settled] = await db.PlaybookExport.update(
-    {
-      ...settlement,
-      status: 'fileId' in settlement ? 'completed' : 'failed',
-      leaseExpiresAt: null,
-      finishedAt: new Date(),
-    },
-    { where: { id: exported.id as number, status: 'running' } }
-  );
-  // Recovered as interrupted, or its case deleted, while rendering: no export
-  // holds the file, and nothing else would reach it.
-  if (settled === 0 && 'fileId' in settlement) {
-    const file = await db.File.findByPk(settlement.fileId, {
-      attributes: ['publicId'],
-    });
-    if (file) await deleteFile({ id: file.publicId });
-  }
+  await settleExport({ ...args, settlement });
 };
 
-/**
- * Fails, as interrupted, every export whose process stopped before it
- * settled. Never rendered again on its own: its tool may have done more than
- * answer a file.
- */
-export const recoverPlaybookExports = async (
-  args: { now?: Date } = {}
-): Promise<number> => {
-  const now = args.now ?? new Date();
-  const [count] = await db.PlaybookExport.update(
-    {
-      status: 'failed',
-      error: {
-        code: 'PLAYBOOK_EXPORT_INTERRUPTED',
-        message: 'The process rendering this export stopped before it settled.',
-      },
-      leaseExpiresAt: null,
-      finishedAt: now,
-    },
-    { where: { status: 'running', leaseExpiresAt: { [Op.lt]: now } } }
-  );
-  log('recoverPlaybookExports: %d interrupted', count);
-  return count;
+/** Fails an export whose item ran out of attempts. */
+export const failQueuedExport = async (args: {
+  exportId: number;
+  error: StoredError;
+}): Promise<void> => {
+  await settleExport({
+    exportId: args.exportId,
+    settlement: { error: args.error },
+  });
 };

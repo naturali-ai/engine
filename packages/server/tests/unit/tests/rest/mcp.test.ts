@@ -6,7 +6,7 @@ import { actorTokenAudience } from 'src/lib/actorIssuer';
 import { fileException } from 'src/lib/exceptions';
 import { createGenerationRecord } from 'src/lib/generations';
 import * as pdfModule from 'src/lib/pdf';
-import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { flushPlaybookExecutions } from 'src/lib/playbookWorker';
 import { saveTrace } from 'src/lib/traces';
 
 import { createAllowAllPolicy, testGrant } from '../../fixtures/bootstrap';

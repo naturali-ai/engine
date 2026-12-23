@@ -19,6 +19,21 @@ type AutomationStatus = (typeof AUTOMATION_STATUSES)[number];
  */
 export const PARKING_EXECUTOR_TYPES = ['workflow', 'orchestration'] as const;
 
+/** Whether a running execution waits on the task or run it started: the {@link PARKED} test. */
+export const isParkedExecution = (execution: {
+  status: string;
+  runId: string | null;
+  executorType: string | null;
+}): boolean => {
+  return (
+    execution.status === 'running' &&
+    execution.runId !== null &&
+    PARKING_EXECUTOR_TYPES.some((type) => {
+      return type === execution.executorType;
+    })
+  );
+};
+
 // A parked execution may wait on a person for as long as it takes; every other
 // execution queued or running is the case's own work, the work that spends.
 const PARKED = `status = 'running' AND run_id IS NOT NULL AND COALESCE(executor_type IN (${PARKING_EXECUTOR_TYPES.map(

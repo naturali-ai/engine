@@ -20,7 +20,7 @@ import { loggableError } from './lib/loggableError';
 import { isModuleBuiltIn } from './lib/optionalModules';
 import { startOrchestrationScheduler } from './lib/orchestrationScheduler';
 import { startOrchestrationWorker } from './lib/orchestrationWorker';
-import { startPlaybookScheduler } from './lib/playbookCascade';
+import { startPlaybookScheduler } from './lib/playbookUnqueuedWork';
 import { startQueueWorker } from './lib/queues';
 import { applyServerTimeouts } from './lib/serverTimeouts';
 import { startTasksScheduler } from './lib/tasksScheduler';
