@@ -257,27 +257,48 @@ const organizationKeysWhere = async (organizationId: number) => {
   };
 };
 
-export const listApiKeys = async (args: {
+type ListApiKeysArgs = {
   userId?: number;
   projectId?: number;
   /** Only the keys of this organization, for a credential acting in it. */
   organizationId?: number;
+  /**
+   * The call's `organization_id` and `user_id` pins: only the keys whose own
+   * organization and user they are. `null` is a pin naming no row.
+   */
+  pins?: { organizationId?: number | null; userId?: number | null };
   limit?: number;
   cursor?: string;
-}) => {
-  const where: Record<string | symbol, unknown> = {};
+};
 
-  if (args.userId !== undefined) {
-    where.userId = args.userId;
-  }
+const pinConditions = (pins: ListApiKeysArgs['pins']) => {
+  return (
+    [
+      ['organizationId', pins?.organizationId],
+      ['userId', pins?.userId],
+    ] as const
+  ).flatMap(([column, value]) => {
+    if (value === undefined) return [];
+    return [value === null ? { id: null } : { [column]: value }];
+  });
+};
 
+const listConditions = async (
+  args: ListApiKeysArgs
+): Promise<Record<string | symbol, unknown>[]> => {
+  const conditions: Record<string | symbol, unknown>[] = [];
+  if (args.userId !== undefined) conditions.push({ userId: args.userId });
   if (args.projectId !== undefined) {
-    where.projectId = args.projectId;
+    conditions.push({ projectId: args.projectId });
   }
-
   if (args.organizationId !== undefined) {
-    Object.assign(where, await organizationKeysWhere(args.organizationId));
+    conditions.push(await organizationKeysWhere(args.organizationId));
   }
+  return [...conditions, ...pinConditions(args.pins)];
+};
+
+export const listApiKeys = async (args: ListApiKeysArgs) => {
+  const conditions = await listConditions(args);
 
   return paginatedList({
     limit: args.limit,
@@ -286,8 +307,10 @@ export const listApiKeys = async (args: {
       userId: args.userId,
       projectId: args.projectId,
       organizationId: args.organizationId,
+      pinnedOrganizationId: args.pins?.organizationId,
+      pinnedUserId: args.pins?.userId,
     },
-    where: Reflect.ownKeys(where).length > 0 ? where : undefined,
+    where: conditions.length > 0 ? { [Op.and]: conditions } : undefined,
     order: [['createdAt', 'DESC']],
     query: ({ where: pageWhere, limit, order }) => {
       return db.ApiKey.findAll({

@@ -60,8 +60,6 @@ const NOT_PARENT_PINS = new Set<string | null>([null, 'project']);
 
 /** Types with a parent whose routes take no `<parent>_id`, and why. */
 const PARENTS_NOT_PINNED: Readonly<Record<string, string>> = {
-  api_key:
-    'its parents are the scope of a credential, not a container a call names; pinning them is a permissions choice',
   audit:
     'an organization is where a service writes and lists its entries, not a container its by-id read or export names',
 };

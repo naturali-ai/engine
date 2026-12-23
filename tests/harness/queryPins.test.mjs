@@ -371,6 +371,8 @@ describe('query pins', () => {
       })
       .sort();
     assert.deepEqual(declared, [
+      'listApiKeys?organization_id',
+      'listApiKeys?user_id',
       'listChannelRoutes?channel_id',
       'listDocuments?path_prefix',
       'listMemories?actor_id',

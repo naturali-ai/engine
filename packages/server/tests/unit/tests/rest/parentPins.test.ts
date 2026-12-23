@@ -28,6 +28,7 @@ type Owner = {
 
 /** Parent-pinned resources whose pin a test of their own holds. */
 const PINNED_ELSEWHERE: Record<string, string> = {
+  listApiKeys: 'apiKeyParentPins.test.ts',
   listSessions: 'sessionAgentPin.test.ts',
   listTasks: 'taskWorkflowPin.test.ts',
   listMemories: 'memoryStorePin.test.ts',
