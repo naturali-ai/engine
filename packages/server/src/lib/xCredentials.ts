@@ -24,7 +24,7 @@ const rejected = (args: {
   message: string;
 }): DomainError => {
   return new DomainError('CHANNEL_CREDENTIALS_REJECTED', args.message, {
-    field: args.field,
+    field: `credentials.${args.field}`,
   });
 };
 

@@ -206,7 +206,7 @@ describe('POST /channels', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toMatchObject({
       code: 'CHANNEL_CREDENTIALS_REJECTED',
-      meta: { field: 'bot_token' },
+      meta: { field: 'credentials.bot_token' },
     });
     expect(res.text).not.toContain(X_SECRET);
     expect(x.methods()).toEqual(['GET /2/users/me']);
@@ -223,7 +223,7 @@ describe('POST /channels', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toMatchObject({
       code: 'CHANNEL_CREDENTIALS_REJECTED',
-      meta: { field: 'consumer_secret' },
+      meta: { field: 'credentials.consumer_secret' },
     });
     expect(res.text).not.toContain(X_SECRET);
   });
