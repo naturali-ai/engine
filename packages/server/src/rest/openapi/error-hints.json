@@ -216,6 +216,11 @@
         }
       ]
     },
+    "CHANNEL_CREDENTIALS_REJECTED": {
+      "http_status": 400,
+      "hint": "Correct what `meta.field` names, with a credential the provider gives for that account, and send it again.",
+      "routes": []
+    },
     "CHANNEL_IMPORT_CONFLICT": {
       "http_status": 409,
       "hint": "Import a channel before it is enabled, and name each address, session and actor under the one conversation that holds it.",
@@ -233,7 +238,7 @@
     },
     "CHANNEL_PROVIDER_UNAVAILABLE": {
       "http_status": 502,
-      "hint": "Check the provider’s status; the answer itself is in the session of the event.",
+      "hint": "Send the request again once the provider’s status is good; an answer a contact did not get is in the session of the event.",
       "routes": []
     },
     "CHANNEL_TURN_UNANSWERED": {

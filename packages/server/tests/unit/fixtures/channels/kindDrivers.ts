@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 
 import { SLACK_SIGNING_SECRET, TELEGRAM_WEBHOOK_KEY } from './fixtureKinds';
-import { textAt } from './providerPayload';
+import { graphApi, metaHeaders } from './graphApi';
+import { type ProviderApi, recordAt, textAt } from './providerPayload';
 import { telegramSecretToken } from './telegramChannel';
 
 /** A provider's request to the deployment. */
@@ -29,7 +30,11 @@ export type PersonMessage = {
  */
 export type KindDriver = {
   kind: string;
+  /** What a channel of the account connects with; nothing when absent. */
+  config?: (account: number) => Record<string, unknown>;
   credentials: (account: number) => Record<string, unknown>;
+  /** Stands in for the provider of a kind this deployment connects. */
+  api?: ProviderApi;
   /** The address of a person's one-to-one conversation. */
   identifier: (args: { account: number; person: number }) => string;
   message: (args: PersonMessage) => HookRequest;
@@ -126,4 +131,76 @@ const slack: KindDriver = {
   },
 };
 
-export const KIND_DRIVERS: readonly KindDriver[] = [telegram, slack];
+/** The body Meta delivers one message of one person's in. */
+export const whatsappDelivery = (args: {
+  phoneNumberId: string;
+  from: string;
+  message: Record<string, unknown>;
+  name?: string;
+}) => {
+  const { from, message, name = 'Ana', phoneNumberId } = args;
+  return {
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: '104444444444444',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              messaging_product: 'whatsapp',
+              metadata: { phone_number_id: phoneNumberId },
+              contacts: [{ profile: { name }, wa_id: from }],
+              messages: [{ from, timestamp: '1700000000', ...message }],
+            },
+          },
+        ],
+      },
+    ],
+  };
+};
+
+export const phoneNumberIdOf = (account: number): string => {
+  return `1099999999${account}`;
+};
+
+const whatsapp: KindDriver = {
+  kind: 'whatsapp',
+  config: (account) => {
+    return { phone_number_id: phoneNumberIdOf(account) };
+  },
+  credentials: (account) => {
+    return { access_token: `EAAG${account}*secret*` };
+  },
+  api: graphApi,
+  identifier: ({ person }) => {
+    return `whatsapp:dm:${person}`;
+  },
+  message: ({ account, id, person, text }) => {
+    const body = JSON.stringify(
+      whatsappDelivery({
+        phoneNumberId: phoneNumberIdOf(account),
+        from: String(person),
+        message: { id: `wamid.${id}`, type: 'text', text: { body: text } },
+      })
+    );
+    return {
+      path: '/hooks/channels/whatsapp',
+      headers: metaHeaders(body),
+      body,
+    };
+  },
+  postMethod: 'POST messages',
+  readPost: (payload) => {
+    return {
+      person: textAt({ value: payload, key: 'to' }) ?? '',
+      text:
+        textAt({
+          value: recordAt({ value: payload, key: 'text' }),
+          key: 'body',
+        }) ?? '',
+    };
+  },
+};
+
+export const KIND_DRIVERS: readonly KindDriver[] = [telegram, slack, whatsapp];

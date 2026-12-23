@@ -8,7 +8,7 @@ import {
   type ChannelWarning,
 } from './channelActions';
 import type { ChannelDefinition, ConnectedChannel } from './channelDefinition';
-import { channelDefinition } from './channelRegistry';
+import { storedChannelDefinition } from './channelRegistry';
 import { senderRouteConflict } from './channelSenderRoutes';
 import type { Transaction } from './dbTransaction';
 import { isPlainObject } from './plainObject';
@@ -55,7 +55,7 @@ export const connectedChannel = (row: ChannelRow): ConnectedChannel => {
 export const definitionOf = (
   row: Pick<ChannelRow, 'kind'>
 ): ChannelDefinition => {
-  return channelDefinition(row.kind);
+  return storedChannelDefinition(row.kind);
 };
 
 /**
