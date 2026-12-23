@@ -1,9 +1,8 @@
 import type { JsonValue, Kind, Observation } from 'src/index';
 
-import { type Exploring, JUST_BEFORE } from './model';
+import { type Exploring, FIRST_GENERATION, JUST_BEFORE } from './model';
 
 type Use = {
-  /** What is read. A constant is `=` and itself. */
   path: string;
   /** The operator around it, or the place it is written to. */
   within: string;
@@ -20,8 +19,11 @@ type Node = { node: JsonValue; within: string; beside: JsonValue[] };
 const writtenIn = (key: string, value: JsonValue): Node[] | null => {
   if ((key !== 'set' && key !== 'action') || !isObject(value)) return null;
   return Object.entries(value).map(([name, item]) => {
-    const node = typeof item === 'object' ? item : { var: `=${item}` };
-    return { node, within: key === 'set' ? `set ${name}` : key, beside: [] };
+    return {
+      node: item,
+      within: key === 'set' ? `set ${name}` : key,
+      beside: [],
+    };
   });
 };
 
@@ -52,43 +54,69 @@ const usesOf = ({ machine, inputs }: Kind): Use[] => {
   return uses;
 };
 
+/** What the rows write to each key of the memory. */
+const writesOf = ({ machine }: Kind): [string, JsonValue][] => {
+  const writes: [string, JsonValue][] = [];
+  JSON.stringify(machine, (key, value) => {
+    if (key === 'set' && isObject(value)) writes.push(...Object.entries(value));
+    return value;
+  });
+  return writes;
+};
+
+const isVar = (node: JsonValue, path: string): boolean => {
+  return isObject(node) && node.var === path;
+};
+
 /** The keys of the memory that some row sets to the generation. */
-export const generationKeys = (kind: Kind): string[] => {
-  return usesOf(kind)
-    .filter(({ path, within }) => {
-      return path === 'generation' && within.startsWith('set ');
+const generationKeys = (kind: Kind): string[] => {
+  return writesOf(kind)
+    .filter(([, value]) => {
+      return isVar(value, 'generation');
     })
-    .map(({ within }) => {
-      return within.slice('set '.length);
+    .map(([key]) => {
+      return key;
     });
 };
 
-const isGenerationOr0 = (node: JsonValue, paths: Set<string>): boolean => {
-  if (!isObject(node)) return node === 0;
-  const path = String(node.var);
-  return paths.has(path) || path.startsWith('event.input.');
-};
+const PATHS = new WeakMap<Kind, Set<string>>();
 
-/** Generations may be kept, sent out, and told apart: never counted with. */
-const areGenerationsOpaque = (kind: Kind, uses: Use[]): boolean => {
-  const keys = generationKeys(kind);
-  const kept = keys.map((key) => {
+/** All that holds a generation: what keeps one, and what is sent to match it. */
+const generationPaths = (kind: Kind): Set<string> => {
+  const known = PATHS.get(kind);
+  if (known) return known;
+  const kept = generationKeys(kind).map((key) => {
     return `memory.${key}`;
   });
   const paths = new Set(['memory.open_action', ...kept]);
-  const areUsedSo = uses.every(({ path, within, beside }) => {
-    const target = within.startsWith('set ') ? within.slice(4) : null;
-    if (target !== null && keys.includes(target)) {
-      return path === 'generation' || path === '=0';
+  for (const { path, beside } of usesOf(kind)) {
+    if (!paths.has(path)) continue;
+    for (const node of beside) {
+      const other = isObject(node) ? String(node.var) : '';
+      if (other.startsWith('event.input.')) paths.add(other);
     }
-    if (path === 'generation') return false;
-    if (!paths.has(path) || within === 'action') return true;
+  }
+  PATHS.set(kind, paths);
+  return paths;
+};
+
+/** Generations may be kept, sent out, and told apart: never counted with. */
+const areGenerationsOpaque = (kind: Kind): boolean => {
+  const keys = generationKeys(kind);
+  const paths = generationPaths(kind);
+  const areUsedSo = usesOf(kind).every(({ path, within, beside }) => {
+    if (within === 'action') return true;
+    if (path === 'generation') return within.startsWith('set ');
+    if (!paths.has(path)) return true;
     return (
       ['!=', '=='].includes(within) &&
       beside.every((node) => {
-        return isGenerationOr0(node, paths);
+        return node === 0 || (isObject(node) && paths.has(String(node.var)));
       })
     );
+  });
+  const areWrittenSo = writesOf(kind).every(([key, value]) => {
+    return !keys.includes(key) || value === 0 || isVar(value, 'generation');
   });
   const { schema, initial } = kind.memory;
   const { properties } = schema;
@@ -97,7 +125,7 @@ const areGenerationsOpaque = (kind: Kind, uses: Use[]): boolean => {
     const allowed = ['{"type":"integer"}', '{"type":"integer","minimum":0}'];
     return initial[key] === 0 && allowed.includes(JSON.stringify(own));
   });
-  return areUsedSo && areFree;
+  return areUsedSo && areWrittenSo && areFree;
 };
 
 const TIMES = /entered_at|observed_at|recorded_at|deadline|observation_id/;
@@ -131,7 +159,7 @@ const requireModelledInputs = ({ inputs }: Kind): void => {
  */
 export const requireModelled = <W>({ kind, config }: Exploring<W>): void => {
   const uses = usesOf(kind);
-  if (!areGenerationsOpaque(kind, uses)) refuse('what it does to generations');
+  if (!areGenerationsOpaque(kind)) refuse('what it does to generations');
   for (const { path } of uses) {
     const isNested = path !== 'generation' && path.endsWith('generation');
     if (TIMES.test(path) || WHOLE.test(path) || isNested) refuse(path);
@@ -141,19 +169,47 @@ export const requireModelled = <W>({ kind, config }: Exploring<W>): void => {
   requireModelledInputs(kind);
 };
 
+/** Every number in the value, with the path to it. */
+const numbersIn = (value: unknown, path: string): [string, number][] => {
+  if (typeof value === 'number') return [[path, value]];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, item]) => {
+    return numbersIn(item, `${path}.${key}`);
+  });
+};
+
 /** Refuses a reading that the reduction would not keep as it is. */
 export const requireModelledReading = (
   others: Observation[],
-  { stream_id, name, value, observed_at }: Observation
+  { stream_id, name, subject, observer, value, observed_at }: Observation
 ): void => {
+  const source = JSON.stringify([name, subject, observer]);
   const isAlone = others.every((other) => {
-    return (other.stream_id === stream_id) === (other.name === name);
+    const known = [other.name, other.subject, other.observer];
+    return other.stream_id === stream_id
+      ? JSON.stringify(known) === source
+      : other.name !== name;
   });
-  if (!isAlone) refuse('a name with two streams, or a stream with two names');
+  if (!isAlone) refuse('a name with two streams, or a stream of two sources');
   if (observed_at > JUST_BEFORE) refuse('what is observed when recorded');
   if (holdsTime(value)) refuse('a reading of a time');
+  const holdsGeneration = numbersIn(value, '').some(([, number]) => {
+    return number >= FIRST_GENERATION;
+  });
+  if (holdsGeneration) refuse('a reading of a generation');
 };
 
-export const requireModelledInput = (input: unknown): void => {
+/** Refuses an input where a generation and a quantity could be confused. */
+export const requireModelledInput = (kind: Kind, input: unknown): void => {
   if (holdsTime(input)) refuse('an input with a time');
+  const paths = generationPaths(kind);
+  const uses = usesOf(kind);
+  for (const [path, number] of numbersIn(input, 'event.input')) {
+    const isRead = uses.some((use) => {
+      return `${path}.`.startsWith(`${use.path}.`);
+    });
+    const isConfused = number >= FIRST_GENERATION !== paths.has(path);
+    if (isRead && number > 0 && isConfused)
+      refuse(`the number sent as ${path}`);
+  }
 };

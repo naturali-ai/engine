@@ -70,7 +70,7 @@ export const ask = <W>(
   if (event !== tick && verdict !== 'allowed') {
     throw new Error(`the world sends "${type}" as somebody who may not`);
   }
-  requireModelledInput(event);
+  requireModelledInput(kind, event.input);
   const stop = isStopped ? { id: 'stop_1' } : undefined;
   const whole = { ...line, config };
   const answer = decide({ kind, line: whole, now: NOW, event, readings, stop });

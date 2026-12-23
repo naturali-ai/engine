@@ -1,7 +1,7 @@
 import type { Memory } from 'src/index';
 
 import { sent } from '../fixtures/line';
-import type { Move, World } from './model';
+import { FIRST_GENERATION, type Move, type World } from './model';
 
 type Change = {
   /** The open proposal, and who really approved it. */
@@ -13,7 +13,7 @@ type Change = {
 const APPROVERS = ['ana', 'bia', 'caio'];
 
 /** A proposal that was never this one. */
-const OTHER = 1_000_000;
+const OTHER = FIRST_GENERATION;
 
 const byPeople = (memory: Memory): Move<Change>[] => {
   const propose = sent('propose', { change: 'x' }, 'ana');

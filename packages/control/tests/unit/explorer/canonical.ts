@@ -8,12 +8,13 @@ import {
 
 import {
   type Exploring,
+  FIRST_GENERATION,
   JUST_BEFORE,
   mapLeaves,
   NOW,
   type State,
 } from './model';
-import { generationKeys, requireModelled } from './modelled';
+import { requireModelled } from './modelled';
 
 const CAUSATION = /^line:line_1:(\d+)$/;
 
@@ -129,25 +130,27 @@ const renumber = (readings: Observation[]): Observation[] => {
   });
 };
 
-const generationsIn = (leaf: JsonValue, isGeneration: boolean): number => {
-  if (typeof leaf === 'number') return isGeneration ? leaf : 0;
-  if (typeof leaf !== 'string') return 0;
-  return Number(CAUSATION.exec(leaf)?.[1] ?? 0);
+/** The generation that a leaf is or names, whatever its key. */
+const generationIn = (leaf: JsonValue): number | null => {
+  const named = typeof leaf === 'string' ? CAUSATION.exec(leaf)?.[1] : leaf;
+  const generation = Number(named);
+  return generation > FIRST_GENERATION ? generation : null;
 };
 
 /** Generations are only told apart, and the last is the greatest. */
-const rankGenerations = <W>(state: State<W>, keys: Set<string>) => {
-  const found = new Set([0]);
-  mapLeaves(state, (leaf, key) => {
-    found.add(generationsIn(leaf, keys.has(key)));
+const rankGenerations = <W>(state: State<W>): Map<number, number> => {
+  const found = new Set<number>();
+  mapLeaves(state, (leaf) => {
+    const generation = generationIn(leaf);
+    if (generation !== null) found.add(generation);
     return leaf;
   });
   const order = [...found].sort((left, right) => {
     return left - right;
   });
   return new Map(
-    order.map((generation, rank) => {
-      return [generation, rank];
+    order.map((generation, index) => {
+      return [generation, FIRST_GENERATION + index + 1];
     })
   );
 };
@@ -163,7 +166,6 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
   const readsActions = kind.inputs.some(({ after, causation }) => {
     return after === 'last_action' || causation;
   });
-  const keys = new Set(['generation', 'open_action', ...generationKeys(kind)]);
 
   const reduce = (state: State<W>): State<W> => {
     const { line, next_wake_at } = state;
@@ -191,17 +193,15 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
   return (state: State<W>): State<W> => {
     const settled = state.line.last_settle?.evaluated_at ?? '';
     const reduced = reduce(state);
-    const ranks = rankGenerations(reduced, keys);
+    const ranks = rankGenerations(reduced);
     const canonical = mapLeaves(reduced, (leaf, key) => {
-      const generation = generationsIn(leaf, keys.has(key));
-      const rank = ranks.get(generation) ?? 0;
-      if (rank > 0)
-        return typeof leaf === 'number' ? rank : `line:line_1:${rank}`;
+      const rank = ranks.get(generationIn(leaf) ?? 0);
+      if (rank) return typeof leaf === 'number' ? rank : `line:line_1:${rank}`;
       if (typeof leaf !== 'string') return leaf;
       if (key === 'observed_at') return leaf >= settled ? JUST_BEFORE : oldest;
       return isTime(leaf) && leaf < oldest ? oldest : leaf;
     });
-    const generation = ranks.size - 1;
+    const generation = FIRST_GENERATION + ranks.size;
     return { ...canonical, line: { ...canonical.line, generation } };
   };
 };

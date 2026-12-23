@@ -12,7 +12,13 @@ import {
   pendingOf,
   take,
 } from './host';
-import { type Exploring, NOW, type State, type Verdict } from './model';
+import {
+  type Exploring,
+  FIRST_GENERATION,
+  NOW,
+  type State,
+  type Verdict,
+} from './model';
 
 type Next<World> = {
   label: string;
@@ -134,6 +140,7 @@ export const opening = <W>({ kind, config, world }: Exploring<W>): State<W> => {
     line: {
       ...line,
       head: '',
+      generation: FIRST_GENERATION,
       created_at: LONG_AGO,
       memory: { ...line.memory, entered_at: NOW },
     },

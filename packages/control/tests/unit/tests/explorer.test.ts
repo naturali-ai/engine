@@ -126,6 +126,31 @@ describe('the explorer', () => {
   const OPEN = '/machine/states/idle/on/propose/rows/0/set';
 
   test.each<[string, JsonObject]>([
+    [
+      'compared with a number',
+      {
+        '/machine/states/proposed/on/approve/refuse/0/when': {
+          '==': [{ var: 'memory.proposal' }, 5],
+        },
+      },
+    ],
+    [
+      'written by an operator',
+      {
+        '/machine/states/idle/on/tick/rows/0/set': {
+          proposal: { '+': [1000, 0] },
+        },
+      },
+    ],
+    [
+      'kept from what was sent',
+      {
+        '/memory/schema/properties/last': { type: 'integer' },
+        '/machine/states/review/on/settle/rows/0/set': {
+          last: { var: 'event.input.proposal' },
+        },
+      },
+    ],
     ['bounded', { [PROPOSAL]: { type: 'integer', maximum: 6 } }],
     [
       'copied',
@@ -145,6 +170,53 @@ describe('the explorer', () => {
     }).toThrow('cannot reduce');
   });
 
+  test.each<[string, JsonObject]>([
+    ['proposal', { proposal: 5 }],
+    ['count', { count: 1_000_001 }],
+  ])(
+    'takes no world that confuses a generation and a number: %s',
+    (_, input) => {
+      // The proposal is a generation, and the count is not.
+      const at = '/machine/states/proposed/on/approve/refuse/1/when';
+      const isMany = { '>': [{ var: 'event.input.count' }, 5] };
+      const moves = () => {
+        return [{ label: 'approves', sends: sent('approve', input, 'bia') }];
+      };
+      const world = { initial: null, moves };
+      expect(() => {
+        return explore({ ...fourEyes({ set: { [at]: isMany } }), world });
+      }).toThrow('the number sent as event.input.');
+    }
+  );
+
+  test('a quantity goes out as it is, whatever its name', () => {
+    const at = '/machine/states/normal/on/tick/rows/0/action';
+    const qty = {
+      '-': [{ var: 'config.target' }, { var: 'inputs.level.value.qty' }],
+    };
+    const kind = edited('restock', { set: { [at]: { generation: qty } } });
+    const world = {
+      ...anyCount([0]),
+      broken: ({ pending }: { pending: JsonObject | null }) => {
+        return pending?.generation === 3 ? 'orders 3' : null;
+      },
+    };
+    expect(explore({ ...restock(), kind, world }).broken?.what).toBe(
+      'orders 3'
+    );
+  });
+
+  test('a deadline of two durations is reached', () => {
+    const after = {
+      '+': [{ var: 'config.lead_time' }, { var: 'config.max_silence' }],
+    };
+    const edit = { set: { '/machine/states/ordered/timeout/after': after } };
+    const exploring = shelf({ lead_time: 4, max_silence: 4, max_age: 2, edit });
+    const { broken, reasons } = explore({ ...exploring, world: ANY_COUNT });
+    expect(broken).toBeNull();
+    expect(reasons).toContain('delivery_overdue');
+  }, 60_000);
+
   const level = (edit: object) => {
     const observes = { stream_id: 's', value: { qty: 1 }, ...edit };
     return { label: 'records', observes };
@@ -152,7 +224,9 @@ describe('the explorer', () => {
 
   test.each([
     ['a name with two streams', [level({}), level({ stream_id: 'other' })]],
-    ['two names', [level({}), level({ name: 'other' })]],
+    ['two sources', [level({}), level({ name: 'other' })]],
+    ['two sources', [level({}), level({ subject: 'store:2' })]],
+    ['of a generation', [level({ value: { qty: 1_000_001 } })]],
     ['observed when', [level({ observed_at: '2026-01-01T10:00:02.000Z' })]],
     ['of a time', [level({ value: { at: '2026-01-01T10:00:02.000Z' } })]],
   ])('takes no world that its reduction would change: %s', (what, all) => {

@@ -16,6 +16,9 @@ export const NOW = '2026-01-01T10:00:00.000Z';
 
 export const JUST_BEFORE = '2026-01-01T09:59:59.999Z';
 
+/** Where the generations start, so that no quantity is taken for one. */
+export const FIRST_GENERATION = 1_000_000;
+
 /** What happens in the world, or what somebody in it asks of the line. */
 export type Move<World> = {
   label: string;
@@ -30,8 +33,8 @@ export type Move<World> = {
 
 /**
  * A small model of what a kind controls, apart from its rule. It holds only
- * what can still matter, so that its states are few. A key named `generation`
- * holds one, and `observed_at` the time a measure was taken.
+ * what can still matter, so that its states are few. A key named
+ * `observed_at` holds the time a measure was taken.
  */
 export type World<State> = {
   initial: State;
