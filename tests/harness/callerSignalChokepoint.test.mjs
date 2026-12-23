@@ -61,6 +61,8 @@ const ALLOWED = {
     'lib/orchestrationWorker.ts',
     'lib/playbookWorker.ts',
     'lib/queue/worker.ts',
+    'lib/triggerEventDispatch.ts',
+    'lib/webhookDispatcher.ts',
   ],
 };
 

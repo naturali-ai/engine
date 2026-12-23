@@ -121,12 +121,14 @@ type BalanceEvent =
   | 'spend_bindings.refused';
 
 /** `null` for spend the operator charged, which names no project. */
-const projectPublicId = async (
-  projectId: number | null
-): Promise<string | null> => {
-  if (projectId === null) return null;
-  const project = await db.Project.findByPk(projectId, {
+const projectPublicId = async (args: {
+  projectId: number | null;
+  transaction: Transaction | null;
+}): Promise<string | null> => {
+  if (args.projectId === null) return null;
+  const project = await db.Project.findByPk(args.projectId, {
     attributes: ['publicId'],
+    transaction: args.transaction ?? undefined,
   });
   return project?.publicId ?? null;
 };
@@ -136,16 +138,24 @@ const emitBalanceEvent = async (args: {
   binding: SpendBindingRow;
   floor: AccountFloor | null;
   chargedProjectId: number | null;
+  transaction: Transaction | null;
 }): Promise<void> => {
-  const chargedProjectId = await projectPublicId(args.chargedProjectId);
+  const chargedProjectId = await projectPublicId({
+    projectId: args.chargedProjectId,
+    transaction: args.transaction,
+  });
   const floor = args.floor;
   await emitLoadedRecordEvent({
+    transaction: args.transaction,
     type: args.type,
     projectId: args.binding.projectId,
     resourceType: 'spend_binding',
     resourceId: args.binding.publicId,
     load: () => {
-      return getSpendBinding({ id: args.binding.publicId });
+      return getSpendBinding({
+        id: args.binding.publicId,
+        transaction: args.transaction ?? undefined,
+      });
     },
     facts: {
       balance: floor && formatFloorAmount({ floor, minor: floor.balance }),
@@ -164,18 +174,26 @@ const emitMonthlyLimitExceeded = async (args: {
   crossing: MonthlyLimitCrossing;
   scale: number;
   chargedProjectId: number | null;
+  transaction: Transaction | null;
 }): Promise<void> => {
-  const chargedProjectId = await projectPublicId(args.chargedProjectId);
+  const chargedProjectId = await projectPublicId({
+    projectId: args.chargedProjectId,
+    transaction: args.transaction,
+  });
   const amount = (minor: bigint) => {
     return formatLedgerAmount({ minor, scale: args.scale });
   };
   await emitLoadedRecordEvent({
+    transaction: args.transaction,
     type: 'spend_bindings.monthly_limit_exceeded',
     projectId: args.binding.projectId,
     resourceType: 'spend_binding',
     resourceId: args.binding.publicId,
     load: () => {
-      return getSpendBinding({ id: args.binding.publicId });
+      return getSpendBinding({
+        id: args.binding.publicId,
+        transaction: args.transaction ?? undefined,
+      });
     },
     facts: {
       used: amount(args.crossing.used),
@@ -212,8 +230,8 @@ const crossings = (args: {
 };
 
 /**
- * One transfer from the binding's payer, counted in its month and firing the
- * events it crosses once `outer` commits. A reference already charged answers
+ * One transfer from the binding's payer, counted in its month and storing the
+ * events it crosses in `transaction`. A reference already charged answers
  * `created: false` and counts nothing.
  */
 export const chargeBinding = async (args: {
@@ -224,7 +242,6 @@ export const chargeBinding = async (args: {
   metadata: Record<string, unknown>;
   chargedProjectId: number | null;
   transaction: Transaction;
-  outer: Transaction;
 }) => {
   const { binding, transaction, chargedProjectId } = args;
   const charged = await chargeWithinTransaction({
@@ -250,32 +267,30 @@ export const chargeBinding = async (args: {
     transaction,
   });
   const events = crossings({ binding, ...charged });
-  if (events.length === 0 && !crossing) return charged;
-  args.outer.afterCommit(async () => {
-    if (crossing) {
-      await emitMonthlyLimitExceeded({
-        binding,
-        crossing,
-        scale: charged.payer.scale,
-        chargedProjectId,
-      });
-    }
-    for (const type of events) {
-      await emitBalanceEvent({
-        type,
-        binding,
-        floor: charged.payer,
-        chargedProjectId,
-      });
-    }
-  });
+  if (crossing) {
+    await emitMonthlyLimitExceeded({
+      binding,
+      crossing,
+      scale: charged.payer.scale,
+      chargedProjectId,
+      transaction,
+    });
+  }
+  for (const type of events) {
+    await emitBalanceEvent({
+      type,
+      binding,
+      floor: charged.payer,
+      chargedProjectId,
+      transaction,
+    });
+  }
   return charged;
 };
 
 const chargeInSavepoint = async (args: {
   event: UsageEventRow;
   savepoint: Transaction;
-  outer: Transaction;
 }): Promise<void> => {
   const { event, savepoint: transaction } = args;
   const binding = await findProjectSpendBinding({
@@ -301,7 +316,6 @@ const chargeInSavepoint = async (args: {
     },
     chargedProjectId: event.projectId,
     transaction,
-    outer: args.outer,
   });
 };
 
@@ -312,11 +326,7 @@ const chargeWithinSavepoint = async (args: {
   await db.sequelize.transaction(
     { transaction: args.outer },
     async (savepoint) => {
-      await chargeInSavepoint({
-        event: args.event,
-        savepoint,
-        outer: args.outer,
-      });
+      await chargeInSavepoint({ event: args.event, savepoint });
     }
   );
 };
@@ -393,6 +403,7 @@ export const assertBindingPayable = async (args: {
     binding,
     floor,
     chargedProjectId: args.chargedProjectId,
+    transaction: null,
   });
   throw refusal(floor);
 };

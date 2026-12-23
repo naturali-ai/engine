@@ -142,8 +142,13 @@ describe('internal queue', () => {
       imported.sort(),
       filesMatching({
         sources: others,
-        pattern: /\bregisterQueue\(/,
-      }).sort()
+        // `eventOutbox.ts` registers a queue per call to its `handleEvents`.
+        pattern: /\b(?:registerQueue|handleEvents)\(/,
+      })
+        .filter((file) => {
+          return file !== 'lib/eventOutbox.ts';
+        })
+        .sort()
     );
   });
 });

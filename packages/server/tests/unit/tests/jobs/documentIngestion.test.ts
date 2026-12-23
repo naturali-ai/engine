@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { db } from 'src/db';
+import { ingestionQueue } from 'src/lib/documentIngestionQueue';
 import { drainIngestionOnce } from 'src/lib/documentIngestionWorker';
 
 import { testGrant } from '../../fixtures/bootstrap';
@@ -44,6 +45,13 @@ const CREDENTIAL = secretSentinel({ label: 'ingest' });
  * clock is another worker finding the first one dead. The converter and the
  * embedding provider are local servers, so every billed call is counted.
  */
+/** The queue's items still to run; the table holds the platform's events too. */
+const queuedIngests = () => {
+  return db.QueueItem.count({
+    where: { queue: ingestionQueue.name, failedAt: null },
+  });
+};
+
 describe('document ingestion queue', () => {
   let adminToken: string;
   let projectId: string;
@@ -540,7 +548,11 @@ describe('document ingestion queue', () => {
       });
       await db.sequelize.transaction(async (transaction) => {
         // Holds back the parking, which writes the item, and nothing else.
-        await db.QueueItem.findAll({ lock: true, transaction });
+        await db.QueueItem.findAll({
+          where: { queue: ingestionQueue.name },
+          lock: true,
+          transaction,
+        });
         answered.open();
         await pollUntil({
           read: () => {
@@ -600,17 +612,17 @@ describe('document ingestion queue', () => {
       204
     );
     expect(await drainIngestionOnce()).toBe(1);
-    expect(await db.QueueItem.count()).toBe(0);
+    expect(await queuedIngests()).toBe(0);
   });
 
   test('an item with an unreadable payload fails, and changes no document', async () => {
     const { id } = await ingest({ contentType: 'text/plain', content: 'Hi.' });
     await db.QueueItem.update({ payload: {}, failures: 3 }, { where: {} });
     expect(await drainIngestionOnce()).toBe(1);
-    expect(await db.QueueItem.count({ where: { failedAt: null } })).toBe(1);
+    expect(await queuedIngests()).toBe(1);
     expect(await drainIngestionOnce()).toBe(0);
     expect(await drainIngestionOnce({ now: later(60_000) })).toBe(1);
-    expect(await db.QueueItem.count({ where: { failedAt: null } })).toBe(0);
+    expect(await queuedIngests()).toBe(0);
     expect((await rowOf(id)).status).toBe('pending');
   });
 });

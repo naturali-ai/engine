@@ -1,7 +1,7 @@
 import type { AuditIntent } from '@ttoss/audit';
 import createDebug from 'debug';
 
-import type { db } from '../db';
+import { db } from '../db';
 import {
   beginSystemAudited,
   completeSystemAudited,
@@ -11,7 +11,8 @@ import type { PricingCoverage } from './costEnforceability';
 import { resolveProjectPublicId } from './eventBus';
 import { fileException } from './exceptions';
 import { loggableError } from './loggableError';
-import { getQuota } from './quotas';
+import { loadCurrentUsage } from './quotaCurrentUsage';
+import { readWrittenQuota } from './quotas';
 import { emitLoadedRecordEvent } from './recordEvents';
 
 const log = createDebug('naturali-engine:quotas');
@@ -112,13 +113,52 @@ const monitorBreachEntry = (args: {
   };
 };
 
+/** Marks the window fired, with the event that announces it. */
+const markWindowFired = async (args: {
+  quota: QuotaInstance;
+  projectId: number;
+  projectPublicId: string;
+  windowKey: string;
+  observedValue: number;
+  now: Date;
+}): Promise<void> => {
+  const { quota } = args;
+  // Aggregated before the transaction, which only marks the window.
+  const usage = await loadCurrentUsage({ quota, now: args.now });
+  await db.sequelize.transaction(async (transaction) => {
+    await quota.update(
+      { firedWindowKey: args.windowKey, lastFiredAt: args.now },
+      { transaction }
+    );
+    await emitLoadedRecordEvent({
+      transaction,
+      type: QUOTA_EXCEEDED_EVENT,
+      projectId: args.projectId,
+      projectPublicId: args.projectPublicId,
+      resourceType: 'quota',
+      resourceId: quota.publicId,
+      load: () => {
+        return readWrittenQuota({ quota, usage, transaction });
+      },
+      facts: {
+        window_key: args.windowKey,
+        observed_value: args.observedValue,
+      },
+      place: () => {
+        return {};
+      },
+      timestamp: args.now.toISOString(),
+    });
+  });
+};
+
 /**
  * Fires `quotas.exceeded` once per window, in `projectId`: a project's quota
  * fires in its own project, an organization's in the project whose work
  * crossed it. A `monitor` breach never blocks, so
  * its audit entry is its only durable trace beyond the webhook: its intent is
- * stored before the window is marked fired. When it cannot be, nothing is
- * marked and the next breaching request fires again. `enforce` breaches
+ * stored before the window is marked fired. When it, or the event, cannot be
+ * stored, nothing is marked and the next breaching request fires again. `enforce` breaches
  * surface as the `429` the audit middleware records.
  */
 export const fireQuotaExceeded = async (args: {
@@ -148,7 +188,19 @@ export const fireQuotaExceeded = async (args: {
     }
   }
 
-  await quota.update({ firedWindowKey: args.windowKey, lastFiredAt: args.now });
+  try {
+    await markWindowFired({ ...args, projectPublicId });
+  } catch (error) {
+    log('fireQuotaExceeded: breach not fired %o', loggableError(error));
+    if (intent && auditEntry) {
+      await completeSystemAudited({
+        intent,
+        entry: auditEntry,
+        outcome: 'failure',
+      });
+    }
+    return;
+  }
 
   log(
     'fireQuotaExceeded: quota=%s scope=%s metric=%s window=%s mode=%s value=%d',
@@ -159,22 +211,6 @@ export const fireQuotaExceeded = async (args: {
     quota.mode,
     args.observedValue
   );
-
-  await emitLoadedRecordEvent({
-    type: QUOTA_EXCEEDED_EVENT,
-    projectId: args.projectId,
-    projectPublicId,
-    resourceType: 'quota',
-    resourceId: quota.publicId,
-    load: () => {
-      return getQuota({ id: quota.publicId });
-    },
-    facts: { window_key: args.windowKey, observed_value: args.observedValue },
-    place: () => {
-      return {};
-    },
-    timestamp: args.now.toISOString(),
-  });
 
   if (intent && auditEntry) {
     await completeSystemAudited({

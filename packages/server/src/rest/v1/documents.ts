@@ -11,12 +11,11 @@ import {
   deleteDocument,
   getDocument,
   getDocumentStatus,
-  getDocumentTags,
   listDocuments,
   reingestDocument,
   updateDocument,
-  updateDocumentTags,
 } from 'src/lib/documents';
+import { getDocumentTags, updateDocumentTags } from 'src/lib/documentTags';
 import { parseMetadataBag, readNullableMetadataBag } from 'src/lib/metadataBag';
 import { emptyPage } from 'src/lib/pagination';
 import { contentBytes } from 'src/lib/quotaStorage';

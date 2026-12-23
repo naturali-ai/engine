@@ -465,6 +465,40 @@ export const listGenerations = async (args: {
   });
 };
 
+/**
+ * The turn's own events: one per segment, so a turn that paused for client
+ * tools has several. Sub-agent turns meter against their own generation, so
+ * summing is also what keeps a delegating turn honest.
+ */
+const withUsage = async (
+  gen: Parameters<typeof mapGenerationWithUsage>[0],
+  options?: { transaction?: Transaction }
+) => {
+  const usage = await rollUpUsageTotals(
+    {
+      projectId: gen.projectId,
+      from: null,
+      to: null,
+      generationId: gen.id as number,
+    },
+    options
+  );
+  return mapGenerationWithUsage(gen, usage);
+};
+
+/** A generation a write holds, as `GET` answers it inside the transaction. */
+export const readWrittenGeneration = async (args: {
+  row: { id?: unknown };
+  includeUsage: boolean;
+  transaction: Transaction;
+}): Promise<PersistedGeneration> => {
+  const { transaction } = args;
+  const gen = await generations.reload(args.row, { transaction });
+  return args.includeUsage
+    ? withUsage(gen, { transaction })
+    : mapGeneration(gen);
+};
+
 export const getGeneration = async (args: {
   publicId: string;
   projectIds?: number[];
@@ -476,39 +510,5 @@ export const getGeneration = async (args: {
   });
   if (!gen) return null;
 
-  if (!args.includeUsage) return mapGeneration(gen);
-
-  // The turn's own events: one per segment, so a turn that paused for client
-  // tools has several. Sub-agent turns meter against their own generation, so
-  // summing is also what keeps a delegating turn honest.
-  const usage = await rollUpUsageTotals({
-    projectId: gen.projectId,
-    from: null,
-    to: null,
-    generationId: gen.id,
-  });
-
-  return mapGenerationWithUsage(gen, usage);
-};
-
-// Shallow-merged so repeated patches accumulate. The bag holds only caller
-// keys — server-owned state lives in its own columns — so a merge here cannot
-// touch attribution.
-export const updateGenerationMetadata = async (args: {
-  publicId: string;
-  projectIds?: number[];
-  metadata: Record<string, unknown>;
-}): Promise<PersistedGeneration | null> => {
-  const existing = await getGeneration({
-    publicId: args.publicId,
-    projectIds: args.projectIds,
-  });
-  if (!existing) return null;
-
-  const merged = { ...(existing.metadata ?? {}), ...args.metadata };
-
-  return updateGenerationRecord({
-    publicId: args.publicId,
-    metadata: merged,
-  });
+  return args.includeUsage ? withUsage(gen) : mapGeneration(gen);
 };

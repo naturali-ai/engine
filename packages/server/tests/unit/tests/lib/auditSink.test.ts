@@ -38,10 +38,10 @@ runAuditSinkConformance({
     return {
       sink: createAuditEntrySink({ insert: insertAuditEntries }),
       unavailableSink: createAuditEntrySink({
-        insert: (rows) => {
+        insert: ({ rows, transaction }) => {
           return db.AuditEntry.schema('audit_store_unreachable').bulkCreate(
             rows,
-            { returning: true }
+            { returning: true, transaction }
           );
         },
       }),

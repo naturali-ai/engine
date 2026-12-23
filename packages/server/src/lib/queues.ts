@@ -7,10 +7,15 @@ import './channelWorker';
 import './decisionExpiryWorker';
 import './documentIngestionWorker';
 import './evaluationWorker';
+import './exceptionAutoFile';
+import './generationEvents';
 import './generationWorker';
+import './memoryRuleDispatch';
 import './orchestrationWorker';
 import './playbookWorker';
 import './sessionTurnWorker';
 import './tasksWorker';
+import './triggerEventDispatch';
+import './webhookDispatcher';
 
 export { queueStats, startQueueWorker, stopQueueWorker } from './queue';

@@ -570,6 +570,7 @@ paths:
         - FORBIDDEN
         - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -631,6 +632,7 @@ paths:
         - FORBIDDEN
         - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -828,6 +830,7 @@ paths:
         - FORBIDDEN
         - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - INVALID_CURSOR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -908,6 +911,7 @@ paths:
         - FORBIDDEN
         - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -1012,6 +1016,7 @@ paths:
         - FORBIDDEN
         - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -1084,6 +1089,7 @@ paths:
         - FORBIDDEN
         - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -1156,6 +1162,7 @@ paths:
       operationId: withdrawDocument
       x-raises:
         - DOCUMENT_ALREADY_WITHDRAWN
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -1875,6 +1882,7 @@ paths:
         - FORBIDDEN
         - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -1937,6 +1945,7 @@ paths:
         - FORBIDDEN
         - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -2011,6 +2020,7 @@ paths:
         - FORBIDDEN
         - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -2089,6 +2099,7 @@ paths:
         - FORBIDDEN
         - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
@@ -2166,6 +2177,7 @@ paths:
         - FORBIDDEN
         - INGESTION_FAILED
         - INGESTION_TIMEOUT
+        - INTERNAL_ERROR
         - RESERVED_PATH
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED

@@ -16,8 +16,10 @@ import { deleteConsumedFiles } from './fileDeletion';
 import { noteChainMemberSettled } from './generationChains';
 import { suppressContentWrites } from './generationContentSuppression';
 import {
-  emitGenerationEvent,
+  announceSettledGeneration,
   type GenerationRequiredActionWire,
+  holdSettledGeneration,
+  type SettledGeneration,
 } from './generationEvents';
 import { appendGenerationSettled } from './generationProgress';
 import { provenanceStatusUpdates } from './generationProvenance';
@@ -27,6 +29,7 @@ import {
   segmentLeaseToken,
 } from './generationSegment';
 import { loggableError } from './loggableError';
+import { resolveAgentTraceContentMode } from './traceContentPolicy';
 
 const log = createDebug('naturali-engine:generation');
 
@@ -98,33 +101,36 @@ const outcomeColumns = (outcome: SettleOutcome): Record<string, unknown> => {
   };
 };
 
-const emitSettled = (args: {
+/** The announcement of `outcome`, whose reply a zero-retention turn withholds. */
+const settledGenerationOf = async (args: {
+  gen: InstanceType<(typeof db)['Generation']>;
   outcome: SettleOutcome;
-  projectId: number;
-  generationId: string;
-}): Promise<void> => {
-  const { outcome, projectId, generationId } = args;
+}): Promise<SettledGeneration> => {
+  const { gen, outcome } = args;
+  const mode = await resolveAgentTraceContentMode({
+    agentDbId: gen.agentId,
+    projectDbId: gen.projectId,
+  });
+  const settled = {
+    projectId: gen.projectId,
+    generationId: gen.publicId,
+    zeroRetention: mode === 'none' || gen.contentRedactedAt !== null,
+  };
   if (outcome.status === 'requires_action') {
-    return emitGenerationEvent({
+    return {
+      ...settled,
       type: 'generations.requires_action',
-      projectId,
-      generationId,
       requiredAction: outcome.requiredAction,
-    });
+    };
   }
   if (outcome.status === 'failed') {
-    return emitGenerationEvent({
-      type: 'generations.failed',
-      projectId,
-      generationId,
-    });
+    return { ...settled, type: 'generations.failed' };
   }
-  return emitGenerationEvent({
+  return {
+    ...settled,
     type: 'generations.completed',
-    projectId,
-    generationId,
     assistantContent: outcome.assistantContent,
-  });
+  };
 };
 
 /**
@@ -233,19 +239,19 @@ export const settleGeneration = async (args: {
   if (!gen) return false;
 
   const updates = await settledColumns({ gen, outcome });
-  const settled = await db.sequelize.transaction(async (transaction) => {
+  const settled = await settledGenerationOf({ gen, outcome });
+  const announcementId = await db.sequelize.transaction(async (transaction) => {
     const [count] = await db.Generation.update(updates, {
       where: { [Op.and]: [{ publicId: generationId }, fence] },
       transaction,
     });
-    if (count > 0) {
-      await appendGenerationSettled({
-        generationDbId: gen.id as number,
-        status: outcome.status,
-        transaction,
-      });
-    }
-    return count;
+    if (count === 0) return null;
+    await appendGenerationSettled({
+      generationDbId: gen.id as number,
+      status: outcome.status,
+      transaction,
+    });
+    return holdSettledGeneration({ settled, transaction });
   });
   // Won or lost, the segment's run is over; a write that threw keeps it, so
   // the failure path can still settle.
@@ -255,9 +261,9 @@ export const settleGeneration = async (args: {
     generationId,
     outcome.status,
     args.fence,
-    settled
+    announcementId === null ? 0 : 1
   );
-  if (settled === 0) return false;
+  if (announcementId === null) return false;
 
   noteChainMemberSettled({
     rootGenerationId: gen.rootGenerationId,
@@ -271,6 +277,9 @@ export const settleGeneration = async (args: {
       : [deleteConsumedFiles({ generationId })]),
     ...(args.effects?.() ?? []),
   ]);
-  await emitSettled({ outcome, projectId: gen.projectId, generationId });
+  // The turn is settled whatever becomes of this: the held item announces it.
+  await announceSettledGeneration({ announcementId, settled }).catch(
+    logSettleFailure(generationId)
+  );
   return true;
 };

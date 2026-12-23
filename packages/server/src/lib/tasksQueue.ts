@@ -15,6 +15,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
+import { onCommitted } from './eventBus';
 import { currentCausationChain } from './eventCausation';
 import type { MappedOrchestrationRun } from './orchestrations';
 import { isPlainObject } from './plainObject';
@@ -282,15 +283,24 @@ export const releaseRunWaits = async (args: {
 export const writeRunAtRest = async <T>(args: {
   runDbId: number;
   write: (transaction: Transaction) => Promise<T>;
+  /** The transaction to join; one of its own when absent. */
+  transaction?: Transaction;
 }): Promise<T> => {
   const { runDbId } = args;
-  const { result, released } = await db.sequelize.transaction(
-    async (transaction) => {
-      const written = await args.write(transaction);
-      const count = await releaseRunWaits({ runDbId, transaction });
-      return { result: written, released: count };
+  const rest = async (transaction: Transaction): Promise<T> => {
+    const written = await args.write(transaction);
+    const released = await releaseRunWaits({ runDbId, transaction });
+    if (released > 0) {
+      onCommitted({
+        transaction,
+        run: () => {
+          kickQueue({ queue: taskRunWaitQueue });
+        },
+      });
     }
-  );
-  if (released > 0) kickQueue({ queue: taskRunWaitQueue });
-  return result;
+    return written;
+  };
+  return args.transaction
+    ? rest(args.transaction)
+    : db.sequelize.transaction(rest);
 };

@@ -201,10 +201,12 @@ export const presentTask = async (args: {
 
 export const findTaskInstance = async (args: {
   id: string;
+  transaction?: Transaction;
 }): Promise<TaskInstance | null> => {
   return (await db.Task.findOne({
     where: { publicId: args.id },
     include: taskIncludes(),
+    transaction: args.transaction,
   })) as TaskInstance | null;
 };
 
@@ -256,29 +258,20 @@ const resolveEntryState = (args: {
 
 // ── Create ────────────────────────────────────────────────────────────────────
 
-/** Emits `tasks.created`/`tasks.closed`, kicks the queued `on_enter`, and returns the mapped task. */
-const finalizeCreatedTask = async (args: {
-  taskPublicId: string;
+/** Stores `tasks.created`/`tasks.closed` with the insert, and maps the task. */
+const announceCreatedTask = async (args: {
+  task: TaskInstance;
   projectId: number;
   closed: boolean;
+  transaction: Transaction;
 }) => {
-  const created = await findTaskInstance({ id: args.taskPublicId });
-  const mapped = await presentTask({ task: created! });
-  await emitTaskEvent({
-    type: 'tasks.created',
-    projectId: args.projectId,
-    task: mapped,
-  });
+  const { projectId, transaction } = args;
+  const task = await presentTask({ task: args.task, transaction });
+  await emitTaskEvent({ type: 'tasks.created', projectId, task, transaction });
   if (args.closed) {
-    await emitTaskEvent({
-      type: 'tasks.closed',
-      projectId: args.projectId,
-      task: mapped,
-    });
+    await emitTaskEvent({ type: 'tasks.closed', projectId, task, transaction });
   }
-
-  kickTaskDispatches();
-  return mapped;
+  return task;
 };
 
 export type CreateTaskArgs = {
@@ -382,7 +375,7 @@ const insertTask = async (args: CreateTaskArgs) => {
         projectId: args.projectId,
       });
 
-  const taskPublicId = await db.sequelize.transaction(async (t) => {
+  const mapped = await db.sequelize.transaction(async (t) => {
     await assertStateHasRoom({
       workflowDbId: workflow.id as number,
       state: entryState,
@@ -436,14 +429,17 @@ const insertTask = async (args: CreateTaskArgs) => {
       resumedBy: NO_RESUMER,
       transaction: t,
     });
-    return task.publicId;
+    return announceCreatedTask({
+      task,
+      projectId: args.projectId,
+      closed,
+      transaction: t,
+    });
   });
 
-  return finalizeCreatedTask({
-    taskPublicId,
-    projectId: args.projectId,
-    closed,
-  });
+  kickTaskDispatches();
+
+  return mapped;
 };
 
 /**

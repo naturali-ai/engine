@@ -9,13 +9,9 @@ import {
 } from './approvalQuestion';
 import type { DecisionChain } from './decisionChain';
 import { registerDecisionSettledHandler } from './decisionHeldWork';
-import {
-  announceDecision,
-  type DecisionRow,
-  decisions,
-  insertDecision,
-} from './decisionRecord';
+import { type DecisionRow, decisions } from './decisionRecord';
 import { decisionSourceResource } from './decisionSource';
+import { insertDecision } from './decisionWrites';
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
 import { isUniqueViolation } from './uniqueViolation';
@@ -338,7 +334,6 @@ export const openApprovalDecision = async (
     throw error;
   }
   log('openApprovalDecision: created id=%s', created.publicId);
-  await announceDecision({ decisionDbId: created.id as number });
   return heldOrThrow(await decisions.reload(created));
 };
 

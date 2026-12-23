@@ -798,6 +798,7 @@ paths:
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - INVALID_CURSOR
         - MCP_TOOL_ERROR
         - MISSING_TOOL_CONTEXT_KEY

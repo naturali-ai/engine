@@ -194,7 +194,7 @@ const loadTargetDefinition = async (args: {
 const performMigrationTxn = async (args: {
   migrateArgs: MigrateArgs;
   definition: WorkflowDefinition;
-}): Promise<{ fromState: string; fromVersion: number | null }> => {
+}): Promise<void> => {
   const a = args.migrateArgs;
   return db.sequelize.transaction(async (t) => {
     const task = (await db.Task.findOne({
@@ -253,7 +253,13 @@ const performMigrationTxn = async (args: {
       actsFor: a.principal.actsFor,
       transaction: t,
     });
-    return { fromState, fromVersion };
+    await emitTaskEvent({
+      type: 'tasks.migrated',
+      projectId: task.projectId as number,
+      task: await presentTask({ task, transaction: t }),
+      facts: { from_state: fromState, from_workflow_version: fromVersion },
+      transaction: t,
+    });
   });
 };
 
@@ -274,19 +280,10 @@ export const migrateTask = async (args: MigrateArgs) => {
     toVersion: args.toVersion,
   });
 
-  const { fromState, fromVersion } = await performMigrationTxn({
+  await performMigrationTxn({
     migrateArgs: args,
     definition,
   });
 
-  const mapped = await presentTask({
-    task: (await findTaskInstance({ id: args.id }))!,
-  });
-  await emitTaskEvent({
-    type: 'tasks.migrated',
-    projectId: loaded.projectId as number,
-    task: mapped,
-    facts: { from_state: fromState, from_workflow_version: fromVersion },
-  });
-  return mapped;
+  return presentTask({ task: (await findTaskInstance({ id: args.id }))! });
 };

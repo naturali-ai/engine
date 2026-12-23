@@ -59,9 +59,12 @@ export const pauseDispatchOnRefusal = async (args: {
   /** Holds while the refused attempt is still the task's. */
   guard: (task: TaskWithWorkflow) => boolean;
   reason: string;
+  /** Stores the pause's event, in its transaction. */
+  announce: NonNullable<Parameters<typeof applyLocked>[0]['announce']>;
 }) => {
   log('pauseDispatchOnRefusal: task=%s', args.taskPublicId);
   return applyLocked({
+    announce: args.announce,
     taskPublicId: args.taskPublicId,
     guard: args.guard,
     mutate: (task) => {

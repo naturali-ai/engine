@@ -10,6 +10,7 @@ import { emitIngestFailed } from './documentIngestionCore';
 import { enqueueIngestion, wakeIngestions } from './documentIngestionQueue';
 import { kickIngestionWorker } from './documentIngestionWorker';
 import { verifyIngestionCallbackToken } from './ingestionCallbackToken';
+import type { StoredError } from './storedError';
 
 const log = createDebug('naturali-engine:documents');
 
@@ -34,7 +35,8 @@ const endConversion = async (args: {
   attemptId: string;
   projectId: number;
   values: Record<string, unknown>;
-  indexed: boolean;
+  /** Why the conversion ends the ingest; null queues its pages for indexing. */
+  failure: StoredError | null;
 }): Promise<void> => {
   const { attemptId, doc } = args;
   const docId = doc.id as number;
@@ -53,7 +55,9 @@ const endConversion = async (args: {
         `Document '${doc.publicId}' is no longer awaiting conversion attempt '${attemptId}' (already completed, timed out, or superseded by a re-ingest).`
       );
     }
-    if (args.indexed) {
+    if (args.failure) {
+      await emitIngestFailed({ docId, error: args.failure, transaction });
+    } else {
       // A no-op beside the attempt's parked item. A document the previous
       // release left waiting has none.
       await enqueueIngestion({
@@ -112,9 +116,8 @@ export const completeIngestionCallback = async (args: {
     await endConversion({
       ...conversion,
       values: { ...NO_ATTEMPT, status: 'failed', error: failure },
-      indexed: false,
+      failure,
     });
-    await emitIngestFailed({ docId: doc.id as number, error: failure });
     throw error;
   }
 
@@ -125,7 +128,7 @@ export const completeIngestionCallback = async (args: {
       conversionAttemptId: null,
       ingestionAttemptId: attemptId,
     },
-    indexed: true,
+    failure: null,
   });
   kickIngestionWorker();
 };

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { db } from 'src/db';
-import { emitEvent } from 'src/lib/eventBus';
+import { emitEvents } from 'src/lib/eventBus';
 import { eventResourceName } from 'src/lib/eventPlacement';
 import { fileException } from 'src/lib/exceptions';
 import {
@@ -520,16 +520,21 @@ describe('Exceptions', () => {
 
         // A root failure emitted after the children settled bounds the wait.
         const sentinel = 'run_loop_sentinel';
-        emitEvent({
-          id: randomUUID(),
-          type: 'orchestration_runs.failed',
-          projectId: projectInternalId,
-          projectPublicId: projectId,
-          resourceType: 'orchestration_run',
-          resourceId: sentinel,
-          name: `srn:project/${projectId}/orchestration/${parentId}/orchestration_run/${sentinel}`,
-          data: { id: sentinel, parent_orchestration_run_id: null },
-          timestamp: new Date().toISOString(),
+        void emitEvents({
+          transaction: null,
+          events: [
+            {
+              id: randomUUID(),
+              type: 'orchestration_runs.failed',
+              projectId: projectInternalId,
+              projectPublicId: projectId,
+              resourceType: 'orchestration_run',
+              resourceId: sentinel,
+              name: `srn:project/${projectId}/orchestration/${parentId}/orchestration_run/${sentinel}`,
+              data: { id: sentinel, parent_orchestration_run_id: null },
+              timestamp: new Date().toISOString(),
+            },
+          ],
         });
         expect(
           await waitForException((e) => {
@@ -632,21 +637,26 @@ describe('Exceptions', () => {
       resourceId: string,
       data: Record<string, unknown>
     ) => {
-      emitEvent({
-        id: randomUUID(),
-        type,
-        projectId: projectInternalId,
-        projectPublicId: projectId,
-        resourceType,
-        resourceId,
-        name: eventResourceName({
-          projectPublicId: projectId,
-          resourceType,
-          resourceId,
-          parentId: 'orch_unused',
-        }),
-        data,
-        timestamp: new Date().toISOString(),
+      void emitEvents({
+        transaction: null,
+        events: [
+          {
+            id: randomUUID(),
+            type,
+            projectId: projectInternalId,
+            projectPublicId: projectId,
+            resourceType,
+            resourceId,
+            name: eventResourceName({
+              projectPublicId: projectId,
+              resourceType,
+              resourceId,
+              parentId: 'orch_unused',
+            }),
+            data,
+            timestamp: new Date().toISOString(),
+          },
+        ],
       });
     };
 
@@ -802,16 +812,21 @@ describe('Exceptions', () => {
       };
       process.on('unhandledRejection', onUnhandled);
       try {
-        emitEvent({
-          id: randomUUID(),
-          type: 'orchestration_runs.failed',
-          projectId: 999999999,
-          projectPublicId: 'proj_does_not_exist',
-          resourceType: 'orchestration_run',
-          resourceId: 'run_fk_reject_1',
-          name: 'srn:project/proj_does_not_exist/orchestration/orch_unused/orchestration_run/run_fk_reject_1',
-          data: { id: 'run_fk_reject_1' },
-          timestamp: new Date().toISOString(),
+        void emitEvents({
+          transaction: null,
+          events: [
+            {
+              id: randomUUID(),
+              type: 'orchestration_runs.failed',
+              projectId: 999999999,
+              projectPublicId: 'proj_does_not_exist',
+              resourceType: 'orchestration_run',
+              resourceId: 'run_fk_reject_1',
+              name: 'srn:project/proj_does_not_exist/orchestration/orch_unused/orchestration_run/run_fk_reject_1',
+              data: { id: 'run_fk_reject_1' },
+              timestamp: new Date().toISOString(),
+            },
+          ],
         });
         // The filer's DB insert rejects asynchronously; give it a bounded
         // moment to settle (same pattern as the unmatched-event test above).

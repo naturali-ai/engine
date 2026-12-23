@@ -1,6 +1,7 @@
 import { db } from 'src/db';
 import { sweepExpiredTraceContent } from 'src/lib/contentRetention';
 import { decisionExpiries } from 'src/lib/decisionExpiryQueue';
+import { registerDecisionSettledHandler } from 'src/lib/decisionHeldWork';
 import { sweepOverdueDecisions } from 'src/lib/decisionsScheduler';
 import { claimItems, drainQueue } from 'src/lib/queue';
 
@@ -126,8 +127,12 @@ describe('decisions waiting on a person', () => {
     ).toBe(0);
   });
 
-  test('a worker that died after the write leaves the expiry to be announced', async () => {
+  test('a worker that died after the write leaves the next to resume its work', async () => {
     const decisionId = await askPending();
+    const resumed: string[] = [];
+    registerDecisionSettledHandler(async ({ row }) => {
+      resumed.push(row.publicId);
+    });
     await claimItems({
       queue: decisionExpiries,
       limit: 10,
@@ -138,11 +143,9 @@ describe('decisions waiting on a person', () => {
       { where: { publicId: decisionId } }
     );
 
-    const events = await expiredEvents(decisionId, () => {
-      return drain(2 * DAY_MS);
-    });
+    await drain(2 * DAY_MS);
 
-    expect(events).toHaveLength(1);
+    expect(resumed).toEqual([decisionId]);
   });
 
   test('one the previous release opened, with no item, expires past the grace', async () => {

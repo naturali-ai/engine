@@ -153,16 +153,18 @@ const pauseRefusedAttempt = async (args: {
   error: DomainError;
 }): Promise<void> => {
   const { attempt } = args;
-  const paused = await pauseDispatchOnRefusal({
+  await pauseDispatchOnRefusal({
     taskPublicId: attempt.taskPublicId,
     guard: stillRunning(attempt),
     reason: refusalPauseReason(args.error),
-  });
-  if (!paused) return;
-  await emitTaskEvent({
-    type: 'tasks.paused',
-    projectId: attempt.projectId,
-    task: await presentTask({ task: paused }),
+    announce: async ({ task, transaction }) => {
+      await emitTaskEvent({
+        type: 'tasks.paused',
+        projectId: attempt.projectId,
+        task: await presentTask({ task, transaction }),
+        transaction,
+      });
+    },
   });
 };
 

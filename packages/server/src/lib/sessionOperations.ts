@@ -17,7 +17,7 @@ import { requireCallerActor } from './generationAttribution';
 import { sessionIncludes } from './sessionAccessor';
 import { isSessionBusy } from './sessionBusy';
 import { triggerOrScheduleGeneration } from './sessionDelayHelpers';
-import { emitGenerationStarted } from './sessionGenerationHelpers';
+import { markGenerationStarted } from './sessionGenerationHelpers';
 import {
   addResolvedSessionUserMessage,
   assertSessionMessageInput,
@@ -192,8 +192,7 @@ const openSessionTurn = async (args: SessionTurnArgs) => {
 
   const controller = new AbortController();
   sessionAbortControllers.set(sessionKey, controller);
-  await session.update({ generatingAt: new Date() });
-  emitGenerationStarted(session);
+  await markGenerationStarted(session);
 
   const forget = () => {
     if (sessionAbortControllers.get(sessionKey) === controller) {

@@ -439,6 +439,7 @@ paths:
       operationId: deleteTask
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - TASK_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -910,6 +911,7 @@ paths:
       operationId: migrateTask
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - TASK_MIGRATION_CONFLICT
         - TASK_MIGRATION_STATE_UNMAPPED
         - TASK_NOT_FOUND
@@ -1163,6 +1165,7 @@ paths:
       operationId: pauseTask
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - TASK_NOT_FOUND
         - TASK_NOT_PAUSABLE
         - UNAUTHORIZED
@@ -1553,6 +1556,7 @@ paths:
       operationId: removeTaskDependency
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - TASK_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED

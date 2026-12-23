@@ -84,8 +84,15 @@ export const scheduleTaskDeadlines = async (args: {
   }
 };
 
-const loadForEvent = async (taskId: number): Promise<TaskInstance | null> => {
-  return db.Task.findByPk(taskId, { include: taskIncludes() });
+const loadForEvent = async (args: {
+  taskId: number;
+  transaction: Transaction;
+}): Promise<TaskInstance> => {
+  return db.Task.findByPk(args.taskId, {
+    include: taskIncludes(),
+    transaction: args.transaction,
+    rejectOnEmpty: true,
+  });
 };
 
 type Due = { taskId: number; at: Date };
@@ -96,19 +103,24 @@ type Due = { taskId: number; at: Date };
  * move arms the deadline of the state it enters.
  */
 const passStallDeadline = async ({ taskId, at }: Due): Promise<void> => {
-  const [spent] = await db.Task.update(
-    { stallDeadlineAt: null },
-    { where: { id: taskId, status: 'open', stallDeadlineAt: at } }
-  );
-  if (spent === 0) return;
-  const task = await loadForEvent(taskId);
-  if (!task) return;
-  await emitTaskEvent({
-    type: 'tasks.stalled',
-    projectId: task.projectId,
-    task: await presentTask({ task }),
+  await db.sequelize.transaction(async (transaction) => {
+    const [spent] = await db.Task.update(
+      { stallDeadlineAt: null },
+      {
+        where: { id: taskId, status: 'open', stallDeadlineAt: at },
+        transaction,
+      }
+    );
+    if (spent === 0) return;
+    const task = await loadForEvent({ taskId, transaction });
+    await emitTaskEvent({
+      type: 'tasks.stalled',
+      projectId: task.projectId,
+      task: await presentTask({ task, transaction }),
+      transaction,
+    });
+    log('passStallDeadline: emitted tasks.stalled task=%s', task.publicId);
   });
-  log('passStallDeadline: emitted tasks.stalled task=%s', task.publicId);
 };
 
 /**
@@ -116,21 +128,26 @@ const passStallDeadline = async ({ taskId, at }: Due): Promise<void> => {
  * against the clock, so the task is ready before this runs.
  */
 const passHold = async ({ taskId, at }: Due): Promise<void> => {
-  const held = await db.Task.findByPk(taskId, { attributes: ['holdReason'] });
-  const [cleared] = await db.Task.update(
-    { holdUntil: null, holdReason: null },
-    { where: { id: taskId, status: 'open', holdUntil: at } }
-  );
-  if (cleared === 0) return;
-  const task = await loadForEvent(taskId);
-  if (!task) return;
-  await emitTaskEvent({
-    type: 'tasks.hold_cleared',
-    projectId: task.projectId,
-    task: await presentTask({ task }),
-    facts: { cleared_hold: { until: at, reason: held?.holdReason ?? null } },
+  await db.sequelize.transaction(async (transaction) => {
+    const held = await db.Task.findByPk(taskId, {
+      attributes: ['holdReason'],
+      transaction,
+    });
+    const [cleared] = await db.Task.update(
+      { holdUntil: null, holdReason: null },
+      { where: { id: taskId, status: 'open', holdUntil: at }, transaction }
+    );
+    if (cleared === 0) return;
+    const task = await loadForEvent({ taskId, transaction });
+    await emitTaskEvent({
+      type: 'tasks.hold_cleared',
+      projectId: task.projectId,
+      task: await presentTask({ task, transaction }),
+      facts: { cleared_hold: { until: at, reason: held?.holdReason ?? null } },
+      transaction,
+    });
+    log('passHold: emitted tasks.hold_cleared task=%s', task.publicId);
   });
-  log('passHold: emitted tasks.hold_cleared task=%s', task.publicId);
 };
 
 /** Runs the deadline an item names. */

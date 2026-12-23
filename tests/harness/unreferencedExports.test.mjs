@@ -28,7 +28,7 @@ const TEST_SEAMS = [
   'packages/server/src/lib/channelRegistry.ts registerChannelKind',
   'packages/server/src/lib/documentIngestionWorker.ts drainIngestionOnce',
   'packages/server/src/lib/evaluationWorker.ts drainEvalQueueOnce',
-  'packages/server/src/lib/eventBus.ts droppedEventCount',
+  'packages/server/src/lib/eventDrops.ts droppedEventCount',
   'packages/server/src/lib/eventCatalog.ts unregisterEvents',
   'packages/server/src/lib/fileStorage.ts resetStorageProviders',
   'packages/server/src/lib/formationsRegistry.ts builtInResourceTypes',

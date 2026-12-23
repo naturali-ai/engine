@@ -1,5 +1,6 @@
 import createDebug from 'debug';
 
+import { db } from '../db';
 import type { Transaction } from './dbTransaction';
 import type { NaturaliEngineEventTypeFor } from './naturaliEngineEvents';
 import {
@@ -20,15 +21,19 @@ const log = createDebug('naturali-engine:oauth-connections');
 const announce = (args: {
   type: NaturaliEngineEventTypeFor<'oauth_connection'>;
   row: OauthConnectionRow;
+  transaction: Transaction;
 }): Promise<void> => {
   log('announce: type=%s connection=%s', args.type, args.row.publicId);
   return emitLoadedRecordEvent({
+    transaction: args.transaction,
     type: args.type,
     projectId: args.row.projectId,
     resourceType: 'oauth_connection',
     resourceId: args.row.publicId,
-    load: async () => {
-      return mapOauthConnection(await oauthConnections.reload(args.row));
+    load: async ({ transaction }) => {
+      return mapOauthConnection(
+        await oauthConnections.reload(args.row, { transaction })
+      );
     },
     place: () => {
       return {};
@@ -41,14 +46,17 @@ export const markOauthConnectionConnected = async (args: {
   row: OauthConnectionRow;
   columns: Record<string, unknown>;
 }): Promise<void> => {
-  await args.row.update({ ...args.columns, status: 'connected', error: null });
-  await announce({ type: 'oauth_connections.connected', row: args.row });
+  const { row } = args;
+  await db.sequelize.transaction(async (transaction) => {
+    await row.update(
+      { ...args.columns, status: 'connected', error: null },
+      { transaction }
+    );
+    await announce({ type: 'oauth_connections.connected', row, transaction });
+  });
 };
 
-/**
- * Announced only when the status moves, after `transaction` commits: a
- * rolled-back write moved nothing.
- */
+/** Announced only when the status moves, in `transaction` or one of its own. */
 export const markOauthConnectionDisconnected = async (args: {
   row: OauthConnectionRow;
   error: { code: string; message: string };
@@ -60,19 +68,19 @@ export const markOauthConnectionDisconnected = async (args: {
     args.row.publicId,
     moved
   );
-  await args.row.update(
-    { status: 'disconnected', error: args.error },
-    { transaction: args.transaction ?? undefined }
-  );
-  if (!moved) return;
-  const emit = () => {
-    return announce({ type: 'oauth_connections.disconnected', row: args.row });
+  const write = async (transaction: Transaction) => {
+    await args.row.update(
+      { status: 'disconnected', error: args.error },
+      { transaction }
+    );
+    if (!moved) return;
+    await announce({
+      type: 'oauth_connections.disconnected',
+      row: args.row,
+      transaction,
+    });
   };
-  if (!args.transaction) {
-    await emit();
-    return;
-  }
-  args.transaction.afterCommit(() => {
-    void emit();
-  });
+  await (args.transaction
+    ? write(args.transaction)
+    : db.sequelize.transaction(write));
 };

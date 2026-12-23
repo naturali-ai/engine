@@ -2,6 +2,7 @@ import createDebug from 'debug';
 import { db } from 'src/db';
 
 import { DomainError } from '../errors';
+import type { Transaction } from './dbTransaction';
 import {
   type ApprovalResumeHandler,
   type DecisionOutput,
@@ -210,6 +211,7 @@ export const parkTransitionForApproval = async (args: {
 const clearGate = async (args: {
   taskPublicId: string;
   decisionId: string;
+  transaction?: Transaction;
 }): Promise<void> => {
   await db.Task.update(
     { pendingTransition: null, pendingApprovalId: null },
@@ -218,6 +220,7 @@ const clearGate = async (args: {
         publicId: args.taskPublicId,
         pendingApprovalId: args.decisionId,
       },
+      transaction: args.transaction,
     }
   );
 };
@@ -291,19 +294,26 @@ const applyApprovedTransition = async (args: {
         error.code,
         item.taskId
       );
-      await clearGate({ taskPublicId: item.taskId, decisionId: item.id });
-      const refreshed = await findTaskInstance({ id: item.taskId });
-      if (refreshed) {
+      const facts = {
+        transition: item.taskTransition,
+        error_code: error.code,
+      };
+      const gate = { taskPublicId: item.taskId, decisionId: item.id };
+      await db.sequelize.transaction(async (transaction) => {
+        await clearGate({ ...gate, transaction });
+        const refreshed = await findTaskInstance({
+          id: gate.taskPublicId,
+          transaction,
+        });
+        if (!refreshed) return;
         await emitTaskEvent({
           type: 'tasks.approval_failed',
           projectId: refreshed.projectId as number,
-          task: await presentTask({ task: refreshed }),
-          facts: {
-            transition: item.taskTransition,
-            error_code: error.code,
-          },
+          task: await presentTask({ task: refreshed, transaction }),
+          facts,
+          transaction,
         });
-      }
+      });
       return;
     }
     throw error;

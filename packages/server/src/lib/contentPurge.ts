@@ -7,7 +7,7 @@ import { redactEvalResultOutputs } from './evaluationPurge';
 import { emitResourceEvent } from './eventBus';
 import { deleteStorageObjects } from './fileStorage';
 import { discardWaitingTurns } from './generationDiscard';
-import { getGeneration, type PersistedGeneration } from './generations';
+import { type PersistedGeneration, readWrittenGeneration } from './generations';
 import { type ActingPrincipalType, principalColumns } from './principals';
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
@@ -15,7 +15,7 @@ import {
   PURGED_GENERATION_CONTENT,
   PURGED_TRACE_CONTENT,
 } from './traceContentPolicy';
-import { getTrace, type Trace } from './traces';
+import { readWrittenTrace, type Trace } from './traces';
 import { destroyStepFiles, findTraceStepFiles } from './traceStepStore';
 
 const log = createDebug('naturali-engine:content-purge');
@@ -88,36 +88,46 @@ export const purgeGenerationContent = async (args: {
   const alreadyRedacted = gen.contentRedactedAt !== null;
 
   await discardWaitingTurns({ where: { id: gen.id as number } });
-  await gen.update({
-    ...PURGED_GENERATION_CONTENT,
-    ...(alreadyRedacted
-      ? {}
-      : redactionColumns({
-          principal: args.principal,
-          redactedAt: new Date(),
-        })),
-  });
+  return db.sequelize.transaction(async (transaction) => {
+    await gen.update(
+      {
+        ...PURGED_GENERATION_CONTENT,
+        ...(alreadyRedacted
+          ? {}
+          : redactionColumns({
+              principal: args.principal,
+              redactedAt: new Date(),
+            })),
+      },
+      { transaction }
+    );
 
-  // The generation's content also lives as a copy on any eval result that
-  // scored it; a purge that left those behind would not be a purge.
-  await redactEvalResultOutputs({ generationDbIds: [gen.id as number] });
-
-  const purged = await getGeneration({
-    publicId: args.publicId,
-    projectIds: args.projectIds,
-  });
-
-  if (purged && !alreadyRedacted) {
-    emitResourceEvent({
-      type: 'generations.content_purged',
-      projectId: gen.projectId,
-      resourceType: 'generation',
-      resourceId: gen.publicId,
-      data: purged,
+    // The generation's content also lives as a copy on any eval result that
+    // scored it; a purge that left those behind would not be a purge.
+    await redactEvalResultOutputs({
+      generationDbIds: [gen.id as number],
+      transaction,
     });
-  }
 
-  return purged;
+    const purged = await readWrittenGeneration({
+      row: gen,
+      includeUsage: false,
+      transaction,
+    });
+
+    if (!alreadyRedacted) {
+      await emitResourceEvent({
+        transaction,
+        type: 'generations.content_purged',
+        projectId: gen.projectId,
+        resourceType: 'generation',
+        resourceId: gen.publicId,
+        data: purged,
+      });
+    }
+
+    return purged;
+  });
 };
 
 /**
@@ -289,8 +299,8 @@ export const purgeTraceContent = async (args: {
         })
       : [];
 
-  await db.sequelize.transaction(async (transaction) => {
-    return commitTracePurge({
+  const purged = await db.sequelize.transaction(async (transaction) => {
+    await commitTracePurge({
       traceDbIds,
       fileDbIds: files.map((file) => {
         return file.id as number;
@@ -299,6 +309,16 @@ export const purgeTraceContent = async (args: {
       redactedAt: new Date(),
       transaction,
     });
+    const record = await readWrittenTrace({ row: target, transaction });
+    await emitResourceEvent({
+      transaction,
+      type: 'traces.content_purged',
+      projectId: target.projectId,
+      resourceType: 'trace',
+      resourceId: target.publicId,
+      data: { ...record, purged_trace_count: traceDbIds.length },
+    });
+    return record;
   });
 
   await destroyStepFiles(
@@ -319,22 +339,6 @@ export const purgeTraceContent = async (args: {
       };
     })
   );
-
-  const purged = await getTrace({
-    traceId: args.traceId,
-    projectIds: args.projectIds,
-  });
-
-  emitResourceEvent({
-    type: 'traces.content_purged',
-    projectId: target.projectId,
-    resourceType: 'trace',
-    resourceId: target.publicId,
-    data: {
-      ...purged,
-      purged_trace_count: traceDbIds.length,
-    },
-  });
 
   return purged;
 };

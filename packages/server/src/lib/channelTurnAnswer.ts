@@ -249,11 +249,13 @@ export const failTurn = async (args: {
     }),
   ]);
   log('failTurn: inbound=%o code=%s', [...ids], failure.error.code);
-  const settled = await settleWithAnswer({
+  await settleWithAnswer({
     ids: [...ids],
     outcome: { status: 'failed', error: failure.error },
     answer: failureLine(args),
+    also: async (transaction) => {
+      if (row.generationPublicId) return;
+      await emitTurnRefused({ row, error: failure.error, transaction });
+    },
   });
-  if (!settled || row.generationPublicId) return;
-  await emitTurnRefused({ row, error: failure.error });
 };

@@ -84,6 +84,11 @@ type CommitConfigChangeArgs = {
     row: VersionedResourceRow;
     after: ConfigSnapshot;
   }>;
+  /**
+   * Stores the event of the change, the commit's last step: the row
+   * `applyWrite` answered carries the bumped version by then.
+   */
+  announce?: (args: { transaction: Transaction }) => Promise<void>;
   label?: string | null;
   /** Required so a write path states its author; `null` is a platform write. */
   createdBy: RequestPrincipal | null;
@@ -386,9 +391,57 @@ const makeCommitConfigChange = (args: {
   const { resourceLabel } = args.table;
   const { assertWritable, claimVersion, writeVersion } = args;
 
-  return async (a: CommitConfigChangeArgs): Promise<void> => {
+  const bumpVersion = async (
+    a: CommitConfigChangeArgs & {
+      row: VersionedResourceRow;
+      after: ConfigSnapshot;
+      transaction: Transaction;
+    }
+  ): Promise<void> => {
+    const { row, after, transaction } = a;
     const { dbId, publicId, version: currentVersion } = a.resource;
+    const nextVersion = currentVersion + 1;
 
+    const claimed = await claimVersion({
+      resourceDbId: dbId,
+      expected: currentVersion,
+      next: nextVersion,
+      transaction,
+    });
+
+    // `lockAtVersion` holds the row at `currentVersion`, so the claim cannot
+    // lose; a lost one is a broken invariant, not a conflict to report.
+    if (!claimed) {
+      throw new Error(
+        `${resourceLabel} '${publicId}' lost its version claim under lock.`
+      );
+    }
+
+    await writeVersion({
+      resourceDbId: dbId,
+      version: nextVersion,
+      config: after,
+      label: a.label,
+      createdBy: a.createdBy,
+      transaction,
+    });
+
+    log(
+      'commitConfigChange: %s id=%s bumped to version=%d',
+      resourceLabel,
+      publicId,
+      nextVersion
+    );
+
+    // The claim stamps `updatedAt` too, and it is the only column a write
+    // whose change lives outside the row (a document's file) touches. `raw`
+    // because Sequelize silently drops a set on a timestamp attribute.
+    row.set('version', nextVersion);
+    const updatedAt = claimed.get('updatedAt');
+    if (updatedAt !== undefined) row.set('updatedAt', updatedAt, { raw: true });
+  };
+
+  return async (a: CommitConfigChangeArgs): Promise<void> => {
     // Checked before any work: a caller writing against a version that has
     // already moved is refused whether or not its change would have altered
     // anything.
@@ -407,48 +460,10 @@ const makeCommitConfigChange = (args: {
 
       const { row, after } = await a.applyWrite({ transaction });
 
-      if (isSameConfig(a.before, after)) return;
-
-      const nextVersion = currentVersion + 1;
-
-      const claimed = await claimVersion({
-        resourceDbId: dbId,
-        expected: currentVersion,
-        next: nextVersion,
-        transaction,
-      });
-
-      // `lockAtVersion` holds the row at `currentVersion`, so the claim cannot
-      // lose; a lost one is a broken invariant, not a conflict to report.
-      if (!claimed) {
-        throw new Error(
-          `${resourceLabel} '${publicId}' lost its version claim under lock.`
-        );
+      if (!isSameConfig(a.before, after)) {
+        await bumpVersion({ ...a, row, after, transaction });
       }
-
-      await writeVersion({
-        resourceDbId: dbId,
-        version: nextVersion,
-        config: after,
-        label: a.label,
-        createdBy: a.createdBy,
-        transaction,
-      });
-
-      log(
-        'commitConfigChange: %s id=%s bumped to version=%d',
-        resourceLabel,
-        publicId,
-        nextVersion
-      );
-
-      // The claim stamps `updatedAt` too, and it is the only column a write
-      // whose change lives outside the row (a document's file) touches. `raw`
-      // because Sequelize silently drops a set on a timestamp attribute.
-      row.set('version', nextVersion);
-      const updatedAt = claimed.get('updatedAt');
-      if (updatedAt !== undefined)
-        row.set('updatedAt', updatedAt, { raw: true });
+      await a.announce?.({ transaction });
     });
   };
 };

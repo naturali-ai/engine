@@ -24,6 +24,13 @@ import { Webhook } from './Webhook';
       name: 'webhook_deliveries_status_next_attempt_at_idx',
       fields: ['status', 'next_attempt_at'],
     },
+    // One delivery per (webhook, event), however often the event is run. NULLs
+    // do not collide, so a redelivery is a row of its own.
+    {
+      name: 'webhook_deliveries_webhook_id_event_id_unique',
+      unique: true,
+      fields: ['webhook_id', 'event_id'],
+    },
   ],
   hooks: {
     beforeValidate: (instance: WebhookDelivery) => {
@@ -61,6 +68,10 @@ export class WebhookDelivery extends Model {
     allowNull: false,
   })
   declare eventType: string;
+
+  /** The event's `id`; null on a redelivery, which repeats another row. */
+  @Column({ type: DataType.STRING(64), allowNull: true })
+  declare eventId: string | null;
 
   @Column({
     type: DataType.JSON,

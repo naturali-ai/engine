@@ -179,6 +179,7 @@ paths:
         - AUDIT_ENTRY_EXISTS
         - AUDIT_UNAVAILABLE
         - FORBIDDEN
+        - INTERNAL_ERROR
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: audit:WriteAuditEntries

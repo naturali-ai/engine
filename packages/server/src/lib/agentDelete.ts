@@ -84,6 +84,7 @@ const destroyOwnSessions = async (args: {
 const forceDeleteAgentWithDependents = async (args: {
   agent: InstanceType<typeof db.Agent>;
   agentId: number;
+  announce: (transaction: Transaction) => Promise<void>;
 }): Promise<void> => {
   const { generationIds, traceIds, traces, fileIds } = await findDependentIds({
     agentId: args.agentId,
@@ -118,6 +119,7 @@ const forceDeleteAgentWithDependents = async (args: {
     });
     await destroyOwnSessions({ agent: args.agent, transaction });
     await args.agent.destroy({ transaction });
+    await args.announce(transaction);
   });
 
   // Listed after the commit: a step writer finding its trace gone deletes what
@@ -290,6 +292,16 @@ export const deleteAgent = async (args: {
 
   // Mapped before the delete: the event carries the agent as it stood.
   const record = redactAgentToolSecrets(mapAgent(agent));
+  const announce = (transaction: Transaction) => {
+    return emitResourceEvent({
+      transaction,
+      type: 'agents.deleted',
+      projectId: agent.projectId,
+      resourceType: 'agent',
+      resourceId: args.id,
+      data: record,
+    });
+  };
 
   await revokeResourceShares({ resourceType: 'agent', resourceId: args.id });
 
@@ -301,21 +313,16 @@ export const deleteAgent = async (args: {
       traceCount
     );
 
-    await forceDeleteAgentWithDependents({ agent, agentId });
+    await forceDeleteAgentWithDependents({ agent, agentId, announce });
   } else {
     // Archived configs are owned by the agent, so they go first (the FK is
     // RESTRICT); Actor.agentId is cleared automatically by the DB via
     // onDelete: 'SET NULL' on its own FK.
-    await db.AgentVersion.destroy({ where: { agentId } });
-    await destroyOwnSessions({ agent });
-    await agent.destroy();
+    await db.sequelize.transaction(async (transaction) => {
+      await db.AgentVersion.destroy({ where: { agentId }, transaction });
+      await destroyOwnSessions({ agent, transaction });
+      await agent.destroy({ transaction });
+      await announce(transaction);
+    });
   }
-
-  emitResourceEvent({
-    type: 'agents.deleted',
-    projectId: agent.projectId,
-    resourceType: 'agent',
-    resourceId: args.id,
-    data: record,
-  });
 };

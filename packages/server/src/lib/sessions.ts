@@ -164,14 +164,15 @@ export const createSession = async (args: {
       sessionDbId: created.id as number,
       transaction: t,
     });
+    await emitSessionEvent({
+      type: 'sessions.created',
+      session: created,
+      transaction: t,
+    });
     return created;
   });
 
-  const mapped = mapSession(await sessions.reload(session));
-
-  void emitSessionEvent({ type: 'sessions.created', session });
-
-  return mapped;
+  return mapSession(await sessions.reload(session));
 };
 
 // Resolves the agent/actor/status filters into `where`, mutating it. Returns
@@ -408,7 +409,14 @@ export const updateSession = async (args: {
     session.toolContext = null;
   }
 
-  await session.save();
+  await db.sequelize.transaction(async (transaction) => {
+    await session.save({ transaction });
+    await emitSessionEvent({
+      type: 'sessions.updated',
+      session,
+      transaction,
+    });
+  });
 
   // A closed session answers nothing more: its delayed turn is dropped and its
   // model call in flight aborted.
@@ -417,11 +425,7 @@ export const updateSession = async (args: {
     abortSessionGeneration(`${args.agentId}#${args.sessionId}`);
   }
 
-  const mapped = mapSession(await sessions.reload(session));
-
-  void emitSessionEvent({ type: 'sessions.updated', session });
-
-  return mapped;
+  return mapSession(await sessions.reload(session));
 };
 
 /** Deletes a session with its conversation, and announces it. */
@@ -434,15 +438,19 @@ export const removeSession = async (args: {
 
   await cancelDelayedTurn({ sessionId: session.publicId });
   // The session cascades with its conversation.
-  await destroyConversation({ conversationId: session.conversationId });
-
-  emitResourceEvent({
-    type: 'sessions.deleted',
-    projectId: session.projectId,
-    resourceType: 'session',
-    resourceId: session.publicId,
-    parentId: session.agentPublicId,
-    data: record,
+  await destroyConversation({
+    conversationId: session.conversationId,
+    announce: (transaction) => {
+      return emitResourceEvent({
+        transaction,
+        type: 'sessions.deleted',
+        projectId: session.projectId,
+        resourceType: 'session',
+        resourceId: session.publicId,
+        parentId: session.agentPublicId,
+        data: record,
+      });
+    },
   });
 };
 

@@ -222,6 +222,17 @@ export const queueRetry = async (args: {
 
   const next = attempt.attempt + 1;
   const { generationId, orchestrationRunId } = failedDispatchIds(args.error);
+  const facts = {
+    attempt: attempt.attempt,
+    max_attempts: retry.maxAttempts,
+    error: toStoredError({
+      error: args.error,
+      opaque: INTERNAL_FAILURE,
+      label: 'task dispatch attempt',
+    }),
+    generation_id: generationId,
+    orchestration_run_id: orchestrationRunId,
+  };
   const task = await applyLocked({
     taskPublicId: attempt.taskPublicId,
     guard: stillRunning(attempt),
@@ -242,6 +253,15 @@ export const queueRetry = async (args: {
         transaction,
       });
     },
+    announce: async ({ task: failed, transaction }) => {
+      await emitTaskEvent({
+        type: 'tasks.automation_retrying',
+        projectId: attempt.projectId,
+        task: await presentTask({ task: failed, transaction }),
+        facts,
+        transaction,
+      });
+    },
   });
   // Another delivery settled it, or the task moved on.
   if (!task) return true;
@@ -251,22 +271,6 @@ export const queueRetry = async (args: {
     attempt.attempt,
     retry.maxAttempts
   );
-  await emitTaskEvent({
-    type: 'tasks.automation_retrying',
-    projectId: attempt.projectId,
-    task: await presentTask({ task }),
-    facts: {
-      attempt: attempt.attempt,
-      max_attempts: retry.maxAttempts,
-      error: toStoredError({
-        error: args.error,
-        opaque: INTERNAL_FAILURE,
-        label: 'task dispatch attempt',
-      }),
-      generation_id: generationId,
-      orchestration_run_id: orchestrationRunId,
-    },
-  });
   kickTaskDispatches();
   return true;
 };

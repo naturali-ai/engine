@@ -23,5 +23,5 @@ test('every decision is created by insertDecision, with the item that expires it
       const text = fs.readFileSync(path.join(srcDir, entry), 'utf-8');
       return CREATE.test(stripComments(text));
     });
-  assert.deepEqual(writers, [path.join('lib', 'decisionRecord.ts')]);
+  assert.deepEqual(writers, [path.join('lib', 'decisionWrites.ts')]);
 });

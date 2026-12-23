@@ -43,13 +43,17 @@ const fail = async (args: {
   error: StoredError;
 }): Promise<boolean> => {
   const { doc, error } = args;
-  const [failed] = await db.Document.update(
-    { ...NO_ATTEMPT, status: 'failed', error },
-    { where: { id: doc.id, ...args.where } }
-  );
-  if (failed === 0) return false;
+  const failed = await db.sequelize.transaction(async (transaction) => {
+    const [updated] = await db.Document.update(
+      { ...NO_ATTEMPT, status: 'failed', error },
+      { where: { id: doc.id, ...args.where }, transaction }
+    );
+    if (updated === 0) return false;
+    await emitIngestFailed({ docId: doc.id as number, error, transaction });
+    return true;
+  });
+  if (!failed) return false;
   await doc.reload();
-  await emitIngestFailed({ docId: doc.id as number, error });
   log('fail: document=%s code=%s', doc.publicId, error.code);
   return true;
 };

@@ -45,11 +45,10 @@ import {
   announceDecision,
   DECISION_LEASE_MS,
   decisions,
-  insertDecision,
   mapDecision,
   type MappedDecision,
-  settleUnsettled,
 } from './decisionRecord';
+import { insertDecision, settleUnsettled } from './decisionWrites';
 import { loggableError } from './loggableError';
 import { resourceWorkAuthority } from './resourceWork';
 import { gateStart } from './startGate';
@@ -182,7 +181,6 @@ const recordForPerson = async (
     },
   });
   log('recordForPerson: created id=%s', decision.publicId);
-  await announceDecision({ decisionDbId: decision.id as number });
   return mapDecision(await decisions.reload(decision));
 };
 

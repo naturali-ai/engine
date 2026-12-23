@@ -6,15 +6,24 @@ import { type QueueClaim, retryItem } from './queue';
 import { emitTaskEvent } from './taskEvents';
 import { presentTask, transitionTask } from './tasks';
 import { activeDispatchOf, type Attempt, stillRunning } from './tasksAttempt';
-import {
-  applyLocked,
-  loadTask,
-  type TaskWithWorkflow,
-} from './tasksAutomationLocking';
+import { applyLocked, type TaskWithWorkflow } from './tasksAutomationLocking';
 import { UNKNOWN_AUTOMATION_STATUS } from './tasksAutomationStatus';
 import { taskDispatchIdempotencyKey } from './tasksToolAttempt';
 
 const log = createDebug('naturali-engine:tasks');
+
+/** The call an unknown outcome is about: its tool, attempt and key. */
+const unknownFacts = (attempt: Attempt) => {
+  return {
+    tool_id: attempt.onEnter.dispatch.toolId ?? null,
+    attempt: attempt.attempt,
+    idempotency_key: taskDispatchIdempotencyKey({
+      taskPublicId: attempt.taskPublicId,
+      stateToken: attempt.token,
+      attempt: attempt.attempt,
+    }),
+  };
+};
 
 const DEFAULT_GRACE_MS = 60_000;
 
@@ -37,7 +46,8 @@ export const settleableAt = (startedAt: string | undefined): number => {
 
 /**
  * Settles how an interrupted tool call goes on, once it may be, and only while
- * it is still the call found. `unknown` ends it, never to be made again;
+ * it is still the call found. `unknown` ends it, never to be made again, and
+ * stores `tasks.automation_unknown`;
  * `redeliver` leaves the caller to make it again under the same key. Before its
  * time the item waits, and it answers `null`.
  */
@@ -73,6 +83,16 @@ export const claimInterruptedToolCall = async (args: {
       }
       task.activeDispatch = { ...rest, started_at: new Date().toISOString() };
     },
+    announce: async ({ task, transaction }) => {
+      if (!unknown) return;
+      await emitTaskEvent({
+        type: 'tasks.automation_unknown',
+        projectId: attempt.projectId,
+        task: await presentTask({ task, transaction }),
+        facts: unknownFacts(attempt),
+        transaction,
+      });
+    },
   });
   if (!claimed) return null;
   log(
@@ -83,32 +103,11 @@ export const claimInterruptedToolCall = async (args: {
   return unknown ? 'unknown' : 'redeliver';
 };
 
-/**
- * Emits `tasks.automation_unknown` for a call settled unknown and fires
- * `on_unknown` when the state declares it.
- */
+/** Fires `on_unknown` for a call settled unknown, when the state declares it. */
 export const routeUnknownToolCall = async (args: {
   attempt: Attempt;
 }): Promise<void> => {
-  const { attempt } = args;
-  const { onEnter, taskPublicId } = attempt;
-  const task = await loadTask(taskPublicId);
-  if (!task) return;
-  const toolId = onEnter.dispatch.toolId ?? null;
-  await emitTaskEvent({
-    type: 'tasks.automation_unknown',
-    projectId: attempt.projectId,
-    task: await presentTask({ task }),
-    facts: {
-      tool_id: toolId,
-      attempt: attempt.attempt,
-      idempotency_key: taskDispatchIdempotencyKey({
-        taskPublicId,
-        stateToken: attempt.token,
-        attempt: attempt.attempt,
-      }),
-    },
-  });
+  const { onEnter, taskPublicId } = args.attempt;
   if (!onEnter.onUnknown) return;
   await transitionTask({
     id: taskPublicId,
@@ -116,6 +115,6 @@ export const routeUnknownToolCall = async (args: {
     principal: { kind: 'automation', id: null, actsFor: null },
     generationId: null,
     orchestrationRunId: null,
-    toolId,
+    toolId: onEnter.dispatch.toolId ?? null,
   });
 };

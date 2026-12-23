@@ -1,6 +1,6 @@
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { type NaturaliEngineEvent, recordDroppedEvent } from './eventBus';
+import type { NaturaliEngineEvent } from './eventBus';
 import {
   eventReadAction,
   isCatalogNamespace,
@@ -375,8 +375,7 @@ export const assertSubscriberReadsEvents = async (args: {
 /**
  * The filter, then the read guard against the subscriber's `policyIds`.
  *
- * Never rejects: it runs after the emitting write committed, so a policy read
- * that outlives its retries is a counted drop and the subscriber is not told.
+ * A policy read that outlives its retries rejects, so the event is run again.
  */
 export const subscriberReceivesEvent = async (args: {
   carrier: SubscriberCarrier;
@@ -387,24 +386,14 @@ export const subscriberReceivesEvent = async (args: {
   if (!matchesEventFilter({ filter: args.filter, event: args.event })) {
     return false;
   }
-  try {
-    return await retryTransient({
-      label: 'subscriberReceivesEvent.policyLookup',
-      operation: () => {
-        return mayReadEventResource({
-          carrier: args.carrier,
-          policyIds: args.policyIds,
-          event: args.event,
-        });
-      },
-    });
-  } catch (error) {
-    recordDroppedEvent({
-      stage: 'policy_lookup',
-      type: args.event.type,
-      resourceId: args.event.resourceId,
-      error,
-    });
-    return false;
-  }
+  return retryTransient({
+    label: 'subscriberReceivesEvent.policyLookup',
+    operation: () => {
+      return mayReadEventResource({
+        carrier: args.carrier,
+        policyIds: args.policyIds,
+        event: args.event,
+      });
+    },
+  });
 };

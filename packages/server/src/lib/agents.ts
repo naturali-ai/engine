@@ -182,39 +182,46 @@ export const createAgent = async (
     isAllowed: args.writer.isAllowed,
   });
 
-  const agent = await db.Agent.create({
-    ...AGENT_CREATE_DEFAULTS,
-    ...buildAgentUpdates(args),
-    toolBindings,
-    projectId: args.projectId,
-    aiProviderId,
-    modelRouteId,
+  return db.sequelize.transaction(async (transaction) => {
+    const agent = await db.Agent.create(
+      {
+        ...AGENT_CREATE_DEFAULTS,
+        ...buildAgentUpdates(args),
+        toolBindings,
+        projectId: args.projectId,
+        aiProviderId,
+        modelRouteId,
+      },
+      { transaction }
+    );
+
+    const created = await agents.reload(agent, { transaction });
+
+    const mapped = mapAgent(created);
+
+    // Version 1 is archived on create, so an agent has recoverable history from
+    // the moment it exists rather than from its first edit.
+    await agentVersionStore.writeVersion({
+      resourceDbId: created.id as number,
+      version: 1,
+      config: buildAgentConfigSnapshot(mapped),
+      label: args.versionLabel,
+      createdBy: args.createdBy,
+      transaction,
+    });
+
+    await emitResourceEvent({
+      transaction,
+      type: 'agents.created',
+      projectId: args.projectId,
+      projectPublicId: created.project.publicId,
+      resourceType: 'agent',
+      resourceId: mapped.id,
+      data: redactAgentToolSecrets(mapped),
+    });
+
+    return mapped;
   });
-
-  const created = await agents.reload(agent);
-
-  const mapped = mapAgent(created);
-
-  // Version 1 is archived on create, so an agent has recoverable history from
-  // the moment it exists rather than from its first edit.
-  await agentVersionStore.writeVersion({
-    resourceDbId: created.id as number,
-    version: 1,
-    config: buildAgentConfigSnapshot(mapped),
-    label: args.versionLabel,
-    createdBy: args.createdBy,
-  });
-
-  emitResourceEvent({
-    type: 'agents.created',
-    projectId: args.projectId,
-    projectPublicId: created.project.publicId,
-    resourceType: 'agent',
-    resourceId: mapped.id,
-    data: redactAgentToolSecrets(mapped),
-  });
-
-  return mapped;
 };
 
 export const listAgents = async (args: {
@@ -376,6 +383,17 @@ export const updateAgent = async (
         after: buildAgentConfigSnapshot(mapAgent(updated)),
       };
     },
+    announce: ({ transaction }) => {
+      return emitResourceEvent({
+        transaction,
+        type: 'agents.updated',
+        projectId: agent.projectId,
+        projectPublicId: updated.project.publicId,
+        resourceType: 'agent',
+        resourceId: updated.publicId,
+        data: redactAgentToolSecrets(mapAgent(updated)),
+      });
+    },
   });
 
   // Tightening an agent to `none` must stop content writes on its next
@@ -387,16 +405,5 @@ export const updateAgent = async (
   });
 
   // Mapped after the commit so the response carries the bumped version.
-  const mapped = mapAgent(updated);
-
-  emitResourceEvent({
-    type: 'agents.updated',
-    projectId: agent.projectId,
-    projectPublicId: updated.project.publicId,
-    resourceType: 'agent',
-    resourceId: mapped.id,
-    data: redactAgentToolSecrets(mapped),
-  });
-
-  return mapped;
+  return mapAgent(updated);
 };

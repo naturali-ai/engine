@@ -17,13 +17,12 @@ import {
   tryUpdateOwned,
   updateOwned,
 } from './documentIngestionAttempt';
+import { emitDocumentLifecycleEvent } from './documentLoaders';
 import { mapDocument } from './documentMapper';
 import type { EmbeddingWriteAsk } from './embeddingAdmission';
-import { emitResourceEvent } from './eventBus';
 import { rethrowAsPathConflict } from './filePathConflict';
 import type { GenerationEndUser } from './generationAttribution';
 import type { MappedIngestionRule } from './ingestionRules';
-import { loggableError } from './loggableError';
 import type { StoredError } from './storedError';
 
 const log = createDebug('naturali-engine:documents');
@@ -57,64 +56,45 @@ export const fetchIngestedDocById = (
 };
 
 /**
- * Emits the terminal ingestion event for a document. Every path that
- * settles an ingestion — the pipeline tail here, {@link failIngestion}, and the
- * recovery of a stalled document — ends in one of these, so a
- * subscriber learns that a document became queryable (or gave up) without
- * polling `GET /documents/{id}/status` and edge-triggering on the change.
+ * Stores an ingestion event in the transaction that settles the document. Every
+ * path that settles an ingestion — the pipeline tail here, {@link failIngestion},
+ * the recovery of a stalled document and a refused callback — ends in one of
+ * these, so a subscriber learns that a document became queryable (or gave up)
+ * without polling `GET /documents/{id}/status` and edge-triggering on the change.
  *
- * The document is re-read with its file and project because a settle site may
- * only hold the bare row, and the envelope needs the owning project. A document
- * whose project can no longer be resolved (its file was deleted underneath the
- * ingestion) emits nothing: an event is best-effort and must never fail the
- * write that produced it.
+ * A document whose project can no longer be resolved (its file was deleted
+ * underneath the ingestion) emits nothing: no subscriber could be its own.
  */
-export const emitIngestionSettled = async (args: {
+const emitIngestionEvent = async (args: {
   docId: number;
-  type: 'documents.ingested' | 'documents.ingest_failed';
-  data?: Record<string, unknown>;
+  type: 'documents.created' | 'documents.ingested' | 'documents.ingest_failed';
+  data: Record<string, unknown>;
+  transaction: Transaction;
 }): Promise<void> => {
-  const fetched = await fetchIngestedDocById(args.docId);
-  const project = fetched?.file?.project;
-  if (!fetched || !project) {
-    log('emitIngestionSettled: no project for docId=%d — dropping', args.docId);
-    return;
-  }
-
-  emitResourceEvent({
+  const { transaction } = args;
+  const doc = await fetchIngestedDocById(args.docId, transaction);
+  if (!doc) return;
+  await emitDocumentLifecycleEvent({
     type: args.type,
-    projectId: project.id,
-    projectPublicId: project.publicId,
-    resourceType: 'document',
-    resourceId: fetched.publicId,
-    path: fetched.file?.path,
-    data: { ...mapDocument(fetched), ...args.data },
+    doc,
+    data: { ...mapDocument(doc), ...args.data },
+    transaction,
   });
 };
 
-/**
- * The failure half of {@link emitIngestionSettled}, swallowing its own errors.
- * Its callers are failure handlers themselves — a rejected emit there would
- * replace the real ingestion error with a secondary one, or surface as an
- * unhandled rejection on the background path.
- */
-export const emitIngestFailed = async (args: {
+/** The failure half of {@link emitIngestionEvent}. */
+export const emitIngestFailed = (args: {
   docId: number;
   error: StoredError;
+  transaction: Transaction;
 }): Promise<void> => {
-  try {
-    await emitIngestionSettled({
-      docId: args.docId,
-      type: 'documents.ingest_failed',
-      data: { error: args.error },
-    });
-  } catch (error) {
-    log(
-      'emitIngestFailed: docId=%d error=%o',
-      args.docId,
-      loggableError(error)
-    );
-  }
+  const { docId, error, transaction } = args;
+  return emitIngestionEvent({
+    docId,
+    type: 'documents.ingest_failed',
+    data: { error },
+    transaction,
+  });
 };
 
 /** Ends the attempt as failed, unless it no longer owns the document. */
@@ -123,12 +103,17 @@ export const failIngestion = async (args: {
   error: StoredError;
 }): Promise<boolean> => {
   const { attempt, error } = args;
-  const failed = await tryUpdateOwned({
-    attempt,
-    values: { ...NO_ATTEMPT, status: 'failed', error },
+  return db.sequelize.transaction(async (transaction) => {
+    const failed = await tryUpdateOwned({
+      attempt,
+      values: { ...NO_ATTEMPT, status: 'failed', error },
+      transaction,
+    });
+    if (failed) {
+      await emitIngestFailed({ docId: attempt.docId, error, transaction });
+    }
+    return failed;
   });
-  if (failed) await emitIngestFailed({ docId: attempt.docId, error });
-  return failed;
 };
 
 export type ChunkConfigInput = {
@@ -205,10 +190,15 @@ const persistChunksWithProgress = async (args: {
   });
 };
 
-/** Marks the document ready and files it at its path, together. */
+/**
+ * Marks the document ready, files it at its path and stores its events,
+ * together. `documents.ingested` says the document is queryable, the event a
+ * fronting layer waits on.
+ */
 const settleReady = (args: {
   attempt: IngestionAttempt;
   docPath: string;
+  chunkCount: number;
   values: Record<string, unknown>;
 }): Promise<void> => {
   const { attempt } = args;
@@ -227,6 +217,15 @@ const settleReady = (args: {
       { path: args.docPath },
       { where: { id: doc.fileId }, transaction }
     ).catch(rethrowAsPathConflict);
+    for (const type of ['documents.created', 'documents.ingested'] as const) {
+      await emitIngestionEvent({
+        docId: attempt.docId,
+        type,
+        // A webhook payload uses the names the REST response does.
+        data: { chunk_count: args.chunkCount },
+        transaction,
+      });
+    }
   });
 };
 
@@ -280,6 +279,7 @@ export const finalizeIngestedPages = async (
   await settleReady({
     attempt,
     docPath: args.docPath,
+    chunkCount: chunks.length,
     values: {
       // Persist the effective chunk config so the document reads back the
       // settings it was ingested with (formation round-trip / drift
@@ -293,29 +293,4 @@ export const finalizeIngestedPages = async (
   });
 
   log('finalizeIngestedPages: ready docId=%d chunks=%d', docId, chunks.length);
-
-  const fetched = await fetchIngestedDocById(docId);
-  const project = fetched?.file?.project;
-  if (fetched && project) {
-    emitResourceEvent({
-      type: 'documents.created',
-      projectId: project.id,
-      projectPublicId: project.publicId,
-      resourceType: 'document',
-      resourceId: fetched.publicId,
-      path: fetched.file?.path,
-      data: {
-        ...mapDocument(fetched),
-        // A webhook payload uses the same names the REST response does.
-        chunk_count: chunks.length,
-      },
-    });
-  }
-
-  // The document is now queryable — the event a fronting layer waits on.
-  await emitIngestionSettled({
-    docId,
-    type: 'documents.ingested',
-    data: { chunk_count: chunks.length },
-  });
 };

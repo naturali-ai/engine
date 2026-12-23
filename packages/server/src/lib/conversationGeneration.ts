@@ -11,13 +11,9 @@ import {
   type ConversationMessage,
   findConversationMessages,
 } from './conversationHistory';
-import {
-  addConversationMessage,
-  readMessageDocumentPath,
-} from './conversationMessages';
+import { addConversationMessage } from './conversationMessages';
 import { windowOf } from './conversationWindow';
 import { generationPrincipal } from './embeddingAdmission';
-import { emitResourceEvent } from './eventBus';
 import { turnStoring } from './generatedTurnHook';
 import {
   readGenerationProvenance,
@@ -270,6 +266,7 @@ const storeGeneratedTurn = async (args: {
       withoutReplayed: true,
     }),
     embedAs: await generationPrincipal({ generationId: args.generationId }),
+    answers: { generationId: args.generationId, traceId: args.traceId },
     within: (transaction) => {
       return turnStoring({
         generationId: args.generationId,
@@ -283,22 +280,6 @@ const storeGeneratedTurn = async (args: {
   if (!message) {
     throw notFound({ noun: 'Conversation', id: args.conversation.publicId });
   }
-
-  emitResourceEvent({
-    type: 'conversation_messages.generated',
-    projectId: args.conversation.projectId,
-    resourceType: 'conversation_message',
-    resourceId: message.document_id,
-    path: await readMessageDocumentPath({
-      documentPublicId: message.document_id,
-    }),
-    data: {
-      ...message,
-      conversation_id: args.conversation.publicId,
-      generation_id: args.generationId,
-      trace_id: args.traceId,
-    },
-  });
 
   return {
     status: 'completed',

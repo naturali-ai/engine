@@ -5,10 +5,9 @@ import {
   deleteFile,
   downloadFile,
   getFile,
-  getFileTags,
   updateFileMetadata,
-  updateFileTags,
 } from 'src/lib/files';
+import { getFileTags, updateFileTags } from 'src/lib/fileTags';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { projectSrn } from 'src/lib/srnNames';
 

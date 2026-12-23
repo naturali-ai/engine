@@ -321,9 +321,9 @@ mirrors outbound [webhooks](./webhooks.md).
 
 ### Event Triggers
 
-An `event` trigger subscribes to naturali engine's internal event bus (the one
-[webhooks](./webhooks.md) deliver from), so no public URL, HMAC, secret or
-retry policy is needed for an in-process hop:
+An `event` trigger subscribes to naturali engine's events (the ones
+[webhooks](./webhooks.md) deliver), so no public URL, HMAC, secret or
+retry policy is needed:
 
 ```json
 {
@@ -465,8 +465,10 @@ apply; the firing arrives on no API key, and an `api_key`-scope cap is a cap on 
 
 #### Delivery Guarantees
 
-A matched event is written as a `queued` firing before the trigger's
-credentials are resolved and before its target is touched. From that point the
+An event is stored in the transaction of the write that caused it, and matched
+from there: a write that fails fires nothing, and a process killed right after
+it still fires. A matched event is written as a `queued` firing before the
+trigger's credentials are resolved and before its target is touched. From that point the
 firing belongs to the database, so a process that dies mid-dispatch leaves a
 row another process redelivers.
 
@@ -478,8 +480,9 @@ row another process redelivers.
   the same trigger twice produces one firing. A target that must not act twice
   deduplicates on the envelope's `id`, which a webhook subscribed to the same
   event receives too.
-- **Unordered.** Sequential events may fire in either order; triggers on the
-  same event fire independently.
+- **Matched in order, started independently.** The events of one resource are
+  matched in the order of its writes, but a later event's firing may start
+  before an earlier one's ends.
 
 `attempts` above 1 means a start was interrupted. A target that _refused_ the
 work is different: that firing is `failed` with the reason in `error`, and is

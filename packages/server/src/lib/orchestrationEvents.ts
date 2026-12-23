@@ -1,5 +1,6 @@
 import createDebug from 'debug';
 
+import type { Transaction } from './dbTransaction';
 import { emitResourceEvent, resolveProjectPublicId } from './eventBus';
 import type { MappedOrchestrationRun } from './orchestrations';
 
@@ -39,31 +40,23 @@ export const lifecycleEventForStatus = (
   return LIFECYCLE_EVENT_FOR_STATUS[status];
 };
 
-/**
- * Fire-and-forget emit of a run lifecycle event. The project public ID is
- * resolved asynchronously (mirroring the other emitters) so callers never block
- * on eventing; failures are swallowed since webhook delivery is best-effort.
- */
-export const emitRunLifecycleEvent = (args: {
+/** Stores a run lifecycle event in the transaction that moves the run. */
+export const emitRunLifecycleEvent = async (args: {
   event: RunLifecycleEvent;
   projectId: number;
   run: MappedOrchestrationRun;
-}): void => {
-  const { event, projectId, run } = args;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { event, projectId, run, transaction } = args;
   log('emitRunLifecycleEvent event=%s orchestrationRunId=%s', event, run.id);
-  resolveProjectPublicId({ projectId })
-    .then((projectPublicId) => {
-      emitResourceEvent({
-        type: RUN_EVENT_TYPES[event],
-        projectId,
-        projectPublicId,
-        resourceType: 'orchestration_run',
-        resourceId: run.id,
-        parentId: run.orchestration_id,
-        data: { ...run },
-      });
-    })
-    .catch(() => {
-      /* best-effort */
-    });
+  await emitResourceEvent({
+    transaction,
+    type: RUN_EVENT_TYPES[event],
+    projectId,
+    projectPublicId: await resolveProjectPublicId({ projectId, transaction }),
+    resourceType: 'orchestration_run',
+    resourceId: run.id,
+    parentId: run.orchestration_id,
+    data: { ...run },
+  });
 };

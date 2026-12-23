@@ -1,3 +1,6 @@
+// The queues every process of the app stores items on.
+import './lib/queues';
+
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,12 +15,8 @@ import {
 
 import type { Context } from './Context';
 import { initializeActivityListener } from './lib/activity';
-import { initializeExceptionsListener } from './lib/exceptionAutoFile';
-import { initializeMemoryRuleListener } from './lib/memoryRuleDispatch';
 import { isModuleBuiltIn } from './lib/optionalModules';
 import { initializePlaybookExecutionListener } from './lib/playbookExecutions';
-import { initializeTriggerEventListener } from './lib/triggerEventDispatch';
-import { initializeDispatcher } from './lib/webhookDispatcher';
 import { setupMcpMiddleware } from './mcp/server';
 import { auditMiddleware } from './middleware/audit';
 import { authMiddleware } from './middleware/auth';
@@ -39,11 +38,7 @@ const app = new App();
 
 addHealthCheck({ app });
 
-initializeDispatcher();
-initializeExceptionsListener();
 initializeActivityListener();
-initializeTriggerEventListener();
-initializeMemoryRuleListener();
 initializePlaybookExecutionListener();
 
 app.use(errorLoggerMiddleware);

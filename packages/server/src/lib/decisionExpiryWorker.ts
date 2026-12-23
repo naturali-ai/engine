@@ -7,7 +7,8 @@ import './tasksApprovalGate';
 import createDebug from 'debug';
 
 import { decisionExpiries } from './decisionExpiryQueue';
-import { announceDecision, decisions, expirePending } from './decisionRecord';
+import { announceDecision, decisions } from './decisionRecord';
+import { expirePending } from './decisionWrites';
 import { causationChainOf, runWithCausationChain } from './eventCausation';
 import { doublingRetryDelayMs, type QueueItem, registerQueue } from './queue';
 
@@ -21,10 +22,10 @@ const expire = async (item: QueueItem): Promise<void> => {
     where: { id: row.id },
     now: row.expiresAt,
   });
-  // An attempt that died after the write left the expiry unannounced.
-  const unannounced = item.failures > 0 && row.status === 'expired';
+  // An attempt that died after the write left what waits on it unresumed.
+  const unresumed = item.failures > 0 && row.status === 'expired';
   log('expire: id=%s expired=%s', id, expired);
-  if (expired || unannounced) {
+  if (expired || unresumed) {
     await announceDecision({ decisionDbId: row.id as number });
   }
 };
