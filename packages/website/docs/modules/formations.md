@@ -675,10 +675,37 @@ An **unforeseeable** error surfaces mid-teardown: resources removed before it st
 
 A plan answers `has_changes`: whether applying the template would create, update or delete anything, `false` when every change is `no_change`. A CI step gates on it:
 
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
 ```bash
-naturali-engine plan-formation --formation-id "$F" --template-path stack.yaml \
+naturali-engine plan-formation --formation-id "$F" --template "$T" \
   | jq -e '.has_changes' >/dev/null && echo "the deploy changes something"
 ```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data: plan } = await naturaliEngine.formations.planFormation({
+  body: { formation_id: formationId, template },
+});
+if (plan?.has_changes) console.log('the deploy changes something');
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/formations/plan" \
+  -H "Authorization: Bearer $NATURALI_ENGINE_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"formation_id\": \"$F\", \"template\": $T}" \
+  | jq -e '.has_changes' >/dev/null && echo "the deploy changes something"
+```
+
+</TabItem>
+</Tabs>
 
 Each entry in `plan-formation`'s `changes[]` carries `logical_id`, `resource_type`, `action`, `physical_resource_id`, `drifted`, `changed_properties` and a `diff` object:
 
