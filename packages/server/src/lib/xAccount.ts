@@ -1,6 +1,6 @@
 import { DomainError } from '../errors';
 import type { ConnectedChannel } from './channelDefinition';
-import { textIn } from './channelXApi';
+import { textAt } from './providerPayload';
 
 /**
  * What an x channel stores, by the names an import fills it under: these are
@@ -54,8 +54,8 @@ const storedText = (args: {
   bag: 'config' | 'credentials';
   name: string;
 }): string => {
-  const found = textIn(args.channel[args.bag], args.name);
-  if (found !== null) return found;
+  const found = textAt({ value: args.channel[args.bag], key: args.name });
+  if (found) return found;
   throw new Error(
     `channel ${args.channel.id} holds no ${args.bag}.${args.name}`
   );

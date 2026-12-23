@@ -3,8 +3,10 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import type { ChannelDefinition, ConnectedChannel } from './channelDefinition';
-import { channelHookPrefix } from './channelHookUrl';
-import { botUserIdOf, type XConfig, xCredential } from './channelXAccount';
+import { loggableError } from './loggableError';
+import { isPlainObject } from './plainObject';
+import { textAt } from './providerPayload';
+import { botUserIdOf, type XConfig, xCredential } from './xAccount';
 import {
   addPublicKey,
   createChatSubscription,
@@ -13,14 +15,11 @@ import {
   deleteWebhook,
   getPublicKeys,
   listWebhooks,
-  textIn,
   XApiError,
   type XBudget,
   xBudget,
-} from './channelXApi';
-import { bearerOf, unavailable } from './channelXCredentials';
-import { loggableError } from './loggableError';
-import { isPlainObject } from './plainObject';
+} from './xApi';
+import { bearerOf, unavailable } from './xCredentials';
 
 /**
  * What a bot's channel holds at X: a webhook of its own, the subscription to
@@ -40,6 +39,21 @@ const TEARDOWN_BUDGET_MS = 10_000;
 const RECLAIM_BUDGET_MS = 5_000;
 
 type Connection = ChannelDefinition['connection'];
+
+/**
+ * Where X sends the messages of each channel, its id after it; `null` where the
+ * deployment has no public URL to give X.
+ */
+export const xWebhookPrefix = (kind: string): string | null => {
+  const base = process.env.NATURALI_ENGINE_BASE_URL;
+  return base ? `${base.replace(/\/+$/, '')}/hooks/channels/${kind}/` : null;
+};
+
+const requiredPrefix = (kind: string): string => {
+  const prefix = xWebhookPrefix(kind);
+  if (prefix) return prefix;
+  throw new Error('the deployment has no public URL for X to send to');
+};
 
 /** A step X refused, in its own words; anything else is X being unreachable. */
 const attempt = async <T>(args: {
@@ -83,9 +97,19 @@ const reclaimWebhooks = async (args: {
   }
 };
 
+const limited = (error: XApiError): DomainError => {
+  return new DomainError(
+    'CHANNEL_KEY_REGISTRATION_LIMITED',
+    'X takes only a few chat key registrations of a bot each day.',
+    error.resetAt === null
+      ? undefined
+      : { reset_at: new Date(error.resetAt).toISOString() }
+  );
+};
+
 /**
  * Registers the generated key and answers its version. X takes a few a day, so
- * one that is on the account already is not sent again.
+ * one whose answer was lost is looked up before it is given up.
  */
 const registerKey = async (args: {
   token: string;
@@ -93,22 +117,18 @@ const registerKey = async (args: {
   publicKey: Record<string, unknown>;
   budget: XBudget;
 }): Promise<string> => {
-  const registered = await getPublicKeys(args);
-  const known = registered.find(({ publicKey }) => {
-    return publicKey === args.publicKey.public_key;
-  });
-  if (known) return known.version;
   try {
     return await addPublicKey(args);
   } catch (error) {
-    if (!(error instanceof XApiError) || error.status !== 429) throw error;
-    throw new DomainError(
-      'CHANNEL_KEY_REGISTRATION_LIMITED',
-      'X takes only a few chat key registrations of a bot each day.',
-      error.resetAt === null
-        ? undefined
-        : { reset_at: new Date(error.resetAt).toISOString() }
-    );
+    if (error instanceof XApiError && error.status < 500) {
+      throw error.status === 429 ? limited(error) : error;
+    }
+    const registered = await getPublicKeys(args);
+    const known = registered.find(({ publicKey }) => {
+      return publicKey === args.publicKey.public_key;
+    });
+    if (known) return known.version;
+    throw error;
   }
 };
 
@@ -122,7 +142,7 @@ export const provisionX = async (
 ): Promise<void> => {
   const { channel, kind, saveConfig } = args;
   const budget = xBudget(PROVISION_BUDGET_MS);
-  const prefix = channelHookPrefix({ kind });
+  const prefix = requiredPrefix(kind);
   const token = xCredential({ channel, name: 'bot_token' });
   const userId = botUserIdOf(channel);
   let { config } = channel;
@@ -170,9 +190,9 @@ const webhooksOf = async (args: {
   token: string;
   budget: XBudget;
 }): Promise<string[]> => {
-  const stored = textIn(args.channel.config, 'webhook_id');
+  const stored = textAt({ value: args.channel.config, key: 'webhook_id' });
   if (stored) return [stored];
-  const url = `${channelHookPrefix({ kind: args.kind })}${args.channel.id}`;
+  const url = `${requiredPrefix(args.kind)}${args.channel.id}`;
   const hooks = await listWebhooks(args);
   return hooks.flatMap((hook) => {
     return hook.url === url ? [hook.id] : [];
@@ -189,7 +209,10 @@ export const teardownX = async (
   const { channel, kind } = args;
   const budget = xBudget(TEARDOWN_BUDGET_MS);
   const token = await bearerOf({ channel, budget });
-  const subscriptionId = textIn(channel.config, 'subscription_id');
+  const subscriptionId = textAt({
+    value: channel.config,
+    key: 'subscription_id',
+  });
   const failures: unknown[] = [];
   const keep = (error: unknown) => {
     failures.push(error);

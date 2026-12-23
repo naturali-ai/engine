@@ -1,7 +1,13 @@
 import crypto from 'node:crypto';
 
 import { SLACK_SIGNING_SECRET, TELEGRAM_WEBHOOK_KEY } from './fixtureKinds';
-import { textAt } from './providerPayload';
+import { graphApi, metaHeaders } from './graphApi';
+import {
+  type Eventually,
+  type ProviderApi,
+  recordAt,
+  textAt,
+} from './providerPayload';
 import { telegramSecretToken } from './telegramChannel';
 import { xDriver } from './xDriver';
 
@@ -10,29 +16,6 @@ export type HookRequest = {
   path: string;
   headers: Record<string, string>;
   body: string;
-};
-
-type Eventually<T> = T | Promise<T>;
-
-/** A provider's own HTTP API, for a kind that calls it by URL. */
-export type ProviderApi = {
-  /** The settings that point the kind at the API, read by every process. */
-  env: (url: string) => Record<string, string>;
-  /** Names a request, says what a test sees of it, and answers it once taken. */
-  read: (request: {
-    method: string;
-    path: string;
-    authorization: string;
-    raw: string;
-  }) => Promise<{
-    method: string;
-    payload: object;
-    answer: () => Eventually<{
-      status: number;
-      body: object;
-      headers?: Record<string, string>;
-    }>;
-  }>;
 };
 
 /** A message one person writes the channel in their one-to-one conversation. */
@@ -53,7 +36,11 @@ export type PersonMessage = {
  */
 export type KindDriver = {
   kind: string;
+  /** What a channel of the account connects with; nothing when absent. */
+  config?: (account: number) => Record<string, unknown>;
   credentials: (account: number) => Record<string, unknown>;
+  /** Stands in for the provider of a kind this deployment connects. */
+  api?: ProviderApi;
   /** The address of a person's one-to-one conversation. */
   identifier: (args: { account: number; person: number }) => string;
   message: (args: PersonMessage) => Eventually<HookRequest>;
@@ -61,8 +48,6 @@ export type KindDriver = {
   postMethod: string;
   /** Who a posted answer goes to, as `person`, and its text. */
   readPost: (payload: object) => { person: string; text: string };
-  /** Absent for a fixture kind, whose provider the test hands it. */
-  api?: ProviderApi;
 };
 
 const telegram: KindDriver = {
@@ -152,4 +137,81 @@ const slack: KindDriver = {
   },
 };
 
-export const KIND_DRIVERS: readonly KindDriver[] = [telegram, slack, xDriver];
+/** The body Meta delivers one message of one person's in. */
+export const whatsappDelivery = (args: {
+  phoneNumberId: string;
+  from: string;
+  message: Record<string, unknown>;
+  name?: string;
+}) => {
+  const { from, message, name = 'Ana', phoneNumberId } = args;
+  return {
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: '104444444444444',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              messaging_product: 'whatsapp',
+              metadata: { phone_number_id: phoneNumberId },
+              contacts: [{ profile: { name }, wa_id: from }],
+              messages: [{ from, timestamp: '1700000000', ...message }],
+            },
+          },
+        ],
+      },
+    ],
+  };
+};
+
+export const phoneNumberIdOf = (account: number): string => {
+  return `1099999999${account}`;
+};
+
+const whatsapp: KindDriver = {
+  kind: 'whatsapp',
+  config: (account) => {
+    return { phone_number_id: phoneNumberIdOf(account) };
+  },
+  credentials: (account) => {
+    return { access_token: `EAAG${account}*secret*` };
+  },
+  api: graphApi,
+  identifier: ({ person }) => {
+    return `whatsapp:dm:${person}`;
+  },
+  message: ({ account, id, person, text }) => {
+    const body = JSON.stringify(
+      whatsappDelivery({
+        phoneNumberId: phoneNumberIdOf(account),
+        from: String(person),
+        message: { id: `wamid.${id}`, type: 'text', text: { body: text } },
+      })
+    );
+    return {
+      path: '/hooks/channels/whatsapp',
+      headers: metaHeaders(body),
+      body,
+    };
+  },
+  postMethod: 'POST messages',
+  readPost: (payload) => {
+    return {
+      person: textAt({ value: payload, key: 'to' }) ?? '',
+      text:
+        textAt({
+          value: recordAt({ value: payload, key: 'text' }),
+          key: 'body',
+        }) ?? '',
+    };
+  },
+};
+
+export const KIND_DRIVERS: readonly KindDriver[] = [
+  telegram,
+  slack,
+  whatsapp,
+  xDriver,
+];

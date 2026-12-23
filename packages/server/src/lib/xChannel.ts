@@ -9,26 +9,21 @@ import type {
   InboundMessage,
 } from './channelDefinition';
 import { postRefused } from './channelPost';
-import { X_CONFIG_SHOWN, xCredential } from './channelXAccount';
+import { loggableError } from './loggableError';
+import { recordAt, textAt } from './providerPayload';
+import { stableDigest } from './stableDigest';
+import { X_CONFIG_SHOWN, xCredential } from './xAccount';
 import {
   acceptMessageRequest,
   isSignedByX,
   sendChatMessage,
-  textIn,
   XApiError,
   xBudget,
   xSignature,
-} from './channelXApi';
-import {
-  conversationWith,
-  decryptMessage,
-  encryptMessage,
-} from './channelXChat';
-import { connectX, updateX } from './channelXConnection';
-import { provisionX, teardownX } from './channelXProvisioning';
-import { loggableError } from './loggableError';
-import { isPlainObject } from './plainObject';
-import { stableDigest } from './stableDigest';
+} from './xApi';
+import { conversationWith, decryptMessage, encryptMessage } from './xChat';
+import { connectX, updateX } from './xConnection';
+import { provisionX, teardownX, xWebhookPrefix } from './xProvisioning';
 
 /**
  * X Chat: end-to-end encrypted direct messages to a bot account. The channel
@@ -37,13 +32,8 @@ import { stableDigest } from './stableDigest';
 
 const log = createDebug('naturali-engine:channel-flow');
 
-/** Bounds every call one event or one answer makes, inside its lease. */
-const MESSAGE_BUDGET_MS = 30_000;
-
-const bagIn = (value: unknown, key: string): Record<string, unknown> => {
-  const found = isPlainObject(value) ? value[key] : undefined;
-  return isPlainObject(found) ? found : {};
-};
+/** Bounds the calls to read an event, to encrypt or to send: two fit in a lease. */
+const MESSAGE_BUDGET_MS = 20_000;
 
 const jsonOf = (body: Buffer): unknown => {
   try {
@@ -56,10 +46,10 @@ const jsonOf = (body: Buffer): unknown => {
 /** What a delivery carries of a message; `null` for any other event. */
 const messageIn = (args: { data: Record<string, unknown>; bot: unknown }) => {
   const { bot, data } = args;
-  const payload = bagIn(data, 'payload');
-  const conversation = textIn(payload, 'conversation_id');
-  const sender = textIn(payload, 'sender_id');
-  const encodedEvent = textIn(payload, 'encoded_event');
+  const payload = recordAt({ value: data, key: 'payload' });
+  const conversation = textAt({ value: payload, key: 'conversation_id' });
+  const sender = textAt({ value: payload, key: 'sender_id' });
+  const encodedEvent = textAt({ value: payload, key: 'encoded_event' });
   if (data.event_type !== 'chat.received' || data.test === true) return null;
   if (!conversation || !encodedEvent || !sender || sender === bot) return null;
   return {
@@ -69,10 +59,10 @@ const messageIn = (args: { data: Record<string, unknown>; bot: unknown }) => {
       conversation_id: conversation,
       sender_id: sender,
       encoded_event: encodedEvent,
-      conversation_key_change_event: textIn(
-        payload,
-        'conversation_key_change_event'
-      ),
+      conversation_key_change_event: textAt({
+        value: payload,
+        key: 'conversation_key_change_event',
+      }),
     },
   };
 };
@@ -81,7 +71,10 @@ const receive: Extract<ChannelTransport, { type: 'webhook' }>['receive'] = ({
   channel,
   request,
 }) => {
-  const consumerSecret = textIn(channel?.credentials, 'consumer_secret');
+  const consumerSecret = textAt({
+    value: channel?.credentials,
+    key: 'consumer_secret',
+  });
   if (!channel || !consumerSecret) return { type: 'rejected', status: 401 };
   if (request.method === 'GET') {
     const challenge = request.query.crc_token;
@@ -100,8 +93,11 @@ const receive: Extract<ChannelTransport, { type: 'webhook' }>['receive'] = ({
   if (!isSignedByX({ consumerSecret, body, header })) {
     return { type: 'rejected', status: 401 };
   }
-  const bot = textIn(channel.config, 'bot_user_id');
-  const message = messageIn({ data: bagIn(jsonOf(body), 'data'), bot });
+  const bot = textAt({ value: channel.config, key: 'bot_user_id' });
+  const message = messageIn({
+    data: recordAt({ value: jsonOf(body), key: 'data' }),
+    bot,
+  });
   if (!message || !bot) return { type: 'events', events: [] };
   return {
     type: 'events',
@@ -146,17 +142,17 @@ const dm: ChannelSurface = {
     return [{ person: target.place, message }];
   },
   post: async ({ channel, payload }) => {
-    const message = bagIn(payload, 'message');
+    const message = recordAt({ value: payload, key: 'message' });
     await sendChatMessage({
       token: xCredential({ channel, name: 'bot_token' }),
       conversationId: conversationWith({
         channel,
-        person: textIn(payload, 'person') ?? '',
+        person: textAt({ value: payload, key: 'person' }) ?? '',
       }),
       message,
       budget: xBudget(MESSAGE_BUDGET_MS),
     }).catch(refusedByX);
-    return { messageId: textIn(message, 'message_id') };
+    return { messageId: textAt({ value: message, key: 'message_id' }) };
   },
 };
 
@@ -195,15 +191,15 @@ const messageOf = (args: {
 };
 
 const parse: ChannelDefinition['parse'] = async ({ channel, raw }) => {
-  const person = textIn(raw, 'sender_id');
-  const encodedEvent = textIn(raw, 'encoded_event');
+  const person = textAt({ value: raw, key: 'sender_id' });
+  const encodedEvent = textAt({ value: raw, key: 'encoded_event' });
   if (!person || !encodedEvent) return null;
   const budget = xBudget(MESSAGE_BUDGET_MS);
   const read = await decryptMessage({
     channel,
     person,
     encodedEvent,
-    keyChange: textIn(raw, 'conversation_key_change_event'),
+    keyChange: textAt({ value: raw, key: 'conversation_key_change_event' }),
     budget,
   });
   if ('refused' in read) {
@@ -228,6 +224,9 @@ const parse: ChannelDefinition['parse'] = async ({ channel, raw }) => {
 export const xChannel: ChannelDefinition = {
   kind: 'x',
   title: 'X',
+  isAvailable: () => {
+    return xWebhookPrefix(xChannel.kind) !== null;
+  },
   textLimit: 10_000,
   formatting: 'plain',
   surfaces: [dm],
@@ -236,9 +235,7 @@ export const xChannel: ChannelDefinition = {
   transports: [{ type: 'webhook', url: 'channel', receive }],
   parse,
   connection: {
-    connect: (args) => {
-      return connectX({ ...args, kind: xChannel.kind });
-    },
+    connect: connectX,
     update: updateX,
     provision: (args) => {
       return provisionX({ ...args, kind: xChannel.kind });

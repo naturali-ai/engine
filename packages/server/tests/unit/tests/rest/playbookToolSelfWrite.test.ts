@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
+import { flushPlaybookExecutions } from 'src/lib/playbookWorker';
 
 import {
   type AgentToolTurn,

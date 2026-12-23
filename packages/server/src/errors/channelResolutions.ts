@@ -7,16 +7,14 @@ export const CHANNEL_RESOLUTIONS: Record<string, string> = {
     'Connect one of `meta.kinds`; {{GET /channel-kinds}} describes each.',
   CHANNEL_ALREADY_CONNECTED:
     'Use the channel already connected to the account, or delete it with {{DELETE /channels/{channel_id}}} first.',
-  CHANNEL_KIND_NOT_CONFIGURED:
-    'Ask the operator of the deployment to set `meta.setting`.',
   CHANNEL_CREDENTIALS_REJECTED:
-    'Copy the credential in `meta.field` again from the provider and send it in `credentials`.',
+    'Correct what `meta.field` names, with a credential the provider gives for that account, and send it again.',
   CHANNEL_PROVISIONING_FAILED:
-    'Read the provider’s own words in the message: an app usually holds too many webhooks, or lacks a permission.',
+    'Correct what the provider says in the message, usually a permission the app lacks or a webhook too many, and connect the channel again.',
   CHANNEL_KEY_REGISTRATION_LIMITED:
-    'Try again after `meta.reset_at`, or connect with a key the account registered already.',
+    'Connect the channel again after `meta.reset_at`, or send a key the account registered already.',
   CHANNEL_PROVIDER_UNAVAILABLE:
-    'Check the provider’s status and try again; an answer that was not sent is in the session of the event.',
+    'Send the request again once the provider’s status is good; an answer a contact did not get is in the session of the event.',
   CHANNEL_POST_REJECTED:
     'Check the channel’s credentials and `meta.provider_status`; {{PATCH /channels/{channel_id}}} replaces the credentials.',
   CHANNEL_TURN_UNANSWERED:

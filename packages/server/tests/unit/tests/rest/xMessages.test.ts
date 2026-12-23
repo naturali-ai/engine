@@ -1,18 +1,19 @@
 import { bytesToBase64, createChat } from '@xdevplatform/chat-xdk-server';
 import { db } from 'src/db';
+import { postRefused } from 'src/lib/channelPost';
 
 import {
   outcomesOf,
   sendHook,
   sessionOf,
+  settledInHaste,
   settledOutcomes,
 } from '../../fixtures/channels/channelFlow';
 import { startChannelFlow } from '../../fixtures/channels/flowSetup';
-import { ProviderRefusal } from '../../fixtures/channels/providerPayload';
 import { unencryptedMessageEvent } from '../../fixtures/channels/xChatEvents';
 import { xDelivery, xDriver } from '../../fixtures/channels/xDriver';
 import { xKeyOf } from '../../fixtures/channels/xPeople';
-import { fakeX, xCredentials } from '../../fixtures/channels/xProvider';
+import { fakeX, xApi, xCredentials } from '../../fixtures/channels/xProvider';
 
 // What the x kind reads and writes in a conversation, beyond what every kind
 // does (`channelFlow.test.ts`).
@@ -39,12 +40,12 @@ const requestsTo = (method: string) => {
   });
 };
 
+const FIXED = { action: 'message', agent_id: undefined, text: 'Got it' };
+const ACCEPT = 'POST /2/chat/message_requests/{id}/accept';
+
 /** A bot answering with a fixed text, and a delivery of the person's to it. */
-const connectFixed = async () => {
-  const connected = await flow.connect({
-    driver: xDriver,
-    default: { action: 'message', agent_id: undefined, text: 'Got it' },
-  });
+const connectFixed = async (action: Record<string, unknown> = FIXED) => {
+  const connected = await flow.connect({ driver: xDriver, default: action });
   const botId = String(connected.account);
   const person = await fakeX.personOf({ botId, person: PERSON });
   const deliver = (payload: Record<string, unknown>) => {
@@ -71,7 +72,7 @@ test('accepts the message request before it answers', async () => {
   const methods = flow.kinds.requests.map(({ method }) => {
     return method;
   });
-  const accepted = methods.indexOf('POST /2/chat/message_requests/{id}/accept');
+  const accepted = methods.indexOf(ACCEPT);
   expect(accepted).toBeGreaterThan(-1);
   expect(accepted).toBeLessThan(methods.indexOf(xDriver.postMethod));
   expect(flow.posts(xDriver)).toEqual([
@@ -121,7 +122,7 @@ test('reads the message again when X does not give the keys at first', async () 
   const lookup = 'GET /2/users/{id}/public_keys';
   flow.kinds.refuse(lookup, () => {
     flow.kinds.allow(lookup);
-    return new Error('down');
+    return postRefused({ status: 503 });
   });
   await deliver({ encoded_event: person.encrypt('hello') });
   await settledOutcomes({ channelId, events: 1 });
@@ -136,7 +137,7 @@ test('stores the encrypted reply before it is sent, and a resend is the same mes
   flow.kinds.refuse(xDriver.postMethod, () => {
     failures += 1;
     if (failures === 2) flow.kinds.allow(xDriver.postMethod);
-    return new Error('no answer');
+    return postRefused({ status: 503 });
   });
   await write({ text: 'hi' });
   const watch = async () => {
@@ -168,21 +169,59 @@ test.each([
 ])('%s', async (_name, status, attempts) => {
   const { channelId, write } = await flow.connect({ driver: xDriver });
   const reset = String(Math.floor(Date.now() / 1000) + 3600);
-  flow.kinds.refuse(xDriver.postMethod, () => {
-    return new ProviderRefusal({
-      status,
-      headers: { 'x-rate-limit-reset': reset },
-    });
+  flow.answerApiWith((request) => {
+    return xApi.methodOf(request) === xDriver.postMethod
+      ? { status, headers: { 'x-rate-limit-reset': reset }, body: {} }
+      : undefined;
   });
   await write({ text: 'hi' });
   await settledOutcomes({ channelId, events: 1 });
-  flow.kinds.allow(xDriver.postMethod);
 
   const [event] = flow.eventsOf('channels.delivery_failed');
   expect(event.data).toMatchObject({
     attempts,
     error: { meta: { provider_status: status } },
   });
+});
+
+test('asks a person who sends only an attachment to write instead', async () => {
+  const { channelId, deliver, person } = await connectFixed({});
+  const link = { attachment_type: 'url', url: 'https://example.com' } as const;
+  await deliver({ encoded_event: person.encrypt('', [link]) });
+  const outcomes = await settledOutcomes({ channelId, events: 1 });
+
+  expect(outcomes[0].status).toBe('answered');
+  expect(flow.posts(xDriver)).toHaveLength(1);
+  expect(flow.modelRequests).toEqual([]);
+});
+
+test('answers though X refuses to accept the request again', async () => {
+  flow.kinds.refuse(ACCEPT, () => {
+    return postRefused({ status: 403 });
+  });
+  const { channelId, write } = await flow.connect({ driver: xDriver });
+  await write({ text: 'hi' });
+  await settledOutcomes({ channelId, events: 1 });
+  flow.kinds.allow(ACCEPT);
+
+  expect(flow.posts(xDriver)).toHaveLength(1);
+});
+
+test('a bot without its key version fails its messages, naming no credential', async () => {
+  const { channelId, write } = await flow.connect({ driver: xDriver });
+  const row = await db.Channel.findOne({
+    where: { publicId: channelId },
+    rejectOnEmpty: true,
+  });
+  await row.update({ config: { ...row.config, chat_key_version: null } });
+  await write({ text: 'hi' });
+  const outcomes = await settledInHaste({
+    channelId,
+    queue: 'channel_inbound',
+  });
+
+  expect(outcomes[0].status).toBe('failed');
+  expect(JSON.stringify(outcomes)).not.toContain('*secret*');
 });
 
 test('a bot imported with its keys goes on with them, and registers none', async () => {

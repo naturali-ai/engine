@@ -1,4 +1,9 @@
-import { recordAt, textAt } from './providerPayload';
+import {
+  type ApiAnswer,
+  type ApiRequest,
+  type ProviderApi,
+  recordAt,
+} from './providerPayload';
 import { meetBot, type XKey } from './xPeople';
 
 /**
@@ -16,15 +21,6 @@ export const xCredentials = (botId: string) => {
     consumer_secret: `xconsumer-${botId}${X_SECRET}`,
   };
 };
-
-export type XRequest = {
-  method: string;
-  path: string;
-  authorization: string;
-  body: Record<string, unknown>;
-};
-
-type XAnswer = { status: number; body: object };
 
 const keys = new Map<string, XKey[]>();
 const people = new Map<string, ReturnType<typeof meetBot>>();
@@ -48,16 +44,16 @@ const personOf = (args: { botId: string; person: string }) => {
   return known;
 };
 
-const ok = (body: object): XAnswer => {
+const ok = (body: object): ApiAnswer => {
   return { status: 200, body };
 };
 
-const botOf = ({ authorization }: XRequest): string => {
-  return /^Bearer (?:xbot|app)-(\d+)/.exec(authorization)?.[1] ?? '';
+const botOf = ({ token }: ApiRequest): string => {
+  return /^(?:xbot|app)-(\d+)/.exec(token ?? '')?.[1] ?? '';
 };
 
 /** The other member of a conversation named `a-b`. */
-const personIn = (args: { request: XRequest; pathId: string }): string => {
+const personIn = (args: { request: ApiRequest; pathId: string }): string => {
   const botId = botOf(args.request);
   return (
     args.pathId.split('-').find((id) => {
@@ -66,16 +62,16 @@ const personIn = (args: { request: XRequest; pathId: string }): string => {
   );
 };
 
-const answerMe = (request: XRequest): XAnswer => {
+const answerMe = (request: ApiRequest): ApiAnswer => {
   const id = botOf(request);
   return id
     ? ok({ data: { id, username: `bot${id}`, name: 'Bot' } })
     : { status: 401, body: { title: 'Unauthorized' } };
 };
 
-const answerToken = (request: XRequest): XAnswer => {
+const answerToken = (request: ApiRequest): ApiAnswer => {
   const pair = Buffer.from(
-    request.authorization.replace('Basic ', ''),
+    (request.token ?? '').replace('Basic ', ''),
     'base64'
   ).toString();
   const [key, secret] = pair.split(':').map(decodeURIComponent);
@@ -85,8 +81,8 @@ const answerToken = (request: XRequest): XAnswer => {
     : { status: 403, body: { errors: [{ message: `bad pair ${secret}` }] } };
 };
 
-const answerWebhooks = async (request: XRequest): Promise<XAnswer> => {
-  if (request.method === 'GET') {
+const answerWebhooks = async (request: ApiRequest): Promise<ApiAnswer> => {
+  if (request.verb === 'GET') {
     const data = [...webhooks].map(([id, url]) => {
       return { id, url };
     });
@@ -99,18 +95,18 @@ const answerWebhooks = async (request: XRequest): Promise<XAnswer> => {
   return ok({ data: { id, url, valid: true } });
 };
 
-const answerSubscriptions = (request: XRequest): XAnswer => {
+const answerSubscriptions = (request: ApiRequest): ApiAnswer => {
   const id = `sub_${next()}`;
   subscriptions.set(id, String(request.body.webhook_id));
   return ok({ data: { subscription: { subscription_id: id } } });
 };
 
 const answerKeys = async (args: {
-  request: XRequest;
+  request: ApiRequest;
   id: string;
-}): Promise<XAnswer> => {
+}): Promise<ApiAnswer> => {
   const { id, request } = args;
-  if (request.method === 'GET') {
+  if (request.verb === 'GET') {
     const person = await people.get(`${botOf(request)}:${id}`);
     const data = person ? [person.key] : keys.get(id);
     return ok(data ? { data } : {});
@@ -128,11 +124,11 @@ const answerKeys = async (args: {
 };
 
 const answerConversation = async (args: {
-  request: XRequest;
+  request: ApiRequest;
   id: string;
-}): Promise<XAnswer> => {
+}): Promise<ApiAnswer> => {
   const { id, request } = args;
-  if (request.method === 'POST') return { status: 201, body: { data: {} } };
+  if (request.verb === 'POST') return { status: 201, body: { data: {} } };
   const person = personIn({ request, pathId: id });
   const known = await people.get(`${botOf(request)}:${person}`);
   return ok({
@@ -140,13 +136,15 @@ const answerConversation = async (args: {
   });
 };
 
-const FIXED: Record<string, (request: XRequest) => XAnswer | Promise<XAnswer>> =
-  {
-    '/2/users/me': answerMe,
-    '/oauth2/token': answerToken,
-    '/2/webhooks': answerWebhooks,
-    '/2/activity/subscriptions': answerSubscriptions,
-  };
+const FIXED: Record<
+  string,
+  (request: ApiRequest) => ApiAnswer | Promise<ApiAnswer>
+> = {
+  '/2/users/me': answerMe,
+  '/oauth2/token': answerToken,
+  '/2/webhooks': answerWebhooks,
+  '/2/activity/subscriptions': answerSubscriptions,
+};
 
 /** The resource and the id a path names, before the verb it may end in. */
 const named = (path: string): { from: string; id: string } => {
@@ -157,11 +155,11 @@ const named = (path: string): { from: string; id: string } => {
   return { from, id };
 };
 
-const answer = (request: XRequest): XAnswer | Promise<XAnswer> => {
+const answer = (request: ApiRequest): ApiAnswer | Promise<ApiAnswer> => {
   const fixed = FIXED[request.path];
   if (fixed) return fixed(request);
   const { from, id } = named(request.path);
-  if (request.method === 'DELETE') {
+  if (request.verb === 'DELETE') {
     (from === 'webhooks' ? webhooks : subscriptions).delete(id);
     return ok({ data: { deleted: true } });
   }
@@ -171,7 +169,7 @@ const answer = (request: XRequest): XAnswer | Promise<XAnswer> => {
 };
 
 /** What a test sees of a request: a posted message as its reader sees it. */
-const describe = async (request: XRequest): Promise<object> => {
+const describe = async (request: ApiRequest): Promise<object> => {
   if (!request.path.endsWith('/messages')) return request.body;
   const { id } = named(request.path);
   const person = personIn({ request, pathId: id });
@@ -184,8 +182,6 @@ export const fakeX = {
   webhooks,
   subscriptions,
   personOf,
-  answer,
-  describe,
   /** Runs when a webhook is registered, as X checks its URL. */
   onWebhook: (check: ((url: string) => Promise<void>) | null) => {
     checkUrl = check;
@@ -193,27 +189,22 @@ export const fakeX = {
 };
 
 /** One name for the requests of every id, such as `DELETE /2/webhooks/{id}`. */
-export const xMethodOf = ({ method, path }: XRequest): string => {
+const methodOf = ({ path, verb }: ApiRequest): string => {
   const { id } = named(path);
   const generic =
     id === '' || path in FIXED ? path : path.replace(`/${id}`, '/{id}');
-  return `${method} ${generic}`;
+  return `${verb} ${generic}`;
 };
 
-export const xRequestOf = (args: {
-  method: string;
-  path: string;
-  authorization: string;
-  raw: string;
-}): XRequest => {
-  const { raw, ...request } = args;
-  const body: unknown = raw.startsWith('{') ? JSON.parse(raw) : {};
-  return { ...request, body: Object(body) };
-};
-
-export const textOfPost = (payload: object) => {
-  return {
-    person: textAt({ value: payload, key: 'person' }) ?? '',
-    text: textAt({ value: payload, key: 'text' }) ?? '',
-  };
+/** X reached by the kind over HTTP, and the settings that connect it. */
+export const xApi: ProviderApi = {
+  env: (url) => {
+    return {
+      X_API_URL: url,
+      NATURALI_ENGINE_BASE_URL: 'https://engine.example.com',
+    };
+  },
+  methodOf,
+  payloadOf: describe,
+  answer,
 };

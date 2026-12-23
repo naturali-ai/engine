@@ -8,6 +8,7 @@ import { xKeyOf } from '../../fixtures/channels/xPeople';
 import {
   fakeX,
   X_SECRET,
+  xApi,
   xCredentials,
 } from '../../fixtures/channels/xProvider';
 import { testClient } from '../../testClient';
@@ -228,7 +229,7 @@ describe('POST /channels', () => {
   });
 
   test('is 502 while X is down', async () => {
-    x.refusals.set('GET /2/users/me', { status: 503 });
+    x.refusals.set('GET /2/users/me', { status: 503, body: {} });
     const res = await x.connect({ credentials: xCredentials(x.nextBot()) });
 
     expect(res.status).toBe(502);
@@ -236,6 +237,23 @@ describe('POST /channels', () => {
       code: 'CHANNEL_PROVIDER_UNAVAILABLE',
       meta: { provider_status: 503 },
     });
+  });
+
+  test.each([
+    ['is down', { status: 503, body: {} }],
+    ['answers without end', { body: Buffer.alloc(5 * 1024 * 1024, 'a') }],
+  ])('is 502 when X %s as the key is checked', async (_name, answer) => {
+    const botId = x.nextBot();
+    const keys = await exportedKeys({ botId, version: '42' });
+    x.refusals.set('GET /2/users/{id}/public_keys', answer);
+    const res = await x.connect({
+      config: { chat_key_version: '42' },
+      credentials: { ...xCredentials(botId), chat_private_keys: keys },
+    });
+
+    expect(res.status).toBe(502);
+    expect(res.body.error.code).toBe('CHANNEL_PROVIDER_UNAVAILABLE');
+    expect(res.text).not.toContain(keys);
   });
 
   test('a bot connects one channel', async () => {
@@ -254,11 +272,8 @@ describe('POST /channels', () => {
     const res = await x.connect({ credentials: xCredentials(x.nextBot()) });
     process.env.NATURALI_ENGINE_BASE_URL = url;
 
-    expect(res.status).toBe(501);
-    expect(res.body.error).toMatchObject({
-      code: 'CHANNEL_KIND_NOT_CONFIGURED',
-      meta: { setting: 'NATURALI_ENGINE_BASE_URL' },
-    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('UNKNOWN_CHANNEL_KIND');
     expect(x.methods()).toEqual([]);
   });
 });
@@ -272,7 +287,7 @@ describe('provisioning', () => {
     '%s refused leaves nothing here or at X',
     async (_name, method, undone) => {
       const before = await db.Channel.count();
-      x.refusals.set(method, { status: 403 });
+      x.refusals.set(method, { status: 403, body: {} });
       const res = await x.connect({ credentials: xCredentials(x.nextBot()) });
 
       expect(res.status).toBe(502);
@@ -307,6 +322,7 @@ describe('provisioning', () => {
     x.refusals.set(KEYS, {
       status: 429,
       headers: { 'x-user-limit-24hour-reset': '1794495331' },
+      body: {},
     });
     const res = await x.connect({ credentials: xCredentials(x.nextBot()) });
 
@@ -316,6 +332,20 @@ describe('provisioning', () => {
       meta: { reset_at: new Date(1_794_495_331_000).toISOString() },
     });
     expect(fakeX.webhooks.size + fakeX.subscriptions.size).toBe(0);
+  });
+
+  test('keeps a key X registered in an answer that was lost', async () => {
+    const botId = x.nextBot();
+    x.refusals.set(KEYS, (request) => {
+      void xApi.answer(request);
+      return { status: 503, body: {} };
+    });
+    const res = await x.connect({ credentials: xCredentials(botId) });
+
+    expect(res.status).toBe(201);
+    expect(res.body.config.chat_key_version).toBe(
+      fakeX.keys.get(botId)?.[0].public_key_version
+    );
   });
 
   test('deletes the webhooks of channels that no longer exist, and no other', async () => {
@@ -341,7 +371,7 @@ describe('provisioning', () => {
   });
 
   test('a list of webhooks X does not give stops nothing', async () => {
-    x.refusals.set('GET /2/webhooks', { status: 503 });
+    x.refusals.set('GET /2/webhooks', { status: 503, body: {} });
     await expect(x.connected()).resolves.toMatchObject({
       channelId: expect.stringMatching(/^chan_/),
     });
@@ -446,6 +476,15 @@ describe('PATCH /channels/{channel_id}', () => {
     expect(res.status).toBe(200);
     expect((await x.stored(channelId)).credentials).toMatchObject(pair);
 
+    x.refusals.set('GET /2/webhooks', { status: 503, body: {} });
+    const other = {
+      ...pair,
+      consumer_secret: `xconsumer-${botId}-3${X_SECRET}`,
+    };
+    const down = await patch(channelId, { credentials: other });
+    expect(down.status).toBe(502);
+    x.refusals.clear();
+
     fakeX.webhooks.clear();
     const foreign = await patch(channelId, {
       credentials: {
@@ -502,7 +541,7 @@ describe('DELETE /channels/{channel_id}', () => {
 
   test('removes the webhook though X refuses to delete the subscription', async () => {
     const { channelId } = await x.connected();
-    x.refusals.set(UNDO[0], { status: 403 });
+    x.refusals.set(UNDO[0], { status: 403, body: {} });
     const res = await x.project.admin.delete(`${CHANNELS}/${channelId}`);
 
     expect(res.status).toBe(204);

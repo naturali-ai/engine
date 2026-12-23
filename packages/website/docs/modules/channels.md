@@ -11,7 +11,7 @@ A channel is one messaging account whose incoming messages are answered by an [a
 
 ## Overview
 
-A channel's `kind` is the messaging product it connects to; [`GET /channel-kinds`](/docs/api/channels/list-channel-kinds) lists the ones the deployment connects. This version connects none: the list is empty, and creating a channel is `400 UNKNOWN_CHANNEL_KIND`.
+A channel's `kind` is the messaging product it connects to; [`GET /channel-kinds`](/docs/api/channels/list-channel-kinds) lists the ones the deployment connects, and another is `400 UNKNOWN_CHANNEL_KIND`. What each connects with is under [Kinds](#kinds).
 
 Each message is answered by one action: the [address](./addresses.md)'s own, else the most specific [channel route](./channel-routes.md), else the channel's `default`.
 
@@ -147,6 +147,49 @@ A `channel` [formation resource](./formations.md#resource-declaration) takes the
 
 A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a refused turn adds `error`, a failed delivery `attempts` and `error`. `address_id` and `session_id` are null for an action that keeps neither. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
 
+### Kinds
+
+A provider that does not accept what a channel connects with is `400 CHANNEL_CREDENTIALS_REJECTED`, whose `meta.field` names what to correct; one that does not answer is `502 CHANNEL_PROVIDER_UNAVAILABLE`. Either way nothing is stored.
+
+#### WhatsApp
+
+`kind: whatsapp` is one phone number on Meta's Cloud API. It has one surface, `dm`, and its addresses are `whatsapp:dm:<the contact's WhatsApp id>`. The deployment needs a Meta app: without `WHATSAPP_APP_SECRET` it does not connect the kind.
+
+| Field | Description |
+| --- | --- |
+| `config.phone_number_id` | Meta's id of the number; required, and fixed once connected |
+| `config.waba_id` | The WhatsApp Business Account that owns it. Required for `embedded_signup`; for `byot`, Meta's own answer comes first |
+| `config.credential_source` | `byot` (default), a token of the owner's own Meta app, or `embedded_signup`, one issued to the deployment's app |
+| `config.display_phone_number`, `config.verified_name` | What Meta shows for the number. Read-only |
+| `credentials.access_token` | The token. With `embedded_signup`, one already exchanged |
+| `credentials.code` | With `embedded_signup`, the single-use code of the signup, exchanged for the token. Needs `WHATSAPP_APP_ID` |
+| `credentials.pin` | With `embedded_signup`, the 6-digit PIN a number not yet on the Cloud API is registered with; generated, and not kept, when absent |
+
+- Connecting reads the number with the token, subscribes the token's app to the business account and, for `embedded_signup`, registers the number. Only the token is stored. An update that sends `config` or `credentials` does the same, so a [formation](./formations.md) sends `access_token`, never a `code`.
+- Deleting the last channel of an `embedded_signup` account unsubscribes the app from it.
+- Citations are numbered footnotes at the end of the answer.
+- A video, a sticker, a location or a contact card is answered as [media](#media) nobody reads. A reaction gets no answer.
+
+In the Meta app, set the webhook's callback URL to `https://<your deployment>/hooks/channels/whatsapp`, its verify token to `WHATSAPP_VERIFY_TOKEN`, and subscribe it to `messages`. One URL serves every channel.
+
+#### X
+
+`kind: x` is one bot account of X, whose direct messages are end-to-end encrypted. It has one surface, `dm`, and its addresses are `x:dm:<the person's X user id>`. X sends each channel's messages to a URL of its own, so the deployment needs `NATURALI_ENGINE_BASE_URL`: without it, it does not connect the kind.
+
+| Field | Description |
+| --- | --- |
+| `credentials.bot_token` | The bot's token, from Chat bots in the X developer portal; required |
+| `credentials.consumer_key`, `credentials.consumer_secret` | The key pair of the app that owns the bot; required |
+| `credentials.chat_private_keys` | The exported keys, in base64, of a bot that registered its chat key already. Generated and registered when absent |
+| `config.chat_key_version` | The version X gave that key; sent with `chat_private_keys`, or not at all |
+| `config.bot_user_id`, `config.username` | The bot's account. Read-only |
+
+- Connecting registers a webhook, a subscription to the bot's messages and, last, the chat key. One X refuses is `502 CHANNEL_PROVISIONING_FAILED`, with X's own words, and what was registered before it is taken back. X takes a few chat keys of a bot each day: past them it is `429 CHANNEL_KEY_REGISTRATION_LIMITED`, with `meta.reset_at` where X says it.
+- The keys are the only way to read what people write the bot. They are stored encrypted with the credentials and are fixed: an update takes a new `bot_token` of the same bot and a new key pair of the same app, never other keys.
+- Only text is answered. An attachment alone is answered as [media](#media) nobody reads; a reaction, an edit or a message that does not verify gets no answer.
+- An answer is encrypted before it is stored to be sent, and each resend is the same message to X.
+- Deleting the channel removes the webhook and the subscription. The chat key stays on the account, so connecting the bot again registers another unless `chat_private_keys` is sent.
+
 ### Deleting a channel
 
 [`DELETE /channels/{channel_id}`](/docs/api/channels/delete-channel) disconnects it at the provider and deletes its routes, its conversations with their sessions, the actors created for them and the messages stored from the provider. Addresses stay: they belong to the project.
@@ -157,6 +200,9 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 
 | Seam | What the kind states |
 | --- | --- |
+| `isAvailable` | Whether the deployment holds what the kind needs, such as its provider app's secret; where it does not, the kind is not connected |
+| `connection.connect` | Checks and acquires the credential, in seconds and without the database: `assertFree` refuses an account another channel holds before a single-use code is spent |
+| `connection.provision` | Registers at the provider what needs the stored channel, such as a webhook of its own. It passes each id it is given to `saveConfig` before the next step, so `teardown`, which runs when a later one fails, takes it back |
 | `transports[].receive` | Verifies the request and names its events: `routingKey` (the account), `dedupeKey` (the event) and `orderKey`, the same for every event of one conversation. It calls no provider. Webhooks arrive at `/hooks/channels/{kind}`, or `/hooks/channels/{kind}/{channel_id}` for one URL per channel |
 | `transports[].run` | A socket: `onEvent` stores an event, and `saveResumeState` waits for every one before it |
 | `parse` | Reads a stored event, in a worker: it may decrypt or call the provider |
@@ -176,6 +222,12 @@ A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestra
 | Environment Variable | Required | Description |
 | --- | --- | --- |
 | `NATURALI_ENGINE_CHANNELS_ENABLED` | No | `true` builds in channels, channel routes and addresses. Unset or `false`, their endpoints, MCP tools, actions, resource types, formation type and events are absent, and the deployment may [register](./iam.md#deployment-registered-actions) modules of its own under those names. Any other value fails the boot |
+| `WHATSAPP_APP_SECRET` | For WhatsApp | The Meta app's secret, which signs its deliveries. Without it the deployment does not connect `whatsapp` |
+| `WHATSAPP_VERIFY_TOKEN` | For WhatsApp | The verify token set on the Meta app's webhook. Without it Meta's check of the URL is refused |
+| `WHATSAPP_APP_ID` | No | The Meta app's id, to exchange the `code` of an embedded signup |
+| `WHATSAPP_GRAPH_URL` | No | The Graph API with its version. Default `https://graph.facebook.com/v25.0` |
+| `NATURALI_ENGINE_BASE_URL` | For X | The public URL of the deployment, which X sends messages to. Without it the deployment does not connect `x` |
+| `X_API_URL` | No | The X API. Default `https://api.x.com` |
 | `CHANNEL_WORKER_DISABLED` | No | `true` keeps this process from handling channel messages, for an API tier beside a worker fleet |
 | `CHANNEL_WORKER_INTERVAL_MS` | No | How often each process looks for channel work it was not told of. Default `1000` |
 | `CHANNEL_DELIVERY_RETRY_BASE_MS` | No | The wait before the first resend of an answer; each further wait is four times the last. Default `1000` |
@@ -216,7 +268,7 @@ curl "https://api.example.com/api/v1/channel-kinds" \
 
 ### Create a channel
 
-`agent_support` has `run_as: agent`. `config` and `credentials` are the kind's own.
+`agent_support` has `run_as: agent`. `config` and `credentials` are the [kind's own](#kinds).
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -225,7 +277,8 @@ curl "https://api.example.com/api/v1/channel-kinds" \
 naturali-engine create-channel \
   --project-id proj_ABC \
   --kind whatsapp \
-  --credentials '{"...": "..."}' \
+  --config '{"phone_number_id": "106540352242922"}' \
+  --credentials '{"access_token": "EAAG..."}' \
   --default '{"action": "agent", "agent_id": "agent_support"}'
 ```
 
@@ -240,7 +293,8 @@ const { data, error } = await naturaliEngine.channels.createChannel({
   body: {
     project_id: 'proj_ABC',
     kind: 'whatsapp',
-    credentials: { '...': '...' },
+    config: { phone_number_id: '106540352242922' },
+    credentials: { access_token: 'EAAG...' },
     default: { action: 'agent', agent_id: 'agent_support' },
   },
 });
@@ -257,7 +311,8 @@ curl -X POST https://api.example.com/api/v1/channels \
   -d '{
     "project_id": "proj_ABC",
     "kind": "whatsapp",
-    "credentials": { "...": "..." },
+    "config": { "phone_number_id": "106540352242922" },
+    "credentials": { "access_token": "EAAG..." },
     "default": { "action": "agent", "agent_id": "agent_support" }
   }'
 ```

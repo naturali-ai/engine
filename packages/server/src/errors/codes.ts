@@ -836,30 +836,10 @@ export const ERROR_CODES = {
     description:
       'The channel `kind` is not one this deployment connects. `meta.kinds` lists those it does.',
   },
-  CHANNEL_KIND_NOT_CONFIGURED: {
-    httpStatus: 501,
-    description:
-      'The deployment has not the configuration the channel’s kind needs. `meta.setting` names the variable.',
-  },
-  CHANNEL_CREDENTIALS_REJECTED: {
-    httpStatus: 400,
-    description:
-      'The channel’s provider refused the credentials sent to connect or update it. `meta.field` names the one refused.',
-  },
-  CHANNEL_PROVISIONING_FAILED: {
-    httpStatus: 502,
-    description:
-      'The channel’s provider refused to register what the channel needs there, so the channel was not kept. `meta.provider_status` is the status it gave.',
-  },
-  CHANNEL_KEY_REGISTRATION_LIMITED: {
-    httpStatus: 429,
-    description:
-      'The channel’s provider takes no more encryption keys of the account for now, so the channel was not kept. `meta.reset_at` is when it takes the next, if it says.',
-  },
   CHANNEL_PROVIDER_UNAVAILABLE: {
     httpStatus: 502,
     description:
-      'The channel’s provider gave no response, or asked to try again, while a channel was connected or updated or an answer was sent. An answer is resent first, and the code recorded on `channels.delivery_failed` once the resends are over; `meta.provider_status` is the status it gave, null for none.',
+      'The channel’s provider gave no usable response, or asked to try again. Connecting or updating a channel answers it and stores nothing; for an answer to a contact it is recorded on `channels.delivery_failed` once the resends are over; `meta.provider_status` is the status it gave, null for none.',
   },
   CHANNEL_POST_REJECTED: {
     httpStatus: 502,
@@ -870,6 +850,21 @@ export const ERROR_CODES = {
     httpStatus: 504,
     description:
       'A channel’s turn waited on tool outputs that no client submitted in time, so the contact read the channel’s error line.',
+  },
+  CHANNEL_CREDENTIALS_REJECTED: {
+    httpStatus: 400,
+    description:
+      'The provider does not accept the channel’s credentials, or not for the account its `config` names. `meta.field` is what to correct.',
+  },
+  CHANNEL_PROVISIONING_FAILED: {
+    httpStatus: 502,
+    description:
+      'The channel’s provider refused to register what the channel needs there, so the channel was not kept. `meta.provider_status` is the status it gave.',
+  },
+  CHANNEL_KEY_REGISTRATION_LIMITED: {
+    httpStatus: 429,
+    description:
+      'The channel’s provider takes no more encryption keys of the account for now, so the channel was not kept. `meta.reset_at` is when it takes the next, if it says.',
   },
   CHANNEL_ALREADY_CONNECTED: {
     httpStatus: 409,
@@ -1218,7 +1213,7 @@ export const ERROR_CODES = {
   PLAYBOOK_EXECUTION_INTERRUPTED: {
     httpStatus: 500,
     description:
-      "Recorded on an execution, never returned by a request: the process running the node's agent, tool or decider stopped before it settled. It is not run again on its own, so a call with side effects never runs twice; run the node again.",
+      "Recorded on an execution, never returned by a request: the worker running the node's agent, tool or decider stopped after it started and before it settled. It is not run again on its own, so a call with side effects never runs twice; run the node again.",
   },
   PLAYBOOK_CASE_PAUSED: {
     httpStatus: 409,
@@ -1262,7 +1257,7 @@ export const ERROR_CODES = {
   PLAYBOOK_EXPORT_INTERRUPTED: {
     httpStatus: 500,
     description:
-      'Recorded on an export, never returned by a request: the process rendering it stopped before it settled. It is not rendered again on its own; export the node again.',
+      'Recorded on an export, never returned by a request: the worker rendering it stopped after calling its tool and before it settled. It is not rendered again on its own; export the node again.',
   },
   PLAYBOOK_CASE_BUSY: {
     httpStatus: 409,

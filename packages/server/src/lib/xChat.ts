@@ -7,13 +7,13 @@ import {
 } from '@xdevplatform/chat-xdk-server';
 
 import type { ConnectedChannel } from './channelDefinition';
-import { botUserIdOf, chatKeyVersionOf, xCredential } from './channelXAccount';
+import { botUserIdOf, chatKeyVersionOf, xCredential } from './xAccount';
 import {
   getConversationKeyEvents,
   getPublicKeys,
   type XBudget,
   type XPublicKey,
-} from './channelXApi';
+} from './xApi';
 
 /** The end-to-end encryption of an x channel's conversations. */
 

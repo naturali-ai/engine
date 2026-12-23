@@ -35,7 +35,6 @@ paths:
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_CREDENTIALS_REJECTED
         - CHANNEL_KEY_REGISTRATION_LIMITED
-        - CHANNEL_KIND_NOT_CONFIGURED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
         - CHANNEL_PROVISIONING_FAILED
@@ -99,7 +98,6 @@ paths:
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_CREDENTIALS_REJECTED
         - CHANNEL_KEY_REGISTRATION_LIMITED
-        - CHANNEL_KIND_NOT_CONFIGURED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
         - CHANNEL_PROVISIONING_FAILED
@@ -168,7 +166,6 @@ paths:
         - CHANNEL_ALREADY_CONNECTED
         - CHANNEL_CREDENTIALS_REJECTED
         - CHANNEL_KEY_REGISTRATION_LIMITED
-        - CHANNEL_KIND_NOT_CONFIGURED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
         - CHANNEL_PROVISIONING_FAILED
@@ -234,14 +231,6 @@ paths:
           $ref: './errors.yaml#/components/responses/InternalError'
         '4XX':
           $ref: './errors.yaml#/components/responses/AdmissionRefused'
-        '501':
-          description: >-
-            The deployment has not the configuration the kind needs —
-            `CHANNEL_KIND_NOT_CONFIGURED`
-          content:
-            application/json:
-              schema:
-                $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '502':
           description: >-
             The provider refused to register what the channel needs —
@@ -268,7 +257,6 @@ paths:
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_CREDENTIALS_REJECTED
         - CHANNEL_KEY_REGISTRATION_LIMITED
-        - CHANNEL_KIND_NOT_CONFIGURED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
         - CHANNEL_PROVISIONING_FAILED
@@ -338,7 +326,6 @@ paths:
         - CHANNEL_ALREADY_CONNECTED
         - CHANNEL_CREDENTIALS_REJECTED
         - CHANNEL_KEY_REGISTRATION_LIMITED
-        - CHANNEL_KIND_NOT_CONFIGURED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
         - CHANNEL_PROVISIONING_FAILED
@@ -439,7 +426,6 @@ paths:
         - API_KEY_PROJECT_SCOPE
         - CHANNEL_CREDENTIALS_REJECTED
         - CHANNEL_KEY_REGISTRATION_LIMITED
-        - CHANNEL_KIND_NOT_CONFIGURED
         - CHANNEL_POST_REJECTED
         - CHANNEL_PROVIDER_UNAVAILABLE
         - CHANNEL_PROVISIONING_FAILED

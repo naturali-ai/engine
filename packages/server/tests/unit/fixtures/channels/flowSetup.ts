@@ -5,6 +5,7 @@ import { startStubChatProvider, stubCompletion } from '../stubChatProvider';
 import { postsOf, sendHook } from './channelFlow';
 import { connectFixtureKinds, setupChannelProject } from './connectedKinds';
 import type { KindDriver, PersonMessage } from './kindDrivers';
+import type { ApiAnswer, ApiRequest } from './providerPayload';
 import { startProviderServer } from './providerServer';
 
 export type ModelRequest = {
@@ -25,6 +26,35 @@ const lastUserText = (request: ModelRequest): string => {
   return typeof content === 'string'
     ? content.replace(/^\[[^\]]+\]: /, '')
     : '';
+};
+
+/** What a provider's own API answers in place of its default. */
+type ApiAnswerer = (request: ApiRequest) => ApiAnswer | 'none' | undefined;
+
+/** The provider of the kinds that call an API of their own. */
+const startApis = async (kinds: ReturnType<typeof connectFixtureKinds>) => {
+  const byDefault: ApiAnswerer = () => {
+    return undefined;
+  };
+  let answer = byDefault;
+  const { apiRequests, close } = await startProviderServer({
+    requests: kinds.requests,
+    refusalOf: kinds.refusalOf,
+    answer: (request) => {
+      return answer(request);
+    },
+  });
+  return {
+    apiRequests,
+    close,
+    answerWith: (next: ApiAnswerer) => {
+      answer = next;
+    },
+    reset: () => {
+      answer = byDefault;
+      apiRequests.length = 0;
+    },
+  };
 };
 
 const echo: Answer = ({ text }) => {
@@ -52,6 +82,7 @@ const channelConnector = (args: {
     const channelId = await project.post('/api/v1/channels', {
       project_id: project.projectId,
       kind: driver.kind,
+      config: driver.config?.(own),
       credentials: driver.credentials(own),
       default: { action: 'agent', agent_id: agentId, ...connection.default },
       ...connection.body,
@@ -95,11 +126,7 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     },
   });
   const kinds = connectFixtureKinds();
-  const provider = await startProviderServer({
-    take: async (request) => {
-      await kinds.call({ ...request, token: '' });
-    },
-  });
+  const provider = await startApis(kinds);
   const project = await setupChannelProject({
     prefix: args.prefix,
     policyActions: [],
@@ -128,12 +155,14 @@ export const startChannelFlow = async (args: { prefix: string }) => {
   return {
     project,
     kinds,
+    apiRequests: provider.apiRequests,
     modelRequests,
     connect,
     createModelAgent,
     answerWith: (next: Answer) => {
       answer = next;
     },
+    answerApiWith: provider.answerWith,
     eventsOf: (type: string) => {
       return events.filter((event) => {
         return event.type === type;
@@ -144,6 +173,7 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     },
     reset: () => {
       answer = echo;
+      provider.reset();
       modelRequests.length = 0;
       events.length = 0;
       kinds.requests.length = 0;

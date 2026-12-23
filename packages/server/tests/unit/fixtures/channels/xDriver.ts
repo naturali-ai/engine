@@ -1,13 +1,8 @@
 import crypto from 'node:crypto';
 
 import type { KindDriver } from './kindDrivers';
-import {
-  fakeX,
-  textOfPost,
-  xCredentials,
-  xMethodOf,
-  xRequestOf,
-} from './xProvider';
+import { textAt } from './providerPayload';
+import { fakeX, xApi, xCredentials } from './xProvider';
 
 /** The header X signs a delivery with. */
 export const xSignature = (args: { botId: string; body: string }): string => {
@@ -71,23 +66,11 @@ export const xDriver: KindDriver = {
     });
   },
   postMethod: 'POST /2/chat/conversations/{id}/messages',
-  readPost: textOfPost,
-  api: {
-    env: (url) => {
-      return {
-        CHANNEL_X_API_BASE_URL: url,
-        NATURALI_ENGINE_BASE_URL: 'https://engine.example.com',
-      };
-    },
-    read: async (received) => {
-      const request = xRequestOf(received);
-      return {
-        method: xMethodOf(request),
-        payload: await fakeX.describe(request),
-        answer: () => {
-          return fakeX.answer(request);
-        },
-      };
-    },
+  readPost: (payload) => {
+    return {
+      person: textAt({ value: payload, key: 'person' }) ?? '',
+      text: textAt({ value: payload, key: 'text' }) ?? '',
+    };
   },
+  api: xApi,
 };

@@ -3,23 +3,17 @@ import type {
   ChannelDefinition,
   ConnectedChannel,
 } from './channelDefinition';
-import { channelHookPrefix } from './channelHookUrl';
+import { textAt } from './providerPayload';
 import {
   invalidXField,
   X_CONFIG_SHOWN,
   X_CREDENTIAL_NAMES,
   type XConfig,
   type XCredentials,
-} from './channelXAccount';
-import {
-  getPublicKeys,
-  listWebhooks,
-  textIn,
-  type XBudget,
-  xBudget,
-} from './channelXApi';
-import { generateChatKeys, matchesRegistered } from './channelXChat';
-import { mintBearer, readBot, unavailable } from './channelXCredentials';
+} from './xAccount';
+import { getPublicKeys, listWebhooks, type XBudget, xBudget } from './xApi';
+import { generateChatKeys, matchesRegistered } from './xChat';
+import { mintBearer, readBot, unavailable } from './xCredentials';
 
 /**
  * Connects a bot: its token and its app's consumer key pair are enough. The
@@ -77,7 +71,7 @@ const readKeyVersion = (config: Bag): string | null => {
       message: `An x channel connects with no \`config.${name}\`.`,
     });
   }
-  return textIn(config, 'chat_key_version');
+  return textAt({ value: config, key: 'chat_key_version' }) || null;
 };
 
 /** Refuses private keys that are not the ones the bot registered. */
@@ -148,15 +142,11 @@ const readConnection = (args: { config: Bag; credentials: Bag }) => {
 
 type Connection = ChannelDefinition['connection'];
 
-export const connectX = async (
-  args: Parameters<Connection['connect']>[0] & { kind: string }
-): Promise<ChannelConnectionFields> => {
+export const connectX: Connection['connect'] = async (args) => {
   const { adopted, consumerKey, consumerSecret, token } = readConnection(args);
-  // Refused before X is asked for anything it cannot be provisioned with.
-  channelHookPrefix({ kind: args.kind });
-
   const budget = xBudget(CONNECT_BUDGET_MS);
   const bot = await readBot({ token, budget });
+  await args.assertFree(bot.id);
   await mintBearer({ consumerKey, consumerSecret, budget });
   if (adopted) {
     await assertRegistered({ token, userId: bot.id, ...adopted, budget });
@@ -223,8 +213,9 @@ const assertSameApp = async (args: {
   );
   if (!rotated) return;
   const token = await mintBearer({
-    consumerKey: textIn(credentials, 'consumer_key') ?? '',
-    consumerSecret: textIn(credentials, 'consumer_secret') ?? '',
+    consumerKey: textAt({ value: credentials, key: 'consumer_key' }) ?? '',
+    consumerSecret:
+      textAt({ value: credentials, key: 'consumer_secret' }) ?? '',
     budget,
   });
   const hooks = await listWebhooks({ token, budget }).catch(

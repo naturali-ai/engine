@@ -4,6 +4,7 @@ import { readCappedBody } from '@ttoss/egress';
 
 import { retryAfterHeaderMs } from './channelPost';
 import { isPlainObject } from './plainObject';
+import { listAt, recordAt, textAt } from './providerPayload';
 
 /**
  * The X API calls an x channel makes. Each takes the credential it needs: the
@@ -53,20 +54,14 @@ const parsed = (text: string): Json => {
   }
 };
 
-export const textIn = (value: unknown, key: string): string | null => {
-  const found = isPlainObject(value) ? value[key] : undefined;
-  if (typeof found === 'number') return String(found);
-  return typeof found === 'string' && found !== '' ? found : null;
-};
-
+/** X answers one item as itself, and several as a list. */
 const listIn = (value: unknown, key: string): unknown[] => {
-  const found = isPlainObject(value) ? value[key] : undefined;
-  if (Array.isArray(found)) return found;
-  return found === undefined || found === null ? [] : [found];
+  const one = recordAt({ value, key });
+  return Object.keys(one).length > 0 ? [one] : listAt({ value, key });
 };
 
 const required = (value: string | null, what: string): string => {
-  if (value !== null) return value;
+  if (value) return value;
   throw new Error(`the X API answered no ${what}`);
 };
 
@@ -78,9 +73,9 @@ const refusalOf = (args: {
   const { response, secret, text } = args;
   const body = parsed(text);
   const detail =
-    textIn(body, 'detail') ??
-    textIn(listIn(body, 'errors')[0], 'message') ??
-    textIn(body, 'title') ??
+    textAt({ value: body, key: 'detail' }) ??
+    textAt({ value: listIn(body, 'errors')[0], key: 'message' }) ??
+    textAt({ value: body, key: 'title' }) ??
     '';
   const reset =
     response.headers.get('x-user-limit-24hour-reset') ??
@@ -103,7 +98,7 @@ const send = async (args: {
   body?: string;
   budget: XBudget;
 }): Promise<Json> => {
-  const base = process.env.CHANNEL_X_API_BASE_URL || DEFAULT_API_URL;
+  const base = process.env.X_API_URL || DEFAULT_API_URL;
   const response = await fetch(`${base.replace(/\/+$/, '')}${args.path}`, {
     method: args.method,
     headers: {
@@ -158,8 +153,8 @@ export const getMe = async (
     path: '/2/users/me',
   });
   return {
-    id: required(textIn(data, 'id'), 'user id'),
-    username: textIn(data, 'username'),
+    id: required(textAt({ value: data, key: 'id' }), 'user id'),
+    username: textAt({ value: data, key: 'username' }),
   };
 };
 
@@ -181,7 +176,10 @@ export const appBearer = async (args: {
     body: 'grant_type=client_credentials',
     budget: args.budget,
   });
-  return required(textIn(answer, 'access_token'), 'access token');
+  return required(
+    textAt({ value: answer, key: 'access_token' }),
+    'access token'
+  );
 };
 
 /** A chat key as X lists it: the key, and its signing key bound to it. */
@@ -202,10 +200,11 @@ export const getPublicKeys = async (
   });
   return listIn(answer, 'data').map((key) => {
     return {
-      publicKey: textIn(key, 'public_key') ?? '',
-      signingPublicKey: textIn(key, 'signing_public_key') ?? '',
-      signature: textIn(key, 'identity_public_key_signature') ?? '',
-      version: textIn(key, 'public_key_version') ?? '',
+      publicKey: textAt({ value: key, key: 'public_key' }) ?? '',
+      signingPublicKey: textAt({ value: key, key: 'signing_public_key' }) ?? '',
+      signature:
+        textAt({ value: key, key: 'identity_public_key_signature' }) ?? '',
+      version: textAt({ value: key, key: 'public_key_version' }) ?? '',
     };
   });
 };
@@ -221,7 +220,7 @@ export const addPublicKey = async (
     body: { public_key: args.publicKey },
   });
   return required(
-    textIn(listIn(answer, 'data')[0], 'public_key_version'),
+    textAt({ value: listIn(answer, 'data')[0], key: 'public_key_version' }),
     'key version'
   );
 };
@@ -235,7 +234,7 @@ export const createWebhook = async (
     path: '/2/webhooks',
     body: { url: args.url },
   });
-  return required(textIn(data, 'id'), 'webhook id');
+  return required(textAt({ value: data, key: 'id' }), 'webhook id');
 };
 
 export const listWebhooks = async (
@@ -243,7 +242,10 @@ export const listWebhooks = async (
 ): Promise<{ id: string; url: string }[]> => {
   const answer = await call({ ...args, method: 'GET', path: '/2/webhooks' });
   return listIn(answer, 'data').flatMap((hook) => {
-    const [id, url] = [textIn(hook, 'id'), textIn(hook, 'url')];
+    const [id, url] = [
+      textAt({ value: hook, key: 'id' }),
+      textAt({ value: hook, key: 'url' }),
+    ];
     return id && url ? [{ id, url }] : [];
   });
 };
@@ -272,7 +274,10 @@ export const createChatSubscription = async (
     },
   });
   const [subscription] = listIn(data, 'subscription');
-  return required(textIn(subscription, 'subscription_id'), 'subscription id');
+  return required(
+    textAt({ value: subscription, key: 'subscription_id' }),
+    'subscription id'
+  );
 };
 
 export const deleteSubscription = async (

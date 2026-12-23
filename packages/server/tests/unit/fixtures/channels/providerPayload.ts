@@ -1,30 +1,8 @@
 import crypto from 'node:crypto';
 
-import { isPlainObject } from 'src/lib/plainObject';
+import { listAt, recordAt, textAt } from 'src/lib/providerPayload';
 
-/** The object under `key`, empty where the provider sent none. */
-export const recordAt = (args: {
-  value: unknown;
-  key: string;
-}): Record<string, unknown> => {
-  const found = isPlainObject(args.value) ? args.value[args.key] : undefined;
-  return isPlainObject(found) ? found : {};
-};
-
-/** The text under `key`, a number written out; `null` where there is none. */
-export const textAt = (args: {
-  value: unknown;
-  key: string;
-}): string | null => {
-  const found = isPlainObject(args.value) ? args.value[args.key] : undefined;
-  if (typeof found === 'number') return String(found);
-  return typeof found === 'string' ? found : null;
-};
-
-export const listAt = (args: { value: unknown; key: string }): unknown[] => {
-  const found = isPlainObject(args.value) ? args.value[args.key] : undefined;
-  return Array.isArray(found) ? found : [];
-};
+export { listAt, recordAt, textAt };
 
 /** A provider's method called with a bot's own token. */
 export type ProviderCall = (args: {
@@ -33,23 +11,41 @@ export type ProviderCall = (args: {
   payload: object;
 }) => Promise<Record<string, unknown>>;
 
-/** What a provider reached over HTTP answers a request it does not take. */
-export class ProviderRefusal extends Error {
-  constructor(
-    readonly answer: {
-      status: number;
-      headers?: Record<string, string>;
-      body?: object;
-    }
-  ) {
-    super(`the provider answers ${answer.status}`);
-  }
-}
-
 /** Compares two secrets in a time that says nothing of where they differ. */
 export const sameSecret = (a: string, b: string): boolean => {
   const [left, right] = [a, b].map((value) => {
     return crypto.createHash('sha256').update(value).digest();
   });
   return crypto.timingSafeEqual(left, right);
+};
+
+/** A request to a provider's own HTTP API, as a kind this deployment connects makes it. */
+export type ApiRequest = {
+  verb: string;
+  /** Below the API's base URL, without the query. */
+  path: string;
+  query: Record<string, string>;
+  token: string | null;
+  /** Empty where the request sends none, or one that is not JSON. */
+  body: Record<string, unknown>;
+};
+
+/** Given at once, or once a kind has worked it out. */
+export type Eventually<T> = T | Promise<T>;
+
+export type ApiAnswer = {
+  status?: number;
+  headers?: Record<string, string>;
+  body: object | Buffer;
+};
+
+/** How the tests stand in for the API of a kind this deployment connects. */
+export type ProviderApi = {
+  /** The deployment's settings that connect the kind, its API at `url`. */
+  env: (url: string) => Record<string, string>;
+  /** What a request is recorded and refused as. */
+  methodOf: (request: ApiRequest) => string;
+  /** What a request is recorded with, where it is not its body. */
+  payloadOf?: (request: ApiRequest) => Eventually<object>;
+  answer: (request: ApiRequest) => Eventually<ApiAnswer>;
 };

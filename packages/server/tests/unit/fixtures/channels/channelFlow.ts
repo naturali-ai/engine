@@ -72,6 +72,32 @@ export const settledOutcomes = async (args: {
   return outcomes;
 };
 
+/** Lets every waiting attempt of a queue run now, until the events settle. */
+export const settledInHaste = async (args: {
+  channelId: string;
+  queue: string;
+}) => {
+  const channel = await db.Channel.findOne({
+    where: { publicId: args.channelId },
+    rejectOnEmpty: true,
+  });
+  await pollUntil({
+    read: async () => {
+      await db.QueueItem.update(
+        { availableAt: new Date() },
+        { where: { queue: args.queue, leaseExpiresAt: null } }
+      );
+      return db.ChannelInbound.count({
+        where: { channelId: channel.id as number, status: 'pending' },
+      });
+    },
+    done: (pending) => {
+      return pending === 0;
+    },
+  });
+  return settledOutcomes({ channelId: args.channelId, events: 1 });
+};
+
 /** The session the channel keeps with an address, once it has one. */
 export const sessionOf = (args: {
   channelId: string;

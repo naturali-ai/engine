@@ -70,10 +70,14 @@ export const meetBot = async (args: {
     key,
     conversationId,
     keyChange,
-    encrypt: (text: string): string => {
+    encrypt: (
+      text: string,
+      attachments?: Parameters<ServerChat['encryptMessage']>[0]['attachments']
+    ): string => {
       return chat.encryptMessage({
         conversationId,
         text,
+        attachments,
         conversationKey: change.conversationKey,
         conversationKeyVersion: change.conversationKeyVersion,
       }).eventB64;

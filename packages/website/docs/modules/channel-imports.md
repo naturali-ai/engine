@@ -55,7 +55,9 @@ An id, an identifier, a session or an actor that something else holds is `409 CH
 
 ### Credentials
 
-They are stored encrypted, and never returned, logged or quoted in an error. They are not checked with the provider.
+They are stored encrypted, and never returned, logged or quoted in an error. They are not checked with the provider: `config` and `credentials` hold the keys the [kind](./channels.md#kinds) stores, for WhatsApp every `config` field and `credentials.access_token`.
+
+An X bot is imported with the keys it has, as no other reads its conversations. Its `routing_key` is the bot's user id, `config` holds `bot_user_id`, `username`, `chat_key_version`, `webhook_id` and `subscription_id`, and `credentials` all four of its fields. `webhook_id` and `subscription_id` are what deleting the channel removes at X: the webhook keeps its URL, whose requests the other system passes on to `/hooks/channels/x/{channel_id}` unchanged.
 
 ### Deleting an imported channel
 
@@ -73,7 +75,7 @@ naturali-engine import-channel \
   --channel-id chan_ABC \
   --project-id proj_ABC \
   --kind whatsapp \
-  --connection '{"routing_key": "106540352242922", "transport": "webhook", "config": {}, "credentials": {"...": "..."}}' \
+  --connection '{"routing_key": "106540352242922", "transport": "webhook", "config": {"phone_number_id": "106540352242922"}, "credentials": {"access_token": "EAAG..."}}' \
   --default '{"action": "agent", "agent_id": "agent_support"}'
 ```
 
@@ -92,8 +94,8 @@ const { data, error } = await naturaliEngine.channelImports.importChannel({
     connection: {
       routing_key: '106540352242922',
       transport: 'webhook',
-      config: {},
-      credentials: { '...': '...' },
+      config: { phone_number_id: '106540352242922' },
+      credentials: { access_token: 'EAAG...' },
     },
     default: { action: 'agent', agent_id: 'agent_support' },
   },
@@ -114,8 +116,8 @@ curl -X PUT https://api.example.com/api/v1/channel-imports/chan_ABC \
     "connection": {
       "routing_key": "106540352242922",
       "transport": "webhook",
-      "config": {},
-      "credentials": { "...": "..." }
+      "config": { "phone_number_id": "106540352242922" },
+      "credentials": { "access_token": "EAAG..." }
     },
     "default": { "action": "agent", "agent_id": "agent_support" }
   }'

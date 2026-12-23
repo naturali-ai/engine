@@ -2,9 +2,9 @@ import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import type { ConnectedChannel } from './channelDefinition';
-import { xCredential, type XCredentials } from './channelXAccount';
-import { appBearer, getMe, XApiError, type XBudget } from './channelXApi';
 import { loggableError } from './loggableError';
+import { xCredential, type XCredentials } from './xAccount';
+import { appBearer, getMe, XApiError, type XBudget } from './xApi';
 
 /** What X makes of a channel's credentials, said as the engine's own errors. */
 

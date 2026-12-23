@@ -3,10 +3,10 @@ import { connectedChannel } from 'src/lib/channelRecords';
 
 import { testClient } from '../../testClient';
 import { setupChannelProject } from './connectedKinds';
-import { ProviderRefusal } from './providerPayload';
+import type { ApiAnswer, ApiRequest } from './providerPayload';
 import { startProviderServer } from './providerServer';
 import { xSignature } from './xDriver';
-import { fakeX, xCredentials } from './xProvider';
+import { fakeX, xApi, xCredentials } from './xProvider';
 
 /** Whether a webhook's URL answers X's challenge as X expects. */
 const checkWebhookUrl = async (url: string): Promise<boolean> => {
@@ -43,7 +43,10 @@ export const storedX = async (channelId: string) => {
  * `refusals` makes X refuse a method as told, `hanging` never answer it.
  */
 export const startX = async (args: { prefix: string }) => {
-  const refusals = new Map<string, ProviderRefusal['answer']>();
+  const refusals = new Map<
+    string,
+    ApiAnswer | ((request: ApiRequest) => ApiAnswer)
+  >();
   process.env.CHANNEL_WORKER_DISABLED = 'true';
   const hanging = new Set<string>();
   const checks: boolean[] = [];
@@ -51,9 +54,9 @@ export const startX = async (args: { prefix: string }) => {
     hangs: ({ method }) => {
       return hanging.has(method);
     },
-    take: async ({ method }) => {
-      const refusal = refusals.get(method);
-      if (refusal) throw new ProviderRefusal(refusal);
+    answer: (request) => {
+      const refusal = refusals.get(xApi.methodOf(request));
+      return typeof refusal === 'function' ? refusal(request) : refusal;
     },
   });
   const project = await setupChannelProject({
