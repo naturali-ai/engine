@@ -216,7 +216,7 @@ Every [memory rule](./memories.md#memory-rules) bound to `generations.completed`
 }
 ```
 
-A store can have several rules, so one flat pair of counts could not say which produced them. Absent when no rule fired. Rules bound to `conversation_messages.generated` are visible only in [`GET /api/v1/generations/{generation_id}/memory-assertions`](/docs/api/generations/list-generation-memory-assertions), which lists the rows behind every count either way.
+A store can have several rules, so one flat pair of counts could not say which produced them. Each rule is added as it finishes, so the field is `null` until one has. A rule that could not finish carries an `error` (`{ code, message }`) beside the counts it reached; `MEMORY_RULE_INTERRUPTED` is [a worker that stopped](./memories.md#if-a-worker-stops). Rules bound to `conversation_messages.generated` record only such an error here; their writes are in [`GET /api/v1/generations/{generation_id}/memory-assertions`](/docs/api/generations/list-generation-memory-assertions), which lists the rows behind every count either way.
 
 ### Recorded input
 

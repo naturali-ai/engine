@@ -11,6 +11,7 @@ import './exceptionAutoFile';
 import './generationEvents';
 import './generationWorker';
 import './memoryRuleDispatch';
+import './memoryRuleWorker';
 import './orchestrationWorker';
 import './playbookWorker';
 import './sessionTurnWorker';

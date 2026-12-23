@@ -320,6 +320,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     "Read the export's `error`, make the transformation's tool answer a file (`execute.response_mode: base64`), and export the node again.",
   PLAYBOOK_EXPORT_FORMAT_MISMATCH:
     "Make the tool answer the content type of the transformation's `format`, or declare the format it produces, and export the node again.",
+  MEMORY_RULE_INTERRUPTED:
+    'The rule reads the next turn as usual. Write a fact this turn was to leave with `{{POST /memories}}`.',
   PLAYBOOK_EXPORT_INTERRUPTED:
     'Export the node again with `{{POST /playbook-cases/{case_id}/nodes/{node}/exports}}`.',
   PLAYBOOK_CASE_BUSY:

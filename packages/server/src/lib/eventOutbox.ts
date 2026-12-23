@@ -18,13 +18,16 @@ import type { Transaction } from './dbTransaction';
 import type { NaturaliEngineEvent } from './eventBus';
 import { runWithCausationChain } from './eventCausation';
 import { recordDroppedEvent } from './eventDrops';
+import { turnOwnerOf } from './memoryRuleThreads';
 import type { NaturaliEngineEventType } from './naturaliEngineEvents';
 import { isPlainObject } from './plainObject';
 import {
   discardItems,
+  type EnqueuedItem,
   enqueueMany,
   kickQueue,
   type Queue,
+  type QueueItem,
   registerQueue,
 } from './queue';
 
@@ -74,9 +77,8 @@ const SUBSCRIBERS = {
     queue: eventQueue({ name: 'exceptions', attempts: 10 }),
     types: EXCEPTION_FILING_EVENTS,
   },
-  // Few attempts: an interrupted one may have billed a model.
   memory_rules: {
-    queue: eventQueue({ name: 'memory_rules', attempts: 3 }),
+    queue: eventQueue({ name: 'memory_rules', attempts: 10 }),
     types: MEMORY_RULE_EVENTS,
   },
 } as const satisfies Record<
@@ -128,9 +130,24 @@ const eventsOf = (args: {
   });
 };
 
-/** One resource's events share a thread. Hashed: a name may outgrow the column. */
-const threadOf = (event: NaturaliEngineEvent): string => {
-  return createHash('sha256').update(event.name).digest('hex');
+/**
+ * One resource's events share a thread. Hashed: a name may outgrow the column.
+ * The memory rules read the turns of one owner in order, whatever the resource.
+ */
+const threadOf = async (args: {
+  subscriber: EventSubscriber;
+  event: NaturaliEngineEvent;
+  transaction: Transaction;
+}): Promise<string> => {
+  const { event, subscriber, transaction } = args;
+  const owner =
+    subscriber === 'memory_rules'
+      ? await turnOwnerOf({
+          conversationPublicId: event.data.conversation_id,
+          transaction,
+        })
+      : null;
+  return owner ?? createHash('sha256').update(event.name).digest('hex');
 };
 
 /** What is stored: only the memory rules read the turn's reply. */
@@ -181,18 +198,17 @@ export const storeEvents = async (args: {
     });
     if (events.length === 0) continue;
     log('storeEvents: subscriber=%s events=%d', subscriber, events.length);
-    await enqueueMany({
-      queue: eventQueueOf(subscriber),
-      transaction: args.transaction,
-      items: events.map((event) => {
-        return {
-          payload: storedPayload({ subscriber, event }),
-          group: event.projectPublicId,
-          thread: threadOf(event),
-          dedupeKey: event.id,
-        };
-      }),
-    });
+    const { transaction } = args;
+    const items: EnqueuedItem[] = [];
+    for (const event of events) {
+      items.push({
+        payload: storedPayload({ subscriber, event }),
+        group: event.projectPublicId,
+        thread: await threadOf({ subscriber, event, transaction }),
+        dedupeKey: event.id,
+      });
+    }
+    await enqueueMany({ queue: eventQueueOf(subscriber), transaction, items });
   }
 };
 
@@ -223,19 +239,24 @@ const identityOf = (
   };
 };
 
-type EventHandler = (event: NaturaliEngineEvent) => Promise<void>;
+/** `item` holds the event; null for one that reached this process only. */
+type EventHandler = (
+  event: NaturaliEngineEvent,
+  item: QueueItem | null
+) => Promise<void>;
 
 const handlers = new Map<EventSubscriber, EventHandler>();
 
 /** The work an event causes carries the event's own causal chain. */
 const runHandler = async (args: {
   event: NaturaliEngineEvent;
+  item: QueueItem | null;
   handle: EventHandler;
 }): Promise<void> => {
   await runWithCausationChain({
     chain: args.event.causationChain ?? [],
     fn: () => {
-      return args.handle(args.event);
+      return args.handle(args.event, args.item);
     },
   });
 };
@@ -256,7 +277,7 @@ export const handleEvents = (args: {
       if (!isStoredEvent(item.payload)) {
         throw new Error(`Item '${item.publicId}' holds no event.`);
       }
-      await runHandler({ event: item.payload, handle });
+      await runHandler({ event: item.payload, item, handle });
     },
     retryDelayMs: ({ failures }) => {
       return Math.min(
@@ -299,7 +320,7 @@ export const dispatchStoredEvents = (
     const handle = handlers.get(subscriber);
     if (!handle) continue;
     for (const event of eventsOf({ subscriber, events, unstored: true })) {
-      void runHandler({ event, handle }).catch((error: unknown) => {
+      void runHandler({ event, item: null, handle }).catch((error: unknown) => {
         recordDroppedEvent({
           stage: 'event_dispatch',
           type: event.type,
