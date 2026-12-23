@@ -1,5 +1,5 @@
-import type { JsonValue } from '../json';
-import { MAX_LIST_ITEMS } from './operators';
+import { type JsonValue, MAX_CANONICAL_LENGTH } from '../json';
+import { COMPARES_ITEMS, MAX_LIST_ITEMS } from './operators';
 import { isIterator, readNode, type SyntaxRefusal } from './syntax';
 
 /** `leaf` ends a path; `any` is a value nobody declared the inside of. */
@@ -84,6 +84,16 @@ const childrenOfCall = (args: {
   ];
 };
 
+/** One node for each 256 characters such an operator may write. */
+const COMPARISON_COST = MAX_CANONICAL_LENGTH / 256;
+
+const weightOf = (expression: JsonValue): number => {
+  const node = readNode(expression);
+  const compares =
+    node.type === 'call' && COMPARES_ITEMS.includes(node.operator);
+  return compares ? COMPARISON_COST : 1;
+};
+
 const readVisit = (visit: Visit): Refusal | Visit[] => {
   if (visit.depth > MAX_DEPTH) {
     return {
@@ -117,8 +127,9 @@ const readVisit = (visit: Visit): Refusal | Visit[] => {
 };
 
 /**
- * What publication refuses, and the most nodes one evaluation can visit. Work
- * and memory stay in proportion to that cost: an operator reads lists of at most
+ * What publication refuses, and the most nodes one evaluation can visit, where
+ * an operator that compares whole items counts as many. Work and memory stay in
+ * proportion to that cost: an operator reads lists of at most
  * `MAX_LIST_ITEMS`, and no iterator reads another's answer.
  */
 export const checkExpression = (args: {
@@ -131,7 +142,7 @@ export const checkExpression = (args: {
   ];
   let cost = 0;
   for (let visit = pending.pop(); visit; visit = pending.pop()) {
-    cost += visit.times;
+    cost += visit.times * weightOf(visit.expression);
     const read = readVisit(visit);
     if (Array.isArray(read)) {
       for (const child of read.reverse()) pending.push(child);

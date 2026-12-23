@@ -1,0 +1,436 @@
+{
+  "format": "kind/1",
+  "key": "four-eyes",
+  "version": 1,
+  "evaluator": "control/1",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["subject", "roles", "n", "ttl", "confirm_within"],
+    "properties": {
+      "subject": {
+        "type": "string"
+      },
+      "n": {
+        "type": "integer"
+      },
+      "ttl": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "confirm_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "roles": {
+        "type": "object",
+        "required": ["proposer", "approver", "executor", "meter", "provisioner"]
+      }
+    }
+  },
+  "config_invariants": [
+    {
+      ">=": [
+        {
+          "var": "config.n"
+        },
+        1
+      ]
+    }
+  ],
+  "roles": {
+    "proposer": {
+      "class": "actor",
+      "events": ["propose"],
+      "principal_kind": ["human"]
+    },
+    "approver": {
+      "class": "actor",
+      "events": ["approve", "settle"],
+      "principal_kind": ["human"]
+    },
+    "executor": {
+      "class": "executor"
+    },
+    "meter": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "provisioner": {
+      "class": "provisioner"
+    }
+  },
+  "events": {
+    "tick": {
+      "class": "clock"
+    },
+    "propose": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["change"],
+        "properties": {
+          "change": {
+            "type": "string",
+            "maxLength": 256
+          }
+        }
+      }
+    },
+    "approve": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["proposal"],
+        "properties": {
+          "proposal": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "settle": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome"],
+        "properties": {
+          "outcome": {
+            "enum": ["done", "cancelled"]
+          }
+        }
+      }
+    }
+  },
+  "statuses": ["OK", "ACT", "WAIT", "REVIEW"],
+  "reasons": {
+    "idle": "No open proposal",
+    "proposed": "The proposal was recorded",
+    "already_open": "A proposal is already open",
+    "nothing_to_approve": "There is no proposal to approve",
+    "awaiting_approval": "Approvals are missing",
+    "wrong_proposal": "The approval names another proposal",
+    "proposer_cannot_approve": "Whoever proposed cannot approve",
+    "already_approved": "This person already approved",
+    "approval_counted": "The approval was recorded",
+    "approved": "There are enough approvals",
+    "approval_expired": "The time to approve ran out",
+    "awaiting_effect": "Waiting for the effect to be confirmed",
+    "executed": "The effect was confirmed",
+    "effect_unconfirmed": "The effect was not confirmed in time",
+    "in_review": "Waiting for a person to decide",
+    "settled": "A person said how the action ended",
+    "nothing_to_settle": "There is no action to settle"
+  },
+  "inputs": [
+    {
+      "name": "effect",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "change.applied"
+      },
+      "observer": "meter",
+      "after": "last_action",
+      "causation": true,
+      "pick": "latest"
+    }
+  ],
+  "memory": {
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proposer", "proposal", "approvers"],
+      "properties": {
+        "proposer": {
+          "type": "string"
+        },
+        "proposal": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "approvers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32
+        }
+      }
+    },
+    "initial": {
+      "proposer": "",
+      "proposal": 0,
+      "approvers": []
+    },
+    "max_bytes": 4096
+  },
+  "machine": {
+    "initial": "idle",
+    "states": {
+      "idle": {
+        "on": {
+          "propose": {
+            "rows": [
+              {
+                "id": "open",
+                "when": true,
+                "status": "WAIT",
+                "reason": "proposed",
+                "to": "proposed",
+                "set": {
+                  "proposer": {
+                    "var": "event.principal.identity"
+                  },
+                  "proposal": {
+                    "var": "generation"
+                  },
+                  "approvers": []
+                }
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "idle",
+                "when": true,
+                "status": "OK",
+                "reason": "idle"
+              }
+            ]
+          }
+        }
+      },
+      "proposed": {
+        "timeout": {
+          "after": {
+            "var": "config.ttl"
+          },
+          "status": "REVIEW",
+          "reason": "approval_expired",
+          "to": "idle"
+        },
+        "on": {
+          "approve": {
+            "refuse": [
+              {
+                "id": "stale",
+                "when": {
+                  "!=": [
+                    {
+                      "var": "event.input.proposal"
+                    },
+                    {
+                      "var": "memory.proposal"
+                    }
+                  ]
+                },
+                "reason": "wrong_proposal"
+              },
+              {
+                "id": "self",
+                "when": {
+                  "==": [
+                    {
+                      "var": "event.principal.identity"
+                    },
+                    {
+                      "var": "memory.proposer"
+                    }
+                  ]
+                },
+                "reason": "proposer_cannot_approve"
+              },
+              {
+                "id": "again",
+                "when": {
+                  "in": [
+                    {
+                      "var": "event.principal.identity"
+                    },
+                    {
+                      "var": "memory.approvers"
+                    }
+                  ]
+                },
+                "reason": "already_approved"
+              }
+            ],
+            "rows": [
+              {
+                "id": "quorum",
+                "when": {
+                  ">=": [
+                    {
+                      "+": [
+                        {
+                          "len": [
+                            {
+                              "var": "memory.approvers"
+                            }
+                          ]
+                        },
+                        1
+                      ]
+                    },
+                    {
+                      "var": "config.n"
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "approved",
+                "to": "executing",
+                "action": {
+                  "proposal": {
+                    "var": "memory.proposal"
+                  }
+                }
+              },
+              {
+                "id": "count",
+                "when": true,
+                "status": "WAIT",
+                "reason": "approval_counted",
+                "set": {
+                  "approvers": {
+                    "append": [
+                      {
+                        "var": "memory.approvers"
+                      },
+                      {
+                        "var": "event.principal.identity"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_approval"
+              }
+            ]
+          }
+        }
+      },
+      "executing": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "executed",
+              "when": {
+                "==": [
+                  {
+                    "var": "inputs.effect.status"
+                  },
+                  "ok"
+                ]
+              },
+              "status": "OK",
+              "reason": "executed",
+              "to": "idle"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.confirm_within"
+          },
+          "status": "REVIEW",
+          "reason": "effect_unconfirmed",
+          "to": "review"
+        },
+        "on": {
+          "tick": {
+            "needs": ["effect"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "awaiting_effect"
+            },
+            "rows": [
+              {
+                "id": "awaiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_effect"
+              }
+            ]
+          }
+        }
+      },
+      "review": {
+        "on": {
+          "settle": {
+            "rows": [
+              {
+                "id": "settled",
+                "when": true,
+                "status": "OK",
+                "reason": "settled",
+                "to": "idle",
+                "settle": true
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "in-review",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "default": {
+      "propose": {
+        "rows": [
+          {
+            "id": "busy",
+            "when": true,
+            "status": "WAIT",
+            "reason": "already_open"
+          }
+        ]
+      },
+      "approve": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_approve"
+          }
+        ]
+      },
+      "settle": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_settle"
+          }
+        ]
+      }
+    }
+  }
+}

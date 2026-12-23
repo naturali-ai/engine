@@ -1,3 +1,4 @@
+export { commit, digest, genesis, requestDigest } from './digest';
 export {
   checkExpression,
   type ExpressionProblem,
@@ -12,3 +13,8 @@ export {
   type JsonObject,
   type JsonValue,
 } from './json';
+export { authorize, type Principal } from './kind/authorize';
+export { type ConfigProblem, validateConfig } from './kind/config';
+export type { KindProblem } from './kind/problem';
+export type { Kind } from './kind/types';
+export { validateKind } from './kind/validate';
