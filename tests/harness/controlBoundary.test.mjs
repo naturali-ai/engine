@@ -6,9 +6,8 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
-
 import { stripComments } from './sourceText.mjs';
+import { parseSource, ts } from './typescript.mjs';
 
 const packagesDir = fileURLToPath(new URL('../../packages', import.meta.url));
 const controlDir = path.join(packagesDir, 'control');
@@ -39,11 +38,11 @@ const specifiersOf = ({ file, source }) => {
   const found = [];
   const visit = (node) => {
     const named = specifierOf(node);
-    if (named && ts.isStringLiteralLike(named)) found.push(named.text);
-    ts.forEachChild(node, visit);
+    if (named && ts.isStringLiteralLikeNode(named)) found.push(named.text);
+    node.forEachChild(visit);
     for (const doc of node.jsDoc ?? []) visit(doc);
   };
-  visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true));
+  visit(parseSource({ file, source }));
   return found;
 };
 
