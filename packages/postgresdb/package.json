@@ -32,7 +32,7 @@
     "@ttoss/config": "^4.0.1",
     "@ttoss/postgresdb-cli": "^0.9.0",
     "@types/jest": "^30.0.0",
-    "@types/node": "^26.6.4",
+    "@types/node": "^26.6.12",
     "jest": "^30.5.2",
     "tsdown": "^0.23.11",
     "typescript": "~7.1.2"
