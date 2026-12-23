@@ -7,6 +7,7 @@ import {
 import { failIngestion } from './documentIngestionCore';
 import { runIngestion } from './documentIngestionPipeline';
 import {
+  attemptOnly,
   ingestionQueue,
   toIngestionTask,
   wakeIngestions,
@@ -47,7 +48,11 @@ const parkUntilCallback = async (args: {
   const { attempt, item } = args;
   const doc = await findOwnedDocument({ attempt });
   if (!doc || (await failOverdueConversion(doc))) return;
-  await retryItem({ item, availableAt: conversionDeadline(doc) });
+  await retryItem({
+    item,
+    availableAt: conversionDeadline(doc),
+    payload: attemptOnly(item.payload),
+  });
   if (await awaitsCallback({ attempt })) return;
   await wakeIngestions({ docId: attempt.docId });
 };
@@ -78,6 +83,7 @@ registerQueue({
       error: DOCUMENT_FAILURES.INGESTION_FAILED,
     });
   },
+  failedPayload: attemptOnly,
   worker: {
     batch: () => {
       return WORKER_BATCH;

@@ -60,7 +60,10 @@ export const retryItem = async (args: {
   availableAt: Date;
   /** Recorded when this attempt failed; omitted, the attempt costs nothing. */
   failure?: { failures: number; error: StoredError };
+  /** What the item keeps of its payload; all of it when omitted. */
+  payload?: Record<string, unknown>;
 }): Promise<boolean> => {
+  const { payload } = args;
   return updateHeld({
     item: args.item,
     values: {
@@ -68,6 +71,7 @@ export const retryItem = async (args: {
       leaseExpiresAt: null,
       availableAt: args.availableAt,
       ...args.failure,
+      ...(payload && { payload }),
     },
   });
 };
