@@ -71,7 +71,7 @@ const surfaceOf = (event: object): 'dm' | 'channel' | null => {
   );
 };
 
-const parse = (raw: object): InboundMessage | null => {
+const parse = ({ raw }: { raw: object }): InboundMessage | null => {
   const event = recordAt({ value: raw, key: 'event' });
   const user = textAt({ value: event, key: 'user' });
   const ts = textAt({ value: event, key: 'ts' });
@@ -123,7 +123,13 @@ const surface = (args: {
       // `chat.postMessage` takes a user's id as the channel of their direct
       // messages.
       const [, channel] = target.place.split(':');
-      return [{ channel, thread_ts: target.thread, text }];
+      return [
+        {
+          channel,
+          ...(target.thread !== '' && { thread_ts: target.thread }),
+          text,
+        },
+      ];
     },
     post: async ({ channel, payload }) => {
       const answer = await call({
@@ -192,7 +198,7 @@ const webhook = (signingSecret: string): ChannelTransport => {
   return {
     type: 'webhook',
     url: 'app',
-    receive: (request) => {
+    receive: ({ request }) => {
       if (!verifies({ request, signingSecret })) {
         return { type: 'rejected', status: 401 };
       }
@@ -204,9 +210,9 @@ const webhook = (signingSecret: string): ChannelTransport => {
       const event = recordAt({ value: raw, key: 'event' });
       return {
         type: 'events',
-        routingKey: textAt({ value: raw, key: 'team_id' }) ?? '',
         events: [
           {
+            routingKey: textAt({ value: raw, key: 'team_id' }) ?? '',
             dedupeKey: textAt({ value: raw, key: 'event_id' }) ?? '',
             orderKey: textAt({ value: event, key: 'channel' }) ?? '',
             raw: Object(raw),
@@ -254,7 +260,7 @@ export const slackChannel = (args: {
       },
     ],
     configKeys: [
-      { name: 'reaction', schema: { type: 'string' }, actions: ['agent'] },
+      { name: 'reaction', schema: { type: 'string' }, actions: ['oneshot'] },
       {
         name: 'suggested_prompts',
         schema: { type: 'array', items: { type: 'string' } },
@@ -263,6 +269,12 @@ export const slackChannel = (args: {
     ],
     transports: [webhook(signingSecret)],
     parse,
+    handle: ({ config }) => {
+      const { reaction } = config;
+      return typeof reaction === 'string'
+        ? { type: 'answer', oneshot: { mode: 'react', emoji: reaction } }
+        : { type: 'answer' };
+    },
     connection: connection(call),
   };
 };

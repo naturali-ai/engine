@@ -39,6 +39,8 @@ const STORAGE_CHECK = /\bassert(?:StorageQuota|CorpusWriteQuotas)\(/;
 
 /** Writers that check nothing themselves, each with who answers for them. */
 const CHECKED_ELSEWHERE = {
+  'lib/channelMedia.ts':
+    "a contact's media, deleted once read: it stays in no project",
   'lib/chunking.ts': 'the chunks of a document whose writer checked',
   'lib/documentContent.ts': 'the content of a document whose writer checked',
   'lib/documents.ts':

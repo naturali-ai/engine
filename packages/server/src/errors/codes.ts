@@ -836,6 +836,21 @@ export const ERROR_CODES = {
     description:
       'The channel `kind` is not one this deployment connects. `meta.kinds` lists those it does.',
   },
+  CHANNEL_PROVIDER_UNAVAILABLE: {
+    httpStatus: 502,
+    description:
+      'The channel’s provider did not take an answer: it gave no response, or asked to try again. Recorded on `channels.delivery_failed` once the resends are over; `meta.provider_status` is the status it gave, null for none.',
+  },
+  CHANNEL_POST_REJECTED: {
+    httpStatus: 502,
+    description:
+      'The channel’s provider refused an answer for good, so it was not resent. Recorded on `channels.delivery_failed`; `meta.provider_status` is the status it gave.',
+  },
+  CHANNEL_TURN_UNANSWERED: {
+    httpStatus: 504,
+    description:
+      'A channel’s turn waited on tool outputs that no client submitted in time, so the contact read the channel’s error line.',
+  },
   CHANNEL_ALREADY_CONNECTED: {
     httpStatus: 409,
     description:
@@ -1026,7 +1041,8 @@ export const ERROR_CODES = {
   },
   HOOK_PAYLOAD_TOO_LARGE: {
     httpStatus: 413,
-    description: 'The inbound hook request body exceeds the 1 MiB limit.',
+    description:
+      'The inbound hook request body exceeds its limit: 4 MiB for a channel, 1 MiB for any other hook.',
   },
   HOOK_INVALID_JSON: {
     httpStatus: 400,

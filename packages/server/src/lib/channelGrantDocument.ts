@@ -1,12 +1,17 @@
 import { db } from '../db';
 import type { PolicyDocument } from './iam';
+import { projectSrn } from './srnNames';
 import { startCheck } from './startActions';
+
+/** What a turn in a session takes (`gateGenerationStart`). */
+const SESSION_TURN_ACTION = 'agents:SendSessionMessage';
 
 type ActionRow = { agentPublicId: string | null };
 
 /**
  * What a channel may do: start each agent that it, its active routes or an
- * address of its kind names, and nothing else. `null` once it is deleted.
+ * address of its kind names, by itself or in a session the channel opened, and
+ * nothing else. `null` once it is deleted.
  */
 export const channelGrantDocument = async (
   publicId: string
@@ -32,20 +37,32 @@ export const channelGrantDocument = async (
       return agentPublicId === null ? [] : [agentPublicId];
     })
   );
-  return {
-    statement: await Promise.all(
-      [...agentIds].map(async (id) => {
-        const { action, resource } = await startCheck({
-          type: 'agent',
-          id,
-          projectPublicId: channel.project.publicId,
-        });
-        return {
+  const projectPublicId = channel.project.publicId;
+  const statements = await Promise.all(
+    [...agentIds].map(async (id) => {
+      const { action, resource } = await startCheck({
+        type: 'agent',
+        id,
+        projectPublicId,
+      });
+      return [
+        { effect: 'Allow' as const, action: [action], resource: [resource] },
+        {
           effect: 'Allow' as const,
-          action: [action],
-          resource: [resource],
-        };
-      })
-    ),
-  };
+          action: [SESSION_TURN_ACTION],
+          resource: [
+            `${projectSrn({
+              projectId: projectPublicId,
+              type: 'session',
+              parent: { type: 'agent', id },
+            })}/*`,
+          ],
+          condition: {
+            StringEquals: { 'iam:SystemTag/channel': publicId },
+          },
+        },
+      ];
+    })
+  );
+  return { statement: statements.flat() };
 };

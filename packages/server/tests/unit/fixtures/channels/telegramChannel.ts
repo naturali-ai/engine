@@ -62,7 +62,11 @@ const surfaceOf = (args: {
   return args.message.is_topic_message === true ? 'topic' : 'group';
 };
 
-const parse = (raw: object): InboundMessage | PlaceMoved | null => {
+const parse = ({
+  raw,
+}: {
+  raw: object;
+}): InboundMessage | PlaceMoved | null => {
   const message = recordAt({ value: raw, key: 'message' });
   const chat = recordAt({ value: message, key: 'chat' });
   const from = recordAt({ value: message, key: 'from' });
@@ -220,7 +224,10 @@ const surfaces = (send: Send): ChannelDefinition['surfaces'] => {
  * What a webhook of the deployment is registered with: it names the bot and
  * proves the caller without reading a stored credential.
  */
-const secretTokenOf = (args: { webhookKey: string; botId: string }): string => {
+export const telegramSecretToken = (args: {
+  webhookKey: string;
+  botId: string;
+}): string => {
   const signature = crypto
     .createHmac('sha256', args.webhookKey)
     .update(args.botId)
@@ -232,10 +239,10 @@ const webhook = (webhookKey: string): ChannelTransport => {
   return {
     type: 'webhook',
     url: 'channel',
-    receive: ({ headers, body }) => {
+    receive: ({ request: { headers, body } }) => {
       const presented = headers['x-telegram-bot-api-secret-token'] ?? '';
       const botId = presented.split('_')[0];
-      if (!sameSecret(presented, secretTokenOf({ webhookKey, botId }))) {
+      if (!sameSecret(presented, telegramSecretToken({ webhookKey, botId }))) {
         return { type: 'rejected', status: 401 };
       }
       const raw: unknown = JSON.parse(body.toString('utf8'));
@@ -243,9 +250,9 @@ const webhook = (webhookKey: string): ChannelTransport => {
       const chat = recordAt({ value: message, key: 'chat' });
       return {
         type: 'events',
-        routingKey: botId,
         events: [
           {
+            routingKey: botId,
             dedupeKey: textAt({ value: raw, key: 'update_id' }) ?? '',
             orderKey: textAt({ value: chat, key: 'id' }) ?? '',
             raw: Object(raw),
@@ -300,7 +307,7 @@ const connection = (args: {
         method: 'setWebhook',
         payload: {
           url: `${webhookUrl}/${channel.id}`,
-          secret_token: secretTokenOf({ webhookKey, botId }),
+          secret_token: telegramSecretToken({ webhookKey, botId }),
           allowed_updates: ['message'],
         },
       });

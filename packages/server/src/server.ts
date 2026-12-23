@@ -8,6 +8,7 @@ import { initializeDatabase, logDatabaseConnectionError } from './db';
 import { startAuditRetentionScheduler } from './lib/auditScheduler';
 import { stopOnSignal } from './lib/backgroundStop';
 import { loadBootConfigOrExit } from './lib/bootConfig';
+import { startChannelRetentionScheduler } from './lib/channelRetention';
 import { startContentRetentionScheduler } from './lib/contentRetentionScheduler';
 import { startDecisionsScheduler } from './lib/decisionsScheduler';
 import { startEvalReaper } from './lib/evaluationWorker';
@@ -89,6 +90,9 @@ const startServer = async () => {
     // trace_content_retention_days is purged on a daily tick. Projects that
     // leave the window null are skipped — retention is opt-in.
     startContentRetentionScheduler();
+    // Deletes the keys of channel events and the outcomes of answers settled
+    // over 30 days ago. Nothing runs where the channel modules are off.
+    startChannelRetentionScheduler();
     // Deletes files past their `expires_at`; reads already treat them as gone.
     startFileExpiryScheduler();
     // Start the daily storage-metering snapshot (one `storage` usage event per

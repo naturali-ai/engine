@@ -1,14 +1,10 @@
 import { DomainError } from 'src/errors';
-import { registerChannelKind } from 'src/lib/channelRegistry';
 
 import { authenticatedTestClient } from '../../testClient';
 import { setupProjectWithUsers, testGrant } from '../bootstrap';
 import { secretSentinel } from '../secretSentinel';
+import { providerAnswer, registerFixtureKinds } from './fixtureKinds';
 import type { ProviderCall } from './providerPayload';
-import { slackChannel } from './slackChannel';
-import { telegramChannel } from './telegramChannel';
-
-export const SLACK_SIGNING_SECRET = 'slack-signing-secret';
 
 export type ProviderRequest = { method: string; payload: object };
 
@@ -19,61 +15,33 @@ export type ProviderRequest = { method: string; payload: object };
  */
 export const connectFixtureKinds = () => {
   const requests: ProviderRequest[] = [];
-  const refused = new Set<string>();
-
-  const answers: Record<string, (token: string) => Record<string, unknown>> = {
-    'auth.test': (token) => {
-      return { ok: true, team_id: token.split('*')[0], user_id: 'UBOT' };
-    },
-    getMe: (token) => {
-      const id = token.split(':')[0];
-      return {
-        ok: true,
-        result: {
-          id: Number(id),
-          username: `bot${id}`,
-          can_join_groups: !token.includes('nogroups'),
-        },
-      };
-    },
-  };
+  const refusals = new Map<string, () => Error>();
 
   const call: ProviderCall = async ({ method, token, payload }) => {
     requests.push({ method, payload });
-    if (refused.has(method)) {
-      throw new DomainError(
-        'VALIDATION_FAILED',
-        `The provider refused '${method}'.`
-      );
-    }
-    return answers[method]?.(token) ?? { ok: true, result: true };
+    const refusal = refusals.get(method);
+    if (refusal) throw refusal();
+    return providerAnswer({ method, token });
   };
-
-  const disconnect = [
-    registerChannelKind(
-      slackChannel({ call, signingSecret: SLACK_SIGNING_SECRET })
-    ),
-    registerChannelKind(
-      telegramChannel({
-        call,
-        webhookKey: 'telegram-webhook-key',
-        webhookUrl: 'https://example.com/hooks',
-      })
-    ),
-  ];
 
   return {
     requests,
     /** Makes the provider refuse a method until `allow`. */
-    refuse: (method: string) => {
-      refused.add(method);
+    refuse: (
+      method: string,
+      refusal: () => Error = () => {
+        return new DomainError(
+          'VALIDATION_FAILED',
+          `The provider refused '${method}'.`
+        );
+      }
+    ) => {
+      refusals.set(method, refusal);
     },
     allow: (method: string) => {
-      refused.delete(method);
+      refusals.delete(method);
     },
-    disconnect: () => {
-      for (const remove of disconnect) remove();
-    },
+    disconnect: registerFixtureKinds(call),
   };
 };
 

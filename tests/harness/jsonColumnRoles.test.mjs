@@ -50,6 +50,7 @@ const ROLES = {
     'ChannelDelivery.error',
     'ChannelDelivery.payload',
     'ChannelInbound.error',
+    'ChannelInbound.turn',
     'ChannelInbound.raw',
     'ChannelRoute.action',
     'ChannelRoute.match',

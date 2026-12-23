@@ -76,8 +76,11 @@ export type Queue = UnlimitedQueue | LimitedQueue;
 
 type ConsumerBase = {
   handle: (args: { item: QueueItem }) => Promise<void>;
-  /** The wait before the next attempt, after `failures` failed ones. */
-  retryDelayMs: (args: { failures: number }) => number;
+  /** The wait before the next attempt, after `failures` failed ones and `error`, the latest. */
+  retryDelayMs: (args: {
+    failures: number;
+    error: StoredError | null;
+  }) => number;
   /** A claim reached the database, whether or not it found an item. */
   onPolled?: (args: { at: number }) => void;
   /** The item is done and gone. */

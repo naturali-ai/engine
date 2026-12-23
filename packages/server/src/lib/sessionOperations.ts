@@ -13,6 +13,7 @@ import {
 import { mapGeneratedTurn } from './generatedTurn';
 import { requireCallerActor } from './generationAttribution';
 import { sessionIncludes } from './sessionAccessor';
+import { isSessionBusy } from './sessionBusy';
 import { triggerOrScheduleGeneration } from './sessionDelayHelpers';
 import { emitGenerationStarted } from './sessionGenerationHelpers';
 import {
@@ -21,8 +22,6 @@ import {
 } from './sessionMessageHelpers';
 import { stableDigest } from './stableDigest';
 import type { WorkAuthority } from './workAuthority';
-
-const GENERATING_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
 
 // ── In-memory abort controller map ───────────────────────────────────────
 // Key: `${agentId}#${sessionId}` — one controller per session.
@@ -58,22 +57,16 @@ export const findSessionRecord = async (args: {
  * Abort any in-flight generation and check the DB-based concurrency guard.
  * Returns `'already_generating'` if the caller should bail out, `null` otherwise.
  */
-const checkConcurrency = (args: {
+const checkConcurrency = async (args: {
   sessionKey: string;
   session: InstanceType<(typeof db)['Session']>;
-}): 'already_generating' | null => {
+}): Promise<'already_generating' | null> => {
   const hadExistingController = sessionAbortControllers.has(args.sessionKey);
   abortSessionGeneration(args.sessionKey);
   if (hadExistingController) {
     return null;
   }
-  if (args.session.generatingAt) {
-    const elapsed = Date.now() - new Date(args.session.generatingAt).getTime();
-    if (elapsed < GENERATING_TIMEOUT_MS) {
-      return 'already_generating';
-    }
-  }
-  return null;
+  return (await isSessionBusy(args.session)) ? 'already_generating' : null;
 };
 
 /**
@@ -166,7 +159,7 @@ export const generateSessionResponse = async (args: {
   await checkSessionExpiry(session);
 
   const sessionKey = `${args.agentId}#${args.sessionId}`;
-  const concurrencyResult = checkConcurrency({ sessionKey, session });
+  const concurrencyResult = await checkConcurrency({ sessionKey, session });
   if (concurrencyResult) {
     throw new DomainError(
       'GENERATION_ALREADY_IN_PROGRESS',

@@ -72,9 +72,48 @@ A channel's `default`, a [channel route](./channel-routes.md) and an [address](.
 
 ### What a channel may do
 
-A channel carries no `policy_ids`. Its [grant](./iam.md#grant-and-caps) is derived: `agents:CreateAgentGeneration` on the agents its `default`, its active routes and the project's addresses of its `kind` name, read at each start. An agent it stops naming is refused from the next message on. The agent then acts under its own [execution identity](./agents.md#execution-identity).
+A channel carries no `policy_ids`. Its [grant](./iam.md#grant-and-caps) is derived: `agents:CreateAgentGeneration` on the agents its `default`, its active routes and the project's addresses of its `kind` name, and `agents:SendSessionMessage` on the sessions it opened with them, read at each start. An agent it stops naming is refused from the next message on. The agent then acts under its own [execution identity](./agents.md#execution-identity).
 
 Writing an agent into a channel, a route or an address requires holding `agents:CreateAgentGeneration` on it, else `403 ACTION_NOT_HELD` ([the writer rule](./iam.md#the-writer-rule)).
+
+`${iam:ActorId}` in the agent's policy is the [actor](./actors.md) of who wrote the message, in a place several people share too. A `run_as: caller` agent is refused every tool that asks a permission.
+
+### From a message to its answer
+
+An accepted message is always answered, deliberately left unanswered, or failed with the contact and the project told, whatever happens to the server.
+
+1. The provider's event is stored before the provider is told it arrived. A redelivered event, or a second event about one message, starts nothing.
+2. It is given to what answers it. A message whose agent keeps a dialogue takes its place in the conversation: an [address](./addresses.md), its thread and the agent.
+3. A conversation runs one turn at a time. What arrives during a turn is answered after it, and messages one author left waiting get one turn.
+4. The answer is stored with the session message it carries, then sent, split where it is longer than the provider takes. One the provider does not take is resent up to 3 times, waiting 1, 4 and 16 seconds, or as long as the provider asks; one asking for more than a minute, or refused for good, ends the resends.
+
+Work a stopped server left is taken over by another:
+
+| Stopped | What the contact reads |
+| --- | --- |
+| Before or during the turn | One answer: the turn runs again, up to 3 times in all, so a tool it had called may be called twice |
+| After the turn, before the send | One answer, the one the turn gave |
+| After the provider took the answer, before that was recorded | The answer, twice where the provider takes no idempotency key. Never none |
+
+### When no answer comes
+
+| Reason | What the contact reads | Event |
+| --- | --- | --- |
+| A quota, an unpayable spend, a pause or an admission refusal | The neutral line, in the action's `language` (English, Portuguese or Spanish) | `channels.turn_refused` |
+| The turn cannot start for another reason, such as a deleted agent | `on_error_text`, else the neutral line | `channels.turn_refused` |
+| The turn fails, or its attempts end | `on_error_text`, else the neutral line | `generations.failed` |
+| The turn waits on a client's tool outputs past `CHANNEL_PAUSED_TURN_TIMEOUT_MS` | `on_error_text`, else the neutral line; the answer still follows if the outputs come later | `generations.requires_action` |
+| The provider refuses the answer | Nothing | `channels.delivery_failed` |
+
+### Sessions of a channel
+
+A conversation keeps one open [session](./sessions.md) with its agent, whose actor is the person's own, or one minted for a place several people share; each message there names its author. A session that expired is replaced and the conversation keeps its actor. [`GET /sessions?system_tags=channel:chan_…`](/docs/api/sessions/list-sessions) lists a channel's sessions, `address:addr_…` an address's.
+
+A turn the API starts on such a session is not sent to the contact. What an [approval](./decisions.md) asked by a contact's turn leads to is.
+
+### Media
+
+A photo, a voice message or a PDF reaches the agent as text, read by the project's [ingestion rules](./ingestion-rules.md), and is deleted once read. Without a rule that reads it, or above 25 MB, the contact is asked to write instead.
 
 ### Warnings
 
@@ -102,20 +141,44 @@ A `channel` [formation resource](./formations.md#resource-declaration) takes the
 | Event | When |
 | --- | --- |
 | `channels.message_received` | The channel accepted a message, before anything answers it |
+| `channels.turn_refused` | An accepted message started no turn; `error.code` says what refused it |
 | `channels.delivery_failed` | An answer was resent until the channel gave up |
 | `sessions.created` | A new dialogue opened: its session names the channel and the address in `system_tags.channel` and `system_tags.address` |
 
-A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a failed delivery adds `attempts` and `error`. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
+A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a refused turn adds `error`, a failed delivery `attempts` and `error`. `address_id` and `session_id` are null for an action that keeps neither. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
 
 ### Deleting a channel
 
 [`DELETE /channels/{channel_id}`](/docs/api/channels/delete-channel) disconnects it at the provider and deletes its routes, its conversations with their sessions, the actors created for them and the messages stored from the provider. Addresses stay: they belong to the project.
+
+### Adding a kind
+
+A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`) and its line in `channelRegistry.ts`. It states how to verify, parse and post; the shared flow owns storing, ordering, retrying and announcing.
+
+| Seam | What the kind states |
+| --- | --- |
+| `transports[].receive` | Verifies the request and names its events: `routingKey` (the account), `dedupeKey` (the event) and `orderKey`, the same for every event of one conversation. It calls no provider. Webhooks arrive at `/hooks/channels/{kind}`, or `/hooks/channels/{kind}/{channel_id}` for one URL per channel |
+| `transports[].run` | A socket: `onEvent` stores an event, and `saveResumeState` waits for every one before it |
+| `parse` | Reads a stored event, in a worker: it may decrypt or call the provider |
+| `handle` | What its own `config` keys make of a message: ignore it, answer a text, or change what the agent reads, its tool context and how a `oneshot` replies |
+| `surfaces[].conversation.start` | Opens a thread. It may run twice for one message, so it answers the thread already there where the provider can tell |
+| `render` | The answer in the kind's markup, with its citations; the flow then splits it at `textLimit` |
+| `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones |
+| `surfaces[].post` | Sends one request. It passes `idempotencyKey` on where the provider takes one, and throws `postRefused` (`channelPost.ts`) with the provider's status and `Retry-After` |
+
+Only the delivery worker calls `post` (`tests/harness/channelDelivery.test.mjs`). A connected kind needs a driver in `tests/unit/fixtures/channels/kindDrivers.ts`, and the crash tests then run for it.
+
+A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestrations/get-queue-stats): `queues` lists `channel_inbound`, `channel_turns` and `channel_deliveries` with their depth, the age of the oldest item and the failures.
 
 ## Configuration
 
 | Environment Variable | Required | Description |
 | --- | --- | --- |
 | `NATURALI_ENGINE_CHANNELS_ENABLED` | No | `true` builds in channels, channel routes and addresses. Unset or `false`, their endpoints, MCP tools, actions, resource types, formation type and events are absent, and the deployment may [register](./iam.md#deployment-registered-actions) modules of its own under those names. Any other value fails the boot |
+| `CHANNEL_WORKER_DISABLED` | No | `true` keeps this process from handling channel messages, for an API tier beside a worker fleet |
+| `CHANNEL_WORKER_INTERVAL_MS` | No | How often each process looks for channel work it was not told of. Default `1000` |
+| `CHANNEL_DELIVERY_RETRY_BASE_MS` | No | The wait before the first resend of an answer; each further wait is four times the last. Default `1000` |
+| `CHANNEL_PAUSED_TURN_TIMEOUT_MS` | No | How long a contact waits on a client's tool outputs before reading the error line. Default `600000` |
 
 ## Examples
 

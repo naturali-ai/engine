@@ -216,6 +216,26 @@
         }
       ]
     },
+    "CHANNEL_POST_REJECTED": {
+      "http_status": 502,
+      "hint": "Check the channel’s credentials and `meta.provider_status`; PATCH /api/v1/channels/{channel_id} replaces the credentials.",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/channels/{channel_id}"
+        }
+      ]
+    },
+    "CHANNEL_PROVIDER_UNAVAILABLE": {
+      "http_status": 502,
+      "hint": "Check the provider’s status; the answer itself is in the session of the event.",
+      "routes": []
+    },
+    "CHANNEL_TURN_UNANSWERED": {
+      "http_status": 504,
+      "hint": "Submit the tool outputs sooner, or give the agent tools the server runs.",
+      "routes": []
+    },
     "CHAT_NOT_FOUND": {
       "http_status": 400,
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",

@@ -18,6 +18,7 @@ import {
 import { windowOf } from './conversationWindow';
 import { generationPrincipal } from './embeddingAdmission';
 import { emitResourceEvent } from './eventBus';
+import { turnStoring } from './generatedTurnHook';
 import {
   readGenerationProvenance,
   storedProvenance,
@@ -257,6 +258,14 @@ const storeGeneratedTurn = async (args: {
       withoutReplayed: true,
     }),
     embedAs: await generationPrincipal({ generationId: args.generationId }),
+    within: (transaction) => {
+      return turnStoring({
+        generationId: args.generationId,
+        content,
+        citations: args.output?.citations?.citations ?? [],
+        transaction,
+      });
+    },
   });
 
   if (!message) {
