@@ -327,8 +327,8 @@ A column's role decides its type:
 `JSONB` stores an object with its keys sorted, so a schema written
 `{ reasoning, answer }` reads back `{ answer, reasoning }`. `JSON` keeps the text
 as written but has no `jsonb_*` function, so a server query reads any of these
-columns through `asJsonb` / `jsonbFn` (`packages/server/src/lib/jsonbQuery.ts`),
-which cast it to `jsonb`.
+columns through `jsonbFn` (`packages/server/src/lib/jsonbQuery.ts`),
+which casts it to `jsonb`.
 
 `tests/harness/jsonColumnRoles.test.mjs` classifies every column and fails on an
 unclassified one, on a type its role contradicts, and on a `jsonb_*` call outside
