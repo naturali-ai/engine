@@ -1,6 +1,7 @@
 import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../../db';
+import type { Transaction } from '../dbTransaction';
 import { leaseExpiry } from '../leases';
 import type { StoredError } from '../storedError';
 import type { LimitedQueue, Queue, QueueClaim } from './types';
@@ -31,8 +32,13 @@ const updateHeld = async (args: {
 /** Each settlement answers whether the caller still held the item. */
 export const completeItem = async (args: {
   item: QueueClaim;
+  /** Ends the item together with what it leaves, such as the next item. */
+  transaction?: Transaction;
 }): Promise<boolean> => {
-  const deleted = await db.QueueItem.destroy({ where: heldBy(args.item) });
+  const deleted = await db.QueueItem.destroy({
+    where: heldBy(args.item),
+    transaction: args.transaction,
+  });
   return deleted > 0;
 };
 
@@ -76,8 +82,11 @@ export const retryItem = async (args: {
 export const startEffect = async (args: {
   queue: LimitedQueue;
   item: QueueClaim;
+  /** What the item keeps of its payload from here on; all of it when omitted. */
+  payload?: Record<string, unknown>;
 }): Promise<void> => {
-  const values = { effectStartedAt: new Date() };
+  const { payload } = args;
+  const values = { effectStartedAt: new Date(), ...(payload && { payload }) };
   if (await updateHeld({ item: args.item, values })) return;
   throw new Error(
     `An item of queue '${args.queue.name}' was taken by another worker.`
@@ -119,6 +128,12 @@ export const recordLastFailure = async (args: {
 /** Ends the item as failed: never claimed again, kept as the record. */
 export const failItem = async (args: {
   item: QueueClaim;
+  /** What the record keeps of the payload; all of it when omitted. */
+  payload?: Record<string, unknown>;
 }): Promise<boolean> => {
-  return updateHeld({ item: args.item, values: { failedAt: new Date() } });
+  const { item, payload } = args;
+  return updateHeld({
+    item,
+    values: { failedAt: new Date(), ...(payload && { payload }) },
+  });
 };

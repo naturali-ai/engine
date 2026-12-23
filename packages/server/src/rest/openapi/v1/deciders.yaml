@@ -319,6 +319,7 @@ paths:
         - API_KEY_PROJECT_SCOPE
         - DECIDER_HAS_DEPENDENTS
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
@@ -1379,6 +1380,7 @@ paths:
         - DECISION_NOT_PENDING
         - DECISION_PRODUCER_OWNED
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
