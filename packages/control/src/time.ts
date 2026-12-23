@@ -7,6 +7,15 @@ export const isCanonicalTime = (value: unknown): value is string => {
   return !Number.isNaN(date.getTime()) && date.toISOString() === value;
 };
 
+/** The host writes every time, so another form is its defect and no data. */
+export const requireTimes = (times: (string | null)[]): void => {
+  for (const time of times) {
+    if (time !== null && !isCanonicalTime(time)) {
+      throw new RangeError('a time is written YYYY-MM-DDTHH:MM:SS.sssZ');
+    }
+  }
+};
+
 /** `undefined` when the result leaves the years a canonical time can write. */
 export const addSeconds = (args: {
   time: string;

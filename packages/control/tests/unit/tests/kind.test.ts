@@ -1,15 +1,21 @@
-import fs from 'node:fs';
-import path from 'node:path';
-
 import {
   authorize,
   canonicalJson,
   type JsonObject,
   type JsonValue,
-  type Kind,
   validateConfig,
   validateKind,
 } from 'src/index';
+
+import {
+  accepted,
+  bind,
+  change,
+  FOUR_EYES_CONFIG,
+  kindJson,
+  readJson,
+  RESTOCK_CONFIG,
+} from '../fixtures/kinds';
 
 type Refusal = {
   name: string;
@@ -19,91 +25,12 @@ type Refusal = {
   problem: { code: string; at: string };
 };
 
-const readJson = (file: string) => {
-  return JSON.parse(
-    fs.readFileSync(path.join(__dirname, '../../../conformance', file), 'utf-8')
-  );
-};
-
-const kindJson = (name: string): JsonObject => {
-  return readJson(`kinds/${name}.json`);
-};
-
 const refusals: Refusal[] = readJson('kind-refusals.json');
-
-/** The object or list that holds what a pointer names, and its last step. */
-const locate = (root: JsonObject, pointer: string) => {
-  const steps = pointer.split('/').slice(1);
-  const last = (steps.pop() ?? '').replace('~1', '/').replace('~0', '~');
-  let holder = root;
-  for (const step of steps) {
-    const next = (holder[step] ??= {});
-    holder = next as JsonObject;
-  }
-  return { holder, last };
-};
-
-const change = (args: {
-  kind: string;
-  set?: Record<string, JsonValue>;
-  remove?: string[];
-}): JsonObject => {
-  const kind = kindJson(args.kind);
-  for (const [pointer, value] of Object.entries(args.set ?? {})) {
-    const { holder, last } = locate(kind, pointer);
-    holder[last] = value;
-  }
-  for (const pointer of args.remove ?? []) {
-    const { holder, last } = locate(kind, pointer);
-    delete holder[last];
-  }
-  return kind;
-};
 
 const found = (kind: JsonValue) => {
   return validateKind(kind).problems.map(({ code, at }) => {
     return { code, at };
   });
-};
-
-const accepted = (json: JsonValue): Kind => {
-  const { kind, problems } = validateKind(json);
-  expect(problems).toEqual([]);
-  if (!kind) throw new Error('the kind was refused');
-  return kind;
-};
-
-const bind = (id: string, type = 'user') => {
-  return [{ type, id }];
-};
-
-const RESTOCK_CONFIG = {
-  subject: 'store:1',
-  min: 5,
-  restock_level: 10,
-  target: 20,
-  lead_time: 3600,
-  max_silence: 600,
-  roles: {
-    meter: bind('m', 'service'),
-    buyer: bind('b', 'agent'),
-    reviewer: bind('r'),
-    provisioner: bind('p'),
-  },
-};
-
-const FOUR_EYES_CONFIG = {
-  subject: 'repo:1',
-  n: 2,
-  ttl: 60,
-  confirm_within: 60,
-  roles: {
-    proposer: bind('ana'),
-    approver: [...bind('ana'), ...bind('bia')],
-    executor: bind('x', 'agent'),
-    meter: bind('m', 'service'),
-    provisioner: bind('p'),
-  },
 };
 
 describe('validateKind', () => {
@@ -165,7 +92,7 @@ describe('validateKind', () => {
     );
   });
 
-  test.each<JsonValue>([1, 10 ** 9, { var: 'memory.open_action' }])(
+  test.each<JsonValue>([1, 10 ** 9, { var: 'config.min' }])(
     'accepts a deadline of %j',
     (after) => {
       accepted(
@@ -176,6 +103,37 @@ describe('validateKind', () => {
       );
     }
   );
+
+  test('an actor reads the time as it likes', () => {
+    const rows = '/machine/states/review_overdue/on/settle/rows/0';
+    const at = { time_add: [{ var: 'now' }, 60] };
+    accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/memory/schema/properties/at': {},
+          '/memory/initial/at': '',
+          [`${rows}/set`]: { at },
+        },
+      })
+    );
+  });
+
+  test.each<JsonValue>([
+    { var: 'now' },
+    { '>=': [{ var: 'now' }, { var: 'memory.entered_at' }] },
+  ])('a clock keeps %j', (expression) => {
+    accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/memory/schema/properties/at': {},
+          '/memory/initial/at': '',
+          '/machine/states/normal/on/tick/rows/1/set': { at: expression },
+        },
+      })
+    );
+  });
 
   test.each(['tick', 'resolve'])('a confirm of %s that ends', (event) => {
     const state = (to: string) => {

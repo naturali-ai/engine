@@ -1,0 +1,365 @@
+import { evaluate } from '../expr/evaluate';
+import { isJsonObject, type JsonObject, type JsonValue } from '../json';
+import { CLOSE, hasRole } from '../kind/authorize';
+import { own } from '../kind/machine';
+import type { Kind, KindInput } from '../kind/types';
+import { addSeconds } from '../time';
+import { attempt, DataFailure } from './failure';
+import type { Line, LineEvent, Observation, Seen } from './types';
+
+/** What the host asks for one input: the last reading of each stream. */
+export type InputQuery = {
+  subject: string;
+  name: string;
+  /** Applied before the last reading of a stream is taken. `null` for any. */
+  revision: string | null;
+  /** Who may have observed it, as the config binds the role. */
+  observers: JsonValue;
+  /** After `seen` in a stream, and from these times on. */
+  since: { recorded_at: string; observed_at: string | null; seen: Seen };
+  causation: string | null;
+};
+
+type InputStatus =
+  'expired' | 'missing' | 'ok' | 'redacted' | 'unreadable' | 'withdrawn';
+
+type Reading = {
+  observation: Observation;
+  status: InputStatus;
+  deadline: string | null;
+};
+
+export type ResolvedInput = {
+  name: string;
+  status: InputStatus;
+  /** The first time at which a reading it holds stops being `ok`. */
+  deadline: string | null;
+  chosen: string[];
+  /** When the first reading of the future comes to pass. */
+  arrives: string | null;
+  candidates: Observation[];
+  /** What the rule reads. It throws where the input is `unreadable`. */
+  read: () => JsonObject;
+};
+
+type Asking = { kind: Kind; line: Line; event: LineEvent };
+
+const MAX_STREAMS = 64;
+
+const asText = (value: JsonValue): string => {
+  if (typeof value === 'string' && value !== '') return value;
+  throw new DataFailure({ reason: 'evaluation_failed' });
+};
+
+const sinceOf = (
+  after: KindInput['after'],
+  line: Line
+): InputQuery['since'] | null => {
+  const opened = { recorded_at: line.created_at, observed_at: null, seen: {} };
+  if (after === 'line_opened') return opened;
+  if (after === 'last_action') {
+    if (!line.last_action) return null;
+    const { evaluated_at, seen } = line.last_action;
+    return { recorded_at: evaluated_at, observed_at: null, seen };
+  }
+  if (!line.last_settle) return opened;
+  const { evaluated_at, seen } = line.last_settle;
+  return { recorded_at: evaluated_at, observed_at: evaluated_at, seen };
+};
+
+const observersOf = (config: JsonObject, role: string): JsonValue => {
+  const bindings = own(config, 'roles');
+  return (isJsonObject(bindings) && own(bindings, role)) || [];
+};
+
+/** `null` when the input counts from an action, and there was none. */
+const queryOf = (args: Asking & { input: KindInput }): InputQuery | null => {
+  const { line, event, input } = args;
+  const since = sinceOf(input.after, line);
+  if (!since || (input.causation && !line.last_action)) return null;
+  const { config, memory } = line;
+  const { type, input: sent, principal } = event;
+  const scope: JsonObject = {
+    config,
+    memory,
+    generation: line.generation + 1,
+    event: { type, input: sent, principal },
+  };
+  const text = (expression: JsonValue) => {
+    return attempt({
+      rule_id: null,
+      run: () => {
+        return asText(evaluate({ expression, scope }));
+      },
+    });
+  };
+  const { subject, name, revision } = input.observation;
+  return {
+    subject: text(subject),
+    name,
+    revision: revision === undefined ? null : text(revision),
+    observers: observersOf(config, input.observer),
+    since,
+    causation: input.causation
+      ? `line:${line.line_id}:${line.last_action?.generation}`
+      : null,
+  };
+};
+
+/**
+ * What the host asks before a step, all in one `SELECT`: of each input that can
+ * be asked, the last reading of each of its streams, up to 65 streams.
+ */
+export const inputQueries = (args: Asking): Record<string, InputQuery> => {
+  if (args.event.type === CLOSE) return {};
+  return Object.fromEntries(
+    args.kind.inputs.flatMap((input) => {
+      try {
+        const query = queryOf({ ...args, input });
+        return query ? [[input.name, query]] : [];
+      } catch (error) {
+        // The step finds the same failure, and records it.
+        if (!(error instanceof DataFailure)) throw error;
+        return [];
+      }
+    })
+  );
+};
+
+/** Whether it was observed and recorded where the query counts from. */
+const isSince = (args: {
+  since: InputQuery['since'];
+  observation: Observation;
+}): boolean => {
+  const { since, observation } = args;
+  const { recorded_at, observed_at, stream_id, stream_seq } = observation;
+  return (
+    recorded_at >= since.recorded_at &&
+    (since.observed_at === null || observed_at >= since.observed_at) &&
+    stream_seq > (own(since.seen, stream_id) ?? 0)
+  );
+};
+
+const answers = (args: {
+  query: InputQuery;
+  observation: Observation;
+}): boolean => {
+  const { query, observation } = args;
+  const { revision, causation, since } = query;
+  return (
+    observation.subject === query.subject &&
+    observation.name === query.name &&
+    [null, observation.revision].includes(revision) &&
+    [null, observation.causation].includes(causation) &&
+    isSince({ since, observation })
+  );
+};
+
+export const earliest = (
+  times: (string | null | undefined)[]
+): string | null => {
+  const [first] = times
+    .filter((time) => {
+      return typeof time === 'string';
+    })
+    .sort();
+  return first ?? null;
+};
+
+/**
+ * A meter may run a little ahead, and a reading may be recorded between `now`
+ * and the query. Its stream was seen, so nothing else would wake the line.
+ */
+const arrivalOf = ({ observed_at, recorded_at }: Observation): string => {
+  return observed_at > recorded_at ? observed_at : recorded_at;
+};
+
+const deadlineOf = (
+  input: KindInput,
+  observation: Observation
+): string | null => {
+  const { max_age: seconds, age_from } = input;
+  const { observed_at, recorded_at, valid_until } = observation;
+  const time = age_from === 'observed' ? observed_at : recorded_at;
+  const aged =
+    seconds === undefined ? undefined : addSeconds({ time, seconds });
+  return earliest([valid_until, aged]);
+};
+
+const readingOf = (args: {
+  input: KindInput;
+  observation: Observation;
+  now: string;
+}): Reading => {
+  const { input, observation, now } = args;
+  const deadline = deadlineOf(input, observation);
+  const statusOf = (): InputStatus => {
+    if (observation.withdrawn_by !== null) return 'withdrawn';
+    if (observation.redacted) return 'redacted';
+    return deadline !== null && now >= deadline ? 'expired' : 'ok';
+  };
+  return { observation, status: statusOf(), deadline };
+};
+
+/** What a rule reads of one reading. Only what is `ok` has a value. */
+const viewOf = ({ observation, status, deadline }: Reading): JsonObject => {
+  const { revision, observed_at, recorded_at, observation_id, observer } =
+    observation;
+  return {
+    status,
+    ...(status === 'ok' ? { value: observation.value } : {}),
+    revision,
+    observed_at,
+    recorded_at,
+    deadline,
+    observation_id,
+    observer,
+  };
+};
+
+/** The last recorded first. The id settles a tie, so any order answers the same. */
+const byRecorded = (left: Observation, right: Observation): number => {
+  const keys = (observation: Observation) => {
+    return [observation.recorded_at, observation.observation_id];
+  };
+  const [time, id] = keys(left);
+  const [otherTime, otherId] = keys(right);
+  if (time !== otherTime) return time < otherTime ? 1 : -1;
+  if (id === otherId) return 0;
+  return id < otherId ? -1 : 1;
+};
+
+const pickAll = (readings: Reading[]) => {
+  const valid = readings.filter(({ status }) => {
+    return status === 'ok';
+  });
+  const status = (valid[0] ?? readings[0]).status;
+  return {
+    status,
+    chosen: readings,
+    deadline: earliest(
+      valid.map(({ deadline }) => {
+        return deadline;
+      })
+    ),
+    view: { status, value: readings.map(viewOf) },
+  };
+};
+
+const pick = (input: KindInput, readings: Reading[]) => {
+  if (input.pick === 'all' && readings.length > 0) return pickAll(readings);
+  const last = readings.find(({ status }) => {
+    return status !== 'withdrawn';
+  });
+  if (!last || input.pick === 'all') {
+    const status: InputStatus = 'missing';
+    return { status, chosen: [], deadline: null, view: { status } };
+  }
+  const { status, deadline } = last;
+  return { status, chosen: [last], deadline, view: viewOf(last) };
+};
+
+const unreadable = (args: {
+  name: string;
+  failure: DataFailure;
+  candidates: Observation[];
+}): ResolvedInput => {
+  return {
+    name: args.name,
+    status: 'unreadable',
+    deadline: null,
+    chosen: [],
+    arrives: null,
+    candidates: args.candidates,
+    read: () => {
+      throw args.failure;
+    },
+  };
+};
+
+const resolve = (
+  args: Asking & {
+    input: KindInput;
+    candidates: Observation[];
+    now: string;
+  }
+): ResolvedInput => {
+  const { kind, line, input, now } = args;
+  const query = queryOf(args);
+  const { name, observer: role } = input;
+  const candidates = args.candidates
+    .filter((observation) => {
+      return (
+        query !== null &&
+        answers({ query, observation }) &&
+        hasRole({
+          kind,
+          config: line.config,
+          role,
+          principal: observation.observer,
+        })
+      );
+    })
+    .sort(byRecorded);
+  if (candidates.length > MAX_STREAMS) {
+    return unreadable({
+      name,
+      failure: new DataFailure({ reason: 'candidates_exceeded' }),
+      // One more than fit: enough for an audit to find the same.
+      candidates: candidates.slice(0, MAX_STREAMS + 1),
+    });
+  }
+  const past = candidates.filter((observation) => {
+    return arrivalOf(observation) <= now;
+  });
+  const future = candidates.filter((observation) => {
+    return arrivalOf(observation) > now;
+  });
+  const { status, chosen, deadline, view } = pick(
+    input,
+    past.map((observation) => {
+      return readingOf({ input, observation, now });
+    })
+  );
+  return {
+    name,
+    status,
+    deadline,
+    arrives: earliest(future.map(arrivalOf)),
+    chosen: chosen.map(({ observation }) => {
+      return observation.observation_id;
+    }),
+    candidates,
+    read: () => {
+      return view;
+    },
+  };
+};
+
+/**
+ * Each input as the rule sees it at `now`. One that cannot be resolved fails
+ * only who reads it, so a person can still decide without the measurement.
+ */
+export const resolveInputs = (
+  args: Asking & { candidates: Record<string, Observation[]>; now: string }
+): ResolvedInput[] => {
+  if (args.event.type === CLOSE) return [];
+  return args.kind.inputs.map((input) => {
+    const candidates = own(args.candidates, input.name) ?? [];
+    try {
+      return resolve({ ...args, input, candidates });
+    } catch (error) {
+      if (!(error instanceof DataFailure)) throw error;
+      return unreadable({ name: input.name, failure: error, candidates: [] });
+    }
+  });
+};
+
+/** The inputs by name, each read only when an expression reaches it. */
+export const scopeOfInputs = (inputs: ResolvedInput[]): JsonObject => {
+  const scope: JsonObject = {};
+  for (const { name, read } of inputs) {
+    Object.defineProperty(scope, name, { enumerable: true, get: read });
+  }
+  return scope;
+};

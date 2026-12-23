@@ -7,7 +7,7 @@ import type { Kind, PrincipalKind } from './types';
 export type Principal = { type: string; id: string; kind: PrincipalKind };
 
 /** The one event no kind declares: it ends the line. */
-const CLOSE = 'close';
+export const CLOSE = 'close';
 
 const PRINCIPAL_KINDS = ['agent', 'human', 'service'];
 
@@ -17,6 +17,31 @@ const rolesThatSend = (kind: Kind, type: string): string[] => {
     if (type === CLOSE) return role.class === 'provisioner';
     return role.class === 'actor' && role.events?.includes(type);
   });
+};
+
+/** Whether the config binds the role to this principal, of a kind it takes. */
+export const hasRole = (args: {
+  kind: Kind;
+  config: JsonObject;
+  role: string;
+  principal: Principal;
+}): boolean => {
+  const { kind, config, role, principal } = args;
+  const kinds = kind.roles[role].principal_kind;
+  if (kinds && !kinds.includes(principal.kind)) return false;
+  const bindings = own(config, 'roles');
+  const holders = isJsonObject(bindings) ? own(bindings, role) : undefined;
+  return (
+    Array.isArray(holders) &&
+    holders.some((holder) => {
+      return (
+        isPrincipal(holder) &&
+        isJsonObject(holder) &&
+        holder.type === principal.type &&
+        holder.id === principal.id
+      );
+    })
+  );
 };
 
 /**
@@ -33,22 +58,8 @@ export const authorize = (args: {
   if (!isJsonObject(principal) || !PRINCIPAL_KINDS.includes(principal.kind)) {
     return 'forbidden';
   }
-  const bindings = own(config, 'roles');
-  const allowed = rolesThatSend(kind, type).some((name) => {
-    const kinds = kind.roles[name].principal_kind;
-    if (kinds && !kinds.includes(principal.kind)) return false;
-    const holders = isJsonObject(bindings) ? own(bindings, name) : undefined;
-    return (
-      Array.isArray(holders) &&
-      holders.some((holder) => {
-        return (
-          isPrincipal(holder) &&
-          isJsonObject(holder) &&
-          holder.type === principal.type &&
-          holder.id === principal.id
-        );
-      })
-    );
+  const allowed = rolesThatSend(kind, type).some((role) => {
+    return hasRole({ kind, config, role, principal });
   });
   return allowed ? 'allowed' : 'forbidden';
 };

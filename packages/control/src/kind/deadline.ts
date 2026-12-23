@@ -9,7 +9,8 @@ type DeadlineProblem = { code: 'bad_deadline'; at: string; message: string };
 
 /**
  * Every deadline whose value is known from this scope and is no delay. One that
- * could not be counted would never end its state. The rest read the memory.
+ * could not be counted would never end its state. A deadline reads the config
+ * alone, so with one every deadline is known.
  */
 export const deadlineProblems = (args: {
   kind: Kind;

@@ -33,9 +33,11 @@ const inputShape = ({ pick }: KindInput): PathShape => {
   return {
     status: 'leaf',
     value: 'any',
+    revision: 'leaf',
     observed_at: 'leaf',
     recorded_at: 'leaf',
     deadline: 'leaf',
+    observation_id: 'leaf',
     observer: leaves(['type', 'id', 'kind', 'identity']),
   };
 };
@@ -61,7 +63,6 @@ const rootsOf = (kind: Kind) => {
   };
   return {
     config: { config },
-    deadline: { config, memory },
     query: { ...query, event: eventWith('any') },
     // What the sender says is no evidence.
     evidence: { ...query, inputs, now: 'leaf' as const },
@@ -103,7 +104,7 @@ const configGroup = (kind: Kind, roots: ReturnType<typeof rootsOf>): Group => {
       ...Object.entries(machine.states).flatMap(([name, { timeout }]) => {
         if (!timeout) return [];
         const at = `/machine/states/${name}/timeout/after`;
-        return [{ at, expression: timeout.after, roots: roots.deadline }];
+        return [{ at, expression: timeout.after }];
       }),
     ],
   };

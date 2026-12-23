@@ -1,0 +1,64 @@
+import type { JsonObject, JsonValue } from '../json';
+import type { Principal } from '../kind/authorize';
+
+/** The highest `stream_seq` of each watched stream, by the id of the stream. */
+export type Seen = Record<string, number>;
+
+/** A decision that later evidence is counted from. */
+export type Anchor = { generation: number; evaluated_at: string; seen: Seen };
+
+/** What the kind declares, and the three keys that the core owns. */
+export type Memory = JsonObject & {
+  state: string;
+  entered_at: string;
+  open_action: number;
+};
+
+/** A line as its last record left it. The host stores it and reads no rule. */
+export type Line = {
+  line_id: string;
+  created_at: string;
+  kind_digest: string;
+  config: JsonObject;
+  config_digest: string;
+  generation: number;
+  /** The digest of the last record, or the genesis. */
+  head: string;
+  memory: Memory;
+  last_action: Anchor | null;
+  last_settle: Anchor | null;
+};
+
+/** A principal, who is behind the credential and whom it acts for. */
+export type Sender = Principal & { identity: string; acts_for: JsonValue };
+
+export type LineEvent = {
+  /** `null` for the clock. */
+  id: string | null;
+  type: string;
+  input: JsonValue;
+  /** Why the host woke the line. Written in the clear, so never by a caller. */
+  cause: JsonValue;
+  principal: Sender;
+};
+
+/** One observation, and what happened to it since. */
+export type Observation = {
+  observation_id: string;
+  stream_id: string;
+  stream_seq: number;
+  subject: string;
+  name: string;
+  revision: string | null;
+  value: JsonValue;
+  observed_at: string;
+  recorded_at: string;
+  valid_until: string | null;
+  causation: string | null;
+  /** The observation that withdrew this one. */
+  withdrawn_by: string | null;
+  redacted: boolean;
+  observer: Principal & { identity: string };
+  value_commit: string;
+  observer_commit: string;
+};

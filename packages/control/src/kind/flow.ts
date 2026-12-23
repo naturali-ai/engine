@@ -1,3 +1,4 @@
+import { readsRoot } from '../expr/reads';
 import { isJsonObject } from '../json';
 import { compileSchema } from '../schema';
 import { handlerIn, own } from './machine';
@@ -12,7 +13,7 @@ type Step = {
   from: string;
   to: string;
   effect: 'acts' | 'confirms' | 'keeps' | 'settles';
-  /** Taken by the deadline or by a person: it needs no evidence to arrive. */
+  /** Taken by the deadline or by a person, whatever the evidence says. */
   assured: boolean;
   /** The clock takes it and answers WAIT. */
   waits: boolean;
@@ -59,6 +60,33 @@ const effectOf = (row: Row): Step['effect'] => {
   return row.settle ? 'settles' : 'keeps';
 };
 
+/** Whether bad evidence could stop what the event decides in this state. */
+const readsEvidence = (args: {
+  kind: Kind;
+  state: string;
+  event: string;
+}): boolean => {
+  const { kind, state, event } = args;
+  const { needs, refuse, rows = [] } = handlerIn(args)?.handler ?? {};
+  const proofs = own(kind.machine.states[state].confirm, event);
+  const read = [
+    ...[proofs, refuse, rows].flatMap((conditions = []) => {
+      return conditions.map(({ when }) => {
+        return when;
+      });
+    }),
+    ...rows.flatMap(({ set, action }) => {
+      return [...Object.values(set ?? {}), ...Object.values(action ?? {})];
+    }),
+  ];
+  return (
+    !!needs?.length ||
+    read.some((expression) => {
+      return readsRoot({ expression, roots: ['inputs'] });
+    })
+  );
+};
+
 const handlerSteps = (args: {
   kind: Kind;
   human: Set<string>;
@@ -81,7 +109,7 @@ const handlerSteps = (args: {
       from: state,
       to: outcome.to ?? state,
       effect,
-      assured: human.has(event) && !handler.needs?.length,
+      assured: human.has(event) && !readsEvidence({ kind, state, event }),
       waits: isClock && outcome.status === 'WAIT',
     };
   };

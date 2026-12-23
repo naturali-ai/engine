@@ -18,3 +18,14 @@ export { type ConfigProblem, validateConfig } from './kind/config';
 export type { KindProblem } from './kind/problem';
 export type { Kind } from './kind/types';
 export { validateKind } from './kind/validate';
+export { inputQueries, type InputQuery } from './line/inputs';
+export { type LineRecord, recordDigest, type Salts } from './line/record';
+export { eventProblems, openLine, step, type StepResult } from './line/step';
+export type {
+  Line,
+  LineEvent,
+  Memory,
+  Observation,
+  Seen,
+  Sender,
+} from './line/types';

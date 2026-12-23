@@ -1,4 +1,8 @@
-import { Ajv2020, type ErrorObject } from 'ajv/dist/2020.js';
+import {
+  Ajv2020,
+  type ErrorObject,
+  type ValidateFunction,
+} from 'ajv/dist/2020.js';
 
 import type { PathShape } from './expr/check';
 import { isJsonObject, type JsonObject, type JsonValue } from './json';
@@ -29,12 +33,23 @@ const readError = (error: ErrorObject): Mismatch => {
   };
 };
 
+/** Compiling takes far longer than checking, and a published kind never changes. */
+const validators = new WeakMap<JsonObject, ValidateFunction>();
+
+const validatorOf = (schema: JsonObject): ValidateFunction => {
+  const known = validators.get(schema);
+  if (known) return known;
+  const validate = createAjv().compile(schema);
+  validators.set(schema, validate);
+  return validate;
+};
+
 /**
  * Answers the first mismatch only: a small value may have millions, and each
  * repeats the whole path to it.
  */
 export const compileSchema = <T = unknown>(schema: JsonObject) => {
-  const validate = createAjv().compile<T>(schema);
+  const validate = validatorOf(schema) as ValidateFunction<T>;
   return (
     value: unknown
   ): { value: T; mismatches: [] } | { value: null; mismatches: Mismatch[] } => {
