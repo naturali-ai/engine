@@ -6,6 +6,7 @@ import { drainIngestionOnce } from 'src/lib/documentIngestionWorker';
 
 import { testGrant } from '../../fixtures/bootstrap';
 import { pollFor, pollUntil } from '../../fixtures/poll';
+import { secretSentinel } from '../../fixtures/secretSentinel';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 /** Past any lease: a worker claiming then finds the holder dead. */
@@ -30,7 +31,13 @@ const listen = async (server: Server): Promise<string> => {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 };
 
-type ConverterCall = { filename: string; token: string };
+type ConverterCall = {
+  filename: string;
+  token: string;
+  layer: unknown;
+};
+
+const CREDENTIAL = secretSentinel({ label: 'ingest' });
 
 /**
  * The queued ingest, its worker driven by hand: `drainIngestionOnce` at a later
@@ -53,7 +60,12 @@ describe('document ingestion queue', () => {
     return authenticatedTestClient(adminToken);
   };
 
-  const ingest = async (args: { contentType: string; content?: string }) => {
+  const ingest = async (args: {
+    contentType: string;
+    content?: string;
+    /** Who ingests; the admin when omitted. */
+    token?: string;
+  }) => {
     files += 1;
     const filename = `file-${files}.${args.contentType === 'audio/ogg' ? 'ogg' : 'txt'}`;
     const upload = await asAdmin()
@@ -64,7 +76,7 @@ describe('document ingestion queue', () => {
       })
       .field('project_id', projectId);
     expect(upload.status).toBe(201);
-    const res = await asAdmin()
+    const res = await authenticatedTestClient(args.token ?? adminToken)
       .post('/api/v1/documents/ingest')
       .send({ project_id: projectId, file_id: upload.body.id });
     expect(res.status).toBe(202);
@@ -135,7 +147,11 @@ describe('document ingestion queue', () => {
       req.on('end', () => {
         const body = JSON.parse(raw);
         const { filename } = body.file;
-        converted.push({ filename, token: body.callback.token });
+        converted.push({
+          filename,
+          token: body.callback.token,
+          layer: req.headers['x-naturali-engine-context-layer'],
+        });
         void convert(filename).then((answer) => {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(answer));
@@ -231,6 +247,75 @@ describe('document ingestion queue', () => {
     expect(await drainIngestionOnce()).toBe(1);
     expect(await statusOf(id)).toMatchObject({ status: 'ready' });
     expect(await itemsOf(id)).toEqual([]);
+  });
+
+  describe("an IAM token's tool_context layer", () => {
+    /** A token whose every tool call carries the credential. */
+    const tokenWithLayer = async () => {
+      const key = await asAdmin()
+        .post('/api/v1/api-keys')
+        .send({ name: 'mint', project_id: projectId });
+      const minted = await authenticatedTestClient(key.body.key)
+        .post('/api/v1/iam/tokens')
+        .send({
+          policy: { statement: [{ effect: 'Allow', action: ['*'] }] },
+          tool_context: { layer: CREDENTIAL },
+        });
+      expect(minted.status).toBe(201);
+      return minted.body.token as string;
+    };
+
+    const stored = async () => {
+      return db.QueueItem.findAll({ where: { queue: 'document_ingestion' } });
+    };
+
+    test('waits encrypted and reaches the converter', async () => {
+      const { filename } = await ingest({
+        contentType: 'audio/ogg',
+        token: await tokenWithLayer(),
+      });
+      expect(await stored()).toHaveLength(1);
+      expect(JSON.stringify(await stored())).not.toContain(CREDENTIAL);
+      await drainIngestionOnce();
+      expect(callsFor(filename)[0].layer).toBe(CREDENTIAL);
+      expect(await stored()).toEqual([]);
+    });
+
+    test('leaves the item once the converter answers later', async () => {
+      convert = async () => {
+        return { status: 'pending' };
+      };
+      const { id, filename } = await ingest({
+        contentType: 'audio/ogg',
+        token: await tokenWithLayer(),
+      });
+      await drainIngestionOnce();
+      const [{ payload }] = await stored();
+      expect(Object.keys(payload)).toEqual(['attemptId']);
+
+      const called = await callBack({
+        id,
+        token: callsFor(filename)[0].token,
+        body: { pages: [{ text: 'heard' }] },
+      });
+      expect(called.status).toBe(204);
+      await drainIngestionOnce();
+      expect(await chunksOf(id)).toEqual(['heard']);
+    });
+
+    test('is not kept by an item that failed', async () => {
+      const { id } = await ingest({
+        contentType: 'audio/ogg',
+        token: await tokenWithLayer(),
+      });
+      const [item] = await stored();
+      await item.update({ failures: 5, error: { code: 'X', message: 'x' } });
+      await drainIngestionOnce();
+      const [failed] = await stored();
+      expect(failed.failedAt).not.toBeNull();
+      expect(Object.keys(failed.payload)).toEqual(['attemptId']);
+      expect((await statusOf(id)).status).toBe('failed');
+    });
   });
 
   test('a document waiting in the queue is not failed by a read past the stall window', async () => {

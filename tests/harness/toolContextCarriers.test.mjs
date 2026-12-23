@@ -118,30 +118,56 @@ describe('tool_context carriers', () => {
   });
 });
 
-describe('queued authorities', () => {
-  /**
-   * A serialized authority holds an IAM token's layer, so a module that queues
-   * work puts one in an item only through `sealValue`.
-   */
-  const AUTHORITY_OUTSIDE_THE_SEAL = {
-    'documentIngestionQueue.ts': 'its item holds the authority in plain text',
-    'orchestrationEngine.ts': "it is stored on the run's row, not in the item",
-  };
+/** The object literals `source` gives as an item's `payload`. */
+const payloadLiterals = (source) => {
+  return [...source.matchAll(/\bpayload: \{/g)].map((match) => {
+    const open = match.index + match[0].length - 1;
+    let depth = 0;
+    for (let at = open; at < source.length; at += 1) {
+      if (source[at] === '{') depth += 1;
+      if (source[at] === '}') depth -= 1;
+      if (depth === 0) return source.slice(open, at + 1);
+    }
+    return source.slice(open);
+  });
+};
 
+/** Whether a payload holds a serialized authority outside `sealValue`. */
+const holdsPlainAuthority = (source) => {
+  return payloadLiterals(source).some((literal) => {
+    return literal
+      .replace(/sealValue\(\s*await storedAuthority\(/g, '')
+      .includes('storedAuthority(');
+  });
+};
+
+/**
+ * A serialized authority holds an IAM token's layer, so a module that queues
+ * work puts one in an item only through `sealValue`.
+ */
+describe('queued authorities', () => {
   test('an authority enters a queued item only sealed', () => {
-    const unsealed = fs
-      .readdirSync(libDir)
-      .filter((entry) => {
-        return entry.endsWith('.ts');
-      })
-      .filter((entry) => {
-        const source = code(path.join(libDir, entry));
-        const queues = /\b(enqueue|enqueueMany|replaceItem)\(/.test(source);
-        const plain = source
-          .replace(/sealValue\(\s*await storedAuthority\(/g, '')
-          .includes('storedAuthority(');
-        return queues && plain;
-      });
-    assert.deepEqual(unsealed.sort(), Object.keys(AUTHORITY_OUTSIDE_THE_SEAL));
+    const sources = fs.readdirSync(libDir).filter((entry) => {
+      return entry.endsWith('.ts');
+    });
+    assert.deepEqual(
+      sources.filter((entry) => {
+        return holdsPlainAuthority(code(path.join(libDir, entry)));
+      }),
+      []
+    );
+  });
+
+  test('the check finds one, however deep it sits', () => {
+    const item = (authority) => {
+      return `enqueue({ payload: { input: { a: 1, authority: ${authority} } } })`;
+    };
+    const stored = 'await storedAuthority({ projectId: 1 })';
+    assert.equal(holdsPlainAuthority(item(stored)), true);
+    assert.equal(holdsPlainAuthority(item(`sealValue(${stored})`)), false);
+    assert.equal(
+      holdsPlainAuthority(`create({ authority: ${stored} })`),
+      false
+    );
   });
 });

@@ -11,6 +11,7 @@ import {
   type QueueItem,
   wakeItems,
 } from './queue';
+import { openValue, sealValue } from './queuedSecrets';
 import {
   parseWorkAuthority,
   storedAuthority,
@@ -72,7 +73,7 @@ const parseInput = (value: unknown): IngestionInput | null => {
       sessionId: optional(value.sessionId, isString),
       actorId: optional(value.actorId, isString),
     },
-    authority: parseWorkAuthority(value.authority),
+    authority: parseWorkAuthority(openValue(value.authority)),
   };
 };
 
@@ -88,6 +89,16 @@ export const toIngestionTask = (item: QueueItem): IngestionTask | null => {
   const docId = Number(item.group);
   if (!isString(attemptId) || !Number.isInteger(docId)) return null;
   return { attempt: { docId, attemptId }, input: parseInput(input) };
+};
+
+/**
+ * What an item keeps once its request is spent: the converter was asked, whose
+ * answer the document waits for, or the ingest failed.
+ */
+export const attemptOnly = (
+  payload: Record<string, unknown>
+): Record<string, unknown> => {
+  return { attemptId: payload.attemptId };
 };
 
 /** Enqueues the attempt; a no-op while its item is pending. */
@@ -113,10 +124,14 @@ export const enqueueIngestion = async (args: {
         chunkOverlap: input.chunkOverlap,
         sessionId: input.endUser.sessionId,
         actorId: input.endUser.actorId,
-        authority: await storedAuthority({
-          authority: input.authority,
-          projectId: args.projectId,
-        }),
+        // Sealed: it holds an IAM token's `tool_context` layer, which the
+        // converter's call carries.
+        authority: sealValue(
+          await storedAuthority({
+            authority: input.authority,
+            projectId: args.projectId,
+          })
+        ),
       },
     },
     transaction: args.transaction,
