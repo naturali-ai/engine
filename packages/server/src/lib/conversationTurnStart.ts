@@ -16,6 +16,7 @@ export const startConversationMessage = async (
   const { request, store } = await conversationTurnOf(args);
   const { accepted, refused } = await startTurn({
     ...request,
+    initiatorGenerationId: request.initiatorGenerationId,
     onLeft: args.onLeft,
   });
   const ids = { generationId: accepted.id, traceId: accepted.traceId };

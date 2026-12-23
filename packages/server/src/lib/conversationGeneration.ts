@@ -110,7 +110,10 @@ const generationRequestOf = (args: {
 const runAgentGeneration = async (
   request: CreateGenerationArgs
 ): Promise<InternalGenerationResult> => {
-  const result = await createGeneration(request);
+  const result = await createGeneration({
+    ...request,
+    initiatorGenerationId: request.initiatorGenerationId,
+  });
 
   if (result instanceof ReadableStream) {
     throw new Error('Unexpected streaming response');
