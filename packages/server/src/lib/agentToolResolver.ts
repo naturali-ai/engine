@@ -31,6 +31,10 @@ import {
   readToolResponseBody,
   type ResponseMode,
 } from './httpToolResponse';
+import {
+  parseResponseHeaders,
+  withResponseHeaders,
+} from './httpToolResponseHeaders';
 import { actionOfType, applyToolOutputMapping } from './jsonLogicMapping';
 import { loggableError } from './loggableError';
 import { mcpDefinitionGate } from './mcpDefinitionPins';
@@ -181,6 +185,7 @@ export type HttpExecuteConfig = {
   responseMode?: ResponseMode;
   auth?: HttpToolAuthConfig;
   errorMessages?: Record<string, string>;
+  responseHeaders?: string[];
 };
 
 const isErrorLoggingEnabled = () => {
@@ -253,6 +258,7 @@ export const parseHttpExecuteConfig = (
     responseMode: parseResponseMode(parsedExecute.response_mode),
     auth: parseHttpToolAuthConfig(parsedExecute.auth),
     errorMessages: parseErrorMessages(parsedExecute.error_messages),
+    responseHeaders: parseResponseHeaders(parsedExecute.response_headers),
   };
 };
 
@@ -544,6 +550,25 @@ const withHttpToolAuth = async (args: {
   };
 };
 
+const readHttpToolBody = async (args: {
+  response: Response;
+  url: string;
+  execute: Pick<HttpExecuteConfig, 'responseMode'>;
+}): Promise<unknown> => {
+  const { response, url } = args;
+  if (args.execute.responseMode === 'base64') {
+    return readBase64ToolResponse({ response, url });
+  }
+
+  // A 2xx with a non-JSON body must not surface as an opaque 500 from
+  // `response.json()`'s `SyntaxError`.
+  const responseText = new TextDecoder().decode(
+    await readToolResponseBody({ response, url })
+  );
+  const parsed = parseToolJsonBody(responseText);
+  return parsed ? parsed.value : responseText;
+};
+
 /**
  * Turns the target's response into the tool result, mapping a non-2xx status to
  * an `HttpToolError` (which the caller maps to `502 TOOL_HTTP_ERROR`).
@@ -552,7 +577,10 @@ const readHttpToolResponse = async (args: {
   response: Response;
   method: string;
   url: string;
-  execute: Pick<HttpExecuteConfig, 'responseMode' | 'errorMessages'>;
+  execute: Pick<
+    HttpExecuteConfig,
+    'responseMode' | 'errorMessages' | 'responseHeaders'
+  >;
 }): Promise<unknown> => {
   const { response, method, url } = args;
 
@@ -570,17 +598,11 @@ const readHttpToolResponse = async (args: {
     throw error;
   }
 
-  if (args.execute.responseMode === 'base64') {
-    return readBase64ToolResponse({ response, url });
-  }
-
-  // A 2xx with a non-JSON body must not surface as an opaque 500 from
-  // `response.json()`'s `SyntaxError`.
-  const responseText = new TextDecoder().decode(
-    await readToolResponseBody({ response, url })
-  );
-  const parsed = parseToolJsonBody(responseText);
-  return parsed ? parsed.value : responseText;
+  return withResponseHeaders({
+    body: await readHttpToolBody({ response, url, execute: args.execute }),
+    response,
+    declared: args.execute.responseHeaders,
+  });
 };
 
 const ALLOWED_METHODS = [

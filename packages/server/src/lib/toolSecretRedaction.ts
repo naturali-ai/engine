@@ -21,6 +21,10 @@ const AUTH_SECRET_FIELDS = [
 const CREDENTIAL_HEADER_PATTERN =
   /authorization|cookie|api[-_]?key|token|secret|password/i;
 
+export const isCredentialHeaderName = (name: string): boolean => {
+  return CREDENTIAL_HEADER_PATTERN.test(name);
+};
+
 /**
  * A value carrying a template reference (`{{secret:sec_…}}`) is the wiring
  * rather than the credential, so it stays readable: masking it would leave a
@@ -75,7 +79,7 @@ const literalCredentialSlots = (transport: unknown): string[] => {
   if (urlCarriesLiteralCredential(transport.url)) slots.push('url');
   if (isPlainObject(transport.headers)) {
     for (const [name, value] of Object.entries(transport.headers)) {
-      if (CREDENTIAL_HEADER_PATTERN.test(name) && isLiteral(value)) {
+      if (isCredentialHeaderName(name) && isLiteral(value)) {
         slots.push(`headers.${name}`);
       }
     }
