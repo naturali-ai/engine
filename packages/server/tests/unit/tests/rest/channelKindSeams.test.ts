@@ -18,7 +18,6 @@ import {
   type HookRequest,
   WEBHOOK_DRIVERS,
   type WebhookDriver,
-  webhookDriver,
 } from '../../fixtures/channels/kindDrivers';
 import { telegramChannel } from '../../fixtures/channels/telegramChannel';
 import { pollUntil } from '../../fixtures/poll';
@@ -82,7 +81,7 @@ const registerLab = (args: {
       },
     })
   );
-  return webhookDriver({
+  return {
     ...telegram,
     kind: args.kind,
     message: (message) => {
@@ -92,7 +91,7 @@ const registerLab = (args: {
         path: request.path.replace('/telegram/', `/${args.kind}/`),
       };
     },
-  });
+  };
 };
 
 let lab: WebhookDriver;

@@ -274,6 +274,12 @@ export type MessageHandling =
 export type ChannelDefinition = {
   kind: string;
   title: string;
+  /**
+   * Whether this deployment holds what the kind needs, such as the secret of
+   * its provider app; always when absent. Where it does not, no channel of the
+   * kind is connected and no request of the provider is taken.
+   */
+  isAvailable?: () => boolean;
   /** The longest text one message takes; the shared flow splits a longer answer. */
   textLimit: number;
   /** The answer as this kind writes it, its citations included; as is when absent. */
@@ -281,7 +287,7 @@ export type ChannelDefinition = {
     text: string;
     citations: readonly AnswerCitation[];
   }) => string;
-  formatting: 'markdown' | 'plain' | 'html' | 'mrkdwn' | 'whatsapp';
+  formatting: 'markdown' | 'plain' | 'html' | 'mrkdwn' | 'whatsapp_markup';
   surfaces: readonly [ChannelSurface, ...ChannelSurface[]];
   /** What its routes match on, beside the predicates every kind has. */
   predicates: readonly ChannelPredicate[];
@@ -306,10 +312,20 @@ export type ChannelDefinition = {
     ownsThread: boolean;
   }) => MessageHandling;
   connection: {
-    /** Validates the body and acquires the credential. */
+    /**
+     * Validates the body and acquires the credential. It may run inside a
+     * database transaction, so it does not use the database and gives up on a
+     * slow provider in seconds.
+     */
     connect: (args: {
       config: Record<string, unknown>;
       credentials: Record<string, unknown>;
+      /**
+       * Refuses an account a channel holds already, by its `routingKey`. The
+       * write refuses it in any case: this is for a kind to ask before it
+       * spends what the provider takes once.
+       */
+      assertFree: (routingKey: string) => Promise<void>;
     }) => Promise<ChannelConnectionFields>;
     update: (args: {
       channel: ConnectedChannel;

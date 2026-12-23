@@ -6,10 +6,12 @@ import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 
 import { startStubChatProvider, stubCompletion } from '../stubChatProvider';
-import { postsOf } from './channelFlow';
+import { postsOf, tell } from './channelFlow';
 import { connectFixtureKinds, setupChannelProject } from './connectedKinds';
 import { startDiscordServer } from './discordServer';
 import type { KindDriver, PersonMessage, ProviderServers } from './kindDrivers';
+import type { ApiAnswer, ApiRequest } from './providerPayload';
+import { startProviderServer } from './providerServer';
 
 export type ModelRequest = {
   messages: Array<{ role: string; content: unknown }>;
@@ -29,6 +31,35 @@ const lastUserText = (request: ModelRequest): string => {
   return typeof content === 'string'
     ? content.replace(/^\[[^\]]+\]: /, '')
     : '';
+};
+
+/** What a provider's own API answers in place of its default. */
+type ApiAnswerer = (request: ApiRequest) => ApiAnswer | 'none' | undefined;
+
+/** The provider of the kinds that call an API of their own. */
+const startApis = async (kinds: ReturnType<typeof connectFixtureKinds>) => {
+  const byDefault: ApiAnswerer = () => {
+    return undefined;
+  };
+  let answer = byDefault;
+  const { apiRequests, close } = await startProviderServer({
+    requests: kinds.requests,
+    refusalOf: kinds.refusalOf,
+    answer: (request) => {
+      return answer(request);
+    },
+  });
+  return {
+    apiRequests,
+    close,
+    answerWith: (next: ApiAnswerer) => {
+      answer = next;
+    },
+    reset: () => {
+      answer = byDefault;
+      apiRequests.length = 0;
+    },
+  };
 };
 
 const echo: Answer = ({ text }) => {
@@ -57,13 +88,15 @@ const channelConnector = (args: {
     const channelId = await project.post('/api/v1/channels', {
       project_id: project.projectId,
       kind: driver.kind,
+      config: driver.config?.(own),
       credentials: driver.credentials(own),
       default: { action: 'agent', agent_id: agentId, ...connection.default },
       ...connection.body,
     });
     const write = (message: Partial<PersonMessage> & { text: string }) => {
       messageId += 1;
-      return driver.send({
+      return tell({
+        driver,
         servers,
         message: {
           account: own,
@@ -76,6 +109,16 @@ const channelConnector = (args: {
     };
     return { account: own, agentId, channelId, write };
   };
+};
+
+const startWorkers = (): void => {
+  startQueueWorker();
+  startChannelSocketWorker();
+};
+
+const stopWorkers = async (): Promise<void> => {
+  await stopChannelSocketWorker({ timeoutMs: 1000 });
+  await stopQueueWorker({ timeoutMs: 1000 });
 };
 
 /**
@@ -99,6 +142,7 @@ export const startChannelFlow = async (args: { prefix: string }) => {
   });
   const kinds = connectFixtureKinds();
   const discord = await startDiscordServer({ call: kinds.call });
+  const provider = await startApis(kinds);
   const project = await setupChannelProject({
     prefix: args.prefix,
     policyActions: [],
@@ -107,8 +151,7 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     if (event.resourceType === 'channel') events.push(event);
   };
   eventBus.on('naturali-engine:event', hear);
-  startQueueWorker();
-  startChannelSocketWorker();
+  startWorkers();
 
   /** An agent the stub model answers for. */
   const createModelAgent = async (body: Record<string, unknown> = {}) => {
@@ -133,12 +176,14 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     project,
     kinds,
     discord,
+    apiRequests: provider.apiRequests,
     modelRequests,
     connect,
     createModelAgent,
     answerWith: (next: Answer) => {
       answer = next;
     },
+    answerApiWith: provider.answerWith,
     eventsOf: (type: string) => {
       return events.filter((event) => {
         return event.type === type;
@@ -149,16 +194,17 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     },
     reset: () => {
       answer = echo;
+      provider.reset();
       modelRequests.length = 0;
       events.length = 0;
       kinds.requests.length = 0;
     },
     stop: async () => {
-      await stopChannelSocketWorker({ timeoutMs: 1000 });
-      await stopQueueWorker({ timeoutMs: 1000 });
+      await stopWorkers();
       await discord.close();
       eventBus.off('naturali-engine:event', hear);
       kinds.disconnect();
+      await provider.close();
       await model.close();
     },
   };

@@ -117,7 +117,10 @@ describe('POST /channels', () => {
     const res = await create({ credentials: { bot_token: token } });
 
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('CHANNEL_CREDENTIALS_REJECTED');
+    expect(res.body.error).toMatchObject({
+      code: 'CHANNEL_CREDENTIALS_REJECTED',
+      meta: { field: 'credentials.bot_token' },
+    });
     expect(JSON.stringify(res.body)).not.toContain(SECRET);
     expect(
       await db.Channel.count({ where: { routingKey: String(application) } })

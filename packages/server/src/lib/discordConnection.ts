@@ -123,7 +123,8 @@ const applicationOf = async (token: string): Promise<string> => {
   if (answer.status === 401) {
     throw new DomainError(
       'CHANNEL_CREDENTIALS_REJECTED',
-      'Discord rejected this bot token.'
+      'Discord rejected this bot token.',
+      { field: 'credentials.bot_token' }
     );
   }
   const id = answer.ok ? textAt({ value: answer.body, key: 'id' }) : null;
@@ -157,8 +158,8 @@ const applicationIn = (config: Record<string, unknown>): string | null => {
     field: 'config',
   });
   if (config.application_id === undefined) return null;
-  const id = textAt({ value: config, key: 'application_id' });
-  if (id) return id;
+  const { application_id: id } = config;
+  if (typeof id === 'string' && id !== '') return id;
   throw invalid({
     field: 'config.application_id',
     message: '`config.application_id` must be a string.',

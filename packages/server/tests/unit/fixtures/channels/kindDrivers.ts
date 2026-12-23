@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 
-import { sendHook } from './channelFlow';
 import { type DiscordServer, POST_MESSAGE } from './discordServer';
 import { DIRECT_CHANNEL_PREFIX } from './discordServerRoutes';
 import { SLACK_SIGNING_SECRET, TELEGRAM_WEBHOOK_KEY } from './fixtureKinds';
-import { textAt } from './providerPayload';
+import { graphApi, metaHeaders } from './graphApi';
+import { type ProviderApi, recordAt, textAt } from './providerPayload';
 import { telegramSecretToken } from './telegramChannel';
 
 /** A provider's request to the deployment. */
@@ -30,16 +30,15 @@ export type PersonMessage = {
  * deployment connects has one (`channelCrash.test.ts`), so the crash tests run
  * for it.
  */
-export type KindDriver = {
+type Driver = {
   kind: string;
+  /** What a channel of the account connects with; nothing when absent. */
+  config?: (account: number) => Record<string, unknown>;
   credentials: (account: number) => Record<string, unknown>;
+  /** Stands in for the provider of a kind this deployment connects. */
+  api?: ProviderApi;
   /** The address of a person's one-to-one conversation. */
   identifier: (args: { account: number; person: number }) => string;
-  /** Has the provider tell the deployment of it. */
-  send: (args: {
-    message: PersonMessage;
-    servers: ProviderServers;
-  }) => PromiseLike<{ status: number }>;
   /** What has a `oneshot` post its text, where the kind does not by default. */
   oneshotConfig?: Record<string, unknown>;
   /** The provider method that posts an answer. */
@@ -52,22 +51,18 @@ export type KindDriver = {
 export type ProviderServers = { discord: DiscordServer };
 
 /** A kind whose provider calls a hook. */
-export type WebhookDriver = KindDriver & {
+export type WebhookDriver = Driver & {
   message: (args: PersonMessage) => HookRequest;
 };
 
-export const webhookDriver = (
-  driver: Omit<WebhookDriver, 'send'>
-): WebhookDriver => {
-  return {
-    ...driver,
-    send: ({ message }) => {
-      return sendHook(driver.message(message));
-    },
-  };
+/** A kind whose provider speaks on a socket. */
+type SocketDriver = Driver & {
+  say: (args: { message: PersonMessage; servers: ProviderServers }) => void;
 };
 
-const telegram = webhookDriver({
+export type KindDriver = WebhookDriver | SocketDriver;
+
+const telegram: WebhookDriver = {
   kind: 'telegram',
   credentials: (account) => {
     return { bot_token: `${account}:secret` };
@@ -103,7 +98,7 @@ const telegram = webhookDriver({
       text: textAt({ value: payload, key: 'text' }) ?? '',
     };
   },
-});
+};
 
 /** The headers Slack signs a request's body with. */
 export const slackHeaders = (body: string): Record<string, string> => {
@@ -118,7 +113,7 @@ export const slackHeaders = (body: string): Record<string, string> => {
   };
 };
 
-const slack = webhookDriver({
+const slack: WebhookDriver = {
   kind: 'slack',
   credentials: (account) => {
     return { bot_token: `T${account}*secret*` };
@@ -152,9 +147,9 @@ const slack = webhookDriver({
       text: textAt({ value: payload, key: 'text' }) ?? '',
     };
   },
-});
+};
 
-const discord: KindDriver = {
+const discord: SocketDriver = {
   kind: 'discord',
   credentials: (account) => {
     return { bot_token: `${account}.secret` };
@@ -162,7 +157,7 @@ const discord: KindDriver = {
   identifier: ({ person }) => {
     return `discord:dm:${person}`;
   },
-  send: async ({ message, servers }) => {
+  say: ({ message, servers }) => {
     const { account, id, person, text } = message;
     servers.discord.say(String(account), {
       type: 'MESSAGE_CREATE',
@@ -176,7 +171,6 @@ const discord: KindDriver = {
         attachments: [],
       },
     });
-    return { status: 200 };
   },
   oneshotConfig: { discord: { reply: 'mention' } },
   postMethod: POST_MESSAGE,
@@ -189,8 +183,84 @@ const discord: KindDriver = {
   },
 };
 
+/** The body Meta delivers one message of one person's in. */
+export const whatsappDelivery = (args: {
+  phoneNumberId: string;
+  from: string;
+  message: Record<string, unknown>;
+  name?: string;
+}) => {
+  const { from, message, name = 'Ana', phoneNumberId } = args;
+  return {
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: '104444444444444',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              messaging_product: 'whatsapp',
+              metadata: { phone_number_id: phoneNumberId },
+              contacts: [{ profile: { name }, wa_id: from }],
+              messages: [{ from, timestamp: '1700000000', ...message }],
+            },
+          },
+        ],
+      },
+    ],
+  };
+};
+
+export const phoneNumberIdOf = (account: number): string => {
+  return `1099999999${account}`;
+};
+
+const whatsapp: WebhookDriver = {
+  kind: 'whatsapp',
+  config: (account) => {
+    return { phone_number_id: phoneNumberIdOf(account) };
+  },
+  credentials: (account) => {
+    return { access_token: `EAAG${account}*secret*` };
+  },
+  api: graphApi,
+  identifier: ({ person }) => {
+    return `whatsapp:dm:${person}`;
+  },
+  message: ({ account, id, person, text }) => {
+    const body = JSON.stringify(
+      whatsappDelivery({
+        phoneNumberId: phoneNumberIdOf(account),
+        from: String(person),
+        message: { id: `wamid.${id}`, type: 'text', text: { body: text } },
+      })
+    );
+    return {
+      path: '/hooks/channels/whatsapp',
+      headers: metaHeaders(body),
+      body,
+    };
+  },
+  postMethod: 'POST messages',
+  readPost: (payload) => {
+    return {
+      person: textAt({ value: payload, key: 'to' }) ?? '',
+      text:
+        textAt({
+          value: recordAt({ value: payload, key: 'text' }),
+          key: 'body',
+        }) ?? '',
+    };
+  },
+};
+
 /** The kinds a test sends hooks of its own to. */
-export const WEBHOOK_DRIVERS: readonly WebhookDriver[] = [telegram, slack];
+export const WEBHOOK_DRIVERS: readonly WebhookDriver[] = [
+  telegram,
+  slack,
+  whatsapp,
+];
 
 export const KIND_DRIVERS: readonly KindDriver[] = [
   ...WEBHOOK_DRIVERS,

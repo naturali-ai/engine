@@ -1,23 +1,14 @@
 import { isPlainObject } from './plainObject';
+import { listAt, recordAt, textAt as writtenAt } from './providerPayload';
 
-/** Reads Discord's payloads, whose shape nothing guarantees. */
+export { listAt, recordAt };
 
-/** The object under `key`, empty where there is none. */
-export const recordAt = (args: {
-  value: unknown;
-  key: string;
-}): Record<string, unknown> => {
-  const found = isPlainObject(args.value) ? args.value[args.key] : undefined;
-  return isPlainObject(found) ? found : {};
-};
-
-/** The text under `key`; `null` where there is none, or it is empty. */
+/** Reads Discord's payloads. A text that is empty says as much as none. */
 export const textAt = (args: {
   value: unknown;
   key: string;
 }): string | null => {
-  const found = isPlainObject(args.value) ? args.value[args.key] : undefined;
-  return typeof found === 'string' && found !== '' ? found : null;
+  return writtenAt(args) || null;
 };
 
 export const numberAt = (args: {
@@ -26,11 +17,6 @@ export const numberAt = (args: {
 }): number | null => {
   const found = isPlainObject(args.value) ? args.value[args.key] : undefined;
   return typeof found === 'number' ? found : null;
-};
-
-export const listAt = (args: { value: unknown; key: string }): unknown[] => {
-  const found = isPlainObject(args.value) ? args.value[args.key] : undefined;
-  return Array.isArray(found) ? found : [];
 };
 
 /** The texts of a list, anything else in it left out. */

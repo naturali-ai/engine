@@ -40,6 +40,9 @@ export const connectFixtureKinds = () => {
     ) => {
       refusals.set(method, refusal);
     },
+    refusalOf: (method: string): Error | undefined => {
+      return refusals.get(method)?.();
+    },
     allow: (method: string) => {
       refusals.delete(method);
     },

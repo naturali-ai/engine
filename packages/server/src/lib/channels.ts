@@ -135,6 +135,13 @@ export const defaultColumns = async (args: {
   return { ...columns, onErrorText };
 };
 
+const alreadyConnected = (kind: string): DomainError => {
+  return new DomainError(
+    'CHANNEL_ALREADY_CONNECTED',
+    `A channel is already connected to this ${kind} account.`
+  );
+};
+
 export const throwOnConnected = (args: {
   error: unknown;
   kind: string;
@@ -145,10 +152,7 @@ export const throwOnConnected = (args: {
       index: 'channels_kind_routing_key_unique',
     })
   ) {
-    throw new DomainError(
-      'CHANNEL_ALREADY_CONNECTED',
-      `A channel is already connected to this ${args.kind} account.`
-    );
+    throw alreadyConnected(args.kind);
   }
   throw args.error;
 };
@@ -208,6 +212,11 @@ export const createChannel = async (
         const fields = await definition.connection.connect({
           config: args.config ?? {},
           credentials: args.credentials ?? {},
+          assertFree: async (routingKey) => {
+            const where = { kind: args.kind, routingKey };
+            const held = await db.Channel.count({ where, transaction });
+            if (held > 0) throw alreadyConnected(args.kind);
+          },
         });
         return db.Channel.create(
           {

@@ -1,13 +1,14 @@
 import type { ChildProcess } from 'node:child_process';
 
 import { db } from 'src/db';
-import { listChannelDefinitions } from 'src/lib/channelRegistry';
+import { builtInChannelKinds } from 'src/lib/channelRegistry';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 
 import {
   outcomesOf,
   postsOf,
   settledOutcomes,
+  tell,
 } from '../../fixtures/channels/channelFlow';
 import { setupChannelProject } from '../../fixtures/channels/connectedKinds';
 import {
@@ -57,10 +58,6 @@ const PEOPLE = {
 
 type Step = keyof typeof PEOPLE;
 const STEPS = Object.keys(PEOPLE) as Step[];
-
-const registeredBefore = listChannelDefinitions().map(({ kind }) => {
-  return kind;
-});
 
 let project: Awaited<ReturnType<typeof setupChannelProject>>;
 let model: StubChatProvider;
@@ -154,11 +151,11 @@ afterAll(async () => {
   void model.close();
 });
 
-test('every kind this deployment connects has a driver to crash with', () => {
+test('every kind the server has, set up here or not, has a driver to crash with', () => {
   const driven = KIND_DRIVERS.map(({ kind }) => {
     return kind;
   });
-  expect(driven).toEqual(expect.arrayContaining(registeredBefore));
+  expect(driven).toEqual(expect.arrayContaining(builtInChannelKinds()));
 });
 
 describe.each(KIND_DRIVERS)(
@@ -172,7 +169,8 @@ describe.each(KIND_DRIVERS)(
 
     const write = (step: Step) => {
       const person = PEOPLE[step];
-      return driver.send({
+      return tell({
+        driver,
         servers: { discord },
         message: { account, channelId, person, text: step, id: person },
       });
@@ -198,6 +196,7 @@ describe.each(KIND_DRIVERS)(
       channelId = await project.post('/api/v1/channels', {
         project_id: project.projectId,
         kind: driver.kind,
+        config: driver.config?.(account),
         credentials: driver.credentials(account),
         default: { action: 'agent', agent_id: agents.get('unrouted') },
       });
