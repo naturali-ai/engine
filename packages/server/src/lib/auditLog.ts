@@ -34,15 +34,21 @@ export type AuditPrincipalType = ActingPrincipalType;
 
 type AuditEntryRow = InstanceType<(typeof db)['AuditEntry']> & {
   project?: InstanceType<(typeof db)['Project']> | null;
+  organization?: InstanceType<(typeof db)['Organization']> | null;
+};
+
+const scopeIncludes = () => {
+  return [
+    { model: db.Project, as: 'project' },
+    { model: db.Organization, as: 'organization' },
+  ];
 };
 
 export const auditEntries = makeResourceAccessor<AuditEntryRow>({
   model: () => {
     return db.AuditEntry;
   },
-  includes: () => {
-    return [{ model: db.Project, as: 'project' }];
-  },
+  includes: scopeIncludes,
   label: 'Audit entry',
 });
 
@@ -66,22 +72,31 @@ const servedDetail = (
     : detail;
 };
 
-const mapAuditEntry = (
-  instance: AuditEntryRow,
-  // Overrides the eager-loaded association when the caller already knows the
-  // project's public id (the write path, which never re-reads the row it just
-  // created).
-  projectPublicId?: string | null
-) => {
-  const projectId = projectPublicId ?? instance.project?.publicId ?? null;
+/** The public ids of an entry's project or organization, when the caller already holds them. */
+type KnownScope = {
+  projectPublicId?: string | null;
+  organizationPublicId?: string | null;
+};
+
+const scopeIds = (instance: AuditEntryRow, known: KnownScope) => {
+  return {
+    projectId: known.projectPublicId ?? instance.project?.publicId ?? null,
+    organizationId:
+      known.organizationPublicId ?? instance.organization?.publicId ?? null,
+  };
+};
+
+const mapAuditEntry = (instance: AuditEntryRow, known: KnownScope = {}) => {
+  const { projectId, organizationId } = scopeIds(instance, known);
   return {
     id: instance.publicId,
     srn: resourceSrn({
       type: 'audit',
       id: instance.publicId,
-      root: bindingRoot({ projectId }),
+      root: bindingRoot({ projectId, organizationId }),
     }),
     project_id: projectId,
+    organization_id: organizationId,
     principal_type: instance.principalType,
     principal_id: instance.principalId,
     acts_for: servedActsFor({
@@ -182,6 +197,7 @@ const toSnakeAuditEntry = (
   return {
     id: entry.id,
     project_id: entry.project_id,
+    organization_id: entry.organization_id,
     principal_type: entry.principal_type,
     principal_id: entry.principal_id,
     acts_for: entry.acts_for,
@@ -225,7 +241,7 @@ export const auditEntryCreatedEvent = async (args: {
     resourceType: 'audit',
     resourceId: entry.publicId,
     // The full entry, so a subscriber never needs a follow-up GET.
-    data: toSnakeAuditEntry(mapAuditEntry(entry, projectPublicId)),
+    data: toSnakeAuditEntry(mapAuditEntry(entry, { projectPublicId })),
   });
 };
 
@@ -260,6 +276,8 @@ export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
 
 type AuditListFilters = {
   projectIds?: number[];
+  /** An organization's own entries, in place of `projectIds`. */
+  organizationId?: number;
   action?: string;
   outcomes?: AuditOutcome[];
   principalId?: string;
@@ -275,7 +293,11 @@ const buildListWhere = (args: AuditListFilters): Record<string, any> => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const where: Record<string, any> = {};
 
-  Object.assign(where, projectScopeWhere({ projectIds: args.projectIds }));
+  if (args.organizationId === undefined) {
+    Object.assign(where, projectScopeWhere({ projectIds: args.projectIds }));
+  } else {
+    where.organizationId = args.organizationId;
+  }
   if (args.action) where.action = args.action;
   if (args.outcomes) where.outcome = { [Op.in]: args.outcomes };
   if (args.principalId) where.principalId = args.principalId;
@@ -309,6 +331,7 @@ export const listAuditEntries = async (
     bounds: AUDIT_LOG_BOUNDS,
     filters: {
       projectIds: args.projectIds,
+      organizationId: args.organizationId,
       action: args.action,
       outcomes: args.outcomes,
       principalId: args.principalId,
@@ -323,7 +346,7 @@ export const listAuditEntries = async (
     query: ({ where, limit, order }) => {
       return db.AuditEntry.findAll({
         where,
-        include: [{ model: db.Project, as: 'project' }],
+        include: scopeIncludes(),
         order,
         limit,
       });
@@ -347,7 +370,7 @@ export const streamAuditEntriesNdjson = (
     findBatch: ({ after, limit }) => {
       return db.AuditEntry.findAll({
         where: whereAfterCursor({ where, after }),
-        include: [{ model: db.Project, as: 'project' }],
+        include: scopeIncludes(),
         order: EXPORT_ORDER,
         limit,
       });
@@ -375,13 +398,29 @@ export const getAuditEntry = async (args: {
   );
 };
 
-/** The entries `ids` name in one project, in the order of `ids`. */
-export const findProjectAuditEntries = async (args: {
+/** Where a service writes entries: one project, or an organization's own log. */
+export type AuditWriteScope =
+  | { project: { id: number; publicId: string } }
+  | { organization: { id: number; publicId: string } };
+
+/** The entries `ids` name in one scope, in the order of `ids`. */
+export const findScopedAuditEntries = async (args: {
   ids: string[];
-  project: { id: number; publicId: string };
+  scope: AuditWriteScope;
 }): Promise<ReturnType<typeof mapAuditEntry>[]> => {
+  const { scope } = args;
+  const [where, known] =
+    'project' in scope
+      ? [
+          { projectId: scope.project.id },
+          { projectPublicId: scope.project.publicId },
+        ]
+      : [
+          { organizationId: scope.organization.id },
+          { organizationPublicId: scope.organization.publicId },
+        ];
   const rows = await db.AuditEntry.findAll({
-    where: { publicId: args.ids, projectId: args.project.id },
+    where: { publicId: args.ids, ...where },
   });
   const byId = new Map(
     rows.map((row) => {
@@ -390,7 +429,7 @@ export const findProjectAuditEntries = async (args: {
   );
   return args.ids.flatMap((id) => {
     const row = byId.get(id);
-    return row ? [mapAuditEntry(row, args.project.publicId)] : [];
+    return row ? [mapAuditEntry(row, known)] : [];
   });
 };
 

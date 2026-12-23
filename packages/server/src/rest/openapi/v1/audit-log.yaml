@@ -33,12 +33,16 @@ paths:
         Returns audit-log entries visible to the caller, newest first. All
         filters are optional and combine with AND. `resource_srn` is a resource
         pattern (e.g. `srn:project/{project_id}/secret/*` matches every secret's
-        entries); every other filter is exact.
+        entries); every other filter is exact. `organization_id` lists that
+        organization's own entries instead, which needs
+        `organizations:ListAuditEntries` on
+        `srn:organization/<organization_id>/audit`.
       operationId: listAuditEntries
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - INVALID_CURSOR
+        - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: audit:ListAuditEntries
@@ -50,6 +54,15 @@ paths:
           schema:
             type: string
             example: proj_V1StGXR8Z5jdHi6B
+        - name: organization_id
+          in: query
+          required: false
+          description: >-
+            List only the entries written under this organization (org_...);
+            never with `project_id`
+          schema:
+            type: string
+            example: org_V1StGXR8Z5jdHi6B
         - name: action
           in: query
           description: Exact permission-action string, e.g. `secrets:DeleteSecret`
@@ -136,7 +149,8 @@ paths:
         '400':
           description: >-
             `from` or `to` is not a valid ISO 8601 date, `limit` is not a valid
-            page size, or `cursor` is malformed or was issued for other filters
+            page size, `cursor` is malformed or was issued for other filters,
+            or `organization_id` comes with `project_id`
           content:
             application/json:
               schema:
@@ -149,6 +163,12 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '403':
           description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: The organization does not exist, or is beyond the caller's reach
           content:
             application/json:
               schema:
@@ -173,6 +193,9 @@ paths:
         already stores stores none of it, so a retry never duplicates. Each
         entry's principal is the credential that wrote it; the actor the
         service asserts is its `acts_for`, and `source` marks it as asserted.
+        With `organization_id`, the batch is stored under that organization,
+        which needs `organizations:WriteAuditEntries` on
+        `srn:organization/<organization_id>/audit`.
       operationId: createAuditEntries
       x-raises:
         - API_KEY_PROJECT_SCOPE
@@ -180,6 +203,7 @@ paths:
         - AUDIT_UNAVAILABLE
         - FORBIDDEN
         - INTERNAL_ERROR
+        - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: audit:WriteAuditEntries
@@ -203,6 +227,12 @@ paths:
                   type: string
                   description: Project the entries belong to (required if not using project key auth)
                   example: proj_V1StGXR8Z5jdHi6B
+                organization_id:
+                  type: string
+                  description: >-
+                    Organization the entries belong to (org_...), in place of a
+                    project; never with `project_id`
+                  example: org_V1StGXR8Z5jdHi6B
                 entries:
                   type: array
                   maxItems: 1000
@@ -226,7 +256,8 @@ paths:
         '400':
           description: >-
             An entry is invalid, repeats an `id` of the batch, or its `detail`
-            carries the reserved key `columns`; nothing was stored
+            carries the reserved key `columns`, or `organization_id` comes with
+            `project_id`; nothing was stored
           content:
             application/json:
               schema:
@@ -239,6 +270,12 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '403':
           description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: The organization does not exist, or is beyond the caller's reach; nothing was stored
           content:
             application/json:
               schema:
@@ -464,6 +501,13 @@ components:
           type: string
           nullable: true
           description: Project the action targeted; null for global actions
+        organization_id:
+          type: string
+          nullable: true
+          description: >-
+            Organization a service wrote the entry under; null on any other
+            entry
+          example: org_V1StGXR8Z5jdHi6B
         principal_type:
           nullable: true
           allOf:

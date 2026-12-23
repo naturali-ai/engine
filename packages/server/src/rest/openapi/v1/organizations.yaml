@@ -42,6 +42,8 @@ x-iam-actions-without-operation:
     resource_types: ['usage']
   'organizations:ListApiKeys':
     resource_types: ['api_key']
+  'organizations:ListAuditEntries':
+    resource_types: ['audit']
   'organizations:ListMembers':
     resource_types: ['member']
   'organizations:ListPolicies':
@@ -62,6 +64,8 @@ x-iam-actions-without-operation:
     resource_types: ['member']
   'organizations:UpdatePolicy':
     resource_types: ['policy']
+  'organizations:WriteAuditEntries':
+    resource_types: ['audit']
 paths:
   /api/v1/organizations:
     get:
