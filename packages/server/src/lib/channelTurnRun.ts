@@ -207,6 +207,7 @@ const runSessionTurn = async (
     authority: args.authority,
     authUser: undefined,
     initiatorGenerationId: args.initiatorGenerationId,
+    channelTurn: true,
     onRecorded: recordGeneration(args.ids),
   });
   return result.status === 'requires_action' ? 'paused' : 'settled';
@@ -259,7 +260,7 @@ export const runContinuation = (args: {
     ids: [row.id as number],
     authorId: turn.actorId ?? undefined,
     authority: authorityOfContinuation(turn),
-    toolContext: turn.toolContext,
+    toolContext: null,
     connectionNotice: false,
     initiatorGenerationId: turn.initiatorGenerationId,
     messages: [

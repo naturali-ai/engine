@@ -3,10 +3,10 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { actionOf } from './channelActions';
 import type { ContinuedTurn } from './channelTurnRecord';
+import { waitForIdleSession } from './channelTurnRecovery';
 import { enqueueTurn } from './channelTurns';
 import type { Transaction } from './dbTransaction';
 import { stableDigest } from './stableDigest';
-import { acceptStoredToolContext } from './toolContextCarrier';
 import { storedAuthority, type WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:channel-flow');
@@ -63,7 +63,9 @@ const authorOf = async (
 /**
  * Takes the continuation of a turn a channel began, so it runs in the
  * conversation's order and its answer is delivered. `false` leaves any other,
- * such as one an API caller's turn on the session began.
+ * such as one an API caller's turn on the session began, and one that carries a
+ * `tool_context`: a decision's may hold a person's credential and is never
+ * stored, so that turn runs from memory once the session is idle.
  */
 export const takeContinuation = async (
   args: Continuation
@@ -71,6 +73,12 @@ export const takeContinuation = async (
   if (args.authority?.principal.type !== 'channel') return false;
   const conversation = await conversationOf(args);
   if (!conversation) return false;
+  if (args.toolContext && Object.keys(args.toolContext).length > 0) {
+    if (conversation.sessionId !== null) {
+      await waitForIdleSession(conversation.sessionId);
+    }
+    return false;
+  }
   const { address, channel } = conversation;
   const turn: ContinuedTurn = {
     type: 'continuation',
@@ -78,11 +86,6 @@ export const takeContinuation = async (
     language: actionOf(address).language ?? actionOf(channel).language,
     initiatorGenerationId: args.initiatorGenerationId,
     actorId: await authorOf(args.initiatorGenerationId),
-    toolContext:
-      (await acceptStoredToolContext({
-        toolContext: args.toolContext,
-        secretRefs: 'verbatim',
-      })) ?? null,
     authority: await storedAuthority({
       authority: args.authority,
       projectId: channel.projectId,

@@ -58,28 +58,46 @@ const answerToConversation = (args: {
   };
 };
 
+/** More turns than one message's approvals and hand-offs chain. */
+const CHAIN_LIMIT = 20;
+
+/**
+ * The generation and those it continues, one after another, in the same
+ * session: an approval's turn may ask for an approval of its own.
+ */
+const continuedChain = async (
+  args: StoringTurn
+): Promise<{ ids: string[]; sessionId: number | null }> => {
+  const { generationId, transaction } = args;
+  let current = await db.Generation.findOne({
+    where: { publicId: generationId },
+    attributes: ['publicId', 'sessionId', 'initiatorGenerationId'],
+    transaction,
+  });
+  const sessionId = current?.sessionId ?? null;
+  const ids = [generationId];
+  while (current?.initiatorGenerationId && ids.length < CHAIN_LIMIT) {
+    current = await db.Generation.findOne({
+      where: { id: current.initiatorGenerationId },
+      attributes: ['publicId', 'sessionId', 'initiatorGenerationId'],
+      transaction,
+    });
+    if (current?.sessionId !== sessionId) break;
+    ids.push(current.publicId);
+  }
+  return { ids, sessionId };
+};
+
 /**
  * The messages a generation answers: those that name it, and those that name
- * the one it continues in the same session, as a client's released call does.
+ * one it continues in the same session, as a client's released call does.
  */
 const answeredBy = async (args: StoringTurn): Promise<InboundRow[]> => {
   const { generationId, transaction } = args;
-  const generation = await db.Generation.findOne({
-    where: { publicId: generationId },
-    attributes: ['id', 'sessionId'],
-    include: [
-      {
-        model: db.Generation,
-        as: 'initiatorGeneration',
-        attributes: ['publicId'],
-      },
-    ],
-    transaction,
-  });
-  const initiator = generation?.initiatorGeneration?.publicId;
+  const { ids, sessionId } = await continuedChain(args);
   const rows = (await db.ChannelInbound.findAll({
     where: {
-      generationPublicId: initiator ? [generationId, initiator] : generationId,
+      generationPublicId: ids,
       channelConversationId: { [Op.ne]: null },
     },
     include: [
@@ -96,7 +114,7 @@ const answeredBy = async (args: StoringTurn): Promise<InboundRow[]> => {
   return rows.filter((row) => {
     return (
       row.generationPublicId === generationId ||
-      row.channelConversation?.sessionId === generation?.sessionId
+      row.channelConversation?.sessionId === sessionId
     );
   });
 };

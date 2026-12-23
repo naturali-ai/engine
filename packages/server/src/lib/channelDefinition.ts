@@ -189,9 +189,14 @@ export type ChannelSurface = {
     /** The same in every resend, 24 characters of `[0-9a-f]`: a provider that takes one sends the request once. */
     idempotencyKey: string;
   }) => Promise<{ messageId: string | null }>;
+  /**
+   * Reads one attachment. It stops at `maxBytes` by itself, before the bytes are
+   * in memory.
+   */
   downloadMedia?: (args: {
     channel: ConnectedChannel;
     media: InboundMedia;
+    maxBytes: number;
   }) => Promise<Buffer>;
   react?: (args: {
     channel: ConnectedChannel;
@@ -218,7 +223,10 @@ export type MessageHandling =
       type: 'answer';
       /** What the agent reads, in place of the message's text. */
       text?: string;
-      /** Pinned on every tool call of the turn. */
+      /**
+       * Pinned on every tool call of the turn. It is stored with the message
+       * in plain JSON until the turn settles, so a kind puts no credential in it.
+       */
       toolContext?: Record<string, string>;
       /** Read by a `oneshot` alone; `thread` when absent. */
       oneshot?: OneshotReply;

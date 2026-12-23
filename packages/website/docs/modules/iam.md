@@ -684,7 +684,7 @@ A resource with no field for policies acts under a grant read, at each start, fr
 
 | Resource | Holds |
 | --- | --- |
-| [Channel](./channels.md#what-a-channel-may-do) | `agents:CreateAgentGeneration` on each agent it, its active routes and the addresses of its kind name, and `agents:SendSessionMessage` on the sessions it opened with them |
+| [Channel](./channels.md#what-a-channel-may-do) | `agents:CreateAgentGeneration` on each agent it, its active routes and the addresses of its kind name |
 
 ### Policy Resolution by Caller Type
 

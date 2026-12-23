@@ -81,7 +81,11 @@ const readOne = async (
   const { channel, connected, index, media, surface } = args;
   const readable = readableAs(media);
   if (!readable || !surface.downloadMedia) return null;
-  const bytes = await surface.downloadMedia({ channel: connected, media });
+  const bytes = await surface.downloadMedia({
+    channel: connected,
+    media,
+    maxBytes: MEDIA_MAX_BYTES,
+  });
   if (bytes.length > MEDIA_MAX_BYTES) return null;
   const project = await db.Project.findByPk(channel.projectId, {
     attributes: ['publicId'],

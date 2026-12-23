@@ -41,7 +41,6 @@ export type ContinuedTurn = {
   initiatorGenerationId: string | null;
   /** The author the continued turn answered. */
   actorId: string | null;
-  toolContext: Record<string, string> | null;
   authority: object | null;
 };
 

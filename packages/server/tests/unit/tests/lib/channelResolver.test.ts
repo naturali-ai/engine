@@ -1,6 +1,7 @@
 import { db } from 'src/db';
 import type { InboundMessage } from 'src/lib/channelDefinition';
 import { channelAuthority } from 'src/lib/channelGrant';
+import { channelGrantDocument } from 'src/lib/channelGrantDocument';
 import { channelDefinition } from 'src/lib/channelRegistry';
 import { resolveChannelAction } from 'src/lib/channelResolver';
 
@@ -288,6 +289,16 @@ describe('channelAuthority', () => {
         authorityFor({ channelId, agentId: id })
       ).rejects.toMatchObject({ code: 'ACTION_NOT_HELD' });
     }
+  });
+
+  test('allows starting an agent and nothing in a session', async () => {
+    const channelId = await project.createTelegramChannel({ agentId });
+    const document = await channelGrantDocument(channelId);
+
+    const actions = document?.statement.flatMap(({ action }) => {
+      return action;
+    });
+    expect([...new Set(actions)]).toEqual(['agents:CreateAgentGeneration']);
   });
 
   test('follows the channel: an agent it stops naming is refused at once', async () => {

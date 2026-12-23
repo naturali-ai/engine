@@ -72,7 +72,7 @@ A channel's `default`, a [channel route](./channel-routes.md) and an [address](.
 
 ### What a channel may do
 
-A channel carries no `policy_ids`. Its [grant](./iam.md#grant-and-caps) is derived: `agents:CreateAgentGeneration` on the agents its `default`, its active routes and the project's addresses of its `kind` name, and `agents:SendSessionMessage` on the sessions it opened with them, read at each start. An agent it stops naming is refused from the next message on. The agent then acts under its own [execution identity](./agents.md#execution-identity).
+A channel carries no `policy_ids`. Its [grant](./iam.md#grant-and-caps) is derived: `agents:CreateAgentGeneration` on the agents its `default`, its active routes and the project's addresses of its `kind` name, read at each start. The turn of its own conversation asks that start alone; no tool call of a contact's turn can write in a session. An agent it stops naming is refused from the next message on. The agent then acts under its own [execution identity](./agents.md#execution-identity).
 
 Writing an agent into a channel, a route or an address requires holding `agents:CreateAgentGeneration` on it, else `403 ACTION_NOT_HELD` ([the writer rule](./iam.md#the-writer-rule)).
 
@@ -109,7 +109,7 @@ Work a stopped server left is taken over by another:
 
 A conversation keeps one open [session](./sessions.md) with its agent, whose actor is the person's own, or one minted for a place several people share; each message there names its author. A session that expired is replaced and the conversation keeps its actor. [`GET /sessions?system_tags=channel:chan_…`](/docs/api/sessions/list-sessions) lists a channel's sessions, `address:addr_…` an address's.
 
-A turn the API starts on such a session is not sent to the contact. What an [approval](./deciders.md#approvals) asked by a contact's turn leads to is.
+A turn the API starts on such a session is not sent to the contact. What an [approval](./deciders.md#approvals) asked by a contact's turn leads to is. An answer to the approval that carries a `tool_context` is never stored, so its turn runs from memory: if the server stops before it ends, the contact does not read what the approval led to.
 
 ### Media
 
@@ -160,7 +160,8 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | `transports[].receive` | Verifies the request and names its events: `routingKey` (the account), `dedupeKey` (the event) and `orderKey`, the same for every event of one conversation. It calls no provider. Webhooks arrive at `/hooks/channels/{kind}`, or `/hooks/channels/{kind}/{channel_id}` for one URL per channel |
 | `transports[].run` | A socket: `onEvent` stores an event, and `saveResumeState` waits for every one before it |
 | `parse` | Reads a stored event, in a worker: it may decrypt or call the provider |
-| `handle` | What its own `config` keys make of a message: ignore it, answer a text, or change what the agent reads, its tool context and how a `oneshot` replies |
+| `handle` | What its own `config` keys make of a message: ignore it, answer a text, or change what the agent reads, its tool context and how a `oneshot` replies. The tool context is stored in plain JSON until the turn settles, so it holds no credential |
+| `downloadMedia` | Reads one attachment, and stops at `maxBytes` by itself, before the bytes are in memory |
 | `surfaces[].conversation.start` | Opens a thread. It may run twice for one message, so it answers the thread already there where the provider can tell |
 | `render` | The answer in the kind's markup, with its citations; the flow then splits it at `textLimit` |
 | `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones |

@@ -135,6 +135,8 @@ export const generateSessionResponse = async (args: {
   // approval's continuation). Declares the chain so it is bounded and linked;
   // a person's own message leaves it unset.
   initiatorGenerationId?: string | null;
+  // See `CreateGenerationArgs.channelTurn`.
+  channelTurn?: boolean;
   // Called once the turn's generation record exists, before the provider is.
   onRecorded?: CreateGenerationArgs['onRecorded'];
   // Called with each delta of the answer's text, for a caller streaming it.
@@ -204,6 +206,7 @@ export const generateSessionResponse = async (args: {
       authUser: args.authUser,
       initiatorGenerationId: args.initiatorGenerationId,
       maxContextMessages: session.maxContextMessages,
+      channelTurn: args.channelTurn,
       onRecorded: args.onRecorded,
       onTextDelta: args.onTextDelta,
     });
@@ -366,6 +369,8 @@ export const sendSessionMessage = async (args: {
   // approval's continuation). Declares the chain so it is bounded and linked;
   // a person's own message leaves it unset.
   initiatorGenerationId?: string | null;
+  // See `CreateGenerationArgs.channelTurn`.
+  channelTurn?: boolean;
 }) => {
   await addSessionMessage({
     agentId: args.agentId,
@@ -385,6 +390,7 @@ export const sendSessionMessage = async (args: {
     authority: args.authority,
     authUser: args.authUser,
     initiatorGenerationId: args.initiatorGenerationId,
+    channelTurn: args.channelTurn,
   });
 };
 

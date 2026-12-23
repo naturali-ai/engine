@@ -78,6 +78,7 @@ export const fireAgentContinuation = async (
       authUser: undefined,
       toolContext: args.toolContext,
       initiatorGenerationId: args.initiatorGenerationId,
+      channelTurn: args.authority?.principal.type === 'channel',
     });
     return;
   }
