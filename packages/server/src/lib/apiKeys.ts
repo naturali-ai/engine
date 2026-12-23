@@ -155,6 +155,18 @@ export const boundKeyPolicyIds = (args: {
   );
 };
 
+/** The id of the project a key create names; `null` for an unscoped key. */
+export const resolveKeyProjectId = async (
+  projectPublicId: string | null | undefined
+): Promise<number | null> => {
+  if (projectPublicId === undefined || projectPublicId === null) return null;
+  const project = await db.Project.findOne({
+    where: { publicId: projectPublicId },
+  });
+  if (!project) throw new DomainError('VALIDATION_FAILED', 'Invalid project');
+  return project.id as number;
+};
+
 export const createApiKey = async (args: {
   userId: number;
   name: string;

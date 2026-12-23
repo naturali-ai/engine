@@ -370,4 +370,157 @@ describe('Admin user operations', () => {
       expect(response.status).toBe(400);
     });
   });
+
+  describe('POST /api/v1/users/:id/api-keys', () => {
+    let userId: string;
+    let projectId: string;
+    let organizationId: string;
+
+    beforeAll(async () => {
+      const user = await authenticatedTestClient(adminToken)
+        .post('/api/v1/users')
+        .send({ username: 'keyowner', password: 'pass' });
+      userId = user.body.id;
+      const project = await authenticatedTestClient(adminToken)
+        .post('/api/v1/projects')
+        .send({ name: 'Key owner project' });
+      projectId = project.body.id;
+      const organization = await authenticatedTestClient(adminToken)
+        .post('/api/v1/organizations')
+        .send({ name: 'Key owner organization', owner_id: userId });
+      expect(organization.status).toBe(201);
+      organizationId = organization.body.id;
+    });
+
+    const mint = (args: { token: string; id?: string; body: object }) => {
+      return authenticatedTestClient(args.token)
+        .post(`/api/v1/users/${args.id ?? userId}/api-keys`)
+        .send(args.body);
+    };
+
+    test('admin creates a key the user holds, scoped to a project', async () => {
+      const response = await mint({
+        token: adminToken,
+        body: { name: 'project key', project_id: projectId },
+      });
+
+      expect(response.status).toBe(201);
+      expect(response.body).toMatchObject({
+        name: 'project key',
+        user_id: userId,
+        project_id: projectId,
+        organization_id: null,
+        policy_ids: [],
+      });
+
+      const me = await authenticatedTestClient(response.body.key).get(
+        '/api/v1/users/me'
+      );
+      expect(me.status).toBe(200);
+      expect(me.body).toMatchObject({ id: userId, role: 'user' });
+    });
+
+    test('the key holds only what its user holds', async () => {
+      const minted = await mint({
+        token: adminToken,
+        body: { name: 'no grant', project_id: projectId },
+      });
+
+      const response = await authenticatedTestClient(minted.body.key).get(
+        `/api/v1/agents?project_id=${projectId}`
+      );
+      expect(response.status).toBe(403);
+    });
+
+    test('admin creates an organization key and an unscoped key', async () => {
+      const organizationKey = await mint({
+        token: adminToken,
+        body: { name: 'organization key', organization_id: organizationId },
+      });
+      expect(organizationKey.status).toBe(201);
+      expect(organizationKey.body).toMatchObject({
+        user_id: userId,
+        project_id: null,
+        organization_id: organizationId,
+      });
+
+      const unscoped = await mint({
+        token: adminToken,
+        body: { name: 'unscoped' },
+      });
+      expect(unscoped.status).toBe(201);
+      expect(unscoped.body).toMatchObject({
+        user_id: userId,
+        project_id: null,
+        organization_id: null,
+      });
+    });
+
+    test('refuses an unknown user, project or organization, and both scopes', async () => {
+      const unknownUser = await mint({
+        token: adminToken,
+        id: 'user_doesnotexist',
+        body: { name: 'x' },
+      });
+      expect(unknownUser.status).toBe(404);
+
+      for (const scope of [
+        { project_id: 'proj_doesnotexist' },
+        { organization_id: 'org_doesnotexist' },
+        { project_id: projectId, organization_id: organizationId },
+      ]) {
+        const response = await mint({
+          token: adminToken,
+          body: { name: 'x', ...scope },
+        });
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe('VALIDATION_FAILED');
+      }
+    });
+
+    test('unauthenticated request is refused', async () => {
+      const response = await testClient
+        .post(`/api/v1/users/${userId}/api-keys`)
+        .send({ name: 'x' });
+      expect(response.status).toBe(401);
+    });
+
+    test('a non-admin cannot create a key, not even their own', async () => {
+      const response = await mint({
+        token: await loginAs('keyowner', 'pass'),
+        body: { name: 'x' },
+      });
+      expect(response.status).toBe(403);
+    });
+
+    test('an admin key bound to a project or by policies cannot', async () => {
+      const policy = await authenticatedTestClient(adminToken)
+        .post('/api/v1/policies')
+        .send({
+          name: 'mint only',
+          document: {
+            statement: [
+              { effect: 'Allow', action: ['users:CreateUserApiKey'] },
+            ],
+          },
+        });
+      expect(policy.status).toBe(201);
+
+      for (const bound of [
+        { project_id: projectId },
+        { policy_ids: [policy.body.id] },
+      ]) {
+        const key = await authenticatedTestClient(adminToken)
+          .post('/api/v1/api-keys')
+          .send({ name: 'bound admin key', ...bound });
+        expect(key.status).toBe(201);
+
+        const response = await mint({
+          token: key.body.key,
+          body: { name: 'x', project_id: projectId },
+        });
+        expect(response.status).toBe(403);
+      }
+    });
+  });
 });

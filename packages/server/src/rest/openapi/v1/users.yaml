@@ -438,6 +438,101 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/users/{user_id}/api-keys:
+    post:
+      tags:
+        - Users
+      summary: Create an API key for a user
+      description: >-
+        Creates an API key another user holds, without that user logging in.
+        The key holds what its user holds, inside the project or organization
+        it names. Requires an admin credential with no boundary of its own: a
+        login token, or an admin's key with no `project_id` and no
+        `policy_ids`.
+      operationId: createUserApiKey
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: users:CreateUserApiKey
+      x-naturali-engine-agent-exclude: true
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: User public ID (user_ prefix)
+          schema:
+            type: string
+            example: user_V1StGXR8Z5jdHi6B
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  description: Key name for identification
+                  example: Tenant service
+                project_id:
+                  type: string
+                  nullable: true
+                  description: The project to scope the key to. Omit or set null for a key that spans every project its user reaches.
+                  example: proj_V1StGXR8Z5jdHi6B
+                  x-naturali-engine-ref: projects
+                organization_id:
+                  type: string
+                  nullable: true
+                  description: The organization to scope the key to, in place of `project_id`.
+                  example: org_V1StGXR8Z5jdHi6B
+      responses:
+        '201':
+          description: API key created. The raw key value is returned only here.
+          content:
+            application/json:
+              schema:
+                $ref: './api-keys.yaml#/components/schemas/ApiKeyCreated'
+        '400':
+          description: Bad request (missing name, unknown project or organization, or both named)
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden (not an unrestricted admin credential)
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
 components:
   securitySchemes:
     bearerAuth:

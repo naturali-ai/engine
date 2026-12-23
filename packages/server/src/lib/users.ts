@@ -46,6 +46,18 @@ export const getUser = async (args: { id: string }) => {
   return mapUser(user);
 };
 
+/** The database id a record of this user stores. */
+export const getUserRowId = async (args: { id: string }): Promise<number> => {
+  const user = await db.User.findOne({
+    where: { publicId: args.id },
+    attributes: ['id'],
+  });
+  if (!user) {
+    throw notFound({ noun: 'User', id: args.id });
+  }
+  return user.id as number;
+};
+
 export const loginUser = async (args: {
   username: string;
   password: string;

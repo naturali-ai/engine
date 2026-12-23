@@ -1,6 +1,8 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError, notFound } from 'src/errors';
+import { createApiKey, resolveKeyProjectId } from 'src/lib/apiKeys';
+import { resolveCreatedKeyOrganization } from 'src/lib/organizationKeys';
 import { resourceSrn, topLevelSrn } from 'src/lib/srnNames';
 import {
   attachUserPolicies,
@@ -8,6 +10,7 @@ import {
   createUser,
   deleteUser,
   getUser,
+  getUserRowId,
   listUsers,
   loginUser,
 } from 'src/lib/users';
@@ -129,6 +132,40 @@ usersRouter.put('/users/:user_id/policies', async (ctx: Context) => {
   });
 
   ctx.status = 204;
+});
+
+usersRouter.post('/users/:user_id/api-keys', async (ctx: Context) => {
+  requireAuth(ctx);
+  await requireAdmin(
+    ctx,
+    'users:CreateUserApiKey',
+    topLevelSrn({ type: 'user', id: ctx.params.user_id })
+  );
+  const {
+    name,
+    project_id: projectId,
+    organization_id: organizationId,
+  } = ctx.request.body as {
+    name: string;
+    project_id?: string | null;
+    organization_id?: string | null;
+  };
+
+  const userId = await getUserRowId({ id: ctx.params.user_id });
+  const organization = await resolveCreatedKeyOrganization({
+    authUser: ctx.authUser,
+    organizationId,
+    projectId,
+  });
+  const apiKey = await createApiKey({
+    userId,
+    name,
+    projectId: await resolveKeyProjectId(projectId),
+    organizationId: organization.id,
+  });
+
+  ctx.status = 201;
+  ctx.body = apiKey;
 });
 
 export { usersRouter };
