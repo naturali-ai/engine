@@ -3,6 +3,29 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.197.0](https://github.com/naturali-ai/engine/compare/v0.196.0...v0.197.0) (2026-12-23)
+
+* feat(server)!: read structured filters through @ttoss/metadata (#2705) ([ed22afe](https://github.com/naturali-ai/engine/commit/ed22afefe8e7c11175de2dcc2b5e6a6ef45de920)), references [#2705](https://github.com/naturali-ai/engine/issues/2705)
+
+### Bug Fixes
+
+* **server:** a formation deletes a policy with the registered resource carrying it ([#2706](https://github.com/naturali-ai/engine/issues/2706)) ([5f548f4](https://github.com/naturali-ai/engine/commit/5f548f45d546b54d6daa76c87e6f8257ce7abade))
+* **server:** clear a nullable property a template drops on a registered type ([#2707](https://github.com/naturali-ai/engine/issues/2707)) ([24e8174](https://github.com/naturali-ai/engine/commit/24e81745f6b8f3765267e9fe7f009f087a4b428d))
+
+### Features
+
+* **control:** evaluate strict expressions for supervisory control ([#2671](https://github.com/naturali-ai/engine/issues/2671)) ([9227eaf](https://github.com/naturali-ai/engine/commit/9227eaf2cb89dd0cb27a52ff241f9645ae8a9050))
+* **control:** validate kinds, configs and who may send an event ([#2674](https://github.com/naturali-ai/engine/issues/2674)) ([0bd625f](https://github.com/naturali-ai/engine/commit/0bd625f25b925003e07d214d257bc8a57cffcbf0))
+* **server:** a background decision survives a restart before its machine is asked ([#2698](https://github.com/naturali-ai/engine/issues/2698)) ([0518602](https://github.com/naturali-ai/engine/commit/0518602e3b9eaeab0a6cf78d6b08a48ce72dec4d))
+* **server:** a service writes and lists an organization's audit entries ([#2702](https://github.com/naturali-ai/engine/issues/2702)) ([ec0daac](https://github.com/naturali-ai/engine/commit/ec0daacc23496b4e01cb92b8e563818c789eee9a))
+* **server:** an admin creates an API key another user holds ([#2709](https://github.com/naturali-ai/engine/issues/2709)) ([ff9309d](https://github.com/naturali-ai/engine/commit/ff9309d0e9ef70a56c01e3814a5d78edf3e789c5))
+* **server:** an orchestration run's tool calls serve a named actor ([#2704](https://github.com/naturali-ai/engine/issues/2704)) ([4192982](https://github.com/naturali-ai/engine/commit/419298219179d70a9fd332f6c468aa700fcb225f))
+* **server:** work a request starts keeps the request's caller context ([#2710](https://github.com/naturali-ai/engine/issues/2710)) ([b1d6c9e](https://github.com/naturali-ai/engine/commit/b1d6c9e894ddee45a67d22f8ecf13e5f8e0dd513))
+
+### BREAKING CHANGES
+
+* a filter holds at most 256 conditions and 8 levels, text orders by code point, and $and, $or and $not are not field names.
+
 # [0.196.0](https://github.com/naturali-ai/engine/compare/v0.195.0...v0.196.0) (2026-12-23)
 
 * fix(server)!: a delayed turn and the turn after a decision survive a crash (#2682) ([668e46f](https://github.com/naturali-ai/engine/commit/668e46f8c7f1f7b12dffb2b96c0edd2de26969da)), references [#2682](https://github.com/naturali-ai/engine/issues/2682)

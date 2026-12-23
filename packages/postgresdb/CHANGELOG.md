@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.197.0](https://github.com/naturali-ai/engine/compare/v0.196.0...v0.197.0) (2026-12-23)
+
+* feat(server)!: read structured filters through @ttoss/metadata (#2705) ([ed22afe](https://github.com/naturali-ai/engine/commit/ed22afefe8e7c11175de2dcc2b5e6a6ef45de920)), references [#2705](https://github.com/naturali-ai/engine/issues/2705)
+
+### Features
+
+* **server:** a service writes and lists an organization's audit entries ([#2702](https://github.com/naturali-ai/engine/issues/2702)) ([ec0daac](https://github.com/naturali-ai/engine/commit/ec0daacc23496b4e01cb92b8e563818c789eee9a))
+
+### BREAKING CHANGES
+
+* a filter holds at most 256 conditions and 8 levels, text orders by code point, and $and, $or and $not are not field names.
+
 # [0.196.0](https://github.com/naturali-ai/engine/compare/v0.195.0...v0.196.0) (2026-12-23)
 
 * refactor(server)!: run playbook executions and exports on the internal queue (#2687) ([cffb033](https://github.com/naturali-ai/engine/commit/cffb03372ff7c86290787bb6be4a6f8a2b9e8d01)), references [#2687](https://github.com/naturali-ai/engine/issues/2687)
