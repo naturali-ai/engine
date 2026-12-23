@@ -278,6 +278,32 @@ describe('Webhook deliveries on the internal queue', () => {
     });
   });
 
+  describe('an outage of the database', () => {
+    test('costs the delivery no attempt: it is sent once it ends', async () => {
+      const { delivery, webhook } = await queuedDelivery();
+      // The sanctioned force-failure stub: no real read fails on demand.
+      const down = jest
+        .spyOn(db.Webhook, 'findByPk')
+        .mockRejectedValue(new Error('database is down'));
+      await sweepDueWebhookDeliveries();
+      down.mockRestore();
+
+      expect(callsTo(webhook.url)).toBe(0);
+      expect(await readDelivery(delivery.id)).toEqual(delivery);
+      const { item } = await itemOf(delivery.id);
+      expect(item).toMatchObject({ claimedAt: null, failures: 1 });
+      expect(item!.availableAt.getTime()).toBeGreaterThan(
+        new Date(delivery.next_attempt_at!).getTime()
+      );
+
+      await sweepDueWebhookDeliveries({ now: new Date(Date.now() + 60_000) });
+      expect(await readDelivery(delivery.id)).toMatchObject({
+        status: 'completed',
+        attempts: 1,
+      });
+    });
+  });
+
   describe('a worker killed while it sends', () => {
     test('another sends again, and the first records nothing', async () => {
       const { delivery, webhook } = await queuedDelivery();
@@ -327,6 +353,22 @@ describe('Webhook deliveries on the internal queue', () => {
       slow.answer(200);
       await sending;
       expect((await readDelivery(delivery.id)).status).toBe('completed');
+    });
+
+    test('a claim under way takes no slot from the next one', async () => {
+      const { delivery, webhook } = await queuedDelivery();
+      answers.set(webhook.url, async () => {
+        return new Response('no', { status: 503 });
+      });
+      await sweepDueWebhookDeliveries();
+
+      // The first finds the retry not yet due.
+      const claimed = await Promise.all([
+        sweepDueWebhookDeliveries({ now: new Date(0) }),
+        sweepDueWebhookDeliveries({ now: new Date(Date.now() + 60_000) }),
+      ]);
+      expect(claimed).toEqual([0, 1]);
+      expect((await readDelivery(delivery.id)).attempts).toBe(2);
     });
 
     test('a dead endpoint leaves the others their slots', async () => {

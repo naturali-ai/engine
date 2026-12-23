@@ -14,6 +14,7 @@ import { signatureHeader } from './hmacSignature';
 import {
   completeItem,
   drainQueue,
+  heldItemCount,
   type QueueItem,
   registerQueue,
   retryItem,
@@ -48,7 +49,10 @@ const MAX_RESPONSE_BODY_CHARS = 1024;
 const BASE_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 60_000;
 
-/** Deliveries a process sends at once. */
+/** Deliveries one drain claims at most. */
+const BATCH = 20;
+
+/** Deliveries a process sends at once, before it stops claiming more. */
 const CONCURRENCY = 50;
 
 /**
@@ -365,11 +369,11 @@ registerQueue({
     return backoffMs({ attempts: failures });
   },
   worker: {
+    // Bounded here rather than by `concurrency`, under which a claim reserves
+    // every free slot until it ends and a drain beside it claims nothing.
     batch: () => {
-      return CONCURRENCY;
-    },
-    concurrency: () => {
-      return CONCURRENCY;
+      const free = CONCURRENCY - heldItemCount({ queue: webhookDeliveryQueue });
+      return Math.max(0, Math.min(BATCH, free));
     },
     intervalMs: 5_000,
     intervalEnv: 'WEBHOOK_SCHEDULER_INTERVAL_MS',
