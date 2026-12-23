@@ -84,6 +84,14 @@ memory, or a write its schema refuses. Let every event on that way, with its
 `confirm`, `refuse` and rows, read only what its own input requires. It knows a
 wait by the status `WAIT`, and by no other.
 
+That is for an exploration to find. `tests/unit/explorer` follows a kind, with a small
+model of what it controls, through every order of events until no new state
+appears. It finds with a shortest path an action with another open, or without
+evidence; a line nobody wakes, that wakes itself for ever, or from where there is no way
+back; and a decision that fails. It holds for that config and that model, and proves nothing
+of a host. It refuses a kind or a model where it knows that it could take one time,
+generation or reading for another.
+
 A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
 `additionalProperties` (a boolean), `items`, `minItems`, `maxItems`,
