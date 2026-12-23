@@ -1,0 +1,245 @@
+import type { LineEvent, StepResult } from 'src/index';
+
+import { start, tick } from '../fixtures/line';
+import { age, canonicalOf, NOW } from './canonical';
+import { type Edge, firstRestless, firstStuck } from './graph';
+import {
+  apply,
+  ask,
+  isChange,
+  isDue,
+  isOverdue,
+  pendingOf,
+  take,
+} from './host';
+import type { Exploring, State, Verdict } from './model';
+
+type Next<World> = {
+  label: string;
+  state: State<World>;
+  isStill: boolean;
+  isChange: boolean;
+  reason?: string;
+  what?: string | null;
+};
+
+/** What a decision itself has wrong. */
+const faultOf = <W>(args: {
+  exploring: Exploring<W>;
+  state: State<W>;
+  event: LineEvent;
+  result: StepResult;
+}): string | null => {
+  const { exploring, state, event, result } = args;
+  const { decision, inputs } = result.record;
+  if (decision.status === 'CONTROL_INVALID') return `fails: ${decision.reason}`;
+  const isKept = decision.state_from === decision.state_to;
+  if (isKept && isOverdue(exploring, state)) return 'ignores the deadline';
+  if (!result.action) return null;
+  if (state.line.memory.open_action !== 0) return 'acts with an action open';
+  // What follows an action is no evidence for one.
+  const isBlind = exploring.kind.inputs.some(({ after }, index) => {
+    return after !== 'last_action' && inputs[index].status !== 'ok';
+  });
+  return isBlind && event === tick ? 'acts without evidence' : null;
+};
+
+const decided = <W>(args: {
+  exploring: Exploring<W>;
+  state: State<W>;
+  label: string;
+  event: LineEvent;
+}): Next<W> => {
+  const { exploring, state, label, event } = args;
+  const result = ask(exploring, state, event);
+  const { reason, state_from, state_to } = result.record.decision;
+  const isMoved = state_from !== state_to;
+  return {
+    label: `${label}: ${reason}${isMoved ? ` -> ${state_to}` : ''}`,
+    state: take({ exploring, state, event, result }),
+    isStill: event === tick,
+    isChange: event === tick && isChange(state, result),
+    reason,
+    what: faultOf({ exploring, state, event, result }),
+  };
+};
+
+/** A clock would change the line, and none is on its way. */
+const isAsleep = <W>(exploring: Exploring<W>, state: State<W>): boolean => {
+  if (isDue(exploring, state)) return false;
+  return isChange(state, ask(exploring, state, tick));
+};
+
+const waiting = <W>(exploring: Exploring<W>, state: State<W>): Next<W>[] => {
+  const isLate = isDue(exploring, state);
+  if (isLate && state.waited >= exploring.slack) return [];
+  const aged = age(state);
+  const waited = isLate ? state.waited + 1 : 0;
+  const isLost = isAsleep(exploring, state) && isAsleep(exploring, aged);
+  return [
+    {
+      label: 'a second',
+      state: { ...aged, waited },
+      isStill: true,
+      isChange: false,
+      what: isLost ? 'nobody wakes it' : null,
+    },
+  ];
+};
+
+/** Everything that may happen next. */
+export const nextOf = <W>(
+  exploring: Exploring<W>,
+  state: State<W>
+): Next<W>[] => {
+  const { world, stops } = exploring;
+  const { line, isStopped } = state;
+  const { memory } = line;
+  const pending = pendingOf(exploring, state);
+  const quiet = { isStill: false, isChange: false };
+  const moves = world
+    .moves({ world: state.world, memory, pending })
+    .map((move) => {
+      const after = apply(exploring, state, move);
+      const { label, sends: event } = move;
+      return event
+        ? decided({ exploring, state: after, label, event })
+        : {
+            label,
+            state: after,
+            ...quiet,
+            what: move.executes && isStopped ? 'acts during a stop' : null,
+          };
+    });
+  const stop = {
+    label: isStopped ? 'release' : 'stop',
+    state: { ...state, isStopped: !isStopped },
+    ...quiet,
+  };
+  return [
+    ...(isDue(exploring, state)
+      ? [decided({ exploring, state, label: 'clock', event: tick })]
+      : []),
+    ...moves,
+    ...(stops ? [stop] : []),
+    ...waiting(exploring, state),
+  ];
+};
+
+const LONG_AGO = '2000-01-01T00:00:00.000Z';
+
+export const opening = <W>({ kind, config, world }: Exploring<W>): State<W> => {
+  const { config: _, ...line } = start({ kind, config });
+  return {
+    line: {
+      ...line,
+      head: '',
+      created_at: LONG_AGO,
+      memory: { ...line.memory, entered_at: NOW },
+    },
+    readings: [],
+    pending: null,
+    isUnseen: false,
+    isHeld: false,
+    isStopped: false,
+    next_wake_at: NOW,
+    waited: 0,
+    world: world.initial,
+  };
+};
+
+/** The states found so far, each once, and how each was first reached. */
+const mapOf = <W>(exploring: Exploring<W>) => {
+  const canonical = canonicalOf(exploring);
+  const first = canonical(opening(exploring));
+  const states = [first];
+  const places = new Map([[JSON.stringify(first), 0]]);
+  const came = [{ from: 0, label: '' }];
+  return {
+    states,
+    canonical,
+    /** Where the state is, now that it was reached. */
+    place: (state: State<W>, from: number, label: string): number => {
+      const key = JSON.stringify(state);
+      const at = places.get(key) ?? states.length;
+      if (at === states.length) {
+        places.set(key, at);
+        states.push(state);
+        came.push({ from, label });
+      }
+      return at;
+    },
+    pathTo: (at: number): string[] => {
+      const path: string[] = [];
+      for (let node = at; node > 0; node = came[node].from) {
+        path.unshift(came[node].label);
+      }
+      return path;
+    },
+  };
+};
+
+/** What only the whole of the states can tell. */
+const faultOfWhole = <W>(
+  { kind, world }: Exploring<W>,
+  states: State<W>[],
+  edges: Edge[]
+): { what: string; at: number } | null => {
+  const isGood = states.map(({ line, world: reached }) => {
+    const isInitial = line.memory.state === kind.machine.initial;
+    return isInitial && (world.isGood?.(reached) ?? true);
+  });
+  const stuck = firstStuck(edges, isGood);
+  if (stuck >= 0) return { what: 'has no way back', at: stuck };
+  const restless = firstRestless(edges, states.length);
+  return restless >= 0 ? { what: 'never rests', at: restless } : null;
+};
+
+/** Each next state reduced, and what is wrong with the world there. */
+const reachedFrom = <W>(
+  exploring: Exploring<W>,
+  canonical: (state: State<W>) => State<W>,
+  from: State<W>
+): Next<W>[] => {
+  // Most of what is asked is refused, and leaves one same state.
+  const siblings = new Map<string, State<W>>();
+  return nextOf(exploring, from).map((next) => {
+    const raw = JSON.stringify(next.state);
+    const state = siblings.get(raw) ?? canonical(next.state);
+    siblings.set(raw, state);
+    const pending = pendingOf(exploring, state);
+    const { world } = state;
+    const what = next.what ?? exploring.world.broken?.({ world, pending });
+    return { ...next, state, what };
+  });
+};
+
+/**
+ * Follows a kind and the world it controls through every order of events, until
+ * no new state appears. The nearest states come first, so the first path that
+ * goes wrong is a shortest one.
+ */
+export const explore = <W>(exploring: Exploring<W>): Verdict => {
+  const { limit = 200_000 } = exploring;
+  const { states, canonical, place, pathTo } = mapOf(exploring);
+  const edges: Edge[] = [];
+  const reasons = new Set<string>();
+  const answer = (broken: Verdict['broken']): Verdict => {
+    return { states: states.length, reasons: [...reasons].sort(), broken };
+  };
+  // The list grows while it is read.
+  for (const [from, state] of states.entries()) {
+    for (const next of reachedFrom(exploring, canonical, state)) {
+      const { label, isStill, reason, what } = next;
+      if (what) return answer({ what, path: [...pathTo(from), label] });
+      if (reason) reasons.add(reason);
+      const to = place(next.state, from, label);
+      edges.push({ from, to, isStill, isChange: next.isChange });
+    }
+    if (states.length > limit) {
+      return answer({ what: `has more than ${limit} states`, path: [] });
+    }
+  }
+  const fault = faultOfWhole(exploring, states, edges);
+  return answer(fault && { what: fault.what, path: pathTo(fault.at) });
+};
