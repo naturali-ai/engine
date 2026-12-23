@@ -20,6 +20,7 @@ import {
   kickTaskDispatches,
   replaceTaskDispatch,
 } from './tasksQueue';
+import type { Resumer } from './tasksResumer';
 import type { WorkAuthority } from './workAuthority';
 import type { OnEnter, RetryPolicy } from './workflowsValidation';
 
@@ -37,7 +38,7 @@ export type Attempt = {
   onEnter: OnEnter;
   snapshot: DispatchSnapshot;
   authority: WorkAuthority | null;
-  resumedBy: object | null | undefined;
+  resumedBy: Resumer;
   toolContext: Record<string, string> | null;
   /** The `tool_context` the visit began with, which `toolContext` may not be. */
   toolContextDigest: string;

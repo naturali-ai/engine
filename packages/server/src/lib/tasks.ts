@@ -23,6 +23,7 @@ import {
 } from './tasksCreateIdempotency';
 import { scheduleTaskDeadlines } from './tasksDeadlines';
 import { enqueueStateDispatch, kickTaskDispatches } from './tasksQueue';
+import { NO_RESUMER } from './tasksResumer';
 import { assertStateHasRoom } from './tasksStateCapacity';
 import { acceptStoredToolContext } from './toolContextCarrier';
 import { storedAuthority, type WorkAuthority } from './workAuthority';
@@ -429,7 +430,12 @@ const insertTask = async (args: CreateTaskArgs) => {
       transaction: t,
     });
     await scheduleTaskDeadlines({ task, transaction: t });
-    await enqueueStateDispatch({ task, state: entryState, transaction: t });
+    await enqueueStateDispatch({
+      task,
+      state: entryState,
+      resumedBy: NO_RESUMER,
+      transaction: t,
+    });
     return task.publicId;
   });
 

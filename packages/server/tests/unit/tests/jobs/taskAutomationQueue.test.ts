@@ -52,6 +52,7 @@ const completedGeneration = (id: string) => {
 };
 
 let userToken: string;
+let adminToken: string;
 let projectId: string;
 let agentId: string;
 let toolId: string;
@@ -77,6 +78,7 @@ beforeAll(async () => {
     createNoPermUser: false,
   });
   userToken = setup.userToken;
+  adminToken = setup.adminToken;
   projectId = setup.projectId;
 
   toolServer = http.createServer((req, res) => {
@@ -921,5 +923,125 @@ describe("the task's tool_context", () => {
     await flushTaskAutomations();
     expect(toolCalls).toHaveLength(0);
     expect((await readTask(taskId)).state).toBe('failed');
+  });
+});
+
+describe('a dispatch someone resumed', () => {
+  let narrowKey: { id: string; key: string };
+
+  beforeAll(async () => {
+    const policy = await authenticatedTestClient(adminToken)
+      .post('/api/v1/policies')
+      .send({
+        document: {
+          statement: [
+            { effect: 'Allow', action: ['tasks:*', 'orchestrations:*'] },
+          ],
+        },
+      });
+    expect(policy.status).toBe(201);
+    const key = await api()
+      .post('/api/v1/api-keys')
+      .send({
+        name: 'narrow',
+        project_id: projectId,
+        policy_ids: [policy.body.id],
+      });
+    expect(key.status).toBe(201);
+    narrowKey = key.body;
+  });
+
+  /** A task whose `working` dispatch a pause held and the narrow key resumed. */
+  const resumedByKey = async (onEnter: object): Promise<string> => {
+    const taskId = await idleTask(onEnter);
+    await post(`tasks/${taskId}/pause`, {});
+    await move(taskId, 'work');
+    await flushTaskAutomations();
+    const resumed = await authenticatedTestClient(narrowKey.key)
+      .post(`/api/v1/tasks/${taskId}/resume`)
+      .send({});
+    expect(resumed.status).toBe(200);
+    await flushTaskAutomations();
+    return taskId;
+  };
+
+  const heldToKey = () => {
+    return expect.objectContaining({
+      caps: expect.arrayContaining([{ kind: 'key', key: narrowKey.id }]),
+    });
+  };
+
+  test('is held to the resumer on its retry too', async () => {
+    mockCreateGeneration.mockRejectedValueOnce(agentDown());
+    const taskId = await resumedByKey({
+      dispatch: { kind: 'agent', agent_id: agentId },
+      retry: { max_attempts: 2, backoff_seconds: 1800 },
+    });
+    mockCreateGeneration.mockResolvedValueOnce(completedGeneration('gen_two'));
+    await drainAt(HOUR_MS);
+
+    expect((await readTask(taskId)).state).toBe('done');
+    expect(
+      mockCreateGeneration.mock.calls.map(([call]) => {
+        return call.authority;
+      })
+    ).toEqual([heldToKey(), heldToKey()]);
+  });
+
+  test('is held to the resumer on the attempt after a wait for a run', async () => {
+    const taskId = await resumedByKey({
+      dispatch: {
+        kind: 'orchestration',
+        orchestration_id: sleepingOrchestrationId,
+      },
+      retry: { max_attempts: 2 },
+    });
+    const runIdOf = async () => {
+      return String((await readTask(taskId)).active_dispatch?.id);
+    };
+    const first = await runIdOf();
+    await post(`orchestration-runs/${first}/cancel`, {});
+    await flushTaskAutomations();
+    const second = await runIdOf();
+    expect(second).not.toBe(first);
+
+    const runs = await db.OrchestrationRun.findAll({
+      where: { publicId: [first, second] },
+    });
+    expect(
+      runs.map((run) => {
+        return run.authority;
+      })
+    ).toEqual([heldToKey(), heldToKey()]);
+  });
+
+  test.each([
+    { form: 'of another release', resumedBy: { kind: 'later', by: 'key_1' } },
+    { form: 'that is no object', resumedBy: 'key_1' },
+    { form: 'that is null', resumedBy: null },
+  ])(
+    'by a resumer $form, runs under no authority, never the task’s',
+    async ({ resumedBy }) => {
+      const { taskId } = await interruptedTask({
+        onEnter: { dispatch: { kind: 'tool', tool_id: toolId } },
+        automationStatus: null,
+        activeDispatch: null,
+        payload: { ...JSON.parse(JSON.stringify({ resumedBy })) },
+      });
+      await flushTaskAutomations();
+      expect(toolCalls).toHaveLength(0);
+      expect((await readTask(taskId)).state).toBe('failed');
+    }
+  );
+
+  test('by no one, runs under the task’s own authority', async () => {
+    const { taskId } = await interruptedTask({
+      onEnter: { dispatch: { kind: 'tool', tool_id: toolId } },
+      automationStatus: null,
+      activeDispatch: null,
+    });
+    await flushTaskAutomations();
+    expect(toolCalls).toHaveLength(1);
+    expect((await readTask(taskId)).state).toBe('done');
   });
 });

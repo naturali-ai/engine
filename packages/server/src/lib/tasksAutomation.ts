@@ -3,7 +3,6 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { isAdmissionRefusal, refusalPauseReason } from './admission';
-import { resumedAuthority } from './authorityNarrowing';
 import { applyInputMapping } from './jsonLogicMapping';
 import { loggableError } from './loggableError';
 import { mapRunWithIncludes } from './orchestrationRunHelpers';
@@ -49,13 +48,13 @@ import {
   toolContextDigest,
   waitForRun,
 } from './tasksQueue';
+import { dispatchAuthority } from './tasksResumer';
 import { taskDispatchIdempotencyKey } from './tasksToolAttempt';
 import {
   claimInterruptedToolCall,
   routeUnknownToolCall,
 } from './tasksToolInterruption';
 import { resolveTaskDefinition } from './taskWorkflowDefinition';
-import { parseWorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:tasks');
 
@@ -101,9 +100,9 @@ const loadUnresolvedAttempt = async (
       runId: payload.runId,
       onEnter,
       snapshot: payload.snapshot ?? { inputs: {}, context: {} },
-      authority: resumedAuthority({
-        stored: parseWorkAuthority(task.authority),
-        resumer: parseWorkAuthority(payload.resumedBy),
+      authority: dispatchAuthority({
+        stored: task.authority,
+        resumer: payload.resumedBy,
       }),
       resumedBy: payload.resumedBy,
       toolContext: task.toolContext,

@@ -16,6 +16,7 @@ import {
   RUN_SETTLED_STATUSES,
   waitForRun,
 } from './tasksQueue';
+import { NO_RESUMER } from './tasksResumer';
 import { interruptionGraceMs, settleableAt } from './tasksToolInterruption';
 
 const log = createDebug('naturali-engine:tasks');
@@ -50,6 +51,7 @@ const queueRunOutcome = async (args: {
       token: task.enteredStateAt.getTime(),
       attempt: dispatch.attempt ?? 1,
       runId: dispatch.id,
+      resumedBy: NO_RESUMER,
       causationChain: [],
       handedOff: true,
     },
@@ -73,6 +75,7 @@ const queueToolCall = async (args: {
     await replaceTaskDispatch({
       task,
       attempt: dispatch.attempt ?? 1,
+      resumedBy: NO_RESUMER,
       transaction,
     });
     return true;

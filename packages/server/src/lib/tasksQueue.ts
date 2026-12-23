@@ -27,6 +27,7 @@ import {
   releaseHeldItems,
 } from './queue';
 import { stableDigest } from './stableDigest';
+import { readResumer, type Resumer } from './tasksResumer';
 import type { WorkflowState } from './workflowsTypes';
 
 const log = createDebug('naturali-engine:tasks');
@@ -83,7 +84,7 @@ export type DispatchPayload = {
    */
   runId: string;
   /** Whoever resumed the dispatch, whose grant holds the task's authority. */
-  resumedBy?: object | null;
+  resumedBy: Resumer;
   snapshot?: DispatchSnapshot;
   /** The `tool_context` the visit runs with; absent before its first attempt. */
   toolContextDigest?: string;
@@ -112,7 +113,7 @@ export const readDispatchPayload = (
     token: Number(payload.token),
     attempt: Number(payload.attempt),
     runId: String(payload.runId),
-    resumedBy: isPlainObject(payload.resumedBy) ? payload.resumedBy : undefined,
+    resumedBy: readResumer(payload.resumedBy),
     snapshot: readSnapshot(payload.snapshot),
     toolContextDigest:
       typeof payload.toolContextDigest === 'string'
@@ -155,7 +156,7 @@ export const discardTaskDispatch = async (args: {
 export const replaceTaskDispatch = async (args: {
   task: TaskRow;
   attempt: number;
-  resumedBy?: object | null;
+  resumedBy: Resumer;
   snapshot?: DispatchSnapshot;
   toolContextDigest?: string;
   availableAt?: Date;
@@ -193,7 +194,7 @@ export const replaceTaskDispatch = async (args: {
 export const enqueueStateDispatch = async (args: {
   task: TaskRow;
   state: WorkflowState | undefined;
-  resumedBy?: object | null;
+  resumedBy: Resumer;
   transaction: Transaction;
 }): Promise<void> => {
   const { state, task, transaction } = args;

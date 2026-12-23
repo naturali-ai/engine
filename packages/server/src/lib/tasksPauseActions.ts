@@ -22,8 +22,9 @@ import {
   enqueueStateDispatch,
   kickTaskDispatches,
 } from './tasksQueue';
+import { storedResumer } from './tasksResumer';
 import { resolveTaskDefinition } from './taskWorkflowDefinition';
-import { storedAuthority, type WorkAuthority } from './workAuthority';
+import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:tasks');
 
@@ -172,9 +173,8 @@ export const resumeTask = async (args: {
       await enqueueStateDispatch({
         task: locked,
         state: stateByName({ states, name: locked.state }),
-        // Only its grant and caps narrow, so no `tool_context` is stored.
-        resumedBy: await storedAuthority({
-          authority: args.authority && { ...args.authority, toolContext: null },
+        resumedBy: await storedResumer({
+          authority: args.authority,
           projectId: locked.projectId,
         }),
         transaction,

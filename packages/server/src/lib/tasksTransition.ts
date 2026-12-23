@@ -22,6 +22,7 @@ import { cancelDispatchOnExit } from './tasksCancelOnExit';
 import { scheduleTaskDeadlines } from './tasksDeadlines';
 import { resolveDispatchAuthority } from './tasksDispatchAuthority';
 import { enqueueStateDispatch, kickTaskDispatches } from './tasksQueue';
+import { NO_RESUMER } from './tasksResumer';
 import {
   assertAutomationHasProvenance,
   dispatchProvenance,
@@ -235,6 +236,7 @@ const performTransitionTxn = async (args: {
     await enqueueStateDispatch({
       task,
       state: stateByName({ states: args.states, name: task.state }),
+      resumedBy: NO_RESUMER,
       transaction: t,
     });
 
