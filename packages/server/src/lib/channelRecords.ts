@@ -52,7 +52,9 @@ export const connectedChannel = (row: ChannelRow): ConnectedChannel => {
   };
 };
 
-export const definitionOf = (row: ChannelRow): ChannelDefinition => {
+export const definitionOf = (
+  row: Pick<ChannelRow, 'kind'>
+): ChannelDefinition => {
   return channelDefinition(row.kind);
 };
 
