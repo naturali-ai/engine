@@ -4,6 +4,7 @@ import {
 } from '@naturali/engine-postgresdb';
 import { db } from 'src/db';
 import * as usageEventWrite from 'src/lib/usageEventWrite';
+import * as usageRecordFootprint from 'src/lib/usageRecordFootprint';
 import {
   runStorageSnapshot,
   snapshotProjectStorage,
@@ -159,6 +160,34 @@ describe('Usage — storage metering', () => {
 
   // `debug` is off in production, so a lost snapshot is reported where an
   // operator reads; the next sweep of the same day writes it.
+  test('a day already recorded is not measured again, and the next day is', async () => {
+    const day = new Date('2026-07-30T00:00:00.000Z');
+    const snapshot = (now: Date) => {
+      return snapshotProjectStorage({
+        projectId: projectInternalId,
+        projectPublicId: projectId,
+        now,
+      });
+    };
+    expect(await snapshot(day)).toBe(true);
+    const recorded = await storageMeters();
+
+    const measure = jest.spyOn(usageRecordFootprint, 'projectRecordFootprint');
+    try {
+      await seedFile(50_000_000);
+
+      expect(await snapshot(new Date('2026-07-30T23:59:59.999Z'))).toBe(false);
+      expect(measure).not.toHaveBeenCalled();
+      expect(await storageMeters()).toEqual(recorded);
+
+      expect(await snapshot(new Date('2026-07-31T00:00:00.000Z'))).toBe(true);
+      expect(measure).toHaveBeenCalledTimes(1);
+      expect(await storageMeters()).toHaveLength(recorded.length + 1);
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
   test('a project whose snapshot write fails is reported at error level', async () => {
     const errorLog = jest.spyOn(console, 'error').mockImplementation(() => {
       return undefined;
