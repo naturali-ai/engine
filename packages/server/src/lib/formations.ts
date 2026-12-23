@@ -207,20 +207,6 @@ const nameConflictMessage = (name: string): string => {
   return `A formation with the name '${name}' already exists.`;
 };
 
-const assertNameAvailable = async (args: {
-  projectId: number;
-  name: string;
-}): Promise<void> => {
-  if ((await findFormationIdByName(args)) === null) return;
-
-  log(
-    'createFormation: name conflict projectId=%d name=%s',
-    args.projectId,
-    args.name
-  );
-  throw new DomainError('NAME_CONFLICT', nameConflictMessage(args.name));
-};
-
 export const createFormation = async (args: {
   projectId: number;
   name: string;
@@ -249,9 +235,8 @@ export const createFormation = async (args: {
     }),
   });
 
-  await assertNameAvailable({ projectId: args.projectId, name: args.name });
-
-  // A create racing another for the name loses on the unique index.
+  // The unique index is the one name check, so a create racing another for
+  // the name answers the same 409 as a plain duplicate.
   const formation = await db.Formation.create({
     projectId: args.projectId,
     name: args.name,
