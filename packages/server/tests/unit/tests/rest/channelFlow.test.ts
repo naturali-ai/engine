@@ -7,7 +7,7 @@ import {
 } from '../../fixtures/channels/channelFlow';
 import { startChannelFlow } from '../../fixtures/channels/flowSetup';
 import { KIND_DRIVERS } from '../../fixtures/channels/kindDrivers';
-import { holdsThroughout, pollFor, pollUntil } from '../../fixtures/poll';
+import { holdsThroughout, pollUntil } from '../../fixtures/poll';
 import { stubCompletion } from '../../fixtures/stubChatProvider';
 
 // The hook a provider calls, and what the contact, the owner and the session
@@ -56,7 +56,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     expect(posts()).toEqual([{ person: '42', text: 'You said: Hi' }]);
     const session = await sessionOf({ channelId });
     expect(session.systemTags).toMatchObject({ channel: channelId });
-    const [received] = flow.eventsOf('channels.message_received');
+    const received = await flow.eventOf('channels.message_received');
     expect(received.data).toMatchObject({
       id: channelId,
       surface: 'dm',
@@ -190,26 +190,12 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
         text: 'This assistant can’t reply right now. Please try again later.',
       },
     ]);
-    expect(flow.eventsOf('channels.turn_refused')[0].data).toMatchObject({
+    expect((await flow.eventOf('channels.turn_refused')).data).toMatchObject({
       id: channelId,
       surface: 'dm',
       error: { code: 'QUOTA_EXCEEDED' },
     });
   });
-
-  /** The event is published after the outcome settles, so it is waited for. */
-  const deliveryFailed = (channelId: string) => {
-    return pollFor({
-      read: () => {
-        return flow.eventsOf('channels.delivery_failed');
-      },
-      pick: (events) => {
-        return events.find((event) => {
-          return (event.data as { id?: unknown }).id === channelId;
-        });
-      },
-    });
-  };
 
   test('resends an answer the provider does not take, then announces it', async () => {
     const { channelId, write } = await connect();
@@ -226,7 +212,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     }
 
     expect(posts()).toHaveLength(4);
-    const failed = await deliveryFailed(channelId);
+    const failed = await flow.eventOf('channels.delivery_failed');
     expect(failed.data).toMatchObject({
       id: channelId,
       surface: 'dm',
@@ -260,10 +246,12 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     }
 
     expect(posts()).toHaveLength(1);
-    expect((await deliveryFailed(channelId)).data).toMatchObject({
-      attempts: 1,
-      error: { code: 'CHANNEL_POST_REJECTED' },
-    });
+    expect((await flow.eventOf('channels.delivery_failed')).data).toMatchObject(
+      {
+        attempts: 1,
+        error: { code: 'CHANNEL_POST_REJECTED' },
+      }
+    );
   });
 
   test('sends a fixed text as often as `repeat` says, and nothing on silence', async () => {
@@ -319,7 +307,9 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     expect(
       await db.ChannelConversation.count({ where: { channelId: channel.id } })
     ).toBe(0);
-    expect(flow.eventsOf('channels.message_received')[0].data).toMatchObject({
+    expect(
+      (await flow.eventOf('channels.message_received')).data
+    ).toMatchObject({
       session_id: null,
     });
   });

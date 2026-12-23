@@ -279,8 +279,7 @@ export const listCollectionItems = async (args: {
     where,
     fragments: compileStructuredWhere({
       filter: args.data,
-      attribute: 'data',
-      column: '"CollectionItem"."data"',
+      column: 'CollectionItem.data',
     }),
   });
   if (hasPolicyConstraints(args.policyWhere)) {

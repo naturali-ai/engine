@@ -369,6 +369,53 @@ describe('Document metadata filters', () => {
     });
   });
 
+  describe('combinators and negations', () => {
+    const all = async () => {
+      return pathsOf((await list({})).body);
+    };
+
+    test('$or keeps what any of its filters keeps', async () => {
+      const response = await list({
+        $or: [{ quarter: 'Q1' }, { revision: { gte: 11 } }],
+      });
+      const [first, second] = await Promise.all([
+        list({ quarter: 'Q1' }),
+        list({ revision: { gte: 11 } }),
+      ]);
+
+      expect(response.status).toBe(200);
+      const either = new Set([...pathsOf(first.body), ...pathsOf(second.body)]);
+      expect(pathsOf(response.body)).toEqual([...either].sort());
+    });
+
+    test('a negation keeps every other document, one lacking the field included', async () => {
+      const kept = pathsOf((await list({ quarter: 'Q1' })).body);
+      const rest = (await all()).filter((path) => {
+        return !kept.includes(path);
+      });
+      expect(kept.length).toBeGreaterThan(0);
+
+      for (const filter of [
+        { quarter: { neq: 'Q1' } },
+        { quarter: { not_in: ['Q1'] } },
+        { $not: { quarter: 'Q1' } },
+      ]) {
+        const response = await list(filter);
+        expect(response.status).toBe(200);
+        expect(pathsOf(response.body)).toEqual(rest);
+      }
+    });
+
+    test('in combines with an ordering', async () => {
+      const response = await list({ revision: { in: [2, 11], gte: 3 } });
+
+      expect(response.status).toBe(200);
+      expect(pathsOf(response.body)).toEqual(
+        pathsOf((await list({ revision: 11 })).body)
+      );
+    });
+  });
+
   describe('malformed filters', () => {
     test('refuses a filter that is not JSON', async () => {
       const response = await authenticatedTestClient(userToken).get(
@@ -401,11 +448,28 @@ describe('Document metadata filters', () => {
       expect(response.body.error.meta.field).toBe('quarter');
     });
 
-    test('refuses in combined with an ordering', async () => {
-      const response = await list({ revision: { in: [2], gte: 2 } });
+    test.each([
+      ['an empty $or', { $or: [] }],
+      ['a $not of nothing', { $not: {} }],
+      ['an $and that is not a list', { $and: { quarter: 'Q1' } }],
+    ])('refuses %s', async (_label, filter) => {
+      const response = await list(filter);
 
       expect(response.status).toBe(400);
-      expect(response.body.error.meta.field).toBe('revision');
+      expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    });
+
+    test('refuses more conditions than the limit', async () => {
+      const response = await list({
+        revision: {
+          in: Array.from({ length: 257 }, (_, i) => {
+            return i;
+          }),
+        },
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.message).toMatch(/256 conditions/);
     });
 
     test('refuses the filter sent twice', async () => {

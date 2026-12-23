@@ -30,7 +30,7 @@ const log = createDebug('naturali-engine:tasks');
  * The task list roots its query at the `Task` alias; only the ordering
  * fragments spell the column, the containment halves Sequelize qualifies.
  */
-const TASK_METADATA_COLUMN = '"Task"."metadata"';
+const TASK_METADATA_COLUMN = 'Task.metadata';
 
 // A list spanning workflows joins each task's workflow as `workflow`.
 registerResourceFieldMap({
@@ -133,7 +133,6 @@ const listWhere = (
     fragments: [
       ...compileStructuredWhere({
         filter: args.metadata,
-        attribute: 'metadata',
         column: TASK_METADATA_COLUMN,
       }),
       ...(args.blocked === undefined

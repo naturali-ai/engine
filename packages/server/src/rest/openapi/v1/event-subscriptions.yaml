@@ -35,9 +35,9 @@ components:
       example: ['srn:project/prj_V1StGXR8Z5jdHi6B/document']
     EventDataFilter:
       description: >-
-        A filter the event's `data` must match: a top-level field to a value,
-        or to `in`, `gt`, `gte`, `lt`, `lte`, `prefix`. An absent field never
-        matches.
+        A filter the event's `data` must match: a top-level field to a value
+        or to operators. An absent field matches only `exists: false` and the
+        negations (`neq`, `not_in`, `$not`).
       allOf:
         - $ref: './structured-filters.yaml#/components/schemas/StructuredFilter'
     AttachedPolicyIds:

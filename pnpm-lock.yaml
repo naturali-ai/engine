@@ -520,8 +520,14 @@ importers:
         specifier: ^0.7.0
         version: 0.7.0
       '@ttoss/iam-postgresdb':
-        specifier: ^0.3.2
-        version: 0.3.2(@ttoss/iam@0.7.0)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))
+        specifier: ^0.3.3
+        version: 0.3.3(@ttoss/iam@0.7.0)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))
+      '@ttoss/metadata':
+        specifier: ^0.1.1
+        version: 0.1.1
+      '@ttoss/metadata-postgresdb':
+        specifier: ^0.1.1
+        version: 0.1.1(@ttoss/metadata@0.1.1)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))
       '@ttoss/oauth-client':
         specifier: ^0.10.4
         version: 0.10.4
@@ -4989,8 +4995,8 @@ packages:
   '@ttoss/i18n-core@0.10.1':
     resolution: {integrity: sha512-rcmuzRs1O5gWnhJrE08Efej60RVwBiqpVggZXS4L/doaRDsohCqXzJydkxeTG/T9uZH96lxjOKJYkHQ08GKrqg==}
 
-  '@ttoss/iam-postgresdb@0.3.2':
-    resolution: {integrity: sha512-m5Kuc5yIoocJPxoEr+Cu0+zg3uMQYwhyuS6CDWLse2DyE3z2QqaJIH43fG2GmyQebVD0/4TMfYgaeSCZ7tMmcQ==}
+  '@ttoss/iam-postgresdb@0.3.3':
+    resolution: {integrity: sha512-cVRPpmBqUPMUA1h4Z751T678556HH0kyJKq8XkHqAAsO2hXh9fmjI95BHKa40dCbHIGW00R+5sa4WKV5ByThig==}
     peerDependencies:
       '@ttoss/iam': ^0.7.0
       sequelize: ^6.37.8
@@ -5000,6 +5006,15 @@ packages:
 
   '@ttoss/ids@0.9.0':
     resolution: {integrity: sha512-tx0VT8MaW0WCTRORo8HCTsASo/M9H1nt8T6oIotVa54WOIPLZhfPf+w3qCHOM8l6mCkrF/89AV8ipaJydqzeAA==}
+
+  '@ttoss/metadata-postgresdb@0.1.1':
+    resolution: {integrity: sha512-oz9/hy+Zlntl/CIBbq2Kj0rRd9FTHv/84zrofK2gM4iR9Xn0dHW7h/7lPjGS+5Cm26aZtQvQsekXvB/H5s+qRQ==}
+    peerDependencies:
+      '@ttoss/metadata': ^0.1.1
+      sequelize: ^6.37.8
+
+  '@ttoss/metadata@0.1.1':
+    resolution: {integrity: sha512-CztdtXsVa87zshGPFUFtzALAW4nbwb5UBEmJWXIi5gtIXHfTAgR/Daw9Df5clG2fkZDnOEjC37zTu3y6Qi7igw==}
 
   '@ttoss/monorepo@3.0.1':
     resolution: {integrity: sha512-UO4wjIdiyAdmRWjBSyNxbMPIKpp+K8E0bLRy3jtypmMB02ArBEbnAQ0GpDxKyu9cEMjl/JOLqzvqz2aV5f4VTw==}
@@ -18727,7 +18742,7 @@ snapshots:
     dependencies:
       '@formatjs/intl': 6.2.3
 
-  '@ttoss/iam-postgresdb@0.3.2(@ttoss/iam@0.7.0)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))':
+  '@ttoss/iam-postgresdb@0.3.3(@ttoss/iam@0.7.0)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))':
     dependencies:
       '@ttoss/iam': 0.7.0
       sequelize: 6.37.8(pg@8.23.1)(supports-color@8.1.1)
@@ -18735,6 +18750,13 @@ snapshots:
   '@ttoss/iam@0.7.0': {}
 
   '@ttoss/ids@0.9.0': {}
+
+  '@ttoss/metadata-postgresdb@0.1.1(@ttoss/metadata@0.1.1)(sequelize@6.37.8(pg@8.23.1)(supports-color@8.1.1))':
+    dependencies:
+      '@ttoss/metadata': 0.1.1
+      sequelize: 6.37.8(pg@8.23.1)(supports-color@8.1.1)
+
+  '@ttoss/metadata@0.1.1': {}
 
   '@ttoss/monorepo@3.0.1':
     dependencies:

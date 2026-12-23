@@ -49,6 +49,21 @@ describe('matchesEventFilter', () => {
     ['an equal field', { eventData: { filename: 'cycle.txt' } }, true],
     ['an unequal field', { eventData: { filename: 'other.txt' } }, false],
     ['an absent field', { eventData: { owner: 'x' } }, false],
+    ['a negated absent field', { eventData: { owner: { neq: 'x' } } }, true],
+    [
+      'either of two fields',
+      { eventData: { $or: [{ owner: 'x' }, { filename: 'cycle.txt' }] } },
+      true,
+    ],
+    [
+      'more values than a request may carry',
+      {
+        eventData: {
+          filename: { in: [...Array<string>(300).fill('x'), 'cycle.txt'] },
+        },
+      },
+      true,
+    ],
     ['in', { eventData: { filename: { in: ['cycle.txt', 'x'] } } }, true],
     ['a numeric range', { eventData: { size: { gt: 1, lte: 3 } } }, true],
     ['a range on another type', { eventData: { filename: { lt: 5 } } }, false],
