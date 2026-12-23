@@ -105,9 +105,7 @@ const kill = async (args: { worker: ChildProcess; own: number[] }) => {
 
 beforeAll(async () => {
   process.env.CHANNEL_WORKER_DISABLED = 'true';
-  // Polled faster, three queues hold the pool's few connections on a loaded
-  // machine, and the turns wait for one longer than a poll's budget.
-  process.env.CHANNEL_WORKER_INTERVAL_MS = '500';
+  process.env.CHANNEL_WORKER_INTERVAL_MS = '50';
   model = await startStubChatProvider({
     reply: async (request) => {
       const text = JSON.stringify(request.messages?.at(-1)?.content);
@@ -261,19 +259,17 @@ describe.each(KIND_DRIVERS)(
         await query(`DROP TRIGGER crash_hold ON "${table}"`);
       }
       holding = false;
-      // The leases the dead worker renews no more, once they lapse. Set far back:
-      // this process's clock is jest's, which falls behind the database's by as
-      // long as the process was busy.
+      // The leases the dead worker renews no more, once they lapse.
       await query(
-        `UPDATE queue_items SET lease_expires_at = now() - interval '1 hour'
+        `UPDATE queue_items SET lease_expires_at = now() - interval '1 second'
         WHERE claimed_at IS NOT NULL`
       );
       await query(
-        `UPDATE generations SET lease_expires_at = now() - interval '1 hour'
+        `UPDATE generations SET lease_expires_at = now() - interval '1 second'
         WHERE status = 'running'`
       );
       await query(
-        `UPDATE sessions SET generating_at = now() - interval '1 hour'
+        `UPDATE sessions SET generating_at = now() - interval '61 seconds'
         WHERE generating_at IS NOT NULL`
       );
       // Its two earlier attempts were interrupted as this one was.
@@ -285,6 +281,9 @@ describe.each(KIND_DRIVERS)(
       );
       await stopQueueWorker({ timeoutMs: 0 });
       process.env.CHANNEL_WORKER_DISABLED = 'false';
+      // The suite's fake clock falls behind on a loaded machine: to this worker,
+      // what the killed one and the database stamped would not be due yet.
+      jest.setSystemTime(jest.getRealSystemTime());
       startQueueWorker();
       try {
         await settledOutcomes({ channelId, events: STEPS.length });
