@@ -50,12 +50,12 @@ export const askEmbeddingWrite = async (args: {
 };
 
 /**
- * A converter's callback finishes an ingest whose write was asked when it was
- * enqueued; the claimed attempt is that ingest.
+ * A queued ingest's write was asked when the ingest was accepted, which is what
+ * minted its attempt.
  */
-export const askOfClaimedConversion = (args: {
+export const askOfAcceptedIngest = (args: {
   projectId: number;
-  claimed: true;
+  attemptId: string;
 }): EmbeddingWriteAsk => {
   return mint(args.projectId);
 };

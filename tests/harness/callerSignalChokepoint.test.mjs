@@ -58,7 +58,6 @@ const ALLOWED = {
     'lib/agentQuestionContinuation.ts',
     'lib/agentToolApprovalContinuation.ts',
     'lib/decisions.ts',
-    'lib/documentIngestion.ts',
     'lib/eventBus.ts',
     'lib/generationEvents.ts',
     'lib/orchestrationWorker.ts',

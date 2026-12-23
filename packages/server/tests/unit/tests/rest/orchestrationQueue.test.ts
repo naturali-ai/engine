@@ -1265,6 +1265,7 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
           return name;
         })
       ).toEqual([
+        'document_ingestion',
         'eval_items',
         'events_exceptions',
         'events_memory_rules',
@@ -1275,9 +1276,16 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       ]);
       expect(
         queues.filter(({ name }) => {
-          return ['eval_items', 'orchestration_runs'].includes(name);
+          return !/^(events_|generation_settled)/.test(name);
         })
       ).toEqual([
+        {
+          name: 'document_ingestion',
+          queue_depth: 0,
+          claimed_items: 0,
+          oldest_queued_age_seconds: null,
+          failed_items: 0,
+        },
         {
           name: 'eval_items',
           queue_depth: 0,
