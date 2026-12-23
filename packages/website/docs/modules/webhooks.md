@@ -398,4 +398,4 @@ curl -X POST https://api.example.com/api/v1/webhook-deliveries/wh_deliv_ABC/rede
 | Environment Variable | Required | Description |
 | --- | --- | --- |
 | `EVENT_WORKER_INTERVAL_MS` | No | How often a process looks for stored events it did not store itself, or whose attempt failed, in ms (default `2000`). Its own are run at once. |
-| `EVENT_WORKER_DISABLED` | No | Set to `true` to keep a process from running stored events, for webhooks, event triggers and [memory rules](./memories.md#memory-rules) alike, leaving them to a [separate worker](./orchestrations.md#durable-background-execution). |
+| `EVENT_WORKER_DISABLED` | No | Set to `true` to keep a process from running stored events, for webhooks and event triggers alike, leaving them to a [separate worker](./orchestrations.md#durable-background-execution). |
