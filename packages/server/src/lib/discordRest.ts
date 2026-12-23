@@ -31,6 +31,10 @@ type DiscordRequest = {
   timeoutMs?: number;
 };
 
+const unreadableAnswer = (): Error => {
+  return new Error('Discord’s answer was too long or broke off');
+};
+
 /** One call, whatever Discord answers. No answer in time throws. */
 export const askDiscord = async (
   args: DiscordRequest
@@ -48,12 +52,8 @@ export const askDiscord = async (
   const text = await readCappedText({
     response,
     maxBytes: ANSWER_MAX_BYTES,
-    refusal: () => {
-      return new Error(`Discord answered ${method} with too much`);
-    },
-    onReadError: () => {
-      return new Error(`Discord's answer to ${method} broke off`);
-    },
+    refusal: unreadableAnswer,
+    onReadError: unreadableAnswer,
   });
   return {
     ok: response.ok,

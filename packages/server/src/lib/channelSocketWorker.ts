@@ -254,7 +254,7 @@ export const createSocketWorker = () => {
     stop: async (args: { timeoutMs: number }): Promise<void> => {
       sockets.stopping = true;
       scheduler.stop();
-      await sweeping?.catch(() => {});
+      await Promise.allSettled([sweeping]);
       await handOver({ sockets, timeoutMs: args.timeoutMs });
     },
   };

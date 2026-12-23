@@ -46,6 +46,7 @@ afterAll(async () => {
 beforeEach(() => {
   flow.reset();
   flow.discord.options.acknowledges = true;
+  flow.discord.options.greets = true;
   flow.discord.options.heartbeatMs = 45_000;
 });
 
@@ -153,6 +154,36 @@ describe('opening a session', () => {
       'identify',
     ]);
     expect(asked).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('what the gateway tells of a server', () => {
+  test('is not asked of Discord again', async () => {
+    const discord = await connectDiscord({ flow });
+    await hold({ worker: newWorker(), discord, greetings: 1 });
+    const [place, thread, later] = [nextId(), nextId(), nextId()];
+    flow.discord.say(discord.application, {
+      type: 'GUILD_CREATE',
+      data: {
+        channels: [{ id: place, type: 0 }],
+        threads: [{ id: thread, type: 11, parent_id: place }],
+      },
+    });
+    flow.discord.say(discord.application, {
+      type: 'THREAD_CREATE',
+      data: { id: later, type: 11, parent_id: place },
+    });
+    flow.discord.requests.length = 0;
+    for (const channel of [thread, later]) {
+      discord.inServer({ channel_id: channel, ...discord.naming('oi') });
+    }
+    await discord.ends(2);
+
+    expect(flow.discord.requestsTo('GET', /^\/channels\//)).toEqual([]);
+    const addresses = await db.Address.count({
+      where: { identifier: `discord:channel:${place}` },
+    });
+    expect(addresses).toBe(1);
   });
 });
 
@@ -380,6 +411,38 @@ describe('a session interrupted', () => {
       'identify',
       'resume',
     ]);
+  });
+
+  test('is given up when Discord says nothing, and dialled again', async () => {
+    flow.discord.options.greets = false;
+    const discord = await connectDiscord({ flow });
+    const { opened } = flow.discord;
+    const before = opened.count;
+    const worker = newWorker();
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+      await worker.sweep();
+      await pollUntil({
+        read: () => {
+          return opened.count;
+        },
+        done: (count) => {
+          return count > before;
+        },
+      });
+      flow.discord.options.greets = true;
+      await pollUntil({
+        read: () => {
+          jest.advanceTimersByTime(500);
+          return flow.discord.greetingsOf(discord.application).length;
+        },
+        done: (greetings) => {
+          return greetings === 1;
+        },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('beats when asked, with the last event it has handled', async () => {

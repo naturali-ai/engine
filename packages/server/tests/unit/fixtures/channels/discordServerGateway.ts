@@ -58,7 +58,9 @@ const createState = () => {
     waiting: new Map<string, Said[]>(),
     /** The close code a bot's greeting is met with, until removed. */
     refusals: new Map<string, number>(),
-    options: { heartbeatMs: 45_000, acknowledges: true },
+    options: { heartbeatMs: 45_000, acknowledges: true, greets: true },
+    /** Sockets opened, greeted or not. */
+    opened: { count: 0 },
     live: new Map<string, number>(),
     /** The most sockets one bot ever had open at once. */
     most: { atOnce: 0 },
@@ -176,9 +178,12 @@ export const discordGateway = (args: {
   resumeUrl: () => string;
 }) => {
   const state = createState();
-  const { closes, greetings, heartbeats, most, options, refusals } = state;
+  const { closes, greetings, heartbeats, most, opened, options, refusals } =
+    state;
 
   args.sockets.on('connection', (socket) => {
+    opened.count += 1;
+    if (!options.greets) return;
     const hello = { heartbeat_interval: options.heartbeatMs };
     socket.send(JSON.stringify({ op: 10, d: hello }));
     socket.on('message', (raw) => {
@@ -200,6 +205,7 @@ export const discordGateway = (args: {
     closes,
     refusals,
     options,
+    opened,
     sessionOf,
     mostSocketsAtOnce: () => {
       return most.atOnce;

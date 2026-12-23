@@ -127,6 +127,7 @@ describe('POST /channels', () => {
   test.each([
     ['fails', { status: 503, body: {} }],
     ['answers nothing readable', { status: 200, body: 'hello' }],
+    ['answers without end', { status: 200, body: 'x'.repeat(3 * 1024 ** 2) }],
   ])('is 502 when Discord %s', async (_, answer) => {
     discord.overrides.set('GET /applications/@me', () => {
       return answer;

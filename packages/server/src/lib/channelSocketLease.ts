@@ -45,20 +45,12 @@ export const writeAsHolder = async (args: {
   return written === 1;
 };
 
-/** The lease; `null` while another process holds it or the provider refuses it. */
-export const takeSocketLease = async (args: {
-  channelDbId: number;
-}): Promise<SocketLease | null> => {
-  const { channelDbId } = args;
-  await db.ChannelConnection.bulkCreate([{ channelId: channelDbId }], {
-    ignoreDuplicates: true,
-  });
-  const token = newLeaseToken();
+const tryTaking = async (lease: SocketLease): Promise<boolean> => {
   const [taken] = await db.ChannelConnection.update(
-    { leaseToken: token, leaseExpiresAt: leaseEnd() },
+    { leaseToken: lease.token, leaseExpiresAt: leaseEnd() },
     {
       where: {
-        channelId: channelDbId,
+        channelId: lease.channelDbId,
         rejection: null,
         [Op.or]: [
           { leaseExpiresAt: null },
@@ -67,7 +59,22 @@ export const takeSocketLease = async (args: {
       },
     }
   );
-  return taken === 1 ? { channelDbId, token } : null;
+  return taken === 1;
+};
+
+/** The lease; `null` while another process holds it or the provider refuses it. */
+export const takeSocketLease = async (args: {
+  channelDbId: number;
+}): Promise<SocketLease | null> => {
+  const { channelDbId } = args;
+  const lease = { channelDbId, token: newLeaseToken() };
+  if (await tryTaking(lease)) return lease;
+  // Every process asks each second, so only a channel with no row inserts one:
+  // an insert that conflicts still spends an id.
+  const where = { channelId: channelDbId };
+  if ((await db.ChannelConnection.count({ where })) > 0) return null;
+  await db.ChannelConnection.bulkCreate([where], { ignoreDuplicates: true });
+  return (await tryTaking(lease)) ? lease : null;
 };
 
 /**

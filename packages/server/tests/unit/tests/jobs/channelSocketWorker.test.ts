@@ -239,6 +239,42 @@ describe('the lease', () => {
     }
   });
 
+  test('that cannot be renewed is let go before it lapses', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+      await newWorker().sweep();
+      const run = await runCount(1);
+      await db.sequelize.query(
+        `CREATE SEQUENCE renewals_refused;
+         CREATE FUNCTION refuse_renewal() RETURNS trigger LANGUAGE plpgsql AS $$
+           BEGIN PERFORM nextval('renewals_refused');
+             RAISE EXCEPTION 'the database is away'; END $$;
+         CREATE TRIGGER refuse_renewal BEFORE UPDATE ON channel_connections
+           FOR EACH ROW EXECUTE FUNCTION refuse_renewal()`
+      );
+      jest.advanceTimersByTime(10_000);
+      await pollUntil({
+        read: async () => {
+          const [refused] = await db.sequelize.query(
+            'SELECT 1 FROM renewals_refused WHERE is_called'
+          );
+          return refused.length > 0;
+        },
+        done: Boolean,
+      });
+      jest.advanceTimersByTime(14_000);
+      expect(run.session.signal.aborted).toBe(false);
+      jest.advanceTimersByTime(1000);
+
+      expect(run.session.signal.reason).toBe('handover');
+    } finally {
+      jest.useRealTimers();
+      await db.sequelize.query(
+        'DROP TRIGGER IF EXISTS refuse_renewal ON channel_connections'
+      );
+    }
+  });
+
   test('is renewed while the socket runs', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
     try {
@@ -259,6 +295,37 @@ describe('the lease', () => {
       jest.useRealTimers();
     }
   });
+});
+
+test('a channel whose credentials cannot be read holds back no other', async () => {
+  await project.post('/api/v1/channels', {
+    project_id: project.projectId,
+    kind: 'wire',
+    credentials: { account: account + 500_000 },
+    default: { action: 'silence' },
+  });
+  await db.Channel.update(
+    { encryptedCredentials: 'garbage' },
+    { where: { publicId: channelId } }
+  );
+
+  expect(await newWorker().sweep()).toBe(1);
+});
+
+test('looking at a channel another process holds writes no row', async () => {
+  await newWorker().sweep();
+  const other = newWorker();
+  const sequence = async () => {
+    const [rows] = await db.sequelize.query(
+      'SELECT last_value FROM channel_connections_id_seq'
+    );
+    return rows;
+  };
+  const before = await sequence();
+  await other.sweep();
+  await other.sweep();
+
+  expect(await sequence()).toEqual(before);
 });
 
 describe('a change to the channel', () => {

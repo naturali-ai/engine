@@ -281,10 +281,7 @@ const listen = (wire: Wire): (() => void) => {
 export const runGatewaySocket = async (
   args: GatewaySocketArgs
 ): Promise<GatewaySocketEnd> => {
-  let finish: Wire['finish'] = () => {};
-  const finished = new Promise<number | null>((resolve) => {
-    finish = resolve;
-  });
+  const finished = Promise.withResolvers<number | null>();
   const wire: Wire = {
     args,
     socket: new WebSocket(args.url),
@@ -294,10 +291,10 @@ export const runGatewaySocket = async (
     ending: false,
     handled: Promise.resolve(),
     timers: [],
-    finish,
+    finish: finished.resolve,
   };
   const unlisten = listen(wire);
-  const code = await finished;
+  const code = await finished.promise;
   unlisten();
   await wire.handled.catch((error: unknown) => {
     log('runGatewaySocket: an event was not taken %o', loggableError(error));
