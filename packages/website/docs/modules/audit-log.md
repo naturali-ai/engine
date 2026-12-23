@@ -30,6 +30,7 @@ A service writes the entries it records into the same log; see [Entries a servic
 | -------------------- | ------- | ------------------------------------------------------------------------------------------------- |
 | `id`                 | string  | Public identifier (e.g. `audit_…`)                                                                |
 | `project_id`         | string  | Owning project; `null` for global actions (e.g. `users:CreateUser`)                               |
+| `organization_id`    | string  | Organization a service wrote the entry under ([An organization's entries](#an-organizations-entries)); `null` on any other entry |
 | `principal_type`     | string  | `user` or `api_key`; `null` for platform-originated entries (see [System-originated entries](#system-originated-entries)) |
 | `principal_id`       | string  | Public id of the principal (`user_…` or `key_…`); `null` for platform-originated entries |
 | `acts_for` | object \| null | `{ type, id }` the principal [acts for](./audit-log.md#acting-for-a-principal); `null` when none |
@@ -194,6 +195,79 @@ curl -X POST https://api.example.com/api/v1/audit-log \
 
 The write request is itself audited like any mutation: its intent and result name `audit:WriteAuditEntries`.
 
+#### An organization's entries
+
+An act with no project (a sign-in, an account change) is written under its [organization](./organizations.md): `organization_id` in place of `project_id`, never both (`400 VALIDATION_FAILED`). The batch rules above hold. The entries carry `organization_id`, `project_id: null` and an `srn` under `srn:organization/<organization_id>/audit`.
+
+- Writing needs `organizations:WriteAuditEntries` on `srn:organization/<organization_id>/audit`; listing, `organizations:ListAuditEntries` there, with `organization_id` on [`GET /api/v1/audit-log`](/docs/api/audit-log/list-audit-entries). The owner holds both; an organization key holds what its `policy_ids` allow.
+- The list returns the organization's own entries only, never its projects'. Every other filter applies.
+- A caller the organization is beyond, a project key among them, gets `404 RESOURCE_NOT_FOUND`; one it reaches without the action, `403 FORBIDDEN` ([Refusals](./organizations.md#refusals)).
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine create-audit-entries --organization-id org_ABC --entries '[{
+  "id": "5d1c2b7e-8a4f-4f0e-b1c3-7e9a2d4f6b10",
+  "occurred_at": "2026-12-15T12:00:00Z",
+  "action": "auth.sign_in",
+  "outcome": "success",
+  "actor": { "type": "customer", "id": "customer-42" },
+  "source": { "type": "service", "name": "naturali-api" }
+}]'
+naturali-engine list-audit-entries --organization-id org_ABC
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { error } = await naturaliEngine.audit.createAuditEntries({
+  body: {
+    organization_id: 'org_ABC',
+    entries: [
+      {
+        id: '5d1c2b7e-8a4f-4f0e-b1c3-7e9a2d4f6b10',
+        occurred_at: '2026-12-15T12:00:00Z',
+        action: 'auth.sign_in',
+        outcome: 'success',
+        actor: { type: 'customer', id: 'customer-42' },
+        source: { type: 'service', name: 'naturali-api' },
+      },
+    ],
+  },
+});
+if (error) throw new Error(JSON.stringify(error));
+const { data } = await naturaliEngine.audit.listAuditEntries({
+  query: { organization_id: 'org_ABC' },
+});
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/audit-log \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "organization_id": "org_ABC",
+    "entries": [{
+      "id": "5d1c2b7e-8a4f-4f0e-b1c3-7e9a2d4f6b10",
+      "occurred_at": "2026-12-15T12:00:00Z",
+      "action": "auth.sign_in",
+      "outcome": "success",
+      "actor": { "type": "customer", "id": "customer-42" },
+      "source": { "type": "service", "name": "naturali-api" }
+    }]
+  }'
+curl "https://api.example.com/api/v1/audit-log?organization_id=org_ABC" \
+  -H "Authorization: Bearer <token>"
+```
+
+</TabItem>
+</Tabs>
+
 ### Read auditing
 
 By default only mutations are recorded. A project opts into read auditing with `audit_reads_enabled` on the [project](./projects.md):
@@ -323,7 +397,7 @@ covers:
 
 Refusals keep the shapes [IAM](./iam.md#what-a-denial-looks-like) defines: a read the caller may not perform, and sees through no other read it holds, is `404` (an audit entry it may not see does not announce itself), a write is `403`. A resource outside a scoped credential's project is `404` to it on every route, and `403 API_KEY_PROJECT_SCOPE` only answers a request that names another project. A write on a resource in a project none of the caller's policies name is `404` too — the same answer their read would get, so a refusal never confirms existence across a tenant boundary.
 
-Listing audit entries stays project-scoped: [`GET /api/v1/audit-log`](/docs/api/audit-log/list-audit-entries) asks whether the caller may list audit entries in a project at all, so a policy that names individual audit entries grants no listing.
+Listing a project's audit entries stays project-scoped: [`GET /api/v1/audit-log`](/docs/api/audit-log/list-audit-entries) asks whether the caller may list audit entries in a project at all, so a policy that names individual audit entries grants no listing. An organization's are listed on its own SRN ([An organization's entries](#an-organizations-entries)).
 
 ## Configuration
 

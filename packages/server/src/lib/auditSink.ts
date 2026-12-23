@@ -24,6 +24,8 @@ export type AuditSource = { type: 'service'; name: string };
 export type AuditColumns = {
   projectId: number | null;
   projectPublicId: string | null;
+  /** The organization a service wrote the entry under; only with no project. */
+  organizationId?: number | null;
   actsFor: ActsFor | null;
   onBehalfOf: OnBehalfOf | null;
   resourceSrn: string | null;
@@ -67,6 +69,7 @@ const columnRow = (columns: Partial<AuditColumns>) => {
     ...actsForColumns(columns.actsFor ?? null),
     onBehalfOf: columns.onBehalfOf ?? null,
     projectId: columns.projectId ?? null,
+    organizationId: columns.organizationId ?? null,
     resourceSrn: columns.resourceSrn ?? null,
     resourcePathSrn: columns.resourcePathSrn ?? null,
     status: columns.status ?? null,
