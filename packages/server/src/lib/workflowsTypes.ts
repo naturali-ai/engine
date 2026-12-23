@@ -55,7 +55,7 @@ export type WorkflowState = {
   terminal?: boolean;
   /** `human` states never dispatch — the task parks until a transition fires. */
   kind?: string;
-  /** Seconds parked in this state before the sweeper emits `tasks.stalled`. */
+  /** Seconds parked in this state before `tasks.stalled` is emitted. */
   stalledAfter?: number | null;
   /** Open tasks the state holds at most; an entry into a full state is refused. */
   maxTasks?: number | null;

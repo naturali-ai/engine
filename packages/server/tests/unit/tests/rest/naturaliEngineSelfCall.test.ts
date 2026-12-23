@@ -5,11 +5,11 @@ import type { AddressInfo } from 'node:net';
 import { db } from 'src/db';
 import { openApprovalDecision } from 'src/lib/decisionApprovals';
 import { drainQueueOnce } from 'src/lib/orchestrationWorker';
-import { flushTaskAutomations } from 'src/lib/tasks';
 
 import { approveDecision } from '../../fixtures/approvalDecisions';
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { pollFor } from '../../fixtures/poll';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient } from '../../testClient';
 
 /**

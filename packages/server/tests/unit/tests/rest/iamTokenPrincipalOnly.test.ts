@@ -1,8 +1,8 @@
 import { signToken } from 'src/lib/signedTokens';
-import { flushTaskAutomations } from 'src/lib/tasks';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient } from '../../testClient';
 
 /**

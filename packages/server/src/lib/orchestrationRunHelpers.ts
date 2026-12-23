@@ -15,6 +15,7 @@ import type {
   OrchestrationNode,
 } from './orchestrations';
 import { mapOrchestrationRun } from './orchestrations';
+import { writeRunAtRest } from './tasksQueue';
 
 export const mapRunWithIncludes = async (
   orchestrationRunId: number
@@ -155,7 +156,7 @@ export const updateRunRecord = async (args: {
     traceId,
   } = args;
   const isTerminal = runStatus === 'completed' || runStatus === 'failed';
-  await runRecord.update({
+  const values = {
     status: runStatus,
     state,
     activeNodes:
@@ -174,6 +175,12 @@ export const updateRunRecord = async (args: {
     // Only fill once: the first trace produced by a traced node (e.g. an
     // `agent` node) becomes the run's trace_id and is never overwritten.
     ...(runRecord.traceId ? {} : traceId ? { traceId } : {}),
+  };
+  await writeRunAtRest({
+    runDbId: runRecord.id as number,
+    write: (transaction) => {
+      return runRecord.update(values, { transaction });
+    },
   });
 };
 

@@ -1,7 +1,9 @@
 import createDebug from 'debug';
 
+import { db } from '../db';
 import { DomainError, notFound } from '../errors';
-import { findTaskInstance, presentTask } from './tasks';
+import { presentTask } from './tasks';
+import { scheduleTaskDeadlines } from './tasksDeadlines';
 
 const log = createDebug('naturali-engine:tasks');
 
@@ -50,12 +52,20 @@ export const parseTaskHold = (args: {
 
 export const setTaskHold = async (args: { id: string; hold: TaskHold }) => {
   log('setTaskHold: id=%s until=%s', args.id, args.hold?.until);
-  const task = await findTaskInstance({ id: args.id });
-  if (!task) {
-    throw notFound({ noun: 'Task', id: args.id, code: 'TASK_NOT_FOUND' });
-  }
-  task.holdUntil = args.hold?.until ?? null;
-  task.holdReason = args.hold?.reason ?? null;
-  await task.save();
-  return presentTask({ task });
+  const held = await db.sequelize.transaction(async (transaction) => {
+    const task = await db.Task.findOne({
+      where: { publicId: args.id },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!task) {
+      throw notFound({ noun: 'Task', id: args.id, code: 'TASK_NOT_FOUND' });
+    }
+    task.holdUntil = args.hold?.until ?? null;
+    task.holdReason = args.hold?.reason ?? null;
+    await task.save({ transaction });
+    await scheduleTaskDeadlines({ task, transaction });
+    return task;
+  });
+  return presentTask({ task: held });
 };
