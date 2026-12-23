@@ -157,18 +157,6 @@ export const leaveContinuationTurn = async (args: {
   kickQueue({ queue: sessionTurns });
 };
 
-/** The causal chain the item's work belongs to, oldest first. */
-export const causationChainOf = (
-  payload: Record<string, unknown>
-): string[] => {
-  const { causation_chain: chain } = payload;
-  return Array.isArray(chain)
-    ? chain.filter((id) => {
-        return typeof id === 'string';
-      })
-    : [];
-};
-
 /** The tool call that sent the delayed message, when one did. */
 export const toolCallOf = (
   payload: Record<string, unknown>

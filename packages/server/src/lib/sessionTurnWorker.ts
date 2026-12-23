@@ -7,7 +7,6 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { DomainError } from '../errors';
 import { workCaller } from '../middleware/auth';
 import { fireAgentContinuation } from './agentContinuation';
 import {
@@ -22,7 +21,7 @@ import { decisionOutputOf, heldApprovalOf } from './decisionApprovals';
 import { chainSettlementOf } from './decisionChain';
 import { advanceHeldCall } from './decisionHeldWork';
 import { type DecisionRow, decisions } from './decisionRecord';
-import { runWithCausationChain } from './eventCausation';
+import { causationChainOf, runWithCausationChain } from './eventCausation';
 import { wasHandedOn } from './guardrailDecisionChain';
 import { loggableError } from './loggableError';
 import {
@@ -33,12 +32,12 @@ import {
 import { openToolContext, openValue } from './queuedSecrets';
 import { generateSessionResponse } from './sessionOperations';
 import {
-  causationChainOf,
   keptPayload,
   leaveContinuationTurn,
   sessionTurns,
   toolCallOf,
 } from './sessionTurnQueue';
+import { isStandingRefusal } from './standingRefusal';
 import type { StoredError } from './storedError';
 import { parseWorkAuthority } from './workAuthority';
 
@@ -48,28 +47,6 @@ const MAX_RETRY_DELAY_MS = 60_000;
 
 const textOrNull = (value: unknown): string | null => {
   return typeof value === 'string' ? value : null;
-};
-
-/** Refusals of a state that passes, beside a limit or a service that is down. */
-const PASSING_CODES: ReadonlySet<string> = new Set([
-  'GENERATION_ALREADY_IN_PROGRESS',
-  'PROJECT_PAUSED',
-  'CONVERSATION_POSITION_CONFLICT',
-]);
-
-const PASSING_STATUSES: ReadonlySet<number> = new Set([429, 502, 503]);
-
-/**
- * Whether the work was refused for a reason that stands (the session closed,
- * its agent deleted): asked again it is refused again. A failure that is not a
- * refusal may pass.
- */
-const isStandingRefusal = (error: unknown): boolean => {
-  return (
-    error instanceof DomainError &&
-    !PASSING_CODES.has(error.code) &&
-    !PASSING_STATUSES.has(error.httpStatus)
-  );
 };
 
 /**

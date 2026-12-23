@@ -853,6 +853,16 @@
       "hint": "The fact is already out of every read. Read the memory by id to see whether a supersede replaced it, and retract the memory that replaced it if that is the one that no longer holds.",
       "routes": []
     },
+    "MEMORY_RULE_INTERRUPTED": {
+      "http_status": 500,
+      "hint": "The rule reads the next turn as usual. Write a fact this turn was to leave with `POST /api/v1/memories`.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/memories"
+        }
+      ]
+    },
     "MEMORY_RULE_VALIDATION_FAILED": {
       "http_status": 400,
       "hint": "Fix the request and retry — the payload, parameters, or referenced ids are invalid. Compare the request against the operation in `/api/v1/openapi.json`.",

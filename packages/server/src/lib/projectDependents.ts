@@ -18,6 +18,7 @@ import { discardTasksOfEvals } from './evaluationQueue';
 import { discardProjectEvents } from './eventOutbox';
 import { INCLUDING_EXPIRED_FILES } from './expiredFiles';
 import { deleteStorageObjects } from './fileStorage';
+import { discardRuleRuns } from './memoryRuleQueue';
 import { orchestrationQueue } from './orchestrationQueue';
 import { discardItems } from './queue';
 import { discardTaskDeadlines } from './tasksDeadlines';
@@ -528,6 +529,7 @@ export const forceDeleteProjectWithDependents = async (args: {
       });
     }
 
+    await discardRuleRuns({ generationDbIds: ids.generationIds, transaction });
     await discardProjectEvents({
       projectPublicId: args.project.publicId,
       transaction,

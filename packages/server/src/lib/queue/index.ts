@@ -33,6 +33,9 @@
  *   tool that acts on the world calls {@link startEffect} first. Interrupted
  *   before it, the item runs again; after it, the item ends through `onFailed`,
  *   which states the failure.
+ * - **Steps that must not repeat.** A handler of several writes records each in
+ *   the item with {@link saveProgress}, in the write's own transaction, and an
+ *   interrupted one goes on from there.
  * - **An outcome for every item.** Done, it is deleted; its attempts over, the
  *   queue's `onFailed` runs and the item stays, marked failed. Only its own
  *   module discards one.
@@ -52,9 +55,15 @@ export {
   wakeItems,
 } from './items';
 export { registerQueue } from './registry';
-export { completeItem, renewLease, retryItem, startEffect } from './settle';
+export {
+  completeItem,
+  renewLease,
+  retryItem,
+  saveProgress,
+  startEffect,
+} from './settle';
 export { type QueueReport, queueStats, queueStatsBy } from './stats';
-export type { Queue, QueueClaim, QueueItem } from './types';
+export type { EnqueuedItem, Queue, QueueClaim, QueueItem } from './types';
 export {
   drainQueue,
   effectiveClaimLimit,

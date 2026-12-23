@@ -9,6 +9,7 @@ import './evaluationWorker';
 import './exceptionAutoFile';
 import './generationEvents';
 import './memoryRuleDispatch';
+import './memoryRuleWorker';
 import './orchestrationWorker';
 import './playbookWorker';
 import './sessionTurnWorker';

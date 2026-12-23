@@ -7,6 +7,7 @@ import { redactEvalResultOutputs } from './evaluationPurge';
 import { emitResourceEvent } from './eventBus';
 import { deleteStorageObjects } from './fileStorage';
 import { type PersistedGeneration, readWrittenGeneration } from './generations';
+import { discardRuleRuns } from './memoryRuleQueue';
 import { type ActingPrincipalType, principalColumns } from './principals';
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
@@ -99,6 +100,8 @@ export const purgeGenerationContent = async (args: {
       },
       { transaction }
     );
+
+    await discardRuleRuns({ generationDbIds: [gen.id as number], transaction });
 
     // The generation's content also lives as a copy on any eval result that
     // scored it; a purge that left those behind would not be a purge.
@@ -232,12 +235,12 @@ const commitTracePurge = async (args: {
     attributes: ['id'],
     transaction: args.transaction,
   });
-  await redactEvalResultOutputs({
-    generationDbIds: generationRows.map((row) => {
-      return row.id as number;
-    }),
-    transaction: args.transaction,
+  const generationDbIds = generationRows.map((row) => {
+    return row.id as number;
   });
+  const { transaction } = args;
+  await discardRuleRuns({ generationDbIds, transaction });
+  await redactEvalResultOutputs({ generationDbIds, transaction });
 
   if (args.fileDbIds.length > 0) {
     await db.File.destroy({

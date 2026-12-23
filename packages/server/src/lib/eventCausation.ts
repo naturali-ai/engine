@@ -41,3 +41,15 @@ export const runWithCausationChain = <T>(args: {
 }): T => {
   return causationStore.run(args.chain, args.fn);
 };
+
+/** The causal chain a queued item's work belongs to, oldest first. */
+export const causationChainOf = (
+  payload: Record<string, unknown>
+): string[] => {
+  const { causation_chain: chain } = payload;
+  return Array.isArray(chain)
+    ? chain.filter((id) => {
+        return typeof id === 'string';
+      })
+    : [];
+};

@@ -54,7 +54,8 @@ type MemoryStoreRow = InstanceType<typeof db.MemoryStore> & {
   project?: InstanceType<typeof db.Project>;
 };
 
-type MemoryRuleRow = InstanceType<typeof db.MemoryRule> & {
+/** A rule with its store and handler loaded. */
+export type MemoryRuleRow = InstanceType<typeof db.MemoryRule> & {
   memoryStore?: MemoryStoreRow;
   agent?: InstanceType<typeof db.Agent> | null;
   tool?: InstanceType<typeof db.Tool> | null;
@@ -427,6 +428,16 @@ export const findMemoryRulesForEvent = async (args: {
       rule.sourceAgentIds.includes(args.agentPublicId)
     );
   });
+};
+
+/** The rule a queued run names, as it stands now; null once it is deleted. */
+export const findMemoryRuleRow = async (args: {
+  id: string;
+}): Promise<MemoryRuleRow | null> => {
+  return (await db.MemoryRule.findOne({
+    where: { publicId: args.id },
+    include: memoryRuleIncludes(),
+  })) as MemoryRuleRow | null;
 };
 
 /** Every agent that handles a rule in this project — the loop guard's input. */

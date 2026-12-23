@@ -22,9 +22,11 @@ const heldBy = (claim: QueueClaim) => {
 const updateHeld = async (args: {
   item: QueueClaim;
   values: Record<string, unknown>;
+  transaction?: Transaction;
 }): Promise<boolean> => {
   const [updated] = await db.QueueItem.update(args.values, {
     where: heldBy(args.item),
+    transaction: args.transaction,
   });
   return updated > 0;
 };
@@ -40,6 +42,20 @@ export const completeItem = async (args: {
     transaction: args.transaction,
   });
   return deleted > 0;
+};
+
+/**
+ * Records in the item how far its handler got, for the next attempt to go on
+ * from. In the transaction of the step it records, so both commit or neither:
+ * roll it back when this answers false, for another worker has the item.
+ */
+export const saveProgress = async (args: {
+  item: QueueClaim;
+  payload: Record<string, unknown>;
+  transaction?: Transaction;
+}): Promise<boolean> => {
+  const { item, payload, transaction } = args;
+  return updateHeld({ item, values: { payload }, transaction });
 };
 
 export const renewLease = async (args: {

@@ -831,6 +831,11 @@ export const ERROR_CODES = {
     description:
       'The memory rule configuration is invalid (e.g. agent_id and tool_id are both set, `on` is not a supported event, the built-in extractor is bound to conversation_messages.generated, an extractor override is combined with a handler, or source_agent_ids is not an array of agent ids).',
   },
+  MEMORY_RULE_INTERRUPTED: {
+    httpStatus: 500,
+    description:
+      'Recorded on a generation, under the rule in `extraction`, never returned by a request: the worker running the rule stopped after calling its handler and before recording the answer, or at every attempt to run it. A handler that was called is not called again, so its model is not billed twice. The counts beside the error are the facts written before it.',
+  },
   UNKNOWN_CHANNEL_KIND: {
     httpStatus: 400,
     description:
