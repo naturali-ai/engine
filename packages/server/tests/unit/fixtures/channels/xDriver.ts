@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-import type { KindDriver } from './kindDrivers';
+import type { WebhookDriver } from './kindDrivers';
 import { textAt } from './providerPayload';
 import { fakeX, xApi, xCredentials } from './xProvider';
 
@@ -40,7 +40,7 @@ export const xDelivery = (args: {
 /** Each message is encrypted once: a redelivery carries the same event. */
 const written = new Map<string, string>();
 
-export const xDriver: KindDriver = {
+export const xDriver: WebhookDriver = {
   kind: 'x',
   credentials: (account) => {
     return xCredentials(String(account));

@@ -216,6 +216,16 @@
         }
       ]
     },
+    "CHANNEL_CONNECTION_REFUSED": {
+      "http_status": 502,
+      "hint": "Fix what `meta.reason` names at the provider, then send PATCH /api/v1/channels/{channel_id}: any update tries the connection again.",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/channels/{channel_id}"
+        }
+      ]
+    },
     "CHANNEL_CREDENTIALS_REJECTED": {
       "http_status": 400,
       "hint": "Correct what `meta.field` names, with a credential the provider gives for that account, and send it again.",

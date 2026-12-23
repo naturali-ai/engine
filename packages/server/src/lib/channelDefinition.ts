@@ -43,7 +43,12 @@ export type ChannelConnectionFields = {
 };
 
 /** Where in the provider a conversation happens; `thread` empty where it has none. */
-export type ChannelTarget = { place: string; thread: string };
+export type ChannelTarget = {
+  place: string;
+  thread: string;
+  /** Set where the answer is to one message and joins no dialogue. */
+  beside?: true;
+};
 
 export type InboundMedia = {
   id: string;
@@ -109,13 +114,32 @@ export type WebhookOutcome =
   | { type: 'events'; events: readonly WebhookEvent[] }
   | { type: 'rejected'; status: number };
 
+/**
+ * Why a socket is told to close, as its signal's `reason`. After a `handover`
+ * another process goes on from the saved state, so the provider's session stays
+ * resumable; after `over` nothing resumes it.
+ */
+export type SocketStop = 'handover' | 'over';
+
+/** The provider refused the connection, and will until the channel changes. */
+export type SocketRefusal = {
+  /** Snake case, stable: what a reader tells the refusals of a kind apart by. */
+  reason: string;
+  message: string;
+  /** The provider's own code, if it gave one. */
+  providerCode: number | null;
+};
+
+/** One held connection: no other process holds the channel's meanwhile. */
 export type SocketSession = {
   channel: ConnectedChannel;
+  /** What the last holder saved for this same account and settings. */
   resumeState: Record<string, unknown> | null;
   /** Resolves once the event is stored. */
   onEvent: (event: RawInbound) => Promise<void>;
   /** Saves where to resume, once every event handed over before it is stored. */
   saveResumeState: (state: Record<string, unknown>) => Promise<void>;
+  /** Aborted with a {@link SocketStop}. */
   signal: AbortSignal;
 };
 
@@ -135,7 +159,14 @@ export type ChannelTransport =
         channel: ConnectedChannel | null;
       }) => WebhookOutcome;
     }
-  | { type: 'socket'; run: (session: SocketSession) => Promise<void> };
+  | {
+      type: 'socket';
+      /**
+       * Holds the connection until the signal aborts, reconnecting by itself.
+       * What it throws ends it, and it is opened again from the saved state.
+       */
+      run: (session: SocketSession) => Promise<SocketRefusal | void>;
+    };
 
 /** A source an answer cites: `start` and `end` count code points of its text. */
 export type AnswerCitation = {
@@ -181,6 +212,8 @@ export type ChannelSurface = {
     channel: ConnectedChannel;
     target: ChannelTarget;
     text: string;
+    /** Which part of the answer it is; `0` for the first. */
+    part: number;
     answers: AnsweredMessage | null;
   }) => object[] | Promise<object[]>;
   /**

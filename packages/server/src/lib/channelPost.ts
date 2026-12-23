@@ -78,6 +78,16 @@ export const isFinalRefusal = (error: DomainError): boolean => {
   return error.code !== 'CHANNEL_PROVIDER_UNAVAILABLE';
 };
 
+/** Whether the provider answered no, rather than not now or not at all. */
+export const isAnsweredNo = (error: DomainError): boolean => {
+  const status = error.meta?.provider_status;
+  return (
+    error.code === 'CHANNEL_POST_REJECTED' &&
+    typeof status === 'number' &&
+    !isWorthResending(status)
+  );
+};
+
 const retryBaseMs = (): number => {
   const configured = Number(process.env.CHANNEL_DELIVERY_RETRY_BASE_MS);
   return process.env.CHANNEL_DELIVERY_RETRY_BASE_MS &&

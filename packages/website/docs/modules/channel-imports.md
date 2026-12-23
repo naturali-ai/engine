@@ -25,7 +25,7 @@ Only an unrestricted credential may import. The module is built in with the chan
 | --- | --- | --- |
 | `project_id` | string | The project the channel goes to |
 | `kind` | string | One of the kinds the deployment connects |
-| `connection` | object | The account as the kind stores it: `routing_key`, `transport`, `config`, `credentials`, `credentials_expire_at` |
+| `connection` | object | The account as the kind stores it: `routing_key`, `transport`, `config`, `credentials`, `credentials_expire_at` and, for a socket, `resume_state` |
 | `default` | object | The channel's default [action](./channels.md#actions) |
 | `max_context_messages`, `session_inactivity_ttl_seconds` | integer \| null | The channel's session settings |
 | `routes` | object[] | Every route, the oldest first |
@@ -37,6 +37,10 @@ Only an unrestricted credential may import. The module is built in with the chan
 ### Stored inactive
 
 [`PUT /channel-imports/{channel_id}`](/docs/api/channel-imports/import-channel) stores the channel with `active: false`, whatever it was. Enable it with [`PATCH /channels/{channel_id}`](/docs/api/channels/update-channel) once the other system has let go of the account.
+
+### Moving a socket without losing a message
+
+A kind that receives on a socket, such as [Discord](./channels.md#discord), is sent what it missed only when it resumes the session it had. Have the other system close its connection without ending the session, send where it stood as `connection.resume_state`, and enable the channel at once: the provider keeps a session it can resume for a few minutes. Discord's is `{ "session_id", "resume_url", "sequence", "bot_user_id" }`, and resumes with the same bot token. The import answers nothing of it.
 
 ### Importing again
 

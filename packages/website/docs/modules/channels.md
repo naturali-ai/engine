@@ -31,6 +31,7 @@ Each message is answered by one action: the [address](./addresses.md)'s own, els
 | `credentials` | object | The secrets the kind connects with. Write-only: no response returns them |
 | `has_credential` | boolean | Whether credentials are stored |
 | `credentials_expire_at` | string \| null | When the provider stops accepting the credentials, if it says |
+| `connection_error` | object \| null | Why the provider refuses the connection the channel receives messages on: `CHANNEL_CONNECTION_REFUSED`, with `meta.reason`, `meta.provider_code` and `meta.refused_at`. The connection stays closed until the channel is updated |
 | `default` | object | The [action](#actions) of a message no address and no route decides. An update replaces it whole |
 | `default.on_error_text` | string \| null | Sent when a turn fails, in place of the neutral line |
 | `max_context_messages` | integer \| null | Messages of history each turn reads; the session default when null |
@@ -151,6 +152,39 @@ A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/
 
 A provider that does not accept what a channel connects with is `400 CHANNEL_CREDENTIALS_REJECTED`, whose `meta.field` names what to correct; one that does not answer is `502 CHANNEL_PROVIDER_UNAVAILABLE`. Either way nothing is stored.
 
+#### Discord
+
+Create an application on Discord with a bot, invite the bot to the server, and connect it:
+
+| Field | Description |
+| --- | --- |
+| `credentials.bot_token` | The bot's token; required |
+| `config.application_id` | The application the token is of. Read from Discord when left out; a token of another is `400` |
+| `config.modes.dms` | Answers direct messages; `true` by default |
+| `config.modes.mention_threads` | Answers mentions in a server, each in a thread; `false` by default. It needs the **Message Content** intent, enabled on the application's Bot page |
+
+| Surface | Address | Conversation |
+| --- | --- | --- |
+| `dm` | `discord:dm:<user id>` | One per person |
+| `guild_thread` | `discord:channel:<text channel id>` | One per thread |
+
+A mention of the bot, or of its own role, opens a thread under the message and is answered there. An agent's thread then goes on without a mention. A mention in a thread somebody else opened is answered in that thread. A route's `match` may name `guild_id`, the server's id.
+
+An action reads these keys under `config.discord`:
+
+| Key | Read by | Description |
+| --- | --- | --- |
+| `allowed_user_ids`, `allowed_role_ids` | any | Who is answered: a user or, in a server, a member with a role. Empty lists admit everyone. It is read before a thread is opened |
+| `use_replied_message` | `agent`, `oneshot`, `message` | A mention with no text, sent as a reply, stands for the message it replies to |
+| `empty_mention_text` | `agent`, `oneshot`, `message` | What a mention with no text is answered, running nothing |
+| `reply` | `oneshot` | `react` (default) marks the message once the run has called a tool; `mention` answers beside it, notifying its author; `react_or_mention` answers what the agent says, or marks the message when it says nothing; `thread` answers in a thread; `none` answers nothing |
+| `reaction` | `oneshot` | The emoji that marks the message; `✅` by default |
+| `forward_user_id` | `oneshot` | Pins the author's id on the run's tool calls, as the `discord_user_id` of their [tool context](./agents.md) |
+
+An answer notifies nobody but the author it starts with, whoever its text names.
+
+One process at a time holds a channel's connection to Discord, under a lease. When the server stops, another process resumes the session where it was left, and Discord sends it what was written in between; when it dies, another takes over within 30 seconds. `connection_error.meta.reason` is `invalid_bot_token`, `disallowed_intents` (the Message Content intent is not enabled) or `gateway_rejected`.
+
 #### WhatsApp
 
 `kind: whatsapp` is one phone number on Meta's Cloud API. It has one surface, `dm`, and its addresses are `whatsapp:dm:<the contact's WhatsApp id>`. The deployment needs a Meta app: without `WHATSAPP_APP_SECRET` it does not connect the kind.
@@ -204,13 +238,13 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | `connection.connect` | Checks and acquires the credential, in seconds and without the database: `assertFree` refuses an account another channel holds before a single-use code is spent |
 | `connection.provision` | Registers at the provider what needs the stored channel, such as a webhook of its own. It passes each id it is given to `saveConfig` before the next step, so `teardown`, which runs when a later one fails, takes it back |
 | `transports[].receive` | Verifies the request and names its events: `routingKey` (the account), `dedupeKey` (the event) and `orderKey`, the same for every event of one conversation. It calls no provider. Webhooks arrive at `/hooks/channels/{kind}`, or `/hooks/channels/{kind}/{channel_id}` for one URL per channel |
-| `transports[].run` | A socket: `onEvent` stores an event, and `saveResumeState` waits for every one before it |
+| `transports[].run` | A socket, held by one process at a time: `onEvent` stores an event, and `saveResumeState` waits for every one before it. The signal's `reason` says whether to leave the session resumable (`handover`) or end it (`over`); a refusal it returns is the channel's `connection_error` |
 | `parse` | Reads a stored event, in a worker: it may decrypt or call the provider |
 | `handle` | What its own `config` keys make of a message: ignore it, answer a text, or change what the agent reads, its tool context and how a `oneshot` replies. The tool context is stored in plain JSON until the turn settles, so it holds no credential |
 | `downloadMedia` | Reads one attachment, and stops at `maxBytes` by itself, before the bytes are in memory |
 | `surfaces[].conversation.start` | Opens a thread. It may run twice for one message, so it answers the thread already there where the provider can tell |
 | `render` | The answer in the kind's markup, with its citations; the flow then splits it at `textLimit` |
-| `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones |
+| `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones. `target.beside` says the answer is to one message and joins no dialogue |
 | `surfaces[].post` | Sends one request. It passes `idempotencyKey` on where the provider takes one, and throws `postRefused` (`channelPost.ts`) with the provider's status and `Retry-After` |
 
 Only the delivery worker calls `post` (`tests/harness/channelDelivery.test.mjs`). A connected kind needs a driver in `tests/unit/fixtures/channels/kindDrivers.ts`, and the crash tests then run for it.
@@ -228,8 +262,9 @@ A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestra
 | `WHATSAPP_GRAPH_URL` | No | The Graph API with its version. Default `https://graph.facebook.com/v25.0` |
 | `NATURALI_ENGINE_BASE_URL` | For X | The public URL of the deployment, which X sends messages to. Without it the deployment does not connect `x` |
 | `X_API_URL` | No | The X API. Default `https://api.x.com` |
-| `CHANNEL_WORKER_DISABLED` | No | `true` keeps this process from handling channel messages, for an API tier beside a worker fleet |
+| `CHANNEL_WORKER_DISABLED` | No | `true` keeps this process from handling channel messages and holding connections, for an API tier beside a worker fleet |
 | `CHANNEL_WORKER_INTERVAL_MS` | No | How often each process looks for channel work it was not told of. Default `1000` |
+| `DISCORD_API_URL` | No | The base URL of Discord's REST API, for a proxy of the deployment's own. Default `https://discord.com/api/v10` |
 | `CHANNEL_DELIVERY_RETRY_BASE_MS` | No | The wait before the first resend of an answer; each further wait is four times the last. Default `1000` |
 | `CHANNEL_PAUSED_TURN_TIMEOUT_MS` | No | How long a contact waits on a client's tool outputs before reading the error line. Default `600000` |
 

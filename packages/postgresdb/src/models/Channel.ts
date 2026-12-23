@@ -3,12 +3,14 @@ import {
   Column,
   DataType,
   ForeignKey,
+  HasOne,
   Model,
   Table,
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { Agent } from './Agent';
+import { ChannelConnection } from './ChannelConnection';
 import { Project } from './Project';
 
 /**
@@ -128,4 +130,10 @@ export class Channel extends Model {
 
   @Column({ type: DataType.DATE })
   declare updatedAt: Date;
+
+  /** The socket it receives on; `null` where none was opened. */
+  @HasOne(() => {
+    return ChannelConnection;
+  })
+  declare connection: ChannelConnection | null;
 }

@@ -1,9 +1,9 @@
 import createDebug from 'debug';
 
 import { db } from '../db';
-import type { RawInbound, SocketSession } from './channelDefinition';
+import type { RawInbound } from './channelDefinition';
 import { inboundQueue } from './channelQueueNames';
-import { type ChannelRow, connectedChannel } from './channelRecords';
+import type { ChannelRow } from './channelRecords';
 import type { Transaction } from './dbTransaction';
 import { enqueue, kickQueue } from './queue';
 
@@ -12,7 +12,7 @@ import { enqueue, kickQueue } from './queue';
  * then holds: an accepted event is answered, deliberately left unanswered, or
  * failed and announced, whatever happens to the process.
  *
- * 1. {@link acceptInbound}, which `channelWebhook.ts` and a socket call, stores the verified event and queues it in one
+ * 1. {@link acceptInbound}, which `channelWebhook.ts` and `channelSocketSession.ts` call, stores the verified event and queues it in one
  *    commit, before the provider is told it arrived.
  * 2. `channelRouting.ts` parses it, decides what answers it, and queues its
  *    turn in its conversation's order.
@@ -64,35 +64,4 @@ export const acceptInbound = async (args: {
   );
   log('acceptInbound: channel=%s new=%s', channel.publicId, accepted);
   if (accepted) kickQueue({ queue: inboundQueue });
-};
-
-/**
- * What a `socket` transport runs with. The position to resume from is saved
- * only once every event handed over before it is stored: a crash replays the
- * rest, and their keys drop the ones already in.
- */
-export const openSocketSession = async (args: {
-  channel: ChannelRow;
-  signal: AbortSignal;
-}): Promise<SocketSession> => {
-  const { channel, signal } = args;
-  const where = { channelId: channel.id as number };
-  const [connection] = await db.ChannelConnection.findOrCreate({ where });
-  let stored: Promise<unknown> = Promise.resolve();
-  return {
-    channel: connectedChannel(channel),
-    resumeState: connection.resumeState,
-    signal,
-    onEvent: (event) => {
-      const accepted = acceptInbound({ channel, event });
-      stored = Promise.all([stored, accepted]).then(() => {});
-      // Reported by the save that follows it, and to the caller.
-      stored.catch(() => {});
-      return accepted;
-    },
-    saveResumeState: async (state) => {
-      await stored;
-      await db.ChannelConnection.update({ resumeState: state }, { where });
-    },
-  };
 };

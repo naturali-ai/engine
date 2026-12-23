@@ -1,5 +1,6 @@
 import { DomainError } from '../errors';
 import type { ChannelDefinition } from './channelDefinition';
+import { discordChannel } from './discordChannel';
 import { whatsappChannel } from './whatsappChannel';
 import { xChannel } from './xChannel';
 
@@ -8,6 +9,7 @@ import { xChannel } from './xChannel';
  * (`tests/harness/channelKinds.test.mjs`).
  */
 const CHANNEL_DEFINITIONS: readonly ChannelDefinition[] = [
+  discordChannel,
   whatsappChannel,
   xChannel,
 ];

@@ -846,6 +846,11 @@ export const ERROR_CODES = {
     description:
       'The channel’s provider refused an answer for good, so it was not resent. Recorded on `channels.delivery_failed`; `meta.provider_status` is the status it gave.',
   },
+  CHANNEL_CONNECTION_REFUSED: {
+    httpStatus: 502,
+    description:
+      'The channel’s provider refuses the connection it receives messages on, which stays closed until the channel is updated. Recorded on the channel’s `connection_error`; `meta.reason` tells the causes apart and `meta.provider_code` is the provider’s own.',
+  },
   CHANNEL_TURN_UNANSWERED: {
     httpStatus: 504,
     description:

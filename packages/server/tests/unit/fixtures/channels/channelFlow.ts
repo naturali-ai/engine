@@ -3,7 +3,12 @@ import { db } from 'src/db';
 import { testClient } from '../../testClient';
 import { pollFor, pollUntil } from '../poll';
 import type { ProviderRequest } from './connectedKinds';
-import type { HookRequest, KindDriver } from './kindDrivers';
+import type {
+  HookRequest,
+  KindDriver,
+  PersonMessage,
+  ProviderServers,
+} from './kindDrivers';
 
 /** Sends a provider's request to the deployment's public hook. */
 export const sendHook = (request: HookRequest) => {
@@ -12,6 +17,18 @@ export const sendHook = (request: HookRequest) => {
     sent.set(name, value);
   }
   return sent.send(request.body);
+};
+
+/** Has the provider tell the deployment of a message; a socket acknowledges none. */
+export const tell = async (args: {
+  driver: KindDriver;
+  message: PersonMessage;
+  servers: ProviderServers;
+}): Promise<{ status: number }> => {
+  const { driver, message, servers } = args;
+  if ('message' in driver) return sendHook(await driver.message(message));
+  driver.say({ message, servers });
+  return { status: 200 };
 };
 
 /** The answers the provider took, in order. */
