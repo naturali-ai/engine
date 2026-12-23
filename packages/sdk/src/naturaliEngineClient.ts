@@ -15,6 +15,7 @@ import {
   ApiKeys as ApiKeysSdk,
   AuditLog as AuditLogSdk,
   Chains as ChainsSdk,
+  ChannelImports as ChannelImportsSdk,
   ChannelRoutes as ChannelRoutesSdk,
   Channels as ChannelsSdk,
   Chats as ChatsSdk,
@@ -141,6 +142,7 @@ export class NaturaliEngineClient {
   readonly apiKeys: typeof ApiKeysSdk;
   readonly auditLog: typeof AuditLogSdk;
   readonly chains: typeof ChainsSdk;
+  readonly channelImports: typeof ChannelImportsSdk;
   readonly channelRoutes: typeof ChannelRoutesSdk;
   readonly channels: typeof ChannelsSdk;
   readonly chats: typeof ChatsSdk;
@@ -210,6 +212,7 @@ export class NaturaliEngineClient {
     this.apiKeys = bindResource(ApiKeysSdk, httpClient);
     this.auditLog = bindResource(AuditLogSdk, httpClient);
     this.chains = bindResource(ChainsSdk, httpClient);
+    this.channelImports = bindResource(ChannelImportsSdk, httpClient);
     this.channelRoutes = bindResource(ChannelRoutesSdk, httpClient);
     this.channels = bindResource(ChannelsSdk, httpClient);
     this.chats = bindResource(ChatsSdk, httpClient);

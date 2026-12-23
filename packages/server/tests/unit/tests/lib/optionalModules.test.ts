@@ -103,6 +103,9 @@ describe('the channel modules', () => {
       expect(modules.has('channels')).toBe(false);
       expect(modules.has('channel-routes')).toBe(false);
       expect(modules.has('addresses')).toBe(false);
+      expect(modules.has('channel-imports')).toBe(false);
+      const imported = await client.put('/api/v1/channel-imports/chan_1');
+      expect(imported.status).toBe(404);
       expect(formations.supportedResourceTypes().has('channel')).toBe(false);
       expect(events.isCatalogNamespace('agents')).toBe(true);
       expect(events.isCatalogNamespace('channels')).toBe(false);
