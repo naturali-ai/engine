@@ -1261,6 +1261,13 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       const admin = await stats(adminToken);
       expect(admin.body.queues).toEqual([
         {
+          name: 'document_ingestion',
+          queue_depth: 0,
+          claimed_items: 0,
+          oldest_queued_age_seconds: null,
+          failed_items: 0,
+        },
+        {
           name: 'eval_items',
           queue_depth: 0,
           claimed_items: 0,

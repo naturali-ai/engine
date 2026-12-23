@@ -16,8 +16,10 @@ import {
   releaseHeldItems,
   renewLease,
   retryItem,
+  startEffect,
   startQueueWorker,
   stopQueueWorker,
+  wakeItems,
 } from 'src/lib/queue';
 
 import { holdsThroughout, pollUntil } from '../../fixtures/poll';
@@ -222,6 +224,18 @@ describe('enqueue', () => {
 
     expect(await releaseHeldItems({ queue: repeating, group: 'g' })).toBe(1);
     expect(numbers(await claim({}))).toEqual([1]);
+  });
+
+  test('waiting items of a group are woken, a held or failed one left alone', async () => {
+    await add({ n: 1, group: 'g' });
+    const [held] = await claim({});
+    await add({ n: 2, group: 'g', availableAt: HELD_UNTIL });
+    await add({ n: 3, group: 'g', availableAt: later(60_000) });
+    await add({ n: 4, group: 'other', availableAt: later(60_000) });
+
+    expect(await wakeItems({ queue: repeating, group: 'g' })).toBe(2);
+    expect(numbers(await claim({ now: later(1000) }))).toEqual([2, 3]);
+    expect((await rowOf(held.id))?.claimedAt).not.toBeNull();
   });
 
   test('a group is counted and discarded within its queue', async () => {
@@ -514,7 +528,7 @@ describe('attempts', () => {
     ).toBe(1);
     expect(onFailed).toHaveBeenCalledTimes(1);
     expect(onFailed.mock.calls[0][0]).toMatchObject({
-      item: { id },
+      item: { id, effectStarted: false },
       error: { code: 'INTERNAL_ERROR' },
     });
     const failed = await rowOf(id);
@@ -580,6 +594,95 @@ describe('attempts', () => {
     expect(handled).not.toHaveBeenCalled();
     expect(onFailed).toHaveBeenCalledTimes(1);
     expect((await rowOf(id))?.failedAt).not.toBeNull();
+  });
+});
+
+describe('an effect that must not repeat', () => {
+  const REPEATED = LEASE_TTL_MS + 1000;
+
+  test('an item interrupted after its effect started is failed, unrun', async () => {
+    const handled = jest.fn(async () => {});
+    handle = handled;
+    const { id } = await add();
+    const [item] = await claim({});
+    await startEffect({ queue: repeating, item });
+
+    await drainQueue({ queue: repeating, now: later(REPEATED) });
+    expect(handled).not.toHaveBeenCalled();
+    expect(onFailed.mock.calls[0][0]).toMatchObject({
+      item: { effectStarted: true },
+      error: { code: 'INTERRUPTED' },
+    });
+    expect(await rowOf(id)).toMatchObject({ failures: 2 });
+    expect((await rowOf(id))?.failedAt).not.toBeNull();
+  });
+
+  test('its last handler runs again if it throws, the handler never', async () => {
+    const handled = jest.fn(async () => {});
+    handle = handled;
+    onFailed.mockRejectedValueOnce(new Error('last handler down'));
+    await add();
+    const [item] = await claim({});
+    await startEffect({ queue: repeating, item });
+    for (const ms of [REPEATED, 2 * REPEATED]) {
+      await drainQueue({ queue: repeating, now: later(ms) });
+    }
+    expect(handled).not.toHaveBeenCalled();
+    expect(onFailed).toHaveBeenCalledTimes(2);
+  });
+
+  test('an item that throws after its effect started is not retried', async () => {
+    handle = async ({ item }) => {
+      await startEffect({ queue: repeating, item });
+      throw new Error('boom');
+    };
+    const { id } = await add();
+    await drainQueue({ queue: repeating });
+    expect(onFailed.mock.calls[0][0]).toMatchObject({
+      item: { effectStarted: true },
+      error: { code: 'INTERNAL_ERROR' },
+    });
+    expect((await rowOf(id))?.failedAt).not.toBeNull();
+  });
+
+  test('the mark is per item: one interrupted before its effect runs again', async () => {
+    const seen: unknown[] = [];
+    handle = async ({ item }) => {
+      seen.push(item.payload.n);
+    };
+    await add({ n: 1 });
+    await add({ n: 2 });
+    const [first] = await claim({});
+    await startEffect({ queue: repeating, item: first });
+    await drainQueue({ queue: repeating, now: later(REPEATED) });
+    expect(seen).toEqual([2]);
+  });
+
+  test('a holder that lost its item starts no effect', async () => {
+    const { id } = await add();
+    const [dead] = await claim({});
+    await claim({ now: later(REPEATED) });
+    await expect(startEffect({ queue: repeating, item: dead })).rejects.toThrow(
+      /another worker/
+    );
+    expect((await rowOf(id))?.effectStartedAt).toBeNull();
+  });
+
+  test('a stop past its timeout leaves it to its lease', async () => {
+    const work = gate();
+    const started = gate();
+    handle = async ({ item }) => {
+      await startEffect({ queue: repeating, item });
+      started.open();
+      await work.opened;
+    };
+    const { id } = await add();
+    const draining = drainQueue({ queue: repeating });
+    await started.opened;
+    expect(await stopQueueWorker({ timeoutMs: 1 })).toBe(1);
+    expect((await rowOf(id))?.claimedAt).not.toBeNull();
+    work.open();
+    await draining;
   });
 });
 

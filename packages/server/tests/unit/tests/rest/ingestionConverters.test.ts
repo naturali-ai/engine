@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { db } from 'src/db';
 
 import { testGrant } from '../../fixtures/bootstrap';
-import { pollFor } from '../../fixtures/poll';
+import { pollFor, pollGet } from '../../fixtures/poll';
 import { storageDir } from '../../setupTests';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
@@ -129,6 +129,20 @@ describe('Converter ingestion', () => {
     });
     expect(request?.body.callback?.token).toBeDefined();
     return { documentId, token: request!.body.callback!.token };
+  };
+
+  /** The document once its callback's text is indexed, or found empty. */
+  const settled = (documentId: string) => {
+    return pollGet({
+      token: adminToken,
+      path: `/api/v1/documents/${documentId}`,
+      select: (body) => {
+        return body;
+      },
+      predicate: (body) => {
+        return body.status === 'ready' || body.status === 'failed';
+      },
+    });
   };
 
   const callBack = (args: {
@@ -377,6 +391,7 @@ describe('Converter ingestion', () => {
       });
 
       expect(res.status).toBe(204);
+      await settled(documentId);
       const events = await asAdmin().get(
         `/api/v1/usage/events?actor_id=${actor.body.id}&limit=100`
       );
@@ -422,6 +437,7 @@ describe('Converter ingestion', () => {
       });
 
       expect(res.status).toBe(204);
+      expect((await settled(documentId)).status).toBe('failed');
       const status = await asAdmin().get(
         `/api/v1/documents/${documentId}/status`
       );
@@ -438,8 +454,8 @@ describe('Converter ingestion', () => {
       });
 
       expect(res.status).toBe(204);
-      const document = await asAdmin().get(`/api/v1/documents/${documentId}`);
-      expect(document.body.content).toBe('The one real page.');
+      const document = await settled(documentId);
+      expect(document.content).toBe('The one real page.');
     });
 
     test.each([
