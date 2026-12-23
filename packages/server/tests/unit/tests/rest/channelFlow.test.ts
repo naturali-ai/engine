@@ -7,7 +7,7 @@ import {
 } from '../../fixtures/channels/channelFlow';
 import { startChannelFlow } from '../../fixtures/channels/flowSetup';
 import { KIND_DRIVERS } from '../../fixtures/channels/kindDrivers';
-import { holdsThroughout, pollUntil } from '../../fixtures/poll';
+import { holdsThroughout, pollFor, pollUntil } from '../../fixtures/poll';
 import { stubCompletion } from '../../fixtures/stubChatProvider';
 
 // The hook a provider calls, and what the contact, the owner and the session
@@ -197,6 +197,20 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     });
   });
 
+  /** The event is published after the outcome settles, so it is waited for. */
+  const deliveryFailed = (channelId: string) => {
+    return pollFor({
+      read: () => {
+        return flow.eventsOf('channels.delivery_failed');
+      },
+      pick: (events) => {
+        return events.find((event) => {
+          return (event.data as { id?: unknown }).id === channelId;
+        });
+      },
+    });
+  };
+
   test('resends an answer the provider does not take, then announces it', async () => {
     const { channelId, write } = await connect();
     flow.kinds.refuse(driver.postMethod, () => {
@@ -212,7 +226,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     }
 
     expect(posts()).toHaveLength(4);
-    const [failed] = flow.eventsOf('channels.delivery_failed');
+    const failed = await deliveryFailed(channelId);
     expect(failed.data).toMatchObject({
       id: channelId,
       surface: 'dm',
@@ -246,7 +260,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
     }
 
     expect(posts()).toHaveLength(1);
-    expect(flow.eventsOf('channels.delivery_failed')[0].data).toMatchObject({
+    expect((await deliveryFailed(channelId)).data).toMatchObject({
       attempts: 1,
       error: { code: 'CHANNEL_POST_REJECTED' },
     });
