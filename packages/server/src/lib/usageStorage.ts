@@ -424,9 +424,10 @@ const persistStorageEvent = async (args: {
  * `record_gb_day` component for the records of work beside them. Each
  * is priced at write time from its own `naturali-engine`/`gb-day` price-book row when one
  * is effective (`cost_usd = null` otherwise), and the event's cost is their sum.
- * Idempotent on `storage:{project}:{YYYY-MM-DD}` — a re-run for the same day is
- * a no-op. Returns whether this call wrote the event. Callers wrap per project
- * so one failure never aborts the whole snapshot.
+ * Idempotent on `storage:{project}:{YYYY-MM-DD}` — a re-run for the same day
+ * measures nothing and writes nothing. Returns whether this call wrote the
+ * event. Callers wrap per project so one failure never aborts the whole
+ * snapshot.
  */
 export const snapshotProjectStorage = async (args: {
   projectId: number;
@@ -434,6 +435,11 @@ export const snapshotProjectStorage = async (args: {
   now?: Date;
 }): Promise<boolean> => {
   const now = args.now ?? new Date();
+  const idempotencyKey = `storage:${args.projectPublicId}:${utcDateKey(now)}`;
+  // Every process start sweeps, and measuring reads every row the project
+  // stores, so a day already recorded is answered from its event.
+  if (await db.UsageEvent.count({ where: { idempotencyKey } })) return false;
+
   const [footprint, records] = await Promise.all([
     projectStoredFootprint(args.projectId),
     projectRecordFootprint({ projectId: args.projectId }),
@@ -449,7 +455,6 @@ export const snapshotProjectStorage = async (args: {
       return component.costUsd;
     })
   );
-  const idempotencyKey = `storage:${args.projectPublicId}:${utcDateKey(now)}`;
 
   const created = await persistStorageEvent({
     projectId: args.projectId,
