@@ -493,7 +493,7 @@ describe('Admin user operations', () => {
       expect(response.status).toBe(403);
     });
 
-    test('an admin key bound to a project or by policies cannot', async () => {
+    test('a key bound to a project, an organization or policies cannot', async () => {
       const policy = await authenticatedTestClient(adminToken)
         .post('/api/v1/policies')
         .send({
@@ -508,6 +508,7 @@ describe('Admin user operations', () => {
 
       for (const bound of [
         { project_id: projectId },
+        { organization_id: organizationId },
         { policy_ids: [policy.body.id] },
       ]) {
         const key = await authenticatedTestClient(adminToken)
@@ -521,6 +522,66 @@ describe('Admin user operations', () => {
         });
         expect(response.status).toBe(403);
       }
+    });
+
+    test('a user granted the action by policy cannot', async () => {
+      const policy = await authenticatedTestClient(adminToken)
+        .post('/api/v1/policies')
+        .send({
+          name: 'every action',
+          document: { statement: [{ effect: 'Allow', action: ['*'] }] },
+        });
+      const user = await authenticatedTestClient(adminToken)
+        .post('/api/v1/users')
+        .send({ username: 'grantedminter', password: 'pass' });
+      const attached = await authenticatedTestClient(adminToken)
+        .put(`/api/v1/users/${user.body.id}/policies`)
+        .send({ policy_ids: [policy.body.id] });
+      expect(attached.status).toBe(204);
+
+      const response = await mint({
+        token: await loginAs('grantedminter', 'pass'),
+        body: { name: 'x' },
+      });
+      expect(response.status).toBe(403);
+    });
+
+    test('the audit log says who created the key and for whom, never the key', async () => {
+      const admin =
+        await authenticatedTestClient(adminToken).get('/api/v1/users/me');
+      const minted = await mint({
+        token: adminToken,
+        body: { name: 'audited', project_id: projectId },
+      });
+      const refused = await mint({
+        token: await loginAs('keyowner', 'pass'),
+        body: { name: 'x' },
+      });
+
+      const log = await authenticatedTestClient(adminToken)
+        .get('/api/v1/audit-log')
+        .query({ action: 'users:CreateUserApiKey' });
+      expect(log.status).toBe(200);
+      const entryOf = (response: { headers: Record<string, string> }) => {
+        return log.body.data.find((entry: { request_id: string }) => {
+          return entry.request_id === response.headers['x-request-id'];
+        });
+      };
+
+      expect(entryOf(minted)).toMatchObject({
+        outcome: 'success',
+        status: 201,
+        principal_id: admin.body.id,
+        resource_srn: `srn:user/${userId}`,
+        resource_public_id: minted.body.id,
+      });
+      expect(entryOf(refused)).toMatchObject({
+        outcome: 'denied',
+        status: 403,
+        principal_id: userId,
+        resource_srn: `srn:user/${userId}`,
+      });
+      expect(JSON.stringify(log.body)).not.toContain(minted.body.key);
     });
   });
 });
