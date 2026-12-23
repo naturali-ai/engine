@@ -1,13 +1,13 @@
 import { DomainError } from '../errors';
-import type { ChannelDefinition } from './channelDefinition';
+import type { ChannelDefinition, ChannelSurface } from './channelDefinition';
 import { listChannelDefinitions } from './channelRegistry';
 
-/** Whether `<kind>:<prefix>:<place>` is a place of one of its surfaces. */
-const names = (args: {
+/** The kind's surfaces `<kind>:<prefix>:<place>` is a place of. */
+export const surfacesOfIdentifier = (args: {
   definition: ChannelDefinition;
   identifier: string;
-}): boolean => {
-  return args.definition.surfaces.some(({ place }) => {
+}): ChannelSurface[] => {
+  return args.definition.surfaces.filter(({ place }) => {
     const prefix = `${args.definition.kind}:${place.prefix}:`;
     return (
       args.identifier.startsWith(prefix) &&
@@ -21,7 +21,9 @@ export const definitionOfIdentifier = (
   identifier: string
 ): ChannelDefinition => {
   const definition = listChannelDefinitions().find((candidate) => {
-    return names({ definition: candidate, identifier });
+    return (
+      surfacesOfIdentifier({ definition: candidate, identifier }).length > 0
+    );
   });
   if (definition) return definition;
   throw new DomainError(

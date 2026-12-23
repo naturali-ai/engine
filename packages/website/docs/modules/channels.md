@@ -109,7 +109,7 @@ Work a stopped server left is taken over by another:
 
 A conversation keeps one open [session](./sessions.md) with its agent, whose actor is the person's own, or one minted for a place several people share; each message there names its author. A session that expired is replaced and the conversation keeps its actor. [`GET /sessions?system_tags=channel:chan_…`](/docs/api/sessions/list-sessions) lists a channel's sessions, `address:addr_…` an address's.
 
-A turn the API starts on such a session is not sent to the contact. What an [approval](./decisions.md) asked by a contact's turn leads to is.
+A turn the API starts on such a session is not sent to the contact. What an [approval](./deciders.md#approvals) asked by a contact's turn leads to is.
 
 ### Media
 

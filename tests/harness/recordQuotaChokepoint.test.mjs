@@ -30,7 +30,13 @@ const filesMatching = (pattern) => {
 /** Each record a quota counts: the one file that inserts it. */
 const COUNTED = [
   { metric: 'triggers', model: 'Trigger', file: 'lib/triggers.ts' },
-  { metric: 'channels', model: 'Channel', file: 'lib/channels.ts' },
+  {
+    metric: 'channels',
+    model: 'Channel',
+    file: 'lib/channels.ts',
+    // The quota counts active channels, and this one writes inactive ones.
+    inactive: 'lib/channelImport.ts',
+  },
 ];
 
 /** The text of each `writeWithinRecordQuotas({ … })` call of `source`. */
@@ -53,14 +59,17 @@ const gates = (source) => {
  * formations and `builtin` tools all answer to the cap.
  */
 describe('record quota chokepoint', () => {
-  for (const { metric, model, file } of COUNTED) {
+  for (const { metric, model, file, inactive } of COUNTED) {
     const insert = new RegExp(
       `\\b${model}\\.(create|bulkCreate|upsert|findOrCreate)\\(`,
       'g'
     );
 
     test(`${metric}: a row is inserted once, in ${file}`, () => {
-      assert.deepEqual(filesMatching(new RegExp(insert.source)), [file]);
+      assert.deepEqual(
+        filesMatching(new RegExp(insert.source)),
+        [file, inactive].filter(Boolean).sort()
+      );
       assert.equal((code(file).match(insert) ?? []).length, 1, 'one insert');
     });
 
@@ -77,6 +86,22 @@ describe('record quota chokepoint', () => {
       );
     });
   }
+
+  test('an import writes a channel only inactive, so it adds to no count', () => {
+    const source = code('lib/channelImport.ts');
+    const writes = [
+      ...source.matchAll(
+        /\b(?:Channel\.create|stored\.update)\(\s*\{([^}]*)\}/g
+      ),
+    ];
+    assert.equal(writes.length, 2, 'one insert and one update');
+    for (const [write, columns] of writes) {
+      // Last, so no column spread before it decides.
+      assert.match(columns, /\bactive: false,?\s*$/, write);
+    }
+    assert.equal((source.match(/\bactive:/g) ?? []).length, writes.length);
+    assert.doesNotMatch(source, /\bChannel\.(update|bulkCreate|upsert)\(/);
+  });
 
   test('a channel acquires its credential inside the gate', () => {
     const connects = /connection\.connect\(/;

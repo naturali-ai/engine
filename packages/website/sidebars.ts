@@ -98,6 +98,7 @@ const sidebars: SidebarsConfig = {
             'modules/oauth-clients',
             'modules/oauth-connections',
             'modules/channels',
+            'modules/channel-imports',
             'modules/channel-routes',
             'modules/addresses',
             'modules/sessions',

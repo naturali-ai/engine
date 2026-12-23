@@ -216,6 +216,11 @@
         }
       ]
     },
+    "CHANNEL_IMPORT_CONFLICT": {
+      "http_status": 409,
+      "hint": "Import a channel before it is enabled, and name each address, session and actor under the one conversation that holds it.",
+      "routes": []
+    },
     "CHANNEL_POST_REJECTED": {
       "http_status": 502,
       "hint": "Check the channel’s credentials and `meta.provider_status`; PATCH /api/v1/channels/{channel_id} replaces the credentials.",

@@ -13,6 +13,8 @@ export const CHANNEL_RESOLUTIONS: Record<string, string> = {
     'Check the channel’s credentials and `meta.provider_status`; {{PATCH /channels/{channel_id}}} replaces the credentials.',
   CHANNEL_TURN_UNANSWERED:
     'Submit the tool outputs sooner, or give the agent tools the server runs.',
+  CHANNEL_IMPORT_CONFLICT:
+    'Import a channel before it is enabled, and name each address, session and actor under the one conversation that holds it.',
   UNKNOWN_SURFACE:
     'Name one of `meta.surfaces`, or omit `surface` to match every one.',
   UNKNOWN_PREDICATE:
