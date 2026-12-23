@@ -3,7 +3,7 @@ import createDebug from 'debug';
 import { DomainError } from 'src/errors';
 
 import type { ActsFor } from './actsFor';
-import { findProjectAuditEntries } from './auditLog';
+import { type AuditWriteScope, findScopedAuditEntries } from './auditLog';
 import { writeAudited } from './auditor';
 import {
   AUDIT_COLUMNS_KEY,
@@ -63,7 +63,7 @@ const assertMetadataKeys = (entries: AssertedAuditEntry[]): void => {
  * `acts_for`, and `source` marks it as asserted.
  */
 export const writeAssertedAuditEntries = async (args: {
-  project: { id: number; publicId: string };
+  scope: AuditWriteScope;
   writer: {
     principalType: string;
     principalId: string;
@@ -71,10 +71,13 @@ export const writeAssertedAuditEntries = async (args: {
   };
   entries: AssertedAuditEntry[];
 }) => {
-  const { project, writer, entries } = args;
+  const { scope, writer, entries } = args;
+  const project = 'project' in scope ? scope.project : null;
+  const organization = 'organization' in scope ? scope.organization : null;
   log(
-    'writeAssertedAuditEntries: projectId=%s count=%d',
-    project.publicId,
+    'writeAssertedAuditEntries: projectId=%s organizationId=%s count=%d',
+    project?.publicId,
+    organization?.publicId,
     entries.length
   );
   assertDistinctIds(entries);
@@ -93,8 +96,9 @@ export const writeAssertedAuditEntries = async (args: {
       intentId: entry.intentId,
       metadata: auditMetadata({
         columns: {
-          projectId: project.id,
-          projectPublicId: project.publicId,
+          projectId: project?.id ?? null,
+          projectPublicId: project?.publicId ?? null,
+          organizationId: organization?.id ?? null,
           actsFor: entry.actor,
           onBehalfOf: writer.onBehalfOf,
           resourceSrn: null,
@@ -108,10 +112,10 @@ export const writeAssertedAuditEntries = async (args: {
     };
   });
   await writeAudited(stored);
-  return findProjectAuditEntries({
+  return findScopedAuditEntries({
     ids: entries.map((entry) => {
       return entry.id;
     }),
-    project,
+    scope,
   });
 };

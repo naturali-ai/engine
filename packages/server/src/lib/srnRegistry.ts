@@ -75,7 +75,10 @@ export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
     ),
   }),
   model: def(TOP),
-  audit: def([null, 'project'], { checkedBy: ['audit'] }),
+  audit: def([null, 'organization', 'project'], {
+    checkedBy: ['audit'],
+    groupActions: groupActions('ListAuditEntries', 'WriteAuditEntries'),
+  }),
   policy: def([null, 'organization', 'project'], {
     checkedBy: ['policies'],
     groupActions: groupActions(

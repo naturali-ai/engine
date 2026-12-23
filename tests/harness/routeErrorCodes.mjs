@@ -3,11 +3,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
-
 import { ERROR_CODES } from '../../packages/server/src/errors/codes.ts';
 import { mountedRoutes, ROUTE_METHODS } from './iamRouteChecks.mjs';
 import { importOf, lookup, parse } from './sourceBindings.mjs';
+import { ts } from './typescript.mjs';
 
 /**
  * The `DomainError` codes each route's handlers reach, following the
@@ -34,7 +33,7 @@ const isCode = (text) => {
 /** The literal codes an expression can take: `'X'`, `a ?? 'X'`, `c ? 'X' : 'Y'`. */
 const literalCodes = (file, node) => {
   if (!node) return [];
-  if (ts.isStringLiteralLike(node)) return [node.text];
+  if (ts.isStringLiteralLikeNode(node)) return [node.text];
   if (ts.isParenthesizedExpression(node)) {
     return literalCodes(file, node.expression);
   }
@@ -73,7 +72,7 @@ const handedCode = (node) => {
   return ts.isPropertyAssignment(node) &&
     !ts.isComputedPropertyName(node.name) &&
     /code$/i.test(node.name.text) &&
-    ts.isStringLiteralLike(node.initializer) &&
+    ts.isStringLiteralLikeNode(node.initializer) &&
     isCode(node.initializer.text)
     ? node.initializer.text
     : undefined;
@@ -127,14 +126,14 @@ const notFoundCall = (node) => {
       );
     });
   return code &&
-    ts.isStringLiteralLike(code.initializer) &&
+    ts.isStringLiteralLikeNode(code.initializer) &&
     isCode(code.initializer.text)
     ? code.initializer.text
     : 'RESOURCE_NOT_FOUND';
 };
 
 const throws = (node) => {
-  return ts.isThrowStatement(node) || Boolean(ts.forEachChild(node, throws));
+  return ts.isThrowStatement(node) || Boolean(node.forEachChild(throws));
 };
 
 const isAsyncCall = (file, node) => {
@@ -144,7 +143,7 @@ const isAsyncCall = (file, node) => {
   const fn = lookup(file, node.expression.text, 'functions')?.value;
   return Boolean(
     fn &&
-    ts.getModifiers(fn)?.some((modifier) => {
+    fn.getModifiers()?.some((modifier) => {
       return modifier.kind === ts.SyntaxKind.AsyncKeyword;
     })
   );
@@ -208,7 +207,7 @@ const codesIn = (args) => {
       }
       return;
     }
-    ts.forEachChild(child, visit);
+    child.forEachChild(visit);
   };
   visit(node);
 };

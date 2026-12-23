@@ -1,4 +1,4 @@
-import ts from 'typescript';
+import { ts } from './typescript.mjs';
 
 /**
  * Token kinds after which a `/` divides; after any other token it opens a
@@ -30,7 +30,6 @@ const TRIVIA = new Set([
   ts.SyntaxKind.NewLineTrivia,
   ts.SyntaxKind.SingleLineCommentTrivia,
   ts.SyntaxKind.MultiLineCommentTrivia,
-  ts.SyntaxKind.ShebangTrivia,
   ts.SyntaxKind.ConflictMarkerTrivia,
 ]);
 
@@ -66,7 +65,6 @@ const rescan = ({ scanner, kind, previous, braces }) => {
 
 const OPENS = new Map([
   [ts.SyntaxKind.OpenBraceToken, 'block'],
-  [ts.SyntaxKind.DollarBraceToken, 'block'],
   [ts.SyntaxKind.TemplateHead, 'template'],
 ]);
 
@@ -81,18 +79,13 @@ const CLOSES = new Set([
  * a `'/*'` or `'//'` inside a string, template or regex stays code.
  */
 export const stripComments = (source) => {
-  const scanner = ts.createScanner(
-    ts.ScriptTarget.Latest,
-    false,
-    ts.LanguageVariant.Standard,
-    source
-  );
+  const scanner = ts.createScanner(false, undefined, source);
   const braces = [];
   let previous;
   let out = '';
   for (
     let kind = scanner.scan();
-    kind !== ts.SyntaxKind.EndOfFileToken;
+    kind !== ts.SyntaxKind.EndOfFile;
     kind = scanner.scan()
   ) {
     kind = rescan({ scanner, kind, previous, braces });

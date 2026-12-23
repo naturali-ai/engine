@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
+import { parseSource, ts } from './typescript.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const srcDir = path.join(repoRoot, 'packages/server/src');
@@ -105,7 +105,7 @@ const declarations = (sourceFile) => {
       list.push(node.initializer);
       byName.set(node.name.text, list);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return byName;
@@ -197,12 +197,7 @@ const domainErrorMessages = () => {
   return tsFiles(srcDir).flatMap((file) => {
     const source = fs.readFileSync(file, 'utf-8');
     if (!source.includes('DomainError(')) return [];
-    const sourceFile = ts.createSourceFile(
-      file,
-      source,
-      ts.ScriptTarget.Latest,
-      true
-    );
+    const sourceFile = parseSource({ file, source });
     const names = declarations(sourceFile);
     const found = [];
     const visit = (node) => {
@@ -219,7 +214,7 @@ const domainErrorMessages = () => {
           message: textOf(node.arguments[1], names),
         });
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(sourceFile);
     return found;

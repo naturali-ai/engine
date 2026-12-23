@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
+import { parseSource, ts } from './typescript.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const MODELS = path.join(ROOT, 'packages/postgresdb/src/models');
@@ -29,14 +29,14 @@ const sourcesUnder = (directory) => {
       const text = fs.readFileSync(path.join(directory, file), 'utf-8');
       return {
         file: file.split(path.sep).join('/'),
-        tree: ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true),
+        tree: parseSource({ file, source: text }),
       };
     });
 };
 
 const walk = (node, visit) => {
   visit(node);
-  ts.forEachChild(node, (child) => {
+  node.forEachChild((child) => {
     walk(child, visit);
   });
 };
@@ -47,8 +47,8 @@ const hasManyAliases = () => {
   for (const { tree } of sourcesUnder(MODELS)) {
     walk(tree, (node) => {
       if (!ts.isPropertyDeclaration(node)) return;
-      const many = (ts.getDecorators(node) ?? []).some((decorator) => {
-        return /^@(HasMany|BelongsToMany)\(/.test(decorator.getText(tree));
+      const many = (node.modifiers ?? []).some((modifier) => {
+        return /^@(HasMany|BelongsToMany)\(/.test(modifier.getText(tree));
       });
       if (!many) return;
       assert.ok(

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
+import { parseSource, ts } from './typescript.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const libDir = path.join(repoRoot, 'packages/server/src/lib');
@@ -24,12 +24,12 @@ const sources = () => {
 };
 
 const parse = ({ entry, text }) => {
-  return ts.createSourceFile(entry, text, ts.ScriptTarget.Latest, true);
+  return parseSource({ file: entry, source: text });
 };
 
 const walk = (node, visit) => {
   visit(node);
-  ts.forEachChild(node, (child) => {
+  node.forEachChild((child) => {
     walk(child, visit);
   });
 };

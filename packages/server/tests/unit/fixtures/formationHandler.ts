@@ -74,6 +74,7 @@ const buildRegistration = (args: {
       kind: { type: 'string' },
       agent_id: { type: 'string' },
       config: { type: 'object' },
+      policy_ids: { type: 'array', nullable: true },
     },
     required: ['name', 'kind'],
   };
@@ -106,13 +107,20 @@ const buildRegistration = (args: {
     },
     schema,
     schemaFields: {
-      allowedFields: new Set(['name', 'kind', 'agent_id', 'config']),
+      allowedFields: new Set([
+        'name',
+        'kind',
+        'agent_id',
+        'config',
+        'policy_ids',
+      ]),
       requiredFields: new Set(['name', 'kind']),
       fieldSpecs: {
         name: { type: 'string', nullable: false },
         kind: { type: 'string', nullable: false },
         agent_id: { type: 'string', nullable: false },
         config: { type: 'object', nullable: false },
+        policy_ids: { type: 'array', nullable: true },
       },
     },
   };

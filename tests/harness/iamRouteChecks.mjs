@@ -2,8 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
-
 import {
   isFunction,
   literalProp,
@@ -11,6 +9,7 @@ import {
   parse,
   propName,
 } from './sourceBindings.mjs';
+import { ts } from './typescript.mjs';
 
 /**
  * Reads, from a route's source, the authorization checks its handlers reach
@@ -66,7 +65,7 @@ const actionExpression = (call) => {
     }
     if (name !== undefined && !CHECK_CARRIERS.has(name)) return;
     if (ts.isCallExpression(node) && NOT_CHECKS.has(calleeName(node))) return;
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   for (const arg of call.arguments) visit(arg);
   return expression;
@@ -105,7 +104,7 @@ const actionsOf = (file, call) => {
   const expression = actionExpression(call);
   if (!expression) return [INHERIT];
   const literals = (node) => {
-    if (ts.isStringLiteralLike(node)) return [node.text];
+    if (ts.isStringLiteralLikeNode(node)) return [node.text];
     if (ts.isConditionalExpression(node)) {
       return [...literals(node.whenTrue), ...literals(node.whenFalse)];
     }
@@ -131,7 +130,7 @@ const ownActions = (file, fn) => {
         if (action !== INHERIT) actions.add(action);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(fn);
   return [...actions];
@@ -153,7 +152,7 @@ const namesType = (node) => {
 const resourceTypeLiteral = (node) => {
   return (propName(node) === 'resourceType' || namesType(node)) &&
     ts.isPropertyAssignment(node) &&
-    ts.isStringLiteralLike(node.initializer)
+    ts.isStringLiteralLikeNode(node.initializer)
     ? node.initializer.text
     : undefined;
 };
@@ -186,7 +185,7 @@ const typeGroupsIn = (file, node, locals, seen = new Set()) => {
     const visit = (child) => {
       const type = resourceTypeLiteral(child);
       if (type) found.push(type);
-      ts.forEachChild(child, visit);
+      child.forEachChild(visit);
     };
     visit(inner);
     return found;
@@ -221,7 +220,7 @@ const typeGroupsIn = (file, node, locals, seen = new Set()) => {
       groups.push([type]);
       return;
     }
-    ts.forEachChild(child, visit);
+    child.forEachChild(visit);
   };
   visit(node);
   return groups;
@@ -325,7 +324,7 @@ const checksIn = (args) => {
       if (ALTERNATIVE_PATHS.has(calleeName(child))) return;
       visitCall(child);
     }
-    ts.forEachChild(child, visit);
+    child.forEachChild(visit);
   };
   visit(node);
   return checks;
@@ -371,7 +370,7 @@ export const mountedRoutes = () => {
           ts.isPropertyAccessExpression(node.expression) &&
           /Router$/.test(node.expression.expression.getText()) &&
           first &&
-          ts.isStringLiteralLike(first)
+          ts.isStringLiteralLikeNode(first)
         ) {
           routes.push({
             key: `${method} ${specPath(first.text)}`,
@@ -391,7 +390,7 @@ export const mountedRoutes = () => {
           return;
         }
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(parse(file));
   }

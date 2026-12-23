@@ -1,6 +1,5 @@
-import ts from 'typescript';
-
 import { importOf, isFunction, parse } from './sourceBindings.mjs';
+import { ts } from './typescript.mjs';
 
 /**
  * The strings a route's handlers reach on every path, read by
@@ -18,7 +17,7 @@ const namesStrings = (node) => {
   }
   return (
     isFunction(value) ||
-    ts.isStringLiteralLike(value) ||
+    ts.isStringLiteralLikeNode(value) ||
     ts.isObjectLiteralExpression(value)
   );
 };
@@ -39,7 +38,7 @@ const declarationsOf = (file) => {
     ) {
       declarations.set(node.name.text, node);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(parse(file));
   return declarations;
@@ -80,8 +79,8 @@ const isLoop = (node) => {
 /** A choice between two strings (a `read` or `write` action) is a value the call it feeds always uses. */
 const isStringChoice = (node) => {
   return (
-    ts.isStringLiteralLike(node.whenTrue) &&
-    ts.isStringLiteralLike(node.whenFalse)
+    ts.isStringLiteralLikeNode(node.whenTrue) &&
+    ts.isStringLiteralLikeNode(node.whenFalse)
   );
 };
 
@@ -188,10 +187,10 @@ export const stringsOnEveryPath = (route) => {
         add(ofEither(file, branches.either));
         return;
       }
-      if (ts.isStringLiteralLike(child)) strings.add(child.text);
+      if (ts.isStringLiteralLikeNode(child)) strings.add(child.text);
       const target = ts.isIdentifier(child) && declarationOf(file, child.text);
       if (target) add(ofDeclaration(target));
-      ts.forEachChild(child, visit);
+      child.forEachChild(visit);
     };
     visit(node);
     return strings;
