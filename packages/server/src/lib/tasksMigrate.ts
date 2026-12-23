@@ -13,6 +13,7 @@ import {
   type TaskInstance,
   type TaskPrincipal,
 } from './tasks';
+import { scheduleTaskDeadlines } from './tasksDeadlines';
 import { assertStateHasRoom } from './tasksStateCapacity';
 import {
   findArchivedDefinition,
@@ -233,6 +234,7 @@ const performMigrationTxn = async (args: {
       enteredStateAt: task.enteredStateAt,
     });
     await task.save({ transaction: t });
+    await scheduleTaskDeadlines({ task, transaction: t });
 
     await appendTaskHistory({
       row: {

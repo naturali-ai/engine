@@ -1,84 +1,18 @@
 import { db } from '../db';
-import { DomainError, notFound } from '../errors';
+import { DomainError } from '../errors';
 import { createGeneration } from './agentGeneration';
 import type { GenerationResult } from './agentGenerationTypes';
 import { toolCallTimeoutMs } from './externalToolCall';
 import type { GenerationInputMessage } from './generationInputMessages';
+import { getOrchestrationQueueDriver } from './orchestration-queue-drivers';
 import { startOrchestrationRun } from './orchestrationEngine';
 import { executeToolNode } from './orchestrationNodeExecutors';
-import { mapRunWithIncludes } from './orchestrationRunHelpers';
+import { orchestrationQueue } from './orchestrationQueue';
 import type { MappedOrchestrationRun } from './orchestrations';
+import { kickWorker } from './orchestrationWorker';
+import { countItems } from './queue';
 import { forWork, type WorkAuthority } from './workAuthority';
 import type { WorkflowDispatch } from './workflowsValidation';
-
-// Unlike a failed generation, a failed/cancelled/expired run resolves normally
-// with its partial state, so `runDispatch` must check these explicitly or a
-// failed dispatch looks identical to a successful one. Exported so the
-// reconciler classifies by this exact set — a second copy could drift and route
-// `on_complete` where a live dispatch routed `on_failure`.
-export const NON_SUCCESS_TERMINAL_STATUSES: ReadonlySet<
-  MappedOrchestrationRun['status']
-> = new Set(['failed', 'cancelled', 'expired']);
-
-/**
- * The statuses a task-dispatched run is settled in: the only ones its task
- * routes on. Any other status, `awaiting_input` included, is a run still
- * owed an outcome, so a status added later waits rather than routes. Shared
- * with the reconciler, so a recovered outcome and a live one agree.
- */
-export const RUN_SETTLED_STATUSES: ReadonlySet<
-  MappedOrchestrationRun['status']
-> = new Set(['completed', ...NON_SUCCESS_TERMINAL_STATUSES]);
-
-// A run parked on a decision (an approval, a person's answer, a callback) can
-// wait for days; the in-process awaiter stops there and the
-// reconciler routes the task once the run settles.
-const RUN_PARKED_STATUSES: ReadonlySet<MappedOrchestrationRun['status']> =
-  new Set(['awaiting_input']);
-
-const sleep = (ms: number): Promise<void> => {
-  return new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
-const pollIntervalMs = (): number => {
-  const envMs = Number(process.env.ORCHESTRATION_DISPATCH_POLL_INTERVAL_MS);
-  return Number.isFinite(envMs) && envMs > 0 ? envMs : 250;
-};
-
-/**
- * Awaits a task-dispatched orchestration run until it settles or parks on
- * outside input, without ever blocking in-process for the wait itself. The run
- * is started in durable, scheduler-driven mode (`startOrchestrationRun` without
- * `wait`), so a `poll`/`delay` node's wait is offloaded to
- * `orchestrationScheduler.ts` (`persistScheduledWait` → `sleeping` → the
- * scheduler wakes it); this loop only checks whether that durable machinery has
- * reached a resting point yet, never holding a `setTimeout` open for the wait's
- * duration.
- */
-const waitForOrchestrationRunRest = async (args: {
-  orchestrationRunId: string;
-}): Promise<MappedOrchestrationRun> => {
-  for (;;) {
-    const row = await db.OrchestrationRun.findOne({
-      where: { publicId: args.orchestrationRunId },
-      attributes: ['id', 'status'],
-    });
-    if (!row) {
-      throw notFound({
-        noun: 'Run',
-        id: args.orchestrationRunId,
-        code: 'ORCHESTRATION_RUN_NOT_FOUND',
-      });
-    }
-    const status = row.status as MappedOrchestrationRun['status'];
-    if (RUN_SETTLED_STATUSES.has(status) || RUN_PARKED_STATUSES.has(status)) {
-      return mapRunWithIncludes(row.id as number);
-    }
-    await sleep(pollIntervalMs());
-  }
-};
 
 export type DispatchResult = {
   result: unknown;
@@ -93,13 +27,11 @@ export type DispatchResult = {
 };
 
 /**
- * What a dispatch came to: a settled result to route now, or an orchestration
- * run parked on outside input, whose task the reconciler routes once the run
- * settles (`tasksReconciliation.ts`).
+ * What a dispatch came to: a result to route now, or an orchestration run
+ * started, whose outcome the task waits for on the queue.
  */
 export type DispatchOutcome =
-  | { kind: 'settled'; dispatched: DispatchResult }
-  | { kind: 'handed_off'; orchestrationRunId: string };
+  { kind: 'settled'; dispatched: DispatchResult } | { kind: 'started' };
 
 type DispatchStarted = (ids: {
   generationId: string | null;
@@ -247,69 +179,78 @@ export const runToolDispatch = async (args: {
   };
 };
 
-const runOrchestrationDispatch = async (args: {
+/**
+ * Whether an earlier delivery started the run. One it created and stopped
+ * before queueing is queued here: nothing else drives a `queued` run no task
+ * names. Only the internal queue can tell.
+ */
+const findStartedRun = async (runId: string): Promise<boolean> => {
+  const run = await db.OrchestrationRun.findOne({
+    where: { publicId: runId },
+    attributes: ['id', 'status'],
+  });
+  if (!run) return false;
+  const orchestrationRunId = run.id as number;
+  const driver = getOrchestrationQueueDriver();
+  if (run.status !== 'queued' || driver.name !== 'postgres') return true;
+  const queued = await countItems({
+    queue: orchestrationQueue,
+    group: String(orchestrationRunId),
+  });
+  if (queued === 0) {
+    await driver.enqueue({ orchestrationRunId, kind: 'continue' });
+    kickWorker();
+  }
+  return true;
+};
+
+/**
+ * Starts the run under the id its attempt fixed, or finds the one an earlier
+ * delivery of the attempt started. Durable mode, never `wait: true`: the
+ * scheduler owns the run's waits, and the task's own is an item on the queue.
+ */
+const startOrchestrationDispatch = async (args: {
   orchestrationId: string;
   projectId: number;
+  runId: string;
   inputs: Record<string, unknown>;
   authority: WorkAuthority | null;
   toolContext?: Record<string, string>;
-  onDispatchStarted?: DispatchStarted;
+  onRunStarted: () => Promise<void>;
 }): Promise<DispatchOutcome> => {
-  // Durable mode, never `wait: true`: the in-process `inlineWaits` path would
-  // sleep a poll/delay node's whole interval here instead of parking
-  // `sleeping` for the scheduler.
-  const started = await startOrchestrationRun({
+  if (await findStartedRun(args.runId)) {
+    await args.onRunStarted();
+    return { kind: 'started' };
+  }
+  await startOrchestrationRun({
     orchestrationPublicId: args.orchestrationId,
     projectIds: [args.projectId],
     input: args.inputs,
     authority: args.authority,
     caller: undefined,
     toolContext: args.toolContext,
-    onRunCreated: args.onDispatchStarted
-      ? ({ orchestrationRunId }) => {
-          return args.onDispatchStarted!({
-            generationId: null,
-            orchestrationRunId,
-          });
-        }
-      : undefined,
+    runId: args.runId,
+    onRunCreated: args.onRunStarted,
   });
-  const run = await waitForOrchestrationRunRest({
-    orchestrationRunId: started.id,
+  return { kind: 'started' };
+};
+
+/** The failure a settled run came to, or `null` for one that completed. */
+export const runFailure = (run: MappedOrchestrationRun): DomainError | null => {
+  if (run.status === 'completed') return null;
+  const message =
+    run.error && typeof run.error === 'object' && 'message' in run.error
+      ? String(run.error.message)
+      : `Orchestration run ended with status '${run.status}'`;
+  return new DomainError('ORCHESTRATION_DISPATCH_FAILED', message, {
+    orchestration_run_id: run.id,
+    run_status: run.status,
   });
-  if (!RUN_SETTLED_STATUSES.has(run.status)) {
-    return { kind: 'handed_off', orchestrationRunId: run.id };
-  }
-
-  if (NON_SUCCESS_TERMINAL_STATUSES.has(run.status)) {
-    const runError =
-      run.error && typeof run.error === 'object' && 'message' in run.error
-        ? String((run.error as { message?: unknown }).message)
-        : `Orchestration run ended with status '${run.status}'`;
-    // Meta keys are written snake_case to match failedDispatchIds and the
-    // external REST contract, mirroring recordGenerationFailure's
-    // generation_id shape for the agent-dispatch failure path.
-    throw new DomainError('ORCHESTRATION_DISPATCH_FAILED', runError, {
-      orchestration_run_id: run.id,
-      run_status: run.status,
-    });
-  }
-
-  return {
-    kind: 'settled',
-    dispatched: {
-      result: run.state ?? {},
-      generationId: null,
-      orchestrationRunId: run.id,
-      toolId: null,
-    },
-  };
 };
 
 // Settles with the dispatch's exposed `{result}` and provenance ids: a
-// generation's output, a run's final state (matching sub-orchestration
-// semantics), or a tool call's return value. An orchestration run parked on
-// outside input is handed off instead.
+// generation's output or a tool call's return value. An orchestration dispatch
+// ends with its run started.
 export const runDispatch = async (args: {
   dispatch: WorkflowDispatch;
   projectId: number;
@@ -323,7 +264,7 @@ export const runDispatch = async (args: {
    * already-resolved arguments a second time).
    */
   taskContext: Record<string, unknown>;
-  // The identity the dispatch runs as, for every kind; see `dispatchOnEnter`.
+  // The identity the dispatch runs as, for every kind.
   authority: WorkAuthority | null;
   /**
    * The task's caller context, forwarded as `X-Naturali-Engine-Context-*` headers on the
@@ -337,10 +278,11 @@ export const runDispatch = async (args: {
    * as any caller-named config is.
    */
   knowledgeConfig?: object;
-  // Called as soon as a dispatch id is known but before the (blocking) wait
-  // completes: at run creation for an orchestration, once its record exists
-  // for an agent's generation, so the id can be persisted while it is in flight.
-  onDispatchStarted?: DispatchStarted;
+  /** The id an `orchestration` dispatch's run takes. */
+  runId: string;
+  // Called once the dispatch's record exists, before its outcome is known, so
+  // the id is persisted while the work is in flight.
+  onDispatchStarted: DispatchStarted;
   /** The attempt's key, which a `tool` dispatch sends as `Idempotency-Key`. */
   idempotencyKey: string;
 }): Promise<DispatchOutcome> => {
@@ -369,20 +311,26 @@ export const runDispatch = async (args: {
       authority: args.authority,
       toolContext: args.toolContext,
       idempotencyKey: args.idempotencyKey,
-      // Bounded, so a call older than the bound plus the reconcile grace has
-      // no live awaiter and the reconciler may settle it.
+      // Bounded, so a call older than the bound plus the grace is answered by
+      // nobody and may be settled as interrupted.
       abortSignal: AbortSignal.timeout(toolCallTimeoutMs()),
     });
     return { kind: 'settled', dispatched };
   }
 
-  return runOrchestrationDispatch({
+  return startOrchestrationDispatch({
     orchestrationId: args.dispatch.orchestrationId!,
     projectId: args.projectId,
+    runId: args.runId,
     inputs: args.inputs,
     authority: args.authority,
     toolContext: args.toolContext,
-    onDispatchStarted: args.onDispatchStarted,
+    onRunStarted: async () => {
+      await args.onDispatchStarted({
+        generationId: null,
+        orchestrationRunId: args.runId,
+      });
+    },
   });
 };
 

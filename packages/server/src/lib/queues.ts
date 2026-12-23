@@ -8,5 +8,6 @@ import './evaluationWorker';
 import './eventOutbox';
 import './generationEvents';
 import './orchestrationWorker';
+import './tasksWorker';
 
 export { queueStats, startQueueWorker, stopQueueWorker } from './queue';

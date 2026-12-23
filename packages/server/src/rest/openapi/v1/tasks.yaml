@@ -2184,8 +2184,8 @@ components:
           nullable: true
           description: >-
             The date the task is held until; blocked while it is ahead. Set
-            and cleared only with set-task-hold; the scheduler clears a passed
-            one and emits `tasks.hold_cleared`.
+            and cleared only with set-task-hold; a passed one is
+            cleared, emitting `tasks.hold_cleared`.
         hold_reason:
           type: string
           nullable: true

@@ -2,56 +2,75 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
-import { resumedAuthority } from './authorityNarrowing';
+import type { Transaction } from './dbTransaction';
 import { assertProjectAcceptsWork } from './projectPause';
 import { emitTaskEvent } from './taskEvents';
 import {
-  dispatchOnEnter,
   findTaskInstance,
   type MappedTask,
   presentTask,
   stateByName,
-  type TaskInstance,
 } from './tasks';
 import {
+  isBackingOff,
   isTaskPaused,
   PAUSED_AUTOMATION_STATUS,
   type TaskPauseOrigin,
 } from './tasksPause';
+import {
+  discardTaskDispatch,
+  enqueueStateDispatch,
+  kickTaskDispatches,
+} from './tasksQueue';
+import { storedResumer } from './tasksResumer';
 import { resolveTaskDefinition } from './taskWorkflowDefinition';
-import { parseWorkAuthority, type WorkAuthority } from './workAuthority';
+import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:tasks');
 
 /**
  * The two operator actions behind a workflow instance's pause. Separate from
- * `tasksPause.ts` because they reach `tasks.ts` for `dispatchOnEnter`, which the
- * automation runner is on the other side of — the primitives stay importable
- * from inside that cycle, these stay reachable only from the routes.
+ * `tasksPause.ts` because they reach `tasks.ts`, which the automation runner is on
+ * the other side of — the primitives stay importable from inside that cycle,
+ * these stay reachable only from the routes.
  */
 
-/** Writes a pause or its lifting with its event, and rereads the task. */
-const writePause = async (args: {
-  type: 'tasks.paused' | 'tasks.resumed';
-  task: TaskInstance;
-  columns: Record<string, unknown>;
-}) => {
-  const { task } = args;
+/** Runs `write` on the task's locked row: no move, begin or retry interleaves. */
+const withLockedTask = <T>(args: {
+  id: string;
+  write: (args: {
+    task: InstanceType<typeof db.Task>;
+    transaction: Transaction;
+  }) => Promise<T>;
+}): Promise<T> => {
   return db.sequelize.transaction(async (transaction) => {
-    await task.update(args.columns, { transaction });
-    const refreshed = (await findTaskInstance({
-      id: task.publicId,
+    const task = await db.Task.findOne({
+      where: { publicId: args.id },
       transaction,
-    }))!;
-    const mapped = await presentTask({ task: refreshed, transaction });
-    await emitTaskEvent({
-      type: args.type,
-      projectId: task.projectId as number,
-      task: mapped,
-      transaction,
+      lock: transaction.LOCK.UPDATE,
     });
-    return { refreshed, mapped };
+    if (!task) {
+      throw notFound({ noun: 'Task', id: args.id, code: 'TASK_NOT_FOUND' });
+    }
+    return args.write({ task, transaction });
   });
+};
+
+/** Stores the event of a pause or its lifting, and answers the task. */
+const announcePause = async (args: {
+  type: 'tasks.paused' | 'tasks.resumed';
+  task: InstanceType<typeof db.Task>;
+  transaction: Transaction;
+}): Promise<MappedTask> => {
+  const { task, transaction } = args;
+  const mapped = await presentTask({ task, transaction });
+  await emitTaskEvent({
+    type: args.type,
+    projectId: task.projectId,
+    task: mapped,
+    transaction,
+  });
+  return mapped;
 };
 
 /**
@@ -61,7 +80,8 @@ const writePause = async (args: {
  * A dispatch already in flight is deliberately left to finish — it is one
  * generation, tool call or run, the same bound an orchestration pause accepts
  * for the round in flight — and its outcome still routes, entering a state whose
- * own dispatch is then suppressed.
+ * own dispatch is then suppressed. A backoff between attempts is dropped, and
+ * the dispatch recorded as suppressed: the resume starts it over.
  *
  * Idempotent: pausing an already-paused task answers with it unchanged, so a
  * reconciliation loop that pauses on every tick writes once.
@@ -74,28 +94,44 @@ export const pauseTask = async (args: {
 }): Promise<MappedTask> => {
   log('pauseTask: id=%s', args.id);
 
-  const task = await findTaskInstance({ id: args.id });
-  if (!task) {
-    throw notFound({ noun: 'Task', id: args.id, code: 'TASK_NOT_FOUND' });
-  }
-  if (task.status === 'closed') {
-    throw new DomainError(
-      'TASK_NOT_PAUSABLE',
-      `Task '${args.id}' is closed and has no automation left to pause.`
-    );
-  }
-  if (isTaskPaused(task)) return presentTask({ task });
-
-  const { mapped } = await writePause({
-    type: 'tasks.paused',
-    task,
-    columns: {
-      pauseRequestedAt: new Date(),
-      pauseReason: args.reason ?? null,
-      pausedByProject: args.origin === 'project',
+  return withLockedTask({
+    id: args.id,
+    write: async ({ task, transaction }) => {
+      if (task.status === 'closed') {
+        throw new DomainError(
+          'TASK_NOT_PAUSABLE',
+          `Task '${args.id}' is closed and has no automation left to pause.`
+        );
+      }
+      if (isTaskPaused(task)) return presentTask({ task, transaction });
+      const backingOff = isBackingOff(task);
+      if (backingOff) {
+        await discardTaskDispatch({
+          taskIds: [task.id as number],
+          transaction,
+        });
+      }
+      await task.update(
+        {
+          pauseRequestedAt: new Date(),
+          pauseReason: args.reason ?? null,
+          pausedByProject: args.origin === 'project',
+          ...(backingOff
+            ? {
+                activeDispatch: null,
+                automationStatus: PAUSED_AUTOMATION_STATUS,
+              }
+            : {}),
+        },
+        { transaction }
+      );
+      return announcePause({ type: 'tasks.paused', task, transaction });
     },
   });
-  return mapped;
+};
+
+const notPaused = (id: string) => {
+  return new DomainError('TASK_NOT_PAUSED', `Task '${id}' is not paused.`);
 };
 
 /**
@@ -117,46 +153,48 @@ export const resumeTask = async (args: {
   if (!task) {
     throw notFound({ noun: 'Task', id: args.id, code: 'TASK_NOT_FOUND' });
   }
-  if (!isTaskPaused(task)) {
-    throw new DomainError(
-      'TASK_NOT_PAUSED',
-      `Task '${args.id}' is not paused.`
-    );
-  }
+  if (!isTaskPaused(task)) throw notPaused(args.id);
   // The project's resume hands back every task its pause holds; lifting one
   // under it would restart the dispatch the project's pause suppressed.
   await assertProjectAcceptsWork({ projectId: task.projectId as number });
 
-  const suppressed = task.automationStatus === PAUSED_AUTOMATION_STATUS;
-  const { refreshed, mapped } = await writePause({
-    type: 'tasks.resumed',
-    task,
-    columns: {
-      pauseRequestedAt: null,
-      pauseReason: null,
-      pausedByProject: false,
-      ...(suppressed ? { automationStatus: null } : {}),
+  const mapped = await withLockedTask({
+    id: args.id,
+    write: async ({ task: locked, transaction }) => {
+      if (!isTaskPaused(locked)) throw notPaused(args.id);
+      const suppressed = locked.automationStatus === PAUSED_AUTOMATION_STATUS;
+      await locked.update(
+        {
+          pauseRequestedAt: null,
+          pauseReason: null,
+          pausedByProject: false,
+          ...(suppressed ? { automationStatus: null } : {}),
+        },
+        { transaction }
+      );
+      if (suppressed) {
+        const { states } = await resolveTaskDefinition({
+          task: locked,
+          workflow: task.workflow!,
+        });
+        await enqueueStateDispatch({
+          task: locked,
+          state: stateByName({ states, name: locked.state }),
+          resumedBy: await storedResumer({
+            authority: args.authority,
+            projectId: locked.projectId,
+          }),
+          transaction,
+        });
+      }
+      return announcePause({
+        type: 'tasks.resumed',
+        task: locked,
+        transaction,
+      });
     },
   });
 
-  if (suppressed) {
-    const { states } = await resolveTaskDefinition({
-      task: refreshed,
-      workflow: refreshed.workflow!,
-    });
-    const state = stateByName({ states, name: refreshed.state });
-    if (state) {
-      dispatchOnEnter({
-        taskPublicId: args.id,
-        projectId: task.projectId as number,
-        state,
-        authority: resumedAuthority({
-          stored: parseWorkAuthority(refreshed.authority),
-          resumer: args.authority,
-        }),
-      });
-    }
-  }
-
+  kickTaskDispatches();
   return mapped;
 };

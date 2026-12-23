@@ -5,6 +5,7 @@ import { db } from '../db';
 import type { Transaction } from './dbTransaction';
 import type { ScheduledWait } from './orchestrationNodeTypes';
 import { adoptProjectPause, readProjectPause } from './projectPause';
+import { writeRunAtRest } from './tasksQueue';
 
 const log = createDebug('naturali-engine:orchestrations');
 
@@ -92,40 +93,42 @@ export const parkPausedRun = async (args: {
   traceId?: string | null;
   transaction?: Transaction;
 }): Promise<boolean> => {
-  const { runRecord, transaction } = args;
-  const [claimed] = await db.OrchestrationRun.update(
-    {
-      status: 'awaiting_input',
-      activeNodes: args.activeNodes,
-      requiredAction: pausedRequiredAction(args.reason),
-      error: null,
-      output: null,
-      completedAt: null,
-      // A parked run holds no worker, so it releases its lease; the reaper only
-      // reclaims a `running` one.
-      leaseExpiresAt: null,
-      ...(args.state ? { state: args.state } : {}),
-      ...(args.artifacts ? { artifacts: args.artifacts } : {}),
-      ...(runRecord.traceId || !args.traceId ? {} : { traceId: args.traceId }),
-      ...(args.scheduledWait
-        ? {
-            wakeAt: new Date(Date.now() + args.scheduledWait.resumeInMs),
-            wakeContext: {
-              nodeId: args.scheduledWait.nodeId,
-              resume: args.scheduledWait.resume,
-            },
-          }
-        : {}),
+  const { runRecord } = args;
+  const values = {
+    status: 'awaiting_input',
+    activeNodes: args.activeNodes,
+    requiredAction: pausedRequiredAction(args.reason),
+    error: null,
+    output: null,
+    completedAt: null,
+    // A parked run holds no worker, so it releases its lease; the reaper only
+    // reclaims a `running` one.
+    leaseExpiresAt: null,
+    ...(args.state ? { state: args.state } : {}),
+    ...(args.artifacts ? { artifacts: args.artifacts } : {}),
+    ...(runRecord.traceId || !args.traceId ? {} : { traceId: args.traceId }),
+    ...(args.scheduledWait
+      ? {
+          wakeAt: new Date(Date.now() + args.scheduledWait.resumeInMs),
+          wakeContext: {
+            nodeId: args.scheduledWait.nodeId,
+            resume: args.scheduledWait.resume,
+          },
+        }
+      : {}),
+  };
+  const where = {
+    id: runRecord.id as number,
+    ...(args.guardStatuses ? { status: [...args.guardStatuses] } : {}),
+  };
+  const [claimed] = await writeRunAtRest({
+    runDbId: runRecord.id as number,
+    transaction: args.transaction,
+    write: (transaction) => {
+      return db.OrchestrationRun.update(values, { where, transaction });
     },
-    {
-      where: {
-        id: runRecord.id as number,
-        ...(args.guardStatuses ? { status: [...args.guardStatuses] } : {}),
-      },
-      transaction,
-    }
-  );
-  await runRecord.reload({ transaction });
+  });
+  await runRecord.reload({ transaction: args.transaction });
   log(
     'parkPausedRun: run=%s parked=%s activeNodes=%o',
     runRecord.publicId,

@@ -3,10 +3,8 @@ import { db } from 'src/db';
 import type { Transaction } from './dbTransaction';
 
 /**
- * Row-level helpers shared by the automation runner (`tasksAutomation`) and its
- * retry loop (`tasksAutomationRetry`). Kept in their own module so both can read
- * and write a task's dispatch state under the same staleness rule without one
- * importing the other.
+ * Row-level helpers every step of a task's automation shares, so each reads and
+ * writes the dispatch state under one staleness rule.
  */
 export type TaskWithWorkflow = InstanceType<(typeof db)['Task']> & {
   project?: InstanceType<(typeof db)['Project']>;
@@ -39,12 +37,12 @@ export const isStale = (args: {
 
 // Locks the row, re-runs `guard` against the locked read and only then writes,
 // all in one transaction — so no concurrent `transitionTask` can commit between
-// the check and the write. Returns `null` when the guard rejected, which is
-// exactly where a plain read-check-write clobbered it with stale data.
+// the check and the write. Returns `null` when the guard rejected. `mutate` may
+// queue work with the transaction it receives, committed with the write.
 export const applyLocked = async (args: {
   taskPublicId: string;
   guard: (task: TaskWithWorkflow) => boolean;
-  mutate: (task: TaskWithWorkflow) => void;
+  mutate: (task: TaskWithWorkflow, transaction: Transaction) => unknown;
   /** Stores the write's event, in its transaction. */
   announce?: (written: {
     task: TaskWithWorkflow;
@@ -58,7 +56,7 @@ export const applyLocked = async (args: {
       lock: t.LOCK.UPDATE,
     })) as TaskWithWorkflow | null;
     if (!task || !args.guard(task)) return null;
-    args.mutate(task);
+    await args.mutate(task, t);
     await task.save({ transaction: t });
     await args.announce?.({ task, transaction: t });
     return task;

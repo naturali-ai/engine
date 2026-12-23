@@ -20,6 +20,8 @@ import { INCLUDING_EXPIRED_FILES } from './expiredFiles';
 import { deleteStorageObjects } from './fileStorage';
 import { orchestrationQueue } from './orchestrationQueue';
 import { discardItems } from './queue';
+import { discardTaskDeadlines } from './tasksDeadlines';
+import { discardTaskDispatch, taskRunWaitQueue } from './tasksQueue';
 
 const log = createDebug('naturali-engine:projects');
 
@@ -394,6 +396,23 @@ const PROJECT_CASCADE_PRE_STEPS: Partial<
       groups: ids.orchestrationRunIds.map(String),
       transaction,
     });
+    await discardItems({
+      queue: taskRunWaitQueue,
+      groups: ids.orchestrationRunIds.map(String),
+      transaction,
+    });
+  },
+
+  // A task's queued items name it with no foreign key.
+  Task: async ({ projectId, transaction }) => {
+    const tasks = await db.Task.findAll({
+      where: { projectId },
+      attributes: ['id'],
+      transaction,
+    });
+    const taskIds = collectIds(tasks);
+    await discardTaskDispatch({ taskIds, transaction });
+    await discardTaskDeadlines({ taskIds, transaction });
   },
 
   // The runs cascade from it, but their queued items name them with no foreign

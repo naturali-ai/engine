@@ -1,10 +1,10 @@
 import { db } from 'src/db';
-import { flushTaskAutomations } from 'src/lib/tasks';
 
 import {
   createScopedPrincipal,
   setupProjectWithUsers,
 } from '../../fixtures/bootstrap';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
 describe('Task hold', () => {

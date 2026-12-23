@@ -16,6 +16,7 @@ import type {
   OrchestrationNode,
 } from './orchestrations';
 import { mapOrchestrationRun } from './orchestrations';
+import { writeRunAtRest } from './tasksQueue';
 
 export const mapRunWithIncludes = async (
   orchestrationRunId: number,
@@ -159,29 +160,33 @@ export const updateRunRecord = async (args: {
     traceId,
   } = args;
   const isTerminal = runStatus === 'completed' || runStatus === 'failed';
-  await runRecord.update(
-    {
-      status: runStatus,
-      state,
-      activeNodes:
-        runStatus === 'awaiting_input' ? [requiredAction?.nodeId ?? ''] : [],
-      artifacts,
-      error: runError,
-      requiredAction: runStatus === 'awaiting_input' ? requiredAction : null,
-      output: runStatus === 'completed' ? output : null,
-      // Settling into a terminal or awaiting_input state clears any pending
-      // scheduled wake so the background scheduler ignores the run, and releases
-      // the run lease (no worker holds it any longer) so the reaper ignores it.
-      wakeAt: null,
-      wakeContext: null,
-      leaseExpiresAt: null,
-      ...terminalFields(isTerminal),
-      // Only fill once: the first trace produced by a traced node (e.g. an
-      // `agent` node) becomes the run's trace_id and is never overwritten.
-      ...(runRecord.traceId ? {} : traceId ? { traceId } : {}),
+  const values = {
+    status: runStatus,
+    state,
+    activeNodes:
+      runStatus === 'awaiting_input' ? [requiredAction?.nodeId ?? ''] : [],
+    artifacts,
+    error: runError,
+    requiredAction: runStatus === 'awaiting_input' ? requiredAction : null,
+    output: runStatus === 'completed' ? output : null,
+    // Settling into a terminal or awaiting_input state clears any pending
+    // scheduled wake so the background scheduler ignores the run, and releases
+    // the run lease (no worker holds it any longer) so the reaper ignores it.
+    wakeAt: null,
+    wakeContext: null,
+    leaseExpiresAt: null,
+    ...terminalFields(isTerminal),
+    // Only fill once: the first trace produced by a traced node (e.g. an
+    // `agent` node) becomes the run's trace_id and is never overwritten.
+    ...(runRecord.traceId ? {} : traceId ? { traceId } : {}),
+  };
+  await writeRunAtRest({
+    runDbId: runRecord.id as number,
+    transaction: args.transaction,
+    write: (transaction) => {
+      return runRecord.update(values, { transaction });
     },
-    { transaction: args.transaction }
-  );
+  });
 };
 
 /**
