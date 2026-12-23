@@ -4,9 +4,8 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
-
 import { stripComments } from './sourceText.mjs';
+import { parseSource, ts } from './typescript.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const srcDir = path.join(repoRoot, 'packages/server/src');
@@ -69,7 +68,7 @@ const bulkTaskWrites = () => {
   const found = [];
   for (const { entry, text } of sources()) {
     if (!/\bTask\.update\(/.test(text)) continue;
-    const file = ts.createSourceFile(entry, text, ts.ScriptTarget.Latest, true);
+    const file = parseSource({ file: entry, source: text });
     const visit = (node) => {
       if (
         ts.isCallExpression(node) &&
@@ -84,7 +83,7 @@ const bulkTaskWrites = () => {
         });
         if (indexed.length > 0) found.push(`${entry}: ${indexed.join(',')}`);
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(file);
   }

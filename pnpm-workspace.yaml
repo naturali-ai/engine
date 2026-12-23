@@ -7,7 +7,7 @@ packages:
 #   spectral ships a release without the flagged rollup.
 # - typescript: every package compiles with 7. The root's 6 serves the tools that
 #   read the compiler API 7 does not expose: @hey-api/openapi-ts (the SDK
-#   generator), typescript-eslint and tests/harness.
+#   generator) and typescript-eslint.
 updateConfig:
   ignoreDependencies:
     - '@stoplight/spectral-cli'

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
+import { parseSource, ts } from './typescript.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const unitDir = path.join(repoRoot, 'packages/server/tests/unit');
@@ -66,11 +66,11 @@ const boundLiterals = (sourceFile, name) => {
       ts.isIdentifier(node.name) &&
       node.name.text === name &&
       node.initializer &&
-      ts.isStringLiteralLike(node.initializer)
+      ts.isStringLiteralLikeNode(node.initializer)
     ) {
       values.push(node.initializer.text);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return values;
@@ -79,7 +79,7 @@ const boundLiterals = (sourceFile, name) => {
 /** The literal text `arg` asserts absent; a regex counts only when it is a bare run. */
 const assertedTexts = (sourceFile, matcher, arg) => {
   if (matcher === 'toContain') {
-    if (ts.isStringLiteralLike(arg)) return [arg.text];
+    if (ts.isStringLiteralLikeNode(arg)) return [arg.text];
     if (ts.isIdentifier(arg)) return boundLiterals(sourceFile, arg.text);
     return [];
   }
@@ -92,12 +92,7 @@ const assertedTexts = (sourceFile, matcher, arg) => {
 
 /** `file:line [text]` for each negative body assertion a generated value could trip. */
 export const chanceMatchedAssertions = (args) => {
-  const sourceFile = ts.createSourceFile(
-    args.file,
-    args.source,
-    ts.ScriptTarget.Latest,
-    true
-  );
+  const sourceFile = parseSource({ file: args.file, source: args.source });
   const sites = [];
   const visit = (node) => {
     const assertion = negativeAssertion(node);
@@ -114,7 +109,7 @@ export const chanceMatchedAssertions = (args) => {
         }
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return sites;

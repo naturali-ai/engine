@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import ts from 'typescript';
+import { parseSource, ts } from './typescript.mjs';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const srcDir = path.join(repoRoot, 'packages/server/src');
@@ -99,7 +99,7 @@ const readsErrorText = (node, file) => {
       visit(child.name);
       return;
     }
-    ts.forEachChild(child, visit);
+    child.forEachChild(visit);
   };
   visit(node);
   return found;
@@ -127,12 +127,10 @@ const logCallsReadingErrors = (isLogCall) => {
     return entry.endsWith('.ts');
   });
   for (const entry of files) {
-    const source = ts.createSourceFile(
-      entry,
-      fs.readFileSync(path.join(srcDir, entry), 'utf-8'),
-      ts.ScriptTarget.Latest,
-      true
-    );
+    const source = parseSource({
+      file: entry,
+      source: fs.readFileSync(path.join(srcDir, entry), 'utf-8'),
+    });
     const visit = (node) => {
       const allowed = (argument) => {
         return isAllowedArgument(argument, entry);
@@ -141,7 +139,7 @@ const logCallsReadingErrors = (isLogCall) => {
         const { line } = source.getLineAndCharacterOfPosition(node.getStart());
         offenders.push(`${entry}:${line + 1}`);
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(source);
   }
