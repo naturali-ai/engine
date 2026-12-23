@@ -683,7 +683,7 @@ The `formation_id` a plan compares against is looked up in the plan's project on
 Plan and apply share one change rule:
 
 - Only properties **the template declares** are compared; a field the resource carries but the template never declared is not a change.
-- A property the last apply declared and the template now omits is **removed**: a nullable one is cleared (`null` in `diff.desired`, an `update`); any other keeps its value, shown in `diff.desired`. Operator-registered types keep every omitted property.
+- A property the last apply declared and the template now omits is **removed**: a nullable one is cleared (`null` in `diff.desired`, an `update`); any other keeps its value, shown in `diff.desired`. An operator-registered type follows the same rule, by the `nullable` its registration's schema declares.
 - A property is nullable in its type's properties schema only when the resource's update can clear it, so a declared `null` and an omitted nullable property both clear it. A property set only at creation, or one the update cannot clear (a policy's `name`, a webhook's `description`), refuses `null`.
 - Comparison is **structural**; key order in a nested value bag is not a change.
 - An **empty field** is not a change: a `null` field equals an absent one at every depth, so a declared `null` equals a property the read leaves out and a nested field the read holds `null` equals one the template omits; except a top-level write-only property, which no read returns.

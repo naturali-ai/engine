@@ -567,6 +567,34 @@ describe('PUT /api/v1/formations/:formation_id — operator-registered type', ()
     expect(deletedPhysicalIds(handler)).toEqual([]);
   });
 
+  test('a nullable property dropped from the template is sent as null, any other kept', async () => {
+    const properties = { name: 'Support', kind: 'whatsapp' };
+    const created = await createFormation(
+      channelTemplate({
+        ...properties,
+        config: { a: 1 },
+        policy_ids: ['pol_1'],
+      })
+    );
+    expect(created.status).toBe(201);
+    handler.recorded.length = 0;
+
+    for (let deploy = 0; deploy < 2; deploy += 1) {
+      const updated = await updateFormation(
+        created.body.id,
+        channelTemplate(properties)
+      );
+      expect(updated.status).toBe(200);
+    }
+
+    // Once cleared, a deploy of the same template changes nothing.
+    expect(
+      requestsOfType('update').map(({ body }) => {
+        return body.properties;
+      })
+    ).toEqual([{ ...properties, config: { a: 1 }, policy_ids: null }]);
+  });
+
   test('an update answering with a new id replaces the resource and disposes of the old one', async () => {
     handler.replies.create = {
       status: 200,
