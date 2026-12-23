@@ -186,16 +186,19 @@ export const createTool = async (
 
 export const listTools = async (args: {
   projectIds?: number[];
+  /** Only the tools with these public ids; an unknown one matches nothing. */
+  ids?: readonly string[];
   limit?: number;
   cursor?: string;
 }): Promise<Page<MappedTool>> => {
   const where: Record<string, unknown> = {};
   Object.assign(where, projectScopeWhere({ projectIds: args.projectIds }));
+  if (args.ids) where.publicId = [...args.ids];
 
   return paginatedList({
     limit: args.limit,
     cursor: args.cursor,
-    filters: { projectIds: args.projectIds },
+    filters: { projectIds: args.projectIds, ids: args.ids },
     where,
     order: [['createdAt', 'DESC']],
     query: ({ where: pageWhere, limit, order }) => {

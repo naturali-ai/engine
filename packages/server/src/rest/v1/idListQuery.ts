@@ -1,6 +1,9 @@
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 
+/** How many ids one `ids` filter names at most. */
+export const LIST_IDS_MAX = 100;
+
 /**
  * A repeatable query parameter naming resources by id, at most `max` of them.
  * An empty value is refused as `parseEnumListQuery` refuses it.

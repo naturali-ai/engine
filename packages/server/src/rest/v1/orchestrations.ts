@@ -35,6 +35,7 @@ import {
   writePreconditionOf,
 } from './helpers';
 import { idempotencyKeyOf } from './idempotencyKey';
+import { LIST_IDS_MAX, parseIdListQuery } from './idListQuery';
 import { resolveListScope } from './listScope';
 import {
   authorizeOrchestrationRead,
@@ -169,7 +170,11 @@ orchestrationsRouter.get('/orchestrations', async (ctx: Context) => {
     projectSelector: 'optional',
   });
 
-  ctx.body = await listOrchestrations({ projectIds, ...parsePagination(ctx) });
+  ctx.body = await listOrchestrations({
+    projectIds,
+    ids: parseIdListQuery({ ctx, name: 'ids', max: LIST_IDS_MAX }),
+    ...parsePagination(ctx),
+  });
 });
 /**
  * @openapi

@@ -112,6 +112,22 @@ paths:
           schema:
             type: string
           description: Filter by project public ID
+        - name: ids
+          in: query
+          required: false
+          description: >-
+            Only the orchestrations with these ids. Repeat the parameter to name each
+            id, at most 100; more, or an empty value, is a `400`. An unknown
+            id, or one the caller may not read, is absent.
+          schema:
+            type: array
+            maxItems: 100
+            items:
+              type: string
+          style: form
+          explode: true
+          example:
+            - orch_V1StGXR8Z5jdHi6B
         - $ref: './pagination.yaml#/components/parameters/Limit'
         - $ref: './pagination.yaml#/components/parameters/Cursor'
       responses:

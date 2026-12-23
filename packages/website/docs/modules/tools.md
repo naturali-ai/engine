@@ -792,6 +792,41 @@ Refusals keep the shapes [IAM](./iam.md#what-a-denial-looks-like) defines: a rea
 
 Listing tools stays project-scoped: [`GET /api/v1/tools`](/docs/api/tools/list-tools) asks whether the caller may list tools in a project at all, so a policy that names individual tools grants no listing.
 
+### Listing known tools
+
+`ids` narrows [`GET /api/v1/tools`](/docs/api/tools/list-tools) to the tools it names, repeated once per id, so one call reads a known set.
+
+- An unknown id, or a tool the caller may not read, is absent; it is not an error.
+- At most 100 ids. More, or an empty value, is `400 VALIDATION_FAILED` with `meta.parameter` `ids`.
+- A cursor carries the set: the next page is asked with the same `ids`.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine list-tools --ids "$TOOL_A" --ids "$TOOL_B"
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data: page } = await naturaliEngine.tools.listTools({
+  query: { ids: [TOOL_A, TOOL_B] },
+});
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -s "$NATURALI_ENGINE_URL/api/v1/tools?ids=$TOOL_A&ids=$TOOL_B" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+</TabItem>
+</Tabs>
+
 ## Configuration
 
 | Environment Variable         | Required | Description                                                                                                                                                                                                                                                 |

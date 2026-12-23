@@ -36,6 +36,7 @@ import {
   requireAuth,
   requireProjectAccess,
 } from './helpers';
+import { LIST_IDS_MAX, parseIdListQuery } from './idListQuery';
 import { resolveListScope } from './listScope';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 import { authorizeSharedUse } from './sharedAccess';
@@ -208,7 +209,11 @@ toolsRouter.get('/tools', async (ctx: Context) => {
     projectSelector: 'optional',
   });
 
-  const page = await listTools({ projectIds, ...parsePagination(ctx) });
+  const page = await listTools({
+    projectIds,
+    ids: parseIdListQuery({ ctx, name: 'ids', max: LIST_IDS_MAX }),
+    ...parsePagination(ctx),
+  });
   ctx.body = { ...page, data: page.data.map(redactToolSecrets) };
 });
 

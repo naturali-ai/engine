@@ -431,6 +431,8 @@ export const createOrchestration = async (
 
 export const listOrchestrations = async (args: {
   projectIds?: number[];
+  /** Only the orchestrations with these public ids; an unknown one matches nothing. */
+  ids?: readonly string[];
   limit?: number;
   cursor?: string;
 }): Promise<Page<MappedOrchestration>> => {
@@ -439,8 +441,11 @@ export const listOrchestrations = async (args: {
   return paginatedList({
     limit: args.limit,
     cursor: args.cursor,
-    filters: { projectIds: args.projectIds },
-    where: projectScopeWhere({ projectIds: args.projectIds }),
+    filters: { projectIds: args.projectIds, ids: args.ids },
+    where: {
+      ...projectScopeWhere({ projectIds: args.projectIds }),
+      ...(args.ids ? { publicId: [...args.ids] } : {}),
+    },
     order: [['createdAt', 'DESC']],
     query: ({ where, limit, order }) => {
       return db.Orchestration.findAll({
