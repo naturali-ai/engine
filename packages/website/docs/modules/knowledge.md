@@ -300,17 +300,16 @@ How a `query` search orders by cosine depends on how many rows its scope selects
 | Rows selected | Ordering | Recall against the true top-k |
 | --- | --- | --- |
 | Up to `KNOWLEDGE_EXACT_SEARCH_MAX_ROWS` (`4000`) | **Exact**: every selected vector is measured | `1.0` |
-| More | **Approximate**: a walk of the HNSW index | Below `1.0` |
+| More | PostgreSQL picks: exact, or a walk of the HNSW index, which is **approximate** | Can be below `1.0` |
 
-Documents, memories and tasks are each counted and ordered on their own, and the search a memory write runs for a near-duplicate follows the same rule. The count stops at the threshold and reads no vector.
+Documents, memories and tasks are each counted and ordered on their own. The count stops at the threshold and reads no vector.
 
-An approximate search keeps cost sub-linear in corpus size, and the cost is exactness:
+A walk of the index keeps cost sub-linear in corpus size, and the cost is exactness:
 
-- **A result that would rank 10th can be missed.** Both fields keep their meaning; the set being ordered is not guaranteed to be the exact best k. The walk keeps twice `limit` candidates, and at least 40.
-- **Crossing the threshold can change which rows come back** near the end of a list, for the same query.
-- **Filters do not silently shrink the result set.** Scope, `document_paths`, `document_ids` and permission filters apply *after* the index proposes candidates. pgvector's iterative index scan widens the candidate list until `limit` is satisfied post-filter, and a walk that still ends short is answered by the exact ordering instead.
+- **A result that would rank 10th can be missed.** Both fields keep their meaning; the set being ordered is not guaranteed to be the exact best k.
+- **Filters do not silently shrink the result set.** Scope, `document_paths`, `document_ids` and permission filters apply *after* the index proposes candidates, so a filtered walk could return fewer than `limit` rows; naturali engine enables pgvector's iterative index scan, widening the candidate list until `limit` is satisfied post-filter.
 
-The iterative scan needs **pgvector 0.8 or newer** (`hnsw.iterative_scan`); see [Configuration](../self-hosting/configuration.md).
+The last guarantee needs **pgvector 0.8 or newer** (`hnsw.iterative_scan`). On an older extension PostgreSQL discards the setting with a warning and a filtered search over a large scope can come back short; see [Configuration](../self-hosting/configuration.md).
 
 ### Injected knowledge is untrusted input
 
@@ -371,7 +370,7 @@ Metric definitions, the baseline table, its caveats and the per-deployment metho
 | `KNOWLEDGE_TEXT_SEARCH_CONFIG` | No | PostgreSQL text search configuration for the lexical channel, defaults to `simple` — see [Hybrid retrieval](#hybrid-retrieval) |
 | `KNOWLEDGE_RRF_K`      | No       | Deployment default for `rrf_k`, itself `60`. A request's own `rrf_k` wins |
 | `KNOWLEDGE_QUERY_TIMEOUT_MS` | No | Statement timeout of each search query, in milliseconds (default `30000`) — see [Hybrid retrieval](#hybrid-retrieval) |
-| `KNOWLEDGE_EXACT_SEARCH_MAX_ROWS` | No | Most rows a vector search measures exactly (default `4000`); past it, the search walks the HNSW index — see [Ranking is approximate](#ranking-is-approximate) |
+| `KNOWLEDGE_EXACT_SEARCH_MAX_ROWS` | No | Most rows a vector search measures exactly (default `4000`); past it, PostgreSQL may walk the HNSW index — see [Ranking is approximate](#ranking-is-approximate) |
 
 ## Examples
 

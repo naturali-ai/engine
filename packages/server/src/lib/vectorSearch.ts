@@ -29,9 +29,9 @@ type Literal = ReturnType<typeof db.sequelize.literal>;
 /**
  * Selections of at most this many rows are measured exactly.
  *
- * Exact costs one out-of-line vector read per selected row, and an index walk
- * costs one per row it visits, selected or not. Around this size the two meet
- * for the largest `limit`; below it the walk reads more and also loses rows.
+ * Exact costs one out-of-line vector read per selected row and misses none of
+ * the nearest. An index walk costs one per row it visits, selected or not, and
+ * can miss some.
  */
 const DEFAULT_EXACT_SEARCH_MAX_ROWS = 4000;
 
@@ -40,20 +40,6 @@ const exactSearchMaxRows = (): number => {
     env: 'KNOWLEDGE_EXACT_SEARCH_MAX_ROWS',
     fallback: DEFAULT_EXACT_SEARCH_MAX_ROWS,
   });
-};
-
-/** pgvector's own bound on `hnsw.ef_search`. */
-const MAX_EF_SEARCH = 1000;
-/** pgvector's default, and enough at a small `limit`. */
-const MIN_EF_SEARCH = 40;
-
-/**
- * How many candidates an index walk keeps: twice what is asked of it. With
- * fewer candidates than `limit`, a walk through a scope the query is not about
- * resumes several times and loses more of the nearest rows.
- */
-const efSearchFor = (args: { limit: number }): number => {
-  return Math.min(Math.max(2 * args.limit, MIN_EF_SEARCH), MAX_EF_SEARCH);
 };
 
 /**
@@ -122,73 +108,46 @@ const findInOrder = async <Row>(args: {
   });
 };
 
-/** The `+ 0` leaves the index no ordering to answer: every row is measured. */
-const findExactly = async <Row>(args: {
-  search: VectorSearchArgs<Row>;
-  transaction: Transaction;
-}): Promise<Row[]> => {
-  return findInOrder({
-    ...args,
-    distance: `(${distanceSql(args.search)}) + 0`,
-  });
-};
-
-/**
- * Walks the HNSW index.
- *
- * The index proposes its `ef_search` nearest rows before the query's filters
- * run, so a scope behind nearer rows of another could come back empty; the
- * iterative scan (pgvector 0.8 or newer) keeps widening the walk until the
- * limit is met after filtering. `strict_order`, not `relaxed_order`: the
- * ordering of `score` is what the knowledge and memories contracts guarantee.
- * With `enable_sort` off, the index is the only way left to answer the
- * ordering.
- *
- * Transaction-local, because a session setting would leak onto the pooled
- * connection.
- */
-const findByIndex = async <Row>(args: {
-  search: VectorSearchArgs<Row>;
-  transaction: Transaction;
-}): Promise<Row[]> => {
-  const efSearch = efSearchFor({ limit: args.search.limit });
-  await db.sequelize.query(
-    `SELECT set_config('hnsw.iterative_scan', 'strict_order', true),
-            set_config('hnsw.ef_search', '${efSearch}', true),
-            set_config('enable_sort', 'off', true)`,
-    { transaction: args.transaction }
-  );
-  return findInOrder({ ...args, distance: distanceSql(args.search) });
-};
-
 /**
  * The `limit` rows of a selection nearest to `embedding`, nearest first, each
  * carrying its cosine distance as `distance`. Every vector search is this one.
  *
- * The size of the selection picks the path. The planner cannot: it does not
- * price reading the vectors, which are stored out of line, so it measures
- * thousands of them where a walk reads hundreds, and walks thousands of
- * another scope's rows where the selection holds a few hundred.
+ * A selection of at most `exactSearchMaxRows` is measured whole: the `+ 0`
+ * leaves the index no ordering to answer. The planner cannot make that choice,
+ * because it does not price reading vectors stored out of line, and walks
+ * thousands of another scope's rows where the selection holds a few hundred.
  *
- * A walk can end before the limit is met, since pgvector bounds the rows it
- * visits. A selection past the threshold that comes back short is measured
- * exactly instead.
+ * A larger selection is the planner's. If it walks the index, the nearest rows
+ * are proposed before the query's filters run, so a scope behind nearer rows
+ * of another could come back empty; the iterative scan (pgvector 0.8 or newer)
+ * keeps widening the walk until the limit is met after filtering.
+ * `strict_order`, not `relaxed_order`: the ordering of `score` is what the
+ * knowledge and memories contracts guarantee. `SET LOCAL`, because a plain
+ * `SET` would leak onto the pooled connection.
  */
 export const searchByVector = async <Row>(
   search: VectorSearchArgs<Row>
 ): Promise<Row[]> => {
+  const distance = distanceSql(search);
   return withBoundedSearch({
     run: async ({ transaction }) => {
-      const walk = await selectsMoreThan({
+      const large = await selectsMoreThan({
         rows: exactSearchMaxRows(),
         find: search.find,
         transaction,
       });
-      if (walk) {
-        const rows = await findByIndex({ search, transaction });
-        if (rows.length >= search.limit) return rows;
+      if (!large) {
+        return findInOrder({
+          search,
+          distance: `(${distance}) + 0`,
+          transaction,
+        });
       }
-      return findExactly({ search, transaction });
+      await db.sequelize.query(
+        "SET LOCAL hnsw.iterative_scan = 'strict_order'",
+        { transaction }
+      );
+      return findInOrder({ search, distance, transaction });
     },
   });
 };

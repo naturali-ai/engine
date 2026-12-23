@@ -22,7 +22,7 @@ sidebar_label: Configuration
 
 A request that cannot reach the database, or cannot get a pooled connection to it in time, answers `503 DATABASE_UNAVAILABLE` with a `Retry-After` header, and the server log names the database error as its `cause`.
 
-The database needs [pgvector](https://github.com/pgvector/pgvector) **0.8 or newer** (the `pgvector/pgvector` image, or a manual install). Semantic search sets `hnsw.iterative_scan`, added in 0.8; an older extension discards the setting with a warning, and a filtered search over a large scope reads every vector it selects instead of the index. See [Ranking is approximate](../modules/knowledge.md#ranking-is-approximate).
+The database needs [pgvector](https://github.com/pgvector/pgvector) **0.8 or newer** (the `pgvector/pgvector` image, or a manual install). Semantic search sets `hnsw.iterative_scan`, added in 0.8; an older extension discards the setting with a warning, and a filtered search over a large scope can silently come back short. See [Ranking is approximate](../modules/knowledge.md#ranking-is-approximate).
 
 #### Standard `PG*` environment variables
 
@@ -384,7 +384,7 @@ Retrieval defaults for [knowledge search](../modules/knowledge.md). Every one of
 
 `KNOWLEDGE_QUERY_TIMEOUT_MS` (default `30000`) is the statement timeout of each knowledge and memory search query, in milliseconds, and has no per-request field; a query past it is `422 QUERY_TIMEOUT`.
 
-`KNOWLEDGE_EXACT_SEARCH_MAX_ROWS` (default `4000`) is the most rows a vector search measures exactly; a search selecting more walks the HNSW index, which is approximate. It has no per-request field. Raise it to trade latency for recall on large scopes. See [Ranking is approximate](../modules/knowledge.md#ranking-is-approximate).
+`KNOWLEDGE_EXACT_SEARCH_MAX_ROWS` (default `4000`) is the most rows a vector search measures exactly; for a larger selection PostgreSQL may walk the HNSW index, which is approximate. It has no per-request field. Raise it to trade latency for recall on large scopes. See [Ranking is approximate](../modules/knowledge.md#ranking-is-approximate).
 
 `KNOWLEDGE_RECENCY_HALF_LIFE_DAYS` ships at `0`, so nothing decays until it is set and an upgrade reorders nothing. It accepts fractions (`0.5` is twelve hours), reads age from an entry's `updated_at`, and never touches document results. How many ranks a given half-life costs depends on `KNOWLEDGE_RRF_K`, and on a corpus mixing documents and memories it can cost more than it looks — measure it against your own data before enabling it. See [Recency blend](../modules/knowledge.md#recency-blend).
 

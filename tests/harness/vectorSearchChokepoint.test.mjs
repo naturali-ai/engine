@@ -24,9 +24,9 @@ const filesMatching = (pattern) => {
 };
 
 /**
- * The planner does not price reading the vectors, so left to itself it picks
- * the slow path of a vector search in both directions. A search that writes its
- * own distance skips the count that picks the path.
+ * The planner does not price reading the vectors, so left to itself it walks
+ * the index for a small selection, reading more and missing rows. A search that
+ * writes its own distance skips the count that measures one whole.
  */
 describe('vector search chokepoint', () => {
   test('only the vector search module writes a distance', () => {

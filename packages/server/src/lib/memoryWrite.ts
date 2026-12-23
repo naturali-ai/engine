@@ -152,13 +152,7 @@ const findTopSimilarMemory = async (args: {
           actorId: args.actorId,
           ...validMemoryWhere(),
         },
-        // Every memory has a content row. Joined as required, it is one the
-        // index can order by; an outer join never is.
-        include: memoryIncludes().map((include) => {
-          return include.as === 'content'
-            ? { ...include, required: true }
-            : include;
-        }),
+        include: memoryIncludes(),
         ...options,
       });
     },

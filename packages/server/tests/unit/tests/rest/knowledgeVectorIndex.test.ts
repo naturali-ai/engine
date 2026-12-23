@@ -4,9 +4,9 @@ import { installEmbeddingStub } from '../../embeddingStub';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 /**
- * A vector search answers from one of two paths: every selected vector measured
- * and sorted, or a walk of the HNSW index. The count of the rows the search
- * selects picks one, against `KNOWLEDGE_EXACT_SEARCH_MAX_ROWS`.
+ * A vector search measures every selected vector when the count of the rows it
+ * selects is at most `KNOWLEDGE_EXACT_SEARCH_MAX_ROWS`, and leaves the choice
+ * between that and a walk of the HNSW index to the planner when it is more.
  *
  * The index proposes its `ef_search` nearest rows *before* the query's own
  * filters run, so a scope behind a crowd of nearer rows is where a wrong walk
@@ -14,14 +14,16 @@ import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
  * rows of another project, all nearer the query than any row under test, stand
  * in front of every search here.
  *
- * The database defaults push the planner the other way, towards the index and
- * a one-row candidate list, so a path taken is the search's choice and never
- * the planner's. They are a database default *and* set on the current session:
+ * The database defaults push the planner to the index wherever one can answer
+ * the ordering, so an exact path is the search's choice and never the
+ * planner's. The candidate list is an unusual size, so a search that sets its
+ * own shows. They are a database default *and* set on the current session:
  * nothing here controls which pooled connection a request runs on.
  */
 const dim = Number(process.env.EMBEDDING_DIMENSIONS);
 
-/** More rows than the index path's candidate list holds at a small `limit`. */
+const EF_SEARCH = 50;
+/** More rows than the candidate list holds. */
 const CROWD_SIZE = 200;
 
 /** A unit vector `degrees` away from the query, which sits at zero. */
@@ -70,9 +72,11 @@ const forceIndexLeaningPlanner = async () => {
   const database = db.sequelize.getDatabaseName();
   for (const statement of [
     `ALTER DATABASE "${database}" SET enable_seqscan = off`,
-    `ALTER DATABASE "${database}" SET hnsw.ef_search = 1`,
+    `ALTER DATABASE "${database}" SET enable_sort = off`,
+    `ALTER DATABASE "${database}" SET hnsw.ef_search = ${EF_SEARCH}`,
     'SET enable_seqscan = off',
-    'SET hnsw.ef_search = 1',
+    'SET enable_sort = off',
+    `SET hnsw.ef_search = ${EF_SEARCH}`,
   ]) {
     await db.sequelize.query(statement);
   }
@@ -394,12 +398,12 @@ describe('POST /api/v1/knowledge/search — the path of a vector search', () => 
       ).toEqual(['exact']);
     });
 
-    test('a selection past the threshold walks the index', async () => {
+    test('a selection past the threshold is the planner’s, under its own settings', async () => {
       usePath({ path: 'index', rows: DEGREES.length });
       const paths = await pathsOf(() => {
         return search({ source, body: { limit: 3 } });
       });
-      expect(paths).toEqual([{ path: 'index', efSearch: '40' }]);
+      expect(paths).toEqual([{ path: 'index', efSearch: String(EF_SEARCH) }]);
     });
 
     test('a small selection is exact at the default threshold', async () => {
@@ -465,14 +469,6 @@ describe('POST /api/v1/knowledge/search — the path of a vector search', () => 
       });
     });
   });
-
-  test('the candidate list is twice a large limit', async () => {
-    usePath({ path: 'index', rows: DEGREES.length });
-    const [first] = await pathsOf(() => {
-      return search({ source: 'document', body: { limit: 100 } });
-    });
-    expect(first).toEqual({ path: 'index', efSearch: '200' });
-  });
 });
 
 describe('POST /api/v1/knowledge/search — the cosine of a full-text hit', () => {
@@ -506,7 +502,12 @@ describe('POST /api/v1/knowledge/search — the cosine of a full-text hit', () =
 describe('POST /api/v1/memories — the search a write compares against', () => {
   // Missing the match does not fail loudly: the write falls through and
   // creates a near-duplicate.
-  describe.each<Path>(['exact', 'index'])('on the %s path', (path) => {
+  // A store past the threshold is measured whole too: the content row is an
+  // outer join, whose rows no index can order.
+  describe.each([
+    ['at', 2],
+    ['past', 1],
+  ])('with the store %s the threshold', (_side, maxRows) => {
     let storeId: string;
     let nearestId: string;
 
@@ -519,7 +520,7 @@ describe('POST /api/v1/memories — the search a write compares against', () => 
     beforeEach(async () => {
       storeId = await createStore({
         project: projectId,
-        name: `ann-write-${path}-${Math.random()}`,
+        name: `ann-write-${maxRows}-${Math.random()}`,
       });
       nearestId = await create('/api/v1/memories', {
         memory_store_id: storeId,
@@ -529,7 +530,7 @@ describe('POST /api/v1/memories — the search a write compares against', () => 
         memory_store_id: storeId,
         content: 'Lives in Lisbon @60',
       });
-      usePath({ path, rows: 2 });
+      process.env.KNOWLEDGE_EXACT_SEARCH_MAX_ROWS = String(maxRows);
     });
 
     test('finds the store’s own near-duplicate', async () => {
@@ -542,7 +543,7 @@ describe('POST /api/v1/memories — the search a write compares against', () => 
         paths.map((each) => {
           return each.path;
         })
-      ).toEqual([path]);
+      ).toEqual(['exact']);
     });
 
     test('never matches a memory of another store', async () => {
