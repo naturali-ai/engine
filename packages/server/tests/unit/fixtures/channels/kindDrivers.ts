@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 
+import { type DiscordServer, POST_MESSAGE } from './discordServer';
+import { DIRECT_CHANNEL_PREFIX } from './discordServerRoutes';
 import { SLACK_SIGNING_SECRET, TELEGRAM_WEBHOOK_KEY } from './fixtureKinds';
 import { graphApi, metaHeaders } from './graphApi';
 import { type ProviderApi, recordAt, textAt } from './providerPayload';
@@ -28,7 +30,7 @@ export type PersonMessage = {
  * deployment connects has one (`channelCrash.test.ts`), so the crash tests run
  * for it.
  */
-export type KindDriver = {
+type Driver = {
   kind: string;
   /** What a channel of the account connects with; nothing when absent. */
   config?: (account: number) => Record<string, unknown>;
@@ -37,14 +39,30 @@ export type KindDriver = {
   api?: ProviderApi;
   /** The address of a person's one-to-one conversation. */
   identifier: (args: { account: number; person: number }) => string;
-  message: (args: PersonMessage) => HookRequest;
+  /** What has a `oneshot` post its text, where the kind does not by default. */
+  oneshotConfig?: Record<string, unknown>;
   /** The provider method that posts an answer. */
   postMethod: string;
   /** Who a posted answer goes to, as `person`, and its text. */
   readPost: (payload: object) => { person: string; text: string };
 };
 
-const telegram: KindDriver = {
+/** The servers a connected kind reaches, which a test starts. */
+export type ProviderServers = { discord: DiscordServer };
+
+/** A kind whose provider calls a hook. */
+export type WebhookDriver = Driver & {
+  message: (args: PersonMessage) => HookRequest;
+};
+
+/** A kind whose provider speaks on a socket. */
+type SocketDriver = Driver & {
+  say: (args: { message: PersonMessage; servers: ProviderServers }) => void;
+};
+
+export type KindDriver = WebhookDriver | SocketDriver;
+
+const telegram: WebhookDriver = {
   kind: 'telegram',
   credentials: (account) => {
     return { bot_token: `${account}:secret` };
@@ -95,7 +113,7 @@ export const slackHeaders = (body: string): Record<string, string> => {
   };
 };
 
-const slack: KindDriver = {
+const slack: WebhookDriver = {
   kind: 'slack',
   credentials: (account) => {
     return { bot_token: `T${account}*secret*` };
@@ -127,6 +145,40 @@ const slack: KindDriver = {
     return {
       person: channel.slice(1),
       text: textAt({ value: payload, key: 'text' }) ?? '',
+    };
+  },
+};
+
+const discord: SocketDriver = {
+  kind: 'discord',
+  credentials: (account) => {
+    return { bot_token: `${account}.secret` };
+  },
+  identifier: ({ person }) => {
+    return `discord:dm:${person}`;
+  },
+  say: ({ message, servers }) => {
+    const { account, id, person, text } = message;
+    servers.discord.say(String(account), {
+      type: 'MESSAGE_CREATE',
+      data: {
+        id: String(id),
+        channel_id: `${DIRECT_CHANNEL_PREFIX}${person}`,
+        type: 0,
+        author: { id: String(person), username: `person${person}` },
+        content: text,
+        mentions: [],
+        attachments: [],
+      },
+    });
+  },
+  oneshotConfig: { discord: { reply: 'mention' } },
+  postMethod: POST_MESSAGE,
+  readPost: (payload) => {
+    const channel = textAt({ value: payload, key: 'channel_id' }) ?? '';
+    return {
+      person: channel.slice(DIRECT_CHANNEL_PREFIX.length),
+      text: textAt({ value: payload, key: 'content' }) ?? '',
     };
   },
 };
@@ -164,7 +216,7 @@ export const phoneNumberIdOf = (account: number): string => {
   return `1099999999${account}`;
 };
 
-const whatsapp: KindDriver = {
+const whatsapp: WebhookDriver = {
   kind: 'whatsapp',
   config: (account) => {
     return { phone_number_id: phoneNumberIdOf(account) };
@@ -203,4 +255,14 @@ const whatsapp: KindDriver = {
   },
 };
 
-export const KIND_DRIVERS: readonly KindDriver[] = [telegram, slack, whatsapp];
+/** The kinds a test sends hooks of its own to. */
+export const WEBHOOK_DRIVERS: readonly WebhookDriver[] = [
+  telegram,
+  slack,
+  whatsapp,
+];
+
+export const KIND_DRIVERS: readonly KindDriver[] = [
+  ...WEBHOOK_DRIVERS,
+  discord,
+];

@@ -291,7 +291,7 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
 
   test('runs a one-shot and keeps no session of it', async () => {
     const { channelId, write } = await connect({
-      default: { action: 'oneshot' },
+      default: { action: 'oneshot', config: driver.oneshotConfig },
     });
 
     await write({ text: 'Hi' });

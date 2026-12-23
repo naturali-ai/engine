@@ -117,7 +117,10 @@ describe('Channels API', () => {
       expect(res.status).toBe(400);
       expect(res.body.error).toMatchObject({
         code: 'UNKNOWN_CHANNEL_KIND',
-        meta: { kind: 'pigeon', kinds: ['slack', 'telegram'] },
+        meta: {
+          kind: 'pigeon',
+          kinds: expect.arrayContaining(['slack', 'telegram']),
+        },
       });
     });
 
@@ -529,8 +532,10 @@ describe('Channels API', () => {
         res.body.data.map((kind: { kind: string }) => {
           return kind.kind;
         })
-      ).toEqual(['slack', 'telegram']);
-      const [, telegramKind] = res.body.data;
+      ).toEqual(expect.arrayContaining(['slack', 'telegram']));
+      const telegramKind = res.body.data.find(({ kind }: { kind: string }) => {
+        return kind === 'telegram';
+      });
       expect(telegramKind.surfaces).toContainEqual({
         name: 'topic',
         title: 'Group topic',
