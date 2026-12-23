@@ -1259,7 +1259,25 @@ describe('Orchestration queue (Postgres driver) + idempotency', () => {
       };
 
       const admin = await stats(adminToken);
-      expect(admin.body.queues).toEqual([
+      const queues = admin.body.queues as Array<{ name: string }>;
+      expect(
+        queues.map(({ name }) => {
+          return name;
+        })
+      ).toEqual([
+        'eval_items',
+        'events_exceptions',
+        'events_memory_rules',
+        'events_triggers',
+        'events_webhooks',
+        'generation_settled',
+        'orchestration_runs',
+      ]);
+      expect(
+        queues.filter(({ name }) => {
+          return ['eval_items', 'orchestration_runs'].includes(name);
+        })
+      ).toEqual([
         {
           name: 'eval_items',
           queue_depth: 0,
