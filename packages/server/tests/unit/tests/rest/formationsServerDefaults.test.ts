@@ -110,7 +110,7 @@ describe('POST /api/v1/formations/plan — a property at its server default', ()
 
     const change = await planOne(created.id, agent(name, {}));
 
-    expect(change.action).toBe('no-op');
+    expect(change.action).toBe('no_change');
   });
 
   test('a playbook node final and auto_upgrade plan no change', async () => {
@@ -121,7 +121,7 @@ describe('POST /api/v1/formations/plan — a property at its server default', ()
 
     const change = await planOne(created.id, playbook(name, {}));
 
-    expect(change.action).toBe('no-op');
+    expect(change.action).toBe('no_change');
   });
 
   test.each([

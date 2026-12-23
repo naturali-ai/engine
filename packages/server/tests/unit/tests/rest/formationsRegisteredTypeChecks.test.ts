@@ -349,7 +349,7 @@ describe('POST /api/v1/formations/plan — operator-registered type', () => {
         {
           logical_id: 'Chan',
           resource_type: 'test_channel',
-          action: 'no-op',
+          action: 'no_change',
           physical_resource_id: 'chn_42',
           drifted: false,
           diff: {
@@ -390,7 +390,7 @@ describe('POST /api/v1/formations/plan — operator-registered type', () => {
       });
 
       expect(res.body.changes[0]).toMatchObject({
-        action: 'no-op',
+        action: 'no_change',
         drifted: true,
         diff: { current: { name: 'Support', kind: 'discord' } },
       });
@@ -407,7 +407,7 @@ describe('POST /api/v1/formations/plan — operator-registered type', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.changes[0]).toMatchObject({
-        action: 'no-op',
+        action: 'no_change',
         drifted: true,
         diff: { current: null },
       });
@@ -426,7 +426,7 @@ describe('POST /api/v1/formations/plan — operator-registered type', () => {
       });
 
       expect(res.body.changes[0]).toMatchObject({
-        action: 'no-op',
+        action: 'no_change',
         drifted: true,
         diff: { current: null },
       });
@@ -444,7 +444,7 @@ describe('POST /api/v1/formations/plan — operator-registered type', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.changes[0]).toMatchObject({
-        action: 'no-op',
+        action: 'no_change',
         drifted: true,
       });
     });
@@ -473,7 +473,7 @@ describe('POST /api/v1/formations/plan — operator-registered type', () => {
         {
           logical_id: 'Chan',
           resource_type: 'test_channel',
-          action: 'no-op',
+          action: 'no_change',
           physical_resource_id: 'chn_77',
           drifted: null,
           diff: {
@@ -632,7 +632,7 @@ describe('POST /api/v1/formations/plan — a write-only property no read returns
     const res = await plan({ formationId, template: read.body.template });
 
     expect(res.status).toBe(200);
-    expect(res.body.changes[0].action).toBe('no-op');
+    expect(res.body.changes[0].action).toBe('no_change');
   });
 
   test('the deployed literal plans as no-op', async () => {
@@ -645,7 +645,7 @@ describe('POST /api/v1/formations/plan — a write-only property no read returns
       template: channel({ mode: 'members' }),
     });
 
-    expect(res.body.changes[0].action).toBe('no-op');
+    expect(res.body.changes[0].action).toBe('no_change');
   });
 
   test('a changed literal plans as update', async () => {
@@ -699,7 +699,7 @@ describe('POST /api/v1/formations/plan — a write-only property no read returns
     });
 
     expect(res.status).toBe(200);
-    expect(res.body.changes[0].action).toBe('no-op');
+    expect(res.body.changes[0].action).toBe('no_change');
   });
 
   test('a value from a parameter given another value plans as update', async () => {
@@ -755,7 +755,7 @@ describe('POST /api/v1/formations/plan — a write-only property no read returns
       res.body.changes.map((change: { action: string }) => {
         return change.action;
       })
-    ).toEqual(['no-op', 'no-op']);
+    ).toEqual(['no_change', 'no_change']);
   });
 
   test('re-applying a value from an unchanged parameter sends no update', async () => {
@@ -797,7 +797,7 @@ describe('POST /api/v1/formations/plan — a write-only property no read returns
     });
 
     expect(res.status).toBe(200);
-    expect(res.body.changes[0].action).toBe('no-op');
+    expect(res.body.changes[0].action).toBe('no_change');
   });
 
   test('the template a read returns, planned without its parameters, is refused as its update is', async () => {

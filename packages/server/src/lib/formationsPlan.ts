@@ -82,6 +82,7 @@ export const planFormation = async (args: {
       return planResourceChange({
         logicalId,
         decl: template.resources[logicalId],
+        template,
         physicalResourceId: existingMap.get(logicalId),
         projectId: args.projectId,
         resolvedParams,

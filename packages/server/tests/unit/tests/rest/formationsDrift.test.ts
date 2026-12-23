@@ -81,7 +81,7 @@ describe('A formation resource changed out of band', () => {
     const change = await planFor({ formationId, template });
 
     expect(change).toMatchObject({
-      action: 'no-op',
+      action: 'no_change',
       drifted: true,
       diff: {
         desired: { name: 'deployed-plan' },
@@ -116,7 +116,7 @@ describe('A formation resource changed out of band', () => {
 
     const change = await planFor({ formationId: created.body.id, template });
 
-    expect(change).toMatchObject({ action: 'no-op', drifted: false });
+    expect(change).toMatchObject({ action: 'no_change', drifted: false });
   });
 
   /** Another field's change makes the deploy write the resource, sending the kept field too. */

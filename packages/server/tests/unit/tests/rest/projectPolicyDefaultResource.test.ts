@@ -159,7 +159,7 @@ describe('a project policy whose Allow omits resource', () => {
         template,
       });
       expect(replanned.status).toBe(200);
-      expect(replanned.body.changes[0].action).toBe('no-op');
+      expect(replanned.body.changes[0].action).toBe('no_change');
     });
 
     const allowOn = (resource: string[]) => {

@@ -2625,7 +2625,7 @@ resources:
         }
       );
       expect(secretChange).toBeDefined();
-      expect(secretChange.action).toBe('no-op');
+      expect(secretChange.action).toBe('no_change');
       expect(secretChange.diff.desired).toEqual({ name: 'xai-api-key' });
       expect(secretChange.diff.current).toEqual({ name: 'xai-api-key' });
     });
@@ -2794,7 +2794,7 @@ resources:
           template: template('memories:GetMemory'),
         });
       expect(plan.status).toBe(200);
-      expect(plan.body.changes[0].action).toBe('no-op');
+      expect(plan.body.changes[0].action).toBe('no_change');
 
       const updated = await authenticatedTestClient(adminToken)
         .put(`/api/v1/formations/${formationId}`)
@@ -2884,7 +2884,7 @@ resources:
         return c.logical_id === 'MyTool';
       });
       expect(toolChange).toBeDefined();
-      expect(toolChange.action).toBe('no-op');
+      expect(toolChange.action).toBe('no_change');
       expect(toolChange.diff).toBeDefined();
       expect(toolChange.diff.desired.name).toBe('my-http-tool');
       expect(toolChange.diff.current.name).toBe('my-http-tool');
@@ -2961,7 +2961,7 @@ resources:
       const change = plan.body.changes.find((c: { logical_id: string }) => {
         return c.logical_id === 'ScopedTool';
       });
-      expect(change.action).toBe('no-op');
+      expect(change.action).toBe('no_change');
       expect(change.diff.current.context_keys).toEqual(['ocaToken']);
     });
 
@@ -3028,7 +3028,7 @@ resources:
           formation_id: created.body.id,
           template,
         });
-      expect(findChange(replan.body).action).toBe('no-op');
+      expect(findChange(replan.body).action).toBe('no_change');
       expect(findChange(replan.body).diff.current.context_keys ?? []).toEqual(
         []
       );
@@ -3648,7 +3648,7 @@ resources:
         return c.logical_id === 'MyDoc';
       });
       expect(docChange).toBeDefined();
-      expect(docChange.action).toBe('no-op');
+      expect(docChange.action).toBe('no_change');
     });
 
     test('plan flags drift when the underlying document was deleted externally', async () => {
@@ -3678,7 +3678,7 @@ resources:
       const docChange = res.body.changes.find((c: { logical_id: string }) => {
         return c.logical_id === 'MyDoc';
       });
-      expect(docChange).toMatchObject({ action: 'no-op', drifted: true });
+      expect(docChange).toMatchObject({ action: 'no_change', drifted: true });
     });
 
     test('deletes formation and cleans up document resource', async () => {
@@ -3841,7 +3841,7 @@ resources:
         return c.logical_id === 'MyEntry';
       });
       expect(entryChange).toBeDefined();
-      expect(entryChange.action).toBe('no-op');
+      expect(entryChange.action).toBe('no_change');
     });
 
     test('updates the memory content in the formation', async () => {
@@ -3909,7 +3909,7 @@ resources:
       const entryChange = res.body.changes.find((c: { logical_id: string }) => {
         return c.logical_id === 'MyEntry';
       });
-      expect(entryChange).toMatchObject({ action: 'no-op', drifted: true });
+      expect(entryChange).toMatchObject({ action: 'no_change', drifted: true });
     });
 
     test('validates template with memory missing required fields', async () => {
@@ -4023,7 +4023,7 @@ resources:
         return c.logical_id === 'OutputPrice';
       });
       expect(change).toBeDefined();
-      expect(change.action).toBe('no-op');
+      expect(change.action).toBe('no_change');
     });
 
     test('updates the price unit_price in place', async () => {
@@ -4929,7 +4929,7 @@ resources:
       expect(findChange(res.body, 'RemoveMemoryStore')).toBeUndefined();
       const keepChange = findChange(res.body, 'KeepMemoryStore');
       expect(keepChange).toBeDefined();
-      expect(keepChange?.action).toBe('no-op');
+      expect(keepChange?.action).toBe('no_change');
     });
 
     test('re-running update-formation with the same template does not re-list the tombstoned resource', async () => {

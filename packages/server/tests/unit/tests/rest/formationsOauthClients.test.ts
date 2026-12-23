@@ -194,7 +194,7 @@ describe('oauth_client formation resource', () => {
     const change = plan.body.changes.find((entry: { logical_id: string }) => {
       return entry.logical_id === 'XClient';
     });
-    expect(change.action).toBe('no-op');
+    expect(change.action).toBe('no_change');
   });
 
   test('an identity applies as the REST route stores it', async () => {

@@ -476,17 +476,22 @@ export type FormationModule = {
   publishedAttributes?: ReadonlySet<string>;
 };
 
+/** One property path an update changes; a sensitive value reads as `{ no_echo: true }`. */
+export type ChangedProperty = { path: string; before: unknown; after: unknown };
+
 export type PlanChange = {
   logicalId: string;
   resourceType: string;
-  action: 'create' | 'update' | 'delete' | 'no-op';
-  /** The physical resource ID for existing resources (update / no-op / delete). */
+  action: 'create' | 'update' | 'delete' | 'no_change';
+  /** The physical resource ID for existing resources (update / no_change / delete). */
   physicalResourceId?: string;
   /**
-   * On an update or no-op: whether the live resource differs from what the
+   * On an update or no_change: whether the live resource differs from what the
    * last deploy applied, `null` when it cannot be read.
    */
   drifted?: boolean | null;
+  /** On an update: each property path that differs from the last deploy. */
+  changedProperties?: ChangedProperty[];
   /**
    * Resolved desired-state properties (post parameter/ref substitution) and
    * the live properties, `null` when they cannot be read (a write-only
@@ -568,9 +573,10 @@ export const buildFormationError = (args: {
 export type PlanChangeWire = {
   logical_id: string;
   resource_type: string;
-  action: 'create' | 'update' | 'delete' | 'no-op';
+  action: 'create' | 'update' | 'delete' | 'no_change';
   physical_resource_id?: string;
   drifted?: boolean | null;
+  changed_properties?: ChangedProperty[];
   diff?: {
     desired: Record<string, unknown>;
     current: Record<string, unknown> | null;
@@ -580,6 +586,7 @@ export type PlanChangeWire = {
 
 export type PlanResultWire = {
   changes: PlanChangeWire[];
+  has_changes: boolean;
   unauthorized_actions?: FormationAuthorizationDenialWire[];
   deployed_template_errors?: ValidationError[];
   left_out?: { logical_id: string; condition: string }[];
@@ -605,6 +612,9 @@ export const planChangeToWire = (change: PlanChange): PlanChangeWire => {
       ? { physical_resource_id: change.physicalResourceId }
       : {}),
     ...(change.drifted !== undefined ? { drifted: change.drifted } : {}),
+    ...(change.changedProperties !== undefined
+      ? { changed_properties: change.changedProperties }
+      : {}),
     ...(change.diff !== undefined ? { diff: change.diff } : {}),
     ...(change.deletionBlocker !== undefined
       ? { deletion_blocker: change.deletionBlocker }
@@ -616,6 +626,9 @@ export const planChangeToWire = (change: PlanChange): PlanChangeWire => {
 export const planResultToWire = (plan: PlanResult): PlanResultWire => {
   return {
     changes: plan.changes.map(planChangeToWire),
+    has_changes: plan.changes.some((change) => {
+      return change.action !== 'no_change';
+    }),
     ...(plan.unauthorizedActions
       ? {
           unauthorized_actions: plan.unauthorizedActions.map(

@@ -461,7 +461,7 @@ The stored header is `Bearer {{secret:sec_01HXYZ}}`; the decrypted value is subs
 
 `formations:GetFormation` is a wider audience than `secrets:GetSecret` or `triggers:GetTriggerSecret`, so credential material never reaches a formation read.
 
-**A declared credential is masked on every read.** A `secret` resource's `value`, and any property a [custom resource type](#custom-resource-types) declares `write_only`, reads back as `{ "no_echo": true }` in the stored `template` and in a `plan-formation` diff, and is dropped from the `lastAppliedProperties` snapshot the planner diffs against:
+**A declared credential is masked on every read.** A `secret` resource's `value`, and any property a [custom resource type](#custom-resource-types) declares `write_only`, reads back as `{ "no_echo": true }` in the stored `template` and in a `plan-formation` diff and `changed_properties`, and is dropped from the `lastAppliedProperties` snapshot the planner diffs against:
 
 ```json
 {
@@ -585,7 +585,7 @@ The dependency graph is built from explicit `depends_on` entries, implicit `ref`
 
 A **replaced** resource (see [Custom Resource Types](#custom-resource-types)) stays `updated`, with `physical_resource_id` re-pointed at the replacement. The deploy records a `replace` event and, after every other change in the operation, a `replace-cleanup` event for the disposal of the old resource (`replace-retained` when `deletion_policy` is `retain`).
 
-A `deleted` resource is an audit tombstone: `get-formation` still lists it; `plan-formation` (as a `delete` action) and `update-formation` report it once, at the deploy that removes it from the template; a later no-op reconcile never re-lists it.
+A `deleted` resource is an audit tombstone: `get-formation` still lists it; `plan-formation` (as a `delete` action) and `update-formation` report it once, at the deploy that removes it from the template; a later reconcile that changes nothing never re-lists it.
 
 ### Removing a Resource Whose Delete Is Refused
 
@@ -673,17 +673,27 @@ An **unforeseeable** error surfaces mid-teardown: resources removed before it st
 
 ### Plan Diff
 
-Each entry in `plan-formation`'s `changes[]` carries `logical_id`, `resource_type`, `action`, `physical_resource_id`, `drifted` and a `diff` object:
+A plan answers `has_changes`: whether applying the template would create, update or delete anything, `false` when every change is `no_change`. A CI step gates on it:
 
-| Field              | Type            | Description                                                                                                                                                                                                      |
-| ------------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `action`           | string          | What the deploy does: `create`, `update`, `delete` or `no-op`                                                                                                                                                    |
-| `drifted`          | boolean \| null | On an `update` or `no-op`: whether the resource differs from what the last deploy applied, or no longer exists; `null` when its live state cannot be read                                                        |
-| `diff.desired`     | object          | Resolved desired-state properties, after parameter and `ref`/`sub` substitution — credential-bearing properties read as `{ "no_echo": true }`, see [Secrets in Templates](#secrets-in-templates)                 |
-| `diff.current`     | object \| null  | The live properties — `null` for a `create`, an unregistered resource type, a resource that no longer exists, or a failed read                                                                                   |
-| `deletion_blocker` | object          | On a `delete`: the refusal the resource will answer, `{ code, message, meta? }` (see [Removing a Resource Whose Delete Is Refused](#removing-a-resource-whose-delete-is-refused)); absent when none is predicted |
+```bash
+naturali-engine plan-formation --formation-id "$F" --template-path stack.yaml \
+  | jq -e '.has_changes' >/dev/null && echo "the deploy changes something"
+```
 
-An `update` or `no-op` is decided against the properties the last deploy applied, never the live ones, so the plan's action is the deploy's. A change made outside the formation is reported as `drifted: true` and left alone: the deploy writes the resource only when the template changes it, and then sends every declared property, overwriting the out-of-band edit. A write-only type (`secret`) has no live state to read: its `diff.current` is the last-applied snapshot and `drifted` is `null`.
+Each entry in `plan-formation`'s `changes[]` carries `logical_id`, `resource_type`, `action`, `physical_resource_id`, `drifted`, `changed_properties` and a `diff` object:
+
+| Field                | Type            | Description                                                                                                                                                                                                      |
+| -------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action`             | string          | What the deploy does: `create`, `update`, `delete` or `no_change`                                                                                                                                                |
+| `drifted`            | boolean \| null | On an `update` or `no_change`: whether the resource differs from what the last deploy applied, or no longer exists; `null` when its live state cannot be read                                                    |
+| `changed_properties` | array           | On an `update`: `{ path, before, after }` for each property path that differs from what the last deploy applied, nested object fields joined by `.` (`tags.tier`); an array is compared whole                    |
+| `diff.desired`       | object          | Resolved desired-state properties, after parameter and `ref`/`sub` substitution — credential-bearing properties read as `{ "no_echo": true }`, see [Secrets in Templates](#secrets-in-templates)                 |
+| `diff.current`       | object \| null  | The live properties — `null` for a `create`, an unregistered resource type, a resource that no longer exists, or a failed read                                                                                   |
+| `deletion_blocker`   | object          | On a `delete`: the refusal the resource will answer, `{ code, message, meta? }` (see [Removing a Resource Whose Delete Is Refused](#removing-a-resource-whose-delete-is-refused)); absent when none is predicted |
+
+`changed_properties` lists what the deploy changes without every other property of the resource, so a review reads the edit, not the whole agent. `before` is the value the last deploy applied and `after` the one this deploy applies, `null` where none is set. A credential, a write-only property and a property whose value reads a `no_echo` parameter read as `{ "no_echo": true }` on both sides, in `changed_properties` and in `diff`.
+
+An `update` or `no_change` is decided against the properties the last deploy applied, never the live ones, so the plan's action is the deploy's. A change made outside the formation is reported as `drifted: true` and left alone: the deploy writes the resource only when the template changes it, and then sends every declared property, overwriting the out-of-band edit. A write-only type (`secret`) has no live state to read: its `diff.current` is the last-applied snapshot and `drifted` is `null`.
 
 The `formation_id` a plan compares against is looked up in the plan's project only. An id that names no formation there, including one owned by another project, is treated as absent: every resource plans as a `create`, and nothing about the other project's formation is returned.
 

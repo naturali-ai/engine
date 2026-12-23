@@ -109,6 +109,7 @@ describe('formationsProperties', () => {
       ).toEqual({
         merged: { definition: { nodes: [{ id: 'a' }] } },
         changed: false,
+        changedPaths: [],
         snapshot: expect.any(Object),
       });
     });
@@ -177,6 +178,7 @@ describe('formationsProperties', () => {
       ).toEqual({
         merged: { name: 'a', auth: { type: 'oauth' } },
         changed: false,
+        changedPaths: [],
         snapshot: expect.any(Object),
       });
     });
@@ -208,6 +210,7 @@ describe('formationsProperties', () => {
       ).toEqual({
         merged: { name: 'a', value: 'kept' },
         changed: false,
+        changedPaths: [],
         snapshot: expect.any(Object),
       });
     });
@@ -221,6 +224,7 @@ describe('formationsProperties', () => {
       ).toEqual({
         merged: { name: 'a' },
         changed: false,
+        changedPaths: [],
         snapshot: expect.any(Object),
       });
     });
@@ -234,6 +238,7 @@ describe('formationsProperties', () => {
       ).toEqual({
         merged: { name: 'new' },
         changed: true,
+        changedPaths: [['name']],
         snapshot: expect.any(Object),
       });
     });
@@ -266,6 +271,7 @@ describe('formationsProperties', () => {
       ).toEqual({
         merged: { name: 'a', guardrail_ids: null },
         changed: true,
+        changedPaths: [['guardrail_ids']],
         snapshot: { name: 'a' },
       });
     });
@@ -279,6 +285,7 @@ describe('formationsProperties', () => {
       ).toEqual({
         merged: { name: 'a', trusted_output: true },
         changed: false,
+        changedPaths: [],
         snapshot: { name: 'a', trusted_output: true },
       });
     });
@@ -293,6 +300,7 @@ describe('formationsProperties', () => {
       ).toEqual({
         merged: { name: 'a' },
         changed: false,
+        changedPaths: [],
         snapshot: expect.any(Object),
       });
     });
