@@ -7,6 +7,7 @@ export type KindProblem = {
     | 'bad_clock'
     | 'bad_deadline'
     | 'bad_format'
+    | 'bad_now'
     | 'bad_role'
     | 'bad_rows'
     | 'bad_settle'

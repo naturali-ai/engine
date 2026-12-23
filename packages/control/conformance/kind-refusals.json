@@ -6727,5 +6727,347 @@
       "code": "too_costly",
       "at": "/config"
     }
+  },
+  {
+    "name": "a clock that reads the time in no comparison",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "==": [
+          {
+            "var": "now"
+          },
+          "x"
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/states/normal/on/tick/rows/0/when"
+    }
+  },
+  {
+    "name": "a clock that computes with the time",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        ">": [
+          {
+            "time_add": [
+              {
+                "var": "now"
+              },
+              -60
+            ]
+          },
+          {
+            "var": "memory.entered_at"
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/states/normal/on/tick/rows/0/when"
+    }
+  },
+  {
+    "name": "a clock that compares the time with each item",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "some": [
+          [],
+          {
+            "<": [
+              {
+                "var": "item"
+              },
+              {
+                "var": "now"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/states/normal/on/tick/rows/0/when"
+    }
+  },
+  {
+    "name": "a clock that compares the time with itself",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "<": [
+          {
+            "var": "now"
+          },
+          {
+            "var": "now"
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/states/normal/on/tick/rows/0/when"
+    }
+  },
+  {
+    "name": "a clock that reads the time in a proof",
+    "kind": "restock",
+    "set": {
+      "/machine/states/blind/confirm/tick/0/when": {
+        "==": [
+          {
+            "var": "now"
+          },
+          "x"
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/states/blind/confirm/tick/0/when"
+    }
+  },
+  {
+    "name": "a clock that reads the time by default",
+    "kind": "four-eyes",
+    "set": {
+      "/machine/default/tick": {
+        "needs": [],
+        "rows": [
+          {
+            "id": "a",
+            "when": {
+              "==": [
+                {
+                  "var": "now"
+                },
+                "x"
+              ]
+            },
+            "status": "OK",
+            "reason": "idle"
+          },
+          {
+            "id": "b",
+            "when": true,
+            "status": "OK",
+            "reason": "idle"
+          }
+        ]
+      }
+    },
+    "remove": ["/machine/states/idle/on/tick"],
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/default/tick/rows/0/when"
+    }
+  },
+  {
+    "name": "a deadline that reads the memory",
+    "kind": "four-eyes",
+    "set": {
+      "/machine/states/executing/timeout/after": {
+        "var": "memory.proposal"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/executing/timeout/after"
+    }
+  },
+  {
+    "name": "a clock that compares the time with one that each record changes",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        ">": [
+          {
+            "var": "now"
+          },
+          {
+            "time_add": [
+              {
+                "var": "memory.entered_at"
+              },
+              {
+                "var": "generation"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/states/normal/on/tick/rows/0/when"
+    }
+  },
+  {
+    "name": "a clock that compares the time with what the event says",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        ">": [
+          {
+            "var": "now"
+          },
+          {
+            "var": "event.principal.id"
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/states/normal/on/tick/rows/0/when"
+    }
+  },
+  {
+    "name": "a clock that keeps an answer about the time nobody knows when changes",
+    "kind": "restock",
+    "set": {
+      "/memory/schema/properties/late": {},
+      "/memory/initial/late": false,
+      "/machine/states/normal/on/tick/rows/1/set": {
+        "late": {
+          "==": [
+            {
+              "var": "now"
+            },
+            "x"
+          ]
+        }
+      }
+    },
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/states/normal/on/tick/rows/1/set/late"
+    }
+  },
+  {
+    "name": "a settle that a refusal over a measurement may stop",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_overdue/on/settle/refuse": [
+        {
+          "id": "r",
+          "when": {
+            "<": [
+              {
+                "var": "inputs.level.value.qty"
+              },
+              1
+            ]
+          },
+          "reason": "in_review"
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue"
+    }
+  },
+  {
+    "name": "a settle that keeps a measurement",
+    "kind": "restock",
+    "set": {
+      "/memory/schema/properties/q": {},
+      "/memory/initial/q": 0,
+      "/machine/states/review_overdue/on/settle/rows/0/set": {
+        "q": {
+          "-": [
+            {
+              "var": "inputs.level.value.qty"
+            },
+            1
+          ]
+        }
+      }
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue"
+    }
+  },
+  {
+    "name": "a settle that evidence is read before",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_overdue/confirm/settle": [
+        {
+          "id": "c",
+          "when": {
+            "<": [
+              {
+                "var": "inputs.level.value.qty"
+              },
+              1
+            ]
+          },
+          "status": "OK",
+          "reason": "restocked",
+          "to": "normal"
+        }
+      ]
+    },
+    "problem": {
+      "code": "bad_settle",
+      "at": "/machine/states/review_overdue"
+    }
+  },
+  {
+    "name": "a clock that compares the time with one that moves with it",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        ">": [
+          {
+            "var": "now"
+          },
+          {
+            "time_add": [
+              {
+                "var": "now"
+              },
+              -60
+            ]
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/states/normal/on/tick/rows/0/when"
+    }
+  },
+  {
+    "name": "a clock that keeps a delay from the time",
+    "kind": "restock",
+    "set": {
+      "/memory/schema/properties/until": {},
+      "/memory/initial/until": "",
+      "/machine/states/normal/on/tick/rows/1/set": {
+        "until": {
+          "time_add": [
+            {
+              "var": "now"
+            },
+            60
+          ]
+        }
+      }
+    },
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/states/normal/on/tick/rows/1/set/until"
+    }
   }
 ]

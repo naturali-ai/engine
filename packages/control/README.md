@@ -63,22 +63,26 @@ accepted. The flow is followed without reading its conditions, so for any config
 evidence:
 
 - the clock cannot answer `WAIT` forever. A state where it may stay waiting has a
-  timeout, or an event that only people send, that needs no input and that leads
+  timeout, or an event that only people send, that reads no input there and that leads
   to another state. States that waits link in a circle have such an event in at
   least one of them, because each move starts the deadline again;
 - an action leads to another state that has a timeout, and none is decided while
   another is open;
 - an open action ends by evidence (`confirm`), or by a person, in a row with
   `settle` of an event whose input requires `outcome`, `done` or `cancelled`.
-  Deadlines and people alone always lead to such a row, and its handler needs no
-  input.
+  Deadlines and people alone always lead to such a row, and in that state nothing the
+  event evaluates reads an input.
 
 A `confirm` cannot read `event`: what the sender says is no evidence. It can read
 the memory, where a row may have kept what a sender said, and an input whose query
 read the event.
 
 It does not prove that a condition is ever true, nor that a `confirm` reads good
-evidence. It knows a wait by the status `WAIT`, and by no other.
+evidence, nor that an expression answers. Whatever fails each time on a person's
+way to a settle leaves the action open: a config value that is absent, the
+memory, or a write its schema refuses. Let every event on that way, with its
+`confirm`, `refuse` and rows, read only what its own input requires. It knows a
+wait by the status `WAIT`, and by no other.
 
 A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
@@ -93,8 +97,8 @@ first mismatch only. A config has at most 64
 KiB, and binds every role of the kind to at least one `{ type, id }`.
 
 A deadline is a whole number of seconds, from 1 to 10^9. A constant one is
-checked with the kind, and one that reads only the config, with the config. One
-that reads the memory is not checked here.
+checked with the kind, and one that reads the config, with the config. It
+reads nothing else, so it can always be counted.
 
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
 Only a provisioner sends `close`, and nobody sends a clock. The host takes
@@ -103,6 +107,61 @@ Only a provisioner sends `close`, and nobody sends a clock. The host takes
 `conformance/kind-refusals.json` holds invalid kinds, each as an edit of one of
 the two kinds and the problem it has. The two refusals of the whole document,
 `too_large` and `not_canonical`, are not there.
+
+A clock compares `now` with a time (`<`, `<=`, `>`, `>=`), outside an iterator:
+that time is when to look again, so it reads no `event`, no `generation` and no
+`now`. A clock may also keep `now` itself in the memory, and an action may read it in
+any way.
+
+## Lines
+
+A line is a kind with a config, from `openLine` on. For each event the host asks
+`eventProblems` whether it is a request to this kind and `authorize` whether the
+sender may send it, runs `inputQueries` and calls `step`.
+
+`inputQueries({ kind, line, event })` answers what to look for: the last reading
+of each stream that has the `subject`, the `name`, the `revision` and one of the
+`observers`, up to 65 streams an input. An input it leaves out has no candidate.
+
+`step({ kind, line, event, candidates, seen, stop, now, salts })` answers
+`{ record, action, line }`, the last being the line for the next step. It reads no
+clock and changes no argument, so a preview is the same call. It decides by the
+first of these that answers:
+
+1. a `confirm` of the state that is true. One that fails stops here, before
+   the deadline; from the deadline on, step 2 decides;
+2. the `timeout`, if `now` is at or after it, on any event;
+3. `on_missing`, if an input the handler needs is not `ok`;
+4. a `refuse` that is true, as `WAIT`;
+5. the first row that is true. Under a `stop`, a row with an `action` gives `HELD`
+   and changes nothing.
+
+**Inputs.** The core checks each candidate against the query and the role again.
+A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
+`max_age`. `latest` takes the last recorded that nobody withdrew. `all` gives
+`value` as the list, each with its own status, and is `ok` if one is. Only a
+reading that is `ok` has a `value`. One whose time is after `now` is kept in the
+record and counts from then. With `last_action` and `last_settle`, a reading
+counts if it came after that decision, by its place in the stream and by its time.
+
+**Failures.** What the data makes impossible is a record with `CONTROL_INVALID`,
+its `reason` and the rule, and the memory stays. An input with over 64 streams,
+or whose query fails, is `unreadable` and fails only the decision that reads it.
+`step` throws for a request the host should have refused and for a time in
+another form.
+
+**Waking.** `wake_at` is when time alone may change the decision: a second after the
+state or the memory changes, or else the first of the deadline of the state, the
+deadlines of the inputs that are `ok`, the arrival of a reading of the future, and
+the times a clock compares with `now`.
+It is `null` when there is none, and after a failure. After a failure the host keeps
+the one it had if it is still to come, or else tries again soon. After the event of
+a person it takes the earlier of the two.
+
+**The record** commits to what somebody wrote or is, and holds the rest in the
+clear. `digest` covers it all and `prev` is the digest before, or the genesis, so
+erasing a content and its salt leaves the chain whole. The host never lets a
+caller write `cause`, which is in the clear.
 
 ## Digests
 

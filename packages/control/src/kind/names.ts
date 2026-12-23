@@ -9,6 +9,7 @@ const RESERVED_STATUSES = ['CLOSED', 'CONTROL_INVALID', 'HELD'];
 const RESERVED_REASONS = [
   'action_too_large',
   'candidates_exceeded',
+  'closed',
   'evaluation_failed',
   'memory_invalid',
   'memory_too_large',

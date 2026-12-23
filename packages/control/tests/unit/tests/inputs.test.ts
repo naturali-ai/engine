@@ -1,0 +1,350 @@
+import { type JsonValue, type Line, type Observation } from 'src/index';
+
+import {
+  accepted,
+  change,
+  FOUR_EYES_CONFIG,
+  RESTOCK_CONFIG,
+} from '../fixtures/kinds';
+import {
+  at,
+  decided,
+  fourEyes,
+  inState,
+  level,
+  OPENED,
+  opened,
+  ordered,
+  reading,
+  restock,
+  run,
+  start,
+} from '../fixtures/line';
+
+describe('inputs', () => {
+  const REVISIONED = accepted(
+    change({
+      kind: 'restock',
+      set: {
+        '/config/properties/sha': { type: 'string' },
+        '/inputs/0/observation/revision': { var: 'config.sha' },
+        '/inputs/0/max_age': 1800,
+      },
+    })
+  );
+
+  test('the validity table: only fresh evidence of this revision acts', () => {
+    const line = start({
+      kind: REVISIONED,
+      config: { ...RESTOCK_CONFIG, sha: 'a' },
+    });
+    const minutes = [0, 14, 15, 29, 30, 31];
+    const recorded = 60;
+    const modes: Record<string, (now: number) => Partial<Observation> | null> =
+      {
+        same: () => {
+          return {};
+        },
+        changed: () => {
+          return { revision: 'b' };
+        },
+        withdrawn: () => {
+          return { withdrawn_by: 'obs_2' };
+        },
+        redacted: () => {
+          return { redacted: true };
+        },
+        renewed: (now) => {
+          return { recorded_at: at(now), observed_at: at(now) };
+        },
+        shorter: () => {
+          return { valid_until: at(recorded + 60) };
+        },
+        missing: () => {
+          return null;
+        },
+      };
+    let acted = 0;
+    for (const age of minutes) {
+      for (const [mode, edit] of Object.entries(modes)) {
+        const now = recorded + age * 60;
+        const changed = edit(now);
+        const observation = reading({
+          recorded_at: at(recorded),
+          revision: 'a',
+          value: { qty: 2 },
+          ...changed,
+        });
+        const result = run({
+          kind: REVISIONED,
+          line,
+          now: at(now),
+          readings: changed ? [observation] : [],
+        });
+        const expected =
+          mode === 'renewed' ||
+          (mode === 'same' && age < 30) ||
+          (mode === 'shorter' && age < 1);
+        expect({ mode, age, acts: result.action !== null }).toEqual({
+          mode,
+          age,
+          acts: expected,
+        });
+        acted += Number(expected);
+      }
+    }
+    expect(acted).toBe(11);
+  });
+
+  test('asked at 10:29 and decided at 10:30, the evidence is over', () => {
+    const line = opened();
+    const readings = [
+      { ...level(0, 2), valid_until: '2026-01-01T10:30:00.000Z' },
+    ];
+    const decide = (now: string) => {
+      return run({ kind: restock, line, now, readings });
+    };
+    const kept = decide('2026-01-01T10:29:59.999Z').record;
+    const over = decide('2026-01-01T10:30:00.000Z').record;
+    expect(kept.inputs[0].status).toBe('ok');
+    expect(over.inputs[0].status).toBe('expired');
+    expect(over.decision.reason).toBe('no_reading');
+  });
+
+  test.each<[string, Partial<Observation>]>([
+    ['another subject', { subject: 'store:2' }],
+    ['another name', { name: 'stock.other' }],
+    ['recorded before the line', { recorded_at: at(-1) }],
+    [
+      'an agent',
+      {
+        observer: {
+          type: 'service',
+          id: 'm',
+          kind: 'agent',
+          identity: 'svc:m',
+        },
+      },
+    ],
+    [
+      'who has not the role',
+      {
+        observer: {
+          type: 'service',
+          id: 'z',
+          kind: 'service',
+          identity: 'svc:m',
+        },
+      },
+    ],
+  ])('a reading of %s is no candidate', (_name, edit) => {
+    const { record, action } = run({
+      kind: restock,
+      line: opened(),
+      now: at(10),
+      readings: [{ ...level(9, 2), ...edit }],
+    });
+    expect(action).toBeNull();
+    expect(record.inputs).toEqual([
+      {
+        name: 'level',
+        status: 'missing',
+        chosen: [],
+        deadline: null,
+        candidates: [],
+      },
+    ]);
+  });
+
+  test('age counts from when it was recorded, or observed if so declared', () => {
+    const status = (age_from: string) => {
+      const kind = accepted(
+        change({
+          kind: 'restock',
+          set: { '/inputs/0/max_age': 5, '/inputs/0/age_from': age_from },
+        })
+      );
+      const { record } = run({
+        kind,
+        line: start({ kind, config: RESTOCK_CONFIG }),
+        now: at(10),
+        readings: [{ ...level(9, 9), observed_at: at(5) }],
+      });
+      return record.inputs[0].status;
+    };
+    expect(status('recorded')).toBe('ok');
+    expect(status('observed')).toBe('expired');
+  });
+
+  test('evidence that closes an action is no settle', () => {
+    const { line } = run({
+      kind: restock,
+      line: ordered(),
+      now: at(20),
+      readings: [level(15, 20, 2)],
+    });
+    expect(line.last_settle).toBeNull();
+    expect(line.last_action?.generation).toBe(1);
+  });
+
+  test('a cause confirms its own action, and no other', () => {
+    const kind = fourEyes;
+    const line: Line = {
+      ...inState(start({ kind, config: FOUR_EYES_CONFIG }), 'executing', {
+        open_action: 4,
+      }),
+      generation: 4,
+      last_action: { generation: 4, evaluated_at: OPENED, seen: { s: 3 } },
+    };
+    const confirms = (edit: Partial<Observation>, from: Line = line) => {
+      const effect = reading({
+        recorded_at: at(1),
+        stream_id: 's',
+        stream_seq: 4,
+        subject: 'repo:1',
+        name: 'change.applied',
+        causation: 'line:line_1:4',
+        ...edit,
+      });
+      const { record } = run({
+        kind,
+        line: from,
+        now: at(5),
+        readings: [effect],
+      });
+      return record.decision.reason === 'executed';
+    };
+    expect(confirms({})).toBe(true);
+    expect(confirms({ causation: null })).toBe(false);
+    expect(confirms({ causation: 'line:line_1:3' })).toBe(false);
+    expect(confirms({ stream_seq: 3 })).toBe(false);
+    expect(confirms({}, { ...line, last_action: null })).toBe(false);
+  });
+
+  test('a stream the action did not see counts only from its time', () => {
+    const line = ordered();
+    const kind = accepted(
+      change({ kind: 'restock', set: { '/inputs/0/after': 'last_action' } })
+    );
+    const reason = (seconds: number) => {
+      const other = {
+        ...level(seconds, 20),
+        stream_id: 'stream_other',
+      };
+      return decided(run({ kind, line, now: at(20), readings: [other] }))
+        .reason;
+    };
+    expect(reason(9.999)).toBe('no_reading');
+    expect(reason(10)).toBe('restocked');
+  });
+
+  test('takes the last recorded of all streams, in whatever order', () => {
+    const line = opened();
+    const readings = [
+      { ...level(5, 2, 90), observation_id: 'a', stream_id: 'a' },
+      { ...level(8, 9, 1), observation_id: 'b', stream_id: 'b' },
+      {
+        ...level(9, 2, 1),
+        observation_id: 'c',
+        stream_id: 'c',
+        withdrawn_by: 'd',
+      },
+    ];
+    const one = run({ kind: restock, line, now: at(10), readings });
+    const other = run({
+      kind: restock,
+      line,
+      now: at(10),
+      readings: readings.toReversed(),
+    });
+    expect(one.record.inputs[0].chosen).toEqual(['b']);
+    expect(one.record.inputs[0].candidates[0].withdrawn_by).toBe('d');
+    const tied = ['z', 'y'].map((id) => {
+      return { ...level(9, 9), observation_id: id, stream_id: id };
+    });
+    const { record } = run({
+      kind: restock,
+      line,
+      now: at(10),
+      readings: tied,
+    });
+    expect(record.inputs[0].chosen).toEqual(['y']);
+    expect(other).toEqual(one);
+  });
+
+  test('a list keeps the status of each, and is ok if one is', () => {
+    const quorum: JsonValue = {
+      '>=': [
+        {
+          len: [
+            {
+              filter: [
+                { var: 'inputs.level.value' },
+                { '==': [{ var: 'item.status' }, 'ok'] },
+              ],
+            },
+          ],
+        },
+        2,
+      ],
+    };
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/inputs/0/pick': 'all',
+          '/machine/states/normal/on/tick/rows/0/when': quorum,
+          '/machine/states/normal/on/tick/rows/0/action': { order_qty: 1 },
+          '/machine/states/blind/on/tick/rows/0/action': { order_qty: 1 },
+          '/machine/states/ordered/confirm/tick/0/when': quorum,
+          '/machine/states/review_overdue/confirm/tick/0/when': quorum,
+          '/machine/states/review_silent/confirm/tick/0/when': quorum,
+          '/machine/states/blind/confirm/tick/0/when': { '==': [1, 2] },
+        },
+      })
+    );
+    const line = start({ kind, config: RESTOCK_CONFIG });
+    const from = (stream: string, edit: Partial<Observation> = {}) => {
+      return {
+        ...level(5, 2),
+        observation_id: stream,
+        stream_id: stream,
+        ...edit,
+      };
+    };
+    const withdrawn = from('c', { withdrawn_by: 'd' });
+    const decide = (readings: Observation[]) => {
+      return run({ kind, line, now: at(10), readings }).record;
+    };
+    expect(decide([from('a'), from('b'), withdrawn])).toMatchObject({
+      decision: { status: 'ACT' },
+      inputs: [{ status: 'ok', chosen: ['a', 'b', 'c'], deadline: at(3605) }],
+    });
+    expect(decide([from('a'), withdrawn]).decision.status).toBe('OK');
+    expect(decide([withdrawn])).toMatchObject({
+      decision: { reason: 'no_reading' },
+      inputs: [{ status: 'withdrawn' }],
+    });
+  });
+
+  test('the value of evidence that is not ok cannot be read', () => {
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/machine/states/blind/confirm/tick/0/when': {
+            is_null: [{ var: 'inputs.level.value' }],
+          },
+        },
+      })
+    );
+    const { record } = run({
+      kind,
+      line: inState(start({ kind, config: RESTOCK_CONFIG }), 'blind'),
+      now: at(20),
+      readings: [{ ...level(1, 9), valid_until: at(10) }],
+    });
+    expect(record.inputs[0].status).toBe('expired');
+    expect(record.decision.rule_id).toBe('back');
+  });
+});

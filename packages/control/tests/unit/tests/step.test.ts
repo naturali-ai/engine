@@ -1,0 +1,868 @@
+import {
+  commit,
+  eventProblems,
+  genesis,
+  type JsonObject,
+  type JsonValue,
+  type Line,
+  type Observation,
+  recordDigest,
+  step,
+} from 'src/index';
+
+import {
+  accepted,
+  change,
+  FOUR_EYES_CONFIG,
+  RESTOCK_CONFIG,
+} from '../fixtures/kinds';
+import {
+  at,
+  decided,
+  fourEyes,
+  inState,
+  level,
+  OPENED,
+  opened,
+  ordered,
+  overdue,
+  restock,
+  run,
+  SALTS,
+  sent,
+  start,
+  tick,
+} from '../fixtures/line';
+
+describe('the course of a line', () => {
+  test('acts once below the minimum and opens the action', () => {
+    const result = run({
+      kind: restock,
+      line: opened(),
+      now: at(10),
+      readings: [level(9, 2)],
+    });
+    expect(decided(result)).toEqual({
+      status: 'ACT',
+      reason: 'below_min',
+      state_to: 'ordered',
+      rule_id: 'below-min',
+    });
+    expect(result.line.memory).toEqual({
+      state: 'ordered',
+      entered_at: at(10),
+      open_action: 1,
+    });
+    const again = run({
+      kind: restock,
+      line: result.line,
+      now: at(11),
+      readings: [level(9, 2)],
+    });
+    expect(again.action).toBeNull();
+    expect(decided(again).reason).toBe('awaiting_delivery');
+    expect(again.line.memory.open_action).toBe(1);
+  });
+
+  test('evidence closes the action, and beats the deadline', () => {
+    const late = run({
+      kind: restock,
+      line: ordered(),
+      now: at(3610),
+      readings: [level(3600, 20, 2)],
+    });
+    expect(decided(late)).toEqual({
+      status: 'OK',
+      reason: 'restocked',
+      state_to: 'normal',
+      rule_id: 'restocked',
+    });
+    expect(late.line.memory.open_action).toBe(0);
+  });
+
+  test('the deadline is exclusive, and beats staying on any event', () => {
+    const line = ordered();
+    const before = run({ kind: restock, line, now: at(3609.999) });
+    expect(before.record.decision.state_to).toBe('ordered');
+    const input = { note: 'x' };
+    for (const event of [tick, sent('resolve', input, 'r')]) {
+      const after = run({ kind: restock, line, now: at(3610), event });
+      expect(decided(after)).toEqual({
+        status: 'REVIEW',
+        reason: 'delivery_overdue',
+        state_to: 'review_overdue',
+        rule_id: null,
+      });
+      expect(after.line.memory.open_action).toBe(1);
+    }
+  });
+
+  test('evidence that fails holds the line only until the deadline', () => {
+    const kind = accepted(
+      change({ kind: 'restock', remove: ['/inputs/0/max_age'] })
+    );
+    const readings = [{ ...level(15, 0, 2), value: { qty: 'two' } }];
+    const line = ordered();
+    const before = run({ kind, line, now: at(3609), readings });
+    expect(decided(before)).toMatchObject({
+      status: 'CONTROL_INVALID',
+      rule_id: 'restocked',
+    });
+    const after = run({ kind, line, now: at(3610), readings });
+    expect(decided(after)).toMatchObject({
+      status: 'REVIEW',
+      reason: 'delivery_overdue',
+    });
+    const settled = run({
+      kind,
+      line: after.line,
+      now: at(3700),
+      event: sent('settle', { outcome: 'done', note: 'x' }, 'r'),
+      readings,
+    });
+    expect(settled.line.memory.open_action).toBe(0);
+  });
+
+  test('after a person settles, only a new count can order again', () => {
+    const settled = run({
+      kind: restock,
+      line: overdue(),
+      now: at(3700),
+      event: sent('settle', { outcome: 'done', note: 'x' }, 'r'),
+      readings: [level(3650, 2, 7)],
+    });
+    expect(settled.line.memory).toMatchObject({
+      state: 'normal',
+      open_action: 0,
+    });
+    const next = (observation: Observation) => {
+      const { line } = settled;
+      return run({
+        kind: restock,
+        line,
+        now: at(3900),
+        readings: [observation],
+      });
+    };
+    const again = { status: 'ACT', reason: 'below_min' };
+    // Counted before the settle, recorded before it, or already seen by it.
+    for (const old of [
+      { ...level(3800, 2, 8), observed_at: at(3699) },
+      { ...level(3699, 2, 8), observed_at: at(3700) },
+      level(3800, 2, 7),
+    ]) {
+      expect(decided(next(old)).reason).toBe('no_reading');
+    }
+    expect(decided(next(level(3700, 2, 8)))).toMatchObject(again);
+  });
+
+  test('refuses before the rows, and counts distinct people', () => {
+    const kind = fourEyes;
+    const propose = (args: {
+      line: Line;
+      type: string;
+      user: string;
+      input: JsonValue;
+    }) => {
+      return run({
+        kind,
+        line: args.line,
+        now: at(1),
+        event: sent(args.type, args.input, args.user),
+      });
+    };
+    const first = propose({
+      line: start({ kind, config: FOUR_EYES_CONFIG }),
+      type: 'propose',
+      user: 'ana',
+      input: { change: 'c' },
+    }).line;
+    expect(first.memory).toMatchObject({ proposal: 1, proposer: 'user:ana' });
+    const approve = (line: Line, user: string, proposal = 1) => {
+      return propose({ line, type: 'approve', user, input: { proposal } });
+    };
+    expect(decided(approve(first, 'ana'))).toEqual({
+      status: 'WAIT',
+      reason: 'proposer_cannot_approve',
+      state_to: 'proposed',
+      rule_id: 'self',
+    });
+    expect(decided(approve(first, 'bia', 9)).reason).toBe('wrong_proposal');
+    const one = approve(first, 'bia').line;
+    expect(decided(approve(one, 'bia')).reason).toBe('already_approved');
+    const two = approve(one, 'caio');
+    expect(decided(two)).toMatchObject({ status: 'ACT', reason: 'approved' });
+    expect(two.action).toEqual({ proposal: 1 });
+  });
+});
+
+describe('a failure that the data causes', () => {
+  const invalid = (args: {
+    set?: Record<string, JsonValue>;
+    readings: Observation[];
+  }) => {
+    const kind = accepted(change({ kind: 'restock', set: args.set }));
+    const line = start({ kind, config: RESTOCK_CONFIG });
+    const result = run({
+      kind,
+      line,
+      now: at(10),
+      readings: args.readings,
+    });
+    const { status, reason, rule_id, wake_at, state_to } =
+      result.record.decision;
+    expect({ status, wake_at, state_to }).toEqual({
+      status: 'CONTROL_INVALID',
+      wake_at: null,
+      state_to: 'normal',
+    });
+    expect(result.action).toBeNull();
+    expect(result.line.memory).toEqual(line.memory);
+    expect(result.line).toMatchObject({
+      generation: 1,
+      head: result.record.digest,
+      last_action: null,
+      last_settle: null,
+    });
+    return { reason, rule_id };
+  };
+
+  const row = '/machine/states/normal/on/tick/rows/0';
+
+  test('a value of another type', () => {
+    expect(
+      invalid({ readings: [{ ...level(9, 2), value: { qty: 'two' } }] })
+    ).toEqual({ reason: 'evaluation_failed', rule_id: 'below-min' });
+    expect(invalid({ readings: [{ ...level(9, 2), value: 'x' }] })).toEqual({
+      reason: 'evaluation_failed',
+      rule_id: 'below-min',
+    });
+  });
+
+  test('a condition that is no boolean', () => {
+    expect(
+      invalid({
+        set: { [`${row}/when`]: { var: 'inputs.level.value.qty' } },
+        readings: [level(9, 2)],
+      })
+    ).toEqual({ reason: 'evaluation_failed', rule_id: 'below-min' });
+  });
+
+  test('an action over 16 KiB', () => {
+    const text = (length: number) => {
+      return [{ ...level(9, 2), value: { qty: 2, text: 'é'.repeat(length) } }];
+    };
+    const set = {
+      [`${row}/action`]: { t: { var: 'inputs.level.value.text' } },
+    };
+    expect(invalid({ set, readings: text(8 * 1024) })).toEqual({
+      reason: 'action_too_large',
+      rule_id: 'below-min',
+    });
+  });
+
+  test('a memory outside its schema or its size', () => {
+    const remember = (schema: JsonValue) => {
+      return {
+        '/memory/schema/properties/last': schema,
+        '/memory/initial/last': 1,
+        [`${row}/set`]: { last: { var: 'inputs.level.value.last' } },
+      };
+    };
+    const readings = (last: JsonValue) => {
+      return [{ ...level(9, 2), value: { qty: 2, last } }];
+    };
+    const rule_id = 'below-min';
+    expect(
+      invalid({
+        set: remember({ type: 'integer' }),
+        readings: readings('x'),
+      })
+    ).toEqual({ reason: 'memory_invalid', rule_id });
+    expect(
+      invalid({ set: remember({}), readings: readings('a'.repeat(1024)) })
+    ).toEqual({ reason: 'memory_too_large', rule_id });
+  });
+
+  test('more than 64 streams, only where the rule reads them', () => {
+    const streams = (count: number) => {
+      return Array.from({ length: count }, (_, index) => {
+        return {
+          ...level(3601, 20),
+          observation_id: `o${index}`,
+          stream_id: `s${index}`,
+        };
+      });
+    };
+    const step64 = run({
+      kind: restock,
+      line: ordered(),
+      now: at(3602),
+      readings: streams(64),
+    });
+    expect(decided(step64).reason).toBe('restocked');
+    const step65 = run({
+      kind: restock,
+      line: ordered(),
+      now: at(3602),
+      readings: streams(65),
+    });
+    expect(decided(step65)).toEqual({
+      status: 'CONTROL_INVALID',
+      reason: 'candidates_exceeded',
+      state_to: 'ordered',
+      rule_id: 'restocked',
+    });
+    expect(step65.record.inputs[0]).toMatchObject({
+      status: 'unreadable',
+      chosen: [],
+    });
+    const flood = run({
+      kind: restock,
+      line: ordered(),
+      now: at(3602),
+      readings: streams(200),
+    });
+    expect(flood.record.inputs[0].candidates).toHaveLength(65);
+    // A person never depends on a measurement.
+    const settled = run({
+      kind: restock,
+      line: overdue(),
+      now: at(3700),
+      event: sent('settle', { outcome: 'done', note: 'x' }, 'r'),
+      readings: streams(65),
+    });
+    expect(decided(settled).reason).toBe('settled');
+  });
+
+  test('exactly what fits is no failure', () => {
+    const decide = (args: {
+      set: Record<string, JsonValue>;
+      value: JsonObject;
+    }) => {
+      const kind = accepted(change({ kind: 'restock', set: args.set }));
+      const { record } = run({
+        kind,
+        line: start({ kind, config: RESTOCK_CONFIG }),
+        now: at(10),
+        readings: [{ ...level(9, 2), value: args.value }],
+      });
+      return record.decision.reason;
+    };
+    const action = {
+      [`${row}/action`]: { t: { var: 'inputs.level.value.t' } },
+    };
+    const memory = {
+      '/memory/schema/properties/t': {},
+      '/memory/initial/t': '',
+      [`${row}/set`]: { t: { var: 'inputs.level.value.t' } },
+    };
+    const value = (bytes: number) => {
+      return { qty: 2, t: 'a'.repeat(bytes - '{"t":""}'.length) };
+    };
+    const full = 16 * 1024;
+    expect(decide({ set: action, value: value(full) })).toBe('below_min');
+    expect(decide({ set: action, value: value(full + 1) })).toBe(
+      'action_too_large'
+    );
+    expect(decide({ set: memory, value: value(1024) })).toBe('below_min');
+    expect(decide({ set: memory, value: value(1025) })).toBe(
+      'memory_too_large'
+    );
+    let deep: JsonValue = 1;
+    for (let depth = 0; depth < 64; depth += 1) deep = [deep];
+    expect(decide({ set: action, value: { qty: 2, t: deep } })).toBe(
+      'action_too_large'
+    );
+  });
+
+  test('a subject that names nothing', () => {
+    const set = {
+      '/config/properties/other': { type: 'string' },
+      '/inputs/0/observation/subject': { var: 'config.other' },
+    };
+    const kind = accepted(change({ kind: 'restock', set }));
+    const config = { ...RESTOCK_CONFIG, other: '' };
+    const { record } = run({
+      kind,
+      line: start({ kind, config }),
+      now: at(10),
+    });
+    expect(record.inputs[0].status).toBe('unreadable');
+  });
+
+  test('a query that cannot be asked', () => {
+    const set = {
+      '/config/properties/sha': {},
+      '/inputs/0/observation/revision': { var: 'config.sha' },
+    };
+    expect(invalid({ set, readings: [level(9, 2)] })).toEqual({
+      reason: 'evaluation_failed',
+      rule_id: null,
+    });
+  });
+});
+
+describe('the stop', () => {
+  const stop = { id: 'stop_1' };
+
+  test('holds what acts, and nothing changes', () => {
+    const line = opened();
+    const held = run({
+      kind: restock,
+      line,
+      now: at(10),
+      readings: [level(9, 2)],
+      stop,
+    });
+    expect(decided(held)).toEqual({
+      status: 'HELD',
+      reason: 'stopped',
+      state_to: 'normal',
+      rule_id: 'below-min',
+    });
+    expect(held.action).toBeNull();
+    expect(held.record.stop).toEqual(stop);
+    expect(held.record.decision.action_commit).toBeNull();
+    expect(held.line.memory).toEqual(line.memory);
+    expect(held.line.last_action).toBeNull();
+    expect(held.record.decision.wake_at).toBe(at(3609));
+  });
+
+  test('keeps the deadline of the state, which still ends it', () => {
+    const line = inState(opened(), 'blind');
+    const decide = (now: number) => {
+      return run({
+        kind: restock,
+        line,
+        now: at(now),
+        readings: [level(1, 2)],
+        stop,
+      });
+    };
+    const held = decide(599);
+    expect(decided(held).status).toBe('HELD');
+    expect(held.record.decision.wake_at).toBe(at(600));
+    expect(decided(decide(600)).reason).toBe('sensor_silent');
+  });
+
+  test('holds no evidence, person or wait', () => {
+    const closes = run({
+      kind: restock,
+      line: ordered(),
+      now: at(20),
+      readings: [level(15, 20, 2)],
+      stop,
+    });
+    expect(decided(closes).reason).toBe('restocked');
+  });
+});
+
+describe('when the line wakes', () => {
+  const wakeOf = (args: Parameters<typeof run>[0]) => {
+    return run(args).record.decision.wake_at;
+  };
+
+  test('one second after the state or the memory changes', () => {
+    expect(wakeOf({ kind: restock, line: opened(), now: at(5) })).toBe(at(6));
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/memory/schema/properties/n': { type: 'integer' },
+          '/memory/initial/n': 0,
+          '/machine/states/normal/on/tick/rows/1/set': { n: 7 },
+        },
+      })
+    );
+    const first = run({
+      kind,
+      line: start({ kind, config: RESTOCK_CONFIG }),
+      now: at(5),
+      readings: [level(1, 9)],
+    });
+    expect(first.record.decision.wake_at).toBe(at(6));
+    expect(
+      wakeOf({ kind, line: first.line, now: at(6), readings: [level(1, 9)] })
+    ).toBe(at(3601));
+  });
+
+  test('when a reading of the future comes to pass', () => {
+    const line = overdue();
+    const early = { ...level(4100, 20, 2), observed_at: at(4103) };
+    const raced = { ...level(4103, 20, 2), observed_at: at(4100) };
+    for (const observation of [early, raced]) {
+      const readings = [observation];
+      const before = run({ kind: restock, line, now: at(4101), readings });
+      expect(before.record.inputs[0]).toMatchObject({
+        status: 'missing',
+        chosen: [],
+        candidates: [{ observation_id: 'obs_2' }],
+      });
+      expect(before.record.decision.wake_at).toBe(at(4103));
+      const then = run({ kind: restock, line, now: at(4103), readings });
+      expect(decided(then).reason).toBe('restocked');
+    }
+  });
+
+  test('when an answer about the time that it keeps may change', () => {
+    const late: JsonValue = {
+      '>=': [{ var: 'now' }, { time_add: [{ var: 'memory.entered_at' }, 100] }],
+    };
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/memory/schema/properties/late': {},
+          '/memory/initial/late': false,
+          '/machine/states/normal/on/tick/rows/1/set': { late },
+        },
+      })
+    );
+    const line = start({ kind, config: RESTOCK_CONFIG });
+    const readings = [level(1, 9)];
+    expect(wakeOf({ kind, line, now: at(10), readings })).toBe(at(100));
+  });
+
+  test('when a refusal compares with the time', () => {
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/machine/states/blind/on/tick/refuse': [
+            {
+              id: 'early',
+              when: {
+                '<': [
+                  { var: 'now' },
+                  { time_add: [{ var: 'memory.entered_at' }, 100] },
+                ],
+              },
+              reason: 'in_review',
+            },
+          ],
+        },
+      })
+    );
+    const line = inState(start({ kind, config: RESTOCK_CONFIG }), 'blind');
+    const readings = [level(1, 2)];
+    expect(wakeOf({ kind, line, now: at(10), readings })).toBe(at(100));
+    expect(run({ kind, line, now: at(100), readings }).action).not.toBeNull();
+  });
+
+  test('not for a deadline that already passed', () => {
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: { '/inputs/0/max_age': 5 },
+      })
+    );
+    const line = inState(start({ kind, config: RESTOCK_CONFIG }), 'blind');
+    const readings = [level(1, 2)];
+    expect(wakeOf({ kind, line, now: at(10), readings })).toBe(at(600));
+  });
+
+  test('at the first of the deadlines, and never in under a second', () => {
+    const line = ordered();
+    expect(wakeOf({ kind: restock, line, now: at(20) })).toBe(at(3610));
+    expect(wakeOf({ kind: restock, line, now: at(3609.5) })).toBe(at(3610.5));
+    const short = { ...level(15, 2, 2), valid_until: at(300) };
+    const settled = { ...line, last_settle: null };
+    expect(
+      wakeOf({ kind: restock, line: settled, now: at(20), readings: [short] })
+    ).toBe(at(300));
+  });
+
+  test('never, when nothing can change by time alone', () => {
+    expect(
+      wakeOf({ kind: restock, line: overdue(), now: at(4000) })
+    ).toBeNull();
+  });
+
+  test('when a comparison with the time may change its answer', () => {
+    const later: JsonValue = { time_add: [{ var: 'memory.entered_at' }, 100] };
+    const guarded: JsonValue = {
+      and: [
+        { '==': [{ var: 'inputs.level.status' }, 'ok'] },
+        { '>': [{ var: 'inputs.level.value.at' }, { var: 'now' }] },
+      ],
+    };
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/machine/states/review_overdue/on/tick/rows/0/when': true,
+          '/machine/states/review_overdue/confirm/tick/0/when': {
+            or: [guarded, { '>': [{ var: 'now' }, later] }],
+          },
+        },
+      })
+    );
+    const line = inState(
+      start({ kind, config: RESTOCK_CONFIG }),
+      'review_overdue'
+    );
+    expect(wakeOf({ kind, line, now: at(50) })).toBe(at(100));
+    const other = [{ ...level(1, 0), value: { at: 'x', qty: 1 } }];
+    const compared = `/machine/states/review_overdue/confirm/tick/0/when`;
+    const failing = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          [compared]: {
+            or: [
+              {
+                and: [
+                  { is_null: [{ var: 'inputs.level.status' }] },
+                  {
+                    '>': [
+                      { var: 'now' },
+                      { time_add: [{ var: 'inputs.level.value.at' }, 1] },
+                    ],
+                  },
+                ],
+              },
+              { '>': [{ var: 'now' }, later] },
+            ],
+          },
+        },
+      })
+    );
+    expect(wakeOf({ kind: failing, line, now: at(50), readings: other })).toBe(
+      at(100)
+    );
+    // Still false at the very time it compares with.
+    expect(wakeOf({ kind, line, now: at(100) })).toBe(at(101));
+    expect(decided(run({ kind, line, now: at(100.001) })).reason).toBe(
+      'restocked'
+    );
+  });
+});
+
+describe('close', () => {
+  const close = sent('close', null, 'p');
+
+  test('ends the line and leaves the memory', () => {
+    const line = opened();
+    const result = run({ kind: restock, line, now: at(5), event: close });
+    expect(result.record.decision).toEqual({
+      status: 'CLOSED',
+      reason: 'closed',
+      state_from: 'normal',
+      state_to: 'normal',
+      rule_id: null,
+      action_commit: null,
+      wake_at: null,
+    });
+    expect(result.line.memory).toEqual(line.memory);
+  });
+
+  test('is refused with an action open', () => {
+    expect(() => {
+      return run({ kind: restock, line: ordered(), now: at(20), event: close });
+    }).toThrow('an open action');
+  });
+});
+
+describe('the record', () => {
+  const first = () => {
+    return run({
+      kind: restock,
+      line: opened(),
+      now: at(10),
+      event: sent('settle', { outcome: 'done', note: 'secret' }, 'ana'),
+      readings: [level(9, 9)],
+      seen: { stream_m: 1, stream_z: 4 },
+    });
+  };
+
+  test('commits to what somebody wrote or is, and shows none of it', () => {
+    const { record, line } = first();
+    const { event, principal } = record;
+    expect(Object.keys(record).sort()).toEqual([
+      'decision',
+      'digest',
+      'evaluated_at',
+      'event',
+      'generation',
+      'inputs',
+      'line_id',
+      'memory_commit',
+      'prev',
+      'principal',
+      'request_digest',
+      'seen',
+      'stop',
+      'versions',
+    ]);
+    expect(event).toEqual({
+      id_commit: commit({ value: 'settle-ana', salt: SALTS.event_id }),
+      type: 'settle',
+      input_commit: commit({
+        value: { outcome: 'done', note: 'secret' },
+        salt: SALTS.input,
+      }),
+      cause: null,
+    });
+    expect(principal).toEqual({
+      kind: 'human',
+      commit: commit({
+        value: {
+          type: 'user',
+          id: 'ana',
+          identity: 'user:ana',
+          acts_for: null,
+        },
+        salt: SALTS.principal,
+      }),
+    });
+    expect(record.versions).toEqual({
+      control: 'control/1',
+      kind: { key: 'restock', version: 1, digest: line.kind_digest },
+      config_digest: line.config_digest,
+    });
+    expect(record.memory_commit).toBe(
+      commit({ value: line.memory, salt: SALTS.memory })
+    );
+    expect(record.inputs[0].candidates).toEqual([
+      {
+        observation_id: 'obs_1',
+        stream_seq: 1,
+        value_commit: 'sha256s:value',
+        observer: { kind: 'service', commit: 'sha256s:observer' },
+        withdrawn_by: null,
+      },
+    ]);
+    expect(record.seen).toEqual({ stream_m: 1, stream_z: 4 });
+    expect(JSON.stringify(record)).not.toMatch(/secret|ana|qty/);
+  });
+
+  test('commits to the action it decided', () => {
+    const { record, action } = run({
+      kind: { ...restock, version: 7 },
+      line: opened(),
+      now: at(10),
+      readings: [level(9, 2)],
+    });
+    expect(record.decision.action_commit).toBe(
+      commit({ value: action, salt: SALTS.action })
+    );
+    expect(record.versions.kind.version).toBe(7);
+  });
+
+  test('a clock has no event id', () => {
+    const { record } = run({ kind: restock, line: opened(), now: at(1) });
+    expect(record.event).not.toHaveProperty('id_commit');
+  });
+
+  test('follows the genesis, then the record before it', () => {
+    const line = opened();
+    expect(line.head).toBe(
+      genesis({
+        line_id: line.line_id,
+        kind_digest: line.kind_digest,
+        control: 'control/1',
+        config_digest: line.config_digest,
+        created_at: OPENED,
+      })
+    );
+    const one = run({ kind: restock, line, now: at(1) });
+    const two = run({ kind: restock, line: one.line, now: at(2) });
+    expect(one.record).toMatchObject({ generation: 1, prev: line.head });
+    expect(two.record).toMatchObject({
+      generation: 2,
+      prev: one.record.digest,
+    });
+    expect(recordDigest(two.record)).toBe(two.record.digest);
+    expect(recordDigest({ ...two.record, evaluated_at: at(3) })).not.toBe(
+      two.record.digest
+    );
+  });
+
+  test('the same arguments give the same bytes, and change none of them', () => {
+    const args = {
+      kind: restock,
+      line: opened(),
+      event: tick,
+      candidates: { level: [level(9, 2), { ...level(8, 3), stream_id: 'b' }] },
+      seen: { stream_m: 1 },
+      stop: null,
+      now: at(10),
+      salts: SALTS,
+    };
+    const before = JSON.stringify(args);
+    expect(JSON.stringify(step(args))).toBe(JSON.stringify(step(args)));
+    expect(JSON.stringify(args)).toBe(before);
+  });
+});
+
+describe('what the host owes', () => {
+  test.each([
+    ['', 1],
+    ['a', 0],
+    ['a'.repeat(256), 0],
+    ['a'.repeat(257), 1],
+    ['\ud800', 1],
+  ])('reads the id of an event', (id, problems) => {
+    const input = { note: 'x' };
+    expect(
+      eventProblems({ kind: restock, id, type: 'resolve', input })
+    ).toHaveLength(problems);
+  });
+
+  test('an input it accepted never makes the step throw', () => {
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: { '/events/resolve/input/properties/note': {} },
+      })
+    );
+    const nested = (levels: number): JsonObject => {
+      let note: JsonValue = 1;
+      for (let depth = 1; depth < levels; depth += 1) note = [note];
+      return { note };
+    };
+    const line = start({ kind, config: RESTOCK_CONFIG });
+    const problems = (input: JsonValue) => {
+      return eventProblems({ kind, id: 'e', type: 'resolve', input });
+    };
+    expect(problems(nested(63))).toEqual([]);
+    run({ kind, line, now: at(1), event: sent('resolve', nested(63), 'r') });
+    expect(problems(nested(64))).toHaveLength(1);
+    const sized = (bytes: number) => {
+      return { note: 'a'.repeat(bytes - '{"note":""}'.length) };
+    };
+    expect(problems(sized(16 * 1024))).toEqual([]);
+    expect(problems(sized(16 * 1024 + 1))).toHaveLength(1);
+  });
+
+  test.each<[string, Partial<Parameters<typeof run>[0]>, string]>([
+    ['a time in another form', { now: '2026-01-01T10:00:01Z' }, 'time'],
+    [
+      'a reading with a time in another form',
+      { readings: [{ ...level(1, 1), valid_until: '2026-01-02' }] },
+      'time',
+    ],
+    ['an id nobody can write', { event: { ...tick, id: '\ud800' } }, 'id'],
+    ['an event nobody declared', { event: { ...tick, type: 'x' } }, 'x'],
+    [
+      'an input the event refuses',
+      { event: sent('resolve', { note: 1 }, 'r') },
+      '/note',
+    ],
+    [
+      'an input for an event that takes none',
+      { event: { ...tick, input: {} } },
+      'no input',
+    ],
+    [
+      'an input over 16 KiB',
+      { event: sent('resolve', { note: 'é'.repeat(9000) }, 'r') },
+      '16384',
+    ],
+  ])('throws for %s', (_name, edit, message) => {
+    expect(() => {
+      return run({ kind: restock, line: opened(), now: at(10), ...edit });
+    }).toThrow(message);
+  });
+});
