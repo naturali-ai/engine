@@ -6,6 +6,7 @@ import { notFound } from '../errors';
 import { openApprovalDecision } from './decisionApprovals';
 import { registerDecisionSettledHandler } from './decisionHeldWork';
 import { type DecisionRow } from './decisionRecord';
+import { pinCallerActorToolContext } from './generationAttribution';
 import { claimIdempotencyKey } from './idempotencyClaim';
 import { loggableError } from './loggableError';
 import { getOrchestrationQueueDriver } from './orchestration-queue-drivers';
@@ -680,6 +681,9 @@ export type StartOrchestrationRunArgs = {
   // before its first node executes, so a key that could not become a header has
   // to be rejected while the caller is still listening.
   toolContext?: Record<string, string>;
+  // The actor the run's tool calls serve, checked in the orchestration's
+  // project as `POST /tools/{tool_id}/call` checks it, then pinned into the bag.
+  actorId?: unknown;
   // Caller-owned annotations stored on the run and returned verbatim.
   // Never merged into run state, so a graph's `input_schema` stays free to
   // reject anything that is not part of the run's business payload.
@@ -707,6 +711,29 @@ export type StartOrchestrationRunArgs = {
   runId?: string;
 };
 
+/**
+ * A `tool` node calls the tool with the run's bag and no generation in
+ * between, so the reserved identity keys are stripped before the row is
+ * written, and the actor the caller names is pinned back after its check.
+ */
+const acceptRunToolContext = async (args: {
+  toolContext?: Record<string, string>;
+  actorId?: unknown;
+  projectId: number;
+  authority: WorkAuthority | null;
+  caller: AuthUser | undefined;
+}): Promise<Record<string, string> | undefined> => {
+  const accepted = await acceptStoredToolContext({
+    toolContext: args.toolContext,
+    secretRefs: 'verbatim',
+  });
+  return pinCallerActorToolContext({
+    ...args,
+    actorId: args.actorId,
+    toolContext: accepted,
+  });
+};
+
 export const startOrchestrationRun = async (
   args: StartOrchestrationRunArgs
 ): Promise<StartedOrchestrationRun> => {
@@ -715,19 +742,15 @@ export const startOrchestrationRun = async (
     wait: args.wait,
   });
 
-  // A `tool` node calls the tool with the run's bag and no generation in
-  // between, so the reserved identity keys are stripped before the row is
-  // written rather than at a chokepoint this path does not pass.
-  const toolContext = await acceptStoredToolContext({
-    toolContext: args.toolContext,
-    secretRefs: 'verbatim',
-  });
-
   const orch = await findOrchestrationForStartRun({
     orchestrationPublicId: args.orchestrationPublicId,
     projectIds: args.projectIds,
     authority: args.authority,
     caller: args.caller,
+  });
+  const toolContext = await acceptRunToolContext({
+    ...args,
+    projectId: orch.projectId as number,
   });
   const { effectiveProjectId, effectiveProjectIds } =
     resolveStartRunProjectScope({

@@ -42,6 +42,9 @@ export type NestedRunStarter = (args: {
   // The parent run's `tool_context`, inherited by the child so an agent several
   // levels down still calls its tools with the caller's context.
   toolContext?: Record<string, string>;
+  // The actor the child serves: the parent's, or the one a loop item names.
+  // Stated by every starter, since the stored bag drops it on the way in.
+  actorId: string | undefined;
   wait: boolean;
   // Stamped on the child so a parent's cost roll-up reaches the work it
   // ordered. Deliberately outside the public contract: parentage is recorded by

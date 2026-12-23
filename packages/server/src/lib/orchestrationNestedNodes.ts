@@ -9,6 +9,7 @@
  * `contextKeys` below.
  */
 import { DomainError } from '../errors';
+import { requireCallerActor } from './generationAttribution';
 import { applyInputMapping } from './jsonLogicMapping';
 import {
   type LoopItemError,
@@ -25,7 +26,7 @@ import {
 import { requireNodeField } from './orchestrationNodeFields';
 import type { NodeExecutionResult } from './orchestrationNodeTypes';
 import type { LoopItemErrorMode, OrchestrationNode } from './orchestrations';
-import { filterToolContext } from './toolContext';
+import { filterToolContext, servedActorId } from './toolContext';
 import type { WorkAuthority } from './workAuthority';
 
 const resolveLoopCollection = (args: {
@@ -162,6 +163,7 @@ const runLoopBatches = async (args: {
           authority,
           // Narrowed by `contextKeys`, then overlaid by `itemToolContext`.
           toolContext: start.toolContext,
+          actorId: start.actorId,
           // Every item's run is attributable to the node that fanned it out, so
           // the loop's real cost is the sum of its children.
           parent,
@@ -182,6 +184,43 @@ const runLoopBatches = async (args: {
   return runs;
 };
 
+/**
+ * An item naming an actor other than the run's is checked before any child
+ * starts, so under `collect` an unknown one fails its item alone.
+ */
+const checkItemActors = async (args: {
+  starts: LoopItemStart[];
+  itemErrors: LoopItemError[];
+  runActorId: string | undefined;
+  projectId: number;
+  authority: WorkAuthority | null;
+}): Promise<{ starts: LoopItemStart[]; itemErrors: LoopItemError[] }> => {
+  const starts: LoopItemStart[] = [];
+  const itemErrors = [...args.itemErrors];
+  for (const start of args.starts) {
+    if (start.actorId === undefined || start.actorId === args.runActorId) {
+      starts.push(start);
+      continue;
+    }
+    try {
+      await requireCallerActor({
+        actorId: start.actorId,
+        projectId: args.projectId,
+        authority: args.authority,
+      });
+      starts.push(start);
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error;
+      itemErrors.push({
+        index: start.index,
+        code: error.code,
+        message: error.message,
+      });
+    }
+  }
+  return { starts, itemErrors };
+};
+
 export const executeLoopNode = async (args: {
   node: OrchestrationNode;
   state: Record<string, unknown>;
@@ -198,16 +237,25 @@ export const executeLoopNode = async (args: {
   const collectionPath = node.collection ?? 'state.items';
   const parallelism = node.parallelism ?? 5;
   const onItemError = node.onItemError ?? 'fail';
-  const { starts, itemErrors } = resolveLoopItemStarts({
+  const runActorId = servedActorId(toolContext);
+  const resolved = resolveLoopItemStarts({
     items: resolveLoopCollection({ collectionPath, state }),
     itemVariable: loopItemVariable(node),
     inputMapping: node.inputMapping,
     itemToolContext: node.itemToolContext,
+    itemActorId: node.itemActorId,
     state,
     inherited: filterToolContext({
       toolContext,
       contextKeys: node.contextKeys,
     }),
+    inheritedActorId: runActorId,
+  });
+  const { starts, itemErrors } = await checkItemActors({
+    ...resolved,
+    runActorId,
+    projectId: projectIds[0],
+    authority,
   });
   const [firstError] = itemErrors;
   if (firstError && onItemError === 'fail') {
@@ -255,6 +303,7 @@ export const executeSubOrchestrationNode = async (args: {
       toolContext,
       contextKeys: node.contextKeys,
     }),
+    actorId: servedActorId(toolContext),
     // The child is this node's work: its spend rolls up to this run.
     parent: { runId: runPublicId, nodeId: node.id, runDepth: args.runDepth },
     // Driven to a resting point: a settled child feeds this node's artifact,

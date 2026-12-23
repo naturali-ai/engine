@@ -657,6 +657,11 @@ export const ERROR_CODES = {
     description:
       "A `loop` node's `item_tool_context` value evaluated to something other than a string or `null` for an item, so that item's child run could not be given a `tool_context`. Under `on_item_error: fail` the node fails before any child starts; under `collect` the item's entry in `results` carries this code.",
   },
+  LOOP_ITEM_ACTOR_INVALID: {
+    httpStatus: 422,
+    description:
+      "A `loop` node's `item_actor_id` evaluated to something other than a string or `null` for an item, so that item's child run could not name an actor. Under `on_item_error: fail` the node fails before any child starts; under `collect` the item's entry in `results` carries this code.",
+  },
   ORCHESTRATION_RUN_DEPTH_LIMIT: {
     httpStatus: 409,
     description:

@@ -3,7 +3,8 @@
  * item }` plus `input_mapping` over the parent state with the item under
  * `item_variable`; and its `tool_context`, the inherited bag with
  * `item_tool_context` (JSON Logic over `{ <item_variable>: item, state }`)
- * laid over it.
+ * laid over it; and the actor it serves, `item_actor_id` (JSON Logic over the
+ * same scope) or, where that is absent or `null`, the run's own.
  */
 import createDebug from 'debug';
 
@@ -27,6 +28,8 @@ export type LoopItemStart = {
   item: unknown;
   input: Record<string, unknown>;
   toolContext?: Record<string, string>;
+  /** The actor the child serves; validated when its run starts. */
+  actorId: string | undefined;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {
@@ -105,6 +108,23 @@ const toItemError = (args: {
   };
 };
 
+const resolveItemActorId = (args: {
+  scope: Record<string, unknown>;
+  itemActorId?: unknown;
+  inherited: string | undefined;
+}): string | undefined => {
+  if (args.itemActorId === undefined) return args.inherited;
+  const value = evaluateLogic(args.itemActorId, args.scope);
+  if (value === null || value === undefined) return args.inherited;
+  if (typeof value !== 'string') {
+    throw new DomainError(
+      'LOOP_ITEM_ACTOR_INVALID',
+      `item_actor_id evaluated to ${JSON.stringify(value)}; an actor id must be a string, or null to keep the run's actor.`
+    );
+  }
+  return value;
+};
+
 const resolveItemToolContext = (args: {
   scope: Record<string, unknown>;
   itemToolContext?: Record<string, unknown>;
@@ -127,8 +147,10 @@ export const resolveLoopItemStarts = (args: {
   itemVariable: string;
   inputMapping?: Record<string, unknown>;
   itemToolContext?: Record<string, unknown>;
+  itemActorId?: unknown;
   state: Record<string, unknown>;
   inherited?: Record<string, string>;
+  inheritedActorId: string | undefined;
 }): { starts: LoopItemStart[]; itemErrors: LoopItemError[] } => {
   const { items, itemVariable, inputMapping, itemToolContext, state } = args;
   const starts: LoopItemStart[] = [];
@@ -139,12 +161,18 @@ export const resolveLoopItemStarts = (args: {
         ...applyInputMapping(inputMapping, { ...state, [itemVariable]: item }),
         [itemVariable]: item,
       };
+      const scope = { [itemVariable]: item, state };
       const toolContext = resolveItemToolContext({
-        scope: { [itemVariable]: item, state },
+        scope,
         itemToolContext,
         inherited: args.inherited,
       });
-      starts.push({ index, item, input, toolContext });
+      const actorId = resolveItemActorId({
+        scope,
+        itemActorId: args.itemActorId,
+        inherited: args.inheritedActorId,
+      });
+      starts.push({ index, item, input, toolContext, actorId });
     } catch (error) {
       itemErrors.push(toItemError({ index, error }));
     }

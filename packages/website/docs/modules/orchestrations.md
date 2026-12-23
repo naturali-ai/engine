@@ -112,7 +112,7 @@ A record holds external I/O only (resolved input, returned artifact) and no gene
 | `knowledge`    | Searches a knowledge source via the [Knowledge](./knowledge.md) module. Uses `input_mapping` with `query` and optional `memoryStoreIds`. |
 | `condition`    | Evaluates a JSON Logic rule and emits a string label. Downstream edges use `condition: "<label>"` to select the active branch.      |
 | `decision`     | Opens a [decision](./deciders.md) on a decider, on inline `questions` with an `answerer`, or on a `proposed_action` a person approves. A machine's answer continues the run; a person's leaves it `awaiting_input` until the answer or expiry. See [Decision Nodes](#decision-nodes). |
-| `loop`         | Iterates a state collection, running a sub-orchestration per item. Uses `orchestration_id`, `collection`, `item_variable`, `input_mapping`, `parallelism`, `on_item_error`, `context_keys` and `item_tool_context`. See [Loops](#loops-collection-iteration). |
+| `loop`         | Iterates a state collection, running a sub-orchestration per item. Uses `orchestration_id`, `collection`, `item_variable`, `input_mapping`, `parallelism`, `on_item_error`, `context_keys`, `item_tool_context` and `item_actor_id`. See [Loops](#loops-collection-iteration). |
 | `poll`         | Calls a tool on an interval until a JSON Logic exit condition on the response holds. Uses `tool_id`, `exit_condition`, and `interval`. See [Polling](#polling). |
 | `delay`        | Waits for a fixed `duration`, then continues. Accepts `5s`/`5m`/`2h`/`500ms` or ISO 8601 (`PT5S`).                                   |
 | `emit_event`   | Emits an internal event of type `event_type` carrying the `input_mapping` result as the event `data`. See [Emitting events](#emitting-events). |
@@ -197,6 +197,7 @@ A `loop` node runs a **sub-orchestration once per item** of an array in run stat
 | `on_item_error` | `fail` | `fail` fails the node on the first item whose run settles `failed`, `cancelled` or `expired`. `collect` records that item in `results` and carries on |
 | `context_keys` | `null` | Allowlist of the run's `tool_context` keys each child inherits; `null` hands down the whole bag, `[]` none. See [Narrowing what a child run inherits](#narrowing-what-a-child-run-inherits) |
 | `item_tool_context` | — | Per-item `tool_context` keys for each child, as JSON Logic over the item. See [Per-item tool context](#per-item-tool-context) |
+| `item_actor_id` | — | The actor each child serves, as JSON Logic over the item. See [The actor a run serves](#the-actor-a-run-serves) |
 
 Artifact: `{ results: [...], failed_count }`, one entry per item in order, each the sub-run's `output`. A graph with a `loop` node is exempt from [cycle detection](#static-validation).
 
@@ -953,6 +954,31 @@ curl -X POST https://api.example.com/api/v1/orchestration-runs \
 ```
 
 A run carrying `{"ocaToken": "…", "tenant": "acme"}` hands that child `tenant` only. Rules match the tool-level allowlist: omitted inherits everything, `[]` nothing, matching is case-insensitive (an entry names a header), and an entry outside the header-name grammar is `400 INVALID_TOOL_CONTEXT_KEY` at write time. A child re-derives `session_id`, `actor_id` and `actor_external_id` per generation regardless of the list.
+
+#### The actor a run serves
+
+`actor_id` on [`POST /api/v1/orchestration-runs`](/docs/api/orchestrations/start-orchestration-run) names the actor the run's tool calls serve, as `actor_id` on a [direct tool call](tools.md) does: every `tool` and `poll` node, and every `loop` / `sub_orchestration` child, receives `actor_id` and `actor_external_id` as tool context keys, so a `{{context:actor_id}}` header or preset resolves to it. `context_keys` never narrows it away.
+
+| Refusal | When |
+| --- | --- |
+| `400 ACTOR_NOT_FOUND` | The actor is unknown or belongs to another project than the orchestration's |
+| `403 FORBIDDEN` | The caller lacks `actors:GetActor` on the actor |
+| `400 VALIDATION_FAILED` | `actor_id` is not a string |
+
+No run is created on a refusal. `actor_id` inside `tool_context` stays stripped; a run naming no actor gives its tools none.
+
+On a `loop`, `item_actor_id` names each child's actor: JSON Logic over `{ <item_variable>: <item>, "state": <run state> }`, as `item_tool_context` is. `null` keeps the run's actor for that item. A value that is not a string or `null` fails the item with `LOOP_ITEM_ACTOR_INVALID`, and an actor the run's authority cannot read with `ACTOR_NOT_FOUND` or `FORBIDDEN`, before any child starts: under `fail` the node fails; under `collect` the item's entry in `results` carries the error.
+
+```json
+{
+  "id": "read_each_user",
+  "type": "loop",
+  "orchestration_id": "orch_readPosts",
+  "collection": "state.users",
+  "item_variable": "user",
+  "item_actor_id": { "var": "user.actor_id" }
+}
+```
 
 ### Run Metadata
 

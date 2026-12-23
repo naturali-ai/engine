@@ -263,6 +263,7 @@ orchestrationsRouter.post('/orchestration-runs', async (ctx: Context) => {
     orchestration_id?: unknown;
     input?: unknown;
     tool_context?: unknown;
+    actor_id?: unknown;
     metadata?: unknown;
     wait?: unknown;
   };
@@ -296,6 +297,7 @@ orchestrationsRouter.post('/orchestration-runs', async (ctx: Context) => {
     // Persisted on the run, not borrowed from this request: the run's later
     // drives (a worker, a wake, a resume) have no request to read it from.
     toolContext,
+    actorId: body.actor_id,
     // The caller's own label for this run. Stored beside `input`, never merged
     // into run state.
     metadata,
