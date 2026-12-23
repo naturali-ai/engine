@@ -24,7 +24,6 @@ const TEST_SEAMS = [
   'packages/postgresdb/src/migrations/pendingContractions.ts PENDING_CONTRACTIONS',
   'packages/server/src/lib/aiProviderModels.ts isModelListingSupported',
   'packages/server/src/lib/builtinActionCatalog.ts resetBuiltinActionCatalog',
-  'packages/server/src/lib/channelInbound.ts openSocketSession',
   'packages/server/src/lib/channelRegistry.ts builtInChannelKinds',
   'packages/server/src/lib/channelRegistry.ts registerChannelKind',
   'packages/server/src/lib/documentIngestionWorker.ts drainIngestionOnce',

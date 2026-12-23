@@ -9,6 +9,7 @@ import { startAuditRetentionScheduler } from './lib/auditScheduler';
 import { stopOnSignal } from './lib/backgroundStop';
 import { loadBootConfigOrExit } from './lib/bootConfig';
 import { startChannelRetentionScheduler } from './lib/channelRetention';
+import { startChannelSocketWorker } from './lib/channelSocketWorker';
 import { startContentRetentionScheduler } from './lib/contentRetentionScheduler';
 import { startDecisionsScheduler } from './lib/decisionsScheduler';
 import { startEvalReaper } from './lib/evaluationWorker';
@@ -66,6 +67,9 @@ const startServer = async () => {
     // dedicated worker fleet.
     startOrchestrationWorker();
     startQueueWorker();
+    // Holds the connection of each channel that receives on a socket and that
+    // no other process holds.
+    startChannelSocketWorker();
     // Start the trigger scheduler so due schedule triggers fire (including
     // occurrences whose next_fire_at elapsed while the server was down).
     startTriggerScheduler();

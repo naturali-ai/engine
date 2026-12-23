@@ -82,7 +82,11 @@ const surfaceOf = (args: { definition: ChannelDefinition; name: string }) => {
 };
 
 test('this deployment connects neither', () => {
-  expect(listChannelDefinitions()).toEqual([]);
+  const connected = listChannelDefinitions().map(({ kind }) => {
+    return kind;
+  });
+  expect(connected).not.toContain('slack');
+  expect(connected).not.toContain('telegram');
 });
 
 describe('slack', () => {
@@ -147,6 +151,7 @@ describe('slack', () => {
         channel: CHANNEL,
         target,
         text: 'Hello',
+        part: 0,
         answers: null,
       })
     ).toEqual([
@@ -272,6 +277,7 @@ describe('telegram', () => {
         channel: CHANNEL,
         target: { place: '-100', thread: '12' },
         text: 'a',
+        part: 0,
         answers: null,
       })
     ).toEqual([
@@ -282,6 +288,7 @@ describe('telegram', () => {
         channel: CHANNEL,
         target: { place: '-100', thread: '' },
         text: 'a',
+        part: 0,
         answers: null,
       })
     ).toEqual([{ chat_id: '-100', text: 'a', parse_mode: 'HTML' }]);

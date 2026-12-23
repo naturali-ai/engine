@@ -26,6 +26,7 @@ import {
   type MappedChannel,
   throwOnConnected,
 } from './channels';
+import { connectionFingerprint, storedState } from './channelSocketSession';
 import type { Transaction } from './dbTransaction';
 import { getProjectOrThrow } from './projects';
 import { stableDigest } from './stableDigest';
@@ -47,6 +48,8 @@ export type ChannelImport = {
   projectId: string;
   kind: string;
   connection: ChannelConnectionFields;
+  /** Where the socket session the other system held goes on from. */
+  resumeState: Record<string, unknown> | null;
   default: ChannelDefaultBody;
   maxContextMessages: number | null;
   sessionInactivityTtlSeconds: number | null;
@@ -204,6 +207,29 @@ const writeChannel = async (args: {
   }
 };
 
+/** Where the channel's socket resumes, in place of what was stored. */
+const writeResumeState = async (args: {
+  channelDbId: number;
+  connection: ChannelConnectionFields;
+  resumeState: Record<string, unknown> | null;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { channelDbId: channelId, connection, transaction } = args;
+  const { config, credentials } = connection;
+  const resumeState =
+    args.resumeState &&
+    storedState({
+      fingerprint: connectionFingerprint({ config, credentials }),
+      state: args.resumeState,
+    });
+  await db.ChannelConnection.destroy({ where: { channelId }, transaction });
+  if (!resumeState) return;
+  await db.ChannelConnection.create(
+    { channelId, resumeState },
+    { transaction }
+  );
+};
+
 /** All of the import is stored or none of it; sent again, it leaves the same. */
 export const importChannel = async (
   args: ChannelImport
@@ -248,6 +274,12 @@ export const importChannel = async (
       projectId,
       kind,
       columns,
+      transaction,
+    });
+    await writeResumeState({
+      channelDbId,
+      connection: args.connection,
+      resumeState: args.resumeState,
       transaction,
     });
     await writeRouting({

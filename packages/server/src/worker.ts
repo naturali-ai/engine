@@ -6,6 +6,7 @@ import { app } from './app';
 import { initializeDatabase, logDatabaseConnectionError } from './db';
 import { stopOnSignal } from './lib/backgroundStop';
 import { loadBootConfigOrExit } from './lib/bootConfig';
+import { startChannelSocketWorker } from './lib/channelSocketWorker';
 import { startEvalReaper } from './lib/evaluationWorker';
 import { startOrchestrationScheduler } from './lib/orchestrationScheduler';
 import { startOrchestrationWorker } from './lib/orchestrationWorker';
@@ -17,7 +18,8 @@ const log = createDebug('naturali-engine:worker');
 /**
  * Standalone worker entrypoint: the scheduler tick (which enqueues
  * `wake`/`continue` tasks for due and orphaned runs) and the queue worker (which
- * claims and drives every queue's items), with no HTTP listener.
+ * claims and drives every queue's items), and the sockets channels receive on,
+ * with no HTTP listener.
  *
  * Orchestration concurrency is capped per process via
  * `ORCHESTRATION_WORKER_CONCURRENCY`; a fleet of P workers bounds it at
@@ -37,6 +39,7 @@ const startWorker = async () => {
     startOrchestrationWorker();
     startEvalReaper();
     startQueueWorker();
+    startChannelSocketWorker();
     log('startWorker: queue worker running');
   } catch (error) {
     logDatabaseConnectionError(error);

@@ -1,12 +1,16 @@
 import { DomainError } from '../errors';
 import type { ChannelDefinition } from './channelDefinition';
+import { discordChannel } from './discordChannel';
 import { whatsappChannel } from './whatsappChannel';
 
 /**
  * Every kind of channel the server has: the one place that lists them
  * (`tests/harness/channelKinds.test.mjs`).
  */
-const CHANNEL_DEFINITIONS: readonly ChannelDefinition[] = [whatsappChannel];
+const CHANNEL_DEFINITIONS: readonly ChannelDefinition[] = [
+  discordChannel,
+  whatsappChannel,
+];
 
 const definitions = new Map<string, ChannelDefinition>(
   CHANNEL_DEFINITIONS.map((definition) => {

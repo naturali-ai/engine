@@ -1,5 +1,4 @@
-import { type ChildProcess, spawn } from 'node:child_process';
-import path from 'node:path';
+import type { ChildProcess } from 'node:child_process';
 
 import { db } from 'src/db';
 import { builtInChannelKinds } from 'src/lib/channelRegistry';
@@ -8,10 +7,18 @@ import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 import {
   outcomesOf,
   postsOf,
-  sendHook,
   settledOutcomes,
+  tell,
 } from '../../fixtures/channels/channelFlow';
 import { setupChannelProject } from '../../fixtures/channels/connectedKinds';
+import {
+  killWorker,
+  startWorker,
+} from '../../fixtures/channels/crashWorkerProcess';
+import {
+  type DiscordServer,
+  startDiscordServer,
+} from '../../fixtures/channels/discordServer';
 import { registerFixtureKinds } from '../../fixtures/channels/fixtureKinds';
 import { KIND_DRIVERS } from '../../fixtures/channels/kindDrivers';
 import {
@@ -24,7 +31,6 @@ import {
   type StubChatProvider,
   stubCompletion,
 } from '../../fixtures/stubChatProvider';
-import { readTestDatabaseConnection } from '../../testDatabase';
 
 /**
  * A worker is killed with `SIGKILL`, no cleanup, while it holds one
@@ -33,8 +39,6 @@ import { readTestDatabaseConnection } from '../../testDatabase';
  * where it waits on the model or the provider by one that never answers, so no
  * production code knows of it.
  */
-
-const SERVER_DIR = path.join(__dirname, '../../../..');
 
 /** Who is held at each step, by the text they write. */
 const PEOPLE = {
@@ -57,6 +61,7 @@ const STEPS = Object.keys(PEOPLE) as Step[];
 
 let project: Awaited<ReturnType<typeof setupChannelProject>>;
 let model: StubChatProvider;
+let discord: DiscordServer;
 let provider: Awaited<ReturnType<typeof startProviderServer>>;
 let disconnect: () => void;
 /** Whether the model and the provider leave their step's request unanswered. */
@@ -86,54 +91,10 @@ const backends = async (): Promise<number[]> => {
   });
 };
 
-const startWorker = async (): Promise<ChildProcess> => {
-  const connection = readTestDatabaseConnection();
-  const [{ name }] = await query('SELECT current_database() AS name');
-  const worker = spawn(
-    process.execPath,
-    [
-      '--import',
-      'tsx',
-      path.join(SERVER_DIR, 'tests/unit/fixtures/channels/crashWorker.ts'),
-    ],
-    {
-      cwd: SERVER_DIR,
-      env: {
-        ...process.env,
-        TSX_TSCONFIG_PATH: path.join(SERVER_DIR, 'tests/tsconfig.json'),
-        CHANNEL_WORKER_DISABLED: 'false',
-        CRASH_PROVIDER_URL: provider.url,
-        DATABASE_HOST: connection.host,
-        DATABASE_PORT: String(connection.port),
-        DATABASE_NAME: String(name),
-        DATABASE_USER: connection.username,
-        DATABASE_PASSWORD: connection.password,
-      },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    }
-  );
-  await new Promise<void>((resolve, reject) => {
-    worker.stdout?.once('data', () => {
-      resolve();
-    });
-    worker.once('exit', (code) => {
-      reject(new Error(`the worker exited with ${code}`));
-    });
-  });
-  return worker;
-};
-
-/** Kills the worker, and the connections it held. */
+/** Ends the connections the killed worker held. */
 const kill = async (args: { worker: ChildProcess; own: number[] }) => {
   const { own, worker } = args;
-  if (worker.exitCode !== null || worker.signalCode !== null) return;
-  const gone = new Promise<void>((resolve) => {
-    worker.removeAllListeners('exit').once('exit', () => {
-      resolve();
-    });
-  });
-  worker.kill('SIGKILL');
-  await gone;
+  if (!(await killWorker(worker))) return;
   await query(
     `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
       WHERE datname = current_database() AND pid NOT IN (${own.join(',')})
@@ -169,6 +130,8 @@ beforeAll(async () => {
     },
   });
   disconnect = registerFixtureKinds(httpProvider(provider.url));
+  // The worker inherits its address.
+  discord = await startDiscordServer({ call: httpProvider(provider.url) });
   project = await setupChannelProject({ prefix: 'chcrash', policyActions: [] });
   await query(
     `CREATE TABLE crash_gate (closed boolean, started_at timestamptz)`
@@ -185,6 +148,7 @@ afterAll(async () => {
   await stopQueueWorker({ timeoutMs: 1000 });
   delete process.env.CHANNEL_WORKER_DISABLED;
   disconnect();
+  await discord.close();
   await provider.close();
   void model.close();
 });
@@ -207,9 +171,11 @@ describe.each(KIND_DRIVERS)(
 
     const write = (step: Step) => {
       const person = PEOPLE[step];
-      return sendHook(
-        driver.message({ account, channelId, person, text: step, id: person })
-      );
+      return tell({
+        driver,
+        servers: { discord },
+        message: { account, channelId, person, text: step, id: person },
+      });
     };
 
     const createModelAgent = async () => {
@@ -268,7 +234,7 @@ describe.each(KIND_DRIVERS)(
       }
       own = await backends();
       await query('UPDATE crash_gate SET closed = true, started_at = now()');
-      worker = await startWorker();
+      worker = await startWorker({ providerUrl: provider.url });
       await pollUntil({
         read: async () => {
           const [{ held }] = await query(

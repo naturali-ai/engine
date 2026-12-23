@@ -1,10 +1,15 @@
+import {
+  startChannelSocketWorker,
+  stopChannelSocketWorker,
+} from 'src/lib/channelSocketWorker';
 import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 
 import { startStubChatProvider, stubCompletion } from '../stubChatProvider';
-import { postsOf, sendHook } from './channelFlow';
+import { postsOf, tell } from './channelFlow';
 import { connectFixtureKinds, setupChannelProject } from './connectedKinds';
-import type { KindDriver, PersonMessage } from './kindDrivers';
+import { startDiscordServer } from './discordServer';
+import type { KindDriver, PersonMessage, ProviderServers } from './kindDrivers';
 import type { ApiAnswer, ApiRequest } from './providerPayload';
 import { startProviderServer } from './providerServer';
 
@@ -65,8 +70,9 @@ const echo: Answer = ({ text }) => {
 const channelConnector = (args: {
   project: Awaited<ReturnType<typeof setupChannelProject>>;
   createModelAgent: (body?: Record<string, unknown>) => Promise<string>;
+  servers: ProviderServers;
 }) => {
-  const { createModelAgent, project } = args;
+  const { createModelAgent, project, servers } = args;
   let account = 7000;
   let messageId = 100;
   return async (connection: {
@@ -89,18 +95,30 @@ const channelConnector = (args: {
     });
     const write = (message: Partial<PersonMessage> & { text: string }) => {
       messageId += 1;
-      return sendHook(
-        driver.message({
+      return tell({
+        driver,
+        servers,
+        message: {
           account: own,
           channelId,
           person: 42,
           id: messageId,
           ...message,
-        })
-      );
+        },
+      });
     };
     return { account: own, agentId, channelId, write };
   };
+};
+
+const startWorkers = (): void => {
+  startQueueWorker();
+  startChannelSocketWorker();
+};
+
+const stopWorkers = async (): Promise<void> => {
+  await stopChannelSocketWorker({ timeoutMs: 1000 });
+  await stopQueueWorker({ timeoutMs: 1000 });
 };
 
 /**
@@ -123,6 +141,7 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     },
   });
   const kinds = connectFixtureKinds();
+  const discord = await startDiscordServer({ call: kinds.call });
   const provider = await startApis(kinds);
   const project = await setupChannelProject({
     prefix: args.prefix,
@@ -132,7 +151,7 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     if (event.resourceType === 'channel') events.push(event);
   };
   eventBus.on('naturali-engine:event', hear);
-  startQueueWorker();
+  startWorkers();
 
   /** An agent the stub model answers for. */
   const createModelAgent = async (body: Record<string, unknown> = {}) => {
@@ -147,11 +166,16 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     return project.createAgent({ ai_provider_id: providerId, ...body });
   };
 
-  const connect = channelConnector({ project, createModelAgent });
+  const connect = channelConnector({
+    project,
+    createModelAgent,
+    servers: { discord },
+  });
 
   return {
     project,
     kinds,
+    discord,
     apiRequests: provider.apiRequests,
     modelRequests,
     connect,
@@ -176,7 +200,8 @@ export const startChannelFlow = async (args: { prefix: string }) => {
       kinds.requests.length = 0;
     },
     stop: async () => {
-      await stopQueueWorker({ timeoutMs: 1000 });
+      await stopWorkers();
+      await discord.close();
       eventBus.off('naturali-engine:event', hear);
       kinds.disconnect();
       await provider.close();

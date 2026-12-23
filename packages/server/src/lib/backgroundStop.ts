@@ -1,6 +1,7 @@
 import createDebug from 'debug';
 
 import { auditor } from './auditor';
+import { stopChannelSocketWorker } from './channelSocketWorker';
 import { stopEvalReaper } from './evaluationWorker';
 import { stopOrchestrationScheduler } from './orchestrationScheduler';
 import {
@@ -31,6 +32,7 @@ export const stopBackgroundWork = async (args?: {
   const [items, tasks] = await Promise.all([
     stopQueueWorker({ timeoutMs }),
     settleExternalTasks({ timeoutMs }),
+    stopChannelSocketWorker({ timeoutMs }),
   ]);
   // Stores the results of audit intents the finished work opened.
   await auditor.close();
