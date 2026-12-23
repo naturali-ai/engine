@@ -2,11 +2,12 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { db } from 'src/db';
-import { reconcileOrphanedDispatches } from 'src/lib/tasksScheduler';
+import { queueUnheardDispatches } from 'src/lib/tasksUnqueuedWork';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { captureEvents } from '../../fixtures/eventCapture';
 import { pollGet } from '../../fixtures/poll';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient } from '../../testClient';
 
 // A local HTTP server stands in for the tool's target: the network hop is the
@@ -277,7 +278,7 @@ describe('task tool dispatch: idempotency key and on_interrupted', () => {
       const taskId = await createTask(wf.body.id);
       const entry = await interruptMidCall(taskId);
 
-      expect(await reconcileOrphanedDispatches()).toBe(1);
+      expect(await queueUnheardDispatches()).toBe(1);
 
       const settled = await pollTask({
         taskId,
@@ -310,7 +311,7 @@ describe('task tool dispatch: idempotency key and on_interrupted', () => {
         { where: { publicId: taskId } }
       );
 
-      expect(await reconcileOrphanedDispatches()).toBe(0);
+      expect(await queueUnheardDispatches()).toBe(0);
       expect(calls).toHaveLength(0);
     });
   });
@@ -333,7 +334,8 @@ describe('task tool dispatch: idempotency key and on_interrupted', () => {
           return e.resourceId === taskId;
         },
         action: async () => {
-          expect(await reconcileOrphanedDispatches()).toBe(1);
+          expect(await queueUnheardDispatches()).toBe(1);
+          await flushTaskAutomations();
         },
       });
       expect(event!.data).toMatchObject({
@@ -372,7 +374,7 @@ describe('task tool dispatch: idempotency key and on_interrupted', () => {
       const taskId = await createTask(wf.body.id);
       await interruptMidCall(taskId);
 
-      expect(await reconcileOrphanedDispatches()).toBe(1);
+      expect(await queueUnheardDispatches()).toBe(1);
 
       const parked = await pollTask({
         taskId,
@@ -387,7 +389,7 @@ describe('task tool dispatch: idempotency key and on_interrupted', () => {
         status: 'unknown',
       });
       expect(calls).toHaveLength(0);
-      expect(await reconcileOrphanedDispatches()).toBe(0);
+      expect(await queueUnheardDispatches()).toBe(0);
     });
   });
 

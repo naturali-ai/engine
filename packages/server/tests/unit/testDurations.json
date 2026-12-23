@@ -9,7 +9,7 @@
   "tests/unit/tests/jobs/orchestrationWorkerHealth.test.ts": 7.9,
   "tests/unit/tests/jobs/playbookCascade.test.ts": 9.2,
   "tests/unit/tests/jobs/scheduler.test.ts": 8.4,
-  "tests/unit/tests/jobs/taskHoldSweep.test.ts": 8.7,
+  "tests/unit/tests/jobs/taskHoldDeadline.test.ts": 8.7,
   "tests/unit/tests/jobs/triggerEventFirings.test.ts": 9.6,
   "tests/unit/tests/jobs/triggerSchedule.test.ts": 8.7,
   "tests/unit/tests/jobs/triggerScheduler.test.ts": 9.2,

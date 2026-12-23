@@ -1,10 +1,12 @@
 import { db } from 'src/db';
 import { type NaturaliEngineEvent } from 'src/lib/eventBus';
-import { flushTaskAutomations } from 'src/lib/tasks';
-import { sweepClearedHolds } from 'src/lib/tasksScheduler';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { captureEvents } from '../../fixtures/eventCapture';
+import {
+  flushTaskAutomations,
+  passDueDeadlines,
+} from '../../fixtures/taskAutomations';
 import { authenticatedTestClient } from '../../testClient';
 
 let userToken: string;
@@ -70,7 +72,7 @@ const holdClearedDuring = (args: {
   });
 };
 
-describe('sweepClearedHolds', () => {
+describe('the hold deadline', () => {
   test('emits tasks.hold_cleared once when the date passes, and clears the hold', async () => {
     const task = await heldTask('rerun on Dec 1st');
     const later = new Date(Date.now() + 120_000);
@@ -78,8 +80,8 @@ describe('sweepClearedHolds', () => {
     const events = await holdClearedDuring({
       taskId: task.id,
       action: async () => {
-        await sweepClearedHolds({ now: later });
-        await sweepClearedHolds({ now: later });
+        await passDueDeadlines({ now: later });
+        await passDueDeadlines({ now: later });
       },
       count: 1,
       settle: true,
@@ -104,7 +106,7 @@ describe('sweepClearedHolds', () => {
     const events = await holdClearedDuring({
       taskId: task.id,
       action: () => {
-        return sweepClearedHolds();
+        return passDueDeadlines({ now: new Date() });
       },
       count: 0,
       settle: true,

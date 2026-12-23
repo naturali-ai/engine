@@ -586,6 +586,7 @@ paths:
       operationId: pauseProject
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - ORCHESTRATION_RUN_NOT_FOUND
         - ORCHESTRATION_RUN_NOT_PAUSABLE
         - RESOURCE_NOT_FOUND

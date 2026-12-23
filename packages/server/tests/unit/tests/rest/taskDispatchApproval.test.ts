@@ -2,12 +2,11 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { db } from 'src/db';
-import { flushTaskAutomations } from 'src/lib/tasks';
-import { reconcileOrphanedDispatches } from 'src/lib/tasksScheduler';
 
 import { approvalAnswer } from '../../fixtures/approvalDecisions';
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { pollGet, pollUntil } from '../../fixtures/poll';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient } from '../../testClient';
 
 // A task whose `on_enter` orchestration parks on a require_decision guardrail waits in
@@ -19,7 +18,6 @@ describe('Task orchestration dispatch held for approval', () => {
   let toolServer: http.Server;
   let toolCalls = 0;
   let workflowId: string;
-  let previousGrace: string | undefined;
 
   const api = () => {
     return authenticatedTestClient(userToken);
@@ -136,19 +134,9 @@ describe('Task orchestration dispatch held for approval', () => {
       });
     expect(workflow.status).toBe(201);
     workflowId = workflow.body.id;
-
-    // The approval's outcome is routed by the reconciler; a zero grace window
-    // makes a task eligible as soon as its run settles.
-    previousGrace = process.env.TASKS_DISPATCH_RECONCILE_GRACE_MS;
-    process.env.TASKS_DISPATCH_RECONCILE_GRACE_MS = '0';
   });
 
   afterAll(async () => {
-    if (previousGrace === undefined) {
-      delete process.env.TASKS_DISPATCH_RECONCILE_GRACE_MS;
-    } else {
-      process.env.TASKS_DISPATCH_RECONCILE_GRACE_MS = previousGrace;
-    }
     await new Promise<void>((resolve) => {
       toolServer.close(() => {
         resolve();
@@ -156,8 +144,6 @@ describe('Task orchestration dispatch held for approval', () => {
     });
   });
 
-  // The reconciler routes a claimed task in the background, after its sweep
-  // returns.
   const routedTask = (args: { taskId: string; state: string }) => {
     return pollGet({
       token: userToken,
@@ -233,7 +219,7 @@ describe('Task orchestration dispatch held for approval', () => {
     const callsBefore = toolCalls;
     const { taskId } = await parkedTask();
 
-    expect(await reconcileOrphanedDispatches()).toBe(0);
+    await flushTaskAutomations();
 
     const task = await readTask(taskId);
     expect(task.state).toBe('working');
@@ -260,8 +246,6 @@ describe('Task orchestration dispatch held for approval', () => {
         return row?.status === 'completed';
       },
     });
-
-    expect(await reconcileOrphanedDispatches()).toBe(1);
 
     const task = await routedTask({ taskId, state: 'done' });
     expect(task.last_result).toMatchObject({ acted: true });
@@ -293,8 +277,6 @@ describe('Task orchestration dispatch held for approval', () => {
     });
     expect(settled?.status).toBe('failed');
 
-    expect(await reconcileOrphanedDispatches()).toBe(1);
-
     const task = await routedTask({ taskId, state: 'failed' });
     expect(task.state).toBe('failed');
     expect(toolCalls).toBe(callsBefore);
@@ -314,8 +296,6 @@ describe('Task orchestration dispatch held for approval', () => {
       .post(`/api/v1/orchestration-runs/${runId}/cancel`)
       .send({});
     expect(cancelled.status).toBe(200);
-
-    expect(await reconcileOrphanedDispatches()).toBe(1);
 
     const task = await routedTask({ taskId, state: 'failed' });
     expect(task.automation_status).toBeNull();

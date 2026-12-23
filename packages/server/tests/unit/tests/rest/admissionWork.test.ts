@@ -1,6 +1,5 @@
 import { drainEvalQueueOnce } from 'src/lib/evaluationWorker';
 import { flushPlaybookExecutions } from 'src/lib/playbookCascade';
-import { flushTaskAutomations } from 'src/lib/tasks';
 
 import {
   type AdmissionService,
@@ -16,6 +15,7 @@ import {
 import { testGrant } from '../../fixtures/bootstrap';
 import { createPlaybookCase } from '../../fixtures/playbookCase';
 import { pollUntil } from '../../fixtures/poll';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 
 /**
  * Work the runtime does on its own asks admission at each step: a refusal

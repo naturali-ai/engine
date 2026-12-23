@@ -1,7 +1,7 @@
 import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
-import { flushTaskAutomations } from 'src/lib/tasks';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient, loginAs } from '../../testClient';
 
 /**

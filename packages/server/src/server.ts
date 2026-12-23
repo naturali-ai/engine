@@ -69,8 +69,8 @@ const startServer = async () => {
     // Start the trigger scheduler so due schedule triggers fire (including
     // occurrences whose next_fire_at elapsed while the server was down).
     startTriggerScheduler();
-    // Start the task stall sweeper so tasks parked past their `stalled_after`
-    // threshold emit `tasks.stalled` (once per episode, re-armed on transition).
+    // Queues task work no queue item names, and resumes interrupted workflow
+    // migrations.
     startTasksScheduler();
     // Settles decisions a restart left unsettled, and expires those past
     // `expires_at`, resuming the work an approval held.

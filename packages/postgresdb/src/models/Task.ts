@@ -50,12 +50,12 @@ import { Workflow } from './Workflow';
       name: 'tasks_project_id_status_entered_state_at_idx',
       fields: ['project_id', 'status', 'entered_state_at'],
     },
-    // The stall sweeper's due-set query.
+    // Overdue stall deadlines.
     {
       name: 'tasks_status_stall_deadline_at_idx',
       fields: ['status', 'stall_deadline_at'],
     },
-    // The hold sweeper's due-set query.
+    // Overdue holds.
     {
       name: 'tasks_status_hold_until_idx',
       fields: ['status', 'hold_until'],
@@ -187,7 +187,7 @@ export class Task extends Model {
   declare priority: string | null;
 
   // Blocks the task while in the future, read against the clock, so it frees
-  // with no write. The tasks sweep nulls a passed one and emits
+  // with no write. Its queue item nulls a passed one and emits
   // `tasks.hold_cleared` once.
   @Column({ type: DataType.DATE, allowNull: true })
   declare holdUntil: Date | null;
@@ -224,8 +224,8 @@ export class Task extends Model {
   @Column({ type: DataType.STRING(32), allowNull: true })
   declare pendingApprovalId: string | null;
 
-  // Precomputed `entered_state_at + stalled_after`. The sweeper claims a due
-  // row by nulling this, so `tasks.stalled` fires exactly once per episode; the
+  // Precomputed `entered_state_at + stalled_after`. Its queue item
+  // spends it by nulling this, so `tasks.stalled` fires exactly once per episode; the
   // next transition re-arms it.
   @Column({ type: DataType.DATE, allowNull: true })
   declare stallDeadlineAt: Date | null;

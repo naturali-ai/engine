@@ -4,6 +4,8 @@ import { db } from 'src/db';
 
 import { emitDependencyMoments } from './taskDependencyMoments';
 import { freedAmong, unheldAmong } from './taskReadiness';
+import { discardTaskDeadlines } from './tasksDeadlines';
+import { discardTaskDispatch } from './tasksQueue';
 
 const log = createDebug('naturali-engine:tasks');
 
@@ -29,6 +31,9 @@ export const deleteTask = async (args: { id: string }) => {
       attributes: ['dependsOnTaskId'],
       transaction: t,
     });
+    const taskIds = [task.id as number];
+    await discardTaskDispatch({ taskIds, transaction: t });
+    await discardTaskDeadlines({ taskIds, transaction: t });
     await task.destroy({ transaction: t });
     if (task.status !== 'open') return { freed: [], unheld: [] };
     const freed = await freedAmong({

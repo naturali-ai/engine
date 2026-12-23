@@ -21,6 +21,7 @@ import {
 import type { MappedOrchestrationRun } from './orchestrations';
 import { mapOrchestrationRun } from './orchestrations';
 import { assertProjectAcceptsWork } from './projectPause';
+import { writeRunAtRest } from './tasksQueue';
 
 const log = createDebug('naturali-engine:orchestrations');
 
@@ -67,10 +68,14 @@ export const cancelOrchestrationRun = async (args: {
   // A cancelled run can never dispatch another tool call, so keeping the bag
   // would only park a credential — possibly a resolved secret plaintext, if a
   // trigger started the run — at rest.
-  await run.update({
-    status: 'cancelled',
-    completedAt: new Date(),
-    toolContext: null,
+  await writeRunAtRest({
+    runDbId: run.id as number,
+    write: (transaction) => {
+      return run.update(
+        { status: 'cancelled', completedAt: new Date(), toolContext: null },
+        { transaction }
+      );
+    },
   });
   await wakeParentOfSettledRun({ run });
 
