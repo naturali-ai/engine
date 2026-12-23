@@ -13,6 +13,7 @@ import {
   relayedRefusal,
 } from '../errors';
 import type { UnpricedRow } from './costEnforceability';
+import type { RecordCountMetric } from './quotaShape';
 
 /**
  * Why the quota refused the work.
@@ -66,6 +67,7 @@ type StorageQuotaBreach = BreachedQuota & {
 /** A breach of a record count: no window either, and the count it read. */
 export type CountQuotaBreach = BreachedQuota & {
   reason: 'count_exceeded';
+  metric: RecordCountMetric;
   used: number;
 };
 
@@ -132,7 +134,7 @@ const countError = (breach: CountQuotaBreach): DomainError => {
     used: breach.used,
   };
   if (breach.scope === 'organization') {
-    const refusal = organizationQuotaRefusal({ metric: 'triggers' });
+    const refusal = organizationQuotaRefusal({ metric: breach.metric });
     return new DomainError(
       'QUOTA_EXCEEDED',
       `The organization has its ${breach.limit} ${breach.metric}.`,
