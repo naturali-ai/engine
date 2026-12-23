@@ -1,6 +1,7 @@
 import { readCappedBody } from '@ttoss/egress';
 
 import { DomainError } from '../errors';
+import { validateResponseHeaders } from './httpToolResponseHeaders';
 import { isPlainObject } from './plainObject';
 import { getToolResponseMaxBytes } from './requestBounds';
 import { validateToolAuth } from './toolAuthConfig';
@@ -89,6 +90,7 @@ export const validateToolTargets = (args: {
   validateToolAuth({ execute: args.execute, mcp: args.mcp });
   if (!isPlainObject(args.execute)) return;
   validateErrorMessages(args.execute.error_messages);
+  validateResponseHeaders(args.execute.response_headers);
 
   const mode = args.execute.response_mode;
   if (mode === undefined || mode === null) return;

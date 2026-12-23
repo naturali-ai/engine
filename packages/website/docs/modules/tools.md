@@ -38,12 +38,13 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `type`                        | `"http"` \| `"client"` \| `"mcp"` \| `"builtin"` \| `"pipeline"` | Tool type — determines execution behaviour                                                                                                                                                                                                                                                            |
 | `description`                 | `string \| null`                                                 | Human-readable description sent to the model for tool selection                                                                                                                                                                                                                                       |
 | `parameters`                  | `object \| null`                                                 | JSON Schema describing the tool's input; on `http` and `pipeline` tools, every call must satisfy it ([Input Validation](#input-validation)). `null`: the model sees `{ "type": "object", "properties": {} }`.                                                                                         |
-| `execute`                     | `object \| null`                                                 | HTTP execution config (`url`, `method`, `headers`, `body_mode`, `response_mode`, `error_messages`, `auth`). Required for `http` type, with `url`.                                                                                                                                                     |
+| `execute`                     | `object \| null`                                                 | HTTP execution config (`url`, `method`, `headers`, `body_mode`, `response_mode`, `response_headers`, `error_messages`, `auth`). Required for `http` type, with `url`.                                                                                                                                 |
 | `execute.url`                 | `string`                                                         | HTTP endpoint. Supports `{paramName}` and `${body.fieldName}` path placeholders replaced at call time with URL-encoded argument values.                                                                                                                                                               |
 | `execute.method`              | `string`                                                         | HTTP method (default: `POST`). For `GET`, `HEAD`, `DELETE` the arguments become query-string parameters.                                                                                                                                                                                              |
 | `execute.headers`             | `object`                                                         | Additional headers sent with the execution request.                                                                                                                                                                                                                                                   |
 | `execute.body_mode`           | `"json" \| "multipart"`                                          | How the request body is encoded for `POST`/`PUT`/`PATCH` (default: `json`). Use `multipart` for APIs that require `multipart/form-data`.                                                                                                                                                              |
 | `execute.response_mode`       | `"json" \| "base64"`                                             | How a 2xx response body is returned (default: `json`). `base64` returns `{ content_type, filename, data_base64 }` for binary targets. See [Binary responses](#binary-responses-response_mode).                                                                                                        |
+| `execute.response_headers`    | `string[] \| null`                                               | Response headers a 2xx answer keeps beside its body. See [Response headers](#response-headers-response_headers).                                                                                                                                                                                      |
 | `execute.error_messages`      | `object \| null`                                                 | The message a call fails with, keyed by the target's status (`"403"`; a `3xx`, `4xx` or `5xx`). See [Error messages](#error-messages-error_messages).                                                                                                                                                 |
 | `execute.auth`                | `object \| null`                                                 | Computed request credential, for targets whose `Authorization` value cannot be a static header. `type` is `aws_sigv4`, `gcp_service_account`, `oauth_connection`, `actor_token`, `caller_token` or `tool_assertion`. See [Computed credentials](#computed-credentials-executeauth).                   |
 | `mcp`                         | `object \| null`                                                 | MCP server config (`url`, `headers`). Required for `mcp` type.                                                                                                                                                                                                                                        |
@@ -259,6 +260,36 @@ A target's error body rarely tells the caller what to do. `execute.error_message
 - A call answered `403` fails with `502 TOOL_HTTP_ERROR` and that message, for a direct call, an agent turn, a pipeline step and an orchestration node alike; error `meta` still carries the target's status and body.
 - A status the map does not list keeps the target's answer as its message.
 - A key is a `3xx`, `4xx` or `5xx` status and a value a non-empty string; anything else is `400 VALIDATION_FAILED`.
+
+#### Response headers (`response_headers`)
+
+An API that reports quota, pagination or versions in headers declares the ones to keep:
+
+```json
+{
+  "url": "https://api.x.com/2/users/{x_user_id}/tweets",
+  "method": "GET",
+  "response_headers": ["x-rate-limit-remaining", "x-rate-limit-reset"]
+}
+```
+
+A 2xx answer is then `{ body, headers }`, for a direct call, an agent turn, a pipeline step and an orchestration node alike:
+
+```json
+{
+  "body": { "data": [] },
+  "headers": {
+    "x-rate-limit-remaining": "899",
+    "x-rate-limit-reset": "1767225600"
+  }
+}
+```
+
+- `body` is what the tool answers without the field, in either `response_mode`.
+- Names match case-insensitively; `headers` keys are lower case. A declared header the target did not send is absent; an undeclared one never appears.
+- A tool without the field answers its body alone.
+- A credential-bearing name is `400 VALIDATION_FAILED` and is never returned: `Set-Cookie`, `Authorization`, `WWW-Authenticate`, `Proxy-Authenticate`, `Authentication-Info`, or any name containing `cookie`, `api-key`, `token`, `secret`, `password` or `authenticat`.
+- At most 32 names, each an HTTP field name.
 
 #### Binary responses (`response_mode`)
 

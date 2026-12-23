@@ -1543,8 +1543,8 @@ components:
         Execution config for http tools. An `http` tool without a non-empty
         `url` is `400 VALIDATION_FAILED`, on create and on an update that would
         leave it without one. Supported fields: `url` (required),
-        `method` (default `POST`), `headers`, `body_mode`, `response_mode`
-        and `error_messages`. The `url`
+        `method` (default `POST`), `headers`, `body_mode`, `response_mode`,
+        `response_headers` and `error_messages`. The `url`
         may contain `{paramName}` placeholders (e.g. `/users/{userId}`)
         that are replaced at call time with the corresponding tool argument
         value (URL-encoded). Arguments consumed as path parameters are
@@ -1694,6 +1694,25 @@ components:
             keeps the target's answer as its message.
           example:
             '403': Link the account again to grant the follows.read scope.
+        response_headers:
+          type: array
+          nullable: true
+          maxItems: 32
+          items:
+            type: string
+            minLength: 1
+          description: >-
+            Response headers a 2xx answer keeps, matched case-insensitively.
+            When set, the call answers `{ body, headers }`: `body` is what it
+            answers without them, `headers` maps each declared name, in lower
+            case, to the target's value, a header the target did not send
+            absent. A credential-bearing name (`Set-Cookie`, `Authorization`,
+            `WWW-Authenticate`, `Proxy-Authenticate`, `Authentication-Info`, a
+            name containing `cookie`, `api-key`, `token`, `secret`, `password`
+            or `authenticat`) is `400 VALIDATION_FAILED` and never returned.
+          example:
+            - x-rate-limit-remaining
+            - x-rate-limit-reset
         auth:
           $ref: '#/components/schemas/ToolExecuteAuthConfig'
     ToolExecuteAuthConfig:
