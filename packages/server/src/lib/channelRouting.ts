@@ -245,7 +245,11 @@ const routeMessage = async (routing: Routing): Promise<void> => {
     return answerWithText({
       ...routing,
       text: handling.text,
-      target: { place: message.place, thread: message.thread ?? '' },
+      target: {
+        place: message.place,
+        thread: message.thread ?? '',
+        beside: true,
+      },
     });
   }
   const turn = planTurn({ message, action, handling });
@@ -261,13 +265,19 @@ const routeMessage = async (routing: Routing): Promise<void> => {
     : routeToAgent({ ...routing, turn, agentId });
 };
 
-/** A refusal no retry changes, such as a deleted agent, ends the message now. */
+/**
+ * A refusal no retry changes, such as a deleted agent or a thread the provider
+ * will not open, ends the message now.
+ */
 const failRefused = async (args: {
   id: number;
   error: unknown;
 }): Promise<void> => {
   const { error } = args;
-  if (!(error instanceof DomainError) || error.httpStatus >= 500) throw error;
+  if (!(error instanceof DomainError)) throw error;
+  if (error.httpStatus >= 500 && error.code !== 'CHANNEL_POST_REJECTED') {
+    throw error;
+  }
   const row = await findPendingInbound({ id: args.id });
   if (row) await failTurn({ row, failure: failureOf(error) });
 };

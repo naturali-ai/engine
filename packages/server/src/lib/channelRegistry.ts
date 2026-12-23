@@ -1,16 +1,18 @@
 import { DomainError } from '../errors';
 import type { ChannelDefinition } from './channelDefinition';
+import { discordChannel } from './discordChannel';
 
 /**
  * Every kind of channel this deployment connects: the one place that lists
  * them (`tests/harness/channelKinds.test.mjs`).
  */
-const CHANNEL_DEFINITIONS: readonly ChannelDefinition[] = [];
+const CHANNEL_DEFINITIONS: readonly ChannelDefinition[] = [discordChannel];
 
-const definitions = new Map<string, ChannelDefinition>();
-for (const definition of CHANNEL_DEFINITIONS) {
-  definitions.set(definition.kind, definition);
-}
+const definitions = new Map<string, ChannelDefinition>(
+  CHANNEL_DEFINITIONS.map((definition) => {
+    return [definition.kind, definition];
+  })
+);
 
 /** Adds a kind and returns what removes it. */
 export const registerChannelKind = (

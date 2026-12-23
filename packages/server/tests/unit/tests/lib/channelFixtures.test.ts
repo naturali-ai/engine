@@ -147,6 +147,7 @@ describe('slack', () => {
         channel: CHANNEL,
         target,
         text: 'Hello',
+        part: 0,
         answers: null,
       })
     ).toEqual([
@@ -272,6 +273,7 @@ describe('telegram', () => {
         channel: CHANNEL,
         target: { place: '-100', thread: '12' },
         text: 'a',
+        part: 0,
         answers: null,
       })
     ).toEqual([
@@ -282,6 +284,7 @@ describe('telegram', () => {
         channel: CHANNEL,
         target: { place: '-100', thread: '' },
         text: 'a',
+        part: 0,
         answers: null,
       })
     ).toEqual([{ chat_id: '-100', text: 'a', parse_mode: 'HTML' }]);

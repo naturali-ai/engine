@@ -69,7 +69,11 @@ const oneshotTarget = async (args: {
     oneshot.mode === 'thread' &&
     conversation.by === 'thread' &&
     message.thread === null;
-  if (!opens) return besideMessage(turn);
+  if (!opens) {
+    return oneshot.mode === 'thread' && message.thread !== null
+      ? { place: message.place, thread: message.thread }
+      : besideMessage(turn);
+  }
   return conversation.start({
     channel: connectedChannel(row.channel),
     message,

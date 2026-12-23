@@ -1,10 +1,15 @@
+import {
+  startChannelSocketWorker,
+  stopChannelSocketWorker,
+} from 'src/lib/channelSocketWorker';
 import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 
 import { startStubChatProvider, stubCompletion } from '../stubChatProvider';
-import { postsOf, sendHook } from './channelFlow';
+import { postsOf } from './channelFlow';
 import { connectFixtureKinds, setupChannelProject } from './connectedKinds';
-import type { KindDriver, PersonMessage } from './kindDrivers';
+import { startDiscordServer } from './discordServer';
+import type { KindDriver, PersonMessage, ProviderServers } from './kindDrivers';
 
 export type ModelRequest = {
   messages: Array<{ role: string; content: unknown }>;
@@ -34,8 +39,9 @@ const echo: Answer = ({ text }) => {
 const channelConnector = (args: {
   project: Awaited<ReturnType<typeof setupChannelProject>>;
   createModelAgent: (body?: Record<string, unknown>) => Promise<string>;
+  servers: ProviderServers;
 }) => {
-  const { createModelAgent, project } = args;
+  const { createModelAgent, project, servers } = args;
   let account = 7000;
   let messageId = 100;
   return async (connection: {
@@ -57,15 +63,16 @@ const channelConnector = (args: {
     });
     const write = (message: Partial<PersonMessage> & { text: string }) => {
       messageId += 1;
-      return sendHook(
-        driver.message({
+      return driver.send({
+        servers,
+        message: {
           account: own,
           channelId,
           person: 42,
           id: messageId,
           ...message,
-        })
-      );
+        },
+      });
     };
     return { account: own, agentId, channelId, write };
   };
@@ -91,6 +98,7 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     },
   });
   const kinds = connectFixtureKinds();
+  const discord = await startDiscordServer({ call: kinds.call });
   const project = await setupChannelProject({
     prefix: args.prefix,
     policyActions: [],
@@ -100,6 +108,7 @@ export const startChannelFlow = async (args: { prefix: string }) => {
   };
   eventBus.on('naturali-engine:event', hear);
   startQueueWorker();
+  startChannelSocketWorker();
 
   /** An agent the stub model answers for. */
   const createModelAgent = async (body: Record<string, unknown> = {}) => {
@@ -114,11 +123,16 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     return project.createAgent({ ai_provider_id: providerId, ...body });
   };
 
-  const connect = channelConnector({ project, createModelAgent });
+  const connect = channelConnector({
+    project,
+    createModelAgent,
+    servers: { discord },
+  });
 
   return {
     project,
     kinds,
+    discord,
     modelRequests,
     connect,
     createModelAgent,
@@ -140,7 +154,9 @@ export const startChannelFlow = async (args: { prefix: string }) => {
       kinds.requests.length = 0;
     },
     stop: async () => {
+      await stopChannelSocketWorker({ timeoutMs: 1000 });
       await stopQueueWorker({ timeoutMs: 1000 });
+      await discord.close();
       eventBus.off('naturali-engine:event', hear);
       kinds.disconnect();
       await model.close();

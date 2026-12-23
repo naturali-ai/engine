@@ -839,12 +839,22 @@ export const ERROR_CODES = {
   CHANNEL_PROVIDER_UNAVAILABLE: {
     httpStatus: 502,
     description:
-      'The channel’s provider did not take an answer: it gave no response, or asked to try again. Recorded on `channels.delivery_failed` once the resends are over; `meta.provider_status` is the status it gave, null for none.',
+      'The channel’s provider gave no usable response, or asked to try again. Raised when a channel is connected, and recorded on `channels.delivery_failed` once the resends of an answer are over; `meta.provider_status` is the status it gave, null for none.',
   },
   CHANNEL_POST_REJECTED: {
     httpStatus: 502,
     description:
       'The channel’s provider refused an answer for good, so it was not resent. Recorded on `channels.delivery_failed`; `meta.provider_status` is the status it gave.',
+  },
+  CHANNEL_CREDENTIALS_REJECTED: {
+    httpStatus: 400,
+    description:
+      'The channel’s provider does not accept the `credentials` sent, so nothing was stored.',
+  },
+  CHANNEL_CONNECTION_REFUSED: {
+    httpStatus: 502,
+    description:
+      'The channel’s provider refuses the connection it receives messages on, which stays closed until the channel is updated. Recorded on the channel’s `connection_error`; `meta.reason` tells the causes apart and `meta.provider_code` is the provider’s own.',
   },
   CHANNEL_TURN_UNANSWERED: {
     httpStatus: 504,

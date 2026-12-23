@@ -11,7 +11,7 @@ A channel is one messaging account whose incoming messages are answered by an [a
 
 ## Overview
 
-A channel's `kind` is the messaging product it connects to; [`GET /channel-kinds`](/docs/api/channels/list-channel-kinds) lists the ones the deployment connects. This version connects none: the list is empty, and creating a channel is `400 UNKNOWN_CHANNEL_KIND`.
+A channel's `kind` is the messaging product it connects to; [`GET /channel-kinds`](/docs/api/channels/list-channel-kinds) lists the ones the deployment connects, such as [Discord](#discord). Creating a channel of another is `400 UNKNOWN_CHANNEL_KIND`.
 
 Each message is answered by one action: the [address](./addresses.md)'s own, else the most specific [channel route](./channel-routes.md), else the channel's `default`.
 
@@ -31,6 +31,7 @@ Each message is answered by one action: the [address](./addresses.md)'s own, els
 | `credentials` | object | The secrets the kind connects with. Write-only: no response returns them |
 | `has_credential` | boolean | Whether credentials are stored |
 | `credentials_expire_at` | string \| null | When the provider stops accepting the credentials, if it says |
+| `connection_error` | object \| null | Why the provider refuses the connection the channel receives messages on: `CHANNEL_CONNECTION_REFUSED`, with `meta.reason`, `meta.provider_code` and `meta.refused_at`. The connection stays closed until the channel is updated |
 | `default` | object | The [action](#actions) of a message no address and no route decides. An update replaces it whole |
 | `default.on_error_text` | string \| null | Sent when a turn fails, in place of the neutral line |
 | `max_context_messages` | integer \| null | Messages of history each turn reads; the session default when null |
@@ -132,6 +133,41 @@ A provider account connects one channel of the deployment, in any project: a sec
 
 A [`channels` quota](./quotas.md#channel-enforcement) caps the active channels of a project or an organization. Creating a channel or enabling a disabled one past it is `429 QUOTA_EXCEEDED`, or the refusal the deployment registers, before the provider is asked for anything. A channel created with `active: false` takes no slot until it is enabled.
 
+### Discord
+
+Create an application on Discord with a bot, invite the bot to the server, and connect it:
+
+| Field | Description |
+| --- | --- |
+| `credentials.bot_token` | The bot's token; required |
+| `config.application_id` | The application the token is of. Read from Discord when left out; a token of another is `400` |
+| `config.modes.dms` | Answers direct messages; `true` by default |
+| `config.modes.mention_threads` | Answers mentions in a server, each in a thread; `false` by default. It needs the **Message Content** intent, enabled on the application's Bot page |
+
+A token Discord rejects is `400 CHANNEL_CREDENTIALS_REJECTED`; a Discord that does not answer within 5 seconds, `502 CHANNEL_PROVIDER_UNAVAILABLE`.
+
+| Surface | Address | Conversation |
+| --- | --- | --- |
+| `dm` | `discord:dm:<user id>` | One per person |
+| `guild_thread` | `discord:channel:<text channel id>` | One per thread |
+
+A mention of the bot, or of its own role, opens a thread under the message and is answered there. An agent's thread then goes on without a mention. A mention in a thread somebody else opened is answered in that thread. A route's `match` may name `guild_id`, the server's id.
+
+An action reads these keys under `config.discord`:
+
+| Key | Read by | Description |
+| --- | --- | --- |
+| `allowed_user_ids`, `allowed_role_ids` | any | Who is answered: a user or, in a server, a member with a role. Empty lists admit everyone. It is read before a thread is opened |
+| `use_replied_message` | `agent`, `oneshot`, `message` | A mention with no text, sent as a reply, stands for the message it replies to |
+| `empty_mention_text` | `agent`, `oneshot`, `message` | What a mention with no text is answered, running nothing |
+| `reply` | `oneshot` | `react` (default) marks the message once the run has called a tool; `mention` answers beside it, notifying its author; `react_or_mention` answers what the agent says, or marks the message when it says nothing; `thread` answers in a thread; `none` answers nothing |
+| `reaction` | `oneshot` | The emoji that marks the message; `✅` by default |
+| `forward_user_id` | `oneshot` | Pins the author's id on the run's tool calls, as the `discord_user_id` of their [tool context](./agents.md) |
+
+An answer notifies nobody but the author it starts with, whoever its text names.
+
+One process at a time holds a channel's connection to Discord, under a lease. When the server stops, another process resumes the session where it was left, and Discord sends it what was written in between; when it dies, another takes over within 30 seconds. `connection_error.meta.reason` is `invalid_bot_token`, `disallowed_intents` (the Message Content intent is not enabled) or `gateway_rejected`.
+
 ### In a formation
 
 A `channel` [formation resource](./formations.md#resource-declaration) takes the fields [`POST /channels`](/docs/api/channels/create-channel) does, except `project_id`. `kind` is fixed once deployed, and `credentials` is write-only: masked on every read, and sent to the provider again when the channel is updated. A template that leaves `active` out keeps a disabled channel disabled.
@@ -158,13 +194,13 @@ A kind is a `ChannelDefinition` (`packages/server/src/lib/channelDefinition.ts`)
 | Seam | What the kind states |
 | --- | --- |
 | `transports[].receive` | Verifies the request and names its events: `routingKey` (the account), `dedupeKey` (the event) and `orderKey`, the same for every event of one conversation. It calls no provider. Webhooks arrive at `/hooks/channels/{kind}`, or `/hooks/channels/{kind}/{channel_id}` for one URL per channel |
-| `transports[].run` | A socket: `onEvent` stores an event, and `saveResumeState` waits for every one before it |
+| `transports[].run` | A socket, held by one process at a time: `onEvent` stores an event, and `saveResumeState` waits for every one before it. The signal's `reason` says whether to leave the session resumable (`handover`) or end it (`over`); a refusal it returns is the channel's `connection_error` |
 | `parse` | Reads a stored event, in a worker: it may decrypt or call the provider |
 | `handle` | What its own `config` keys make of a message: ignore it, answer a text, or change what the agent reads, its tool context and how a `oneshot` replies. The tool context is stored in plain JSON until the turn settles, so it holds no credential |
 | `downloadMedia` | Reads one attachment, and stops at `maxBytes` by itself, before the bytes are in memory |
 | `surfaces[].conversation.start` | Opens a thread. It may run twice for one message, so it answers the thread already there where the provider can tell |
 | `render` | The answer in the kind's markup, with its citations; the flow then splits it at `textLimit` |
-| `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones |
+| `surfaces[].prepare` | The provider requests of one part, stored before the first is sent: a resend posts the same ones. `target.beside` says the answer is to one message and joins no dialogue |
 | `surfaces[].post` | Sends one request. It passes `idempotencyKey` on where the provider takes one, and throws `postRefused` (`channelPost.ts`) with the provider's status and `Retry-After` |
 
 Only the delivery worker calls `post` (`tests/harness/channelDelivery.test.mjs`). A connected kind needs a driver in `tests/unit/fixtures/channels/kindDrivers.ts`, and the crash tests then run for it.
@@ -176,8 +212,9 @@ A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestra
 | Environment Variable | Required | Description |
 | --- | --- | --- |
 | `NATURALI_ENGINE_CHANNELS_ENABLED` | No | `true` builds in channels, channel routes and addresses. Unset or `false`, their endpoints, MCP tools, actions, resource types, formation type and events are absent, and the deployment may [register](./iam.md#deployment-registered-actions) modules of its own under those names. Any other value fails the boot |
-| `CHANNEL_WORKER_DISABLED` | No | `true` keeps this process from handling channel messages, for an API tier beside a worker fleet |
+| `CHANNEL_WORKER_DISABLED` | No | `true` keeps this process from handling channel messages and holding connections, for an API tier beside a worker fleet |
 | `CHANNEL_WORKER_INTERVAL_MS` | No | How often each process looks for channel work it was not told of. Default `1000` |
+| `DISCORD_API_URL` | No | The base URL of Discord's REST API, for a proxy of the deployment's own. Default `https://discord.com/api/v10` |
 | `CHANNEL_DELIVERY_RETRY_BASE_MS` | No | The wait before the first resend of an answer; each further wait is four times the last. Default `1000` |
 | `CHANNEL_PAUSED_TURN_TIMEOUT_MS` | No | How long a contact waits on a client's tool outputs before reading the error line. Default `600000` |
 

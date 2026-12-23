@@ -117,7 +117,7 @@ describe('Channels API', () => {
       expect(res.status).toBe(400);
       expect(res.body.error).toMatchObject({
         code: 'UNKNOWN_CHANNEL_KIND',
-        meta: { kind: 'pigeon', kinds: ['slack', 'telegram'] },
+        meta: { kind: 'pigeon', kinds: ['discord', 'slack', 'telegram'] },
       });
     });
 

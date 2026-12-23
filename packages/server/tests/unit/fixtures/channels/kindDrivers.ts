@@ -1,5 +1,8 @@
 import crypto from 'node:crypto';
 
+import { sendHook } from './channelFlow';
+import { type DiscordServer, POST_MESSAGE } from './discordServer';
+import { DIRECT_CHANNEL_PREFIX } from './discordServerRoutes';
 import { SLACK_SIGNING_SECRET, TELEGRAM_WEBHOOK_KEY } from './fixtureKinds';
 import { textAt } from './providerPayload';
 import { telegramSecretToken } from './telegramChannel';
@@ -32,14 +35,37 @@ export type KindDriver = {
   credentials: (account: number) => Record<string, unknown>;
   /** The address of a person's one-to-one conversation. */
   identifier: (args: { account: number; person: number }) => string;
-  message: (args: PersonMessage) => HookRequest;
+  /** Has the provider tell the deployment of it. */
+  send: (args: {
+    message: PersonMessage;
+    servers: ProviderServers;
+  }) => PromiseLike<{ status: number }>;
   /** The provider method that posts an answer. */
   postMethod: string;
   /** Who a posted answer goes to, as `person`, and its text. */
   readPost: (payload: object) => { person: string; text: string };
 };
 
-const telegram: KindDriver = {
+/** The servers a connected kind reaches, which a test starts. */
+export type ProviderServers = { discord: DiscordServer };
+
+/** A kind whose provider calls a hook. */
+export type WebhookDriver = KindDriver & {
+  message: (args: PersonMessage) => HookRequest;
+};
+
+export const webhookDriver = (
+  driver: Omit<WebhookDriver, 'send'>
+): WebhookDriver => {
+  return {
+    ...driver,
+    send: ({ message }) => {
+      return sendHook(driver.message(message));
+    },
+  };
+};
+
+const telegram = webhookDriver({
   kind: 'telegram',
   credentials: (account) => {
     return { bot_token: `${account}:secret` };
@@ -75,7 +101,7 @@ const telegram: KindDriver = {
       text: textAt({ value: payload, key: 'text' }) ?? '',
     };
   },
-};
+});
 
 /** The headers Slack signs a request's body with. */
 export const slackHeaders = (body: string): Record<string, string> => {
@@ -90,7 +116,7 @@ export const slackHeaders = (body: string): Record<string, string> => {
   };
 };
 
-const slack: KindDriver = {
+const slack = webhookDriver({
   kind: 'slack',
   credentials: (account) => {
     return { bot_token: `T${account}*secret*` };
@@ -124,6 +150,46 @@ const slack: KindDriver = {
       text: textAt({ value: payload, key: 'text' }) ?? '',
     };
   },
+});
+
+const discord: KindDriver = {
+  kind: 'discord',
+  credentials: (account) => {
+    return { bot_token: `${account}.secret` };
+  },
+  identifier: ({ person }) => {
+    return `discord:dm:${person}`;
+  },
+  send: async ({ message, servers }) => {
+    const { account, id, person, text } = message;
+    servers.discord.say(String(account), {
+      type: 'MESSAGE_CREATE',
+      data: {
+        id: String(id),
+        channel_id: `${DIRECT_CHANNEL_PREFIX}${person}`,
+        type: 0,
+        author: { id: String(person), username: `person${person}` },
+        content: text,
+        mentions: [],
+        attachments: [],
+      },
+    });
+    return { status: 200 };
+  },
+  postMethod: POST_MESSAGE,
+  readPost: (payload) => {
+    const channel = textAt({ value: payload, key: 'channel_id' }) ?? '';
+    return {
+      person: channel.slice(DIRECT_CHANNEL_PREFIX.length),
+      text: textAt({ value: payload, key: 'content' }) ?? '',
+    };
+  },
 };
 
-export const KIND_DRIVERS: readonly KindDriver[] = [telegram, slack];
+/** The kinds a test sends hooks of its own to. */
+export const WEBHOOK_DRIVERS: readonly WebhookDriver[] = [telegram, slack];
+
+export const KIND_DRIVERS: readonly KindDriver[] = [
+  ...WEBHOOK_DRIVERS,
+  discord,
+];

@@ -8,9 +8,13 @@ export const CHANNEL_RESOLUTIONS: Record<string, string> = {
   CHANNEL_ALREADY_CONNECTED:
     'Use the channel already connected to the account, or delete it with {{DELETE /channels/{channel_id}}} first.',
   CHANNEL_PROVIDER_UNAVAILABLE:
-    'Check the provider’s status; the answer itself is in the session of the event.',
+    'Check the provider’s status and try again; an answer that was not sent is in the session of the event.',
   CHANNEL_POST_REJECTED:
     'Check the channel’s credentials and `meta.provider_status`; {{PATCH /channels/{channel_id}}} replaces the credentials.',
+  CHANNEL_CREDENTIALS_REJECTED:
+    'Copy the credentials again from the provider and send them whole; a Discord bot’s token is on the Bot page of its application.',
+  CHANNEL_CONNECTION_REFUSED:
+    'Fix what `meta.reason` names at the provider, then send {{PATCH /channels/{channel_id}}}: any update tries the connection again.',
   CHANNEL_TURN_UNANSWERED:
     'Submit the tool outputs sooner, or give the agent tools the server runs.',
   CHANNEL_IMPORT_CONFLICT:

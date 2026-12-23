@@ -216,6 +216,21 @@
         }
       ]
     },
+    "CHANNEL_CONNECTION_REFUSED": {
+      "http_status": 502,
+      "hint": "Fix what `meta.reason` names at the provider, then send PATCH /api/v1/channels/{channel_id}: any update tries the connection again.",
+      "routes": [
+        {
+          "method": "PATCH",
+          "path": "/channels/{channel_id}"
+        }
+      ]
+    },
+    "CHANNEL_CREDENTIALS_REJECTED": {
+      "http_status": 400,
+      "hint": "Copy the credentials again from the provider and send them whole; a Discord bot’s token is on the Bot page of its application.",
+      "routes": []
+    },
     "CHANNEL_IMPORT_CONFLICT": {
       "http_status": 409,
       "hint": "Import a channel before it is enabled, and name each address, session and actor under the one conversation that holds it.",
@@ -233,7 +248,7 @@
     },
     "CHANNEL_PROVIDER_UNAVAILABLE": {
       "http_status": 502,
-      "hint": "Check the provider’s status; the answer itself is in the session of the event.",
+      "hint": "Check the provider’s status and try again; an answer that was not sent is in the session of the event.",
       "routes": []
     },
     "CHANNEL_TURN_UNANSWERED": {
