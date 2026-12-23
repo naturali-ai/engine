@@ -81,6 +81,7 @@ beforeAll(async () => {
       'formations:ValidateFormation',
       'formations:PlanFormation',
       'formations:CreateFormation',
+      'formations:UpdateFormation',
       'formations:GetFormation',
       'formations:DeleteFormation',
       'agents:CreateAgentGeneration',
@@ -220,5 +221,108 @@ describe('a `ref_attr` in a resource property', () => {
       );
       expect(order).toEqual(['Chan', 'Desk']);
     });
+  });
+});
+
+describe('a `ref_attr` naming an attribute of a type that declares its attributes', () => {
+  const NOT_PUBLISHED =
+    "Attribute 'agnet_id' of resource 'Chan' (test_channel) is not one its type publishes. Published: agent_id";
+
+  /** `Chan.<attribute>` read by a property of `Desk` and by an output. */
+  const reading = (args: { property: string; output: string }) => {
+    return {
+      ...deskReading('agent_id', args.property),
+      outputs: { ChanAgent: { ref_attr: `Chan.${args.output}` } },
+    };
+  };
+
+  beforeEach(() => {
+    handler.reset();
+    registerFormationResourceTypes({
+      registrations: [
+        handler.registration({
+          capabilities: ['read'],
+          attributes: ['agent_id'],
+        }),
+      ],
+    });
+    handler.replies.create = {
+      status: 200,
+      body: { physical_resource_id: 'chn_1' },
+    };
+    handler.replies.read = {
+      status: 200,
+      body: {
+        exists: true,
+        physical_resource_id: 'chn_1',
+        properties: { name: 'Support', kind: 'whatsapp' },
+        outputs: { agent_id: 'agent_published' },
+      },
+    };
+  });
+
+  afterEach(() => {
+    unregisterFormationResourceTypes({ names: ['test_channel'] });
+  });
+
+  test('validate accepts a declared attribute', async () => {
+    const res = await validate(
+      reading({ property: 'agent_id', output: 'agent_id' })
+    );
+
+    expect(res.body.errors).toEqual([]);
+    expect(res.body.valid).toBe(true);
+  });
+
+  test('validate refuses an undeclared attribute in a property and in an output, naming it', async () => {
+    const res = await validate(
+      reading({ property: 'agnet_id', output: 'agnet_id' })
+    );
+
+    expect(res.body.valid).toBe(false);
+    expect(res.body.errors).toEqual(
+      expect.arrayContaining([
+        { path: 'resources.Desk.properties', message: NOT_PUBLISHED },
+        { path: 'outputs.ChanAgent', message: NOT_PUBLISHED },
+      ])
+    );
+  });
+
+  test('plan refuses it with VALIDATION_FAILED', async () => {
+    const res = await plan(
+      reading({ property: 'agent_id', output: 'agnet_id' })
+    );
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    expect(JSON.stringify(res.body)).toContain('agnet_id');
+  });
+
+  test('create refuses it before any write', async () => {
+    const res = await createFormation(
+      reading({ property: 'agnet_id', output: 'agent_id' })
+    );
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    expect(JSON.stringify(res.body)).toContain('agnet_id');
+    expect(createRequests()).toHaveLength(0);
+  });
+
+  test('update refuses it', async () => {
+    const created = await createFormation(
+      reading({ property: 'agent_id', output: 'agent_id' })
+    );
+    expect(created.status).toBe(201);
+
+    const res = await authenticatedTestClient(userToken)
+      .put(`/api/v1/formations/${String(created.body.id)}`)
+      .send({
+        template: reading({ property: 'agent_id', output: 'agnet_id' }),
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    expect(JSON.stringify(res.body)).toContain('agnet_id');
   });
 });

@@ -59,6 +59,25 @@ const readResourceType = (decl: unknown): string | undefined => {
   return typeof decl.type === 'string' ? decl.type : undefined;
 };
 
+// Whether the type publishes attributes at all, and the named one if it lists them.
+const publisherError = (args: {
+  logicalId: string;
+  attrName: string;
+  resourceType: string;
+  requirePublisher: boolean;
+}): string | null => {
+  const { logicalId, attrName, resourceType } = args;
+  const mod = getFormationModule({ resourceType });
+  if (args.requirePublisher && mod && !mod.getAttributes) {
+    return `Resource '${logicalId}' (${resourceType}) publishes no attributes; name its id with { "ref": "${logicalId}" }`;
+  }
+  const published = mod?.publishedAttributes;
+  if (published && !published.has(attrName)) {
+    return `Attribute '${attrName}' of resource '${logicalId}' (${resourceType}) is not one its type publishes. Published: ${[...published].join(', ')}`;
+  }
+  return null;
+};
+
 const refAttrError = (args: {
   refAttr: string;
   resources: Record<string, unknown>;
@@ -78,16 +97,17 @@ const refAttrError = (args: {
   if (isSensitiveAttribute({ resourceType, attrName })) {
     return `Attribute '${attrName}' of resource '${logicalId}' is a credential and cannot be read by a ref_attr — a formation is readable by anyone holding formations:GetFormation. Read it from the resource's own secret route instead.`;
   }
-  const mod = getFormationModule({ resourceType });
-  if (args.requirePublisher && mod && !mod.getAttributes) {
-    return `Resource '${logicalId}' (${resourceType}) publishes no attributes; name its id with { "ref": "${logicalId}" }`;
-  }
-  return null;
+  return publisherError({
+    logicalId,
+    attrName,
+    resourceType,
+    requirePublisher: args.requirePublisher,
+  });
 };
 
 /**
- * Every `ref_attr` within `value`: well formed and naming a resource of the
- * template. `requirePublisher`: a property fails its deploy when the attribute
+ * Every `ref_attr` within `value`: well formed, naming a resource of the
+ * template and, when its type declares them, an attribute it publishes. `requirePublisher`: a property fails its deploy when the attribute
  * does not resolve, so it must name a type that publishes attributes; an
  * output that does not resolve is left out.
  */

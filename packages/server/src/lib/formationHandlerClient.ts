@@ -21,6 +21,7 @@ import { DomainError } from '../errors';
 import type { AssertionAuthority } from './assertionAuthority';
 import { withOutboundToolHeaders } from './causationHeader';
 import type { FormationResourceTypeRegistration } from './formationResourceTypeConfig';
+import type { ValidationError } from './formationsTypes';
 import { naturaliEngineHeader } from './headerPrefix';
 import { signatureHeader } from './hmacSignature';
 import { isObjectRecord } from './openapiSchemaFields';
@@ -284,4 +285,25 @@ export const requirePhysicalResourceId = (args: {
     });
   }
   return value;
+};
+
+/**
+ * Reads the handler's `validate` answer. The handler owns the `path`/`message`
+ * of each error it reports — this is its verdict on the template, relayed.
+ */
+export const parseValidationErrors = (args: {
+  body: Record<string, unknown>;
+}): ValidationError[] => {
+  const { body } = args;
+  if (!Array.isArray(body.errors)) return [];
+  const errors: ValidationError[] = [];
+  for (const entry of body.errors) {
+    if (!isObjectRecord(entry)) continue;
+    if (typeof entry.message !== 'string') continue;
+    errors.push({
+      path: typeof entry.path === 'string' ? entry.path : '',
+      message: entry.message,
+    });
+  }
+  return errors;
 };

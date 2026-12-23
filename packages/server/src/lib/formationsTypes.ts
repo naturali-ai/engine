@@ -469,6 +469,11 @@ export type FormationModule = {
   getAttributes?: (
     args: { physicalResourceId: string } & FormationResourceContext
   ) => Promise<Record<string, string>>;
+  /**
+   * Every attribute `getAttributes` may publish; a `ref_attr` naming another
+   * fails validation. Absent, any attribute is accepted.
+   */
+  publishedAttributes?: ReadonlySet<string>;
 };
 
 export type PlanChange = {

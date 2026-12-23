@@ -23,6 +23,7 @@ import { resolveSenderAuthority } from '../assertionSender';
 import {
   callFormationHandler,
   type HandlerAssertion,
+  parseValidationErrors,
   requirePhysicalResourceId,
 } from '../formationHandlerClient';
 import type { FormationResourceTypeRegistration } from '../formationResourceTypeConfig';
@@ -98,26 +99,6 @@ const buildValidator = (args: {
     });
     return errors;
   };
-};
-
-/**
- * Reads the handler's `validate` answer. The handler owns the `path`/`message`
- * of each error it reports — this is its verdict on the template, relayed.
- */
-const parseValidationErrors = (
-  body: Record<string, unknown>
-): ValidationError[] => {
-  if (!Array.isArray(body.errors)) return [];
-  const errors: ValidationError[] = [];
-  for (const entry of body.errors) {
-    if (!isObjectRecord(entry)) continue;
-    if (typeof entry.message !== 'string') continue;
-    errors.push({
-      path: typeof entry.path === 'string' ? entry.path : '',
-      message: entry.message,
-    });
-  }
-  return errors;
 };
 
 // ── Read ──────────────────────────────────────────────────────────────────
@@ -361,7 +342,7 @@ const buildCapabilityMembers = (args: {
                   : {},
               },
             });
-            return parseValidationErrors(body);
+            return parseValidationErrors({ body });
           },
         }
       : {};
@@ -486,5 +467,7 @@ export const buildRegisteredFormationModule = (args: {
     ...buildOperations({ registration, assertValid, log }),
 
     ...buildCapabilityMembers({ registration }),
+
+    publishedAttributes: registration.attributes,
   };
 };
