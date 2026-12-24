@@ -86,7 +86,6 @@ describe(NAME, () => {
         status varchar(16) NOT NULL,
         authority json,
         error json,
-        lease_expires_at timestamptz,
         finished_at timestamptz,
         updated_at timestamptz NOT NULL DEFAULT '2026-01-01'
       );
@@ -112,11 +111,11 @@ describe(NAME, () => {
         ('orc_run_input', 'awaiting_input', NULL, NULL, NULL),
         ('orc_run_held', 'running', ${AUTHORITY}, NULL, NULL),
         ('orc_run_done', 'completed', NULL, NULL, '2026-01-01');
-      INSERT INTO playbook_executions (public_id, status, authority, lease_expires_at, finished_at) VALUES
-        ('pbk_exe_running', 'running', NULL, '2026-01-02', NULL),
-        ('pbk_exe_queued', 'queued', NULL, NULL, NULL),
-        ('pbk_exe_held', 'running', ${AUTHORITY}, '2026-01-02', NULL),
-        ('pbk_exe_done', 'completed', NULL, NULL, '2026-01-01');
+      INSERT INTO playbook_executions (public_id, status, authority, finished_at) VALUES
+        ('pbk_exe_running', 'running', NULL, NULL),
+        ('pbk_exe_queued', 'queued', NULL, NULL),
+        ('pbk_exe_held', 'running', ${AUTHORITY}, NULL),
+        ('pbk_exe_done', 'completed', NULL, '2026-01-01');
       INSERT INTO tasks (public_id, state, status, authority, stall_deadline_at) VALUES
         ('task_open', 'open', 'open', NULL, '2026-01-02'),
         ('task_held', 'open', 'open', ${AUTHORITY}, NULL),
@@ -188,11 +187,6 @@ describe(NAME, () => {
         finished: true,
       });
     }
-    const [lease] = await selectRows<{ lease_expires_at: Date | null }>({
-      client,
-      sql: `SELECT lease_expires_at FROM playbook_executions WHERE public_id = 'pbk_exe_running'`,
-    });
-    expect(lease.lease_expires_at).toBeNull();
   });
 
   test('an open task without authority closes in its state', async () => {
