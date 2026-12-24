@@ -154,32 +154,53 @@ describe('shared parameters reach the tools that reference them', () => {
  * refusal whenever the model fills it.
  */
 describe('no tool offers a field only an unrestricted credential may send', () => {
-  const OPERATOR_ONLY = /unrestricted credential only/i;
+  /** How the specs say so: "Unrestricted credential only", "by an admin only". */
+  const OPERATOR_ONLY =
+    /unrestricted (credential|admin)|\badmin only\b|\bonly the admin\b/i;
+
+  /**
+   * Offered all the same: an administrator on MCP has no other tool that sets
+   * them, and a marker hides a field from agents and from MCP alike.
+   */
+  const OFFERED = [
+    'create-organization.control_policy_ids',
+    'update-organization.control_policy_ids',
+    'create-policy.published',
+    'update-policy.published',
+    'update-project.min_trigger_interval_seconds',
+  ];
+
+  /** Nested in a policy's statements, which only the full schemas spell out. */
+  const OFFERED_IN_FULL = [
+    'create-iam-token.denial',
+    'create-policy.denial',
+    'update-policy.denial',
+  ];
 
   const operatorOnlyFields = (schema: unknown, at: string): string[] => {
     if (typeof schema !== 'object' || schema === null) return [];
-    const { description } = schema as { description?: unknown };
-    const own =
-      typeof description === 'string' && OPERATOR_ONLY.test(description)
-        ? [at]
+    const { properties } = schema as { properties?: Record<string, unknown> };
+    const own = Object.entries(properties ?? {}).flatMap(([name, property]) => {
+      const { description } = property as { description?: unknown };
+      return typeof description === 'string' && OPERATOR_ONLY.test(description)
+        ? [`${at}.${name}`]
         : [];
+    });
     return [
       ...own,
-      ...Object.entries(schema).flatMap(([key, value]) => {
-        return operatorOnlyFields(value, `${at}.${key}`);
+      ...Object.values(schema).flatMap((value) => {
+        return operatorOnlyFields(value, at);
       }),
     ];
   };
 
   test.each([
-    ['agent', naturaliEngineTools],
-    ['MCP', naturaliEngineMcpTools],
-  ])('in the %s tools', (_, tools) => {
-    expect(tools.length).toBeGreaterThan(0);
-    expect(
-      tools.flatMap((tool) => {
-        return operatorOnlyFields(tool.inputSchema, tool.name);
-      })
-    ).toEqual([]);
+    ['agent', naturaliEngineTools, OFFERED],
+    ['MCP', naturaliEngineMcpTools, [...OFFERED, ...OFFERED_IN_FULL]],
+  ])('in the %s tools, but the ones named here', (_, tools, expected) => {
+    const offered = tools.flatMap((tool) => {
+      return operatorOnlyFields(tool.inputSchema, tool.name);
+    });
+    expect([...new Set(offered)].sort()).toEqual([...expected].sort());
   });
 });
