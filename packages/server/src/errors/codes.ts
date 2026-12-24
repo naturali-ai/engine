@@ -1193,7 +1193,7 @@ export const ERROR_CODES = {
   SUPERVISION_ROLE_OVERLAP: {
     httpStatus: 422,
     description:
-      'The config gives one identity two roles that must be of different ones, by two credentials too: who observes neither acts nor arranges, and who arranges neither executes nor proposes unattended. `meta.identities` names them. Nothing was created.',
+      'The config gives one identity two roles that must be of different ones, by two credentials too: who observes neither acts nor arranges, and who arranges neither executes nor proposes unattended. `meta.roles` names them. Nothing was created.',
   },
   SUPERVISION_STALE: {
     httpStatus: 409,

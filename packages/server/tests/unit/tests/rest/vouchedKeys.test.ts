@@ -1,3 +1,6 @@
+import { identifiedPrincipal } from 'src/lib/identifiedPrincipal';
+import type { OnBehalfOf } from 'src/lib/onBehalfOf';
+
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { authenticatedTestClient } from '../../testClient';
 
@@ -161,5 +164,46 @@ describe('A key an admin vouches for', () => {
       streams.push(stream_id);
     }
     expect(streams[0]).toBe(streams[1]);
+  });
+
+  test('403 for who clears what an admin said, and it stays', async () => {
+    const own = await created(
+      post('/api-keys', { name: 'own', project_id: projectId }, userToken)
+    );
+    const path = `/api/v1/api-keys/${own.id}`;
+    const said = { service: 'meter', trusted_issuer: true };
+    await authenticatedTestClient(adminToken).patch(path).send(said);
+    for (const cleared of [{ service: null }, { trusted_issuer: false }]) {
+      const res = await authenticatedTestClient(userToken)
+        .patch(path)
+        .send(cleared);
+      expect([res.status, res.body.error.code]).toEqual([403, 'FORBIDDEN']);
+    }
+    const { body } = await authenticatedTestClient(userToken).get(path);
+    expect(body).toMatchObject(said);
+  });
+
+  test('what a service sets in motion is an agent of its owner', async () => {
+    const key = await created(
+      post('/api-keys', { name: 'meter', service: 'meter' }, adminToken)
+    );
+    const caller = {
+      terms: { principal: { type: 'api_key' as const, id: String(key.id) } },
+      principalKind: 'agent' as const,
+      publicId: String(key.user_id),
+    };
+    expect((await identifiedPrincipal(caller)).kind).toBe('service');
+    for (const inMotion of [
+      { work: { trigger: null, work: null } },
+      { onBehalfOf: {} as OnBehalfOf },
+    ]) {
+      const principal = await identifiedPrincipal({ ...caller, ...inMotion });
+      expect(principal).toEqual({
+        type: 'api_key',
+        id: key.id,
+        kind: 'agent',
+        identity: key.user_id,
+      });
+    }
   });
 });

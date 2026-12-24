@@ -139,7 +139,7 @@ Only a `provisioner` of the config creates it (`403 SUPERVISION_ROLE_FORBIDDEN`)
 
 The IAM permission says who may call the route; the role says who may send an event. A role is held by the exact `{ type, id }` of a credential, and may take only a `kind` of principal, so a role for people refuses an OAuth token of the same person. [Who observed](./observations.md#who-observed) describes `type`, `id`, `kind` and `identity`, and [Who is behind a key](./api-keys.md#who-is-behind-a-key) how a key becomes a service.
 
-In a kind that acts, whoever observes what it reads neither acts nor arranges, and whoever arranges neither executes nor proposes unattended. The roles are compared by `identity`, so two keys of one person, or of one service, do not pass for two: `422 SUPERVISION_ROLE_OVERLAP`, with `meta.identities`.
+In a kind that acts, whoever observes what it reads neither acts nor arranges, and whoever arranges neither executes nor proposes unattended. The roles are compared by who can act as each, so two keys of one person, or of one service, do not pass for two, and a service's key counts as its owner too: `422 SUPERVISION_ROLE_OVERLAP`, with the roles in `meta.roles`.
 
 ### Sending an event
 

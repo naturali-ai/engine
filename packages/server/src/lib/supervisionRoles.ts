@@ -15,10 +15,26 @@ const takesOnlyPeople = ({ principal_kind: kinds }: Role): boolean => {
   );
 };
 
+type Holder = { name: string; role: Role; principal: Named };
+
+/** Whether `other` is a role that who has `one` must not have. */
+const areApart = (args: {
+  one: Holder;
+  other: Holder;
+  observes: (name: string) => boolean;
+}): boolean => {
+  const { one, other, observes } = args;
+  if (observes(one.name)) return other.role.class !== 'observer';
+  if (one.role.class !== 'provisioner') return false;
+  const isActor = other.role.class === 'actor' && !takesOnlyPeople(other.role);
+  return other.role.class === 'executor' || isActor;
+};
+
 /**
  * Who observes an effect is nobody who proposes, does or arranges it, and who
- * arranges it neither does it nor proposes it unattended. Compared by who each
- * one is, so two credentials of one person do not pass for two.
+ * arranges it neither does it nor proposes it unattended. Compared by who can
+ * act as each, so two credentials of one person do not pass for two. It names
+ * the roles and nobody: who owns a key is not the caller's to learn here.
  */
 export const assertSeparateRoles = async (args: {
   kind: Kind;
@@ -42,36 +58,28 @@ export const assertSeparateRoles = async (args: {
       return principal;
     })
   );
-  const identitiesWith = (includes: (name: string, role: Role) => boolean) => {
-    return identities.filter((_, index) => {
-      return includes(holders[index].name, holders[index].role);
-    });
-  };
-  const observers = identitiesWith((name) => {
+  const observes = (name: string) => {
     return args.kind.inputs.some(({ observer }) => {
       return observer === name;
     });
+  };
+  const roleNames = holders.flatMap((one, index) => {
+    const excluded = holders.some((other, position) => {
+      const isSame = identities[index].some((identity) => {
+        return identities[position].includes(identity);
+      });
+      return (
+        isSame &&
+        (areApart({ one, other, observes }) ||
+          areApart({ one: other, other: one, observes }))
+      );
+    });
+    return excluded ? [one.name] : [];
   });
-  const others = identitiesWith((_, role) => {
-    return role.class !== 'observer';
-  });
-  const provisioners = identitiesWith((_, role) => {
-    return role.class === 'provisioner';
-  });
-  const unattended = identitiesWith((_, role) => {
-    const isActor = role.class === 'actor' && !takesOnlyPeople(role);
-    return role.class === 'executor' || isActor;
-  });
-  const overlap = identities.filter((identity) => {
-    return (
-      (observers.includes(identity) && others.includes(identity)) ||
-      (provisioners.includes(identity) && unattended.includes(identity))
-    );
-  });
-  if (overlap.length === 0) return;
+  if (roleNames.length === 0) return;
   throw new DomainError(
     'SUPERVISION_ROLE_OVERLAP',
     'The config gives one identity two roles that must be of different ones.',
-    { identities: [...new Set(overlap)] }
+    { roles: [...new Set(roleNames)] }
   );
 };

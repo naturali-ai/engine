@@ -337,7 +337,7 @@ const assertEvent = ({ supervision, event }: Submission): void => {
     code: 'VALIDATION_FAILED',
     subject: 'Event',
     problems: problems.map(({ at, message }) => {
-      return { code: 'BAD_VALUE', path: `/input${at}`, message };
+      return { code: 'BAD_VALUE', path: at && `/input${at}`, message };
     }),
     warnings: null,
   });

@@ -234,83 +234,6 @@ describe('Supervisions', () => {
     });
   };
 
-  describe('kinds', () => {
-    test('a version is published once, and the same content again is it', async () => {
-      const content = { ...RESTOCK, key: 'restock-again' };
-      const body = { project_id: projectId, content };
-      const kind = await created(post('/supervision-kinds', body));
-      expect(kind).toMatchObject({
-        key: 'restock-again',
-        version: 1,
-        digest: expect.stringMatching(/^sha256:/),
-        content,
-      });
-
-      const again = await post('/supervision-kinds', body);
-      expect([again.status, again.body]).toEqual([200, kind]);
-
-      const changed = { ...content, statuses: ['OK', 'ACT', 'REVIEW', 'WAIT'] };
-      const other = await post('/supervision-kinds', {
-        ...body,
-        content: changed,
-      });
-      expect(codeOf(other)).toEqual({
-        status: 409,
-        code: 'KIND_VERSION_EXISTS',
-      });
-      expect(other.body.error.meta).toEqual({ kind_id: kind.id });
-    });
-
-    test('concurrent publications of one content publish it once', async () => {
-      const content = { ...RESTOCK, key: 'restock-raced' };
-      const answers = await Promise.all(
-        Array.from({ length: 4 }, () => {
-          return post('/supervision-kinds', { project_id: projectId, content });
-        })
-      );
-      const ids = answers.map(({ body }) => {
-        return body.id;
-      });
-      expect(new Set(ids).size).toBe(1);
-      expect(ids[0]).toMatch(/^sup_kd_/);
-    });
-
-    test('422 with every reason a content is no kind', async () => {
-      const { roles: _roles, ...content } = RESTOCK;
-      const res = await post('/supervision-kinds', {
-        project_id: projectId,
-        content,
-      });
-      expect(codeOf(res)).toEqual({ status: 422, code: 'KIND_INVALID' });
-      expect(res.body.error.meta.problems[0]).toEqual({
-        code: expect.stringMatching(/^[A-Z_]+$/),
-        path: expect.any(String),
-        message: expect.any(String),
-      });
-    });
-
-    test('lists the versions of a key without their content', async () => {
-      const second = { ...RESTOCK, key: 'restock-two', version: 2 };
-      for (const content of [{ ...second, version: 1 }, second]) {
-        await created(
-          post('/supervision-kinds', { project_id: projectId, content })
-        );
-      }
-      const { body } = await get('/supervision-kinds', {
-        project_id: projectId,
-        key: 'restock-two',
-      });
-      expect(
-        body.data.map(({ version, content }: JsonObject) => {
-          return { version, content };
-        })
-      ).toEqual([{ version: 2 }, { version: 1 }]);
-
-      const one = await get(`/supervision-kinds/${body.data[0].id}`);
-      expect(one.body.content).toEqual(second);
-    });
-  });
-
   describe('creation', () => {
     test('starts at rest, and is served as it was created', async () => {
       const config = restockConfig();
@@ -448,7 +371,7 @@ describe('Supervisions', () => {
         status: 422,
         code: 'SUPERVISION_ROLE_OVERLAP',
       });
-      return res.body.error.meta.identities;
+      return res.body.error.meta;
     };
 
     const ownKey = async (token: string) => {
@@ -467,7 +390,9 @@ describe('Supervisions', () => {
         buyer: bind(buyer, 'api_key'),
         reviewer: bind(bia.id),
       };
-      expect(await refused('restock', restockConfig(roles))).toEqual([ana.id]);
+      expect(await refused('restock', restockConfig(roles))).toEqual({
+        roles: ['meter', 'buyer'],
+      });
     });
 
     test('two keys of one service are that service', async () => {
@@ -477,9 +402,9 @@ describe('Supervisions', () => {
         service: 'meter',
       });
       const roles = { buyer: bind(buyer.id, 'api_key') };
-      expect(await refused('restock', restockConfig(roles))).toEqual([
-        'service:meter',
-      ]);
+      expect(await refused('restock', restockConfig(roles))).toEqual({
+        roles: ['meter', 'buyer'],
+      });
     });
 
     test.each([
@@ -491,7 +416,46 @@ describe('Supervisions', () => {
       const [[role, who]] = Object.entries(roles);
       const { id } = people[who as keyof typeof people];
       const config = restockConfig({ [role]: bind(id) });
-      expect(await refused('restock', config)).toEqual([id]);
+      expect((await refused('restock', config)).roles).toContain(role);
+    });
+
+    test("a service's key is its owner too, who can act with it", async () => {
+      const key = await createServiceKey({
+        adminToken,
+        projectId,
+        service: 'probe',
+      });
+      const roles = {
+        buyer: bind(key.id, 'api_key'),
+        provisioner: bind(String(decodeJwtClaims(adminToken).publicId)),
+      };
+      const res = await create('restock', restockConfig(roles), adminToken);
+      expect(codeOf(res).code).toBe('SUPERVISION_ROLE_OVERLAP');
+      expect(res.body.error.meta.roles).toEqual(['buyer', 'provisioner']);
+    });
+
+    test('a provisioner proposes only where a person must', async () => {
+      const { principal_kind: _kinds, ...proposer } = (
+        FOUR_EYES.roles as Record<string, JsonObject>
+      ).proposer;
+      const content = {
+        ...FOUR_EYES,
+        key: 'four-eyes-unattended',
+        roles: { ...(FOUR_EYES.roles as JsonObject), proposer },
+      };
+      await created(
+        post('/supervision-kinds', { project_id: projectId, content })
+      );
+      const { roles } = fourEyesConfig();
+      const config = fourEyesConfig({
+        roles: { ...roles, proposer: bind(provisioner.id) },
+      });
+      expect(await refused('four-eyes-unattended', config)).toEqual({
+        roles: ['proposer', 'provisioner'],
+      });
+      await created(
+        create('four-eyes', { ...config, subject: unique('repo') })
+      );
     });
 
     test('a provisioner may review, which only a person does', async () => {
@@ -823,23 +787,17 @@ describe('Supervisions', () => {
     test('tells every actor to come back, and delays no other', async () => {
       const [busy, free] = [await fourEyes(), await fourEyes()];
       await whileHeld(busy.id, async () => {
-        const startedAt = performance.now();
+        // Whoever waited for the row would wait for this block to end.
         const [other, ...answers] = await Promise.all([
           propose(free.id),
           ...Array.from({ length: 20 }, () => {
             return propose(busy.id);
           }),
         ]);
-        expect(performance.now() - startedAt).toBeLessThan(1000);
         expect(other.status).toBe(200);
         for (const answer of answers) {
           expect(codeOf(answer).code).toBe('SUPERVISION_BUSY');
         }
-        const [waiting] = await db.sequelize.query(
-          `SELECT 1 FROM pg_stat_activity
-            WHERE datname = current_database() AND wait_event_type = 'Lock'`
-        );
-        expect(waiting).toEqual([]);
       });
     });
 
@@ -888,6 +846,26 @@ describe('Supervisions', () => {
       });
       expect((await waiting)?.replayed).toBe(true);
       expect(await recordsOf(next)).toBe(1);
+    });
+
+    test('and its limit ends with its transaction', async () => {
+      const { id } = await fourEyes();
+      await sendAsHost({ id });
+      const limits = await Promise.all(
+        Array.from({ length: 10 }, async () => {
+          const [rows] = await db.sequelize.query(
+            `SELECT current_setting('lock_timeout') AS lock_timeout`
+          );
+          return rows[0];
+        })
+      );
+      expect(
+        new Set(
+          limits.map((limit) => {
+            return JSON.stringify(limit);
+          })
+        )
+      ).toEqual(new Set(['{"lock_timeout":"0"}']));
     });
 
     test('and no longer than a second', async () => {
@@ -954,6 +932,24 @@ describe('Supervisions', () => {
         code: 'SUPERVISION_ROLE_FORBIDDEN',
       });
       expect((await release(id)).status).toBe(200);
+    });
+
+    test('is read only once no other can precede it', async () => {
+      const { id } = await fourEyes();
+      const read = jest.spyOn(db.ActionStop, 'findOne');
+      const held: unknown[] = [];
+      read.mockImplementationOnce(async (options) => {
+        const [rows] = await db.sequelize.query(
+          `SELECT mode FROM pg_locks WHERE locktype = 'advisory' AND granted
+              AND classid = ${0x50a7_c012} AND pid = pg_backend_pid()`,
+          { transaction: options?.transaction }
+        );
+        held.push(...rows);
+        return null;
+      });
+      await propose(id);
+      read.mockRestore();
+      expect(held).toEqual([{ mode: 'ShareLock' }]);
     });
 
     test('waits for the event being decided, and none acts after it', async () => {

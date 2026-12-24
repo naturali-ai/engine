@@ -6,6 +6,10 @@ import { actsForOf } from './actsFor';
 
 type Named = { type: string; id: string };
 type Identified = Observation['observer'];
+type Caller = Pick<
+  AuthUser,
+  'iamToken' | 'onBehalfOf' | 'principalKind' | 'publicId' | 'work'
+> & { terms: Pick<AuthUser['terms'], 'principal'> };
 
 /**
  * Who a trusted issuer may say is acting, and what each one is. Another type
@@ -18,39 +22,35 @@ const VOUCHED_KINDS: ReadonlyMap<string, Identified['kind']> = new Map([
   ['service', 'service'],
 ]);
 
-/** The owner of each key, or its service, by the id of the key. */
-const holdersOf = async (keyIds: string[]): Promise<Map<string, Named>> => {
-  if (keyIds.length === 0) return new Map();
+/** The operator names a service, so it must not pass for an id. */
+const identityOfService = (service: string): string => {
+  return `service:${service}`;
+};
+
+/**
+ * Everyone who can act as each principal, in order. A key is always its
+ * owner's; the service that holds it can also issue its tokens.
+ */
+export const identitiesOf = async (
+  principals: Named[]
+): Promise<string[][]> => {
+  const keyIds = principals.flatMap(({ type, id }) => {
+    return type === 'api_key' ? [id] : [];
+  });
   const keys = await db.ApiKey.findAll({
     where: { publicId: keyIds },
     include: [{ model: db.User, as: 'user', attributes: ['publicId'] }],
   });
-  return new Map(
-    keys.map(({ publicId, service, user }) => {
-      return [
-        publicId,
-        service
-          ? { type: 'service', id: service }
-          : { type: 'user', id: user.publicId },
-      ];
-    })
-  );
-};
-
-/**
- * Who is behind each principal, in order: the same text for two credentials of
- * one person. The operator names a service, so it must not pass for an id.
- */
-export const identitiesOf = async (principals: Named[]): Promise<string[]> => {
-  const holders = await holdersOf(
-    principals.flatMap(({ type, id }) => {
-      return type === 'api_key' ? [id] : [];
-    })
-  );
-  return principals.map((principal) => {
-    const isKey = principal.type === 'api_key';
-    const { type, id } = (isKey && holders.get(principal.id)) || principal;
-    return type === 'service' ? `service:${id}` : id;
+  return principals.map(({ type, id }) => {
+    if (type === 'service') return [identityOfService(id)];
+    const key = keys.find(({ publicId }) => {
+      return type === 'api_key' && publicId === id;
+    });
+    if (!key) return [id];
+    const { service, user } = key;
+    return service
+      ? [user.publicId, identityOfService(service)]
+      : [user.publicId];
   });
 };
 
@@ -58,7 +58,7 @@ export const identitiesOf = async (principals: Named[]): Promise<string[]> => {
  * Whom the operator lets the credential name, or null for who owns it. Work a
  * key started, or a tool server answering an agent, is that agent's.
  */
-const namedBy = async (authUser: AuthUser): Promise<Named | null> => {
+const namedBy = async (authUser: Caller): Promise<Named | null> => {
   const { principal } = authUser.terms;
   const isWork = authUser.work !== undefined || !!authUser.onBehalfOf;
   if (principal.type !== 'api_key' || isWork) return null;
@@ -72,12 +72,12 @@ const namedBy = async (authUser: AuthUser): Promise<Named | null> => {
   return key?.service ? { type: 'service', id: key.service } : null;
 };
 
-const vouchedBy = async (authUser: AuthUser): Promise<Identified | null> => {
+const vouchedBy = async (authUser: Caller): Promise<Identified | null> => {
   const named = await namedBy(authUser);
   const kind = named && VOUCHED_KINDS.get(named.type);
   if (!named || !kind) return null;
   const { type, id } = named;
-  const [identity] = await identitiesOf([named]);
+  const [[identity]] = await identitiesOf([named]);
   return { type, id, kind, identity };
 };
 
@@ -86,7 +86,7 @@ const vouchedBy = async (authUser: AuthUser): Promise<Identified | null> => {
  * is whichever credential they use, which is the owner of a key.
  */
 export const identifiedPrincipal = async (
-  authUser: AuthUser
+  authUser: Caller
 ): Promise<Identified> => {
   const vouched = await vouchedBy(authUser);
   if (vouched) return vouched;
