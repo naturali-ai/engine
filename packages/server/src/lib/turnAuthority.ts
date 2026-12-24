@@ -106,7 +106,9 @@ export type GateCheck = {
   resources?: string[];
   /** A shared resource of the same project the resource is reached through. */
   via?: string;
-  /** The system tags of the resource's tagged nodes. */
+  /** The tags of the resource's tagged nodes. */
+  tagBags?: readonly Record<string, string>[];
+  /** The system tags of the same nodes, in the same order. */
   systemTagBags?: readonly Record<string, string>[];
   context?: Record<string, string>;
 };
