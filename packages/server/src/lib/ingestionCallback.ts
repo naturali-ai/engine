@@ -7,7 +7,7 @@ import { parseConverterOutput } from './converterInvocation';
 import { ingestionFailure } from './documentFailures';
 import { NO_ATTEMPT } from './documentIngestionAttempt';
 import { emitIngestFailed } from './documentIngestionCore';
-import { enqueueIngestion, wakeIngestions } from './documentIngestionQueue';
+import { wakeIngestions } from './documentIngestionQueue';
 import { kickIngestionWorker } from './documentIngestionWorker';
 import { verifyIngestionCallbackToken } from './ingestionCallbackToken';
 import type { StoredError } from './storedError';
@@ -33,7 +33,6 @@ const parsePages = (output: unknown): SourcePage[] => {
 const endConversion = async (args: {
   doc: InstanceType<(typeof db)['Document']>;
   attemptId: string;
-  projectId: number;
   values: Record<string, unknown>;
   /** Why the conversion ends the ingest; null queues its pages for indexing. */
   failure: StoredError | null;
@@ -57,15 +56,6 @@ const endConversion = async (args: {
     }
     if (args.failure) {
       await emitIngestFailed({ docId, error: args.failure, transaction });
-    } else {
-      // A no-op beside the attempt's parked item. A document the previous
-      // release left waiting has none.
-      await enqueueIngestion({
-        attempt: { docId, attemptId },
-        projectId: args.projectId,
-        input: null,
-        transaction,
-      });
     }
     await wakeIngestions({ docId, transaction });
   });
@@ -89,7 +79,6 @@ export const completeIngestionCallback = async (args: {
 
   const doc = await db.Document.findOne({
     where: { publicId: args.documentId },
-    include: [{ model: db.File, as: 'file' }],
   });
   if (!doc) {
     throw notFound({ noun: 'Document', id: args.documentId });
@@ -107,7 +96,7 @@ export const completeIngestionCallback = async (args: {
   }
 
   const { attemptId } = verified;
-  const conversion = { doc, attemptId, projectId: doc.file.projectId };
+  const conversion = { doc, attemptId };
   let pages: SourcePage[];
   try {
     pages = parsePages(args.output);
@@ -126,7 +115,6 @@ export const completeIngestionCallback = async (args: {
     values: {
       convertedPages: pages,
       conversionAttemptId: null,
-      ingestionAttemptId: attemptId,
     },
     failure: null,
   });
