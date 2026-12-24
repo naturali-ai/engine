@@ -9,7 +9,7 @@ import {
 
 import { applyRowInvariants } from '../rowInvariants';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
-import { LineKind } from './LineKind';
+import { LineKindVersion } from './LineKindVersion';
 import { Project } from './Project';
 
 /**
@@ -67,18 +67,18 @@ export class Line extends Model {
   declare project: Project;
 
   @ForeignKey(() => {
-    return LineKind;
+    return LineKindVersion;
   })
   @Column({ type: DataType.INTEGER, allowNull: false })
-  declare kindId: number;
+  declare kindVersionId: number;
 
   @BelongsTo(
     () => {
-      return LineKind;
+      return LineKindVersion;
     },
     { onDelete: 'NO ACTION' }
   )
-  declare kind: LineKind;
+  declare kind: LineKindVersion;
 
   /** The kind's own, here for the one open line per kind and subject. */
   @Column({ type: DataType.STRING(64), allowNull: false })

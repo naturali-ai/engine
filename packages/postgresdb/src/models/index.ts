@@ -53,7 +53,7 @@ export { LedgerAccount } from './LedgerAccount';
 export { LedgerEntry } from './LedgerEntry';
 export { LedgerTransfer } from './LedgerTransfer';
 export { Line } from './Line';
-export { LineKind } from './LineKind';
+export { LineKindVersion } from './LineKindVersion';
 export { LineRecord } from './LineRecord';
 export { LineStop } from './LineStop';
 export { LineWatch } from './LineWatch';

@@ -214,11 +214,14 @@ export const ROW_INVARIANTS: Record<string, string> = {
         withdraws_id: 'observations',
       },
     }),
-  line_kinds: immutable('line_kinds'),
+  line_kind_versions: immutable('line_kind_versions'),
   lines:
     following({ table: 'lines', follow: LINE_FOLLOWS }) +
     starting({ table: 'lines', set: LINE_STARTS }) +
-    within({ table: 'lines', parents: { kind_id: 'line_kinds' } }),
+    within({
+      table: 'lines',
+      parents: { kind_version_id: 'line_kind_versions' },
+    }),
   line_records:
     advancing({
       table: 'line_records',

@@ -96,7 +96,7 @@ export const PUBLIC_ID_PREFIXES = {
   observation: 'obs_',
   observationStream: 'obs_str_',
   line: 'line_',
-  lineKind: 'line_kd_',
+  lineKindVersion: 'line_kd_',
   lineStop: 'line_st_',
 } as const;
 

@@ -16,32 +16,34 @@ import { Project } from './Project';
  * and audits replay it, so it never changes.
  */
 @Table({
-  tableName: 'line_kinds',
+  tableName: 'line_kind_versions',
   timestamps: false,
   indexes: [
     {
-      name: 'line_kinds_public_id_unique',
+      name: 'line_kind_versions_public_id_unique',
       unique: true,
       fields: ['public_id'],
     },
     {
-      name: 'line_kinds_project_id_key_version_unique',
+      name: 'line_kind_versions_project_id_key_version_unique',
       unique: true,
       fields: ['project_id', 'key', 'version'],
     },
   ],
   hooks: {
-    beforeValidate: (instance: LineKind) => {
+    beforeValidate: (instance: LineKindVersion) => {
       if (!instance.publicId) {
-        instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.lineKind);
+        instance.publicId = generatePublicId(
+          PUBLIC_ID_PREFIXES.lineKindVersion
+        );
       }
     },
     afterSync: async () => {
-      await applyRowInvariants(LineKind);
+      await applyRowInvariants(LineKindVersion);
     },
   },
 })
-export class LineKind extends Model {
+export class LineKindVersion extends Model {
   @Column({ type: DataType.STRING(32), allowNull: false })
   declare publicId: string;
 

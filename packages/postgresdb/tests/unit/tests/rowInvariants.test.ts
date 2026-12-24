@@ -24,7 +24,7 @@ const TABLES = Object.keys(ROW_INVARIANTS);
 
 let sequelize: Sequelize;
 let projectId: number;
-let kindId: number;
+let kindVersionId: number;
 let count = 0;
 
 const later = (seconds: number): string => {
@@ -46,7 +46,7 @@ const openLine = async (row: object = {}) => {
   count += 1;
   return models.Line.create({
     projectId,
-    kindId,
+    kindVersionId,
     kindKey: 'restock',
     subject: `item:${count}`,
     config: { limit: 3 },
@@ -197,7 +197,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   projectId = await createProject();
-  const kind = await models.LineKind.create({
+  const kind = await models.LineKindVersion.create({
     projectId,
     key: 'restock',
     version: 1,
@@ -205,7 +205,7 @@ beforeEach(async () => {
     digest: 'kind',
     createdAt: START,
   });
-  kindId = kind.id;
+  kindVersionId = kind.id;
 });
 
 afterAll(async () => {
@@ -444,11 +444,11 @@ test('a parent in the same statement is held to the project too', async () => {
 
   await expect(
     run(`WITH kind AS (
-           INSERT INTO line_kinds
+           INSERT INTO line_kind_versions
              (id, public_id, project_id, key, version, content, digest, created_at)
            VALUES (900001, 'k', ${other}, 'k', 1, '{}', 'd', now()))
          INSERT INTO lines
-           (public_id, project_id, kind_id, kind_key, subject, config,
+           (public_id, project_id, kind_version_id, kind_key, subject, config,
             config_salt, config_digest, created_at, head, memory)
          VALUES ('l', ${projectId}, 900001, 'k', 's', '{}', 's', 'd', now(),
                  'genesis', '{}')`)

@@ -130,7 +130,7 @@ const ROLES = {
     'IngestionRule.presetParameters',
     'Line.config',
     'Line.memory',
-    'LineKind.content',
+    'LineKindVersion.content',
     'LineRecord.input',
     'LineRecord.principal',
     'LineRecord.action',

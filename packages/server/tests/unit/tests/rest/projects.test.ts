@@ -1075,7 +1075,7 @@ describe('Projects', () => {
         streamSeq: 2,
         withdrawsId,
       });
-      const kind = await db.LineKind.create({
+      const kind = await db.LineKindVersion.create({
         projectId,
         key: 'restock',
         version: 1,
@@ -1085,7 +1085,7 @@ describe('Projects', () => {
       });
       const line = await db.Line.create({
         projectId,
-        kindId: kind.id,
+        kindVersionId: kind.id,
         kindKey: 'restock',
         subject: 'item:1',
         config: {},
