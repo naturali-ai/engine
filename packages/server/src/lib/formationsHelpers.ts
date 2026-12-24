@@ -336,10 +336,7 @@ export const getMissingParams = (
     ].filter((name) => {
       // A sub token naming a resource logical id is a resource ref, not a param.
       if (logicalIds.has(name)) return false;
-      return (
-        !PSEUDO_PARAMETER_NAMES.has(name) ||
-        template.parameters?.[name] !== undefined
-      );
+      return !PSEUDO_PARAMETER_NAMES.has(name);
     })
   );
 

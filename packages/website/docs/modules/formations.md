@@ -233,7 +233,7 @@ A `${Name}` token inside a `sub` may also name a resource logical ID — see [Su
 
 #### Pseudo-Parameters
 
-A pseudo-parameter is read like a parameter without being declared; validate, plan and deploy accept it, and plan and deploy fill it in. A declared parameter of the same name takes its place.
+A pseudo-parameter is read like a parameter without being declared, in `param` and `sub`; validate, plan and deploy accept it, and plan and deploy fill it in. Its name is reserved: validate, plan and deploy refuse a template that declares it in `parameters`.
 
 | Name        | Value                                            |
 | ----------- | ------------------------------------------------ |
