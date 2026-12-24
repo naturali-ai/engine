@@ -1380,8 +1380,6 @@ describe('Sessions', () => {
     let cancelSessionId: string;
 
     beforeEach(async () => {
-      jest.useRealTimers();
-
       const res = await authenticatedTestClient(userToken)
         .post('/api/v1/sessions')
         .send({ agent_id: agentId, name: 'cancel-previous-test' });
@@ -1568,10 +1566,6 @@ describe('Sessions', () => {
         .post('/api/v1/sessions')
         .send({ agent_id: agentId, auto_generate: true });
       autoSessionId = res.body.id;
-    });
-
-    beforeEach(() => {
-      jest.useRealTimers();
     });
 
     test('create session with autoGenerate returns autoGenerate: true', async () => {

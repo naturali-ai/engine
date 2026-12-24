@@ -223,15 +223,20 @@ describe('a session whose background turn is running', () => {
     });
 
     test('this process lets go of it, and refuses a second turn meanwhile', async () => {
-      const session = await post('/sessions', { agent_id: agentId }, 201);
-      await say(session.id, 'Hello');
-      await post(`/sessions/${session.id}/generate`, {}, 202);
+      jest.useFakeTimers({ advanceTimers: true });
+      try {
+        const session = await post('/sessions', { agent_id: agentId }, 201);
+        await say(session.id, 'Hello');
+        await post(`/sessions/${session.id}/generate`, {}, 202);
 
-      await jest.advanceTimersByTimeAsync(61_000);
+        await jest.advanceTimersByTimeAsync(61_000);
 
-      const second = await post(`/sessions/${session.id}/generate`, {}, 409);
-      expect(second.error.code).toBe('GENERATION_ALREADY_IN_PROGRESS');
-      expect(held).toHaveLength(0);
+        const second = await post(`/sessions/${session.id}/generate`, {}, 409);
+        expect(second.error.code).toBe('GENERATION_ALREADY_IN_PROGRESS');
+        expect(held).toHaveLength(0);
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });

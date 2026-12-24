@@ -21,6 +21,9 @@ export default jestUnitConfig({
       statements: 75,
     },
   },
+  // Postgres and spawned processes keep the real clock; a test that needs a
+  // fake one installs it.
+  fakeTimers: { enableGlobally: false },
   maxWorkers: 4,
   // V8 collects a worker's heap lazily and coverage counters accumulate in it;
   // past this it restarts, so four workers never starve the CI runner.
