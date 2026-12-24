@@ -32,6 +32,7 @@ import {
   resolveWriteProjectPublicId,
 } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { authorizeShareParty, publisherShareAccess } from './shareAccess';
 
 const sharesRouter = new Router<Context>();
@@ -120,7 +121,7 @@ sharesRouter.get('/shares', async (ctx: Context) => {
   });
   ctx.body = await listPublishedShares({
     projectIds,
-    resource: ctx.query.resource as string | undefined,
+    resource: parseStringQuery({ ctx, name: 'resource' }),
     ...pagination,
   });
 });
@@ -136,7 +137,7 @@ sharesRouter.get('/shares/:share_id', async (ctx: Context) => {
     ctx,
     action: 'shares:GetShare',
     onDenied: 'hide',
-    projectPublicId: ctx.query.project_id as string | undefined,
+    projectPublicId: parseStringQuery({ ctx, name: 'project_id' }),
   });
   ctx.body = await getShare({
     id: ctx.params.share_id,
@@ -155,7 +156,7 @@ sharesRouter.get('/shares/:share_id/references', async (ctx: Context) => {
     ctx,
     action: 'shares:GetShare',
     onDenied: 'hide',
-    projectPublicId: ctx.query.project_id as string | undefined,
+    projectPublicId: parseStringQuery({ ctx, name: 'project_id' }),
   });
   if (party.side === 'publisher') {
     throw new DomainError(

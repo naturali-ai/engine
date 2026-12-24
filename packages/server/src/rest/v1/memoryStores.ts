@@ -35,6 +35,7 @@ import {
 import { resolveListScope } from './listScope';
 import { memoryListActor } from './memoryPins';
 import { requireMemoryStore } from './memoryStoreAccess';
+import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
 import {
   declareBodyTags,
@@ -305,7 +306,7 @@ memoryStoresRouter.get(
         allowed: MEMORY_ASSERTION_OUTCOMES,
         field: 'outcome',
       }),
-      generationId: ctx.query.generation_id as string | undefined,
+      generationId: parseStringQuery({ ctx, name: 'generation_id' }),
       from: parseDateQuery({ ctx, name: 'from' }),
       to: parseDateQuery({ ctx, name: 'to' }),
       ...parsePagination(ctx),

@@ -3,6 +3,7 @@ import type { Context } from 'src/Context';
 import { addTaskLink, listTaskLinks, removeTaskLink } from 'src/lib/taskLinks';
 
 import { parseEnumQuery, parsePagination } from './helpers';
+import { parseStringQuery } from './queryParams';
 import { assertTaskWithinPins, authorizeTask } from './taskAccess';
 import { principalFromCtx } from './tasks';
 
@@ -44,7 +45,7 @@ taskLinksRouter.get('/tasks/:task_id/links', async (ctx: Context) => {
       name: 'direction',
       allowed: ['out', 'in'] as const,
     }),
-    kind: ctx.query.kind as string | undefined,
+    kind: parseStringQuery({ ctx, name: 'kind' }),
     ...parsePagination(ctx),
   });
 });

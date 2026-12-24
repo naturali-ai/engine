@@ -21,6 +21,7 @@ import {
   requireAuth,
 } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { requireAllowed } from './resourceAccess';
 
 const exceptionsRouter = new Router<Context>();
@@ -58,7 +59,7 @@ exceptionsRouter.get('/exceptions', async (ctx: Context) => {
       allowed: EXCEPTION_SEVERITIES,
     }),
     kind: parseEnumQuery({ ctx, name: 'kind', allowed: EXCEPTION_KINDS }),
-    actorId: ctx.query.actor_id as string | undefined,
+    actorId: parseStringQuery({ ctx, name: 'actor_id' }),
     ...parsePagination(ctx),
   });
 });

@@ -779,6 +779,7 @@ paths:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
+        - VALIDATION_FAILED
       x-iam-action: files:DownloadFile
       x-iam-resource-type: file
       # Not a tool: a tool result is a JSON value, and this route's is a stream

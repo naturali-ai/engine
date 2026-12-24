@@ -39,6 +39,7 @@ import { registerIngestionCallbackRoute } from './ingestionCallbackRoute';
 import { resolveListScope } from './listScope';
 import { sendNdjson } from './ndjsonResponse';
 import { requestPathWrite, resolvePathWriteProjectId } from './pathWriteAccess';
+import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
 import { resourceRefusal } from './resourceAccess';
 import {
@@ -96,8 +97,8 @@ documentsRouter.get('/documents', async (ctx: Context) => {
   requireAuth(ctx);
 
   const { limit, cursor } = parsePagination(ctx);
-  const pathPrefix = ctx.query.path_prefix as string | undefined;
-  const relatedTo = ctx.query.related_to as string | undefined;
+  const pathPrefix = parseStringQuery({ ctx, name: 'path_prefix' });
+  const relatedTo = parseStringQuery({ ctx, name: 'related_to' });
   const tags = readTagQuery(ctx.query.tags);
   const metadata = readStructuredQuery({ name: 'metadata', query: ctx.query });
   const includeWithdrawn = ctx.query.include_withdrawn === 'true';
@@ -171,7 +172,7 @@ documentsRouter.get('/documents/export', async (ctx: Context) => {
       // the scope a caller has is the scope the file describes.
       projectIds: hasAccess ? projectIds : [],
       policyWhere,
-      pathPrefix: ctx.query.path_prefix as string | undefined,
+      pathPrefix: parseStringQuery({ ctx, name: 'path_prefix' }),
     }),
   });
 });
