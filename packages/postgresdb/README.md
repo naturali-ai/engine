@@ -268,6 +268,18 @@ The name must be explicit: Sequelize derives one from the table and field list w
 
 Convention: `<table>_<field>_..._unique`, using snake_case column names (models are `underscored`). `tests/unit/tests/modelIndexes.test.ts` enforces all of this.
 
+### Rows the Database Keeps
+
+Text a caller writes there is `TEXT`: `VARCHAR(n)` cuts trailing spaces beyond `n`
+without an error, and the row could never be corrected.
+
+What a table refuses whoever asks (an update, a delete, a truncate, a change
+no record explains, a row of another project) is a trigger in `src/rowInvariants.ts`, applied by the
+model's `afterSync`, so every sync and every test database has it. A row held
+there leaves only with its project, in a transaction that names it in
+`DELETING_PROJECT_SETTING`. `schemaSyncState.ts` reads the triggers and their
+functions, so a lost or altered one makes the next schema sync run in full.
+
 ### Every Index Name Is Written, Never Derived
 
 The same rule applies to **non-unique** indexes, suffixed `_idx`:

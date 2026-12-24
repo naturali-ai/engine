@@ -1,0 +1,144 @@
+import {
+  BelongsTo,
+  Column,
+  DataType,
+  ForeignKey,
+  Model,
+  Table,
+} from '@ttoss/postgresdb';
+
+import { applyRowInvariants } from '../rowInvariants';
+import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { LineKind } from './LineKind';
+import { Project } from './Project';
+
+/**
+ * One supervised subject. Its creator says what it is, its genesis and its first
+ * memory; the database keeps the rest, first at rest and then as each record says.
+ */
+@Table({
+  tableName: 'lines',
+  timestamps: false,
+  indexes: [
+    {
+      name: 'lines_public_id_unique',
+      unique: true,
+      fields: ['public_id'],
+    },
+    {
+      name: 'lines_project_id_kind_key_subject_unique',
+      unique: true,
+      fields: ['project_id', 'kind_key', 'subject'],
+      where: { closed_at: null },
+    },
+    {
+      name: 'lines_next_wake_at_idx',
+      fields: ['next_wake_at'],
+      where: { closed_at: null },
+    },
+  ],
+  hooks: {
+    beforeValidate: (instance: Line) => {
+      if (!instance.publicId) {
+        instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.line);
+      }
+    },
+    afterSync: async () => {
+      await applyRowInvariants(Line);
+    },
+  },
+})
+export class Line extends Model {
+  @Column({ type: DataType.STRING(32), allowNull: false })
+  declare publicId: string;
+
+  @ForeignKey(() => {
+    return Project;
+  })
+  @Column({ type: DataType.INTEGER, allowNull: false })
+  declare projectId: number;
+
+  @BelongsTo(
+    () => {
+      return Project;
+    },
+    { onDelete: 'CASCADE' }
+  )
+  declare project: Project;
+
+  @ForeignKey(() => {
+    return LineKind;
+  })
+  @Column({ type: DataType.INTEGER, allowNull: false })
+  declare kindId: number;
+
+  @BelongsTo(
+    () => {
+      return LineKind;
+    },
+    { onDelete: 'NO ACTION' }
+  )
+  declare kind: LineKind;
+
+  /** The kind's own, here for the one open line per kind and subject. */
+  @Column({ type: DataType.STRING(64), allowNull: false })
+  declare kindKey: string;
+
+  @Column({ type: DataType.TEXT, allowNull: false })
+  declare subject: string;
+
+  @Column({ type: DataType.JSON, allowNull: false })
+  declare config: object;
+
+  @Column({ type: DataType.STRING(32), allowNull: false })
+  declare configSalt: string;
+
+  @Column({ type: DataType.STRING(80), allowNull: false })
+  declare configDigest: string;
+
+  @Column({ type: DataType.DATE, allowNull: false })
+  declare createdAt: Date;
+
+  @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 })
+  declare generation: number;
+
+  /** The digest of the last record, or the genesis. */
+  @Column({ type: DataType.STRING(80), allowNull: false })
+  declare head: string;
+
+  @Column({ type: DataType.JSON, allowNull: false })
+  declare memory: object;
+
+  /** Starts as `createdAt`. Time never goes back in a line. */
+  @Column({
+    type: DataType.DATE,
+    allowNull: false,
+    defaultValue: DataType.NOW,
+  })
+  declare lastEvaluatedAt: Date;
+
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare lastActionGeneration: number | null;
+
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare lastSettleGeneration: number | null;
+
+  /** The last clock record was held by a stop. */
+  @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
+  declare held: boolean;
+
+  /** Starts as `createdAt`. */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare nextWakeAt: Date | null;
+
+  /** What the last clock record had seen, by stream. */
+  @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
+  declare clockSeen: Record<string, number>;
+
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare closedAt: Date | null;
+
+  /** The sweep's own, and the only column written without a record. */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare wakeAttemptedAt: Date | null;
+}

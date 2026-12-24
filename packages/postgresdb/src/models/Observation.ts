@@ -1,0 +1,158 @@
+import {
+  BelongsTo,
+  Column,
+  DataType,
+  ForeignKey,
+  Model,
+  Table,
+} from '@ttoss/postgresdb';
+
+import { applyRowInvariants } from '../rowInvariants';
+import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { ObservationStream } from './ObservationStream';
+import { Project } from './Project';
+
+/**
+ * What somebody measured, as they said it. Never edited: a correction is
+ * another observation, and a withdrawal is one that names what it withdraws.
+ */
+@Table({
+  tableName: 'observations',
+  timestamps: false,
+  indexes: [
+    {
+      name: 'observations_public_id_unique',
+      unique: true,
+      fields: ['public_id'],
+    },
+    {
+      name: 'observations_stream_id_stream_seq_unique',
+      unique: true,
+      fields: ['stream_id', 'stream_seq'],
+    },
+    {
+      name: 'observations_stream_id_revision_stream_seq_idx',
+      fields: ['stream_id', 'revision', 'stream_seq'],
+    },
+    {
+      name: 'observations_withdraws_id_unique',
+      unique: true,
+      fields: ['withdraws_id'],
+    },
+    {
+      name: 'observations_project_id_observer_idempotency_key_unique',
+      unique: true,
+      fields: ['project_id', 'observer_identity', 'idempotency_key'],
+    },
+  ],
+  hooks: {
+    beforeValidate: (instance: Observation) => {
+      if (!instance.publicId) {
+        instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.observation);
+      }
+    },
+    afterSync: async () => {
+      await applyRowInvariants(Observation);
+    },
+  },
+})
+export class Observation extends Model {
+  @Column({ type: DataType.STRING(32), allowNull: false })
+  declare publicId: string;
+
+  @ForeignKey(() => {
+    return Project;
+  })
+  @Column({ type: DataType.INTEGER, allowNull: false })
+  declare projectId: number;
+
+  @BelongsTo(
+    () => {
+      return Project;
+    },
+    { onDelete: 'CASCADE' }
+  )
+  declare project: Project;
+
+  @ForeignKey(() => {
+    return ObservationStream;
+  })
+  @Column({ type: DataType.INTEGER, allowNull: false })
+  declare streamId: number;
+
+  @BelongsTo(
+    () => {
+      return ObservationStream;
+    },
+    { onDelete: 'NO ACTION' }
+  )
+  declare stream: ObservationStream;
+
+  @Column({ type: DataType.INTEGER, allowNull: false })
+  declare streamSeq: number;
+
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare revision: string | null;
+
+  /** `null` is a confirmed absence. */
+  @Column({ type: DataType.JSON, allowNull: true })
+  declare value: unknown;
+
+  @Column({ type: DataType.STRING(32), allowNull: false })
+  declare valueSalt: string;
+
+  @Column({ type: DataType.STRING(80), allowNull: false })
+  declare valueCommit: string;
+
+  /** When the source measured it, by the source's clock. */
+  @Column({ type: DataType.DATE, allowNull: false })
+  declare observedAt: Date;
+
+  /** By the database's clock. */
+  @Column({ type: DataType.DATE, allowNull: false })
+  declare recordedAt: Date;
+
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare validUntil: Date | null;
+
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare causation: string | null;
+
+  @ForeignKey(() => {
+    return Observation;
+  })
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare withdrawsId: number | null;
+
+  @BelongsTo(
+    () => {
+      return Observation;
+    },
+    { foreignKey: 'withdrawsId', onDelete: 'NO ACTION' }
+  )
+  declare withdraws: Observation | null;
+
+  @Column({ type: DataType.TEXT, allowNull: false })
+  declare observerType: string;
+
+  @Column({ type: DataType.TEXT, allowNull: false })
+  declare observerId: string;
+
+  @Column({ type: DataType.STRING(16), allowNull: false })
+  declare observerKind: string;
+
+  @Column({ type: DataType.TEXT, allowNull: false })
+  declare observerIdentity: string;
+
+  @Column({ type: DataType.STRING(32), allowNull: false })
+  declare observerSalt: string;
+
+  @Column({ type: DataType.STRING(80), allowNull: false })
+  declare observerCommit: string;
+
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare idempotencyKey: string | null;
+
+  @Column({ type: DataType.STRING(80), allowNull: false })
+  declare requestDigest: string;
+}

@@ -227,6 +227,15 @@ describe('validateKind', () => {
     expect(found(kind)).toEqual([{ code: 'too_large', at: '' }]);
   });
 
+  test('numbers a version no higher than a database integer', () => {
+    const numbered = (version: number) => {
+      return found(change({ kind: 'restock', set: { '/version': version } }));
+    };
+
+    expect(numbered(2147483647)).toEqual([]);
+    expect(numbered(2147483648)).toMatchObject([{ at: '/version' }]);
+  });
+
   test('accepts exactly 256 KiB', () => {
     const sized = (length: number) => {
       return change({ kind: 'restock', set: { '/x': 'a'.repeat(length) } });
@@ -496,12 +505,15 @@ describe('validateConfig', () => {
     ]);
   });
 
-  test.each<JsonValue>([null, [], 'x', { subject: '\ud800' }])(
-    'refuses %j without throwing',
-    (config) => {
-      expect(check(config).memory).toBeNull();
-    }
-  );
+  test.each<JsonValue>([
+    null,
+    [],
+    'x',
+    { subject: '\ud800' },
+    { subject: '\u0000' },
+  ])('refuses %j without throwing', (config) => {
+    expect(check(config).memory).toBeNull();
+  });
 
   test('does not take an inherited name for a value', () => {
     const kind = accepted(

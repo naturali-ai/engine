@@ -1,0 +1,618 @@
+import type { Sequelize } from '@ttoss/postgresdb';
+import { initialize } from '@ttoss/postgresdb';
+
+// The built output, not `src`: Babel rejects a decorated `declare` field.
+import {
+  DELETING_PROJECT_SETTING,
+  models,
+  ROW_INVARIANTS,
+  SCHEMA_SYNC_OPTIONS,
+} from '../../../dist/index.cjs';
+import {
+  createEmptyDatabase,
+  databaseConnection,
+  dropDatabase,
+} from './migrationFixtures';
+
+jest.setTimeout(180_000);
+
+const DATABASE = `naturali_engine_row_invariants_${process.pid}`;
+
+const START = '2026-01-01T00:00:00.000Z';
+
+const TABLES = Object.keys(ROW_INVARIANTS);
+
+let sequelize: Sequelize;
+let projectId: number;
+let kindId: number;
+let count = 0;
+
+const later = (seconds: number): string => {
+  return new Date(Date.parse(START) + seconds * 1000).toISOString();
+};
+
+const run = async (sql: string) => {
+  const [rows] = await sequelize.query(sql);
+  return rows as Record<string, unknown>[];
+};
+
+const createProject = async (): Promise<number> => {
+  count += 1;
+  const project = await models.Project.create({ name: `p${count}` });
+  return project.id;
+};
+
+const openLine = async (row: object = {}) => {
+  count += 1;
+  return models.Line.create({
+    projectId,
+    kindId,
+    kindKey: 'restock',
+    subject: `item:${count}`,
+    config: { limit: 3 },
+    configSalt: 'salt',
+    configDigest: 'config',
+    createdAt: START,
+    head: 'genesis',
+    memory: { state: 'idle' },
+    ...row,
+  });
+};
+
+type Row = Partial<{
+  generation: number;
+  recordGeneration: number;
+  prev: string;
+  at: string;
+  type: string;
+  eventId: string;
+  status: string;
+  wakeAt: string | null;
+  acts: boolean;
+  settles: boolean;
+  projectId: number;
+  lineId: string;
+  memory: object;
+  seen: Record<string, number>;
+}>;
+
+type Line = Awaited<ReturnType<typeof openLine>>;
+
+/** The next record of the line as it stands, but for what a case changes. */
+const append = async (line: Line, row: Row = {}) => {
+  await line.reload();
+  const next = line.generation + 1;
+  const { eventId, ...said } = {
+    eventId: null,
+    generation: next,
+    recordGeneration: next,
+    prev: line.head,
+    at: later(next),
+    type: 'tick',
+    status: 'WAIT',
+    wakeAt: null,
+    acts: false,
+    settles: false,
+    projectId,
+    lineId: line.publicId,
+    memory: { state: 'idle' },
+    seen: {},
+    ...row,
+  };
+  await models.LineRecord.create({
+    lineId: line.id,
+    projectId: said.projectId,
+    generation: said.generation,
+    eventId,
+    record: {
+      line_id: said.lineId,
+      generation: said.recordGeneration,
+      event: { type: said.type, ...(eventId && { id_commit: 'commit' }) },
+      evaluated_at: said.at,
+      seen: said.seen,
+      decision: {
+        status: said.status,
+        action_commit: said.acts ? 'action' : null,
+        wake_at: said.wakeAt,
+      },
+      prev: said.prev,
+      digest: `digest-${said.generation}`,
+    },
+    principal: {},
+    memory: said.memory,
+    salts: {},
+    settles: said.settles,
+  });
+  return line.reload();
+};
+
+const openStream = async (row: object = {}) => {
+  count += 1;
+  return models.ObservationStream.create({
+    projectId,
+    observerIdentity: 'meter',
+    subject: `item:${count}`,
+    name: 'stock.count',
+    ...row,
+  });
+};
+
+type Stream = Awaited<ReturnType<typeof openStream>>;
+
+const observe = async (stream: Stream, streamSeq: number, row: object = {}) => {
+  return models.Observation.create({
+    projectId,
+    streamId: stream.id,
+    streamSeq,
+    value: 3,
+    valueSalt: 'salt',
+    valueCommit: 'commit',
+    observedAt: START,
+    recordedAt: START,
+    observerType: 'api_key',
+    observerId: 'key',
+    observerKind: 'service',
+    observerIdentity: 'meter',
+    observerSalt: 'salt',
+    observerCommit: 'commit',
+    requestDigest: 'digest',
+    ...row,
+  });
+};
+
+const stop = async (project = projectId) => {
+  return models.LineStop.create({
+    projectId: project,
+    reason: 'wrong price list',
+    createdBy: { id: 'user' },
+    createdAt: START,
+  });
+};
+
+/** One row in every table held here. */
+const fill = async () => {
+  await observe(await openStream(), 1);
+  const line = await append(await openLine());
+  await models.LineWatch.create({
+    lineId: line.id,
+    projectId,
+    subject: line.subject,
+    name: 'stock.count',
+  });
+  await stop();
+};
+
+beforeAll(async () => {
+  await createEmptyDatabase(DATABASE);
+  const db = await initialize({
+    models,
+    createVectorExtension: true,
+    logging: false,
+    ...databaseConnection(),
+    database: DATABASE,
+  });
+  sequelize = db.sequelize;
+  await sequelize.sync(SCHEMA_SYNC_OPTIONS);
+});
+
+beforeEach(async () => {
+  projectId = await createProject();
+  const kind = await models.LineKind.create({
+    projectId,
+    key: 'restock',
+    version: 1,
+    content: {},
+    digest: 'kind',
+    createdAt: START,
+  });
+  kindId = kind.id;
+});
+
+afterAll(async () => {
+  await sequelize?.close();
+  await dropDatabase(DATABASE);
+});
+
+describe('the triggers in the database', () => {
+  const inDatabase = async () => {
+    const rows = await run(
+      `SELECT c.relname || '.' || t.tgname AS name
+         FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+        WHERE NOT t.tgisinternal AND t.tgenabled = 'O' ORDER BY 1`
+    );
+    return rows.map(({ name }) => {
+      return name;
+    });
+  };
+
+  const declared = TABLES.flatMap((table) => {
+    const names = ROW_INVARIANTS[table].matchAll(
+      /CREATE OR REPLACE TRIGGER (\w+)/g
+    );
+    return [...names].map(([, name]) => {
+      return `${table}.${name}`;
+    });
+  }).sort();
+
+  test('are the ones declared', async () => {
+    expect(await inDatabase()).toEqual(declared);
+  });
+
+  test('come back with the next sync', async () => {
+    await run('DROP TRIGGER lines_follow ON lines');
+    expect(await inDatabase()).not.toEqual(declared);
+
+    await sequelize.sync(SCHEMA_SYNC_OPTIONS);
+
+    expect(await inDatabase()).toEqual(declared);
+  });
+});
+
+describe.each(TABLES)('%s', (table) => {
+  beforeEach(fill);
+
+  test.each([
+    `DELETE FROM ${table}`,
+    `TRUNCATE ${table} CASCADE`,
+    `UPDATE ${table} SET project_id = project_id + 1`,
+  ])('refuses %s', async (sql) => {
+    const before = await run(`SELECT count(*) FROM ${table}`);
+    expect(before).not.toEqual([{ count: '0' }]);
+
+    await expect(run(sql)).rejects.toThrow(/is refused|only by its/);
+
+    expect(await run(`SELECT count(*) FROM ${table}`)).toEqual(before);
+  });
+});
+
+test('no row goes with its project unless the deletion names it', async () => {
+  const other = await createProject();
+  await stop(other);
+  const deleteStops = async (named: number) => {
+    return sequelize.transaction(async (transaction) => {
+      await sequelize.query(
+        `SELECT set_config('${DELETING_PROJECT_SETTING}', '${named}', true)`,
+        { transaction }
+      );
+      await models.LineStop.destroy({
+        where: { projectId: other },
+        transaction,
+      });
+    });
+  };
+
+  await expect(run(`DELETE FROM projects WHERE id = ${other}`)).rejects.toThrow(
+    'is refused'
+  );
+  await expect(deleteStops(projectId)).rejects.toThrow('is refused');
+  await deleteStops(other);
+
+  expect(await models.LineStop.count({ where: { projectId: other } })).toBe(0);
+  // The setting ended with its transaction.
+  await stop(other);
+  await expect(
+    models.LineStop.destroy({ where: { projectId: other } })
+  ).rejects.toThrow('is refused');
+});
+
+describe('a stream', () => {
+  test('counts its observations', async () => {
+    const stream = await openStream();
+    await observe(stream, 1);
+    await observe(stream, 2);
+
+    expect((await stream.reload()).seq).toBe(2);
+  });
+
+  test.each([1, 3])('at 1 refuses an observation at %i', async (seq) => {
+    const stream = await openStream();
+    await observe(stream, 1);
+
+    await expect(observe(stream, seq)).rejects.toThrow();
+
+    expect((await stream.reload()).seq).toBe(1);
+  });
+
+  test('does not move without an observation', async () => {
+    const stream = await openStream();
+    await observe(stream, 1);
+    await stream.reload();
+
+    await expect(stream.update({ seq: 2 })).rejects.toThrow(
+      'only by its next observation'
+    );
+  });
+});
+
+describe('a stop', () => {
+  const release = { releasedBy: { id: 'user' }, releasedAt: later(1) };
+
+  test.each([{ releasedAt: later(1) }, { releasedBy: { id: 'user' } }])(
+    'is not released by half: %j',
+    async (half) => {
+      const active = await stop();
+
+      await expect(active.update(half)).rejects.toThrow(
+        'only by its one release'
+      );
+    }
+  );
+
+  test('starts active, whatever its creator says', async () => {
+    const active = await models.LineStop.create({
+      projectId,
+      reason: 'wrong price list',
+      createdBy: {},
+      createdAt: START,
+      ...release,
+    });
+
+    expect(await active.reload()).toMatchObject({
+      releasedAt: null,
+      releasedBy: null,
+    });
+  });
+
+  test('is released once', async () => {
+    const active = await stop();
+    await active.update(release);
+
+    await expect(active.update({ releasedAt: later(2) })).rejects.toThrow(
+      'only by its one release'
+    );
+  });
+
+  test('keeps its reason when released', async () => {
+    const active = await stop();
+
+    await expect(active.update({ ...release, reason: 'none' })).rejects.toThrow(
+      'only by its one release'
+    );
+  });
+
+  test('does not end another of the project', async () => {
+    const [first, second] = [await stop(), await stop()];
+    await first.update(release);
+
+    expect((await second.reload()).releasedAt).toBeNull();
+  });
+});
+
+describe('a row starts', () => {
+  test('at rest, whatever its creator says of a line', async () => {
+    const line = await openLine({
+      generation: 7,
+      lastEvaluatedAt: later(9),
+      lastActionGeneration: 7,
+      lastSettleGeneration: 7,
+      held: true,
+      nextWakeAt: later(9),
+      clockSeen: { stream: 7 },
+      closedAt: later(9),
+      wakeAttemptedAt: later(9),
+    });
+
+    expect(await line.reload()).toMatchObject({
+      generation: 0,
+      lastEvaluatedAt: new Date(START),
+      lastActionGeneration: null,
+      lastSettleGeneration: null,
+      held: false,
+      nextWakeAt: new Date(START),
+      closedAt: null,
+      wakeAttemptedAt: null,
+      head: 'genesis',
+    });
+    expect(line.clockSeen).toEqual({});
+  });
+
+  test('at zero, whatever its creator says of a stream', async () => {
+    const stream = await openStream({ seq: 7 });
+
+    expect((await stream.reload()).seq).toBe(0);
+  });
+
+  test('pointing only at rows of its own project', async () => {
+    const other = await createProject();
+    const line = await openLine();
+    const stream = await openStream();
+    const reading = await observe(stream, 1);
+    const elsewhere = await openStream({ projectId: other });
+    const refused = 'names no row of its project';
+
+    await expect(openLine({ projectId: other })).rejects.toThrow(refused);
+    await expect(append(line, { projectId: other })).rejects.toThrow(refused);
+    await expect(
+      models.LineWatch.create({
+        lineId: line.id,
+        projectId: other,
+        subject: 'item',
+        name: 'stock.count',
+      })
+    ).rejects.toThrow(refused);
+    await expect(observe(stream, 2, { projectId: other })).rejects.toThrow(
+      refused
+    );
+    await expect(
+      observe(elsewhere, 1, { projectId: other, withdrawsId: reading.id })
+    ).rejects.toThrow(refused);
+  });
+});
+
+test('a parent in the same statement is held to the project too', async () => {
+  const other = await createProject();
+
+  await expect(
+    run(`WITH kind AS (
+           INSERT INTO line_kinds
+             (id, public_id, project_id, key, version, content, digest, created_at)
+           VALUES (900001, 'k', ${other}, 'k', 1, '{}', 'd', now()))
+         INSERT INTO lines
+           (public_id, project_id, kind_id, kind_key, subject, config,
+            config_salt, config_digest, created_at, head, memory)
+         VALUES ('l', ${projectId}, 900001, 'k', 's', '{}', 's', 'd', now(),
+                 'genesis', '{}')`)
+  ).rejects.toThrow('names no row of its project');
+});
+
+test('text a caller wrote is kept to the last space', async () => {
+  const subject = `${'a'.repeat(300)}  `;
+  const line = await openLine({ subject });
+
+  expect((await line.reload()).subject).toBe(subject);
+});
+
+describe('a line follows its records', () => {
+  test('in what each one decided', async () => {
+    const line = await openLine();
+    await append(line, {
+      acts: true,
+      eventId: 'one',
+    });
+    await append(line, { settles: true, eventId: 'two' });
+    await append(line, { memory: { state: 'done' } });
+
+    expect(line).toMatchObject({
+      generation: 3,
+      head: 'digest-3',
+      memory: { state: 'done' },
+      lastEvaluatedAt: new Date(later(3)),
+      lastActionGeneration: 1,
+      lastSettleGeneration: 2,
+      closedAt: null,
+      config: { limit: 3 },
+    });
+  });
+
+  test.each<[string, Row]>([
+    ['skips a generation', { generation: 3 }],
+    ['repeats a generation', { generation: 1 }],
+    ['says another generation', { recordGeneration: 7 }],
+    ['follows another record', { prev: 'genesis' }],
+    ['goes back in time', { at: later(0) }],
+    ['has no time', { at: '' }],
+    ['is of another line', { lineId: 'line_other' }],
+    ['repeats an event', { eventId: 'one' }],
+  ])('and refuses one that %s', async (_, row) => {
+    const line = await append(await openLine(), { eventId: 'one' });
+
+    await expect(append(line, row)).rejects.toThrow();
+
+    expect(await line.reload()).toMatchObject({
+      generation: 1,
+      head: 'digest-1',
+    });
+  });
+
+  test('and two may share an instant', async () => {
+    const line = await append(await openLine(), { at: later(1) });
+
+    expect((await append(line, { at: later(1) })).generation).toBe(2);
+  });
+
+  test('until one closes it', async () => {
+    const line = await append(await openLine(), {
+      type: 'close',
+      eventId: 'end',
+    });
+    expect(line.closedAt).toEqual(new Date(later(1)));
+
+    await expect(append(line)).rejects.toThrow('only by its next record');
+  });
+
+  test.each([
+    { memory: { state: 'busy' } },
+    { config: { limit: 9 } },
+    { nextWakeAt: null },
+    { closedAt: later(1) },
+    { held: true },
+    { generation: 1 },
+    { wakeAttemptedAt: later(1), head: 'other' },
+  ])('and nobody else writes %j', async (change) => {
+    const line = await openLine();
+
+    await expect(line.update(change)).rejects.toThrow(
+      'only by its next record'
+    );
+  });
+
+  test('but the sweep notes when it tried', async () => {
+    const line = await openLine();
+    await line.update({ wakeAttemptedAt: later(5) });
+
+    expect(await line.reload()).toMatchObject({
+      generation: 0,
+      wakeAttemptedAt: new Date(later(5)),
+    });
+  });
+});
+
+describe('what wakes a line', () => {
+  const actor = { eventId: 'actor' };
+  const FAILED = { status: 'CONTROL_INVALID' };
+
+  test('starts due, and only the clock consumes it', async () => {
+    const line = await append(await openLine(), {
+      ...actor,
+      wakeAt: later(100),
+      seen: { stream: 1 },
+    });
+    expect(line.nextWakeAt).toEqual(new Date(START));
+    expect(line.clockSeen).toEqual({});
+
+    await append(line, { wakeAt: later(100), seen: { stream: 1 } });
+    expect(line.nextWakeAt).toEqual(new Date(later(100)));
+    expect(line.clockSeen).toEqual({ stream: 1 });
+  });
+
+  test('an actor brings it forward and never puts it off', async () => {
+    const line = await append(await openLine(), { wakeAt: later(100) });
+
+    await append(line, { eventId: 'late', wakeAt: later(200) });
+    expect(line.nextWakeAt).toEqual(new Date(later(100)));
+    await append(line, { eventId: 'none', wakeAt: null });
+    expect(line.nextWakeAt).toEqual(new Date(later(100)));
+    await append(line, { eventId: 'soon', wakeAt: later(50) });
+    expect(line.nextWakeAt).toEqual(new Date(later(50)));
+  });
+
+  test('a clock with nothing ahead leaves none', async () => {
+    const line = await append(await openLine(), { wakeAt: null });
+
+    expect(line.nextWakeAt).toBeNull();
+  });
+
+  test('a clock that failed keeps what is ahead, or tries in a minute', async () => {
+    const line = await append(await openLine(), FAILED);
+    expect(line.nextWakeAt).toEqual(new Date(later(61)));
+
+    await append(line, FAILED);
+    expect(line.nextWakeAt).toEqual(new Date(later(61)));
+
+    await append(line, { wakeAt: null });
+    await append(line, FAILED);
+    expect(line.nextWakeAt).toEqual(new Date(later(64)));
+  });
+
+  test('a stop holds the line until a clock decides otherwise', async () => {
+    const line = await append(await openLine(), { ...actor, status: 'HELD' });
+    expect(line.held).toBe(false);
+
+    await append(line, { status: 'HELD' });
+    expect(line.held).toBe(true);
+    await append(line, { eventId: 'other' });
+    expect(line.held).toBe(true);
+    await append(line);
+    expect(line.held).toBe(false);
+  });
+});
+
+test('one line is open per kind and subject', async () => {
+  const line = await openLine();
+  const again = { ...line.get(), id: undefined, publicId: undefined };
+  await expect(models.Line.create(again)).rejects.toThrow();
+
+  await append(line, { type: 'close', eventId: 'end' });
+
+  await expect(models.Line.create(again)).resolves.toBeDefined();
+});

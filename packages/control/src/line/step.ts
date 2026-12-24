@@ -1,5 +1,5 @@
 import { commit, genesis } from '../digest';
-import { type JsonObject, type JsonValue, measureJson } from '../json';
+import { isText, type JsonObject, type JsonValue, measureJson } from '../json';
 import { CLOSE } from '../kind/authorize';
 import { own } from '../kind/machine';
 import type { Kind } from '../kind/types';
@@ -55,7 +55,7 @@ export const openLine = (args: {
 };
 
 const isEventId = (id: string): boolean => {
-  return id !== '' && id.length <= MAX_ID_LENGTH && id.isWellFormed();
+  return id !== '' && id.length <= MAX_ID_LENGTH && isText(id);
 };
 
 const inputProblems = (schema: JsonObject, input: JsonValue): Mismatch[] => {
@@ -79,7 +79,7 @@ export const eventProblems = (args: {
   const { kind, id, type, input } = args;
   const event = own(kind.events, type);
   if (id !== null && !isEventId(id)) {
-    const message = `the id of an event is well-formed text of 1 to ${MAX_ID_LENGTH} characters`;
+    const message = `the id of an event is text of 1 to ${MAX_ID_LENGTH} characters`;
     return [{ at: '', message }];
   }
   if (!event && type !== CLOSE) {

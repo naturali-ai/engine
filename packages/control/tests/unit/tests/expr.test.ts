@@ -238,6 +238,7 @@ describe('evaluate', () => {
     ['1e400', 'bad_literal'],
     ['{"if":[true,-1e400,1]}', 'bad_literal'],
     ['{"==":["\\ud800","a"]}', 'bad_literal'],
+    ['{"==":["\\u0000","a"]}', 'bad_literal'],
   ])('refuses %s at publication and at evaluation', (text, code) => {
     const expression: JsonValue = JSON.parse(text);
     expect(codesOf(expression)).toEqual([code]);
@@ -528,7 +529,7 @@ describe('canonicalJson', () => {
     }
   });
 
-  test.each([Number.NaN, Number.POSITIVE_INFINITY, '\ud800'])(
+  test.each([Number.NaN, Number.POSITIVE_INFINITY, '\ud800', '\u0000'])(
     'refuses %p',
     (value) => {
       expect(() => {

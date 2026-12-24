@@ -8,6 +8,9 @@ const NAME = '^[A-Za-z][A-Za-z0-9_-]{0,63}$';
 
 const ANY = {};
 
+/** What a database integer holds. */
+const MAX_VERSION = 2 ** 31 - 1;
+
 const TEXT = { type: 'string', minLength: 1, maxLength: 1024 };
 
 const ID = {
@@ -233,7 +236,7 @@ const KIND: JsonObject = {
       version: {
         type: 'integer',
         minimum: 1,
-        maximum: Number.MAX_SAFE_INTEGER,
+        maximum: MAX_VERSION,
       },
       evaluator: { const: 'control/1' },
       config: CONFIG_SCHEMA,

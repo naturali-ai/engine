@@ -19,6 +19,7 @@ export {
 export type { MemoryRuleEvent } from './models/MemoryRule';
 export { MEMORY_RULE_EVENTS } from './models/MemoryRule';
 export { USAGE_EVENT_DURABLE_IDS } from './models/UsageEvent';
+export { DELETING_PROJECT_SETTING, ROW_INVARIANTS } from './rowInvariants';
 export { SCHEMA_SYNC_OPTIONS } from './schemaSync';
 export * from './utils/embedding';
 export * from './utils/lexicalIndex';

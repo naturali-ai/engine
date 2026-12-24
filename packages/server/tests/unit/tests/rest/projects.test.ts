@@ -1037,6 +1037,109 @@ describe('Projects', () => {
       }
     );
 
+    test('force=true deletes what the database keeps from any other delete', async () => {
+      const { body } = await authenticatedTestClient(adminToken)
+        .post('/api/v1/projects')
+        .send({ name: 'Force Delete Kept Rows' });
+      const project = await db.Project.findOne({
+        where: { publicId: body.id },
+      });
+      const { id: projectId } = project!;
+      const now = new Date();
+      const stream = await db.ObservationStream.create({
+        projectId,
+        observerIdentity: 'meter',
+        subject: 'item:1',
+        name: 'stock.count',
+      });
+      const observation = {
+        projectId,
+        streamId: stream.id,
+        streamSeq: 1,
+        value: 3,
+        valueSalt: 'salt',
+        valueCommit: 'commit',
+        observedAt: now,
+        recordedAt: now,
+        observerType: 'api_key',
+        observerId: 'key',
+        observerKind: 'service',
+        observerIdentity: 'meter',
+        observerSalt: 'salt',
+        observerCommit: 'commit',
+        requestDigest: 'digest',
+      };
+      const { id: withdrawsId } = await db.Observation.create(observation);
+      await db.Observation.create({
+        ...observation,
+        streamSeq: 2,
+        withdrawsId,
+      });
+      const kind = await db.LineKind.create({
+        projectId,
+        key: 'restock',
+        version: 1,
+        content: {},
+        digest: 'kind',
+        createdAt: now,
+      });
+      const line = await db.Line.create({
+        projectId,
+        kindId: kind.id,
+        kindKey: 'restock',
+        subject: 'item:1',
+        config: {},
+        configSalt: 'salt',
+        configDigest: 'config',
+        createdAt: now,
+        head: 'genesis',
+        memory: {},
+      });
+      await db.LineRecord.create({
+        lineId: line.id,
+        generation: 1,
+        projectId,
+        record: {
+          line_id: line.publicId,
+          generation: 1,
+          event: { type: 'tick' },
+          evaluated_at: now.toISOString(),
+          seen: {},
+          decision: { status: 'WAIT' },
+          prev: 'genesis',
+          digest: 'one',
+        },
+        principal: {},
+        memory: {},
+        salts: {},
+        settles: false,
+      });
+      await db.LineWatch.create({
+        lineId: line.id,
+        projectId,
+        subject: 'item:1',
+        name: 'stock.count',
+      });
+      await db.LineStop.create({
+        projectId,
+        reason: 'wrong price list',
+        createdBy: {},
+        createdAt: now,
+      });
+      const remove = async (query: string) => {
+        const { status } = await authenticatedTestClient(adminToken).delete(
+          `/api/v1/projects/${body.id}${query}`
+        );
+        return status;
+      };
+
+      expect(await remove('')).toBe(409);
+      expect(await remove('?force=true')).toBe(204);
+
+      expect(await db.LineRecord.count({ where: { projectId } })).toBe(0);
+      expect(await db.Observation.count({ where: { projectId } })).toBe(0);
+    });
+
     test('force=true deletes a project along with its usage history', async () => {
       const projRes = await authenticatedTestClient(adminToken)
         .post('/api/v1/projects')

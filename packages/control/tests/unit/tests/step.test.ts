@@ -803,6 +803,7 @@ describe('what the host owes', () => {
     ['a'.repeat(256), 0],
     ['a'.repeat(257), 1],
     ['\ud800', 1],
+    ['a\u0000b', 1],
   ])('reads the id of an event', (id, problems) => {
     const input = { note: 'x' };
     expect(

@@ -30,7 +30,7 @@ An operator reads lists of at most 256 items, and a set operator compares at
 most 2^20 characters, so work and memory follow the static cost.
 
 `canonicalJson(value)` writes RFC 8785, or throws a `CanonicalJsonError` for a
-number that is not finite, malformed text, more than 64 levels or an output of
+number that is not finite, text with a lone surrogate or U+0000, more than 64 levels or an output of
 more than 2^20 characters.
 
 `checkExpression({ expression, roots })` runs at publication. It answers the
