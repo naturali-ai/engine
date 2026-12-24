@@ -311,7 +311,6 @@ const REPEATED = [
   'task_transitions_task_id_created_at',
   'tasks_project_id_status_entered_state_at',
   'tasks_project_id_workflow_id_state_status',
-  'tasks_status_stall_deadline_at',
   'traces_project_id_created_at',
   'usage_components_usage_event_id',
   'usage_events_actor_id',

@@ -28,10 +28,6 @@ import { PlaybookCase } from './PlaybookCase';
       name: 'playbook_exports_case_id_node_idx',
       fields: ['case_id', 'node', 'id'],
     },
-    {
-      name: 'playbook_exports_status_lease_idx',
-      fields: ['status', 'lease_expires_at'],
-    },
   ],
   hooks: {
     beforeValidate: (instance: PlaybookExport) => {
@@ -125,14 +121,6 @@ export class PlaybookExport extends Model {
    */
   @Column({ type: DataType.JSON, allowNull: true })
   declare onBehalfOf: Record<string, string | null> | null;
-
-  /**
-   * Until when a `running` export a previous release renders in its own
-   * process is known alive; a sweep fails it once past. Null for an export the
-   * queue renders.
-   */
-  @Column({ type: DataType.DATE, allowNull: true })
-  declare leaseExpiresAt: Date | null;
 
   /**
    * When a worker called its tool: a `running` export found started was

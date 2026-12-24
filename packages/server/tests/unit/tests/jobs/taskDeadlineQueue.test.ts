@@ -1,6 +1,5 @@
 import { db } from 'src/db';
 import { taskDeadlineQueue } from 'src/lib/tasksDeadlines';
-import { queueOverdueDeadlines } from 'src/lib/tasksUnqueuedWork';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { captureEvents } from '../../fixtures/eventCapture';
@@ -168,21 +167,3 @@ test.each([
     expect(row.stallDeadlineAt).not.toBeNull();
   }
 );
-
-test('an overdue deadline with no item is queued and passes once', async () => {
-  const { id, row } = await createTask();
-  await db.QueueItem.destroy({ where: { groupKey: `${row.id}:stall` } });
-  await row.update({ stallDeadlineAt: new Date(Date.now() - 60_000) });
-
-  const events = await eventsDuring({
-    type: 'tasks.stalled',
-    taskId: id,
-    count: 1,
-    action: async () => {
-      expect(await queueOverdueDeadlines()).toBe(1);
-      await passDueDeadlines({ now: new Date() });
-      expect(await queueOverdueDeadlines()).toBe(0);
-    },
-  });
-  expect(events).toHaveLength(1);
-});

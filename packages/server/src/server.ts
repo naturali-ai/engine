@@ -19,7 +19,6 @@ import { backfillKnowledgeConfigCasing } from './lib/knowledgeConfigBackfill';
 import { loggableError } from './lib/loggableError';
 import { startOrchestrationScheduler } from './lib/orchestrationScheduler';
 import { startOrchestrationWorker } from './lib/orchestrationWorker';
-import { startPlaybookScheduler } from './lib/playbookUnqueuedWork';
 import { startQueueWorker } from './lib/queues';
 import { applyServerTimeouts } from './lib/serverTimeouts';
 import { startTasksScheduler } from './lib/tasksScheduler';
@@ -80,9 +79,6 @@ const startServer = async () => {
     startDecisionsScheduler();
     // Fails generations whose process stopped renewing their lease.
     startGenerationSweepScheduler();
-    // Runs queued playbook node executions, and recovers ones a restart left
-    // running or whose task or run ended without an event.
-    startPlaybookScheduler();
     // Queues the webhook deliveries no queue item names.
     startWebhookScheduler();
     // Start the audit-log retention sweep so entries older than

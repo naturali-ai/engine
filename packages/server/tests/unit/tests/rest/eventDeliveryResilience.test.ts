@@ -332,7 +332,7 @@ describe('Event delivery resilience', () => {
   });
 
   describe('POST /api/v1/orchestration-runs → the playbook execution it settles', () => {
-    test('an outage is counted, and left to the playbook sweep', async () => {
+    test('an outage is counted, and left to the recheck of the parked execution', async () => {
       const orchestration = await asUser()
         .post('/api/v1/orchestrations')
         .send({

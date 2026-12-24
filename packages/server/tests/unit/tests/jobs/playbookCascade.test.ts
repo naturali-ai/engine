@@ -3,10 +3,6 @@ import {
   playbookExecutionQueue,
   playbookExportQueue,
 } from 'src/lib/playbookQueues';
-import {
-  queueUnqueuedPlaybookExecutions,
-  recoverPlaybookExports,
-} from 'src/lib/playbookUnqueuedWork';
 import { drainPlaybookQueues } from 'src/lib/playbookWorker';
 import { claimItems, enqueue } from 'src/lib/queue';
 
@@ -24,8 +20,7 @@ import { authenticatedTestClient } from '../../testClient';
 /**
  * The playbook queues, their worker driven by hand: the in-process worker is
  * off, so every execution and export runs at a drain the test makes, and a
- * drain at a later clock is another worker finding the first one dead. What
- * only a previous release writes — work with no item — is written directly.
+ * drain at a later clock is another worker finding the first one dead.
  */
 
 /** Past any lease and any parked execution's next read. */
@@ -168,16 +163,6 @@ const exportNode = async (caseId: string): Promise<string> => {
 const caseDbId = async (caseId: string): Promise<string> => {
   const row = await db.PlaybookCase.findOne({ where: { publicId: caseId } });
   return String(row!.id);
-};
-
-/** The case's items, as the previous release, which writes none, leaves it. */
-const dropItemsOf = async (caseId: string) => {
-  await db.QueueItem.destroy({
-    where: {
-      queue: playbookExecutionQueue.name,
-      groupKey: await caseDbId(caseId),
-    },
-  });
 };
 
 beforeAll(async () => {
@@ -569,114 +554,5 @@ describe('playbook export queue: items that end', () => {
     expect(await drainPlaybookQueues()).toBe(1);
 
     expect(callsTo('/pdf').length).toBe(calls);
-  });
-});
-
-describe('work a previous release left', () => {
-  test('queues and runs an execution it queued', async () => {
-    const caseId = await newCase(collect());
-    await writeAmount(caseId);
-    await dropItemsOf(caseId);
-    expect(await drainPlaybookQueues()).toBe(0);
-
-    expect(await queueUnqueuedPlaybookExecutions()).toBe(1);
-    expect(await queueUnqueuedPlaybookExecutions()).toBe(0);
-    expect(await drainPlaybookQueues()).toBe(1);
-
-    expect((await executionsOf(caseId))[0]).toMatchObject({
-      status: 'completed',
-      output: { amount: 3 },
-    });
-  });
-
-  test('fails as interrupted an execution it left running past its lease', async () => {
-    const caseId = await newCase(collect());
-    await writeAmount(caseId);
-    await dropItemsOf(caseId);
-    const [queued] = await executionsOf(caseId);
-    await db.PlaybookExecution.update(
-      { status: 'running', leaseExpiresAt: new Date(Date.now() - 1000) },
-      { where: { publicId: queued.id } }
-    );
-
-    // Two API processes sweep at once; one hands it.
-    const handed = await Promise.all([
-      queueUnqueuedPlaybookExecutions({ now: new Date() }),
-      queueUnqueuedPlaybookExecutions({ now: new Date() }),
-    ]);
-    expect(handed[0] + handed[1]).toBe(1);
-    expect(await drainPlaybookQueues()).toBe(1);
-
-    expect((await executionsOf(caseId))[0]).toMatchObject({
-      status: 'failed',
-      error: { code: 'PLAYBOOK_EXECUTION_INTERRUPTED' },
-    });
-  });
-
-  test('leaves to it an execution it claimed, until its lease ends', async () => {
-    const caseId = await newCase(collect());
-    await writeAmount(caseId);
-    const [queued] = await executionsOf(caseId);
-    const leaseExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
-    await db.PlaybookExecution.update(
-      { status: 'running', leaseExpiresAt },
-      { where: { publicId: queued.id } }
-    );
-
-    expect(await drainPlaybookQueues()).toBe(1);
-
-    expect((await executionsOf(caseId))[0].status).toBe('running');
-    const [item] = await db.QueueItem.findAll({
-      where: {
-        queue: playbookExecutionQueue.name,
-        groupKey: await caseDbId(caseId),
-      },
-    });
-    expect(item.availableAt.getTime()).toBe(leaseExpiresAt.getTime());
-    expect(item.failures).toBe(0);
-  });
-
-  test('fails, as interrupted, an export it left running', async () => {
-    const caseId = await newCase(collect());
-    await writeAmount(caseId);
-    await drainPlaybookQueues();
-    const row = await db.PlaybookCase.findOne({ where: { publicId: caseId } });
-    const left = await db.PlaybookExport.create({
-      caseId: row!.id as number,
-      node: 'revenue',
-      revision: 2,
-      playbookVersion: 1,
-      transformation: 'proposal',
-      format: 'pdf',
-      toolId: 'tool_gone',
-      status: 'running',
-      leaseExpiresAt: new Date(Date.now() - 1000),
-    });
-
-    expect(await recoverPlaybookExports({ now: new Date() })).toBe(1);
-
-    expect(await exportOf(caseId, left.publicId)).toMatchObject({
-      status: 'failed',
-      error: { code: 'PLAYBOOK_EXPORT_INTERRUPTED' },
-      finished_at: expect.any(String),
-    });
-  });
-
-  test('leaves an export inside its lease running', async () => {
-    const caseId = await newCase(collect());
-    const row = await db.PlaybookCase.findOne({ where: { publicId: caseId } });
-    await db.PlaybookExport.create({
-      caseId: row!.id as number,
-      node: 'revenue',
-      revision: 1,
-      playbookVersion: 1,
-      transformation: 'proposal',
-      format: 'pdf',
-      toolId: 'tool_live',
-      status: 'running',
-      leaseExpiresAt: new Date(Date.now() + 60_000),
-    });
-
-    expect(await recoverPlaybookExports()).toBe(0);
   });
 });

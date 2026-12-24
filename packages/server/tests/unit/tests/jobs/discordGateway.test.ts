@@ -217,26 +217,37 @@ describe('a deploy', () => {
     const discord = await connectDiscord({ flow });
     const worker = newWorker();
     await hold({ worker, discord, greetings: 1 });
-    const passed = await savedState(discord);
+    // The greeting has a position too, saved a moment after the socket is live.
+    const passed = await pollUntil({
+      read: () => {
+        return savedState(discord);
+      },
+      done: (state) => {
+        return state !== null;
+      },
+    });
     await db.sequelize.query(
       `CREATE FUNCTION refuse_event() RETURNS trigger LANGUAGE plpgsql AS $$
          BEGIN RAISE EXCEPTION 'the database is away'; END $$;
        CREATE TRIGGER refuse_event BEFORE INSERT ON channel_inbound
          FOR EACH ROW EXECUTE FUNCTION refuse_event()`
     );
-    discord.direct({ content: 'in flight' });
-    discord.direct({ content: 'after it' });
-    await pollUntil({
-      read: () => {
-        return closesOf(discord);
-      },
-      done: (closes) => {
-        return closes.length > 0;
-      },
-    });
-    expect(closesOf(discord)).toEqual([4000]);
-    expect(await savedState(discord)).toEqual(passed);
-    await db.sequelize.query('DROP TRIGGER refuse_event ON channel_inbound');
+    try {
+      discord.direct({ content: 'in flight' });
+      discord.direct({ content: 'after it' });
+      await pollUntil({
+        read: () => {
+          return closesOf(discord);
+        },
+        done: (closes) => {
+          return closes.length > 0;
+        },
+      });
+      expect(closesOf(discord)).toEqual([4000]);
+      expect(await savedState(discord)).toEqual(passed);
+    } finally {
+      await db.sequelize.query('DROP TRIGGER refuse_event ON channel_inbound');
+    }
     await worker.stop({ timeoutMs: 2000 });
 
     expect(await hold({ worker: newWorker(), discord, greetings: 2 })).toEqual([

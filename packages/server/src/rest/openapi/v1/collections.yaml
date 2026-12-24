@@ -440,6 +440,7 @@ paths:
                 - data
               properties:
                 system_tags:
+                  x-naturali-engine-tool-unsupported: true
                   description: >-
                     Keys under the deployment's system tag prefix: a new item
                     carries them from its create; on an existing one they
@@ -539,6 +540,7 @@ paths:
               additionalProperties: false
               properties:
                 system_tags:
+                  x-naturali-engine-tool-unsupported: true
                   description: >-
                     Replaces the item's keys under the deployment's system tag
                     prefix, as the `system-tags` `PUT` does; keys outside it
