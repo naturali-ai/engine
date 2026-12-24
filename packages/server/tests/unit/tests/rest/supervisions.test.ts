@@ -93,6 +93,14 @@ describe('Supervisions', () => {
     return body;
   };
 
+  const lockWaiters = async () => {
+    const [rows] = await db.sequelize.query(
+      `SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`
+    );
+    return rows;
+  };
+
   beforeAll(async () => {
     const setup = await setupProjectWithUsers({
       prefix: 'supervisions',
@@ -787,14 +795,6 @@ describe('Supervisions', () => {
   });
 
   describe('one busy supervision', () => {
-    const lockWaiters = async () => {
-      const [rows] = await db.sequelize.query(
-        `SELECT 1 FROM pg_stat_activity
-          WHERE datname = current_database() AND wait_event_type = 'Lock'`
-      );
-      return rows;
-    };
-
     test('tells every actor to come back, and delays no other', async () => {
       const [busy, free] = [await fourEyes(), await fourEyes()];
       await whileHeld(busy.id, async () => {
@@ -982,13 +982,12 @@ describe('Supervisions', () => {
         );
         stopping = stop();
         await pollFor({
-          read: () => {
-            return propose(id);
-          },
-          pick: (answer) => {
-            return codeOf(answer).code === 'SUPERVISION_BUSY' || undefined;
+          read: lockWaiters,
+          pick: (waiters) => {
+            return waiters.length === 1 || undefined;
           },
         });
+        expect(codeOf(await propose(id)).code).toBe('SUPERVISION_BUSY');
       });
       const { id: stopId } = await stopping!;
       await release(stopId);
