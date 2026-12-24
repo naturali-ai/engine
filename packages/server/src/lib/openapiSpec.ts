@@ -393,6 +393,23 @@ export const getDeclaredQueryParams = (args: {
   ]);
 };
 
+/**
+ * Whether the operation declares `security: []`: it takes no credential, so no
+ * `401` can be preempted by validating its request.
+ */
+export const isPublicOperation = (args: {
+  method: string;
+  path: string;
+}): boolean => {
+  const method = args.method.toLowerCase();
+  if (!HTTP_METHODS.has(method)) return false;
+  const pathItem = getMergedOpenApiSpec().paths[normalizeRoutePath(args.path)];
+  if (!isObjectRecord(pathItem)) return false;
+  const operation = pathItem[method];
+  if (!isObjectRecord(operation)) return false;
+  return Array.isArray(operation.security) && operation.security.length === 0;
+};
+
 export type OperationIam = {
   action: string;
   resourceType: string | null;

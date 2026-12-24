@@ -2,7 +2,11 @@ import createDebug from 'debug';
 
 import type { Context } from '../Context';
 import { DomainError } from '../errors';
-import { getDeclaredQueryParams, matchOpenApiPath } from '../lib/openapiSpec';
+import {
+  getDeclaredQueryParams,
+  isPublicOperation,
+  matchOpenApiPath,
+} from '../lib/openapiSpec';
 import { validateRequestBody } from '../lib/requestValidation';
 
 const log = createDebug('naturali-engine:strictFields');
@@ -17,9 +21,10 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH']);
  *
  * These are the intentional exclusions from the strict-field-validation PRD:
  * LLM passthrough endpoints that legitimately accept extra sampling params,
- * open input endpoints, the accept-and-ignore file create endpoints (a
- * documented security behavior), and the public auth flows. Everything else
- * with a property schema is validated automatically; routes with no
+ * open input endpoints, and the accept-and-ignore file create endpoints (a
+ * documented security behavior). An operation declaring `security: []` is
+ * never one. Everything else with a property schema is validated
+ * automatically; routes with no
  * property-based body schema (no body, or an open `additionalProperties` map
  * such as a tags endpoint) no-op on their own via the spec resolver.
  */
@@ -32,9 +37,6 @@ export const STRICT_FIELDS_OPT_OUT: ReadonlySet<string> = new Set([
   // robustness behavior. The multipart upload routes carry no JSON schema, so
   // the resolver skips them on its own.
   'POST /api/v1/files',
-  // Public auth flows — left untouched.
-  'POST /api/v1/users/login',
-  'POST /api/v1/users/bootstrap',
 ]);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
@@ -91,6 +93,24 @@ const validateQueryParams = (ctx: Context): void => {
   );
 };
 
+/** The route template whose body schema the request is held to, if any. */
+const templateToValidate = (ctx: Context): string | null => {
+  if (!MUTATING_METHODS.has(ctx.method) || !ctx.path.startsWith('/api/v1')) {
+    return null;
+  }
+  const template = matchOpenApiPath({ path: ctx.path });
+  if (!template) return null;
+  if (isPublicOperation({ method: ctx.method, path: template })) {
+    return template;
+  }
+  if (!ctx.authUser || !isPlainObject(ctx.request?.body)) return null;
+  if (STRICT_FIELDS_OPT_OUT.has(`${ctx.method} ${template}`)) {
+    log('skip opt-out: %s %s', ctx.method, template);
+    return null;
+  }
+  return template;
+};
+
 /**
  * Validates request bodies against the route's OpenAPI request schema, and
  * every query string against the parameters its operation declares — both
@@ -103,36 +123,21 @@ const validateQueryParams = (ctx: Context): void => {
  * compared exactly as the client sent it — snake_case, the wire contract, with
  * no key rewriting anywhere in between. Validation is skipped for
  * unauthenticated requests, leaving the `401` to the route handler (so a
- * validation error never preempts the auth error or leaks the schema pre-auth).
+ * validation error never preempts the auth error or leaks the schema pre-auth),
+ * except on an operation declaring `security: []`, which has no `401` to
+ * preempt: there every body, whatever its shape, is validated.
  */
 export const strictFieldsMiddleware = async (ctx: Context, next: Next) => {
   validateQueryParams(ctx);
 
-  if (
-    !MUTATING_METHODS.has(ctx.method) ||
-    !ctx.authUser ||
-    !ctx.path.startsWith('/api/v1')
-  ) {
-    await next();
-    return;
+  const template = templateToValidate(ctx);
+  if (template) {
+    validateRequestBody({
+      method: ctx.method,
+      path: template,
+      body: ctx.request?.body,
+    });
   }
-
-  const body = ctx.request?.body;
-  if (!isPlainObject(body)) {
-    await next();
-    return;
-  }
-
-  const template = matchOpenApiPath({ path: ctx.path });
-  if (!template || STRICT_FIELDS_OPT_OUT.has(`${ctx.method} ${template}`)) {
-    if (template) {
-      log('skip opt-out: %s %s', ctx.method, template);
-    }
-    await next();
-    return;
-  }
-
-  validateRequestBody({ method: ctx.method, path: template, body });
 
   await next();
 };
