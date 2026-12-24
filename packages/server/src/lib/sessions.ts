@@ -9,6 +9,7 @@ import { registerResourceFieldMap } from './policyCompiler';
 import { projectScopeWhere } from './projectScope';
 import { sessionIncludes, sessions } from './sessionAccessor';
 import { emitSessionEvent, readSessionRecord } from './sessionEvents';
+import { applySessionFieldUpdates } from './sessionFieldUpdates';
 import { mapSession } from './sessionMapper';
 import { abortSessionGeneration } from './sessionOperations';
 import { createSessionTransaction } from './sessionTransaction';
@@ -109,7 +110,7 @@ export const createSession = async (args: {
   inactivityTtlSeconds?: number;
   messageDelaySeconds?: number | null;
   maxContextMessages?: number | null;
-  /** The engine's own: no request sets them. */
+  /** The engine's own, or the operator's (`readBodySystemTags`). */
   systemTags?: SystemTags;
   /** What commits with the session: the row that names it. */
   onCreated?: (args: {
@@ -339,31 +340,6 @@ export const getSession = async (args: {
   return readSessionRecord(session);
 };
 
-/** The plain optional-field assignments {@link updateSession} applies verbatim. */
-const applySessionFieldUpdates = (args: {
-  session: InstanceType<(typeof db)['Session']>;
-  name?: string | null;
-  status?: string;
-  autoGenerate?: boolean;
-  inactivityTtlSeconds?: number;
-  messageDelaySeconds?: number | null;
-  maxContextMessages?: number | null;
-}): void => {
-  const { session } = args;
-  if (args.name !== undefined) session.name = args.name;
-  if (args.status !== undefined) session.status = args.status;
-  if (args.autoGenerate !== undefined) session.autoGenerate = args.autoGenerate;
-  if (args.inactivityTtlSeconds !== undefined) {
-    session.inactivityTtlSeconds = args.inactivityTtlSeconds;
-  }
-  if (args.messageDelaySeconds !== undefined) {
-    session.messageDelaySeconds = args.messageDelaySeconds;
-  }
-  if (args.maxContextMessages !== undefined) {
-    session.maxContextMessages = args.maxContextMessages;
-  }
-};
-
 export const updateSession = async (args: {
   agentId: number;
   sessionId: string;
@@ -374,6 +350,7 @@ export const updateSession = async (args: {
   inactivityTtlSeconds?: number;
   messageDelaySeconds?: number | null;
   maxContextMessages?: number | null;
+  systemTags?: SystemTags;
 }) => {
   assertEnumField({
     field: 'status',

@@ -44,6 +44,7 @@ import { sendNdjson } from './ndjsonResponse';
 import { servedCreateActor } from './servedActor';
 import {
   declareBodyTags,
+  readBodySystemTags,
   registerTagRoutes,
   type TagAccess,
 } from './tagRoutes';
@@ -148,6 +149,10 @@ memoriesRouter.post('/memories', async (ctx: Context) => {
   }
 
   const sourceType = readSourcePair(body);
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: 'memories:UpdateMemorySystemTags',
+  });
 
   const { memoryStoreRowId } = await resolveMemoryStoreForAction({
     ctx,
@@ -201,6 +206,7 @@ memoriesRouter.post('/memories', async (ctx: Context) => {
     sourceConversationPublicId: body.source_id,
     supersedes,
     tags: isStringRecord(body.tags) ? body.tags : undefined,
+    systemTags,
     metadata: parseMetadataBag(body.metadata),
     // This is the only door that takes per-request thresholds: a caller
     // addressing the corpus directly may tune one write, an agent or a rule
@@ -265,6 +271,10 @@ memoriesRouter.put('/memories/:memory_id', async (ctx: Context) => {
     entryId: ctx.params.memory_id,
     action: 'memories:UpdateMemory',
   });
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: 'memories:UpdateMemorySystemTags',
+  });
 
   const body = ctx.request.body as {
     content?: string;
@@ -293,6 +303,7 @@ memoriesRouter.put('/memories/:memory_id', async (ctx: Context) => {
       body.tags === undefined
         ? undefined
         : (body.tags as Record<string, string> | null),
+    systemTags,
     metadata: readNullableMetadataBag(body.metadata),
     expectedVersion: writePreconditionOf(ctx),
     embedAs: requestPrincipalFromCtx(ctx),

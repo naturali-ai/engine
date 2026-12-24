@@ -159,6 +159,14 @@ paths:
                 - content
               additionalProperties: false
               properties:
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix the document
+                    carries from its create, validated as the `system-tags`
+                    write validates them. Unrestricted credential only; any
+                    other is `403 FORBIDDEN`.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
                 project_id:
                   x-naturali-engine-ref: projects
                   type: string
@@ -734,6 +742,14 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                system_tags:
+                  description: >-
+                    Replaces the document's keys under the deployment's system
+                    tag prefix, as the `system-tags` `PUT` does; keys outside
+                    it are kept. Unrestricted credential only; any other is
+                    `403 FORBIDDEN`.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
                 content:
                   type: string
                   description: New text content

@@ -43,6 +43,7 @@ import { compileReadPolicy } from './readPolicy';
 import { resourceRefusal } from './resourceAccess';
 import {
   declareBodyTags,
+  readBodySystemTags,
   registerTagRoutes,
   type TagAccess,
 } from './tagRoutes';
@@ -205,6 +206,10 @@ documentsRouter.post('/documents', async (ctx: Context) => {
     chunk_size?: number;
     chunk_overlap?: number;
   };
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: 'documents:UpdateDocumentSystemTags',
+  });
 
   const targetProjectId = await resolvePathWriteProjectId({
     ctx,
@@ -229,6 +234,7 @@ documentsRouter.post('/documents', async (ctx: Context) => {
     title: body.title,
     metadata: parseMetadataBag(body.metadata),
     tags: readTagBag(body.tags),
+    systemTags,
     chunkStrategy: body.chunk_strategy,
     chunkSize: body.chunk_size,
     chunkOverlap: body.chunk_overlap,
@@ -268,6 +274,10 @@ documentsRouter.patch('/documents/:document_id', async (ctx: Context) => {
   }
 
   await assertDocumentPermission(ctx, doc, 'documents:UpdateDocument');
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: 'documents:UpdateDocumentSystemTags',
+  });
 
   const body = ctx.request.body as {
     content?: string;
@@ -297,6 +307,7 @@ documentsRouter.patch('/documents/:document_id', async (ctx: Context) => {
     pathWrite: requestPathWrite(ctx, 'documents:UpdateDocument'),
     metadata: readNullableMetadataBag(body.metadata),
     tags: readTagBag(body.tags),
+    systemTags,
     expectedVersion: writePreconditionOf(ctx),
     createdBy: requestPrincipalFromCtx(ctx),
     embedAs: requestPrincipalFromCtx(ctx),

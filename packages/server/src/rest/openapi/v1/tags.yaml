@@ -44,10 +44,11 @@ components:
         `tags`: a conversation turn and a fact learned from one carry
         `conversation`, `actor` (the conversation's owner), `agent` and
         `role`, and an unrestricted credential writes keys under the deployment's
-        system tag prefix through the resource's `system-tags` sub-resource.
-        Only an AI provider's create also takes them; any other create or
-        update body naming `system_tags` is refused with
-        `400 VALIDATION_FAILED`. Read by the
+        system tag prefix through the resource's `system-tags` sub-resource,
+        or in the create or update body of an actor, collection item,
+        conversation, document, file, memory, memory store or session, and in
+        an AI provider's create; any other create or update body naming
+        `system_tags` is refused with `400 VALIDATION_FAILED`. Read by the
         IAM `iam:SystemTag/<key>` condition and the knowledge search
         `system_tags` filter, by JSONB containment; `{}` on a resource the
         platform has stamped nothing on.

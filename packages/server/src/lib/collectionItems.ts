@@ -16,7 +16,8 @@ import {
   compileStructuredWhere,
   type StructuredFilter,
 } from './structuredFilter';
-import { applyTagFilter, mergeTags } from './tags';
+import { systemTagsUpdate } from './systemTags';
+import { applyTagFilter, mergeTags, type SystemTags } from './tags';
 import { isUniqueViolation } from './uniqueViolation';
 import { versionConflict } from './writePrecondition';
 
@@ -77,6 +78,12 @@ export const findCollectionItem = async (args: {
   return mapItem({ row, collection: args.collection });
 };
 
+type ItemFields = {
+  data?: Record<string, unknown>;
+  tags?: Record<string, string> | null;
+  systemTags?: SystemTags;
+};
+
 /**
  * Writes `fields` over the row at the version the caller named, or at the
  * version just read. One conditional `UPDATE` refuses a stale claim and a lost
@@ -85,10 +92,7 @@ export const findCollectionItem = async (args: {
 const writeVersioned = async (args: {
   collection: CollectionRow;
   row: ItemRow;
-  fields: {
-    data?: Record<string, unknown>;
-    tags?: Record<string, string> | null;
-  };
+  fields: ItemFields;
   expectedVersion: number | null;
 }): Promise<MappedCollectionItem> => {
   const [claimed] = await db.CollectionItem.update(
@@ -132,6 +136,7 @@ export const putCollectionItem = async (args: {
   key: string;
   data: unknown;
   tags?: Record<string, string> | null;
+  systemTags?: SystemTags;
   expectedVersion: number | null;
 }): Promise<{ item: MappedCollectionItem; created: boolean }> => {
   log(
@@ -152,7 +157,14 @@ export const putCollectionItem = async (args: {
       item: await writeVersioned({
         collection: args.collection,
         row: existing,
-        fields: { data, ...(args.tags !== undefined && { tags: args.tags }) },
+        fields: {
+          data,
+          ...(args.tags !== undefined && { tags: args.tags }),
+          ...systemTagsUpdate({
+            current: existing.systemTags,
+            incoming: args.systemTags,
+          }),
+        },
         expectedVersion: args.expectedVersion,
       }),
       created: false,
@@ -168,6 +180,7 @@ export const putCollectionItem = async (args: {
       key,
       data,
       tags: args.tags ?? null,
+      ...(args.systemTags && { systemTags: args.systemTags }),
     });
     return {
       item: mapItem({ row, collection: args.collection }),
@@ -192,6 +205,7 @@ export const patchCollectionItem = async (args: {
   key: string;
   data?: unknown;
   tags?: Record<string, string> | null;
+  systemTags?: SystemTags;
   expectedVersion: number | null;
 }): Promise<MappedCollectionItem> => {
   log(
@@ -202,10 +216,7 @@ export const patchCollectionItem = async (args: {
   const row = await findRow(args);
   if (!row) throw itemNotFound(args.key);
 
-  const fields: {
-    data?: Record<string, unknown>;
-    tags?: Record<string, string> | null;
-  } = {};
+  const fields: ItemFields = {};
   if (args.data !== undefined) {
     fields.data = assertItemData({
       data: mergePatch({ target: row.data, patch: args.data }),
@@ -214,6 +225,10 @@ export const patchCollectionItem = async (args: {
     await assertDataStorage({ collection: args.collection, data: fields.data });
   }
   if (args.tags !== undefined) fields.tags = args.tags;
+  Object.assign(
+    fields,
+    systemTagsUpdate({ current: row.systemTags, incoming: args.systemTags })
+  );
 
   return writeVersioned({
     collection: args.collection,

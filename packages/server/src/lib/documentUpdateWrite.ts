@@ -12,6 +12,8 @@ import {
 import type { LoadedDoc } from './documentLoaders';
 import { normalizeStatedPath } from './documentWriteGuard';
 import { rethrowAsPathConflict } from './filePathConflict';
+import { systemTagsUpdate } from './systemTags';
+import type { SystemTags } from './tags';
 
 // Build the set of Document column updates from the (partial) update args.
 // Only fields that are explicitly provided are written.
@@ -40,12 +42,19 @@ export const writeDocumentUpdate = async (a: {
   args: Parameters<typeof buildDocumentColumnUpdates>[0] & {
     path?: string | null;
     revivesWithdrawn?: boolean;
+    systemTags?: SystemTags;
   };
   chunkChange: PreparedChunkChange | null;
   transaction: Transaction;
 }) => {
   const { doc, transaction } = a;
-  const updates = buildDocumentColumnUpdates(a.args);
+  const updates: Record<string, unknown> = {
+    ...buildDocumentColumnUpdates(a.args),
+    ...systemTagsUpdate({
+      current: doc.systemTags,
+      incoming: a.args.systemTags,
+    }),
+  };
   // The status and the version that revives it commit together.
   if (a.args.revivesWithdrawn) updates.status = 'ready';
   if (Object.keys(updates).length > 0) {

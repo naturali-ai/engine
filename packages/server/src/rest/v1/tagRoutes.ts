@@ -46,7 +46,7 @@ type SystemTagPath = `/${string}/:${string}/system-tags`;
 
 /** A `system-tags` body: the operator's credential (`action`), a string bag. */
 const readOperatorSystemTagBody = async (args: {
-  ctx: AuthenticatedContext;
+  ctx: Context;
   action: string;
   body: unknown;
 }): Promise<SystemTags> => {
@@ -61,19 +61,22 @@ const readOperatorSystemTagBody = async (args: {
 };
 
 /**
- * The operator's `system_tags` a create body carries, held to the
- * `system-tags` write's rules; `undefined` when the body names none.
+ * The operator's `system_tags` a create or update body carries, held to the
+ * `system-tags` write's rules before anything is written; `undefined` when the
+ * body names none. The one reader of a body's `system_tags`
+ * (`tests/harness/systemTagBodies.test.mjs`).
  */
-export const readCreateSystemTags = async (args: {
-  ctx: AuthenticatedContext;
+export const readBodySystemTags = async (args: {
+  ctx: Context;
   action: string;
-  systemTags: unknown;
 }): Promise<SystemTags | undefined> => {
-  if (args.systemTags === undefined) return undefined;
+  const body: unknown = args.ctx.request.body;
+  const systemTags = isPlainObject(body) ? body.system_tags : undefined;
+  if (systemTags === undefined) return undefined;
   const incoming = await readOperatorSystemTagBody({
     ctx: args.ctx,
     action: args.action,
-    body: args.systemTags,
+    body: systemTags,
   });
   return resolveOperatorSystemTags({ current: null, incoming, merge: false });
 };

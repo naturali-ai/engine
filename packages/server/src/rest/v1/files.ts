@@ -20,6 +20,7 @@ import { parsePagination, requireAuth } from './helpers';
 import { resolveListScope } from './listScope';
 import { resolvePathWriteProjectId } from './pathWriteAccess';
 import { compileReadPolicy } from './readPolicy';
+import { readBodySystemTags } from './tagRoutes';
 
 type Next = () => Promise<unknown>;
 
@@ -121,6 +122,10 @@ filesRouter.post('/files', async (ctx: Context) => {
     size?: number;
     metadata?: unknown;
   };
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: 'files:UpdateFileSystemTags',
+  });
 
   const targetProjectId = await resolvePathWriteProjectId({
     ctx,
@@ -141,6 +146,7 @@ filesRouter.post('/files', async (ctx: Context) => {
     contentType: body.content_type,
     size: body.size,
     metadata: parseMetadataBag(body.metadata),
+    systemTags,
     lifetime: lifetimeOf(body),
   });
   ctx.status = 201;
@@ -204,6 +210,10 @@ filesRouter.post('/files/upload/base64', async (ctx: Context) => {
     content_type?: string;
     metadata?: unknown;
   };
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: 'files:UpdateFileSystemTags',
+  });
 
   const targetProjectId = await resolvePathWriteProjectId({
     ctx,
@@ -221,6 +231,7 @@ filesRouter.post('/files/upload/base64', async (ctx: Context) => {
     filename: body.filename,
     contentType: body.content_type,
     metadata: parseMetadataBag(body.metadata),
+    systemTags,
     lifetime: lifetimeOf(body),
   });
 

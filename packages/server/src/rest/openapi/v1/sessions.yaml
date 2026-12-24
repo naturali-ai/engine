@@ -1519,6 +1519,13 @@ components:
         - agent_id
       additionalProperties: false
       properties:
+        system_tags:
+          description: >-
+            Keys under the deployment's system tag prefix the session carries
+            from its create, validated as the `system-tags` write validates
+            them. Unrestricted credential only; any other is `403 FORBIDDEN`.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
         agent_id:
           x-naturali-engine-ref: agents
           type: string
@@ -1591,6 +1598,13 @@ components:
       type: object
       additionalProperties: false
       properties:
+        system_tags:
+          description: >-
+            Replaces the session's keys under the deployment's system tag
+            prefix, as the `system-tags` `PUT` does; keys outside it are kept.
+            Unrestricted credential only; any other is `403 FORBIDDEN`.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
         name:
           type: string
           nullable: true

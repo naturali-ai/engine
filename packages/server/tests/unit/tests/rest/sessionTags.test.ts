@@ -87,8 +87,8 @@ describe('SessionTags', () => {
         .post('/api/v1/sessions')
         .send({ agent_id: agentId, system_tags: { channel: 'app' } });
 
-      expect(response.status).toBe(400);
-      expect(response.body.error.code).toBe('VALIDATION_FAILED');
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe('FORBIDDEN');
     });
   });
 

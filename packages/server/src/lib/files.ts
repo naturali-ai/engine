@@ -40,7 +40,7 @@ import { projectScopeWhere } from './projectScope';
 import { assertStorageQuota } from './quotaStorage';
 import { bufferBody, type StorageBody } from './storageBody';
 import { nonSystemPathWhere } from './systemPathScope';
-import { applyTagFilter } from './tags';
+import { applyTagFilter, type SystemTags } from './tags';
 
 export type { CompiledPolicy };
 // Re-export the path helpers so existing importers (`from './files'`) keep
@@ -143,6 +143,7 @@ export const uploadFile = async (args: {
   path?: string;
   contentType?: string;
   metadata?: Record<string, unknown>;
+  systemTags?: SystemTags;
   lifetime?: FileLifetime;
 }) => {
   await assertStorageQuota({
@@ -184,6 +185,7 @@ export const uploadFile = async (args: {
       storageType: provider.storageType,
       storagePath: '', // filled in below after we know the publicId
       metadata: args.metadata,
+      ...(args.systemTags && { systemTags: args.systemTags }),
       ...(args.lifetime ?? NO_LIFETIME),
     });
   } catch (error) {
@@ -394,6 +396,7 @@ export const createFile = async (args: {
   contentType?: string;
   size?: number;
   metadata?: Record<string, unknown>;
+  systemTags?: SystemTags;
   lifetime?: FileLifetime;
 }) => {
   // Metadata-only, but the declared `size` is what the storage meter sums for
@@ -424,6 +427,7 @@ export const createFile = async (args: {
           contentType: args.contentType,
           size: args.size,
           metadata: args.metadata,
+          ...(args.systemTags && { systemTags: args.systemTags }),
           ...(args.lifetime ?? NO_LIFETIME),
           storageType: provider.storageType,
           storagePath: '',
