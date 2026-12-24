@@ -320,13 +320,6 @@ paths:
           schema:
             type: string
             example: restock
-        - name: status
-          in: query
-          required: false
-          description: Only supervisions whose last decision has this status.
-          schema:
-            type: string
-            example: REVIEW
         - name: subject
           in: query
           required: false
@@ -412,7 +405,7 @@ paths:
       description: >-
         Sends one event and answers what the supervision decided. Whoever sends
         it is the caller, never a field of the request, and needs a role of the
-        config that sends this `type`. The same `event_id` with the same request
+        config that sends this `type`. The same `id` with the same request
         answers the decision already recorded, with `replayed: true`. The `type`
         `close` ends the supervision, sent by a provisioner while no action is
         open. An event the data makes impossible to decide is recorded with the
@@ -472,7 +465,7 @@ paths:
           description: >-
             Another event is being decided (`SUPERVISION_BUSY`: send the same
             one again), the supervision changed after `expected_generation`
-            (`SUPERVISION_STALE`), the `event_id` names another request
+            (`SUPERVISION_STALE`), the `id` names another request
             (`SUPERVISION_EVENT_REUSED`), the supervision is closed
             (`SUPERVISION_CLOSED`) or cannot be while an action is open
             (`SUPERVISION_INTERVENTION_OPEN`), or the clock went back
@@ -899,16 +892,35 @@ components:
     SubmitSupervisionEventRequest:
       type: object
       additionalProperties: false
-      required: [event_id, expected_generation, type]
+      required: [event, expected_generation]
       properties:
-        event_id:
-          type: string
-          minLength: 1
-          maxLength: 256
-          description: >-
-            A name of your own for this event, unique in the supervision. Sent
-            again with the same request, it answers what it recorded.
-          example: count-2026-12-24
+        event:
+          type: object
+          description: What happened, by the name the kind gives it.
+          additionalProperties: false
+          required: [id, type]
+          properties:
+            id:
+              type: string
+              minLength: 1
+              maxLength: 256
+              description: >-
+                A name of your own for this event, unique in the supervision.
+                Sent again with the same request, it answers what it recorded.
+              example: count-2026-12-24
+            type:
+              type: string
+              description: An event the kind declares for one of your roles, or `close`.
+              example: settle
+            input:
+              type: object
+              nullable: true
+              additionalProperties: true
+              description: >-
+                What the kind asks of this event, at most 16 KiB; omit it for an
+                event that takes none.
+              example:
+                outcome: done
         expected_generation:
           type: integer
           minimum: 0
@@ -916,19 +928,6 @@ components:
             The `generation` you decided on. Later decisions that changed
             neither the state nor the memory do not make it stale.
           example: 7
-        type:
-          type: string
-          description: An event the kind declares for one of your roles, or `close`.
-          example: settle
-        input:
-          type: object
-          nullable: true
-          additionalProperties: true
-          description: >-
-            What the kind asks of this event, at most 16 KiB; omit it for an
-            event that takes none.
-          example:
-            outcome: done
     SupervisionSender:
       description: Who sent it, and whom they acted for.
       allOf:
@@ -1056,22 +1055,12 @@ components:
         digest:
           type: string
           example: sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
-    RecordedDecision:
+    RecordedEvent:
       type: object
-      description: A record, and the content it commits to.
-      required:
-        - generation
-        - event_id
-        - input
-        - principal
-        - action
-        - memory
-        - record
+      description: The event a record answers, as it was sent.
+      required: [id, input, principal]
       properties:
-        generation:
-          type: integer
-          example: 7
-        event_id:
+        id:
           type: string
           nullable: true
           description: Null for what the clock decided.
@@ -1082,6 +1071,21 @@ components:
           additionalProperties: true
         principal:
           $ref: '#/components/schemas/SupervisionSender'
+    RecordedDecision:
+      type: object
+      description: A record, and the content it commits to.
+      required:
+        - generation
+        - event
+        - action
+        - memory
+        - record
+      properties:
+        generation:
+          type: integer
+          example: 7
+        event:
+          $ref: '#/components/schemas/RecordedEvent'
         action:
           type: object
           nullable: true

@@ -7330,7 +7330,7 @@ SUP_ID=$($NATURALI_ENGINE_CLI create-supervision --project_id "$PROJECT_PUBLIC_I
 
 for SUP_REPLAYED in false true; do
   SUP_RESP=$($NATURALI_ENGINE_CLI submit-supervision-event --supervision_id "$SUP_ID" \
-    --event_id smoke-note --expected_generation 0 --type note)
+    --expected_generation 0 --event '{"id":"smoke-note","type":"note"}')
   if ! printf '%s\n' "$SUP_RESP" | jq -e --argjson replayed "$SUP_REPLAYED" \
     '.replayed == $replayed and .record.generation == 1 and .record.memory.notes == 1' >/dev/null 2>&1; then
     echo "ERROR: an event sent twice should be recorded once" >&2
@@ -7340,7 +7340,7 @@ for SUP_REPLAYED in false true; do
 done
 
 expect_cli_error_status 409 submit-supervision-event --supervision_id "$SUP_ID" \
-  --event_id smoke-stale --expected_generation 0 --type note
+  --expected_generation 0 --event '{"id":"smoke-stale","type":"note"}'
 
 STOP_ID=$($NATURALI_ENGINE_CLI create-action-stop --project_id "$PROJECT_PUBLIC_ID" --reason smoke | jq -r '.id')
 STOP_RELEASED=$($NATURALI_ENGINE_CLI release-action-stop --stop_id "$STOP_ID" | jq -r '.released_by.id')
@@ -7350,7 +7350,7 @@ if [ "$STOP_RELEASED" != "$ADMIN_USER_ID" ]; then
 fi
 
 SUP_CLOSED=$($NATURALI_ENGINE_CLI submit-supervision-event --supervision_id "$SUP_ID" \
-  --event_id smoke-close --expected_generation 1 --type close | jq -r '.record.record.decision.status')
+  --expected_generation 1 --event '{"id":"smoke-close","type":"close"}' | jq -r '.record.record.decision.status')
 if [ "$SUP_CLOSED" != "CLOSED" ]; then
   echo "ERROR: the supervision should close, got '$SUP_CLOSED'" >&2
   exit 1

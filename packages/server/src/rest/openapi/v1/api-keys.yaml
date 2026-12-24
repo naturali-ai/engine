@@ -149,6 +149,7 @@ paths:
                   description: Optional list of policy IDs to attach. Key permissions become the intersection of user policies and these policies.
                   example: ['pol_V1StGXR8Z5jdHi6B']
                 service:
+                  x-naturali-engine-tool-unsupported: true
                   type: string
                   nullable: true
                   pattern: '^[a-z0-9][a-z0-9._-]{0,127}$'
@@ -159,6 +160,7 @@ paths:
                     unrestricted credential sets or clears it (`403 FORBIDDEN`).
                   example: stock-meter
                 trusted_issuer:
+                  x-naturali-engine-tool-unsupported: true
                   type: boolean
                   description: >-
                     Whether the `principal` of the IAM tokens the key issues
@@ -313,6 +315,7 @@ paths:
                   description: Replace the key's policy list (empty array removes all)
                   example: ['pol_V1StGXR8Z5jdHi6B']
                 service:
+                  x-naturali-engine-tool-unsupported: true
                   type: string
                   nullable: true
                   pattern: '^[a-z0-9][a-z0-9._-]{0,127}$'
@@ -323,6 +326,7 @@ paths:
                     unrestricted credential sets or clears it (`403 FORBIDDEN`).
                   example: stock-meter
                 trusted_issuer:
+                  x-naturali-engine-tool-unsupported: true
                   type: boolean
                   description: >-
                     Whether the `principal` of the IAM tokens the key issues

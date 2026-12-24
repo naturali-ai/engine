@@ -1633,7 +1633,7 @@
     },
     "SUPERVISION_BUSY": {
       "http_status": 409,
-      "hint": "Wait `meta.retry_after_ms`, then send the same event with the same `event_id`.",
+      "hint": "Wait `meta.retry_after_ms`, then send the same event with the same `id`.",
       "routes": []
     },
     "SUPERVISION_CLOCK_REGRESSED": {
@@ -1658,7 +1658,7 @@
     },
     "SUPERVISION_EVENT_REUSED": {
       "http_status": 409,
-      "hint": "Send a new event under an `event_id` of its own.",
+      "hint": "Send a new event under an `id` of its own.",
       "routes": []
     },
     "SUPERVISION_INTERVENTION_OPEN": {

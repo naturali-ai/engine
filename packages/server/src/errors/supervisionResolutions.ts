@@ -4,14 +4,14 @@ export const SUPERVISION_RESOLUTIONS: Record<string, string> = {
     'Fix every problem `meta.problems` lists and publish the kind again.',
   KIND_VERSION_EXISTS: 'Publish the changed content under the next `version`.',
   SUPERVISION_BUSY:
-    'Wait `meta.retry_after_ms`, then send the same event with the same `event_id`.',
+    'Wait `meta.retry_after_ms`, then send the same event with the same `id`.',
   SUPERVISION_CLOCK_REGRESSED:
     'Send the same event again once the clock of the database is past `meta.last_evaluated_at`.',
   SUPERVISION_CLOSED:
     'Create another supervision of the subject with {{POST /supervisions}}.',
   SUPERVISION_CONFIG_INVALID:
     'Fix every problem `meta.problems` lists and create the supervision again.',
-  SUPERVISION_EVENT_REUSED: 'Send a new event under an `event_id` of its own.',
+  SUPERVISION_EVENT_REUSED: 'Send a new event under an `id` of its own.',
   SUPERVISION_INTERVENTION_OPEN:
     'Wait for the action to be confirmed, or settle it, and close the supervision then.',
   SUPERVISION_READERS_EXCEEDED:

@@ -151,10 +151,8 @@ In a kind that acts, whoever observes what it reads neither acts nor arranges, a
 ```bash
 naturali-engine submit-supervision-event \
   --supervision-id "$SUPERVISION_ID" \
-  --event-id "change-42" \
   --expected-generation 0 \
-  --type propose \
-  --input '{"change":"9f2c1e7"}'
+  --event '{"id":"change-42","type":"propose","input":{"change":"9f2c1e7"}}'
 ```
 
 </TabItem>
@@ -165,10 +163,12 @@ const { data, error } =
   await naturaliEngine.supervisions.submitSupervisionEvent({
     path: { supervision_id: SUPERVISION_ID },
     body: {
-      event_id: 'change-42',
       expected_generation: 0,
-      type: 'propose',
-      input: { change: '9f2c1e7' },
+      event: {
+        id: 'change-42',
+        type: 'propose',
+        input: { change: '9f2c1e7' },
+      },
     },
   });
 if (error) throw new Error(JSON.stringify(error));
@@ -182,19 +182,21 @@ curl -X POST "https://api.example.com/api/v1/supervisions/$SUPERVISION_ID/events
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{
-    "event_id": "change-42",
     "expected_generation": 0,
-    "type": "propose",
-    "input": { "change": "9f2c1e7" }
+    "event": {
+      "id": "change-42",
+      "type": "propose",
+      "input": { "change": "9f2c1e7" }
+    }
   }'
 ```
 
 </TabItem>
 </Tabs>
 
-It answers the record: `record.record.decision` has the `status` and the `reason`, and `record.action` what to do when the decision is to act.
+It answers the record: `record.record.decision` has the `status` and the `reason`, `record.event` what was sent, and `record.action` what to do when the decision is to act.
 
-- **Retrying is safe.** The same `event_id` with the same request answers the decision already recorded, with `replayed: true`. With another request, or from another credential, it is `409 SUPERVISION_EVENT_REUSED`.
+- **Retrying is safe.** The same `event.id` with the same request answers the decision already recorded, with `replayed: true`. With another request, or from another credential, it is `409 SUPERVISION_EVENT_REUSED`.
 - **Nobody decides on what already changed.** `expected_generation` is the `generation` you read. If the state or the memory changed after it, the event is `409 SUPERVISION_STALE`; decisions that changed neither do not count.
 - **Nobody waits.** One event is decided at a time. While another is, yours is `409 SUPERVISION_BUSY`: send the same one after `meta.retry_after_ms`.
 - **What cannot be decided is recorded.** When the data makes the rule impossible to evaluate, the decision is `CONTROL_INVALID` with its `reason`, and the state and the memory stay as they were.
@@ -203,7 +205,7 @@ No refusal leaves a record.
 
 ### Closing
 
-`type: close` ends a supervision, sent by a provisioner. It is a record like any other. A supervision with an open action is not closed (`409 SUPERVISION_INTERVENTION_OPEN`): confirm or settle the action first. A closed one takes no other event, and its subject is free for another.
+An event of `type` `close` ends a supervision, sent by a provisioner. It is a record like any other. A supervision with an open action is not closed (`409 SUPERVISION_INTERVENTION_OPEN`): confirm or settle the action first. A closed one takes no other event, and its subject is free for another.
 
 ### Stopping every action
 

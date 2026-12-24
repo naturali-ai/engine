@@ -1173,7 +1173,7 @@ export const ERROR_CODES = {
   SUPERVISION_EVENT_REUSED: {
     httpStatus: 409,
     description:
-      'The supervision already recorded this `event_id` from another request: another type, another input or another sender. Nothing was recorded.',
+      'The supervision already recorded an event of this `id` from another request: another type, another input or another sender. Nothing was recorded.',
   },
   SUPERVISION_INTERVENTION_OPEN: {
     httpStatus: 409,

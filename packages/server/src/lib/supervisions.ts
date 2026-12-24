@@ -70,21 +70,19 @@ export const loadSupervision = async (id: string): Promise<SupervisionRow> => {
 export const listSupervisions = async (args: {
   projectIds: ProjectScope;
   kind?: string;
-  status?: string;
   subject?: string;
   limit?: number;
   cursor?: string;
 }): Promise<Page<MappedSupervision>> => {
-  const { projectIds, kind, status, subject, limit, cursor } = args;
+  const { projectIds, kind, subject, limit, cursor } = args;
   log('listSupervisions: projects=%o', projectIds);
   return paginatedList({
     limit,
     cursor,
-    filters: { projectIds, kind, status, subject },
+    filters: { projectIds, kind, subject },
     where: {
       ...projectScopeWhere({ projectIds }),
       ...(kind === undefined ? {} : { kindKey: kind }),
-      ...(status === undefined ? {} : { status }),
       ...(subject === undefined ? {} : { subject }),
     },
     order: [['createdAt', 'DESC']],

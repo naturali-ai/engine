@@ -176,14 +176,15 @@ describe('Supervisions', () => {
     event: {
       type: string;
       input?: object;
-      event_id?: string;
+      id?: string;
       expected_generation?: number;
     },
     token = ana.token
   ) => {
+    const { expected_generation = 0, ...sent } = event;
     return post(
       `/supervisions/${id}/events`,
-      { event_id: unique('event'), expected_generation: 0, ...event },
+      { event: { id: unique('event'), ...sent }, expected_generation },
       token
     );
   };
@@ -486,19 +487,21 @@ describe('Supervisions', () => {
 
     test('records what it decided, and moves the supervision', async () => {
       const { id } = await fourEyes();
-      const res = await propose(id, { event_id: 'first' });
+      const res = await propose(id, { id: 'first' });
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({
         replayed: false,
         record: {
           generation: 1,
-          event_id: 'first',
-          input: { change: 'one' },
-          principal: {
-            type: 'user',
-            id: ana.id,
-            kind: 'human',
-            acts_for: null,
+          event: {
+            id: 'first',
+            input: { change: 'one' },
+            principal: {
+              type: 'user',
+              id: ana.id,
+              kind: 'human',
+              acts_for: null,
+            },
           },
           action: null,
           record: {
@@ -578,7 +581,7 @@ describe('Supervisions', () => {
       const { id } = await fourEyes();
       const replays = [];
       for (let delivery = 0; delivery < 12; delivery += 1) {
-        const { body } = await propose(id, { event_id: 'same' });
+        const { body } = await propose(id, { id: 'same' });
         expect(body.record.generation).toBe(1);
         replays.push(body.replayed);
       }
@@ -588,7 +591,7 @@ describe('Supervisions', () => {
 
     test('twelve at once record once: the rest is busy or a replay', async () => {
       const { id } = await fourEyes();
-      const event = { event_id: 'same' };
+      const event = { id: 'same' };
       const answers = await Promise.all(
         Array.from({ length: 12 }, () => {
           return propose(id, event);
@@ -612,10 +615,10 @@ describe('Supervisions', () => {
 
     test('ten distinct events of one generation have one winner', async () => {
       const { id } = await fourEyes();
-      const attempt = async (event_id: string): Promise<Answer> => {
-        const answer = await propose(id, { event_id });
+      const attempt = async (eventId: string): Promise<Answer> => {
+        const answer = await propose(id, { id: eventId });
         return codeOf(answer).code === 'SUPERVISION_BUSY'
-          ? attempt(event_id)
+          ? attempt(eventId)
           : answer;
       };
       const answers = await Promise.all(
@@ -635,7 +638,7 @@ describe('Supervisions', () => {
 
     test('409 for the id of another request, or of another sender', async () => {
       const { id } = await fourEyes();
-      const event = { event_id: 'taken' };
+      const event = { id: 'taken' };
       await propose(id, event);
       const reused = { status: 409, code: 'SUPERVISION_EVENT_REUSED' };
       const changed = { ...event, input: { change: 'two' } };
@@ -980,7 +983,7 @@ describe('Supervisions', () => {
   });
 
   describe('reading', () => {
-    test('filters by kind, status and subject', async () => {
+    test('filters by kind and subject', async () => {
       const { id, subject } = await fourEyes();
       await propose(id);
       const ids = async (query: object) => {
@@ -993,10 +996,7 @@ describe('Supervisions', () => {
         });
       };
       expect(await ids({ subject })).toEqual([id]);
-      expect(await ids({ subject, kind: 'four-eyes', status: 'WAIT' })).toEqual(
-        [id]
-      );
-      expect(await ids({ subject, status: 'ACT' })).toEqual([]);
+      expect(await ids({ subject, kind: 'four-eyes' })).toEqual([id]);
       expect(await ids({ subject, kind: 'restock' })).toEqual([]);
     });
 

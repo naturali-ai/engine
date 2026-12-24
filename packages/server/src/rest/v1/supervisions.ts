@@ -123,7 +123,6 @@ supervisionsRouter.get('/supervisions', async (ctx: Context) => {
   ctx.body = await listSupervisions({
     projectIds,
     kind: oneQueryValue(ctx, 'kind'),
-    status: oneQueryValue(ctx, 'status'),
     subject: oneQueryValue(ctx, 'subject'),
     ...parsePagination(ctx),
   });
@@ -168,17 +167,15 @@ supervisionsRouter.post(
     });
     requireAuth(ctx);
     const body = ctx.request.body as {
-      event_id: string;
+      event: { id: string; type: string; input?: JsonValue };
       expected_generation: number;
-      type: string;
-      input?: JsonValue;
     };
     ctx.body = await submitEvent({
       supervision: row,
       event: {
-        id: body.event_id,
-        type: body.type,
-        input: body.input ?? null,
+        id: body.event.id,
+        type: body.event.type,
+        input: body.event.input ?? null,
         cause: null,
         principal: await senderOf(ctx.authUser),
       },

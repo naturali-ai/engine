@@ -73,9 +73,11 @@ const SALTS = [
 export const mapRecord = (row: RecordRow) => {
   return {
     generation: row.generation,
-    event_id: row.eventId,
-    input: row.input as JsonValue,
-    principal: row.principal as Sender,
+    event: {
+      id: row.eventId,
+      input: row.input as JsonValue,
+      principal: row.principal as Sender,
+    },
     action: row.action as JsonObject | null,
     memory: row.memory as Memory,
     record: row.record as SupervisionRecord,
@@ -337,7 +339,11 @@ const assertEvent = ({ supervision, event }: Submission): void => {
     code: 'VALIDATION_FAILED',
     subject: 'Event',
     problems: problems.map(({ at, message }) => {
-      return { code: 'BAD_VALUE', path: at && `/input${at}`, message };
+      return {
+        code: 'BAD_VALUE',
+        path: `/event${at && `/input${at}`}`,
+        message,
+      };
     }),
     warnings: null,
   });
