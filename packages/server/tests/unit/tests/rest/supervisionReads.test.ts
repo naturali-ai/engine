@@ -3,8 +3,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+import type { Sender } from '@naturali/control';
 import { db } from 'src/db';
 import { exportSupervision } from 'src/lib/supervisionHistory';
+import { previewEvent } from 'src/lib/supervisionPreview';
 import { loadSupervision } from 'src/lib/supervisions';
 import type { Response } from 'supertest';
 
@@ -585,6 +587,37 @@ describe('Reading supervisions', () => {
       const kept: string[] = [];
       for await (const line of lines) kept.push(line.trimEnd());
       expect(await auditOutside(kept)).toBe('verified: 101 generations');
+    });
+
+    test('ends where its project is deleted meanwhile', async () => {
+      const id = await lived();
+      const supervision = await loadSupervision(id);
+      await behindTheApplication(
+        `DELETE FROM supervision_records WHERE supervision_id =
+           (SELECT id FROM supervisions WHERE public_id = :id)`,
+        id
+      );
+      await behindTheApplication(
+        `DELETE FROM supervisions WHERE public_id = :id`,
+        id
+      );
+
+      const lines: string[] = [];
+      for await (const line of exportSupervision({ supervision })) {
+        lines.push(line);
+      }
+      expect(lines).toHaveLength(1);
+      const principal: Sender = {
+        type: 'user',
+        id: ana.id,
+        kind: 'human',
+        identity: `user:${ana.id}`,
+        acts_for: null,
+      };
+      const event = { id: null, type: 'settle', input: CANCELLED, principal };
+      await expect(
+        previewEvent({ supervision, event: { ...event, cause: null } })
+      ).rejects.toMatchObject({ code: 'RESOURCE_NOT_FOUND' });
     });
 
     test('of a new one is empty, and holds', async () => {
