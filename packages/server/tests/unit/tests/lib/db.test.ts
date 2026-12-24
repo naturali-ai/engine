@@ -277,6 +277,24 @@ describe('a schema sync kept waiting by an open transaction', () => {
 
     expect(await lockTimeouts()).toEqual(['0']);
   }, 30_000);
+
+  test('reports why it failed when it lost its connection', async () => {
+    await sequelize.transaction(async (transaction) => {
+      await sequelize.query(HELD, { transaction });
+      const sync = expect(
+        syncSchemaWithAdvisoryLock({ sequelize })
+      ).rejects.toThrow(/terminating connection/i);
+
+      await syncBlocked();
+      await sequelize.query(
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`
+      );
+      await sync;
+    });
+
+    expect(await lockTimeouts()).toEqual(['0']);
+  }, 30_000);
 });
 
 describe('logDatabaseConnectionError', () => {
