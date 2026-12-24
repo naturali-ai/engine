@@ -107,8 +107,8 @@ of a host. It refuses a kind or a model where it knows that it could take one ti
 generation or reading for another. It follows a time of the domain,
 such as a due date, that the kind only compares with `now`. `tests/unit/tests/kind-*.test.ts`
 hold to it every kind that the table has after `four-eyes`, each with defects planted in its
-rules, but `timed-ticket`: the explorer does not follow an age from when a thing was observed,
-so that one answers the 216 cases of a truth table.
+rules, but `timed-ticket`: the explorer refuses a rule that reads `observed_at`,
+as its rows do, so that one answers the 216 cases of a truth table.
 
 A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
@@ -167,7 +167,8 @@ first of these that answers:
 **Inputs.** The core checks each candidate against the query and the role again.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
 `max_age`. The age counts from `observed_at`, however late the reading was
-recorded. `latest` takes the last observed that nobody withdrew. `all` gives
+recorded. `latest` takes the last observed among the last of each stream, less
+those withdrawn. `all` gives
 `value` as the list, each with its own status, and is `ok` if one is. Only a
 reading that is `ok` has a `value`. One whose time is after `now` is kept in the
 record and counts from then. With `last_action` and `last_settle`, a reading

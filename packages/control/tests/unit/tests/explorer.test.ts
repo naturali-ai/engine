@@ -444,7 +444,8 @@ describe('the explorer', () => {
     expect(explore({ ...restock(), world }).broken?.what).toBe('left out');
   }, 60_000);
 
-  test.each([1, 2, 3])(
+  // Few walks record, after a settle, a count from before it, and let it age.
+  test.each([1, 2, 3, 11, 18, 21])(
     'reads one name from the settle on, and by its age (%i)',
     (seed) => {
       const { kind } = restock();
