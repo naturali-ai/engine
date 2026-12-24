@@ -28,6 +28,17 @@ describe('POST /api/v1/users/bootstrap', () => {
 
     expect(response.status).toBe(409);
   });
+
+  test('answers 400 VALIDATION_FAILED for an empty body', async () => {
+    const response = await testClient.post('/api/v1/users/bootstrap').send({});
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    expect(response.body.error.meta.missing_fields).toEqual([
+      'username',
+      'password',
+    ]);
+  });
 });
 
 describe('POST /api/v1/users/login', () => {
@@ -62,6 +73,31 @@ describe('POST /api/v1/users/login', () => {
     expect(compare).toHaveBeenCalledTimes(1);
     expect(bcrypt.getRounds(compare.mock.calls[0][1])).toBe(readBcryptRounds());
     compare.mockRestore();
+  });
+
+  test.each([
+    ['an empty body', {}, 'missing_fields'],
+    ['no password', { username: 'admin' }, 'missing_fields'],
+    ['no username', { password: 'supersecret' }, 'missing_fields'],
+    ['a non-string username', { username: 1, password: 'x' }, 'invalid_fields'],
+    [
+      'a non-string password',
+      { username: 'admin', password: {} },
+      'invalid_fields',
+    ],
+  ])('answers 400 VALIDATION_FAILED for %s', async (_case, body, list) => {
+    const response = await testClient.post('/api/v1/users/login').send(body);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    expect(response.body.error.meta[list].length).toBeGreaterThan(0);
+  });
+
+  test('answers 400 VALIDATION_FAILED for an array body', async () => {
+    const response = await testClient.post('/api/v1/users/login').send([]);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_FAILED');
   });
 });
 
