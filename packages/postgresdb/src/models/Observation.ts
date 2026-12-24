@@ -81,8 +81,8 @@ export class Observation extends Model {
   @ForeignKey(() => {
     return ObservationStream;
   })
-  @Column({ type: DataType.INTEGER, allowNull: false })
-  declare streamId: number;
+  @Column({ type: DataType.BIGINT, allowNull: false })
+  declare streamId: string;
 
   @BelongsTo(
     () => {

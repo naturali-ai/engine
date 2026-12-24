@@ -43,22 +43,28 @@ const starting = (args: { table: string; set: string }): string => {
 };
 
 /**
- * Each column points at a row of the same project, or that project could not be
- * deleted. Checked after the insert, when a parent in the same statement or
- * just committed is visible.
+ * Each column names a row of the same project, or that project could not be
+ * deleted, with the same `copies` (its column: ours). Checked after the insert,
+ * when a parent in the same statement or just committed is visible.
  */
 const within = (args: {
   table: string;
-  parents: Record<string, string>;
+  parents: Record<string, { of: string; copies?: Record<string, string> }>;
 }): string => {
   const { table, parents } = args;
-  const checks = Object.entries(parents).map(([column, parent]) => {
+  const checks = Object.entries(parents).map(([column, { of, copies }]) => {
+    const agreed = Object.entries({ project_id: 'project_id', ...copies });
+    const agrees = agreed.map(([theirs, ours]) => {
+      return ` AND ${theirs} = NEW.${ours}`;
+    });
+    const same = agreed.map(([, ours]) => {
+      return ours;
+    });
     return `
     IF NEW.${column} IS NOT NULL AND NOT EXISTS (
-      SELECT FROM ${parent}
-       WHERE id = NEW.${column} AND project_id = NEW.project_id
+      SELECT FROM ${of} WHERE id = NEW.${column}${agrees.join('')}
     ) THEN
-      RAISE EXCEPTION '${table}.${column} names no row of its project'
+      RAISE EXCEPTION '${table}.${column} names no row with the same ${same.join(', ')}'
         USING ERRCODE = 'restrict_violation';
     END IF;`;
   });
@@ -210,8 +216,14 @@ export const ROW_INVARIANTS: Record<string, string> = {
     within({
       table: 'observations',
       parents: {
-        stream_id: 'observation_streams',
-        withdraws_id: 'observations',
+        stream_id: {
+          of: 'observation_streams',
+          copies: { observer_identity: 'observer_identity' },
+        },
+        withdraws_id: {
+          of: 'observations',
+          copies: { stream_id: 'stream_id' },
+        },
       },
     }),
   line_kind_versions: immutable('line_kind_versions'),
@@ -220,14 +232,20 @@ export const ROW_INVARIANTS: Record<string, string> = {
     starting({ table: 'lines', set: LINE_STARTS }) +
     within({
       table: 'lines',
-      parents: { kind_version_id: 'line_kind_versions' },
+      parents: {
+        kind_version_id: {
+          of: 'line_kind_versions',
+          copies: { key: 'kind_key' },
+        },
+      },
     }),
   line_records:
     advancing({
       table: 'line_records',
       advance: `UPDATE lines SET generation = NEW.generation
                WHERE id = NEW.line_id`,
-    }) + within({ table: 'line_records', parents: { line_id: 'lines' } }),
+    }) +
+    within({ table: 'line_records', parents: { line_id: { of: 'lines' } } }),
   line_stops:
     following({ table: 'line_stops', follow: STOP_FOLLOWS }) +
     starting({
@@ -236,7 +254,7 @@ export const ROW_INVARIANTS: Record<string, string> = {
     }),
   line_watches:
     immutable('line_watches') +
-    within({ table: 'line_watches', parents: { line_id: 'lines' } }),
+    within({ table: 'line_watches', parents: { line_id: { of: 'lines' } } }),
 };
 
 /** The `afterSync` of a table held here. One statement batch, so atomic. */

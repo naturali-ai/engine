@@ -44,6 +44,10 @@ import { Project } from './Project';
   },
 })
 export class ObservationStream extends Model {
+  /** Streams only accumulate. BIGINT reads back as a string. */
+  @Column({ type: DataType.BIGINT, primaryKey: true, autoIncrement: true })
+  declare id: string;
+
   @Column({ type: DataType.STRING(32), allowNull: false })
   declare publicId: string;
 

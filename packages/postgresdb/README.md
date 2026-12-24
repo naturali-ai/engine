@@ -274,7 +274,8 @@ Text a caller writes there is `TEXT`: `VARCHAR(n)` cuts trailing spaces beyond `
 without an error, and the row could never be corrected.
 
 What a table refuses whoever asks (an update, a delete, a truncate, a change
-no record explains, a row of another project) is a trigger in `src/rowInvariants.ts`, applied by the
+no record explains, a parent of another project or one that disagrees with a
+column copied from it) is a trigger in `src/rowInvariants.ts`, applied by the
 model's `afterSync`, so every sync and every test database has it. A row held
 there leaves only with its project, in a transaction that names it in
 `DELETING_PROJECT_SETTING`. `schemaSyncState.ts` reads the triggers and their

@@ -418,7 +418,7 @@ describe('a row starts', () => {
     const stream = await openStream();
     const reading = await observe(stream, 1);
     const elsewhere = await openStream({ projectId: other });
-    const refused = 'names no row of its project';
+    const refused = 'names no row with the same project_id';
 
     await expect(openLine({ projectId: other })).rejects.toThrow(refused);
     await expect(append(line, { projectId: other })).rejects.toThrow(refused);
@@ -437,6 +437,25 @@ describe('a row starts', () => {
       observe(elsewhere, 1, { projectId: other, withdrawsId: reading.id })
     ).rejects.toThrow(refused);
   });
+
+  test('saying of a parent only what the parent says', async () => {
+    const stream = await openStream();
+    const elsewhere = await observe(await openStream(), 1);
+
+    await expect(openLine({ kindKey: 'restok' })).rejects.toThrow(
+      'lines.kind_version_id names no row with the same project_id, kind_key'
+    );
+    await expect(
+      observe(stream, 1, { observerIdentity: 'somebody else' })
+    ).rejects.toThrow(
+      'observations.stream_id names no row with the same project_id, observer_identity'
+    );
+    await expect(
+      observe(stream, 1, { withdrawsId: elsewhere.id })
+    ).rejects.toThrow(
+      'observations.withdraws_id names no row with the same project_id, stream_id'
+    );
+  });
 });
 
 test('a parent in the same statement is held to the project too', async () => {
@@ -452,16 +471,19 @@ test('a parent in the same statement is held to the project too', async () => {
             config_salt, config_digest, created_at, head, memory)
          VALUES ('l', ${projectId}, 900001, 'k', 's', '{}', 's', 'd', now(),
                  'genesis', '{}')`)
-  ).rejects.toThrow('names no row of its project');
+  ).rejects.toThrow('names no row with the same project_id');
 });
 
-test('observations number past 32 bits', async () => {
+test('streams and observations number past 32 bits', async () => {
+  await run(`SELECT setval('observation_streams_id_seq', 2147483647)`);
   const stream = await openStream();
   await run(`SELECT setval('observations_id_seq', 2147483647)`);
   const reading = await observe(stream, 1);
 
   const withdrawal = await observe(stream, 2, { withdrawsId: reading.id });
 
+  expect(stream.id).toBe('2147483648');
+  expect((await reading.reload()).streamId).toBe(stream.id);
   expect(reading.id).toBe('2147483648');
   expect((await withdrawal.reload()).withdrawsId).toBe(reading.id);
 });
