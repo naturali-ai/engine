@@ -119,6 +119,7 @@ paths:
               type: object
               properties:
                 system_tags:
+                  x-naturali-engine-tool-unsupported: true
                   description: >-
                     Keys under the deployment's system tag prefix the file
                     carries from its create, validated as the `system-tags`
@@ -1308,6 +1309,7 @@ components:
       additionalProperties: false
       properties:
         system_tags:
+          x-naturali-engine-tool-unsupported: true
           description: >-
             Keys under the deployment's system tag prefix the file carries
             from its create, validated as the `system-tags` write validates

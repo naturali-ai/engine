@@ -34,8 +34,9 @@ export const REST_PATH_PREFIX = '/api/v1/';
  *
  * - `x-naturali-engine-server-managed` — the platform supplies it (trace lineage, call
  *   depth); honored when the server injects it (`acceptedBodyFields`).
- * - `x-naturali-engine-tool-unsupported` — a response mode a tool call cannot receive,
- *   such as an SSE stream.
+ * - `x-naturali-engine-tool-unsupported` — what a tool call cannot use: a response
+ *   mode it cannot receive, such as an SSE stream, or a field only an
+ *   unrestricted credential may send, refused to a project's whatever its value.
  * - `x-naturali-engine-tool-forced` — pinned for every tool call to its value, written as
  *   the field's own type (`wait: true` on endpoints a tool caller cannot
  *   poll). `naturaliEngineToolsExtensions.ts` checks each spelling.

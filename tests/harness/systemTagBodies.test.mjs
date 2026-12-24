@@ -11,6 +11,8 @@ import { mountedRoutes } from './iamRouteChecks.mjs';
  * A body's `system_tags` is the operator's, read through `readBodySystemTags`
  * (`rest/v1/tagRoutes.ts`): every operation whose request body declares it
  * reads it there, and every tagged resource's create and update declare it.
+ * No tool offers it: any value is refused to a credential that is not
+ * unrestricted.
  */
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -93,6 +95,47 @@ test('every operation declaring a body system_tags reads it through readBodySyst
       return key;
     });
   assert.deepEqual(bypassing, []);
+});
+
+/** Every property a request can carry, inline or in a component, by its path in the spec. */
+const requestProperties = (node, at) => {
+  if (typeof node !== 'object' || node === null) return [];
+  const own = Object.entries(node.properties ?? {}).map(([name, property]) => {
+    return { at: `${at}.${name}`, property };
+  });
+  return [
+    ...own,
+    ...Object.entries(node).flatMap(([key, value]) => {
+      return requestProperties(value, `${at}.${key}`);
+    }),
+  ];
+};
+
+test('every field only an unrestricted credential may send is kept out of the tools', () => {
+  const operatorOnly = fs
+    .readdirSync(specDir)
+    .filter((file) => {
+      return file.endsWith('.yaml');
+    })
+    .flatMap((file) => {
+      const text = fs.readFileSync(path.join(specDir, file), 'utf-8');
+      return requestProperties(load(text), file);
+    })
+    .filter(({ property }) => {
+      return (
+        isOperatorWrite(property) ||
+        /unrestricted credential only/i.test(property?.description ?? '')
+      );
+    });
+  assert.ok(operatorOnly.length > 0);
+  const offered = operatorOnly
+    .filter(({ property }) => {
+      return property['x-naturali-engine-tool-unsupported'] !== true;
+    })
+    .map(({ at }) => {
+      return at;
+    });
+  assert.deepEqual(offered, []);
 });
 
 test("every tagged resource's create and update declare a body system_tags", () => {
