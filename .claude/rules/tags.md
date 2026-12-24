@@ -25,9 +25,6 @@ never hand-roll any of them. Shared code: `packages/server/src/lib/tags.ts`,
       `applyTagFilter({ where, tags })` in the lib list function
 - [ ] Writes: `readTagBag(body.tags)` (or `readNullableTagBag` when `null`
       clears) on every create/update body that carries `tags`
-- [ ] System tags: the same bodies declare `system_tags` (`SystemTagWrite`),
-      read by `readBodySystemTags` with the type's `SYSTEM_TAG_ACTIONS` entry
-      (`tests/harness/systemTagBodies.test.mjs`)
 - [ ] Spec: the `tags` query parameter on the list operation and the three tag
       paths (`get<X>Tags`, `replace<X>Tags`, `merge<X>Tags`), every one of them
       a `$ref` into `openapi/v1/tags.yaml` — `TagBag`, `NullableTagBag` where
