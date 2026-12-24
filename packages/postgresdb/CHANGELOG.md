@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.205.0](https://github.com/naturali-ai/engine/compare/v0.204.0...v0.205.0) (2026-12-24)
+
+**Note:** Version bump only for package @naturali/engine-postgresdb
+
 # [0.204.0](https://github.com/naturali-ai/engine/compare/v0.203.0...v0.204.0) (2026-12-24)
 
 * refactor(server)!: remove the sweep for unqueued trigger firings and a firing's attempts (#2760) ([fe5c9de](https://github.com/naturali-ai/engine/commit/fe5c9de1658411b876131e7b431479b4b61058da)), references [#2760](https://github.com/naturali-ai/engine/issues/2760)

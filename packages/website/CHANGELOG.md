@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.205.0](https://github.com/naturali-ai/engine/compare/v0.204.0...v0.205.0) (2026-12-24)
+
+* feat(formations)!: reserve the ProjectId pseudo-parameter name (#2770) ([1d0bd2b](https://github.com/naturali-ai/engine/commit/1d0bd2bb1d84a52b57fa55574309dc699132f21d)), references [#2770](https://github.com/naturali-ai/engine/issues/2770)
+
+### Bug Fixes
+
+* **server:** a settled decision reaches the agent as the platform's notice, not the contact's words ([#2767](https://github.com/naturali-ai/engine/issues/2767)) ([bc7112d](https://github.com/naturali-ai/engine/commit/bc7112d5c3e1dbbacf91845b39e245bb9ab0230e))
+
+### BREAKING CHANGES
+
+* a formation template that declares a `ProjectId` parameter is refused; read the pseudo-parameter instead.
+
 # [0.204.0](https://github.com/naturali-ai/engine/compare/v0.203.0...v0.204.0) (2026-12-24)
 
 * refactor(server)!: remove the sweep for unqueued trigger firings and a firing's attempts (#2760) ([fe5c9de](https://github.com/naturali-ai/engine/commit/fe5c9de1658411b876131e7b431479b4b61058da)), references [#2760](https://github.com/naturali-ai/engine/issues/2760)
