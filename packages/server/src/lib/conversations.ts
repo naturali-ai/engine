@@ -24,6 +24,11 @@ import type { RequestPrincipal } from './principals';
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
 import { rowSrn } from './srnNames';
+import {
+  newRecordSystemTags,
+  type OperatorSystemTags,
+  operatorSystemTagsUpdate,
+} from './systemTags';
 import { applyTagFilter, mergeTags } from './tags';
 
 export type { CompiledPolicy };
@@ -163,6 +168,7 @@ export const createConversation = async (args: {
   name?: string | null;
   actorId?: number | null;
   retrieval?: RetrievalMode | null;
+  operatorSystemTags?: OperatorSystemTags;
 }) => {
   assertEnumField({
     field: 'status',
@@ -178,6 +184,7 @@ export const createConversation = async (args: {
         name: args.name ?? null,
         actorId: args.actorId ?? null,
         retrieval: args.retrieval ?? null,
+        systemTags: newRecordSystemTags({ incoming: args.operatorSystemTags }),
       },
       { transaction }
     );
@@ -211,6 +218,7 @@ export const updateConversation = async (args: {
   name?: string | null;
   status?: string;
   retrieval?: RetrievalMode | null;
+  operatorSystemTags?: OperatorSystemTags;
   /** Who embedding the backlog acts as, when the change switches retrieval on. */
   embedAs: RequestPrincipal | null;
 }) => {
@@ -238,6 +246,13 @@ export const updateConversation = async (args: {
   if (args.retrieval !== undefined) {
     updates.retrieval = args.retrieval;
   }
+  Object.assign(
+    updates,
+    operatorSystemTagsUpdate({
+      current: conversation.systemTags,
+      incoming: args.operatorSystemTags,
+    })
+  );
 
   const backlogAsk = await askBacklogEmbedding({
     projectId: conversation.projectId,

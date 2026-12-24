@@ -7,6 +7,7 @@ import { resourceTagCheck } from 'src/lib/tags';
 
 import type { AuthenticatedContext } from './helpers';
 import { requireAllowed } from './resourceAccess';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
 import { registerTagRoutes, type TagAccess } from './tagRoutes';
 
 const actorTagsRouter = new Router<Context>();
@@ -50,7 +51,7 @@ registerTagRoutes({
     return updateActorTags({ id: resource.id, tags, merge });
   },
   systemTags: {
-    action: 'actors:UpdateActorSystemTags',
+    action: SYSTEM_TAG_ACTIONS.actor,
     target: ({ resource }) => {
       return { type: 'actor', publicId: resource.id };
     },

@@ -1,6 +1,10 @@
 import createDebug from 'debug';
 
 import { notFound } from '../errors';
+import {
+  type OperatorSystemTags,
+  operatorSystemTagsUpdate,
+} from './systemTags';
 import { findTaskInstance, presentTask } from './tasks';
 import { resolveTaskDefinition } from './taskWorkflowDefinition';
 import { validatePayload } from './workflowsValidation';
@@ -36,6 +40,7 @@ export const updateTask = async (args: {
   metadata?: Record<string, unknown> | null;
   /** Replaces the bag. */
   tags?: Record<string, string>;
+  operatorSystemTags?: OperatorSystemTags;
 }) => {
   log('updateTask: id=%s', args.id);
 
@@ -59,6 +64,12 @@ export const updateTask = async (args: {
   if (args.assignee !== undefined) task.assignee = args.assignee;
   if (args.metadata !== undefined) task.metadata = args.metadata;
   if (args.tags !== undefined) task.tags = args.tags;
+  task.set(
+    operatorSystemTagsUpdate({
+      current: task.systemTags,
+      incoming: args.operatorSystemTags,
+    })
+  );
 
   await task.save();
 

@@ -36,6 +36,7 @@ import {
   type GenerationEndUser,
 } from './generationAttribution';
 import { principalOfAuthority } from './principals';
+import { newRecordSystemTags, type OperatorSystemTags } from './systemTags';
 import { isUniqueViolation } from './uniqueViolation';
 import type { WorkAuthority } from './workAuthority';
 
@@ -149,6 +150,7 @@ export const enqueueDocumentIngestion = async (args: {
   projectId: number;
   pathPrefix?: string;
   tags?: Record<string, string>;
+  operatorSystemTags?: OperatorSystemTags;
   chunkStrategy?: ChunkStrategy;
   chunkSize?: number;
   chunkOverlap?: number;
@@ -213,6 +215,9 @@ export const enqueueDocumentIngestion = async (args: {
             title: filename,
             status: 'pending',
             tags: args.tags ?? null,
+            systemTags: newRecordSystemTags({
+              incoming: args.operatorSystemTags,
+            }),
             ingestionAttemptId: attemptId,
           },
           { transaction }

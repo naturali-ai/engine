@@ -68,6 +68,10 @@ test('a task is inserted only by lib/tasks.ts, inheriting its workflow keys', ()
   const insert = source.slice(source.indexOf('db.Task.create('));
   assert.match(
     insert.slice(0, insert.indexOf('{ transaction')),
-    /systemTags: inheritedSystemTags\(workflow\.systemTags\)/
+    /systemTags: taskSystemTags\(\{ workflow, args \}\)/
+  );
+  assert.match(
+    source,
+    /const taskSystemTags = [^]*?stamped: inheritedSystemTags\(args\.workflow\.systemTags\)/
   );
 });

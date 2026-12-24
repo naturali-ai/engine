@@ -9,6 +9,11 @@ import { DomainError, notFound } from '../errors';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
 import type { StoredError } from './storedError';
+import {
+  newRecordSystemTags,
+  type OperatorSystemTags,
+  operatorSystemTagsUpdate,
+} from './systemTags';
 import { applyTagFilter, mergeTags, tagBagsOf } from './tags';
 import {
   assertDispatchTargetsValid,
@@ -157,6 +162,7 @@ type CreateWorkflowArgs = {
   transitions: WorkflowTransition[];
   payloadSchema?: object | null;
   tags?: Record<string, string>;
+  operatorSystemTags?: OperatorSystemTags;
 } & WorkflowVersionAuthorship;
 
 export const createWorkflow = async (args: CreateWorkflowArgs) => {
@@ -183,6 +189,7 @@ export const createWorkflow = async (args: CreateWorkflowArgs) => {
     transitions: args.transitions,
     payloadSchema: args.payloadSchema ?? null,
     tags: args.tags ?? {},
+    systemTags: newRecordSystemTags({ incoming: args.operatorSystemTags }),
   });
   log('createWorkflow: created id=%s', workflow.publicId);
 
@@ -211,6 +218,7 @@ type UpdateWorkflowArgs = {
   payloadSchema?: object | null;
   /** Replaces the bag. */
   tags?: Record<string, string>;
+  operatorSystemTags?: OperatorSystemTags;
 } & WorkflowVersionAuthorship;
 
 const revalidateWorkflowUpdate = async (args: {
@@ -268,6 +276,12 @@ export const updateWorkflow = async (args: UpdateWorkflowArgs) => {
     workflow.payloadSchema = args.payloadSchema;
   }
   if (args.tags !== undefined) workflow.tags = args.tags;
+  workflow.set(
+    operatorSystemTagsUpdate({
+      current: workflow.systemTags,
+      incoming: args.operatorSystemTags,
+    })
+  );
 
   // A definition write bumps the version, so a task pinned to an earlier one
   // still resolves the machine it entered on. Metadata-only edits and

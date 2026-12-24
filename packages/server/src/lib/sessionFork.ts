@@ -25,6 +25,7 @@ import { sessionIncludes, type SessionRow, sessions } from './sessionAccessor';
 import { emitSessionEvent } from './sessionEvents';
 import { mapSession } from './sessionMapper';
 import { createSessionWithConversation } from './sessionTransaction';
+import { newRecordSystemTags, type OperatorSystemTags } from './systemTags';
 import { acceptStoredToolContextUpdate } from './toolContextCarrier';
 
 const log = createDebug('naturali-engine:session-fork');
@@ -198,6 +199,7 @@ export const forkSession = async (args: {
   name?: string | null;
   tags?: Record<string, string> | null;
   toolContext?: Record<string, string> | null;
+  operatorSystemTags?: OperatorSystemTags;
 }) => {
   log(
     'forkSession: sessionId=%s forkAtPosition=%s agentPublicId=%s',
@@ -241,6 +243,7 @@ export const forkSession = async (args: {
         actorId: null,
         name: args.name ?? null,
         tags: args.tags ?? null,
+        systemTags: newRecordSystemTags({ incoming: args.operatorSystemTags }),
         // Inert by construction: creating a branch and running it are separate
         // acts, so `POST /fork` never triggers a generation.
         autoGenerate: false,

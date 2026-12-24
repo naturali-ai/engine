@@ -12,8 +12,8 @@ import {
   getSession,
   listSessions,
   SESSION_STATUSES,
-  updateSession,
 } from 'src/lib/sessions';
+import { updateSession } from 'src/lib/sessionUpdate';
 import { projectSrn } from 'src/lib/srnNames';
 import {
   readSystemTagQuery,
@@ -41,7 +41,8 @@ import {
 } from './servedActor';
 import { sessionSubResourcesRouter } from './sessionSubResources';
 import { authorizeSharedUse } from './sharedAccess';
-import { declareBodyTags } from './tagRoutes';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
+import { declareBodyTags, readBodySystemTags } from './tagRoutes';
 
 export const sessionsRouter = new Router<Context>();
 
@@ -161,6 +162,11 @@ sessionsRouter.post('/sessions', async (ctx: Context) => {
     message_delay_seconds?: number | null;
     max_context_messages?: number | null;
   };
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.session,
+    otherCredential: 'undeclared',
+  });
 
   // A credential confined to a grantee project opens the session there, on an
   // agent shared with it.
@@ -188,6 +194,7 @@ sessionsRouter.post('/sessions', async (ctx: Context) => {
     inactivityTtlSeconds: body.inactivity_ttl_seconds,
     messageDelaySeconds: body.message_delay_seconds,
     maxContextMessages: readMaxContextMessages(body.max_context_messages),
+    operatorSystemTags: systemTags,
   });
 
   ctx.status = 201;
@@ -267,6 +274,12 @@ sessionsRouter.get('/sessions/:session_id', async (ctx: Context) => {
 // ── Update Session ───────────────────────────────────────────────────────
 
 sessionsRouter.patch('/sessions/:session_id', async (ctx: Context) => {
+  requireAuth(ctx);
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.session,
+    otherCredential: 'undeclared',
+  });
   const { agentId } = await checkSessionAccess(ctx, 'agents:UpdateSession');
 
   const body = ctx.request.body as {
@@ -292,6 +305,7 @@ sessionsRouter.patch('/sessions/:session_id', async (ctx: Context) => {
     inactivityTtlSeconds: body.inactivity_ttl_seconds,
     messageDelaySeconds: body.message_delay_seconds,
     maxContextMessages: readMaxContextMessages(body.max_context_messages),
+    operatorSystemTags: systemTags,
   });
 });
 

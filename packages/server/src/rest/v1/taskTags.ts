@@ -3,6 +3,7 @@ import type { Context } from 'src/Context';
 import { mergeTags } from 'src/lib/tags';
 import { updateTask } from 'src/lib/tasksUpdate';
 
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
 import { registerTagRoutes } from './tagRoutes';
 import { authorizeTask } from './taskAccess';
 
@@ -29,7 +30,7 @@ registerTagRoutes({
     return updated.tags;
   },
   systemTags: {
-    action: 'tasks:UpdateTaskSystemTags',
+    action: SYSTEM_TAG_ACTIONS.task,
     target: ({ resource }) => {
       return { type: 'task', publicId: resource.id };
     },

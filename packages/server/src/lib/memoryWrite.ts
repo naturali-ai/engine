@@ -16,6 +16,10 @@ import {
   type SettledWrite,
 } from 'src/lib/memoryWriteOutcome';
 import type { RequestPrincipal } from 'src/lib/principals';
+import {
+  newRecordSystemTags,
+  type OperatorSystemTags,
+} from 'src/lib/systemTags';
 import { readDistances, searchByVector } from 'src/lib/vectorSearch';
 
 const log = createDebug('naturali-engine:memories');
@@ -253,6 +257,8 @@ export type WriteMemoryArgs = {
   tags?: Record<string, string> | null;
   /** The platform's provenance keys; never a caller's. */
   systemTags?: Record<string, string>;
+  /** The operator's keys, replacing the prefixed ones of `systemTags`. */
+  operatorSystemTags?: OperatorSystemTags;
   metadata?: Record<string, unknown> | null;
   /**
    * Per-call overrides. Only the `api` door passes them: a rule or an agent
@@ -446,7 +452,10 @@ export const writeMemory = async (
     sourceType: args.sourceType,
     sourceConversationPublicId: args.sourceConversationPublicId,
     tags: args.tags,
-    systemTags: args.systemTags,
+    systemTags: newRecordSystemTags({
+      stamped: args.systemTags,
+      incoming: args.operatorSystemTags,
+    }),
     metadata: args.metadata,
   };
 

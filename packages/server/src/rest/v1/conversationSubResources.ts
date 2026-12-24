@@ -35,6 +35,7 @@ import {
   requestPrincipalFromCtx,
   requireAuth,
 } from './helpers';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
 import { registerTagRoutes, type TagAccess } from './tagRoutes';
 
 const conversationSubResourcesRouter = new Router<Context>();
@@ -212,7 +213,7 @@ registerTagRoutes({
     return updateConversationTags({ id: resource.id, tags, merge });
   },
   systemTags: {
-    action: 'conversations:UpdateConversationSystemTags',
+    action: SYSTEM_TAG_ACTIONS.conversation,
     target: ({ resource }) => {
       return { type: 'conversation', publicId: resource.id };
     },

@@ -11,7 +11,8 @@ import type { ActingPrincipalType, RecordedPrincipal } from './principals';
 import { rowSrn } from './srnNames';
 import { gateStart } from './startGate';
 import { inheritedSystemTags } from './systemTagInheritance';
-import { tagBagsOf } from './tags';
+import { newRecordSystemTags, type OperatorSystemTags } from './systemTags';
+import { type SystemTags, tagBagsOf } from './tags';
 import { createTaskContext } from './taskChecks';
 import { emitTaskEvent } from './taskEvents';
 import { appendCreationHistory } from './taskHistory';
@@ -302,6 +303,8 @@ export type CreateTaskArgs = {
    */
   metadata?: Record<string, unknown>;
   tags?: Record<string, string>;
+  /** Replace the prefixed keys the task inherits from its workflow. */
+  operatorSystemTags?: OperatorSystemTags;
   /**
    * Claimed by the task this create writes, unique within the project. A
    * retry under it replays that task as it is now, flagged `idempotent`.
@@ -343,6 +346,17 @@ const startableWorkflow = async (args: CreateTaskArgs) => {
     caller: args.caller,
   });
   return { workflow, entryState };
+};
+
+/** A task carries its workflow's operator keys; its create body's replace them. */
+const taskSystemTags = (args: {
+  workflow: { systemTags: SystemTags };
+  args: CreateTaskArgs;
+}): SystemTags => {
+  return newRecordSystemTags({
+    stamped: inheritedSystemTags(args.workflow.systemTags),
+    incoming: args.args.operatorSystemTags,
+  });
 };
 
 const insertTask = async (args: CreateTaskArgs) => {
@@ -396,7 +410,7 @@ const insertTask = async (args: CreateTaskArgs) => {
         tags: args.tags ?? {},
         // Every create path reaches this insert, so a task under a formation's
         // workflow always carries the operator's keys.
-        systemTags: inheritedSystemTags(workflow.systemTags),
+        systemTags: taskSystemTags({ workflow, args }),
         assignee: args.assignee ?? null,
         ...taskIdempotencyColumns(args.idempotency),
         // A task created straight into a terminal state dispatches nothing and can

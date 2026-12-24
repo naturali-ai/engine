@@ -4,6 +4,11 @@ import { emptyPage, paginatedList } from 'src/lib/pagination';
 import { registerResourceFieldMap } from 'src/lib/policyCompiler';
 import { makeResourceAccessor } from 'src/lib/resourceAccessor';
 import { projectSrn, rowSrn } from 'src/lib/srnNames';
+import {
+  newRecordSystemTags,
+  type OperatorSystemTags,
+  operatorSystemTagsUpdate,
+} from 'src/lib/systemTags';
 import { applyTagFilter, mergeTags, resourceTagCheck } from 'src/lib/tags';
 
 import { projectScopeWhere } from './projectScope';
@@ -54,6 +59,7 @@ export const createMemoryStore = async (args: {
   name: string;
   description?: string;
   tags?: Record<string, string>;
+  operatorSystemTags?: OperatorSystemTags;
   duplicateThreshold?: number | null;
   supersedeThreshold?: number | null;
 }) => {
@@ -62,6 +68,7 @@ export const createMemoryStore = async (args: {
     name: args.name,
     description: args.description ?? null,
     tags: args.tags ?? null,
+    systemTags: newRecordSystemTags({ incoming: args.operatorSystemTags }),
     duplicateThreshold: args.duplicateThreshold ?? null,
     supersedeThreshold: args.supersedeThreshold ?? null,
   });
@@ -228,6 +235,7 @@ export const updateMemoryStore = async (args: {
   name?: string;
   description?: string | null;
   tags?: Record<string, string> | null;
+  operatorSystemTags?: OperatorSystemTags;
   duplicateThreshold?: number | null;
   supersedeThreshold?: number | null;
 }) => {
@@ -240,6 +248,12 @@ export const updateMemoryStore = async (args: {
   if (args.description !== undefined)
     memoryStore.description = args.description ?? null;
   if (args.tags !== undefined) memoryStore.tags = args.tags ?? null;
+  memoryStore.set(
+    operatorSystemTagsUpdate({
+      current: memoryStore.systemTags,
+      incoming: args.operatorSystemTags,
+    })
+  );
   // `null` clears the override back to the algorithm constant, which is a
   // different request from leaving the field out.
   if (args.duplicateThreshold !== undefined)

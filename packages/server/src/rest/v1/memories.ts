@@ -42,8 +42,10 @@ import {
 import { memoryListActor } from './memoryPins';
 import { sendNdjson } from './ndjsonResponse';
 import { servedCreateActor } from './servedActor';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
 import {
   declareBodyTags,
+  readBodySystemTags,
   registerTagRoutes,
   type TagAccess,
 } from './tagRoutes';
@@ -141,6 +143,11 @@ memoriesRouter.post('/memories', async (ctx: Context) => {
     supersede_threshold?: unknown;
     supersedes?: unknown;
   };
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.memory,
+    otherCredential: 'undeclared',
+  });
 
   const validationError = validateTagsBag(body, { allowNull: false });
   if (validationError) {
@@ -201,6 +208,7 @@ memoriesRouter.post('/memories', async (ctx: Context) => {
     sourceConversationPublicId: body.source_id,
     supersedes,
     tags: isStringRecord(body.tags) ? body.tags : undefined,
+    operatorSystemTags: systemTags,
     metadata: parseMetadataBag(body.metadata),
     // This is the only door that takes per-request thresholds: a caller
     // addressing the corpus directly may tune one write, an agent or a rule
@@ -259,6 +267,11 @@ memoriesRouter.get('/memories/:memory_id/assertions', async (ctx: Context) => {
 memoriesRouter.put('/memories/:memory_id', async (ctx: Context) => {
   declareBodyTags(ctx);
   requireAuth(ctx);
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.memory,
+    otherCredential: 'undeclared',
+  });
 
   await resolveEntryForAction({
     ctx,
@@ -294,6 +307,7 @@ memoriesRouter.put('/memories/:memory_id', async (ctx: Context) => {
         ? undefined
         : (body.tags as Record<string, string> | null),
     metadata: readNullableMetadataBag(body.metadata),
+    operatorSystemTags: systemTags,
     expectedVersion: writePreconditionOf(ctx),
     embedAs: requestPrincipalFromCtx(ctx),
   });
@@ -348,7 +362,7 @@ registerTagRoutes({
     return updateMemoryTags({ id: resource.id, tags, merge });
   },
   systemTags: {
-    action: 'memories:UpdateMemorySystemTags',
+    action: SYSTEM_TAG_ACTIONS.memory,
     target: ({ resource }) => {
       return { type: 'memory', publicId: resource.id };
     },

@@ -16,6 +16,11 @@ import {
   compileStructuredWhere,
   type StructuredFilter,
 } from './structuredFilter';
+import {
+  newRecordSystemTags,
+  type OperatorSystemTags,
+  operatorSystemTagsUpdate,
+} from './systemTags';
 import { applyTagFilter, mergeTags } from './tags';
 import { isUniqueViolation } from './uniqueViolation';
 import { versionConflict } from './writePrecondition';
@@ -88,6 +93,7 @@ const writeVersioned = async (args: {
   fields: {
     data?: Record<string, unknown>;
     tags?: Record<string, string> | null;
+    systemTags?: Record<string, string>;
   };
   expectedVersion: number | null;
 }): Promise<MappedCollectionItem> => {
@@ -132,6 +138,7 @@ export const putCollectionItem = async (args: {
   key: string;
   data: unknown;
   tags?: Record<string, string> | null;
+  operatorSystemTags?: OperatorSystemTags;
   expectedVersion: number | null;
 }): Promise<{ item: MappedCollectionItem; created: boolean }> => {
   log(
@@ -152,7 +159,14 @@ export const putCollectionItem = async (args: {
       item: await writeVersioned({
         collection: args.collection,
         row: existing,
-        fields: { data, ...(args.tags !== undefined && { tags: args.tags }) },
+        fields: {
+          data,
+          ...(args.tags !== undefined && { tags: args.tags }),
+          ...operatorSystemTagsUpdate({
+            current: existing.systemTags,
+            incoming: args.operatorSystemTags,
+          }),
+        },
         expectedVersion: args.expectedVersion,
       }),
       created: false,
@@ -168,6 +182,7 @@ export const putCollectionItem = async (args: {
       key,
       data,
       tags: args.tags ?? null,
+      systemTags: newRecordSystemTags({ incoming: args.operatorSystemTags }),
     });
     return {
       item: mapItem({ row, collection: args.collection }),
@@ -192,6 +207,7 @@ export const patchCollectionItem = async (args: {
   key: string;
   data?: unknown;
   tags?: Record<string, string> | null;
+  operatorSystemTags?: OperatorSystemTags;
   expectedVersion: number | null;
 }): Promise<MappedCollectionItem> => {
   log(
@@ -205,7 +221,13 @@ export const patchCollectionItem = async (args: {
   const fields: {
     data?: Record<string, unknown>;
     tags?: Record<string, string> | null;
-  } = {};
+    systemTags?: Record<string, string>;
+  } = {
+    ...operatorSystemTagsUpdate({
+      current: row.systemTags,
+      incoming: args.operatorSystemTags,
+    }),
+  };
   if (args.data !== undefined) {
     fields.data = assertItemData({
       data: mergePatch({ target: row.data, patch: args.data }),

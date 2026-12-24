@@ -1391,7 +1391,7 @@ components:
           nullable: true
         tags:
           description: >-
-            Key-value labels on the workflow. `system_tags` is not writable here.
+            Key-value labels on the workflow.
           allOf:
             - $ref: './tags.yaml#/components/schemas/TagBag'
         version_label:
@@ -1399,6 +1399,14 @@ components:
           description: >-
             Optional tag for the version this create archives, e.g. `initial`.
           example: initial
+        system_tags:
+          description: >-
+            Keys under the deployment's system tag prefix, validated as the
+            `system-tags` write validates them; they replace the record's keys
+            under the prefix and keep the others. Unrestricted credential only;
+            any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
     UpdateWorkflowRequest:
       type: object
       additionalProperties: false
@@ -1436,6 +1444,14 @@ components:
             Refuses the write unless the resource is at this version.
           allOf:
             - $ref: './concurrency.yaml#/components/schemas/ExpectedVersion'
+        system_tags:
+          description: >-
+            Keys under the deployment's system tag prefix, validated as the
+            `system-tags` write validates them; they replace the record's keys
+            under the prefix and keep the others. Unrestricted credential only;
+            any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
     WorkflowVersion:
       type: object
       description: >-

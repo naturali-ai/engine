@@ -3,6 +3,17 @@ import createDebug from 'debug';
 import { DomainError } from '../errors';
 import { assertTagBagLimits, type SystemTags } from './tags';
 
+declare const operatorGranted: unique symbol;
+
+/**
+ * The operator keys a create or update body carried, past the unrestricted
+ * credential gate and the prefix rules (`readBodySystemTags`, the only
+ * producer): a write stores no other body `system_tags`.
+ */
+export type OperatorSystemTags = SystemTags & {
+  readonly [operatorGranted]: true;
+};
+
 /**
  * The keys the engine itself stamps into `system_tags`
  * (`conversationSystemTags.ts`, a channel's sessions). The operator's prefix may neither prefix one
@@ -100,4 +111,48 @@ export const resolveOperatorSystemTags = (args: {
     })
   );
   return assertTagBagLimits({ ...kept, ...args.incoming });
+};
+
+/**
+ * The `system_tags` a write leaves on a record whose bag is `current` when its
+ * body carries the operator's keys: they replace its prefixed keys, as the
+ * `system-tags` `PUT` does. `undefined` when the body carries none.
+ */
+const bodySystemTags = (args: {
+  current: SystemTags | null | undefined;
+  incoming: OperatorSystemTags | undefined;
+}): SystemTags | undefined => {
+  if (args.incoming === undefined) return undefined;
+  return resolveOperatorSystemTags({
+    current: args.current,
+    incoming: args.incoming,
+    merge: false,
+  });
+};
+
+/**
+ * The `system_tags` a record starts with: `stamped`, the engine's or an
+ * inherited bag, with the body's operator keys replacing its prefixed ones.
+ */
+export const newRecordSystemTags = (args: {
+  stamped?: SystemTags | null;
+  incoming: OperatorSystemTags | undefined;
+}): SystemTags => {
+  return (
+    bodySystemTags({ current: args.stamped, incoming: args.incoming }) ??
+    args.stamped ??
+    {}
+  );
+};
+
+/**
+ * The update a body's operator keys make to a record whose bag is `current`;
+ * empty when the body names none.
+ */
+export const operatorSystemTagsUpdate = (args: {
+  current: SystemTags | null | undefined;
+  incoming: OperatorSystemTags | undefined;
+}): { systemTags?: SystemTags } => {
+  const systemTags = bodySystemTags(args);
+  return systemTags === undefined ? {} : { systemTags };
 };

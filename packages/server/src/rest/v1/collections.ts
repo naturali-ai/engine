@@ -36,7 +36,12 @@ import {
   writePreconditionOf,
 } from './helpers';
 import { resolveListScope } from './listScope';
-import { declareBodyTags, registerTagRoutes } from './tagRoutes';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
+import {
+  declareBodyTags,
+  readBodySystemTags,
+  registerTagRoutes,
+} from './tagRoutes';
 
 const collectionsRouter = new Router<Context>();
 
@@ -159,6 +164,11 @@ collectionsRouter.put(
   async (ctx: Context) => {
     declareBodyTags(ctx);
     requireAuth(ctx);
+    const systemTags = await readBodySystemTags({
+      ctx,
+      action: SYSTEM_TAG_ACTIONS.collection_item,
+      otherCredential: 'undeclared',
+    });
     const action = 'collections:PutCollectionItem';
     const body = ctx.request.body as ItemBody;
     const tags = readNullableTagBag(body.tags);
@@ -178,6 +188,7 @@ collectionsRouter.put(
       key: ctx.params.key,
       data: body.data,
       tags,
+      operatorSystemTags: systemTags,
       expectedVersion: writePreconditionOf(ctx),
     });
     ctx.status = result.created ? 201 : 200;
@@ -189,6 +200,12 @@ collectionsRouter.patch(
   '/collections/:collection_id/items/:key',
   async (ctx: Context) => {
     declareBodyTags(ctx);
+    requireAuth(ctx);
+    const systemTags = await readBodySystemTags({
+      ctx,
+      action: SYSTEM_TAG_ACTIONS.collection_item,
+      otherCredential: 'undeclared',
+    });
     const body = ctx.request.body as ItemBody;
     const tags = readNullableTagBag(body.tags);
     const { collection } = await requireCollectionItem({
@@ -202,6 +219,7 @@ collectionsRouter.patch(
       key: ctx.params.key,
       data: body.data,
       tags,
+      operatorSystemTags: systemTags,
       expectedVersion: writePreconditionOf(ctx),
     });
   }
@@ -266,7 +284,7 @@ registerTagRoutes({
     });
   },
   systemTags: {
-    action: 'collections:UpdateCollectionItemSystemTags',
+    action: SYSTEM_TAG_ACTIONS.collection_item,
     target: ({ resource }) => {
       return {
         type: 'collection_item',

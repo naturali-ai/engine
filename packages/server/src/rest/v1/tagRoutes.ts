@@ -2,7 +2,10 @@ import type { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 import { isPlainObject } from 'src/lib/plainObject';
-import { resolveOperatorSystemTags } from 'src/lib/systemTags';
+import {
+  type OperatorSystemTags,
+  resolveOperatorSystemTags,
+} from 'src/lib/systemTags';
 import {
   type SystemTagTarget,
   writeOperatorSystemTags,
@@ -61,21 +64,42 @@ const readOperatorSystemTagBody = async (args: {
 };
 
 /**
- * The operator's `system_tags` a create body carries, held to the
- * `system-tags` write's rules; `undefined` when the body names none.
+ * The operator's `system_tags` the request's create or update body carries,
+ * held to the `system-tags` write's rules (`action`, the prefix) before
+ * anything is written; `undefined` when the body names none. Any other
+ * credential is answered as for an undeclared field (`400`), or `403` when
+ * `otherCredential` is `forbidden`.
  */
-export const readCreateSystemTags = async (args: {
+export const readBodySystemTags = async (args: {
   ctx: AuthenticatedContext;
   action: string;
-  systemTags: unknown;
-}): Promise<SystemTags | undefined> => {
-  if (args.systemTags === undefined) return undefined;
+  otherCredential: 'undeclared' | 'forbidden';
+}): Promise<OperatorSystemTags | undefined> => {
+  const body: unknown = args.ctx.request.body;
+  const systemTags = isPlainObject(body) ? body.system_tags : undefined;
+  if (systemTags === undefined) return undefined;
+  if (
+    args.otherCredential === 'undeclared' &&
+    !args.ctx.authUser.unrestricted
+  ) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      'Unknown field(s): system_tags',
+      {
+        unknown_fields: ['system_tags'],
+      }
+    );
+  }
   const incoming = await readOperatorSystemTagBody({
     ctx: args.ctx,
     action: args.action,
-    body: args.systemTags,
+    body: systemTags,
   });
-  return resolveOperatorSystemTags({ current: null, incoming, merge: false });
+  return resolveOperatorSystemTags({
+    current: null,
+    incoming,
+    merge: false,
+  }) as OperatorSystemTags;
 };
 
 /**

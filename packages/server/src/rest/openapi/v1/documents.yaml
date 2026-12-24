@@ -204,6 +204,14 @@ paths:
                   type: integer
                   description: Overlap in characters between consecutive windows when `chunk_strategy=size`. Defaults to 200.
                   example: 200
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix, validated as the
+                    `system-tags` write validates them; they replace the record's keys
+                    under the prefix and keep the others. Unrestricted credential only;
+                    any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
       responses:
         '201':
           description: Document created
@@ -428,6 +436,14 @@ paths:
                   type: string
                   description: Actor the ingest runs for when there is no session; metered like `session_id`. Beside `session_id` it must be that session's actor, else `400 VALIDATION_FAILED`.
                   example: 'actor_V1StGXR8Z5jdHi6B'
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix, validated as the
+                    `system-tags` write validates them; they replace the record's keys
+                    under the prefix and keep the others. Unrestricted credential only;
+                    any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
       responses:
         '201':
           description: Ingestion completed synchronously (only when `?wait=true`). The document is fully indexed and ready for search.
@@ -760,6 +776,14 @@ paths:
                     Refuses the write unless the document is at this version.
                   allOf:
                     - $ref: './concurrency.yaml#/components/schemas/ExpectedVersion'
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix, validated as the
+                    `system-tags` write validates them; they replace the record's keys
+                    under the prefix and keep the others. Unrestricted credential only;
+                    any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
       responses:
         '200':
           description: Document updated

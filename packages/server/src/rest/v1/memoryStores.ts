@@ -36,8 +36,10 @@ import { resolveListScope } from './listScope';
 import { memoryListActor } from './memoryPins';
 import { requireMemoryStore } from './memoryStoreAccess';
 import { compileReadPolicy } from './readPolicy';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
 import {
   declareBodyTags,
+  readBodySystemTags,
   registerTagRoutes,
   type TagAccess,
 } from './tagRoutes';
@@ -178,6 +180,11 @@ memoryStoresRouter.post('/memory-stores', async (ctx: Context) => {
   };
 
   const tags = readTagBag(body.tags);
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.memory_store,
+    otherCredential: 'undeclared',
+  });
   const duplicateThreshold = readThreshold({
     value: body.duplicate_threshold,
     field: 'duplicate_threshold',
@@ -199,6 +206,7 @@ memoryStoresRouter.post('/memory-stores', async (ctx: Context) => {
     name: body.name,
     description: body.description,
     tags,
+    operatorSystemTags: systemTags,
     duplicateThreshold,
     supersedeThreshold,
   });
@@ -212,6 +220,11 @@ memoryStoresRouter.put(
   async (ctx: Context) => {
     declareBodyTags(ctx);
     requireAuth(ctx);
+    const systemTags = await readBodySystemTags({
+      ctx,
+      action: SYSTEM_TAG_ACTIONS.memory_store,
+      otherCredential: 'undeclared',
+    });
 
     await requireMemoryStore({
       ctx,
@@ -249,6 +262,7 @@ memoryStoresRouter.put(
       name: body.name,
       description: body.description,
       tags: readNullableTagBag(body.tags),
+      operatorSystemTags: systemTags,
       duplicateThreshold,
       supersedeThreshold,
     });
@@ -328,7 +342,7 @@ registerTagRoutes({
     return updateMemoryStoreTags({ id: resource.id, tags, merge });
   },
   systemTags: {
-    action: 'memories:UpdateMemoryStoreSystemTags',
+    action: SYSTEM_TAG_ACTIONS.memory_store,
     target: ({ resource }) => {
       return { type: 'memory_store', publicId: resource.id };
     },

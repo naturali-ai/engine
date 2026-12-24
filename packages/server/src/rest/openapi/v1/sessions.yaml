@@ -1512,6 +1512,14 @@ components:
             Overrides the parent's `tool_context` on the fork. Omit it and the
             fork inherits the parent's, so the branch is faithful to the run it
             came from.
+        system_tags:
+          description: >-
+            Keys under the deployment's system tag prefix, validated as the
+            `system-tags` write validates them; they replace the record's keys
+            under the prefix and keep the others. Unrestricted credential only;
+            any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
 
     CreateSessionRequest:
       type: object
@@ -1586,6 +1594,14 @@ components:
             each generation, taking precedence over the agent's
             `max_context_messages`. null or absent defers to the agent.
           example: 20
+        system_tags:
+          description: >-
+            Keys under the deployment's system tag prefix, validated as the
+            `system-tags` write validates them; they replace the record's keys
+            under the prefix and keep the others. Unrestricted credential only;
+            any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
 
     UpdateSessionRequest:
       type: object
@@ -1642,6 +1658,14 @@ components:
             each generation, taking precedence over the agent's
             `max_context_messages`. Set to null to defer to the agent.
           example: 20
+        system_tags:
+          description: >-
+            Keys under the deployment's system tag prefix, validated as the
+            `system-tags` write validates them; they replace the record's keys
+            under the prefix and keep the others. Unrestricted credential only;
+            any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
 
     AddSessionMessageRequest:
       oneOf:

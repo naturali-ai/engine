@@ -136,6 +136,14 @@ paths:
                   enum: [embed, none, null]
                   nullable: true
                   description: Whether this conversation's turns are embedded for vector retrieval. Turns are stored and chunked either way, so `none` leaves them readable and reachable by full-text search without paying for an embedding. `null` (the default) inherits the project's `default_conversation_retrieval`.
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix, validated as the
+                    `system-tags` write validates them; they replace the record's keys
+                    under the prefix and keep the others. Unrestricted credential only;
+                    any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
       responses:
         '201':
           description: Conversation created
@@ -278,6 +286,14 @@ paths:
                     Whether this conversation's turns are embedded for vector retrieval. Turns are stored and chunked either way, so `none` leaves them readable and reachable by full-text search without paying for an embedding. `null` (the default) inherits the project's `default_conversation_retrieval`. Switching it on embeds the turns already in the
                     conversation, so the whole conversation becomes retrievable
                     rather than only what is said next.
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix, validated as the
+                    `system-tags` write validates them; they replace the record's keys
+                    under the prefix and keep the others. Unrestricted credential only;
+                    any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
       responses:
         '200':
           description: Conversation updated

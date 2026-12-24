@@ -22,12 +22,15 @@ import {
   parseNullableToolContextBody,
   parsePagination,
   parseToolContextBody,
+  requireAuth,
 } from './helpers';
 import { idempotencyKeyOf } from './idempotencyKey';
 import { requireAllowed } from './resourceAccess';
 import { checkSessionAccess } from './sessions';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
 import {
   declareBodyTags,
+  readBodySystemTags,
   registerTagRoutes,
   type TagAccess,
 } from './tagRoutes';
@@ -218,6 +221,12 @@ sessionSubResourcesRouter.post(
   '/sessions/:session_id/fork',
   async (ctx: Context) => {
     declareBodyTags(ctx);
+    requireAuth(ctx);
+    const systemTags = await readBodySystemTags({
+      ctx,
+      action: SYSTEM_TAG_ACTIONS.session,
+      otherCredential: 'undeclared',
+    });
     // Forking reads a session's full history as well as creating one, so
     // `agents:CreateSession` alone would be a way to read history a principal
     // cannot fetch through `GET /sessions/{id}`. Both halves name the *parent*
@@ -262,6 +271,7 @@ sessionSubResourcesRouter.post(
         raw: body.tool_context,
         reservedPrefix: 'refuse',
       }),
+      operatorSystemTags: systemTags,
     });
   }
 );
@@ -310,7 +320,7 @@ registerTagRoutes({
     return updateSessionTags({ ...resource, tags, merge });
   },
   systemTags: {
-    action: 'agents:UpdateSessionSystemTags',
+    action: SYSTEM_TAG_ACTIONS.session,
     target: ({ resource }) => {
       return { type: 'session', publicId: resource.sessionId };
     },

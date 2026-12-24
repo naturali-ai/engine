@@ -21,7 +21,12 @@ import {
 } from './helpers';
 import { resolveListScope } from './listScope';
 import { compileReadPolicy } from './readPolicy';
-import { declareBodyTags, registerTagRoutes } from './tagRoutes';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
+import {
+  declareBodyTags,
+  readBodySystemTags,
+  registerTagRoutes,
+} from './tagRoutes';
 import { authorizeWorkflow } from './workflowAccess';
 import { workflowMigrationsRouter } from './workflowMigrations';
 import { workflowVersionsRouter } from './workflowVersions';
@@ -74,6 +79,11 @@ workflowsRouter.get('/workflows/:workflow_id', async (ctx: Context) => {
 workflowsRouter.post('/workflows', async (ctx: Context) => {
   requireAuth(ctx);
   declareBodyTags(ctx);
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.workflow,
+    otherCredential: 'undeclared',
+  });
   const body = ctx.request.body as {
     project_id?: string;
     name: string;
@@ -102,6 +112,7 @@ workflowsRouter.post('/workflows', async (ctx: Context) => {
     )!,
     payloadSchema: body.payload_schema,
     tags: readTagBag(body.tags),
+    operatorSystemTags: systemTags,
     versionLabel: parseVersionLabel(body.version_label),
     createdBy: requestPrincipalFromCtx(ctx),
   });
@@ -113,6 +124,11 @@ workflowsRouter.post('/workflows', async (ctx: Context) => {
 workflowsRouter.patch('/workflows/:workflow_id', async (ctx: Context) => {
   requireAuth(ctx);
   declareBodyTags(ctx);
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.workflow,
+    otherCredential: 'undeclared',
+  });
   await authorizeWorkflow({
     ctx,
     action: 'workflows:UpdateWorkflow',
@@ -138,6 +154,7 @@ workflowsRouter.patch('/workflows/:workflow_id', async (ctx: Context) => {
     ),
     payloadSchema: body.payload_schema,
     tags: readTagBag(body.tags),
+    operatorSystemTags: systemTags,
     versionLabel: parseVersionLabel(body.version_label),
     expectedVersion: writePreconditionOf(ctx),
     createdBy: requestPrincipalFromCtx(ctx),
@@ -174,7 +191,7 @@ registerTagRoutes({
     return updateWorkflowTags({ id: resource.id, tags, merge });
   },
   systemTags: {
-    action: 'workflows:UpdateWorkflowSystemTags',
+    action: SYSTEM_TAG_ACTIONS.workflow,
     target: ({ resource }) => {
       return { type: 'workflow', publicId: resource.id };
     },

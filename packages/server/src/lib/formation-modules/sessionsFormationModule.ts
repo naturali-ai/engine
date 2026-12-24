@@ -12,8 +12,8 @@ import {
   deleteSession,
   getSession,
   SESSION_STATUSES,
-  updateSession,
 } from '../sessions';
+import { updateSession } from '../sessionUpdate';
 import { toStoredToolContext } from '../toolContext';
 import { defineFormationModule } from './defineFormationModule';
 import { pushStringBagValueErrors } from './formationSpecLoader';

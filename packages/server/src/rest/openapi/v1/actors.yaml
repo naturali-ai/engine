@@ -168,6 +168,14 @@ paths:
                   type: string
                   description: Chat to link this actor to. Mutually exclusive with agent_id.
                   example: 'chat_V1StGXR8Z5jdHi6B'
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix, validated as the
+                    `system-tags` write validates them; they replace the record's keys
+                    under the prefix and keep the others. Unrestricted credential only;
+                    any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
       responses:
         '200':
           description: Actor already exists — returned when external_id is an identity of an actor in this project (idempotent)
@@ -417,6 +425,14 @@ paths:
                   description: Chat to link this actor to. Mutually exclusive with agent_id.
                 tags:
                   $ref: './tags.yaml#/components/schemas/TagBag'
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix, validated as the
+                    `system-tags` write validates them; they replace the record's keys
+                    under the prefix and keep the others. Unrestricted credential only;
+                    any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
       responses:
         '200':
           description: Actor updated

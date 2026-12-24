@@ -40,7 +40,8 @@ import { idempotencyKeyOf } from './idempotencyKey';
 import { LIST_IDS_MAX, parseIdListQuery } from './idListQuery';
 import { resolveListScope } from './listScope';
 import { compileReadPolicy } from './readPolicy';
-import { declareBodyTags } from './tagRoutes';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
+import { declareBodyTags, readBodySystemTags } from './tagRoutes';
 import { authorizeTask, mayFireTransition, taskPins } from './taskAccess';
 
 const tasksRouter = new Router<Context>();
@@ -208,6 +209,11 @@ tasksRouter.post(
 tasksRouter.post('/tasks', async (ctx: Context) => {
   requireAuth(ctx);
   declareBodyTags(ctx);
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.task,
+    otherCredential: 'undeclared',
+  });
   const body = ctx.request.body as {
     project_id?: string;
     workflow_id: string;
@@ -243,6 +249,7 @@ tasksRouter.post('/tasks', async (ctx: Context) => {
     // Rejected before the task row exists, like every other metadata bag.
     metadata: parseMetadataBag(body.metadata),
     tags: readTagBag(body.tags),
+    operatorSystemTags: systemTags,
   };
   const idempotencyKey = idempotencyKeyOf(ctx);
   const { idempotent, ...task } = await createTask({
@@ -262,6 +269,12 @@ tasksRouter.post('/tasks', async (ctx: Context) => {
 
 tasksRouter.patch('/tasks/:task_id', async (ctx: Context) => {
   declareBodyTags(ctx);
+  requireAuth(ctx);
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.task,
+    otherCredential: 'undeclared',
+  });
   await authorizeTask({
     ctx,
     action: 'tasks:UpdateTask',
@@ -283,6 +296,7 @@ tasksRouter.patch('/tasks/:task_id', async (ctx: Context) => {
     assignee: body.assignee,
     metadata: readNullableMetadataBag(body.metadata),
     tags: readTagBag(body.tags),
+    operatorSystemTags: systemTags,
   });
 });
 

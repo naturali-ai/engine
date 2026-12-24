@@ -36,7 +36,7 @@ Use a collection for records that are looked up and filtered, not searched by me
 | `key` | string | 1–256 letters, digits and `. _ : @ -`, starting with a letter or digit; unique in the collection |
 | `data` | object | The item's JSON object, at most 64 KB serialized. Stored as `jsonb`, so key order is not kept |
 | `tags` | object | String key-value pairs; see [Tags](#tags) |
-| `system_tags` | object | Keys only the platform writes; never accepted on a write — see [IAM — System tags](iam.md#system-tags) |
+| `system_tags` | object | The platform's keys and the operator's; only an unrestricted credential sets the operator's, on a create or update body or the `system-tags` routes — see [IAM — System tags](iam.md#system-tags) |
 | `version` | integer | Starts at `1`; every write bumps it |
 | `created_at` | string | ISO 8601 creation timestamp |
 | `updated_at` | string | ISO 8601 last-updated timestamp |

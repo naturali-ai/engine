@@ -18,6 +18,10 @@ import { paginatedList } from 'src/lib/pagination';
 import { registerResourceFieldMap } from 'src/lib/policyCompiler';
 import type { RequestPrincipal } from 'src/lib/principals';
 import { assertStorageQuota, contentBytes } from 'src/lib/quotaStorage';
+import {
+  type OperatorSystemTags,
+  operatorSystemTagsUpdate,
+} from 'src/lib/systemTags';
 import { applyTagFilter } from 'src/lib/tags';
 import {
   assertWritePrecondition,
@@ -260,6 +264,7 @@ export const updateMemory = async (args: {
   content?: string;
   tags?: Record<string, string> | null;
   metadata?: Record<string, unknown> | null;
+  operatorSystemTags?: OperatorSystemTags;
   /** `null`/absent states no precondition; see {@link readWritePrecondition}. */
   expectedVersion?: number | null;
   /** Who a content change's embedding acts as. */
@@ -320,6 +325,10 @@ export const updateMemory = async (args: {
   if (args.metadata !== undefined) {
     updates.metadata = args.metadata;
   }
+  const systemTags = operatorSystemTagsUpdate({
+    current: entry.systemTags,
+    incoming: args.operatorSystemTags,
+  });
 
   // A conditional `UPDATE`, never a read-then-write: the loser of a race
   // learns it lost from the statement's own row count rather than from a
@@ -327,7 +336,7 @@ export const updateMemory = async (args: {
   const currentVersion = entry.version;
   const updated = await db.sequelize.transaction(async (transaction) => {
     const [claimed] = await db.Memory.update(
-      { ...updates, version: currentVersion + 1 },
+      { ...updates, ...systemTags, version: currentVersion + 1 },
       { where: { id: entry.id, version: currentVersion }, transaction }
     );
     if (claimed === 0) return null;

@@ -53,6 +53,7 @@ import {
   type StructuredFilter,
 } from './structuredFilter';
 import { liveDocumentWhere, nonSystemPathWhere } from './systemPathScope';
+import { newRecordSystemTags, type OperatorSystemTags } from './systemTags';
 import { applyTagFilter, type SystemTags } from './tags';
 import type { VersionedWrite } from './writePrecondition';
 
@@ -274,6 +275,8 @@ export const createDocument = async (
     tags?: Record<string, string>;
     /** The platform's provenance keys; never a caller's. */
     systemTags?: SystemTags;
+    /** The operator's keys, replacing the prefixed ones of `systemTags`. */
+    operatorSystemTags?: OperatorSystemTags;
     chunkStrategy?: ChunkStrategy;
     chunkSize?: number;
     chunkOverlap?: number;
@@ -321,7 +324,10 @@ export const createDocument = async (
     title: args.title ?? null,
     metadata: args.metadata ? args.metadata : null,
     tags: args.tags ?? null,
-    systemTags: args.systemTags ?? {},
+    systemTags: newRecordSystemTags({
+      stamped: args.systemTags,
+      incoming: args.operatorSystemTags,
+    }),
     chunkStrategy: args.chunkStrategy ?? null,
     chunkSize: args.chunkSize ?? null,
     chunkOverlap: args.chunkOverlap ?? null,
@@ -394,6 +400,7 @@ export const updateDocument = async (
     tags?: Record<string, string> | null;
     /** A restore's archived bag; see `tagsAfterUpdate`. */
     archivedTags?: Record<string, string> | null;
+    operatorSystemTags?: OperatorSystemTags;
     chunkStrategy?: ChunkStrategy;
     chunkSize?: number;
     chunkOverlap?: number;

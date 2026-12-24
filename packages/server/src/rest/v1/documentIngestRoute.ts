@@ -10,7 +10,8 @@ import { captureAuthority } from 'src/lib/workAuthority';
 
 import { requireAuth, resolveWriteProjectPublicId } from './helpers';
 import { resolvePathWriteProjectId } from './pathWriteAccess';
-import { declareBodyTags } from './tagRoutes';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
+import { declareBodyTags, readBodySystemTags } from './tagRoutes';
 
 /**
  * `POST /documents/ingest`: files a document converted from a stored file,
@@ -33,6 +34,11 @@ export const registerDocumentIngestRoute = (args: {
       session_id?: string;
       actor_id?: string;
     };
+    const systemTags = await readBodySystemTags({
+      ctx,
+      action: SYSTEM_TAG_ACTIONS.document,
+      otherCredential: 'undeclared',
+    });
 
     // Background by default; ?wait=true blocks and returns 201.
     const wait = ctx.query['wait'] === 'true';
@@ -66,6 +72,7 @@ export const registerDocumentIngestRoute = (args: {
       projectId: Number(targetProjectId),
       pathPrefix: body.path_prefix,
       tags: readTagBag(body.tags),
+      operatorSystemTags: systemTags,
       chunkStrategy: body.chunk_strategy,
       chunkSize: body.chunk_size,
       chunkOverlap: body.chunk_overlap,

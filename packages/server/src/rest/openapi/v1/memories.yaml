@@ -240,6 +240,14 @@ paths:
                   minimum: 0
                   maximum: 1
                   example: 0.9
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix, validated as the
+                    `system-tags` write validates them; they replace the record's keys
+                    under the prefix and keep the others. Unrestricted credential only;
+                    any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
       responses:
         '200':
           description: >-
@@ -438,6 +446,14 @@ paths:
                     Refuses the write unless the memory is at this version.
                   allOf:
                     - $ref: './concurrency.yaml#/components/schemas/ExpectedVersion'
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix, validated as the
+                    `system-tags` write validates them; they replace the record's keys
+                    under the prefix and keep the others. Unrestricted credential only;
+                    any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
       responses:
         '200':
           description: Memory updated

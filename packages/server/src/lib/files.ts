@@ -40,6 +40,11 @@ import { projectScopeWhere } from './projectScope';
 import { assertStorageQuota } from './quotaStorage';
 import { bufferBody, type StorageBody } from './storageBody';
 import { nonSystemPathWhere } from './systemPathScope';
+import {
+  newRecordSystemTags,
+  type OperatorSystemTags,
+  operatorSystemTagsUpdate,
+} from './systemTags';
 import { applyTagFilter } from './tags';
 
 export type { CompiledPolicy };
@@ -143,6 +148,7 @@ export const uploadFile = async (args: {
   path?: string;
   contentType?: string;
   metadata?: Record<string, unknown>;
+  operatorSystemTags?: OperatorSystemTags;
   lifetime?: FileLifetime;
 }) => {
   await assertStorageQuota({
@@ -184,6 +190,7 @@ export const uploadFile = async (args: {
       storageType: provider.storageType,
       storagePath: '', // filled in below after we know the publicId
       metadata: args.metadata,
+      systemTags: newRecordSystemTags({ incoming: args.operatorSystemTags }),
       ...(args.lifetime ?? NO_LIFETIME),
     });
   } catch (error) {
@@ -314,6 +321,7 @@ export const updateFileMetadata = async (args: {
   /** Raw `expires_at` / `delete_after`; `undefined` leaves each. */
   expiresAt?: unknown;
   deleteAfter?: unknown;
+  operatorSystemTags?: OperatorSystemTags;
 }) => {
   const file = await db.File.findOne({
     where: { publicId: args.id },
@@ -350,6 +358,13 @@ export const updateFileMetadata = async (args: {
   if (args.metadata !== undefined) {
     updates.metadata = args.metadata;
   }
+  Object.assign(
+    updates,
+    operatorSystemTagsUpdate({
+      current: file.systemTags,
+      incoming: args.operatorSystemTags,
+    })
+  );
   // `path` is the full key, rebuilt from prefix + filename. Changing either
   // recomputes it (and moves/renames the file accordingly).
   if (moves) {
@@ -394,6 +409,7 @@ export const createFile = async (args: {
   contentType?: string;
   size?: number;
   metadata?: Record<string, unknown>;
+  operatorSystemTags?: OperatorSystemTags;
   lifetime?: FileLifetime;
 }) => {
   // Metadata-only, but the declared `size` is what the storage meter sums for
@@ -424,6 +440,9 @@ export const createFile = async (args: {
           contentType: args.contentType,
           size: args.size,
           metadata: args.metadata,
+          systemTags: newRecordSystemTags({
+            incoming: args.operatorSystemTags,
+          }),
           ...(args.lifetime ?? NO_LIFETIME),
           storageType: provider.storageType,
           storagePath: '',

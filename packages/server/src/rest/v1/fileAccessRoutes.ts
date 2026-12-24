@@ -17,7 +17,12 @@ import { verifyFileDownloadToken } from '../../lib/fileDownloadToken';
 import { type AuthenticatedContext, requireAuth } from './helpers';
 import { requestPathWrite } from './pathWriteAccess';
 import { resourceRefusal } from './resourceAccess';
-import { registerTagRoutes, type TagAccess } from './tagRoutes';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
+import {
+  readBodySystemTags,
+  registerTagRoutes,
+  type TagAccess,
+} from './tagRoutes';
 
 const collectStreamToBuffer = async (args: {
   stream: AsyncIterable<unknown>;
@@ -218,6 +223,11 @@ const registerDownloadRoutes = (args: { filesRouter: Router<Context> }) => {
 const registerMetadataRoutes = (args: { filesRouter: Router<Context> }) => {
   args.filesRouter.patch('/files/:file_id/metadata', async (ctx: Context) => {
     requireAuth(ctx);
+    const systemTags = await readBodySystemTags({
+      ctx,
+      action: SYSTEM_TAG_ACTIONS.file,
+      otherCredential: 'undeclared',
+    });
 
     const file = await ensureFileExists({ ctx });
 
@@ -241,6 +251,7 @@ const registerMetadataRoutes = (args: { filesRouter: Router<Context> }) => {
       pathWrite: requestPathWrite(ctx, 'files:UpdateFileMetadata'),
       expiresAt: body.expires_at,
       deleteAfter: body.delete_after,
+      operatorSystemTags: systemTags,
     });
   });
 
@@ -271,7 +282,7 @@ const registerMetadataRoutes = (args: { filesRouter: Router<Context> }) => {
       return updateFileTags({ id: resource.id, tags, merge });
     },
     systemTags: {
-      action: 'files:UpdateFileSystemTags',
+      action: SYSTEM_TAG_ACTIONS.file,
       target: ({ resource }) => {
         return { type: 'file', publicId: resource.id };
       },

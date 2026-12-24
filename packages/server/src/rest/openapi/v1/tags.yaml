@@ -66,7 +66,8 @@ components:
         `400 VALIDATION_FAILED` with `meta.keys` naming the refused keys. Keys
         outside the prefix, the platform's own among them, are kept by a
         replace and a merge alike. The resulting bag is held to the tag bag
-        bounds. Any other credential is `403 FORBIDDEN`.
+        bounds. On a `system-tags` route, any other credential is
+        `403 FORBIDDEN`.
       example: { naturali_product: 'devanity' }
     NullableTagBag:
       type: object

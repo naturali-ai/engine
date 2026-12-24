@@ -34,7 +34,7 @@ Each message references a [Document](./documents.md), has a `role`, and optional
 | `actor_id`   | string | Optional ID of the Actor who **owns** this conversation (nullable) |
 | `retrieval`  | string | `embed`, `none`, or `null` to inherit the project — see [Retrieval](#retrieval) |
 | `tags`       | object | Free-form string tags                                              |
-| `system_tags` | object | Keys only the platform writes; never accepted on a write — see [IAM — System tags](iam.md#system-tags) |
+| `system_tags` | object | The platform's keys and the operator's; only an unrestricted credential sets the operator's, on a create or update body or the `system-tags` routes — see [IAM — System tags](iam.md#system-tags) |
 | `created_at` | string | ISO 8601 creation timestamp                                        |
 | `updated_at` | string | ISO 8601 last-updated timestamp                                    |
 
@@ -130,9 +130,11 @@ its [`system_tags`](iam.md#system-tags), written by the platform:
 stable for the whole conversation and is what an isolation rule names;
 per-message authorship stays on the message's own `actor_id`.
 
-No caller writes `system_tags`: a request naming it is `400 VALIDATION_FAILED`,
-so a caller cannot make their own rows answer to another actor's filter. The
-`tags` bag stays the caller's, with no reserved keys.
+No caller writes these keys: an unrestricted credential writes only keys under
+the deployment's prefix ([IAM — System tags](iam.md#system-tags)), and any
+other credential naming `system_tags` is `400 VALIDATION_FAILED`, so a caller
+cannot make their own rows answer to another actor's filter. The `tags` bag
+stays the caller's, with no reserved keys.
 
 One knowledge search filter selects an actor's turns:
 

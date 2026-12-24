@@ -41,8 +41,10 @@ import { sendNdjson } from './ndjsonResponse';
 import { requestPathWrite, resolvePathWriteProjectId } from './pathWriteAccess';
 import { compileReadPolicy } from './readPolicy';
 import { resourceRefusal } from './resourceAccess';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
 import {
   declareBodyTags,
+  readBodySystemTags,
   registerTagRoutes,
   type TagAccess,
 } from './tagRoutes';
@@ -205,6 +207,11 @@ documentsRouter.post('/documents', async (ctx: Context) => {
     chunk_size?: number;
     chunk_overlap?: number;
   };
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.document,
+    otherCredential: 'undeclared',
+  });
 
   const targetProjectId = await resolvePathWriteProjectId({
     ctx,
@@ -229,6 +236,7 @@ documentsRouter.post('/documents', async (ctx: Context) => {
     title: body.title,
     metadata: parseMetadataBag(body.metadata),
     tags: readTagBag(body.tags),
+    operatorSystemTags: systemTags,
     chunkStrategy: body.chunk_strategy,
     chunkSize: body.chunk_size,
     chunkOverlap: body.chunk_overlap,
@@ -261,6 +269,11 @@ documentsRouter.delete('/documents/:document_id', async (ctx: Context) => {
 documentsRouter.patch('/documents/:document_id', async (ctx: Context) => {
   declareBodyTags(ctx);
   requireAuth(ctx);
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.document,
+    otherCredential: 'undeclared',
+  });
 
   const doc = await getDocument({ id: ctx.params.document_id });
   if (!doc) {
@@ -297,6 +310,7 @@ documentsRouter.patch('/documents/:document_id', async (ctx: Context) => {
     pathWrite: requestPathWrite(ctx, 'documents:UpdateDocument'),
     metadata: readNullableMetadataBag(body.metadata),
     tags: readTagBag(body.tags),
+    operatorSystemTags: systemTags,
     expectedVersion: writePreconditionOf(ctx),
     createdBy: requestPrincipalFromCtx(ctx),
     embedAs: requestPrincipalFromCtx(ctx),
@@ -357,7 +371,7 @@ registerTagRoutes({
     return updateDocumentTags({ id: resource.id, tags, merge });
   },
   systemTags: {
-    action: 'documents:UpdateDocumentSystemTags',
+    action: SYSTEM_TAG_ACTIONS.document,
     target: ({ resource }) => {
       return { type: 'document', publicId: resource.id };
     },

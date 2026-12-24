@@ -2,7 +2,6 @@ import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { destroyConversation } from './conversationTurnDocuments';
 import type { Transaction } from './dbTransaction';
-import { assertEnumField } from './enumField';
 import { emitResourceEvent } from './eventBus';
 import { emptyPage, paginatedList } from './pagination';
 import { registerResourceFieldMap } from './policyCompiler';
@@ -10,14 +9,11 @@ import { projectScopeWhere } from './projectScope';
 import { sessionIncludes, sessions } from './sessionAccessor';
 import { emitSessionEvent, readSessionRecord } from './sessionEvents';
 import { mapSession } from './sessionMapper';
-import { abortSessionGeneration } from './sessionOperations';
 import { createSessionTransaction } from './sessionTransaction';
 import { cancelDelayedTurn } from './sessionTurnQueue';
+import { newRecordSystemTags, type OperatorSystemTags } from './systemTags';
 import { applySystemTagFilter, applyTagFilter, type SystemTags } from './tags';
-import {
-  acceptStoredToolContext,
-  acceptStoredToolContextUpdate,
-} from './toolContextCarrier';
+import { acceptStoredToolContext } from './toolContextCarrier';
 
 export const SESSION_STATUSES = ['open', 'closed', 'expired'] as const;
 
@@ -111,6 +107,8 @@ export const createSession = async (args: {
   maxContextMessages?: number | null;
   /** The engine's own: no request sets them. */
   systemTags?: SystemTags;
+  /** The operator's keys, replacing the prefixed ones of `systemTags`. */
+  operatorSystemTags?: OperatorSystemTags;
   /** What commits with the session: the row that names it. */
   onCreated?: (args: {
     sessionDbId: number;
@@ -157,7 +155,10 @@ export const createSession = async (args: {
       inactivityTtlSeconds: args.inactivityTtlSeconds,
       messageDelaySeconds: args.messageDelaySeconds,
       maxContextMessages: args.maxContextMessages,
-      systemTags: args.systemTags,
+      systemTags: newRecordSystemTags({
+        stamped: args.systemTags,
+        incoming: args.operatorSystemTags,
+      }),
       transaction: t,
     });
     await args.onCreated?.({
@@ -337,95 +338,6 @@ export const getSession = async (args: {
   if (!args.includeUsage) return mapSession(session);
 
   return readSessionRecord(session);
-};
-
-/** The plain optional-field assignments {@link updateSession} applies verbatim. */
-const applySessionFieldUpdates = (args: {
-  session: InstanceType<(typeof db)['Session']>;
-  name?: string | null;
-  status?: string;
-  autoGenerate?: boolean;
-  inactivityTtlSeconds?: number;
-  messageDelaySeconds?: number | null;
-  maxContextMessages?: number | null;
-}): void => {
-  const { session } = args;
-  if (args.name !== undefined) session.name = args.name;
-  if (args.status !== undefined) session.status = args.status;
-  if (args.autoGenerate !== undefined) session.autoGenerate = args.autoGenerate;
-  if (args.inactivityTtlSeconds !== undefined) {
-    session.inactivityTtlSeconds = args.inactivityTtlSeconds;
-  }
-  if (args.messageDelaySeconds !== undefined) {
-    session.messageDelaySeconds = args.messageDelaySeconds;
-  }
-  if (args.maxContextMessages !== undefined) {
-    session.maxContextMessages = args.maxContextMessages;
-  }
-};
-
-export const updateSession = async (args: {
-  agentId: number;
-  sessionId: string;
-  name?: string | null;
-  status?: string;
-  autoGenerate?: boolean;
-  toolContext?: Record<string, string> | null;
-  inactivityTtlSeconds?: number;
-  messageDelaySeconds?: number | null;
-  maxContextMessages?: number | null;
-}) => {
-  assertEnumField({
-    field: 'status',
-    value: args.status,
-    allowed: SESSION_STATUSES,
-  });
-
-  const toolContext = await acceptStoredToolContextUpdate({
-    toolContext: args.toolContext,
-    secretRefs: 'verbatim',
-  });
-
-  const session = await db.Session.findOne({
-    where: { publicId: args.sessionId, agentId: args.agentId },
-  });
-
-  if (!session) {
-    throw notFound({ noun: 'Session', id: args.sessionId });
-  }
-
-  const closesSession = args.status === 'closed' || args.status === 'expired';
-
-  applySessionFieldUpdates({ session, ...args });
-
-  if (toolContext !== undefined) {
-    session.toolContext = toolContext;
-  }
-
-  // A closed or expired session can never dispatch another tool call, so
-  // keeping the bag would only park a credential at rest; last writer wins
-  // over whatever this same request just set above.
-  if (closesSession) {
-    session.toolContext = null;
-  }
-
-  await db.sequelize.transaction(async (transaction) => {
-    await session.save({ transaction });
-    await emitSessionEvent({
-      type: 'sessions.updated',
-      session,
-      transaction,
-    });
-  });
-
-  // A closed session answers nothing more: its delayed turn is dropped and its
-  // model call in flight aborted.
-  if (closesSession) {
-    await cancelDelayedTurn({ sessionId: args.sessionId });
-    abortSessionGeneration(`${args.agentId}#${args.sessionId}`);
-  }
-
-  return mapSession(await sessions.reload(session));
 };
 
 /** Deletes a session with its conversation, and announces it. */

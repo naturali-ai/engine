@@ -3077,9 +3077,17 @@ components:
             - $ref: './metadata.yaml#/components/schemas/MetadataBag'
         tags:
           description: >-
-            Key-value labels on the task. `system_tags` is not writable here.
+            Key-value labels on the task.
           allOf:
             - $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          description: >-
+            Keys under the deployment's system tag prefix, validated as the
+            `system-tags` write validates them; they replace the record's keys
+            under the prefix and keep the others. Unrestricted credential only;
+            any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
     UpdateTaskRequest:
       type: object
       additionalProperties: false
@@ -3109,6 +3117,14 @@ components:
             Replaces the task's tags; omitting it keeps them.
           allOf:
             - $ref: './tags.yaml#/components/schemas/TagBag'
+        system_tags:
+          description: >-
+            Keys under the deployment's system tag prefix, validated as the
+            `system-tags` write validates them; they replace the record's keys
+            under the prefix and keep the others. Unrestricted credential only;
+            any other naming it is `400 VALIDATION_FAILED`, as an undeclared field.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
     SetTaskPriorityRequest:
       type: object
       required:

@@ -24,6 +24,8 @@ import {
 import { resolveListScope } from './listScope';
 import { compileReadPolicy } from './readPolicy';
 import { servedCreateActor, servedListActor } from './servedActor';
+import { SYSTEM_TAG_ACTIONS } from './systemTagActions';
+import { readBodySystemTags } from './tagRoutes';
 
 const conversationsRouter = new Router<Context>();
 
@@ -98,6 +100,11 @@ conversationsRouter.post('/conversations', async (ctx: Context) => {
     actor_id?: string | null;
     retrieval?: RetrievalMode | null;
   };
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: SYSTEM_TAG_ACTIONS.conversation,
+    otherCredential: 'undeclared',
+  });
 
   const targetProjectId = await resolveWriteProjectId({
     ctx,
@@ -116,6 +123,7 @@ conversationsRouter.post('/conversations', async (ctx: Context) => {
       projectLabel: "the conversation's project",
     }),
     retrieval: body.retrieval ?? null,
+    operatorSystemTags: systemTags,
   });
   ctx.status = 201;
   ctx.body = conversation;
@@ -131,15 +139,21 @@ conversationsRouter.patch(
       name?: string | null;
       retrieval?: RetrievalMode | null;
     };
+    const systemTags = await readBodySystemTags({
+      ctx,
+      action: SYSTEM_TAG_ACTIONS.conversation,
+      otherCredential: 'undeclared',
+    });
 
     if (
       body.status === undefined &&
       body.name === undefined &&
-      body.retrieval === undefined
+      body.retrieval === undefined &&
+      systemTags === undefined
     ) {
       throw new DomainError(
         'VALIDATION_FAILED',
-        'At least one of status, name or retrieval is required'
+        'At least one of status, name, retrieval or system_tags is required'
       );
     }
 
@@ -166,6 +180,7 @@ conversationsRouter.patch(
       status: body.status,
       name: body.name,
       retrieval: body.retrieval,
+      operatorSystemTags: systemTags,
       embedAs: requestPrincipalFromCtx(ctx),
     });
 
