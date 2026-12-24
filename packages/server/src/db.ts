@@ -5,6 +5,7 @@ import { initialize, syncWithAdvisoryLock } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { loggableError } from './lib/loggableError';
+import { installSealedColumns } from './lib/sealedColumns';
 import { installTaskSearchIndex } from './lib/taskSearchIndex';
 
 const log = createDebug('naturali-engine:db');
@@ -188,6 +189,7 @@ export const initializeDatabase = async (app: App) => {
   }
 
   installTaskSearchIndex();
+  installSealedColumns();
   app.context.db = db;
 
   return db;

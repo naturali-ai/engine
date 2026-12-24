@@ -34,6 +34,9 @@ export const principalBound = defineMigration({
       // Later migrations drop the column: `2026-11-13-work-authority` for
       // `authority`, `2026-11-14-resource-grants` with the principal it sat beside.
       if (await context.columnExists({ table, column: 'authority' })) continue;
+      if (await context.columnExists({ table, column: 'authority_sealed' })) {
+        continue;
+      }
       if (await context.columnExists({ table, column: principal })) {
         return false;
       }

@@ -54,6 +54,8 @@ When a generation pauses with `status: "requires_action"`, the original `tool_co
 
 Every stored bag is write-only — a session's, an orchestration or eval run's, a task's and a trigger's are all read by more principals than the one who wrote them, so none is ever returned by a read. A session, an orchestration run and an eval run clear theirs when they reach a terminal state, and a task clears its when it closes; a trigger's persists, because it has to survive until the next firing.
 
+Every stored bag rests encrypted with AES-256-GCM under `SECRETS_ENCRYPTION_KEY`, as [secrets](../modules/secrets.md) do, and so does the [IAM token layer](../modules/iam.md#pinning-a-tool_context-layer) the work it started stores with its authority, and the bag of a generation paused on a client tool: a database read or a backup holds none of them in the clear. A value that does not decrypt (a changed key) fails the work that reads it, and the error never quotes it.
+
 ## Placing a value in a real header
 
 `tool_context` by itself only produces headers under the deployment's [context prefix](#configuring-the-header-prefix) (`X-Naturali-Engine-Context-` by default); the caller cannot choose the prefix, since context headers are spread **last** in the header build and an arbitrary key could overwrite the tool's configured credential or the server-pinned identity headers.

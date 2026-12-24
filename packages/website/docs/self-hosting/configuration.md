@@ -231,7 +231,7 @@ A `message` or `meta` that quotes what another party wrote (a tool target's body
 | ------------------------ | -------- | ----------------------------------------------------------------- |
 | `SECRETS_ENCRYPTION_KEY` | **Yes**  | 64-character hex string (32 bytes) used to encrypt stored secrets |
 
-Also encrypts [webhook](../modules/webhooks.md) and [trigger](../modules/triggers.md) signing secrets at rest. If lost, outbound webhook delivery and inbound webhook-trigger signature verification fail until each affected secret is rotated and subscribers receive the new value.
+Also encrypts [webhook](../modules/webhooks.md) and [trigger](../modules/triggers.md) signing secrets at rest, and every stored [`tool_context`](../advanced/tool-context.md#where-it-is-accepted) with the authority of the work that carries one. If lost, outbound webhook delivery and inbound webhook-trigger signature verification fail until each affected secret is rotated and subscribers receive the new value.
 
 Generate a key:
 
