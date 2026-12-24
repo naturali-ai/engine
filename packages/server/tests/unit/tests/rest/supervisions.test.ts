@@ -14,6 +14,7 @@ import {
   conformanceKind,
   createServiceKey,
   sendAsHost,
+  wake,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
@@ -223,11 +224,15 @@ describe('Supervisions', () => {
     return measure({ subject, name: 'stock.level', value: { qty } });
   };
 
-  const recordsOf = async (id: string) => {
-    const row = await db.Supervision.findOne({
+  const rowOf = async (id: string) => {
+    return db.Supervision.findOne({
       where: { publicId: id },
       rejectOnEmpty: true,
     });
+  };
+
+  const recordsOf = async (id: string) => {
+    const row = await rowOf(id);
     return db.SupervisionRecord.count({ where: { supervisionId: row.id } });
   };
 
@@ -821,18 +826,16 @@ describe('Supervisions', () => {
       });
     });
 
-    test('the host waits its turn, and reads again what was recorded', async () => {
+    test('the clock waits its turn, and asks again whether it is due', async () => {
       const { id } = await fourEyes();
-      await sendAsHost({ id, eventId: 'one' });
-      let waiting: ReturnType<typeof sendAsHost> | undefined;
+      await wake(id);
+      let waiting: ReturnType<typeof wake> | undefined;
+      const first = await rowOf(id);
       const { id: next } = await fourEyes();
-      const row = await db.Supervision.findOne({
-        where: { publicId: next },
-        rejectOnEmpty: true,
-      });
+      const row = await rowOf(next);
       await db.sequelize.transaction(async (transaction) => {
         await db.Supervision.findByPk(row.id, { lock: true, transaction });
-        waiting = sendAsHost({ id: next, eventId: 'one' });
+        waiting = wake(next);
         await pollFor({
           read: async () => {
             return (await lockWaiters()).length;
@@ -843,7 +846,7 @@ describe('Supervisions', () => {
         });
         // The record the first one wrote, as the holder of the row writes it.
         const written = await db.SupervisionRecord.findOne({
-          where: { eventId: 'one' },
+          where: { supervisionId: first.id },
           rejectOnEmpty: true,
         });
         await db.SupervisionRecord.create(
@@ -860,7 +863,7 @@ describe('Supervisions', () => {
           { transaction }
         );
       });
-      expect((await waiting)?.replayed).toBe(true);
+      expect(await waiting).toBeNull();
       expect(await recordsOf(next)).toBe(1);
     });
 
@@ -887,7 +890,7 @@ describe('Supervisions', () => {
     test('and no longer than a second', async () => {
       const { id } = await fourEyes();
       await whileHeld(id, async () => {
-        await expect(sendAsHost({ id })).rejects.toMatchObject({
+        await expect(wake(id)).rejects.toMatchObject({
           code: 'SUPERVISION_BUSY',
         });
       });

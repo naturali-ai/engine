@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { JsonObject, Sender } from '@naturali/control';
-import { submitEvent } from 'src/lib/supervisionEvents';
+import type { JsonObject } from '@naturali/control';
+import { db } from 'src/db';
+import { wakeSupervision } from 'src/lib/supervisionEvents';
 import { loadSupervision } from 'src/lib/supervisions';
 
 import { authenticatedTestClient } from '../testClient';
@@ -13,26 +14,29 @@ export const conformanceKind = (name: string): JsonObject => {
   return JSON.parse(fs.readFileSync(path.join(__dirname, file), 'utf-8'));
 };
 
-const HOST: Sender = {
-  type: 'system',
-  id: 'supervision_clock',
-  kind: 'service',
-  identity: 'system:supervision_clock',
-  acts_for: null,
+/** Wakes it as the clock does if it is due, or answers null. */
+export const wake = async (id: string) => {
+  return wakeSupervision({ supervision: await loadSupervision(id) });
 };
 
-/** Sends an event as the host does: it waits, and states no generation. */
-export const sendAsHost = async (args: {
-  id: string;
-  eventId?: string;
-  type?: string;
-}) => {
-  const { id, eventId = null, type = 'tick' } = args;
-  return submitEvent({
-    supervision: await loadSupervision(id),
-    event: { id: eventId, type, input: null, cause: null, principal: HOST },
-    expectedGeneration: null,
+/** Puts its time in the past, where no trigger sees it. */
+export const makeDue = async (id: string): Promise<void> => {
+  await db.sequelize.transaction(async (transaction) => {
+    await db.sequelize.query(
+      'SET LOCAL session_replication_role = replica;' +
+        ' UPDATE supervisions SET next_wake_at = created_at' +
+        ' WHERE public_id = :id',
+      { replacements: { id }, transaction }
+    );
   });
+};
+
+/** Sends the clock now, whether or not it is time. */
+export const sendAsHost = async ({ id }: { id: string }) => {
+  await makeDue(id);
+  const woken = await wake(id);
+  if (!woken) throw new Error(`${id} was not woken`);
+  return woken;
 };
 
 /** A key an admin says is held by `service`. */

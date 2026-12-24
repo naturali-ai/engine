@@ -120,8 +120,15 @@ const advancing = (args: {
     FOR EACH ROW EXECUTE FUNCTION ${table}_advance();`;
 };
 
+/** Each observation moves it. A sweep says that all who watch it have read. */
 const STREAM_FOLLOWS = `
   BEGIN
+    IF NEW.moved_at IS NULL THEN
+      OLD.moved_at := NULL;
+      IF NEW = OLD THEN
+        RETURN NEW;
+      END IF;
+    END IF;
     OLD.last_seq := OLD.last_seq + 1;
     IF (NEW = OLD AND EXISTS (
       SELECT FROM observations
@@ -130,6 +137,7 @@ const STREAM_FOLLOWS = `
       RAISE EXCEPTION 'stream % moves only by its next observation', OLD.id
         USING ERRCODE = 'restrict_violation';
     END IF;
+    NEW.moved_at := COALESCE(OLD.moved_at, clock_timestamp());
     RETURN NEW;
   END`;
 
@@ -157,7 +165,11 @@ const SUPERVISION_STARTS = `
     NEW.review_generation := NULL;
     NEW.stuck_generation := NULL;
     NEW.held := false;
-    NEW.next_wake_at := NEW.created_at;
+    NEW.next_wake_at := (
+      SELECT NEW.created_at
+        FROM supervision_kind_versions kind, json_each(kind.content->'events')
+       WHERE kind.id = NEW.kind_version_id AND value->>'class' = 'clock'
+    );
     NEW.seen_by_clock := '{}';
     NEW.closed_at := NULL;
     NEW.wake_attempted_at := NULL;`;
@@ -257,7 +269,10 @@ const SUPERVISION_FOLLOWS = `
 export const ROW_INVARIANTS: Record<string, string> = {
   observation_streams:
     following({ table: 'observation_streams', follow: STREAM_FOLLOWS }) +
-    starting({ table: 'observation_streams', set: 'NEW.last_seq := 0;' }),
+    starting({
+      table: 'observation_streams',
+      set: 'NEW.last_seq := 0; NEW.moved_at := NULL;',
+    }),
   observations:
     advancing({
       table: 'observations',

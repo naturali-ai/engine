@@ -7366,7 +7366,25 @@ if [ "$SUP_CLOSED" != "CLOSED" ]; then
   echo "ERROR: the supervision should close, got '$SUP_CLOSED'" >&2
   exit 1
 fi
-echo "Supervisions: event recorded once, stale refused, previewed, audited, stop released, closed: OK"
+
+# A kind with a clock decides without anybody sending an event.
+CLOCK_KIND=$(printf '%s' "$SUP_KIND" | jq -c '.key = "smoke-clock" | .events.tick = {class: "clock"}
+  | .machine.states.open.on.tick = {rows: [{id: "looked", when: true, status: "OK", reason: "noted"}]}')
+$NATURALI_ENGINE_CLI publish-supervision-kind --project_id "$PROJECT_PUBLIC_ID" --content "$CLOCK_KIND" > /dev/null
+CLOCK_ID=$($NATURALI_ENGINE_CLI create-supervision --project_id "$PROJECT_PUBLIC_ID" \
+  --kind '{"key":"smoke-clock","version":1}' \
+  --config "{\"subject\":\"smoke\",\"roles\":{\"owner\":$SUP_ROLE,\"provisioner\":$SUP_ROLE}}" | jq -r '.id')
+CLOCK_STATUS=null
+for _ in $(seq 1 30); do
+  CLOCK_STATUS=$($NATURALI_ENGINE_CLI get-supervision --supervision_id "$CLOCK_ID" | jq -r '.status')
+  [ "$CLOCK_STATUS" = "OK" ] && break
+  sleep 1
+done
+if [ "$CLOCK_STATUS" != "OK" ]; then
+  echo "ERROR: the clock should have decided the supervision, got '$CLOCK_STATUS'" >&2
+  exit 1
+fi
+echo "Supervisions: event recorded once, stale refused, previewed, audited, stop released, closed, woken by the clock: OK"
 
 echo "=== Actor spend bindings ==="
 $NATURALI_ENGINE_CLI put-ledger-account --ledger_id "$LDG_ID" --key revenue --min_balance null > /dev/null

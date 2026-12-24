@@ -48,11 +48,14 @@ export type Submission = {
     cause: JsonValue;
     principal: Sender;
   };
-  /** The generation the sender decided on; `null` when the host itself sends. */
-  expectedGeneration: number | null;
+  /** The generation the sender decided on. */
+  expectedGeneration: number;
 };
 
-export const assertEvent = ({ supervision, event }: Submission): void => {
+export const assertEvent = (
+  args: Pick<Submission, 'supervision' | 'event'>
+): void => {
+  const { supervision, event } = args;
   const kind = supervision.kind.content as Kind;
   const problems = eventProblems({ kind, ...event });
   if (problems.length === 0) return;
@@ -78,7 +81,6 @@ export const assertAccepted = (
   if (current.closedAt) {
     throw new DomainError('SUPERVISION_CLOSED', 'The supervision is closed.');
   }
-  if (expectedGeneration === null) return;
   const { type, principal } = event;
   const kind = supervision.kind.content as Kind;
   const config = current.config as JsonObject;

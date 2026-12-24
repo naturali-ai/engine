@@ -41,6 +41,11 @@ import { SupervisionKindVersion } from './SupervisionKindVersion';
       where: { closed_at: null },
     },
     {
+      name: 'supervisions_project_id_held_idx',
+      fields: ['project_id'],
+      where: { held: true, closed_at: null },
+    },
+    {
       name: 'supervisions_project_id_action_until_idx',
       fields: ['project_id', 'action_until'],
       where: { action_until: { [Op.ne]: null } },
@@ -166,7 +171,7 @@ export class Supervision extends Model {
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare held: boolean;
 
-  /** Starts as `createdAt`. */
+  /** Starts as `createdAt`, or as `null` for a kind without a clock. */
   @Column({ type: DataType.DATE, allowNull: true })
   declare nextWakeAt: Date | null;
 

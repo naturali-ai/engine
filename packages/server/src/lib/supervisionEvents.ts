@@ -1,8 +1,10 @@
 import {
+  clockOf,
   dueAt,
   type Kind,
   requestDigest,
   type Salts,
+  type Sender,
   type StepResult,
   type SupervisionRecord,
 } from '@naturali/control';
@@ -11,6 +13,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { readStop } from './actionStops';
+import { isLockNotAvailable } from './databaseErrorCode';
 import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
@@ -22,6 +25,7 @@ import {
   SALTS,
   type Submission,
 } from './supervisionDecision';
+import { causeOf } from './supervisionDue';
 import { mapRecord } from './supervisionHistory';
 import { supervisionNotFound, type SupervisionRow } from './supervisions';
 
@@ -32,19 +36,22 @@ import { supervisionNotFound, type SupervisionRow } from './supervisions';
 
 const log = createDebug('naturali-engine:supervisions');
 
-type Within = Submission & { transaction: Transaction };
+type Within = Pick<Submission, 'supervision' | 'event'> & {
+  transaction: Transaction;
+};
 
-/** The host waits its turn for this long. Anyone else is told to come back. */
-const HOST_WAIT = '1s';
+/** The clock waits its turn for this long. Anyone else is told to come back. */
+const CLOCK_WAIT = '1s';
 const RETRY_AFTER_MS = 50;
-
-/** Postgres' `lock_not_available`. */
-const LOCK_NOT_AVAILABLE = '55P03';
 
 type Answer = { record: ReturnType<typeof mapRecord>; replayed: boolean };
 
-const isByHost = ({ expectedGeneration }: Submission): boolean => {
-  return expectedGeneration === null;
+const HOST: Sender = {
+  type: 'system',
+  id: 'supervision_clock',
+  kind: 'service',
+  identity: 'system:supervision_clock',
+  acts_for: null,
 };
 
 const busy = (): DomainError => {
@@ -55,19 +62,9 @@ const busy = (): DomainError => {
   );
 };
 
-const isLockNotAvailable = (error: unknown): boolean => {
-  return (
-    error instanceof Error &&
-    'parent' in error &&
-    error.parent instanceof Error &&
-    'code' in error.parent &&
-    error.parent.code === LOCK_NOT_AVAILABLE
-  );
-};
-
 /** What the event already recorded, or null. */
 const replayOf = async (
-  args: Submission & { transaction?: Transaction }
+  args: Omit<Within, 'transaction'> & { transaction?: Transaction }
 ): Promise<Answer | null> => {
   const { supervision, event, transaction } = args;
   if (event.id === null) return null;
@@ -89,17 +86,21 @@ const replayOf = async (
 };
 
 /** The supervision as its last record left it, held until the end. */
-const lockSupervision = async (args: Within): Promise<SupervisionRow> => {
-  const { supervision, transaction } = args;
-  if (isByHost(args)) {
-    await db.sequelize.query(`SET LOCAL lock_timeout = '${HOST_WAIT}'`, {
+const lockSupervision = async (args: {
+  supervision: SupervisionRow;
+  orWait: boolean;
+  transaction: Transaction;
+}): Promise<SupervisionRow> => {
+  const { supervision, orWait, transaction } = args;
+  if (orWait) {
+    await db.sequelize.query(`SET LOCAL lock_timeout = '${CLOCK_WAIT}'`, {
       transaction,
     });
   }
   try {
     const [held] = await db.sequelize.query(
       `SELECT id FROM supervisions WHERE id = :id
-          FOR UPDATE ${isByHost(args) ? '' : 'NOWAIT'}`,
+          FOR UPDATE ${orWait ? '' : 'NOWAIT'}`,
       { replacements: { id: supervision.id }, transaction }
     );
     if (held.length === 0) throw supervisionNotFound(supervision.publicId);
@@ -114,7 +115,7 @@ const lockSupervision = async (args: Within): Promise<SupervisionRow> => {
 const timeOf = async (args: {
   current: SupervisionRow;
   transaction: Transaction;
-}): Promise<string> => {
+}): Promise<Date> => {
   const now = await databaseNow(args.transaction);
   const { lastEvaluatedAt } = args.current;
   if (now < lastEvaluatedAt) {
@@ -124,7 +125,7 @@ const timeOf = async (args: {
       { last_evaluated_at: lastEvaluatedAt.toISOString() }
     );
   }
-  return now.toISOString();
+  return now;
 };
 
 /** The active stop, that no other precedes until the end. */
@@ -141,7 +142,7 @@ const stopOf = async (args: {
 
 /** Until when the action may be done: the state it leads to has a deadline. */
 const actionUntil = (
-  args: Submission & { result: StepResult }
+  args: Pick<Submission, 'supervision'> & { result: StepResult }
 ): string | null => {
   const { action, supervision } = args.result;
   if (action === null) return null;
@@ -201,6 +202,22 @@ const write = async (
   return { record: mapRecord(row), replayed: false };
 };
 
+/** One turn on the supervision: nobody else decides it until the end. */
+const inTurn = async <T>(
+  supervision: SupervisionRow,
+  turn: (transaction: Transaction) => Promise<T>
+): Promise<T> => {
+  const { projectId, project } = supervision;
+  return db.sequelize.transaction(async (transaction) => {
+    await holdProject({
+      projectId,
+      projectPublicId: project.publicId,
+      transaction,
+    });
+    return turn(transaction);
+  });
+};
+
 /** One event, one record. The same event again answers what it recorded. */
 export const submitEvent = async (args: Submission): Promise<Answer> => {
   const { supervision, event } = args;
@@ -208,19 +225,45 @@ export const submitEvent = async (args: Submission): Promise<Answer> => {
   assertEvent(args);
   const replayed = await replayOf(args);
   if (replayed) return replayed;
-  return db.sequelize.transaction(async (transaction) => {
+  return inTurn(supervision, async (transaction) => {
     const within = { ...args, transaction };
-    await holdProject({
-      projectId: supervision.projectId,
-      projectPublicId: supervision.project.publicId,
-      transaction,
-    });
-    const current = await lockSupervision(within);
+    const current = await lockSupervision({ ...within, orWait: false });
     const recorded = await replayOf(within);
     if (recorded) return recorded;
     assertAccepted({ ...args, current });
     const stop = await stopOf({ current, transaction });
-    const now = await timeOf({ current, transaction });
+    const now = (await timeOf({ current, transaction })).toISOString();
+    const decided = await decide({ ...within, current, stop, now });
+    return write({ ...within, current, ...decided });
+  });
+};
+
+/**
+ * Sends the clock if the supervision is due once its turn comes, or answers
+ * null: what made it due may be decided already.
+ */
+export const wakeSupervision = async (args: {
+  supervision: SupervisionRow;
+}): Promise<Answer | null> => {
+  const { supervision } = args;
+  const type = clockOf(supervision.kind.content as Kind);
+  if (type === undefined) return null;
+  const { publicId: id } = supervision;
+  return inTurn(supervision, async (transaction) => {
+    const current = await lockSupervision({
+      supervision,
+      orWait: true,
+      transaction,
+    });
+    if (current.closedAt) return null;
+    const stop = await stopOf({ current, transaction });
+    const time = await timeOf({ current, transaction });
+    const cause = await causeOf({ current, stop, now: time, transaction });
+    if (cause === null) return null;
+    log('wakeSupervision: id=%s generation=%d', id, current.generation);
+    const event = { id: null, type, input: null, cause, principal: HOST };
+    const within = { supervision, event, transaction };
+    const now = time.toISOString();
     const decided = await decide({ ...within, current, stop, now });
     return write({ ...within, current, ...decided });
   });

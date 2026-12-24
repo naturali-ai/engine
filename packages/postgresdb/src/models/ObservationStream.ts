@@ -4,6 +4,7 @@ import {
   DataType,
   ForeignKey,
   Model,
+  Op,
   Table,
 } from '@ttoss/postgresdb';
 
@@ -29,6 +30,11 @@ import { Project } from './Project';
       name: 'observation_streams_reading_unique',
       unique: true,
       fields: ['project_id', 'subject', 'name', 'observer_identity'],
+    },
+    {
+      name: 'observation_streams_moved_idx',
+      fields: ['id'],
+      where: { moved_at: { [Op.ne]: null } },
     },
   ],
   hooks: {
@@ -77,4 +83,11 @@ export class ObservationStream extends Model {
 
   @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 })
   declare lastSeq: number;
+
+  /**
+   * Since when some supervision that watches it may be behind, or null. Not a
+   * second sequence to compare with: the planner knows how many rows are null.
+   */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare movedAt: Date | null;
 }

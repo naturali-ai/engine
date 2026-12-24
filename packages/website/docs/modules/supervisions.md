@@ -214,6 +214,23 @@ No refusal leaves a record.
 
 [`POST /api/v1/supervisions/{supervision_id}/preview`](/docs/api/supervisions/preview-supervision-event) answers what an event of yours would decide now: the `decision`, the `action`, the `memory` it would leave and the observations it would read, by id and never by value. The event has no `id`, and nothing is recorded. It takes the role the event takes, and another permission. A preview is no promise: the event decides again, by what was observed until then.
 
+### Deciding without anybody asking
+
+A kind with an event of class `clock` decides on its own. The server sends that event, and nobody else may, within seconds of any of these:
+
+| What happened | `record.event.cause` |
+| --- | --- |
+| `next_wake_at` came: it was just created, a deadline passed, or something recorded expired | `due`, the time it was for |
+| An observation was recorded, or withdrawn, under a subject and name the kind reads | `streams`, the first of those that moved |
+| The last stop was released, and it had held what the clock would do | `released` |
+
+- **Nothing is lost.** Each is a state of the supervision and not a message, so it lasts until the clock decides. A server that stops, a wake that fails and an event of a person in between all leave it there, and several servers record one decision.
+- **It decides what is, not what was.** Between two decisions only the last reading of each stream counts. Record what must not be missed as the state it leads to.
+- **A subject the config does not fix wakes nothing.** Where the kind takes the subject from an event or from the memory, a reading counts at the next deadline or event.
+- **Readings of up to 2,048 streams wake one supervision**, the oldest ones. Others count when something else wakes it.
+
+[Configuration](#configuration) says how often the server looks, and what to alarm on.
+
 ### Doing the action
 
 Who executes works from `pending_action`, never from a notice or from an old record. This lists what is to be done:
@@ -331,6 +348,27 @@ With `after`, the export has the header of now and only the records that came la
 ### Deleting
 
 There is no route that deletes a supervision, a record, a kind or a stop. Deleting the project removes them only with `force=true`.
+
+## Configuration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SUPERVISION_CLOCK_INTERVAL_MS` | `5000` | How often a process looks for supervisions to wake, at most 500 a time |
+| `SUPERVISION_CLOCK_WORKERS` | Half of `DATABASE_POOL_MAX` | How many a process decides at once. At most 4 are of one project, and projects take turns |
+| `SUPERVISION_CLOCK_DISABLED` | unset | `true` keeps this process from looking. At least one API process must |
+
+Each process that looks prints one line a minute to standard output:
+
+```json
+{"event":"supervision_clock","woken":12,"failed":0,"slowest_ms":9,"waiting":0,"most_late_ms":3100}
+```
+
+| Alarm on | It means |
+| --- | --- |
+| No such line for some minutes | Nothing wakes, or the database does not answer. Raise it outside the server, so that it does not stop with it |
+| `failed` above 0 | Supervisions the clock could not decide; standard error names each one, with the reason |
+| `most_late_ms` or `waiting` that stays high | What is due is not decided: there is more than the processes decide, or the same ones fail each time. `most_late_ms` is of the 500 looked at |
+| `slowest_ms` above 500 | The search itself is slow |
 
 ## Access Rules
 
