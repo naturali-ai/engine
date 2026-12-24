@@ -32,7 +32,7 @@
     "lint": "pnpm run lint-openapi && eslint src tests",
     "lint-openapi": "spectral lint src/rest/openapi/**/*.yaml",
     "queue-soak": "tsx scripts/orchestrationQueueSoak.ts",
-    "mutation": "stryker run",
+    "mutation": "node scripts/mutation.mjs",
     "eval:live": "jest --projects tests/eval --testMatch '**/*.live.ts'",
     "test": "jest --projects tests/unit",
     "test:heap": "node scripts/checkTestHeap.mjs",
