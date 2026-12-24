@@ -796,14 +796,37 @@ describe('Agent Generation Routes', () => {
       const { generationId, toolOutputs } = await pauseOnShowDialog();
       const url = `/api/v1/agents/${pausingAgentId}/generate/${generationId}/tool-outputs`;
 
-      const responses = await Promise.all(
+      // Both pass every check before either claims: each waits for this row.
+      const held = await db.sequelize.transaction();
+      await db.Generation.findOne({
+        where: { publicId: generationId },
+        lock: true,
+        transaction: held,
+      });
+      const submitted = Promise.all(
         [1, 2].map(() => {
           return authenticatedTestClient(userToken)
             .post(url)
             .send({ tool_outputs: toolOutputs });
         })
       );
+      try {
+        await pollUntil({
+          read: async () => {
+            const [rows] = await db.sequelize.query(
+              "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+            );
+            return rows.length;
+          },
+          done: (waiting) => {
+            return waiting === 2;
+          },
+        });
+      } finally {
+        await held.commit();
+      }
 
+      const responses = await submitted;
       expect(
         responses
           .map((response) => {
