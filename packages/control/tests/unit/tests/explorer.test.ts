@@ -127,9 +127,12 @@ describe('the explorer', () => {
   const ALL = { [`${INPUT}/pick`]: 'all' };
   const COUNTS = { var: 'inputs.level.value' };
   const OK = { '==': [{ var: 'item.status' }, 'ok'] };
+  const any = (list: JsonValue, body: JsonValue) => {
+    return { '>': [{ len: [{ filter: [list, body] }] }, 0] };
+  };
 
   test.each<[string, JsonValue]>([
-    ['a whole reading', { some: [COUNTS, { is_null: [{ var: 'item' }] }] }],
+    ['a whole reading', any(COUNTS, { is_null: [{ var: 'item' }] })],
     ['many readings at once', { '==': [COUNTS, []] }],
     ['many readings in a list', { '==': [[COUNTS], []] }],
     [
@@ -145,16 +148,12 @@ describe('the explorer', () => {
       'many readings compared whole',
       { len: [{ distinct_by: [COUNTS, { var: 'config.subject' }] }] },
     ],
-    ['the first of many', { some: [COUNTS, OK] }],
     [
       'the first of many',
       { len: [{ distinct_by: [{ distinct_by: [COUNTS, 'value'] }, 'value'] }] },
     ],
-    ['the first of many', { some: [{ distinct_by: [COUNTS, 'value'] }, OK] }],
-    [
-      'the first of many',
-      { some: [{ set_union: [COUNTS, COUNTS, ['value']] }, OK] },
-    ],
+    ['the first of many', any({ distinct_by: [COUNTS, 'value'] }, OK)],
+    ['the first of many', any({ set_union: [COUNTS, COUNTS, ['value']] }, OK)],
     [
       'the status of many',
       { '==': [{ var: 'inputs.level.status' }, 'withdrawn'] },

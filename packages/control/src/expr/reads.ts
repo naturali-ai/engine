@@ -36,6 +36,26 @@ export const readsRoot = (args: {
   });
 };
 
+/** The seconds each `time_add` of a checked expression takes, and where. */
+export const addedSeconds = (args: {
+  expression: JsonValue;
+  at: string;
+}): { expression: JsonValue; at: string }[] => {
+  const { expression, at } = args;
+  const node = readNode(expression);
+  if (node.type !== 'call' && node.type !== 'list') return [];
+  const [parts, step] =
+    node.type === 'call'
+      ? [node.args, `${at}/${node.operator}`]
+      : [node.items, at];
+  return parts.flatMap((part, index) => {
+    const place = { expression: part, at: `${step}/${index}` };
+    const isAdded =
+      node.type === 'call' && node.operator === 'time_add' && index === 1;
+    return [...(isAdded ? [place] : []), ...addedSeconds(place)];
+  });
+};
+
 /**
  * What a checked expression compares `now` with: where time alone changes its
  * answer. `isKnown` is false when no time says when to look again: it reads

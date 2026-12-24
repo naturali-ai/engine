@@ -22,8 +22,9 @@ without them it refuses only the malformed parts it reaches.
 - Order compares two numbers or two times written `YYYY-MM-DDTHH:MM:SS.sssZ`.
 - `if`, `and` and `or` stop at the answer and accept only booleans.
 - `in` searches a list, never a text.
-- `filter`, `map`, `some` and `all` name the current item `item`; the rest of
-  the scope stays readable in the body.
+- `filter` names the current item `item`; the rest of the scope stays readable in
+  the body.
+- `time_add` takes whole seconds, at most 10^9 either way.
 
 An operator reads lists of at most 256 items, and a set operator compares at
 most 2^20 characters, so work and memory follow the static cost.
@@ -42,7 +43,7 @@ can visit, where a set operator or `distinct_by` counts as 4096. It does not loo
 - a number that is not finite, or a text that is malformed or over 4096
   characters;
 - an object that is not exactly one known operator with the right arguments;
-- an iterator inside another;
+- a `filter` inside another;
 - more than 32 levels.
 
 `conformance/expr.json` holds the rules of meaning as data, for any other
@@ -123,7 +124,8 @@ KiB, and binds every role of the kind to at least one `{ type, id }`.
 
 A deadline is a whole number of seconds, from 1 to 10^9. A constant one is
 checked with the kind, and one that reads the config, with the config. It
-reads nothing else, so it can always be counted.
+reads nothing else, so it can always be counted. The seconds of a `time_add` are
+checked the same way where the kind or the config settles them.
 
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
 Only a provisioner sends `close`, and nobody sends a clock. The host takes

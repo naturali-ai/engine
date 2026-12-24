@@ -1314,10 +1314,10 @@
     "set": {
       "/config_invariants": [
         {
-          "all": [
+          "filter": [
             [],
             {
-              "some": [[], true]
+              "filter": [[], true]
             }
           ]
         }
@@ -1325,7 +1325,7 @@
     },
     "problem": {
       "code": "nested_iterator",
-      "at": "/config_invariants/0/all/1"
+      "at": "/config_invariants/0/filter/1"
     }
   },
   {
@@ -1379,7 +1379,7 @@
     "set": {
       "/config_invariants": [
         {
-          "all": [
+          "filter": [
             [],
             {
               "==": [
@@ -6776,18 +6776,27 @@
     "kind": "restock",
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
-        "some": [
-          [],
+        ">": [
           {
-            "<": [
+            "len": [
               {
-                "var": "item"
-              },
-              {
-                "var": "now"
+                "filter": [
+                  [],
+                  {
+                    "<": [
+                      {
+                        "var": "item"
+                      },
+                      {
+                        "var": "now"
+                      }
+                    ]
+                  }
+                ]
               }
             ]
-          }
+          },
+          0
         ]
       }
     },
@@ -7068,6 +7077,106 @@
     "problem": {
       "code": "bad_now",
       "at": "/machine/states/normal/on/tick/rows/1/set/until"
+    }
+  },
+  {
+    "name": "an operator that is not in the closed list: all",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "all": [[], true]
+        }
+      ]
+    },
+    "problem": {
+      "code": "unknown_operator",
+      "at": "/config_invariants/0"
+    }
+  },
+  {
+    "name": "an operator that is not in the closed list: some",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "some": [[], true]
+        }
+      ]
+    },
+    "problem": {
+      "code": "unknown_operator",
+      "at": "/config_invariants/0"
+    }
+  },
+  {
+    "name": "an operator that is not in the closed list: map",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "map": [[], true]
+        }
+      ]
+    },
+    "problem": {
+      "code": "unknown_operator",
+      "at": "/config_invariants/0"
+    }
+  },
+  {
+    "name": "an operator that is not in the closed list: first_of",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "first_of": [[], true]
+        }
+      ]
+    },
+    "problem": {
+      "code": "unknown_operator",
+      "at": "/config_invariants/0"
+    }
+  },
+  {
+    "name": "an operator that is not in the closed list: keys",
+    "kind": "restock",
+    "set": {
+      "/config_invariants": [
+        {
+          "keys": [[], true]
+        }
+      ]
+    },
+    "problem": {
+      "code": "unknown_operator",
+      "at": "/config_invariants/0"
+    }
+  },
+  {
+    "name": "a time moved by centuries",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "<": [
+          {
+            "var": "now"
+          },
+          {
+            "time_add": [
+              {
+                "var": "memory.entered_at"
+              },
+              1000000000000
+            ]
+          }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/machine/states/normal/on/tick/rows/0/when/</1/time_add/1"
     }
   }
 ]

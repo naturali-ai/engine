@@ -74,6 +74,3 @@ export type Kind = {
 
 /** The state, when the line entered it, and the open action or 0. */
 export const RESERVED_MEMORY = ['state', 'entered_at', 'open_action'];
-
-/** Some thirty years: a time plus any delay can still be written. */
-export const MAX_SECONDS = 10 ** 9;

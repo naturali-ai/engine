@@ -7,6 +7,15 @@ export const isCanonicalTime = (value: unknown): value is string => {
   return !Number.isNaN(date.getTime()) && date.toISOString() === value;
 };
 
+/** Some thirty years: a time plus any delay can still be written. */
+export const MAX_SECONDS = 10 ** 9;
+
+export const DELAY = `whole seconds, at most ${MAX_SECONDS} either way`;
+
+export const isDelay = (value: unknown): value is number => {
+  return Number.isInteger(value) && Math.abs(Number(value)) <= MAX_SECONDS;
+};
+
 /** The host writes every time, so another form is its defect and no data. */
 export const requireTimes = (times: (string | null)[]): void => {
   for (const time of times) {

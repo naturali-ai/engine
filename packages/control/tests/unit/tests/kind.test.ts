@@ -198,7 +198,12 @@ describe('validateKind', () => {
     const row = (index: number): JsonObject => {
       return {
         id: `row-${index}`,
-        when: { some: [[], { '==': [{ var: 'item.a' }, 1] }] },
+        when: {
+          '==': [
+            { len: [{ filter: [[], { '==': [{ var: 'item.a' }, 1] }] }] },
+            0,
+          ],
+        },
         status: 'OK',
         reason: 'level_ok',
       };
@@ -325,6 +330,43 @@ describe('validateConfig', () => {
       const config = { ...RESTOCK_CONFIG, lead_time };
       expect(validateConfig({ kind, config }).problems).toMatchObject([
         { code: 'bad_deadline', at: '/machine/states/ordered/timeout/after' },
+      ]);
+    }
+  });
+
+  test('refuses to move a time by more than the limit, as the config is known', () => {
+    const grace = { var: 'config.grace' };
+    const when: JsonValue = {
+      and: [
+        { '!': [{ is_null: [grace] }] },
+        {
+          '>=': [
+            { var: 'now' },
+            { time_add: [{ var: 'memory.entered_at' }, grace] },
+          ],
+        },
+      ],
+    };
+    const at = '/machine/states/normal/on/tick/rows/0/when';
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: { '/config/properties/grace': {}, [at]: when },
+      })
+    );
+    const placesOf = (edit: JsonObject) => {
+      const config = { ...RESTOCK_CONFIG, ...edit };
+      return validateConfig({ kind, config }).problems.map((problem) => {
+        return `${problem.code} ${problem.at}`;
+      });
+    };
+    for (const grace of [1e9, -1e9, 0, null]) {
+      expect(placesOf({ grace })).toEqual([]);
+    }
+    expect(placesOf({})).toEqual([]);
+    for (const grace of [1e9 + 1, -1e9 - 1, 1e12, 1.5]) {
+      expect(placesOf({ grace })).toEqual([
+        `bad_deadline ${at}/and/1/>=/1/time_add/1`,
       ]);
     }
   });
