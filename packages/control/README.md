@@ -166,7 +166,8 @@ first of these that answers:
 
 **Inputs.** The core checks each candidate against the query and the role again.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
-`max_age`. `latest` takes the last recorded that nobody withdrew. `all` gives
+`max_age`. The age counts from `observed_at`, however late the reading was
+recorded. `latest` takes the last observed that nobody withdrew. `all` gives
 `value` as the list, each with its own status, and is `ok` if one is. Only a
 reading that is `ok` has a `value`. One whose time is after `now` is kept in the
 record and counts from then. With `last_action` and `last_settle`, a reading

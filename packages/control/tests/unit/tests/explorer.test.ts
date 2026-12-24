@@ -112,7 +112,6 @@ describe('the explorer', () => {
       'a time of its own',
       { [ROW]: { '==': ['2026-01-01T00:00:00.000Z', 'x'] } },
     ],
-    ['the age of', { [`${INPUT}/age_from`]: 'observed' }],
     [
       'a revision',
       { [`${INPUT}/observation/revision`]: { var: 'event.input.r' } },
@@ -394,6 +393,7 @@ describe('the explorer', () => {
     (seed) => {
       walkBoth({ ...restock(), stops: true }, seed);
       walkBoth({ ...restock(), world: ANY_COUNT }, seed);
+      walkBoth(restock({ remove: ['/inputs/0/max_age'] }), seed);
       walkBoth(fourEyes(), seed);
     },
     60_000

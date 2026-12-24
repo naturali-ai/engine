@@ -153,7 +153,6 @@ const INPUT = record({
     after: { enum: ['last_action', 'last_settle', 'line_opened'] },
     causation: { const: true },
     max_age: { type: 'integer', minimum: 1, maximum: MAX_SECONDS },
-    age_from: { enum: ['observed', 'recorded'] },
     pick: { enum: ['all', 'latest'] },
   },
 });

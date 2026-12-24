@@ -156,24 +156,51 @@ describe('inputs', () => {
     ]);
   });
 
-  test('age counts from when it was recorded, or observed if so declared', () => {
-    const status = (age_from: string) => {
-      const kind = accepted(
-        change({
-          kind: 'restock',
-          set: { '/inputs/0/max_age': 5, '/inputs/0/age_from': age_from },
-        })
-      );
-      const { record } = run({
+  test('evidence is as old as the measure, however late it is recorded', () => {
+    const kind = accepted(
+      change({ kind: 'restock', set: { '/inputs/0/max_age': 5 } })
+    );
+    const measured = (seconds: number) => {
+      const { record, action } = run({
         kind,
         line: start({ kind, config: RESTOCK_CONFIG }),
         now: at(10),
-        readings: [{ ...level(9, 9), observed_at: at(5) }],
+        readings: [{ ...level(10, 2), observed_at: at(seconds) }],
       });
-      return record.inputs[0].status;
+      const { status, deadline } = record.inputs[0];
+      return { status, deadline, isActing: action !== null };
     };
-    expect(status('recorded')).toBe('ok');
-    expect(status('observed')).toBe('expired');
+    expect(measured(5)).toEqual({
+      status: 'expired',
+      deadline: at(10),
+      isActing: false,
+    });
+    expect(measured(5.001)).toEqual({
+      status: 'ok',
+      deadline: at(10.001),
+      isActing: true,
+    });
+  });
+
+  test('the last measure of all streams counts, not the last to arrive', () => {
+    const from = (stream: string, observed: number, recorded: number) => {
+      return {
+        ...level(recorded, 9),
+        observed_at: at(observed),
+        observation_id: stream,
+        stream_id: stream,
+      };
+    };
+    const chosen = (readings: Observation[]) => {
+      const line = opened();
+      const { record } = run({ kind: restock, line, now: at(10), readings });
+      return record.inputs[0].chosen;
+    };
+    expect(chosen([from('late', 1, 9), from('newer', 5, 5)])).toEqual([
+      'newer',
+    ]);
+    // Of two of the same instant, the last recorded; then the id tells.
+    expect(chosen([from('a', 5, 6), from('b', 5, 7)])).toEqual(['b']);
   });
 
   test('evidence that closes an action is no settle', () => {
@@ -238,7 +265,7 @@ describe('inputs', () => {
     expect(reason(10)).toBe('restocked');
   });
 
-  test('takes the last recorded of all streams, in whatever order', () => {
+  test('takes the last of all streams, in whatever order', () => {
     const line = opened();
     const readings = [
       { ...level(5, 2, 90), observation_id: 'a', stream_id: 'a' },

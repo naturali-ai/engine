@@ -82,7 +82,7 @@ const isSpent = (kind: Kind, reading: Observation): boolean => {
     kind.inputs.every(({ observation, max_age }) => {
       return (
         observation.name !== reading.name ||
-        (max_age !== undefined && reading.recorded_at <= before(NOW, max_age))
+        (max_age !== undefined && reading.observed_at <= before(NOW, max_age))
       );
     })
   );
@@ -98,18 +98,22 @@ const readable = <W>(kind: Kind, state: State<W>): Observation[] => {
     });
 };
 
-/** Only which readings came after an anchor matters, so it goes to the first. */
+/**
+ * Only what came after an anchor matters, so it goes to the first time that it
+ * is compared with.
+ */
 const placeAnchor = (
   anchor: Line['last_settle'],
-  readings: Observation[]
+  readings: Observation[],
+  observed: string[] = []
 ): Line['last_settle'] => {
   if (!anchor) return null;
   const { evaluated_at, seen } = anchor;
   const latest = evaluated_at < NOW ? JUST_BEFORE : NOW;
-  const [first = latest] = readings
-    .map(({ recorded_at }) => {
-      return recorded_at;
-    })
+  const recorded = readings.map(({ recorded_at }) => {
+    return recorded_at;
+  });
+  const [first = latest] = [...recorded, ...observed]
     .filter((time) => {
       return time >= evaluated_at && time < latest;
     })
@@ -198,10 +202,10 @@ const isAnchored = (kind: Kind, { name }: Observation): boolean => {
 };
 
 /**
- * Without a `max_age`, only what came before an anchor and after it differ. One
- * recorded in this instant may still come before an anchor of this instant.
+ * When it was recorded only tells what came before an anchor from what came
+ * after. One of this instant may still come before an anchor of this instant.
  */
-const placeUnaged = (args: {
+const placeRecorded = (args: {
   kind: Kind;
   readings: Observation[];
   anchors: Line['last_settle'][];
@@ -213,19 +217,46 @@ const placeUnaged = (args: {
   });
   const [first = NOW, last = first] = times.sort();
   return readings.map((reading) => {
-    const readers = kind.inputs.filter(({ observation }) => {
-      return observation.name === reading.name;
-    });
-    const isAged = readers.some(({ max_age }) => {
-      return max_age !== undefined;
-    });
     const { recorded_at } = reading;
-    if (isAged) return reading;
     if (!isAnchored(kind, reading)) return { ...reading, recorded_at: oldest };
     if (recorded_at === NOW) return reading;
     if (recorded_at >= last) return { ...reading, recorded_at: JUST_BEFORE };
     return recorded_at < first ? { ...reading, recorded_at: oldest } : reading;
   });
+};
+
+const longestOf = (inputs: Kind['inputs']): number => {
+  return Math.max(
+    0,
+    ...inputs.map(({ max_age }) => {
+      return max_age ?? 0;
+    })
+  );
+};
+
+/**
+ * Once too old for every input that reads it, how old it is tells nothing: it
+ * goes to the last time that is as old, or before a settle it did not follow.
+ */
+const placeObserved = (args: {
+  time: string;
+  longest: number;
+  settled: string;
+}): string => {
+  const { time, longest, settled } = args;
+  const last = longest === 0 ? JUST_BEFORE : before(NOW, longest);
+  if (time > last) return time;
+  return time < settled ? LONG_AGO : last;
+};
+
+/** When each measure was taken: those recorded, and those the world holds. */
+const observedIn = (held: unknown): string[] => {
+  const times: string[] = [];
+  mapLeaves(held, (leaf, key) => {
+    if (key === 'observed_at') times.push(String(leaf));
+    return leaf;
+  });
+  return times;
 };
 
 /**
@@ -238,22 +269,36 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
   const oldest = before(NOW, horizonOf(exploring));
   const readsActions = readsSince(kind, 'last_action');
   const readsSettles = readsSince(kind, 'last_settle');
+  // The world names no input, so what it holds keeps the longest age.
+  const longest = longestOf(kind.inputs);
 
   const reduce = (state: State<W>): State<W> => {
     const { line, next_wake_at } = state;
     const { memory } = line;
     const last_action = readsActions ? line.last_action : null;
     const last_settle = readsSettles ? line.last_settle : null;
-    const readings = placeUnaged({
+    const settled = last_settle?.evaluated_at ?? '';
+    const readings = placeRecorded({
       kind,
       readings: readable(kind, state),
       anchors: [last_action, last_settle],
       oldest,
+    }).map((reading) => {
+      const readers = kind.inputs.filter(({ observation }) => {
+        return observation.name === reading.name;
+      });
+      const observed_at = placeObserved({
+        time: reading.observed_at,
+        longest: longestOf(readers),
+        settled,
+      });
+      return { ...reading, observed_at };
     });
     const anchored = readings.filter((reading) => {
       return isAnchored(kind, reading);
     });
-    const settle = placeAnchor(last_settle, anchored);
+    const measured = longest > 0 ? observedIn([readings, state.world]) : [];
+    const settle = placeAnchor(last_settle, anchored, measured);
     const isTimed = kind.machine.states[memory.state].timeout;
     return {
       ...state,
@@ -283,8 +328,7 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
       if (rank) return typeof leaf === 'number' ? rank : `line:line_1:${rank}`;
       if (typeof leaf !== 'string') return leaf;
       if (key === 'observed_at' && isTime(leaf)) {
-        // Never the time of an anchor that went as far back.
-        return leaf >= settled ? JUST_BEFORE : LONG_AGO;
+        return placeObserved({ time: leaf, longest, settled });
       }
       return isTime(leaf) && leaf < oldest ? oldest : leaf;
     });
