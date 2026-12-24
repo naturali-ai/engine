@@ -223,9 +223,6 @@ describe.each(KIND_DRIVERS)(
       );
       await stopQueueWorker({ timeoutMs: 0 });
       process.env.CHANNEL_WORKER_DISABLED = 'false';
-      // The suite's fake clock falls behind on a loaded machine: to this worker,
-      // what the killed one and the database stamped would not be due yet.
-      jest.setSystemTime(jest.getRealSystemTime());
       startQueueWorker();
       try {
         await settledOutcomes({ channelId, events: STEPS.length });
