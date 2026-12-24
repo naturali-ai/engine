@@ -4,8 +4,6 @@ import {
   DataType,
   ForeignKey,
   Model,
-  Op,
-  Sequelize,
   Table,
 } from '@ttoss/postgresdb';
 
@@ -40,13 +38,6 @@ import { SupervisionKindVersion } from './SupervisionKindVersion';
       name: 'supervisions_next_wake_at_idx',
       fields: ['next_wake_at'],
       where: { closed_at: null },
-    },
-    {
-      name: 'supervisions_project_id_open_action_idx',
-      fields: ['project_id'],
-      where: {
-        [Op.and]: [Sequelize.literal(`memory->>'open_action' <> '0'`)],
-      },
     },
   ],
   hooks: {
