@@ -3,7 +3,10 @@ import * as path from 'node:path';
 
 import { operationIdToToolName } from '@ttoss/http-server-mcp-openapi';
 import { load } from 'js-yaml';
-import { naturaliEngineTools } from 'src/lib/naturaliEngineTools';
+import {
+  naturaliEngineMcpTools,
+  naturaliEngineTools,
+} from 'src/lib/naturaliEngineTools';
 
 /**
  * The generated client surfaces — MCP tools, the SDK, the CLI — wrap the REST
@@ -141,5 +144,42 @@ describe('shared parameters reach the tools that reference them', () => {
     });
 
     expect(missing).toEqual([]);
+  });
+});
+
+/**
+ * A field the API takes from an unrestricted credential only is refused to
+ * every other caller, whatever its value. An agent's tools run as a project's
+ * credential, so offering the field turns a call that would work into a
+ * refusal whenever the model fills it.
+ */
+describe('no tool offers a field only an unrestricted credential may send', () => {
+  const OPERATOR_ONLY = /unrestricted credential only/i;
+
+  const operatorOnlyFields = (schema: unknown, at: string): string[] => {
+    if (typeof schema !== 'object' || schema === null) return [];
+    const { description } = schema as { description?: unknown };
+    const own =
+      typeof description === 'string' && OPERATOR_ONLY.test(description)
+        ? [at]
+        : [];
+    return [
+      ...own,
+      ...Object.entries(schema).flatMap(([key, value]) => {
+        return operatorOnlyFields(value, `${at}.${key}`);
+      }),
+    ];
+  };
+
+  test.each([
+    ['agent', naturaliEngineTools],
+    ['MCP', naturaliEngineMcpTools],
+  ])('in the %s tools', (_, tools) => {
+    expect(tools.length).toBeGreaterThan(0);
+    expect(
+      tools.flatMap((tool) => {
+        return operatorOnlyFields(tool.inputSchema, tool.name);
+      })
+    ).toEqual([]);
   });
 });

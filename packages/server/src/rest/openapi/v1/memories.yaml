@@ -160,6 +160,7 @@ paths:
               additionalProperties: false
               properties:
                 system_tags:
+                  x-naturali-engine-tool-unsupported: true
                   description: >-
                     Keys under the deployment's system tag prefix the memory
                     carries from its create, validated as the `system-tags`
@@ -429,6 +430,7 @@ paths:
               additionalProperties: false
               properties:
                 system_tags:
+                  x-naturali-engine-tool-unsupported: true
                   description: >-
                     Replaces the memory's keys under the deployment's system
                     tag prefix, as the `system-tags` `PUT` does; keys outside

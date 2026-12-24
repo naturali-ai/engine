@@ -193,6 +193,7 @@ paths:
                   default: false
                   description: "When `true`, a generation on this provider whose model no price-book row covers is refused with `MODEL_NOT_PRICED` (409) before the provider is called, as the project's `require_priced_model` does for every provider of the project."
                 system_tags:
+                  x-naturali-engine-tool-unsupported: true
                   description: >-
                     Keys under the deployment's system tag prefix the provider
                     carries from its create, validated as the `system-tags`
