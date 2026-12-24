@@ -434,7 +434,16 @@ describe('Reading supervisions', () => {
       );
       expect(record.record.decision.status).toBe('HELD');
       expect((await read(id)).needs_person).toBeNull();
-      await release(stopId);
+
+      const find = db.ActionStop.findOne.bind(db.ActionStop);
+      const reading = jest.spyOn(db.ActionStop, 'findOne');
+      reading.mockImplementationOnce(async (options) => {
+        await release(stopId);
+        return find(options);
+      });
+      expect(await statusOf()).toBe('HELD');
+      reading.mockRestore();
+      expect(await statusOf()).toBe('ACT');
     });
 
     test('answers while an event is being decided', async () => {
