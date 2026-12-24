@@ -105,17 +105,6 @@ const matchTurn = async (
   return { turn, rules };
 };
 
-/**
- * Whether the turn's rules ran already: the previous release runs an event's
- * rules inside its item and records their counts before the item ends, so one
- * it was stopped between holds an item to end, not to run.
- */
-const ranBefore = ({ rules, turn }: MatchedTurn): boolean => {
-  return rules.some((rule) => {
-    return Object.hasOwn(turn.extraction ?? {}, rule.publicId);
-  });
-};
-
 const storesNoContent = async (turn: TurnRow): Promise<boolean> => {
   const mode = await resolveAgentTraceContentMode({
     agentDbId: turn.agentId,
@@ -194,7 +183,7 @@ const dispatchMemoryRules = async (
     return;
   }
   // Purged since: what it said is to be read no more.
-  if (isPurged(matched.turn) || ranBefore(matched)) return;
+  if (isPurged(matched.turn)) return;
   if (await storesNoContent(matched.turn)) {
     await startEffect({ queue: eventQueueOf('memory_rules'), item });
     await runFromMemory({ ...matched, event });

@@ -2,7 +2,6 @@ import { db } from 'src/db';
 import { eventQueueOf } from 'src/lib/eventOutbox';
 import { drainQueue } from 'src/lib/queue';
 import { sweepDueWebhookDeliveries } from 'src/lib/webhookDispatcher';
-import { queueUnqueuedDeliveries } from 'src/lib/webhookUnqueuedDeliveries';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { pollUntil } from '../../fixtures/poll';
@@ -407,63 +406,6 @@ describe('Webhook deliveries on the internal queue', () => {
       await sending;
       while ((await sweepDueWebhookDeliveries()) > 0);
       expect(callsTo(dead.webhook.url)).toBe(MANY);
-    });
-  });
-
-  describe('what the previous release leaves', () => {
-    /** Rows as it writes them: with no item. */
-    const unqueued = async (args: {
-      webhookId: string;
-      count: number;
-      status?: 'queued' | 'completed';
-    }) => {
-      const webhook = await db.Webhook.findOne({
-        where: { publicId: args.webhookId },
-      });
-      const rows = [];
-      for (let i = 0; i < args.count; i += 1) {
-        rows.push(
-          await db.WebhookDelivery.create({
-            webhookId: webhook!.id,
-            eventType: 'files.created',
-            payload: { event: 'files.created' },
-            status: args.status ?? 'queued',
-            nextAttemptAt: i % 2 === 0 ? new Date() : null,
-          })
-        );
-      }
-      return rows;
-    };
-
-    const later = () => {
-      return new Date(Date.now() + 2 * 60_000);
-    };
-
-    test('a pending delivery is sent once', async () => {
-      const webhook = await createWebhook();
-      const pending = await unqueued({ webhookId: webhook.id, count: 2 });
-      await unqueued({ webhookId: webhook.id, count: 1, status: 'completed' });
-
-      // Just written: the process that wrote it may be sending it.
-      expect(await queueUnqueuedDeliveries()).toBe(0);
-      expect(await queueUnqueuedDeliveries({ now: later() })).toBe(2);
-      expect(await queueUnqueuedDeliveries({ now: later() })).toBe(2);
-
-      expect(await sweepDueWebhookDeliveries()).toBe(2);
-      expect(callsTo(webhook.url)).toBe(2);
-      for (const { publicId } of pending) {
-        expect((await readDelivery(publicId)).status).toBe('completed');
-      }
-      expect(await queueUnqueuedDeliveries({ now: later() })).toBe(0);
-    });
-
-    test('a backlog of queued ones does not hide it', async () => {
-      const webhook = await createWebhook();
-      await unqueued({ webhookId: webhook.id, count: 101 });
-
-      expect(await queueUnqueuedDeliveries({ now: later() })).toBe(100);
-      expect(await queueUnqueuedDeliveries({ now: later() })).toBe(1);
-      expect(await db.QueueItem.count({ where: { queue: QUEUE } })).toBe(101);
     });
   });
 });

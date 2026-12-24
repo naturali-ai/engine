@@ -2,7 +2,6 @@ import { db } from 'src/db';
 import { sweepExpiredTraceContent } from 'src/lib/contentRetention';
 import { decisionExpiries } from 'src/lib/decisionExpiryQueue';
 import { registerDecisionSettledHandler } from 'src/lib/decisionHeldWork';
-import { sweepOverdueDecisions } from 'src/lib/decisionsScheduler';
 import { claimItems, drainQueue } from 'src/lib/queue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
@@ -146,19 +145,6 @@ describe('decisions waiting on a person', () => {
     await drain(2 * DAY_MS);
 
     expect(resumed).toEqual([decisionId]);
-  });
-
-  test('one the previous release opened, with no item, expires past the grace', async () => {
-    const decisionId = await askPending();
-    await db.QueueItem.destroy({ where: { queue: decisionExpiries.name } });
-
-    expect(await sweepOverdueDecisions({ now: later(61_000) })).toBe(0);
-    const events = await expiredEvents(decisionId, () => {
-      return sweepOverdueDecisions({ now: later(DAY_MS) });
-    });
-
-    expect(events).toHaveLength(1);
-    expect((await read(decisionId)).body.status).toBe('expired');
   });
 
   test('the retention sweep purges the stored input past the project window', async () => {
