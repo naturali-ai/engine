@@ -165,7 +165,7 @@ const CHECKS = [
   },
   {
     label: 'wrong public-ID prefix (see publicId.ts)',
-    re: /\b(agt_|trc_|actr_|act_[0-9A-Za-z]|tol_|fl_[0-9A-Za-z]|af_[0-9A-Za-z]|afr_|afo_|prj_|usr_|cht_|fil_|me_[0-9A-Za-z])/,
+    re: /\b(agt_|trc_|actr_|act_(?!st_)[0-9A-Za-z]|tol_|fl_[0-9A-Za-z]|af_[0-9A-Za-z]|afr_|afo_|prj_|usr_|cht_|fil_|me_[0-9A-Za-z])/,
   },
 ];
 

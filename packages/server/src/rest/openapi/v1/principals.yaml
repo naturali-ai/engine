@@ -67,6 +67,39 @@ components:
         every type a request naming the acting principal can carry (an
         admission question's `principal.type`).
       example: user
+    IdentifiedPrincipal:
+      type: object
+      description: Who it was, as their credential says.
+      required: [type, id, kind, identity]
+      properties:
+        type:
+          type: string
+          description: >-
+            What names them: an `ActingPrincipalType`, `service` for a key the
+            operator says is a service's, or the `principal.type` of an IAM
+            token whose key is a trusted issuer.
+          example: user
+        id:
+          type: string
+          description: The credential, such as the key (`key_…`) or the user.
+          example: user_V1StGXR8Z5jdHi6B
+        kind:
+          type: string
+          enum: [human, agent, service]
+          description: >-
+            What is behind the credential. `human` is a person signed in with
+            their password, `service` a key the operator gave a `service`. Any
+            other key, an OAuth token and stored work are an `agent`, whoever
+            owns them. An IAM token of a key with `trusted_issuer` is what its
+            `principal` says.
+          example: human
+        identity:
+          type: string
+          description: >-
+            Who that is whichever credential they use: the owner of a key is the
+            same as when signed in, and two keys of one service are that
+            service.
+          example: user_V1StGXR8Z5jdHi6B
     ActsFor:
       type: object
       nullable: true

@@ -389,6 +389,8 @@ describe('a row starts', () => {
   test('at rest, whatever its creator says of a supervision', async () => {
     const supervision = await openSupervision({
       generation: 7,
+      status: 'OK',
+      changedGeneration: 7,
       lastEvaluatedAt: later(9),
       lastActionGeneration: 7,
       lastSettleGeneration: 7,
@@ -401,6 +403,8 @@ describe('a row starts', () => {
 
     expect(await supervision.reload()).toMatchObject({
       generation: 0,
+      status: null,
+      changedGeneration: 0,
       lastEvaluatedAt: new Date(START),
       lastActionGeneration: null,
       lastSettleGeneration: null,
@@ -545,6 +549,19 @@ describe('a supervision follows its records', () => {
       closedAt: null,
       config: { limit: 3 },
     });
+  });
+
+  test('in what it decided last, and when its memory last changed', async () => {
+    const supervision = await openSupervision({
+      memory: { state: 'idle', count: 1 },
+    });
+    await append(supervision, { memory: { count: 1, state: 'idle' } });
+    expect(supervision).toMatchObject({ status: 'WAIT', changedGeneration: 0 });
+
+    const memory = { state: 'idle', count: 2 };
+    await append(supervision, { status: 'ACT', memory });
+    await append(supervision, { status: 'HELD', memory });
+    expect(supervision).toMatchObject({ status: 'HELD', changedGeneration: 2 });
   });
 
   test.each<[string, Row]>([

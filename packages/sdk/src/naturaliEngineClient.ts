@@ -51,6 +51,7 @@ import {
   Sessions as SessionsSdk,
   Shares as SharesSdk,
   SpendBindings as SpendBindingsSdk,
+  Supervisions as SupervisionsSdk,
   Tasks as TasksSdk,
   Tools as ToolsSdk,
   Traces as TracesSdk,
@@ -179,6 +180,7 @@ export class NaturaliEngineClient {
   readonly shares: typeof SharesSdk;
   readonly spendBindings: typeof SpendBindingsSdk;
   readonly actorSpendBindings: typeof ActorSpendBindingsSdk;
+  readonly supervisions: typeof SupervisionsSdk;
   readonly tasks: typeof TasksSdk;
   readonly tools: typeof ToolsSdk;
   readonly traces: typeof TracesSdk;
@@ -249,6 +251,7 @@ export class NaturaliEngineClient {
     this.shares = bindResource(SharesSdk, httpClient);
     this.spendBindings = bindResource(SpendBindingsSdk, httpClient);
     this.actorSpendBindings = bindResource(ActorSpendBindingsSdk, httpClient);
+    this.supervisions = bindResource(SupervisionsSdk, httpClient);
     this.tasks = bindResource(TasksSdk, httpClient);
     this.tools = bindResource(ToolsSdk, httpClient);
     this.traces = bindResource(TracesSdk, httpClient);

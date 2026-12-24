@@ -4,6 +4,8 @@ import {
   DataType,
   ForeignKey,
   Model,
+  Op,
+  Sequelize,
   Table,
 } from '@ttoss/postgresdb';
 
@@ -38,6 +40,13 @@ import { SupervisionKindVersion } from './SupervisionKindVersion';
       name: 'supervisions_next_wake_at_idx',
       fields: ['next_wake_at'],
       where: { closed_at: null },
+    },
+    {
+      name: 'supervisions_project_id_open_action_idx',
+      fields: ['project_id'],
+      where: {
+        [Op.and]: [Sequelize.literal(`memory->>'open_action' <> '0'`)],
+      },
     },
   ],
   hooks: {
@@ -119,6 +128,14 @@ export class Supervision extends Model {
     defaultValue: DataType.NOW,
   })
   declare lastEvaluatedAt: Date;
+
+  /** What the last record decided; `null` before the first. */
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare status: string | null;
+
+  /** The last record that changed the memory, its state included. */
+  @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 })
+  declare changedGeneration: number;
 
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare lastActionGeneration: number | null;

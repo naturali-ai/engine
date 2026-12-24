@@ -57,6 +57,7 @@ Composing agents into workflows and reacting to events.
 
 - [Orchestrations](./orchestrations.md) — deterministic multi-agent graphs with typed state (a pipeline that ends)
 - [Workflows & Tasks](./workflows.md) — state-machine definitions and the durable, stateful work items that live in them (an entity that moves between states, including backward)
+- [Supervisions](./supervisions.md) — closed-loop control of a subject: decide by what was observed, act, and confirm
 - [Triggers](./triggers.md) — scheduled and on-demand flow execution
 - [Webhooks](./webhooks.md) — HMAC-signed event delivery to external systems
 - [Approvals](./deciders.md#approvals) — human-decision queue for agent-proposed actions

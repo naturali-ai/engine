@@ -23,6 +23,7 @@ export const EVENT_READ_ACTIONS: Readonly<
   guardrail: 'guardrails:GetGuardrail',
   memory: 'memories:GetMemory',
   observation: 'observations:GetObservation',
+  supervision: 'supervisions:GetSupervision',
   oauth_connection: 'oauth-connections:GetOauthConnection',
   orchestration_run: 'orchestrations:GetRun',
   project: 'projects:GetProject',

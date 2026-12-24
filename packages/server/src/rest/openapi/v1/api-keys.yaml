@@ -148,6 +148,25 @@ paths:
                     type: string
                   description: Optional list of policy IDs to attach. Key permissions become the intersection of user policies and these policies.
                   example: ['pol_V1StGXR8Z5jdHi6B']
+                service:
+                  type: string
+                  nullable: true
+                  pattern: '^[a-z0-9][a-z0-9._-]{0,127}$'
+                  description: >-
+                    The service that holds the key. Supervisions and
+                    observations then know its calls as that service, whichever
+                    of its keys it uses, and not as the key's owner. Only an
+                    unrestricted credential sets or clears it (`403 FORBIDDEN`).
+                  example: stock-meter
+                trusted_issuer:
+                  type: boolean
+                  description: >-
+                    Whether the `principal` of the IAM tokens the key issues
+                    says who is acting, in supervisions and observations: a
+                    `user` is a person, an `oauth_grant` or an `api_key` an
+                    agent, a `service` a service. Only an unrestricted
+                    credential sets it (`403 FORBIDDEN`).
+                  example: true
       responses:
         '201':
           description: API key created successfully. The raw key value is only returned once.
@@ -293,6 +312,25 @@ paths:
                     type: string
                   description: Replace the key's policy list (empty array removes all)
                   example: ['pol_V1StGXR8Z5jdHi6B']
+                service:
+                  type: string
+                  nullable: true
+                  pattern: '^[a-z0-9][a-z0-9._-]{0,127}$'
+                  description: >-
+                    The service that holds the key. Supervisions and
+                    observations then know its calls as that service, whichever
+                    of its keys it uses, and not as the key's owner. Only an
+                    unrestricted credential sets or clears it (`403 FORBIDDEN`).
+                  example: stock-meter
+                trusted_issuer:
+                  type: boolean
+                  description: >-
+                    Whether the `principal` of the IAM tokens the key issues
+                    says who is acting, in supervisions and observations: a
+                    `user` is a person, an `oauth_grant` or an `api_key` an
+                    agent, a `service` a service. Only an unrestricted
+                    credential sets it (`403 FORBIDDEN`).
+                  example: true
       responses:
         '200':
           description: API key updated successfully
@@ -465,6 +503,15 @@ components:
             type: string
           description: Public IDs of policies attached to this key
           example: ['pol_V1StGXR8Z5jdHi6B']
+        service:
+          type: string
+          nullable: true
+          description: The service that holds the key, or null for a key that is its owner's.
+          example: stock-meter
+        trusted_issuer:
+          type: boolean
+          description: Whether the `principal` of the IAM tokens the key issues says who is acting.
+          example: false
         created_at:
           type: string
           format: date-time

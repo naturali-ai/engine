@@ -14,8 +14,9 @@ import {
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { DomainError, notFound } from '../errors';
-import { lockForTransaction, tryShareForTransaction } from './advisoryLocks';
+import { DomainError } from '../errors';
+import { lockForTransaction } from './advisoryLocks';
+import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
 import { idempotencyKeyReused } from './idempotencyClaim';
@@ -26,6 +27,7 @@ import {
   type MappedObservation,
   type ObservationRow,
 } from './observations';
+import { holdProject } from './projectHold';
 import { isUniqueViolationOf } from './uniqueViolation';
 
 /**
@@ -52,20 +54,6 @@ const CLOCK_TOLERANCE_MS = 5000;
 
 const IDEMPOTENCY_INDEX =
   'observations_project_id_observer_idempotency_key_unique';
-
-/**
- * Holds off the project's deletion while it writes. One already under way
- * refuses the write: waiting would keep a pooled connection for as long.
- */
-const holdProject = async (args: Within): Promise<void> => {
-  const held = await tryShareForTransaction({
-    sequelize: db.sequelize,
-    transaction: args.transaction,
-    namespace: 'projectDeletion',
-    id: args.projectId,
-  });
-  if (!held) throw notFound({ noun: 'Project', id: args.projectPublicId });
-};
 
 /** Two streams of one hash wait for each other, and nothing worse. */
 const lockStream = async (args: Within): Promise<void> => {
@@ -117,15 +105,6 @@ const streamOf = async (args: Within): Promise<StreamRow> => {
     (await db.ObservationStream.findOne({ where: reading, transaction })) ??
     (await db.ObservationStream.create(reading, { transaction }))
   );
-};
-
-/** Read once the stream is locked, so a wait does not make a time old. */
-const databaseNow = async (transaction: Transaction): Promise<Date> => {
-  const [rows] = await db.sequelize.query(
-    `SELECT date_trunc('milliseconds', clock_timestamp()) AS now`,
-    { transaction }
-  );
-  return (rows as [{ now: Date }])[0].now;
 };
 
 const assertInTime = (args: {

@@ -32,6 +32,10 @@ const NOT_A_PRINCIPAL: Record<string, string> = {
 const OBJECT_PARTIES: Record<string, string> = {
   'deciders.yaml: components.schemas.Decision.properties.answered_by':
     "a decision's answerer is an agent, a tool, or the principal a person answered as",
+  'supervisions.yaml: components.schemas.ActionStop.properties.created_by':
+    'a supervision also reads the kind and the identity behind the credential',
+  'supervisions.yaml: components.schemas.ActionStop.properties.released_by':
+    'the same person as `created_by` names them',
 };
 
 const ACTS_FOR_REF = './principals.yaml#/components/schemas/ActsFor';
