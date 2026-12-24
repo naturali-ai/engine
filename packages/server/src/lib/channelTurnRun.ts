@@ -21,6 +21,7 @@ import {
   surfaceNamed,
 } from './channelTurnRecord';
 import { waitForIdleSession } from './channelTurnRecovery';
+import { addConversationNotice } from './conversationMessages';
 import { openToolContext, openValue } from './queuedSecrets';
 import { addResolvedSessionUserMessage } from './sessionMessageHelpers';
 import { generateSessionResponse } from './sessions';
@@ -146,8 +147,15 @@ type SessionTurn = {
   initiatorGenerationId?: string | null;
   /** What a continuation keeps of itself once its generation is recorded. */
   started?: ContinuedTurn;
-  /** What the turn answers, each under the key that stores it once. */
-  messages: Array<{ key: string; read: () => Promise<string | null> }>;
+  /**
+   * What the turn answers, each under the key that stores it once: the
+   * contact's words, or a notice the engine wrote, which names no author.
+   */
+  messages: Array<{
+    key: string;
+    from: 'contact' | 'engine';
+    read: () => Promise<string | null>;
+  }>;
 };
 
 /** Whether a retry finds the message in the session already. */
@@ -183,21 +191,27 @@ const runSessionTurn = async (
     rejectOnEmpty: true,
   });
   let answerable = 0;
-  for (const { key, read } of args.messages) {
+  for (const { key, from, read } of args.messages) {
     if (await isStored({ conversationId: conversation.id as number, key })) {
       answerable += 1;
       continue;
     }
     const message = await read();
     if (message === null) continue;
-    await addResolvedSessionUserMessage({
-      conversationId: conversation.publicId,
-      projectId: conversation.projectId,
-      // The engine names the author: a contact holds no permission on an actor.
-      actorId: args.authorId ?? null,
-      message,
-      idempotencyKey: key,
-    });
+    await (from === 'engine'
+      ? addConversationNotice({
+          conversationId: conversation.publicId,
+          message,
+          idempotencyKey: key,
+        })
+      : addResolvedSessionUserMessage({
+          conversationId: conversation.publicId,
+          projectId: conversation.projectId,
+          // The engine names the author: a contact holds no permission on an actor.
+          actorId: args.authorId ?? null,
+          message,
+          idempotencyKey: key,
+        }));
     await session.update({ lastActivityAt: new Date() });
     answerable += 1;
   }
@@ -245,6 +259,7 @@ export const runDialogueTurn = async (args: {
     messages: batch.map((entry) => {
       return {
         key: `${row.channel.publicId}:${entry.row.messageKey}`,
+        from: 'contact' as const,
         read: () => {
           return readText({ ...entry, actorId });
         },
@@ -275,6 +290,7 @@ export const runContinuation = (args: {
     messages: [
       {
         key: `${row.channel.publicId}:${row.dedupeKey}`,
+        from: 'engine',
         read: async () => {
           return String(openValue(sealed.message));
         },

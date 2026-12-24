@@ -8,13 +8,12 @@ import {
   conversationMessageTags,
   ownerActorPublicId,
 } from './conversationSystemTags';
-import { destroyConversationMessage } from './conversationTurnDocuments';
 import type { Transaction } from './dbTransaction';
 import { createDocument } from './documents';
 import { assertEnumField } from './enumField';
 import { emitResourceEvent } from './eventBus';
 import { readFileBuffer } from './fileStorage';
-import type { ProvenanceCounts } from './generationProvenance';
+import { NO_PROVENANCE, type ProvenanceCounts } from './generationProvenance';
 import { assertMessageFilesReadable } from './messageFileParts';
 import type { RequestPrincipal } from './principals';
 import { makeResourceAccessor } from './resourceAccessor';
@@ -23,6 +22,9 @@ import type { PublicMessages, VendorOptions } from './vendorOptions';
 import type { WorkAuthority } from './workAuthority';
 
 export const MESSAGE_ROLES = ['user', 'assistant'] as const;
+
+/** The role of a notice the engine writes itself; no write route accepts it. */
+export const NOTICE_ROLE = 'system';
 
 const readStoredFileContent = async (
   file?: InstanceType<(typeof db)['File']>
@@ -313,22 +315,14 @@ const createTextMessage = async (
   });
 };
 
-export const addConversationMessage = async (
-  args: AddConversationMessageArgs
-) => {
-  assertEnumField({ field: 'role', value: args.role, allowed: MESSAGE_ROLES });
-
+const writeTextMessage = async (args: AddConversationMessageArgs) => {
   const conversation = await db.Conversation.findOne({
     where: { publicId: args.conversationId },
     // The owner rides along: every turn is stamped with it, so a per-actor
     // knowledge filter and an IAM condition both have something to name.
     include: [{ model: db.Actor, as: 'actor' }],
   });
-
-  if (!conversation) {
-    return null;
-  }
-
+  if (!conversation) return null;
   return claimMessageKey({
     conversationId: conversation.id,
     idempotencyKey: args.idempotencyKey,
@@ -337,6 +331,32 @@ export const addConversationMessage = async (
     create: () => {
       return createTextMessage({ ...args, conversation });
     },
+  });
+};
+
+export const addConversationMessage = async (
+  args: AddConversationMessageArgs
+) => {
+  assertEnumField({ field: 'role', value: args.role, allowed: MESSAGE_ROLES });
+  return writeTextMessage(args);
+};
+
+/**
+ * Writes a notice of the engine's own, such as a settled decision, into a
+ * conversation. No participant wrote it, so it carries no actor.
+ */
+export const addConversationNotice = (args: {
+  conversationId: string;
+  message: string;
+  idempotencyKey?: string;
+  idempotencyDigest?: string;
+}) => {
+  return writeTextMessage({
+    ...args,
+    role: NOTICE_ROLE,
+    actorId: null,
+    provenance: NO_PROVENANCE,
+    embedAs: null,
   });
 };
 
@@ -419,55 +439,13 @@ export const addConversationDocumentMessage = async (
   });
 };
 
-export const removeConversationMessage = async (args: {
-  conversationId: string;
-  documentId: string;
-}) => {
-  const conversation = await db.Conversation.findOne({
-    where: { publicId: args.conversationId },
-  });
-
-  if (!conversation) {
-    return null;
-  }
-
-  const document = await db.Document.findOne({
-    where: { publicId: args.documentId },
-  });
-
-  if (!document) {
-    return null;
-  }
-
-  const message = (await db.ConversationMessage.findOne({
-    where: {
-      conversationId: conversation.id,
-      documentId: document.id,
-    },
+/** One message of a conversation, with what {@link mapMessage} reads off it. */
+export const findMessageRow = async (where: {
+  conversationId: number;
+  documentId: number;
+}): Promise<ConversationMessageRow | null> => {
+  return db.ConversationMessage.findOne({
+    where,
     include: conversationMessageIncludes(),
-  })) as ConversationMessageRow | null;
-
-  if (!message) {
-    return null;
-  }
-
-  // Mapped before the delete: the event carries the message as it stood.
-  const mapped = await mapMessage(message);
-
-  await destroyConversationMessage({
-    message,
-    announce: (transaction) => {
-      return emitResourceEvent({
-        transaction,
-        type: 'conversation_messages.deleted',
-        projectId: conversation.projectId,
-        resourceType: 'conversation_message',
-        resourceId: args.documentId,
-        path: message.document?.file?.path,
-        data: { ...mapped, conversation_id: args.conversationId },
-      });
-    },
   });
-
-  return { conversationId: args.conversationId, documentId: args.documentId };
 };
