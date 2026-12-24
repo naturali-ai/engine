@@ -24,11 +24,7 @@ import { Project } from './Project';
       unique: true,
       fields: ['public_id'],
     },
-    {
-      name: 'action_stops_project_id_active_idx',
-      fields: ['project_id'],
-      where: { released_at: null },
-    },
+    { name: 'action_stops_project_id_idx', fields: ['project_id'] },
   ],
   hooks: {
     beforeValidate: (instance: ActionStop) => {

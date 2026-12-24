@@ -1,7 +1,13 @@
 import type { ModelCtor } from '@ttoss/postgresdb';
 
-/** Names the project whose deletion alone may remove a row held here. */
+/** Names the project being deleted: only then may a row held here go. */
 export const DELETING_PROJECT_SETTING = 'control.deleting_project';
+
+/**
+ * Every function here reads the tables of the schema it was created in, never
+ * a temporary one of the same name: `applyRowInvariants` sets that path.
+ */
+const END_OF_FUNCTION = '$$ LANGUAGE plpgsql SET search_path FROM CURRENT;';
 
 const REFUSE_CHANGE = `
   CREATE OR REPLACE FUNCTION refuse_row_change() RETURNS trigger AS $$
@@ -14,7 +20,7 @@ const REFUSE_CHANGE = `
     END IF;
     RAISE EXCEPTION '% on % is refused: its rows are kept as written',
       TG_OP, TG_TABLE_NAME USING ERRCODE = 'restrict_violation';
-  END $$ LANGUAGE plpgsql;`;
+  END ${END_OF_FUNCTION}`;
 
 const keep = (args: { table: string; on: string }): string => {
   const { table, on } = args;
@@ -37,7 +43,7 @@ const starting = (args: { table: string; set: string }): string => {
   BEGIN
     ${set}
     RETURN NEW;
-  END $$ LANGUAGE plpgsql;
+  END ${END_OF_FUNCTION}
   CREATE OR REPLACE TRIGGER ${table}_start BEFORE INSERT ON ${table}
     FOR EACH ROW EXECUTE FUNCTION ${table}_start();`;
 };
@@ -72,7 +78,7 @@ const within = (args: {
   CREATE OR REPLACE FUNCTION ${table}_within() RETURNS trigger AS $$
   BEGIN${checks.join('')}
     RETURN NULL;
-  END $$ LANGUAGE plpgsql;
+  END ${END_OF_FUNCTION}
   CREATE OR REPLACE TRIGGER ${table}_within AFTER INSERT ON ${table}
     FOR EACH ROW EXECUTE FUNCTION ${table}_within();`;
 };
@@ -82,20 +88,34 @@ const following = (args: { table: string; follow: string }): string => {
   const { table, follow } = args;
   return `${keep({ table, on: 'DELETE' })}
   CREATE OR REPLACE FUNCTION ${table}_follow() RETURNS trigger AS $$
-  ${follow} $$ LANGUAGE plpgsql;
+  ${follow} ${END_OF_FUNCTION}
   CREATE OR REPLACE TRIGGER ${table}_follow BEFORE UPDATE ON ${table}
     FOR EACH ROW EXECUTE FUNCTION ${table}_follow();`;
 };
 
-/** Inserting the row moves its parent, whose own trigger judges the move. */
-const advancing = (args: { table: string; advance: string }): string => {
-  const { table, advance } = args;
+/**
+ * Inserting the row moves the `counter` of its parent by one, to its own
+ * `number`. The trigger of the parent judges the move.
+ */
+const advancing = (args: {
+  table: string;
+  number: string;
+  of: string;
+  parent: string;
+  counter: string;
+}): string => {
+  const { table, number, of, parent, counter } = args;
   return `${immutable(table)}
   CREATE OR REPLACE FUNCTION ${table}_advance() RETURNS trigger AS $$
   BEGIN
-    ${advance};
+    UPDATE ${of} SET ${counter} = NEW.${number}
+     WHERE id = NEW.${parent} AND ${counter} = NEW.${number} - 1;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION '${table}.${number} % is not the next', NEW.${number}
+        USING ERRCODE = 'restrict_violation';
+    END IF;
     RETURN NULL;
-  END $$ LANGUAGE plpgsql;
+  END ${END_OF_FUNCTION}
   CREATE OR REPLACE TRIGGER ${table}_advance AFTER INSERT ON ${table}
     FOR EACH ROW EXECUTE FUNCTION ${table}_advance();`;
 };
@@ -211,8 +231,10 @@ export const ROW_INVARIANTS: Record<string, string> = {
   observations:
     advancing({
       table: 'observations',
-      advance: `UPDATE observation_streams SET last_seq = NEW.stream_seq
-               WHERE id = NEW.stream_id`,
+      number: 'stream_seq',
+      of: 'observation_streams',
+      parent: 'stream_id',
+      counter: 'last_seq',
     }) +
     within({
       table: 'observations',
@@ -243,8 +265,10 @@ export const ROW_INVARIANTS: Record<string, string> = {
   supervision_records:
     advancing({
       table: 'supervision_records',
-      advance: `UPDATE supervisions SET generation = NEW.generation
-               WHERE id = NEW.supervision_id`,
+      number: 'generation',
+      of: 'supervisions',
+      parent: 'supervision_id',
+      counter: 'generation',
     }) +
     within({
       table: 'supervision_records',
@@ -266,5 +290,9 @@ export const ROW_INVARIANTS: Record<string, string> = {
 
 /** The `afterSync` of a table held here. One statement batch, so atomic. */
 export const applyRowInvariants = async (model: ModelCtor): Promise<void> => {
-  await model.sequelize!.query(ROW_INVARIANTS[model.tableName]);
+  await model.sequelize!.query(
+    `SELECT set_config(
+       'search_path', quote_ident(current_schema()) || ', pg_temp', true);
+     ${ROW_INVARIANTS[model.tableName]}`
+  );
 };

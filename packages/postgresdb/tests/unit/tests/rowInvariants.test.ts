@@ -499,19 +499,24 @@ test('streams and observations number past 32 bits', async () => {
   expect((await withdrawal.reload()).withdrawsId).toBe(reading.id);
 });
 
-test.each(['observations', 'supervision_records'])(
-  'deleting a project finds its %s by an index',
-  async (table) => {
-    const found = await run(
-      `SELECT FROM pg_index i
-         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
-        WHERE i.indrelid = '${table}'::regclass
-          AND i.indpred IS NULL AND a.attname = 'project_id'`
-    );
+test('a deletion finds every row that points at another by an index', async () => {
+  const unindexed = await run(
+    `SELECT k.conrelid::regclass::text AS "table", a.attname AS "column"
+       FROM pg_constraint k
+       JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+      WHERE k.contype = 'f' AND k.conrelid::regclass::text IN (${TABLES.map(
+        (table) => {
+          return `'${table}'`;
+        }
+      ).join()})
+        AND NOT EXISTS (
+          SELECT FROM pg_index i
+           WHERE i.indrelid = k.conrelid AND i.indkey[0] = a.attnum
+             AND i.indpred IS NULL)`
+  );
 
-    expect(found).not.toHaveLength(0);
-  }
-);
+  expect(unindexed).toEqual([]);
+});
 
 test('text a caller wrote is kept to the last space', async () => {
   const subject = `${'a'.repeat(300)}  `;
@@ -564,6 +569,17 @@ describe('a supervision follows its records', () => {
     });
   });
 
+  test.each([0, -1])(
+    'and refuses one numbered %i at rest',
+    async (generation) => {
+      const supervision = await openSupervision();
+
+      await expect(
+        append(supervision, { generation, recordGeneration: generation })
+      ).rejects.toThrow('is not the next');
+    }
+  );
+
   test('and two may share an instant', async () => {
     const supervision = await append(await openSupervision(), { at: later(1) });
 
@@ -596,6 +612,24 @@ describe('a supervision follows its records', () => {
     await expect(supervision.update(change)).rejects.toThrow(
       'only by its next record'
     );
+  });
+
+  test('and a temporary table of the same name says nothing', async () => {
+    const supervision = await append(await openSupervision());
+
+    await expect(
+      sequelize.transaction(async (transaction) => {
+        await sequelize.query(
+          `CREATE TEMP TABLE supervision_records ON COMMIT DROP AS
+             SELECT supervision_id, 2 AS generation, memory, settles,
+                    record || '{"generation": 2, "prev": "digest-1"}' AS record
+               FROM public.supervision_records
+              WHERE supervision_id = ${supervision.id}`,
+          { transaction }
+        );
+        await supervision.update({ generation: 2 }, { transaction });
+      })
+    ).rejects.toThrow('only by its next record');
   });
 
   test('but the sweep notes when it tried', async () => {

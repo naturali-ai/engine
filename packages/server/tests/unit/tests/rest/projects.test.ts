@@ -6,6 +6,7 @@ import { signToken } from 'src/lib/signedTokens';
 
 import { createAllowAllPolicy, testGrant } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
+import { pollUntil } from '../../fixtures/poll';
 import { runTaskRows } from '../../fixtures/queuedTasks';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
@@ -1036,6 +1037,52 @@ describe('Projects', () => {
         ).toBeNull();
       }
     );
+
+    test('force=true waits for who is writing in the project, then deletes it all', async () => {
+      const { body } = await authenticatedTestClient(adminToken)
+        .post('/api/v1/projects')
+        .send({ name: 'Force Delete While Writing' });
+      const project = await db.Project.findOne({
+        where: { publicId: body.id },
+      });
+      const { id: projectId } = project!;
+      await db.Actor.create({ projectId, name: 'before' });
+      let deletion: Promise<{ status: number }> | undefined;
+
+      await db.sequelize.transaction(async (transaction) => {
+        // What the foreign key of any row of the project takes.
+        await db.Project.findByPk(projectId, {
+          lock: transaction.LOCK.KEY_SHARE,
+          transaction,
+        });
+        deletion = authenticatedTestClient(adminToken)
+          .delete(`/api/v1/projects/${body.id}?force=true`)
+          .then(({ status }) => {
+            return { status };
+          });
+        await pollUntil({
+          read: async () => {
+            const [rows] = await db.sequelize.query(
+              `SELECT FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'`
+            );
+            return rows.length;
+          },
+          done: (waiting) => {
+            return waiting > 0;
+          },
+        });
+
+        const updated = await db.Actor.update(
+          { name: 'after' },
+          { where: { projectId }, transaction }
+        );
+        expect(updated).toEqual([1]);
+      });
+
+      expect(await deletion).toEqual({ status: 204 });
+      expect(await db.Actor.count({ where: { projectId } })).toBe(0);
+    });
 
     test('force=true deletes what the database keeps from any other delete', async () => {
       const { body } = await authenticatedTestClient(adminToken)

@@ -32,6 +32,8 @@ import { SupervisionKindVersion } from './SupervisionKindVersion';
       fields: ['project_id', 'kind_key', 'subject'],
       where: { closed_at: null },
     },
+    { name: 'supervisions_project_id_idx', fields: ['project_id'] },
+    { name: 'supervisions_kind_version_id_idx', fields: ['kind_version_id'] },
     {
       name: 'supervisions_next_wake_at_idx',
       fields: ['next_wake_at'],

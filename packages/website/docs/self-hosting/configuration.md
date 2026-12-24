@@ -74,12 +74,12 @@ the schema the models describe. Already-applied migrations are skipped, so this
 is safe on **every** release rather than something to remember.
 
 The sync is skipped when the models are the ones last synced and the database
-still holds the columns, indexes and constraints that sync left, both recorded
-in `schema_sync_state`. A schema changed by hand makes the next run sync again.
+still holds the columns, indexes, constraints and triggers that sync left, both
+recorded in `schema_sync_state`. A schema changed by hand makes the next run sync again.
 
 A sync that finds a table held by an open transaction waits 3 seconds at a time
-and gives way in between, so it never blocks that table's writers for longer
-than one wait.
+and gives way in between, so the writers of that table wait behind it for no
+longer than that. Building an index still holds them until it is built.
 
 | Command                     | Does                                       |
 | --------------------------- | ------------------------------------------ |
