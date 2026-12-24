@@ -73,13 +73,15 @@ describe('evaluate', () => {
     const list = Array.from({ length: MAX_LIST_ITEMS + 1 }, () => {
       return 1;
     });
-    const expression = { all: [{ var: 'list' }, true] };
+    const expression = { filter: [{ var: 'list' }, true] };
     expect(
       reasonOf(() => {
         return evaluate({ expression, scope: { list } });
       })
     ).toBe('list_too_long');
-    expect(evaluate({ expression, scope: { list: list.slice(1) } })).toBe(true);
+    expect(evaluate({ expression, scope: { list: list.slice(1) } })).toEqual(
+      list.slice(1)
+    );
   });
 
   test('answers JSON or throws ExpressionError for every operator and argument', () => {
@@ -153,7 +155,6 @@ describe('evaluate', () => {
       }),
       ...[true, 1, 'id', JSON.parse('1e400')],
     ];
-    const iterators = ['filter', 'map', 'some', 'all'];
     const operators = [...Object.keys(OPERATORS), 'if', 'and', 'or'];
     const generate = (depth: number, inItem: boolean): JsonValue => {
       if (depth === 0 || below(4) === 0) {
@@ -162,7 +163,7 @@ describe('evaluate', () => {
       if (below(5) === 0) return [generate(depth - 1, inItem)];
       if (!inItem && below(3) === 0) {
         const list = pick([{ var: 'list' }, { var: 'rows' }]);
-        return { [pick(iterators)]: [list, generate(depth - 1, true)] };
+        return { filter: [list, generate(depth - 1, true)] };
       }
       const operator = pick(operators);
       const { min } = OPERATORS[operator] ?? { min: operator === 'if' ? 3 : 2 };
@@ -194,16 +195,14 @@ describe('evaluate', () => {
 
   test('refuses to compare an item with no practical canonical form', () => {
     const list = Array.from({ length: MAX_LIST_ITEMS }, () => {
-      return 1;
+      return 'x'.repeat(8200);
     });
-    const expression = {
-      set_union: [[{ map: [{ var: 'list' }, { var: 'big' }] }], []],
-    };
+    const expression = { set_union: [[{ var: 'list' }], []] };
     expect(
       reasonOf(() => {
         return evaluate({
           expression,
-          scope: { list, big: 'x'.repeat(2_100_000) },
+          scope: { list },
         });
       })
     ).toBe('not_canonical');
@@ -255,22 +254,6 @@ describe('evaluate', () => {
     }).not.toThrow();
   });
 
-  test('lists at most 256 keys', () => {
-    const object = Object.fromEntries(
-      Array.from({ length: MAX_LIST_ITEMS + 1 }, (_item, index) => {
-        return [`k${index}`, 1];
-      })
-    );
-    expect(
-      reasonOf(() => {
-        return evaluate({
-          expression: { keys: [{ var: 'object' }] },
-          scope: { object },
-        });
-      })
-    ).toBe('list_too_long');
-  });
-
   test('refuses a path over 1024 characters', () => {
     const open: Record<string, PathShape> = { a: 'any' };
     const problemsOf = (length: number) => {
@@ -304,7 +287,9 @@ describe('evaluate', () => {
         },
       }
     );
-    const expression = { map: [{ var: 'list' }, { var: 'item' }] };
+    const expression: JsonValue = {
+      filter: [{ var: 'list' }, { '==': [{ var: 'item' }, 1] }],
+    };
     expect(evaluate({ expression, scope: watched })).toHaveLength(
       MAX_LIST_ITEMS
     );
@@ -318,13 +303,13 @@ describe('evaluate', () => {
       evaluate({
         expression: [
           item,
-          { map: [list, item] },
-          { map: [[item], item] },
+          { filter: [list, { '==': [item, 1] }] },
+          { filter: [[item], { '==': [item, 'host'] }] },
           item,
         ],
         scope: { item: 'host', list: [1, 2] },
       })
-    ).toEqual(['host', [1, 2], ['host'], 'host']);
+    ).toEqual(['host', [1], ['host'], 'host']);
   });
 
   test('leaves the scope unchanged', () => {
@@ -427,13 +412,13 @@ describe('checkExpression', () => {
   test('item exists only in the body of an iterator, and iterators do not nest', () => {
     const list = { var: 'memory.approvers' };
     const body = { '==': [{ var: 'item' }, 'a'] };
-    expect(codesOf({ some: [list, body] })).toEqual([]);
-    expect(codesOf({ some: [{ var: 'item' }, true] })).toEqual(['bad_path']);
-    expect(codesOf({ some: [list, { some: [list, body] }] })).toEqual([
+    expect(codesOf({ filter: [list, body] })).toEqual([]);
+    expect(codesOf({ filter: [{ var: 'item' }, true] })).toEqual(['bad_path']);
+    expect(codesOf({ filter: [list, { filter: [list, body] }] })).toEqual([
       'nested_iterator',
     ]);
     // An iterator over another's answer could double a value at each step.
-    expect(codesOf({ some: [{ filter: [list, body] }, body] })).toEqual([
+    expect(codesOf({ filter: [{ filter: [list, body] }, body] })).toEqual([
       'nested_iterator',
     ]);
     expect(codesOf({ '>': [{ len: [{ filter: [list, body] }] }, 1] })).toEqual(
@@ -447,7 +432,7 @@ describe('checkExpression', () => {
     };
     expect(cost(1)).toBe(1);
     expect(cost({ '<': [{ var: 'config.min' }, 2] })).toBe(3);
-    expect(cost({ some: [{ var: 'memory.approvers' }, true] })).toBe(
+    expect(cost({ filter: [{ var: 'memory.approvers' }, true] })).toBe(
       2 + MAX_LIST_ITEMS
     );
     for (const operator of [

@@ -166,6 +166,15 @@ const groupProblems = ({ at, roots, expressions }: Group): KindProblem[] => {
   return problems;
 };
 
+/** Every expression of a kind, and where it is. */
+export const expressionsOf = (
+  kind: Kind
+): { at: string; expression: JsonValue }[] => {
+  return groupsOf(kind).flatMap(({ expressions }) => {
+    return expressions;
+  });
+};
+
 export const expressionProblems = (kind: Kind): KindProblem[] => {
   return groupsOf(kind).flatMap(groupProblems);
 };

@@ -118,10 +118,6 @@ const heldByOperator = (
     return each === 'none';
   });
   if (isFree || operator === 'len') return 'none';
-  if (['all', 'some'].includes(operator)) {
-    // What comes after the answer is not read, and could fail.
-    refuse('the first of many readings');
-  }
   if (operator !== 'filter') {
     return heldByKeys(operator, args, held);
   }

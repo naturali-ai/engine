@@ -40,22 +40,16 @@ const evaluateLazy = (args: Call): JsonValue => {
   });
 };
 
-const evaluateIterator = (args: Call): JsonValue => {
+const evaluateFilter = (args: Call): JsonValue => {
   const { evaluate } = args;
   const [source, body] = args.args;
   const list = asList(evaluate({ expression: source, scope: args.scope }));
   // One copy for the whole list: a copy per item would cost the scope each time.
   const scope: JsonObject = { ...args.scope };
-  const answer = (item: JsonValue) => {
+  return list.filter((item) => {
     scope.item = item;
-    return evaluate({ expression: body, scope });
-  };
-  const test = (item: JsonValue) => {
-    return asBoolean(answer(item));
-  };
-  if (args.operator === 'map') return list.map(answer);
-  if (args.operator === 'filter') return list.filter(test);
-  return args.operator === 'some' ? list.some(test) : list.every(test);
+    return asBoolean(evaluate({ expression: body, scope }));
+  });
 };
 
 /**
@@ -76,7 +70,7 @@ export const evaluate: Evaluate = ({ expression, scope }) => {
     });
   }
   const call = { operator: node.operator, args: node.args, scope, evaluate };
-  if (isIterator(node.operator)) return evaluateIterator(call);
+  if (isIterator(node.operator)) return evaluateFilter(call);
   if (!Object.hasOwn(OPERATORS, node.operator)) return evaluateLazy(call);
   return OPERATORS[node.operator].apply(
     node.args.map((expression) => {

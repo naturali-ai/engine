@@ -1,7 +1,8 @@
 import type { JsonObject } from '../json';
 import { compileSchema } from '../schema';
+import { MAX_SECONDS } from '../time';
 import type { KindProblem } from './problem';
-import { type Kind, MAX_SECONDS } from './types';
+import type { Kind } from './types';
 
 const NAME = '^[A-Za-z][A-Za-z0-9_-]{0,63}$';
 

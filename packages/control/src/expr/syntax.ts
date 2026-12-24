@@ -8,10 +8,9 @@ const LAZY_ARITY: Record<string, { min: number; max?: number }> = {
   or: { min: 1 },
 };
 
-const ITERATORS = ['filter', 'map', 'some', 'all'];
-
+/** Evaluates its body for each item, which a cost has to count. */
 export const isIterator = (operator: string): boolean => {
-  return ITERATORS.includes(operator);
+  return operator === 'filter';
 };
 
 const arityOf = (

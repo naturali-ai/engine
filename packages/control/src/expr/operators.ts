@@ -6,7 +6,7 @@ import {
   type JsonValue,
   MAX_CANONICAL_LENGTH,
 } from '../json';
-import { addSeconds, isCanonicalTime } from '../time';
+import { addSeconds, DELAY, isCanonicalTime, isDelay } from '../time';
 import { ExpressionError, mismatch } from './error';
 
 type Operator = {
@@ -283,21 +283,14 @@ export const OPERATORS: Record<string, Operator> = {
       return [...asList(list), item];
     },
   },
-  keys: {
-    min: 1,
-    max: 1,
-    apply: ([object]) => {
-      return asList(Object.keys(asObject(object)).sort());
-    },
-  },
   time_add: {
     min: 2,
     max: 2,
     apply: ([time, seconds]) => {
-      if (!isCanonicalTime(time) || !Number.isSafeInteger(seconds)) {
-        throw mismatch('a canonical time and whole seconds');
+      if (!isCanonicalTime(time) || !isDelay(seconds)) {
+        throw mismatch(`a canonical time and ${DELAY}`);
       }
-      const result = addSeconds({ time, seconds: asNumber(seconds) });
+      const result = addSeconds({ time, seconds });
       if (result === undefined) throw outOfRange();
       return result;
     },
@@ -331,20 +324,6 @@ export const OPERATORS: Record<string, Operator> = {
     max: 2,
     apply: ([list, key]) => {
       return uniqueBy({ list: asList(list), identity: identityOf([key]) });
-    },
-  },
-  first_of: {
-    min: 2,
-    max: 2,
-    apply: ([values, order]) => {
-      const present = new Set(asList(values).map(asText));
-      return (
-        asList(order)
-          .map(asText)
-          .find((value) => {
-            return present.has(value);
-          }) ?? null
-      );
     },
   },
 };
