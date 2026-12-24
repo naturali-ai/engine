@@ -1149,7 +1149,7 @@ components:
             reason:
               type: string
               description: The reason of the decision that called.
-              example: delivery_overdue
+              example: stopped
             since:
               type: string
               format: date-time

@@ -94,6 +94,8 @@ const DOMAIN_LIFECYCLES: Record<string, string> = {
   'shares.yaml#ShareAcceptance.status': 'an acceptance is held or revoked',
   'shares.yaml#GET /api/v1/shares/{share_id}/acceptances.status':
     'an acceptance is held or revoked',
+  'supervisions.yaml#SupervisionPreview.status':
+    'whether a reading serves a decision',
   'tasks.yaml#Task.status':
     'a task is a work item moving through its workflow states',
   'tasks.yaml#TaskStatusFilter.status':
