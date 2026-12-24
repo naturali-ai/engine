@@ -7,7 +7,6 @@
  * the endpoint answered are the row's; the secret is the webhook's.
  */
 import { db } from '../db';
-import type { Transaction } from './dbTransaction';
 import { enqueue, kickQueue, type Queue, type QueueItem } from './queue';
 
 const NAME = 'webhook_deliveries';
@@ -43,28 +42,6 @@ export const webhookDeliveryQueue = {
 export type WebhookDeliveryRow = InstanceType<(typeof db)['WebhookDelivery']>;
 
 /**
- * Enqueues the delivery as a thread of its own, never its webhook's: deliveries
- * have no order among them, and one waiting for an answer or a retry holds back
- * no other.
- */
-const enqueueDelivery = async (args: {
-  delivery: WebhookDeliveryRow;
-  transaction: Transaction;
-}): Promise<void> => {
-  const { delivery } = args;
-  const id = String(delivery.id);
-  await enqueue({
-    queue: webhookDeliveryQueue,
-    payload: { delivery_id: delivery.id as number },
-    group: String(delivery.webhookId),
-    thread: id,
-    dedupeKey: id,
-    availableAt: delivery.nextAttemptAt ?? undefined,
-    transaction: args.transaction,
-  });
-};
-
-/**
  * The one write of a delivery's row, together with its item: neither exists
  * without the other (`tests/harness/webhookDeliveries.test.mjs`).
  */
@@ -76,11 +53,23 @@ export const createQueuedDelivery = async (args: {
   eventId: string | null;
 }): Promise<WebhookDeliveryRow> => {
   return db.sequelize.transaction(async (transaction) => {
+    const now = new Date();
     const delivery = await db.WebhookDelivery.create(
-      { ...args, status: 'queued', attempts: 0, nextAttemptAt: new Date() },
+      { ...args, status: 'queued', attempts: 0, nextAttemptAt: now },
       { transaction }
     );
-    await enqueueDelivery({ delivery, transaction });
+    const id = String(delivery.id);
+    // A thread of its own, never its webhook's: deliveries have no order among
+    // them, and one waiting for an answer or a retry holds back no other.
+    await enqueue({
+      queue: webhookDeliveryQueue,
+      payload: { delivery_id: delivery.id as number },
+      group: String(delivery.webhookId),
+      thread: id,
+      dedupeKey: id,
+      availableAt: now,
+      transaction,
+    });
     return delivery;
   });
 };
