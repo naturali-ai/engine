@@ -29,6 +29,7 @@ import {
   resolveWriteProjectId,
 } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 import { declareBodyTags, readBodySystemTags } from './tagRoutes';
@@ -69,11 +70,11 @@ type CreateActorBody = {
 actorsRouter.get('/actors', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const externalId = ctx.query.external_id as string | undefined;
-  const name = ctx.query.name as string | undefined;
-  const agentId = ctx.query.agent_id as string | undefined;
-  const chatId = ctx.query.chat_id as string | undefined;
-  const conversationId = ctx.query.conversation_id as string | undefined;
+  const externalId = parseStringQuery({ ctx, name: 'external_id' });
+  const name = parseStringQuery({ ctx, name: 'name' });
+  const agentId = parseStringQuery({ ctx, name: 'agent_id' });
+  const chatId = parseStringQuery({ ctx, name: 'chat_id' });
+  const conversationId = parseStringQuery({ ctx, name: 'conversation_id' });
   const tags = readTagQuery(ctx.query.tags);
   const { limit, cursor } = parsePagination(ctx);
 

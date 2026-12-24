@@ -31,6 +31,7 @@ import {
   scopeSrn,
 } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { compileReadPolicy, namedListParent } from './readPolicy';
 import { authorizeResource, requireAllowed } from './resourceAccess';
 import { resourcePins } from './resourcePins';
@@ -205,7 +206,7 @@ sessionsRouter.get('/sessions', async (ctx: Context) => {
   requireAuth(ctx);
 
   const agentId = sessionPins.read(ctx, 'agent_id');
-  const { actor_id: actorId } = ctx.query as Record<string, string | undefined>;
+  const actorId = parseStringQuery({ ctx, name: 'actor_id' });
   const tags = readTagQuery(ctx.query.tags);
   const systemTags = readSystemTagQuery(ctx.query.system_tags);
 

@@ -20,6 +20,7 @@ import {
   resolveWriteProjectId,
 } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 
 const metadataSchemasRouter = new Router<Context>();
@@ -56,7 +57,7 @@ metadataSchemasRouter.get('/metadata-schemas', async (ctx: Context) => {
 
   ctx.body = await listMetadataSchemas({
     projectIds,
-    resourceType: ctx.query.resource_type as string | undefined,
+    resourceType: parseStringQuery({ ctx, name: 'resource_type' }),
     ...parsePagination(ctx),
   });
 });

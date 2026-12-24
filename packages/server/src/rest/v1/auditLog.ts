@@ -28,6 +28,7 @@ import {
 import { resolveListScope } from './listScope';
 import { sendNdjson } from './ndjsonResponse';
 import { authorizeOrganization } from './organizationAccess';
+import { parseStringQuery } from './queryParams';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 
 const auditLogRouter = new Router<Context>();
@@ -76,12 +77,15 @@ const authorizeOrganizationAudit = async (args: {
 const listScope = async (
   ctx: AuthenticatedContext
 ): Promise<{ projectIds?: number[]; organizationId?: number }> => {
-  const organizationPublicId = ctx.query.organization_id as string | undefined;
+  const organizationPublicId = parseStringQuery({
+    ctx,
+    name: 'organization_id',
+  });
   if (organizationPublicId !== undefined) {
     const organization = await authorizeOrganizationAudit({
       ctx,
       organizationPublicId,
-      projectPublicId: ctx.query.project_id as string | undefined,
+      projectPublicId: parseStringQuery({ ctx, name: 'project_id' }),
       action: 'audit:ListAuditEntries',
     });
     return { organizationId: organization.id };
@@ -100,16 +104,16 @@ auditLogRouter.get('/audit-log', async (ctx: Context) => {
 
   ctx.body = await listAuditEntries({
     ...(await listScope(ctx)),
-    action: ctx.query.action as string | undefined,
+    action: parseStringQuery({ ctx, name: 'action' }),
     outcomes: parseEnumListQuery({
       ctx,
       name: 'outcome',
       allowed: AUDIT_OUTCOMES,
     }),
-    principalId: ctx.query.principal_id as string | undefined,
-    resourcePublicId: ctx.query.resource_public_id as string | undefined,
-    resourceSrn: ctx.query.resource_srn as string | undefined,
-    sourceName: ctx.query.source_name as string | undefined,
+    principalId: parseStringQuery({ ctx, name: 'principal_id' }),
+    resourcePublicId: parseStringQuery({ ctx, name: 'resource_public_id' }),
+    resourceSrn: parseStringQuery({ ctx, name: 'resource_srn' }),
+    sourceName: parseStringQuery({ ctx, name: 'source_name' }),
     from: parseDateQuery({ ctx, name: 'from' }),
     to: parseDateQuery({ ctx, name: 'to' }),
     ...parsePagination(ctx),
@@ -224,16 +228,16 @@ auditLogRouter.get('/audit-log/export', async (ctx: Context) => {
     filename: `audit-log-${projectPublicId}.ndjson`,
     lines: streamAuditEntriesNdjson({
       projectIds,
-      action: ctx.query.action as string | undefined,
+      action: parseStringQuery({ ctx, name: 'action' }),
       outcomes: parseEnumListQuery({
         ctx,
         name: 'outcome',
         allowed: AUDIT_OUTCOMES,
       }),
-      principalId: ctx.query.principal_id as string | undefined,
-      resourcePublicId: ctx.query.resource_public_id as string | undefined,
-      resourceSrn: ctx.query.resource_srn as string | undefined,
-      sourceName: ctx.query.source_name as string | undefined,
+      principalId: parseStringQuery({ ctx, name: 'principal_id' }),
+      resourcePublicId: parseStringQuery({ ctx, name: 'resource_public_id' }),
+      resourceSrn: parseStringQuery({ ctx, name: 'resource_srn' }),
+      sourceName: parseStringQuery({ ctx, name: 'source_name' }),
       from: parseDateQuery({ ctx, name: 'from' }),
       to: parseDateQuery({ ctx, name: 'to' }),
     }),

@@ -356,12 +356,17 @@ const resolveParameterRef = (
   return isObjectRecord(named) ? named : null;
 };
 
-const queryParamNames = (parameters: unknown): string[] => {
+/** A declared query parameter: `repeatable` when its schema is an array. */
+export type DeclaredQueryParam = { repeatable: boolean };
+
+const queryParams = (parameters: unknown): [string, DeclaredQueryParam][] => {
   if (!Array.isArray(parameters)) return [];
   return parameters.flatMap((parameter) => {
     const resolved = resolveParameterRef(parameter);
     if (!resolved || resolved.in !== 'query') return [];
-    return typeof resolved.name === 'string' ? [resolved.name] : [];
+    if (typeof resolved.name !== 'string') return [];
+    const schema = resolveSchemaRef(resolved.schema);
+    return [[resolved.name, { repeatable: schema?.type === 'array' }]];
   });
 };
 
@@ -377,7 +382,7 @@ const queryParamNames = (parameters: unknown): string[] => {
 export const getDeclaredQueryParams = (args: {
   method: string;
   path: string;
-}): Set<string> | null => {
+}): ReadonlyMap<string, DeclaredQueryParam> | null => {
   const method = args.method.toLowerCase();
   if (!HTTP_METHODS.has(method)) return null;
 
@@ -387,9 +392,9 @@ export const getDeclaredQueryParams = (args: {
   const operation = pathItem[method];
   if (!isObjectRecord(operation)) return null;
 
-  return new Set([
-    ...queryParamNames(pathItem.parameters),
-    ...queryParamNames(operation.parameters),
+  return new Map([
+    ...queryParams(pathItem.parameters),
+    ...queryParams(operation.parameters),
   ]);
 };
 

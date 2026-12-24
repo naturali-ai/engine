@@ -27,6 +27,7 @@ import {
   requireFound,
 } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { authorizeResource, makeItemRouteAuthorizer } from './resourceAccess';
 
 export const generationsRouter = new Router<Context>();
@@ -85,18 +86,22 @@ generationsRouter.get('/generations', async (ctx: Context) => {
     projectSelector: 'none',
   });
 
-  const {
-    agent_id: agentId,
-    trace_id: traceId,
-    session_id: sessionId,
-    origin_session_id: originSessionId,
-    actor_id: actorId,
-    initiator_generation_id: initiatorGenerationId,
-    playbook_case_id: playbookCaseId,
-    chain_id: chainId,
-    orchestration_run_id: orchestrationRunId,
-    node_id: nodeId,
-  } = ctx.query as Record<string, string | undefined>;
+  const agentId = parseStringQuery({ ctx, name: 'agent_id' });
+  const traceId = parseStringQuery({ ctx, name: 'trace_id' });
+  const sessionId = parseStringQuery({ ctx, name: 'session_id' });
+  const originSessionId = parseStringQuery({ ctx, name: 'origin_session_id' });
+  const actorId = parseStringQuery({ ctx, name: 'actor_id' });
+  const initiatorGenerationId = parseStringQuery({
+    ctx,
+    name: 'initiator_generation_id',
+  });
+  const playbookCaseId = parseStringQuery({ ctx, name: 'playbook_case_id' });
+  const chainId = parseStringQuery({ ctx, name: 'chain_id' });
+  const orchestrationRunId = parseStringQuery({
+    ctx,
+    name: 'orchestration_run_id',
+  });
+  const nodeId = parseStringQuery({ ctx, name: 'node_id' });
 
   const result = await listGenerations({
     projectIds,

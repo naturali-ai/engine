@@ -3,6 +3,7 @@ import createDebug from 'debug';
 import type { Context } from '../Context';
 import { DomainError } from '../errors';
 import {
+  type DeclaredQueryParam,
   getDeclaredQueryParams,
   isPublicOperation,
   matchOpenApiPath,
@@ -44,7 +45,26 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 };
 
 /**
- * Rejects query parameters the route's spec does not declare.
+ * A parameter its schema does not type as an array takes one value: Koa hands
+ * a repeated one to the handler as an array, which a filter would drop.
+ */
+const refuseRepeatedSingleValues = (args: {
+  query: Context['query'];
+  declared: ReadonlyMap<string, DeclaredQueryParam>;
+}): void => {
+  for (const [name, value] of Object.entries(args.query)) {
+    if (!Array.isArray(value) || args.declared.get(name)?.repeatable) continue;
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      `\`${name}\` takes one value — received ${value.length}`,
+      { parameter: name }
+    );
+  }
+};
+
+/**
+ * Rejects query parameters the route's spec does not declare, and a repeated
+ * one its schema does not type as an array.
  *
  * Every documented `/api/v1` route, not an allowlist: the accepted names are
  * the operation's own `parameters`, so the check cannot drift from the contract
@@ -75,10 +95,13 @@ const validateQueryParams = (ctx: Context): void => {
   const unknown = Object.keys(ctx.query).filter((name) => {
     return !declared.has(name);
   });
-  if (unknown.length === 0) return;
+  if (unknown.length === 0) {
+    refuseRepeatedSingleValues({ query: ctx.query, declared });
+    return;
+  }
 
   log('unknown query params: %s %s %o', ctx.method, ctx.path, unknown);
-  const accepted = [...declared].sort();
+  const accepted = [...declared.keys()].sort();
   throw new DomainError(
     'VALIDATION_FAILED',
     `Unknown query parameter(s): ${unknown.sort().join(', ')}. ${

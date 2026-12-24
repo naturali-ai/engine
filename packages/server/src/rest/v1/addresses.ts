@@ -16,6 +16,7 @@ import { setAuditResourceHint } from 'src/middleware/audit';
 
 import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 
@@ -59,8 +60,8 @@ addressesRouter.get('/addresses', async (ctx: Context) => {
   ctx.body = hasAccess
     ? await listAddresses({
         projectIds,
-        identifier: ctx.query.identifier as string | undefined,
-        actorId: ctx.query.actor_id as string | undefined,
+        identifier: parseStringQuery({ ctx, name: 'identifier' }),
+        actorId: parseStringQuery({ ctx, name: 'actor_id' }),
         policyWhere,
         ...parsePagination(ctx),
       })
