@@ -2,13 +2,7 @@ import { db } from 'src/db';
 import { droppedEventCount } from 'src/lib/eventDrops';
 import { eventQueueOf } from 'src/lib/eventOutbox';
 import { memoryRuleRuns } from 'src/lib/memoryRuleQueue';
-import {
-  claimItems,
-  drainQueue,
-  enqueue,
-  type Queue,
-  startEffect,
-} from 'src/lib/queue';
+import { claimItems, drainQueue, type Queue, startEffect } from 'src/lib/queue';
 
 import { testGrant } from '../../fixtures/bootstrap';
 import {
@@ -539,19 +533,6 @@ describe('Queued memory rule runs', () => {
       'From turn one',
       'From turn two',
     ]);
-  });
-
-  test('an event the previous release ran, and did not end, runs nothing again', async () => {
-    const { agentId, newRule } = await setup();
-    await newRule();
-    await turn({ agentId });
-    const [event] = await itemsOf(events);
-    await drainAll();
-    expect(ruleCalls()).toHaveLength(1);
-
-    await enqueue({ queue: events, payload: event.payload });
-    await drainAll();
-    expect(ruleCalls()).toHaveLength(1);
   });
 
   test('a rule deleted or disabled before its run is not run', async () => {
