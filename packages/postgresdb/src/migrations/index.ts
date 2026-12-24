@@ -140,6 +140,7 @@ import { ledgerTransferAllowBelowMinBalance } from './2026-12-19-ledgerTransferA
 import { queueItems } from './2026-12-22-queueItems';
 import { queueItemsContracted } from './2026-12-23-queueItemsContracted';
 import { repeatedIndexesDropped } from './2026-12-23-repeatedIndexesDropped';
+import { taskDeadlineIndexesDropped } from './2026-12-24-taskDeadlineIndexesDropped';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -301,4 +302,5 @@ export const MIGRATIONS: Migration[] = [
   queueItems,
   queueItemsContracted,
   repeatedIndexesDropped,
+  taskDeadlineIndexesDropped,
 ];

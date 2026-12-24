@@ -1,5 +1,12 @@
 import { defineMigration } from '@ttoss/postgresdb';
 
+import {
+  dropIndexConcurrently,
+  dropIndexStatement,
+  existingIndexes,
+  type MigrationContext,
+} from './indexDrop';
+
 /**
  * Indexes the models do not declare, each beside a declared one with the same
  * definition. `sync` creates an index under the name a model gives it and
@@ -145,39 +152,16 @@ const REPEATED_INDEXES = [
 
 type RepeatedIndex = (typeof REPEATED_INDEXES)[number];
 
-/** Bounds each wait of a drop, so a long transaction cannot hold the deploy. */
-const LOCK_TIMEOUT_MS = 3_000;
-
 /** A drop that times out is tried again after the others, up to this many passes. */
 const PASSES = 3;
 
-type Context = Parameters<Parameters<typeof defineMigration>[0]['up']>[0];
-
-type Queryable = object & { query: (sql: string) => Promise<unknown> };
-
-const isQueryable = (connection: object): connection is Queryable => {
-  return 'query' in connection && typeof connection.query === 'function';
-};
-
-const dropStatement = (index: RepeatedIndex) => {
-  return `DROP INDEX CONCURRENTLY IF EXISTS "${index.leftover}"`;
-};
-
-const leftoversIn = async (context: Context) => {
-  const rows = await context.select<{ name: string }>({
-    sql: `SELECT indexname AS name FROM pg_indexes
-           WHERE schemaname = 'public' AND indexname = ANY($1)`,
-    values: [
-      REPEATED_INDEXES.map((index) => {
-        return index.leftover;
-      }),
-    ],
+const leftoversIn = async (context: MigrationContext) => {
+  const names = await existingIndexes({
+    context,
+    names: REPEATED_INDEXES.map((index) => {
+      return index.leftover;
+    }),
   });
-  const names = new Set(
-    rows.map((row) => {
-      return row.name;
-    })
-  );
   return REPEATED_INDEXES.filter((index) => {
     return names.has(index.leftover);
   });
@@ -202,7 +186,7 @@ const definitionOf = (alias: string) => {
 
 /** Why the leftover has to stay, or `undefined` when its twin replaces it. */
 const reasonToKeep = async (args: {
-  context: Context;
+  context: MigrationContext;
   index: RepeatedIndex;
 }): Promise<string | undefined> => {
   const { index } = args;
@@ -228,34 +212,6 @@ const reasonToKeep = async (args: {
   return undefined;
 };
 
-/**
- * Runs on one borrowed connection, because `lock_timeout` belongs to the
- * session and the concurrent drop cannot share a transaction with the `SET`.
- * Answers the error rather than throwing it: an index that stays costs space,
- * and never a deploy.
- */
-const drop = async (args: {
-  context: Context;
-  index: RepeatedIndex;
-}): Promise<string | undefined> => {
-  const { connectionManager } = args.context.client;
-  const connection = await connectionManager.getConnection({ type: 'write' });
-  try {
-    if (!isQueryable(connection)) return 'the connection cannot run a query';
-    await connection.query(`SET lock_timeout = ${LOCK_TIMEOUT_MS}`);
-    try {
-      await connection.query(dropStatement(args.index));
-      return undefined;
-    } finally {
-      await connection.query('RESET lock_timeout');
-    }
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  } finally {
-    connectionManager.releaseConnection(connection);
-  }
-};
-
 export const repeatedIndexesDropped = defineMigration({
   name: '2026-12-23-repeated-indexes-dropped',
   description:
@@ -274,17 +230,20 @@ export const repeatedIndexesDropped = defineMigration({
           continue;
         }
         if (context.dryRun) {
-          context.say(`would run ${dropStatement(index)}`);
+          context.say(`would run ${dropIndexStatement(index.leftover)}`);
           continue;
         }
-        const failure = await drop({ context, index });
+        const failure = await dropIndexConcurrently({
+          context,
+          name: index.leftover,
+        });
         if (!failure) {
           context.say(`dropped ${index.leftover}, repeated by ${index.twin}`);
         } else if (pass < PASSES) {
           failed.push(index);
         } else {
           context.say(
-            `kept ${index.leftover} on ${index.table}: ${failure}. Run by hand: ${dropStatement(index)}`
+            `kept ${index.leftover} on ${index.table}: ${failure}. Run by hand: ${dropIndexStatement(index.leftover)}`
           );
         }
       }

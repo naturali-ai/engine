@@ -28,7 +28,7 @@ const unknownFacts = (attempt: Attempt) => {
 const DEFAULT_GRACE_MS = 60_000;
 
 /** How long past its timeout an interrupted call is left alone. */
-export const interruptionGraceMs = (): number => {
+const interruptionGraceMs = (): number => {
   const envMs = Number(process.env.TASKS_DISPATCH_RECONCILE_GRACE_MS);
   return Number.isFinite(envMs) && envMs >= 0 ? envMs : DEFAULT_GRACE_MS;
 };
@@ -37,7 +37,7 @@ export const interruptionGraceMs = (): number => {
  * When the interrupted call may be settled: its target may still be answering
  * it until the timeout it was made with, plus the grace.
  */
-export const settleableAt = (startedAt: string | undefined): number => {
+const settleableAt = (startedAt: string | undefined): number => {
   const started = Date.parse(startedAt ?? '');
   return Number.isFinite(started)
     ? started + toolCallTimeoutMs() + interruptionGraceMs()
