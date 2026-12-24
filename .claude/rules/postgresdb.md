@@ -77,12 +77,6 @@ A change `sync` cannot make is a migration in `src/migrations/`, appended to
 runs **before** sync, declares `isApplied`, a step that must not half-land is
 one `context.run`, the name is permanent once merged.
 
-## Rows the database keeps
-
-A refusal that must hold whoever writes is a trigger in `src/rowInvariants.ts`,
-applied by the model's `afterSync`, never in a migration or application code
-(README _Rows the Database Keeps_). Never sync with `hooks: false`.
-
 ## Indexes
 
 - Every index, unique or not, is an entry in `@Table({ indexes })` with an
