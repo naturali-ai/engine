@@ -7,7 +7,6 @@
  * and the formation module must never drift apart on what a valid quota is.
  */
 
-import { isModuleBuiltIn } from './optionalModules';
 import { validateMeterType } from './quotaMeterScope';
 import { validateOnUnpriced } from './quotaPricingPosture';
 import { validateProviderSelector } from './quotaProviderSelector';
@@ -181,13 +180,6 @@ const validateQuotaWindow = (args: {
     : `window must be one of ${QUOTA_WINDOWS.join(' / ')}.`;
 };
 
-/** Every metric but one counting records of a module the deployment leaves off. */
-const availableMetrics = (): QuotaMetric[] => {
-  return QUOTA_METRICS.filter((metric) => {
-    return metric !== 'channels' || isModuleBuiltIn(metric);
-  });
-};
-
 /**
  * Validates the immutable shape of a quota at create time. Returns a message on
  * the first problem, or `null` when valid. Pure — shared as the single source of
@@ -207,9 +199,8 @@ export const validateQuotaShape = (args: {
   if (!isOneOf(QUOTA_SCOPES, args.scope)) {
     return `scope must be one of ${QUOTA_SCOPES.join(' / ')}.`;
   }
-  const metrics = availableMetrics();
-  if (!isOneOf(metrics, args.metric)) {
-    return `metric must be one of ${metrics.join(' / ')}.`;
+  if (!isOneOf(QUOTA_METRICS, args.metric)) {
+    return `metric must be one of ${QUOTA_METRICS.join(' / ')}.`;
   }
   const windowError = validateQuotaWindow({
     metric: args.metric,

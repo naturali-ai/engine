@@ -255,7 +255,6 @@ A stuck message shows in [`GET /orchestrations/queue/stats`](/docs/api/orchestra
 
 | Environment Variable | Required | Description |
 | --- | --- | --- |
-| `NATURALI_ENGINE_CHANNELS_ENABLED` | No | `true` builds in channels, channel routes and addresses. Unset or `false`, their endpoints, MCP tools, actions, resource types, formation type and events are absent, and the deployment may [register](./iam.md#deployment-registered-actions) modules of its own under those names. Any other value fails the boot |
 | `WHATSAPP_APP_SECRET` | For WhatsApp | The Meta app's secret, which signs its deliveries. Without it the deployment does not connect `whatsapp` |
 | `WHATSAPP_VERIFY_TOKEN` | For WhatsApp | The verify token set on the Meta app's webhook. Without it Meta's check of the URL is refused |
 | `WHATSAPP_APP_ID` | No | The Meta app's id, to exchange the `code` of an embedded signup |

@@ -32,12 +32,11 @@ const IAM_ENTRY = url.pathToFileURL(
 /** Node resolves no extensionless specifier, so a copy names each import's file. */
 const loadServerLib = async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-srn-'));
-  for (const file of [...SRN_MODULES, 'srnRegistry.ts', 'optionalModules.ts']) {
+  for (const file of [...SRN_MODULES, 'srnRegistry.ts']) {
     fs.writeFileSync(
       path.join(dir, file),
       read(`packages/server/src/lib/${file}`)
         .replace("from './srn';", "from './srn.ts';")
-        .replace("from './optionalModules';", "from './optionalModules.ts';")
         .replace("from '@ttoss/iam';", `from '${IAM_ENTRY}';`)
     );
   }
@@ -147,11 +146,7 @@ describe('SDK SRN type table', () => {
     const { inputs } = JSON.parse(read('turbo.json')).tasks[
       '@naturali/engine-sdk#build'
     ];
-    for (const file of [
-      ...SRN_MODULES,
-      'srnRegistry.ts',
-      'optionalModules.ts',
-    ]) {
+    for (const file of [...SRN_MODULES, 'srnRegistry.ts']) {
       assert.ok(inputs.includes(`../server/src/lib/${file}`), file);
     }
   });

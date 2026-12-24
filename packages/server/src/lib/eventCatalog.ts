@@ -13,7 +13,6 @@ import {
   type RegisteredEventName,
   type RegisteredResourceType,
 } from './naturaliEngineEvents';
-import { isModuleBuiltIn } from './optionalModules';
 
 /** One event a deployment registered, and the read a subscriber must hold. */
 export type RegisteredEvent = {
@@ -38,24 +37,19 @@ const namespaceOf = (eventType: string): string => {
 };
 
 /**
- * Built-in read groups: each namespace is one resource type's events. Those
- * of a module the deployment leaves off are not built in.
+ * Built-in read groups: each namespace is one resource type's events.
  */
 const BUILT_IN_GROUPS: readonly EventReadGroup[] = (
   Object.keys(NATURALI_ENGINE_EVENTS) as NaturaliEngineResourceType[]
-)
-  .filter((resourceType) => {
-    return isModuleBuiltIn(EVENT_READ_ACTIONS[resourceType].split(':')[0]);
-  })
-  .map((resourceType) => {
-    const eventTypes = Object.keys(NATURALI_ENGINE_EVENTS[resourceType]);
-    return {
-      namespace: namespaceOf(eventTypes[0]),
-      resourceType,
-      readAction: EVENT_READ_ACTIONS[resourceType],
-      eventTypes,
-    };
-  });
+).map((resourceType) => {
+  const eventTypes = Object.keys(NATURALI_ENGINE_EVENTS[resourceType]);
+  return {
+    namespace: namespaceOf(eventTypes[0]),
+    resourceType,
+    readAction: EVENT_READ_ACTIONS[resourceType],
+    eventTypes,
+  };
+});
 
 const BUILT_IN_EVENTS: ReadonlySet<string> = new Set(
   BUILT_IN_GROUPS.flatMap(({ eventTypes }) => {

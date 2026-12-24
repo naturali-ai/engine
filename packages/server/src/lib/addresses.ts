@@ -146,7 +146,7 @@ const actorColumns = async (args: {
 };
 
 /** The action columns a write leaves, its writer held to the agent they name. */
-export const addressActionColumns = async (args: {
+const addressActionColumns = async (args: {
   projectId: number;
   identifier: string;
   stored: ActionFields | NoAction;
@@ -172,7 +172,7 @@ export const addressActionColumns = async (args: {
   return columns;
 };
 
-export const NO_STORED_ACTION = {
+const NO_STORED_ACTION = {
   agentId: null,
   agentPublicId: null,
   action: null,

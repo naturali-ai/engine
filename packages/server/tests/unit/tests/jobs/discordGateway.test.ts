@@ -33,10 +33,10 @@ let flow: Awaited<ReturnType<typeof startChannelFlow>>;
 const workers: Worker[] = [];
 
 beforeAll(async () => {
-  // Only the queues run by themselves: each test holds the sockets.
-  process.env.NATURALI_ENGINE_CHANNELS_ENABLED = 'false';
-  flow = await startChannelFlow({ prefix: 'discordgateway' });
-  process.env.NATURALI_ENGINE_CHANNELS_ENABLED = 'true';
+  flow = await startChannelFlow({
+    prefix: 'discordgateway',
+    opensSockets: false,
+  });
 });
 
 afterAll(async () => {
@@ -274,52 +274,6 @@ describe('a deploy', () => {
 
     expect(await discord.ends(1)).toEqual([['answered', null]]);
     expect(texts()).toEqual(['late slow']);
-  });
-});
-
-describe('an imported channel', () => {
-  test('resumes the session the other system left, and misses nothing', async () => {
-    const { admin, projectId } = flow.project;
-    const discord = await connectDiscord({ flow });
-    const other = newWorker();
-    await hold({ worker: other, discord, greetings: 1 });
-    // The other system closes its socket, and says where it stood.
-    await other.stop({ timeoutMs: 2000 });
-    const left = await savedState(discord);
-    await db.Channel.destroy({ where: { publicId: discord.channelId } });
-    discord.direct({ content: 'during the move' });
-
-    const path = '/api/v1/channel-imports/chan_Moved';
-    const imported = await admin.put(path).send({
-      project_id: projectId,
-      kind: 'discord',
-      connection: {
-        routing_key: discord.application,
-        transport: 'socket',
-        config: {
-          application_id: discord.application,
-          modes: { dms: true, mention_threads: true },
-        },
-        credentials: { bot_token: `${discord.application}.secret` },
-        resume_state: left,
-      },
-      default: { action: 'agent', agent_id: discord.agentId },
-    });
-    expect(imported.status).toBe(200);
-    expect(JSON.stringify(imported.body)).not.toContain(left!.session_id);
-    await admin.patch('/api/v1/channels/chan_Moved').send({ active: true });
-
-    expect(await hold({ worker: newWorker(), discord, greetings: 2 })).toEqual([
-      'identify',
-      'resume',
-    ]);
-    await pollUntil({
-      read: texts,
-      done: (posted) => {
-        return posted.length === 1;
-      },
-    });
-    expect(texts()).toEqual(['You said: during the move']);
   });
 });
 

@@ -3,7 +3,7 @@ import type { ChannelDefinition, ChannelSurface } from './channelDefinition';
 import { listChannelDefinitions } from './channelRegistry';
 
 /** The kind's surfaces `<kind>:<prefix>:<place>` is a place of. */
-export const surfacesOfIdentifier = (args: {
+const surfacesOfIdentifier = (args: {
   definition: ChannelDefinition;
   identifier: string;
 }): ChannelSurface[] => {

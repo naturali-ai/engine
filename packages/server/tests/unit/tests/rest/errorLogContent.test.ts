@@ -159,4 +159,18 @@ describe('error logs carry no external content', () => {
     expect(logged()).toContain('AI_PROVIDER_ERROR');
     expect(logged()).not.toContain(MARKER);
   });
+
+  test('a request body that does not parse', async () => {
+    const res = await turn
+      .api()
+      .post('/api/v1/tools')
+      .set('Content-Type', 'application/json')
+      .send(`{"name": ${MARKER}}`);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toContain('Malformed request body');
+    expect(JSON.stringify(res.body)).not.toContain(MARKER);
+    expect(logged()).toContain('Request failed');
+    expect(logged()).not.toContain(MARKER);
+  });
 });

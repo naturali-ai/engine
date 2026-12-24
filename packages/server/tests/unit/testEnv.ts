@@ -19,7 +19,6 @@ export const applyTestEnv = () => {
   process.env.EMBEDDING_API_KEY = 'test-embedding-key';
   process.env.EMBEDDING_DIMENSIONS = '1024';
   process.env.SECRETS_ENCRYPTION_KEY = '0'.repeat(64);
-  process.env.NATURALI_ENGINE_CHANNELS_ENABLED = 'true';
   process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret';
   // bcrypt's floor: at the production cost every user a test creates or logs
   // in spends ~0.4s of CPU, a fifth of the suite.

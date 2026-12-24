@@ -41,7 +41,6 @@ import { loadFormationResourceTypeConfig } from './formationResourceTypeConfigFi
 import { declaredActionsOf } from './formationResourceTypeWriter';
 import type { FormationModule } from './formationsTypes';
 import { assertDeclaredActionsCheckable } from './iamCheck';
-import { isModuleBuiltIn } from './optionalModules';
 import { findSrnType } from './srnRegistry';
 
 /** Per SRN type a template may declare, the module that deploys it. */
@@ -110,9 +109,7 @@ registerFormationModule({ module: evalsFormationModule });
 registerFormationModule({ module: workflowsFormationModule });
 registerFormationModule({ module: decidersFormationModule });
 registerFormationModule({ module: playbooksFormationModule });
-if (isModuleBuiltIn('channels')) {
-  registerFormationModule({ module: channelsFormationModule });
-}
+registerFormationModule({ module: channelsFormationModule });
 
 /**
  * The types that ship with naturali engine, frozen after the registrations above.

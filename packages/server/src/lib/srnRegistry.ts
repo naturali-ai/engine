@@ -3,7 +3,6 @@
  * each type may sit, how many of it a parent holds, who owns it, whether it
  * carries tags, and what a share link of it carries.
  */
-import { isModuleBuiltIn } from './optionalModules';
 import { type ParsedSrn, PATH_TYPE } from './srn';
 
 /**
@@ -60,7 +59,7 @@ const groupActions = (...operations: string[]): string[] => {
   });
 };
 
-/** Every type the engine defines, those of the modules a deployment may leave off included. */
+/** Every type the engine defines. */
 export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
   user: def(TOP),
   price_book: def([null, 'project'], { checkedBy: ['projects'] }),
@@ -125,7 +124,7 @@ export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
   actor_auth_static_code: flat('actor-auth'),
   chain: flat('chains'),
   chat: flat('chats'),
-  channel: flat('channels', { checkedBy: ['channels', 'channel-imports'] }),
+  channel: flat('channels'),
   channel_route: def(['channel'], { checkedBy: ['channel-routes'] }),
   address: flat('addresses'),
   collection: flat('collections'),
@@ -198,14 +197,6 @@ export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
   }),
 };
 
-/** The built-in types this deployment serves: none of a module it leaves off. */
-const builtInTypes: Readonly<Record<string, SrnTypeDefinition>> =
-  Object.fromEntries(
-    Object.entries(BUILT_IN_SRN_TYPES).filter(([, { checkedBy }]) => {
-      return checkedBy === undefined || checkedBy.some(isModuleBuiltIn);
-    })
-  );
-
 /** The type a check on a root name alone is answered on: the whole project or organization. */
 export const WHOLE_ROOT = '*';
 
@@ -264,7 +255,7 @@ export const registerSrnTypes = (args: {
     const { type } = registration;
     if (type === PATH_TYPE)
       throw new Error(`'${PATH_TYPE}' is a reserved type`);
-    const builtIn = type in builtInTypes;
+    const builtIn = type in BUILT_IN_SRN_TYPES;
     if (builtIn !== Boolean(registration.overridesBuiltin)) {
       throw new Error(
         builtIn
@@ -291,7 +282,7 @@ export const unregisterSrnTypes = (args: { types: readonly string[] }) => {
 };
 
 export const findSrnType = (type: string): SrnTypeDefinition | undefined => {
-  const definition = registered.get(type) ?? builtInTypes[type];
+  const definition = registered.get(type) ?? BUILT_IN_SRN_TYPES[type];
   const extra = declared.get(type);
   if (!definition || !extra) return definition;
   return {
@@ -302,7 +293,9 @@ export const findSrnType = (type: string): SrnTypeDefinition | undefined => {
 };
 
 const listSrnTypes = (): string[] => {
-  return [...new Set([...Object.keys(builtInTypes), ...registered.keys()])];
+  return [
+    ...new Set([...Object.keys(BUILT_IN_SRN_TYPES), ...registered.keys()]),
+  ];
 };
 
 const declaredOn = (type: string) => {
@@ -385,7 +378,7 @@ export const retractSrnTypeActions = (args: { modules: readonly string[] }) => {
 /** Every type a share may carry to another project, built in or registered. */
 export const listShareableSrnTypes = (): string[] => {
   return [
-    ...new Set([...Object.keys(builtInTypes), ...registered.keys()]),
+    ...new Set([...Object.keys(BUILT_IN_SRN_TYPES), ...registered.keys()]),
   ].filter((type) => {
     return findSrnType(type)?.shareActions !== undefined;
   });
@@ -429,7 +422,7 @@ export const listGroupActionCheckedTypes = (action: string): string[] => {
 export const listBuiltInGroupActions = (): string[] => {
   return [
     ...new Set(
-      Object.values(builtInTypes).flatMap((definition) => {
+      Object.values(BUILT_IN_SRN_TYPES).flatMap((definition) => {
         return definition.groupActions ?? [];
       })
     ),
@@ -438,8 +431,8 @@ export const listBuiltInGroupActions = (): string[] => {
 
 /** Every type a built-in organization action is checked on below the organization itself. */
 export const listBuiltInGroupTypes = (): string[] => {
-  return Object.keys(builtInTypes).filter((type) => {
-    const { groupActions = [] } = builtInTypes[type];
+  return Object.keys(BUILT_IN_SRN_TYPES).filter((type) => {
+    const { groupActions = [] } = BUILT_IN_SRN_TYPES[type];
     return type !== 'organization' && groupActions.length > 0;
   });
 };

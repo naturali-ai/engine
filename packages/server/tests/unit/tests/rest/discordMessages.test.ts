@@ -1,6 +1,5 @@
 import { db } from 'src/db';
 
-import { sessionOf } from '../../fixtures/channels/channelFlow';
 import {
   connectDiscord,
   GUILD,
@@ -528,97 +527,5 @@ describe('a bare mention', () => {
 
     expect(prompts()[0]).toContain('abre um ticket');
     expect(prompts()[0]).not.toContain('outra coisa');
-  });
-});
-
-describe('an imported thread', () => {
-  test('goes on in its session, with no mention', async () => {
-    const { project } = flow;
-    const agentId = await flow.createModelAgent();
-    const [actorId, threadId, placeId] = [
-      await project.post('/api/v1/actors', {
-        project_id: project.projectId,
-        name: 'thread',
-      }),
-      nextId(),
-      nextId(),
-    ];
-    const sessionId = await project.post('/api/v1/sessions', {
-      agent_id: agentId,
-      actor_id: actorId,
-    });
-    await project.post(`/api/v1/sessions/${sessionId}/messages`, {
-      message: 'dito antes',
-    });
-    flow.discord.world.channels.set(threadId, {
-      id: threadId,
-      type: 11,
-      parent_id: placeId,
-    });
-    const imported = await project.admin
-      .put('/api/v1/channel-imports/chan_DiscordImported')
-      .send({
-        project_id: project.projectId,
-        kind: 'discord',
-        connection: {
-          routing_key: '8801',
-          transport: 'socket',
-          config: {
-            application_id: '8801',
-            modes: { dms: true, mention_threads: true },
-          },
-          credentials: { bot_token: '8801.secret' },
-        },
-        default: { action: 'agent', agent_id: agentId },
-        addresses: [
-          {
-            id: 'addr_DiscordImported',
-            identifier: `discord:channel:${placeId}`,
-            actor_id: null,
-            actor_bound: false,
-          },
-        ],
-        conversations: [
-          {
-            address_id: 'addr_DiscordImported',
-            thread: threadId,
-            agent_id: agentId,
-            session_id: sessionId,
-            actor_id: actorId,
-            state: {},
-          },
-        ],
-      });
-    expect(imported.status).toBe(200);
-    const enabled = await project.admin
-      .patch('/api/v1/channels/chan_DiscordImported')
-      .send({ active: true });
-    expect(enabled.status).toBe(200);
-
-    flow.discord.say('8801', {
-      type: 'MESSAGE_CREATE',
-      data: {
-        id: nextId(),
-        type: 0,
-        guild_id: GUILD,
-        channel_id: threadId,
-        author: { id: '42', username: 'ana' },
-        content: 'e agora?',
-      },
-    });
-
-    await pollUntil({
-      read: () => {
-        return postedTo(flow);
-      },
-      done: (posted) => {
-        return posted.length === 1;
-      },
-    });
-    const session = await sessionOf({ channelId: 'chan_DiscordImported' });
-    expect(session.publicId).toBe(sessionId);
-    expect(JSON.stringify(flow.modelRequests[0].messages)).toContain(
-      'dito antes'
-    );
   });
 });
