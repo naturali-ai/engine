@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.202.0](https://github.com/naturali-ai/engine/compare/v0.201.0...v0.202.0) (2026-12-24)
+
+* feat(channels)!: remove the channel import route and always build channels in (#2736) ([3e4b4fe](https://github.com/naturali-ai/engine/commit/3e4b4fe82ccb1260aca7f17b2cb21336227822d8)), references [#2736](https://github.com/naturali-ai/engine/issues/2736)
+
+### BREAKING CHANGES
+
+* `PUT /api/v1/channel-imports/{channel_id}`, the
+  `channel-imports:ImportChannel` action, the SDK's `channelImports` and the
+  `CHANNEL_IMPORT_CONFLICT` code are removed. Channels, channel routes and
+  addresses are built in on every deployment: `NATURALI_ENGINE_CHANNELS_ENABLED`
+  is not read, and a deployment cannot register modules of its own under those
+  names.
+
 # [0.201.0](https://github.com/naturali-ai/engine/compare/v0.200.0...v0.201.0) (2026-12-23)
 
 **Note:** Version bump only for package @naturali/engine-sdk
