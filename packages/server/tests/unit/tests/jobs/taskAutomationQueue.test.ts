@@ -40,6 +40,8 @@ type HistoryRow = {
   transition: string | null;
   generation_id: string | null;
   orchestration_run_id: string | null;
+  principal_type: string;
+  tool_id: string | null;
 };
 
 const completedGeneration = (id: string) => {
@@ -705,6 +707,64 @@ describe('a dispatch whose worker stopped', () => {
       );
     }
   );
+
+  test('during a tool call, waits the grace TASKS_DISPATCH_RECONCILE_GRACE_MS sets', async () => {
+    const startedAt = new Date();
+    process.env.TASKS_DISPATCH_RECONCILE_GRACE_MS = '5000';
+    try {
+      const { taskId } = await interruptedTask({
+        onEnter: { dispatch: { kind: 'tool', tool_id: toolId } },
+        automationStatus: 'running',
+        activeDispatch: {
+          kind: 'tool_call',
+          id: null,
+          status: 'running',
+          started_at: startedAt.toISOString(),
+        },
+      });
+      await flushTaskAutomations();
+      const [item] = await taskDispatchItems(taskId);
+      // The default call timeout and the configured grace.
+      expect(item!.availableAt.getTime()).toBe(startedAt.getTime() + 305_000);
+    } finally {
+      delete process.env.TASKS_DISPATCH_RECONCILE_GRACE_MS;
+    }
+  });
+
+  test('during a tool call long over, settled unknown, fires on_unknown and announces it', async () => {
+    const { taskId, token } = await interruptedTask({
+      onEnter: {
+        dispatch: { kind: 'tool', tool_id: toolId, on_interrupted: 'unknown' },
+        on_unknown: 'fail',
+      },
+      automationStatus: 'running',
+      activeDispatch: {
+        kind: 'tool_call',
+        id: null,
+        status: 'running',
+        started_at: new Date(Date.now() - 400_000).toISOString(),
+      },
+    });
+    const [event] = await captureEvents({
+      type: 'tasks.automation_unknown',
+      where: (e) => {
+        return e.resourceId === taskId;
+      },
+      action: async () => {
+        await flushTaskAutomations();
+      },
+    });
+    expect(event!.data).toMatchObject({
+      tool_id: toolId,
+      attempt: 1,
+      idempotency_key: `${taskId}:${token}:1`,
+    });
+    expect((await readTask(taskId)).state).toBe('failed');
+    expect(await movesOf(taskId, 'fail')).toMatchObject([
+      { principal_type: 'automation', tool_id: toolId },
+    ]);
+    expect(toolCalls).toHaveLength(0);
+  });
 
   test.each([
     { status: 'completed', transition: 'finish' },
