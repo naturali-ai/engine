@@ -1,4 +1,4 @@
-import { MIGRATIONS, SCHEMA_SYNC_OPTIONS } from '@naturali/engine-postgresdb';
+import { MIGRATIONS } from '@naturali/engine-postgresdb';
 import type { MigrationRunnerOptions, Sequelize } from '@ttoss/postgresdb';
 import { createMigrationRunner, DEFAULT_LEDGER_TABLE } from '@ttoss/postgresdb';
 import createDebug from 'debug';
@@ -6,6 +6,7 @@ import createDebug from 'debug';
 import pkg from '../package.json' with { type: 'json' };
 import { getSchemaSyncLockTimeoutMs } from './db';
 import { loggableError } from './lib/loggableError';
+import { syncSchemaGivingWay } from './schemaSync';
 import { syncSchemaIfChanged } from './schemaSyncState';
 
 const log = createDebug('naturali-engine:schema');
@@ -112,10 +113,9 @@ export const assertSchemaPrepared = async (args: {
  * What both the migrate entrypoint and the boot-time path build a runner from,
  * so the two can never drift into migrating differently.
  *
- * `sync` is the plain sync rather than the advisory-locked one: a migration
- * that calls `context.sync()` does so while the migration lock is held, and
- * taking a second lock underneath it could deadlock against a peer that holds
- * the two in the other order.
+ * `sync` takes no advisory lock: a migration that calls `context.sync()` does
+ * so while the migration lock is held, and taking a second lock underneath it
+ * could deadlock against a peer that holds the two in the other order.
  */
 export const schemaRunnerOptions = (args: {
   sequelize: Sequelize;
@@ -124,7 +124,10 @@ export const schemaRunnerOptions = (args: {
     migrations: MIGRATIONS,
     sequelize: args.sequelize,
     sync: async () => {
-      await args.sequelize.sync(SCHEMA_SYNC_OPTIONS);
+      await syncSchemaGivingWay({
+        sequelize: args.sequelize,
+        timeoutMs: getSchemaSyncLockTimeoutMs(),
+      });
     },
     version: pkg.version,
     lockTimeoutMs: getSchemaSyncLockTimeoutMs(),

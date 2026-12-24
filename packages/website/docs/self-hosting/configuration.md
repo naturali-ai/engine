@@ -77,6 +77,10 @@ The sync is skipped when the models are the ones last synced and the database
 still holds the columns, indexes and constraints that sync left, both recorded
 in `schema_sync_state`. A schema changed by hand makes the next run sync again.
 
+A sync that finds a table held by an open transaction waits 3 seconds at a time
+and gives way in between, so it never blocks that table's writers for longer
+than one wait.
+
 | Command                     | Does                                       |
 | --------------------------- | ------------------------------------------ |
 | `migrate.mjs status`        | Every migration, and when each was applied |
@@ -100,7 +104,7 @@ that health-gates a rollout is never waiting on a migration.
 | Variable                      | Default          | Description                                                                                                  |
 | ----------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------ |
 | `DB_SYNC`                     | `false`          | When `true`, the process prepares the schema itself at boot instead of requiring the step above              |
-| `SCHEMA_SYNC_LOCK_TIMEOUT_MS` | `600000` (10min) | Upper bound in milliseconds on how long a schema step waits to acquire its advisory lock before failing fast |
+| `SCHEMA_SYNC_LOCK_TIMEOUT_MS` | `600000` (10min) | Upper bound in milliseconds on how long a schema step waits for its advisory lock, and its sync for tables in use, before failing |
 
 `DB_SYNC=true` is for a deployment with nowhere to put a pre-deploy step — a
 single container against its own database. Set it and `docker compose up` works
