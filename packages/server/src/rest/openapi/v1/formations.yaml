@@ -203,7 +203,9 @@ paths:
         creates it (`201`) when no formation holds the name, or updates it
         (`200`) as `update-formation` does when one does. A project never
         holds two formations by one name; an apply racing another create of
-        the same name is `409 NAME_CONFLICT`. `plan-formation` with `name`
+        the same name is `409 NAME_CONFLICT`, and an apply to a formation
+        whose deploy is still running (`status` `creating` or `updating`) is
+        `409 FORMATION_DEPLOY_IN_PROGRESS`. `plan-formation` with `name`
         previews the same decision.
 
 
@@ -216,6 +218,7 @@ paths:
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - FORMATION_DEPLOY_IN_PROGRESS
         - FORMATION_INVALID_METADATA
         - FORMATION_INVALID_PARAMETERS
         - FORMATION_MISSING_PARAMETERS
@@ -306,7 +309,9 @@ paths:
               schema:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
-          description: Another create took the name while this apply ran
+          description: >-
+            Another create took the name while this apply ran, or the
+            formation holding it is still deploying
           content:
             application/json:
               schema:
@@ -603,9 +608,15 @@ paths:
         stays on the formation with `status: "failed"`, `error.meta.failures`
         names it and why, and the next deploy deletes it again.
         `plan-formation` warns of it beforehand with `deletion_blocker`.
+
+
+        A formation whose deploy is still running (`status` `creating` or
+        `updating`) refuses the update with `409 FORMATION_DEPLOY_IN_PROGRESS`
+        and the running deploy goes on unchanged.
       operationId: updateFormation
       x-raises:
         - FORBIDDEN
+        - FORMATION_DEPLOY_IN_PROGRESS
         - FORMATION_INVALID_METADATA
         - FORMATION_INVALID_PARAMETERS
         - FORMATION_MISSING_PARAMETERS
@@ -690,6 +701,12 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '404':
           description: Not Found
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: The formation's deploy is still running
           content:
             application/json:
               schema:
