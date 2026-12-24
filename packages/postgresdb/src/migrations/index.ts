@@ -142,6 +142,7 @@ import { queueItemsContracted } from './2026-12-23-queueItemsContracted';
 import { repeatedIndexesDropped } from './2026-12-23-repeatedIndexesDropped';
 import { playbookLeaseIndexesDropped } from './2026-12-24-playbookLeaseIndexesDropped';
 import { taskDeadlineIndexesDropped } from './2026-12-24-taskDeadlineIndexesDropped';
+import { webhookDeliveryLeaseDropped } from './2026-12-24-webhookDeliveryLeaseDropped';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -305,4 +306,5 @@ export const MIGRATIONS: Migration[] = [
   repeatedIndexesDropped,
   taskDeadlineIndexesDropped,
   playbookLeaseIndexesDropped,
+  webhookDeliveryLeaseDropped,
 ];

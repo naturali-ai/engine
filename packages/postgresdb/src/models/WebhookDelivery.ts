@@ -18,11 +18,6 @@ import { Webhook } from './Webhook';
       unique: true,
       fields: ['public_id'],
     },
-    // The sweep for queued deliveries no queue item names.
-    {
-      name: 'webhook_deliveries_status_next_attempt_at_idx',
-      fields: ['status', 'next_attempt_at'],
-    },
     // One delivery per (webhook, event), however often the event is run. NULLs
     // do not collide, so a redelivery is a row of its own.
     {

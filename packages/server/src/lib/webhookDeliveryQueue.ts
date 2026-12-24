@@ -8,7 +8,7 @@
  */
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
-import { enqueueMany, kickQueue, type Queue, type QueueItem } from './queue';
+import { enqueue, kickQueue, type Queue, type QueueItem } from './queue';
 
 const NAME = 'webhook_deliveries';
 
@@ -43,26 +43,23 @@ export const webhookDeliveryQueue = {
 export type WebhookDeliveryRow = InstanceType<(typeof db)['WebhookDelivery']>;
 
 /**
- * Enqueues the deliveries; a no-op for one that holds an item. Each is a thread
- * of its own, never its webhook: deliveries have no order among them, and one
- * waiting for an answer or a retry holds back no other.
+ * Enqueues the delivery as a thread of its own, never its webhook's: deliveries
+ * have no order among them, and one waiting for an answer or a retry holds back
+ * no other.
  */
-export const enqueueDeliveries = async (args: {
-  deliveries: WebhookDeliveryRow[];
-  transaction?: Transaction;
+const enqueueDelivery = async (args: {
+  delivery: WebhookDeliveryRow;
+  transaction: Transaction;
 }): Promise<void> => {
-  await enqueueMany({
+  const { delivery } = args;
+  const id = String(delivery.id);
+  await enqueue({
     queue: webhookDeliveryQueue,
-    items: args.deliveries.map((delivery) => {
-      const id = String(delivery.id);
-      return {
-        payload: { delivery_id: delivery.id as number },
-        group: String(delivery.webhookId),
-        thread: id,
-        dedupeKey: id,
-        availableAt: delivery.nextAttemptAt ?? undefined,
-      };
-    }),
+    payload: { delivery_id: delivery.id as number },
+    group: String(delivery.webhookId),
+    thread: id,
+    dedupeKey: id,
+    availableAt: delivery.nextAttemptAt ?? undefined,
     transaction: args.transaction,
   });
 };
@@ -83,7 +80,7 @@ export const createQueuedDelivery = async (args: {
       { ...args, status: 'queued', attempts: 0, nextAttemptAt: new Date() },
       { transaction }
     );
-    await enqueueDeliveries({ deliveries: [delivery], transaction });
+    await enqueueDelivery({ delivery, transaction });
     return delivery;
   });
 };
