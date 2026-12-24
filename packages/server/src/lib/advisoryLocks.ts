@@ -27,6 +27,8 @@ const ADVISORY_LOCK_NAMESPACES = {
   projectChannelCount: 0x50a7_c00d,
   organizationChannelCount: 0x50a7_c00e,
   webhookSends: 0x50a7_c00f,
+  observationStream: 0x50a7_c010,
+  projectDeletion: 0x50a7_c011,
 } as const;
 
 export type AdvisoryLockNamespace = keyof typeof ADVISORY_LOCK_NAMESPACES;
@@ -46,4 +48,28 @@ export const lockForTransaction = async (args: {
     replacements: { ns: ADVISORY_LOCK_NAMESPACES[args.namespace], id: args.id },
     transaction: args.transaction,
   });
+};
+
+/**
+ * Holds the lock on `id` within `namespace` beside any other shared holder, or
+ * answers false at once when a {@link lockForTransaction} holds it or waits.
+ */
+export const tryShareForTransaction = async (args: {
+  sequelize: SequelizeInstance;
+  transaction: Transaction;
+  namespace: AdvisoryLockNamespace;
+  id: number;
+}): Promise<boolean> => {
+  log('tryShareForTransaction: namespace=%s id=%d', args.namespace, args.id);
+  const [rows] = await args.sequelize.query(
+    'SELECT pg_try_advisory_xact_lock_shared(:ns, :id) AS held',
+    {
+      replacements: {
+        ns: ADVISORY_LOCK_NAMESPACES[args.namespace],
+        id: args.id,
+      },
+      transaction: args.transaction,
+    }
+  );
+  return (rows as [{ held: boolean }])[0].held;
 };

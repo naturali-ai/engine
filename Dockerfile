@@ -16,6 +16,7 @@ COPY packages/cli/package.json ./packages/cli/
 COPY packages/sdk/package.json ./packages/sdk/
 COPY packages/server/package.json ./packages/server/
 COPY packages/postgresdb/package.json ./packages/postgresdb/
+COPY packages/control/package.json ./packages/control/
 
 # Use hoisted node_modules layout so devDep binaries (e.g. tsup) are resolvable
 RUN echo "node-linker=hoisted" > .npmrc
@@ -27,9 +28,11 @@ COPY packages/cli ./packages/cli
 COPY packages/sdk ./packages/sdk
 COPY packages/server ./packages/server
 COPY packages/postgresdb ./packages/postgresdb
+COPY packages/control ./packages/control
 
 # Build postgresdb first (server depends on it)
 RUN pnpm --filter @naturali/engine-postgresdb build
+RUN pnpm --filter @naturali/control build
 
 # Build SDK and CLI for smoke tests
 RUN pnpm --filter @naturali/engine-sdk build
@@ -82,6 +85,7 @@ RUN npm install -g pnpm@12.30.1
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/server/package.json ./packages/server/
 COPY packages/postgresdb/package.json ./packages/postgresdb/
+COPY packages/control/package.json ./packages/control/
 
 # Install production dependencies only (skip lifecycle scripts like husky)
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts
@@ -90,6 +94,7 @@ RUN pnpm install --frozen-lockfile --prod --ignore-scripts
 COPY --from=builder /app/packages/app/dist ./packages/app/dist
 COPY --from=builder /app/packages/server/dist ./packages/server/dist
 COPY --from=builder /app/packages/postgresdb/dist ./packages/postgresdb/dist
+COPY --from=builder /app/packages/control/dist ./packages/control/dist
 
 # Directory where uploaded files are persisted
 ENV FILES_STORAGE_DIR=/data/files

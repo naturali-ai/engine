@@ -14,6 +14,7 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
+import { lockForTransaction } from './advisoryLocks';
 import { type Transaction } from './dbTransaction';
 import { discardTasksOfEvals } from './evaluationQueue';
 import { discardProjectEvents } from './eventOutbox';
@@ -527,6 +528,14 @@ export const forceDeleteProjectWithDependents = async (args: {
   );
 
   await db.sequelize.transaction(async (transaction) => {
+    // Before anything is deleted: an observation written between the deletes
+    // of its own table and of its stream's would fail the second.
+    await lockForTransaction({
+      sequelize: db.sequelize,
+      transaction,
+      namespace: 'projectDeletion',
+      id: projectId,
+    });
     await db.sequelize.query('SELECT set_config(:setting, :projectId, true)', {
       replacements: {
         setting: DELETING_PROJECT_SETTING,

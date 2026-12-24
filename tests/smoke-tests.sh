@@ -7287,6 +7287,39 @@ if [ "$LDG_BALANCE" != "5.00" ]; then
 fi
 echo "Ledgers: transfer once by external_ref, floor refusal, balance: OK"
 
+echo "=== Observations ==="
+OBS_RESP=$($NATURALI_ENGINE_CLI create-observation --project_id "$PROJECT_PUBLIC_ID" --subject sku:smoke \
+  --name stock.on-hand --value 4 --observed_at 2026-01-02T03:04:05Z --idempotency_key smoke-count-1)
+OBS_ID=$(printf '%s\n' "$OBS_RESP" | jq -r '.id')
+if ! printf '%s\n' "$OBS_RESP" | jq -e '.value == 4 and .stream_seq == 1 and (.value_commitment | startswith("sha256s:"))' >/dev/null 2>&1; then
+  echo "ERROR: create-observation did not return the reading" >&2
+  printf '%s\n' "$OBS_RESP" >&2
+  exit 1
+fi
+
+OBS_REPLAY=$($NATURALI_ENGINE_CLI create-observation --project_id "$PROJECT_PUBLIC_ID" --subject sku:smoke \
+  --name stock.on-hand --value 4 --observed_at 2026-01-02T03:04:05Z --idempotency_key smoke-count-1 | jq -r '.id')
+if [ "$OBS_REPLAY" != "$OBS_ID" ]; then
+  echo "ERROR: the same idempotency key should return observation $OBS_ID, got $OBS_REPLAY" >&2
+  exit 1
+fi
+
+if $NATURALI_ENGINE_CLI create-observation --project_id "$PROJECT_PUBLIC_ID" --subject sku:smoke \
+  --name stock.on-hand --value 5 --observed_at 2026-01-02T03:04:04Z > /dev/null 2>&1; then
+  echo "ERROR: a reading older than the last should be refused" >&2
+  exit 1
+fi
+
+$NATURALI_ENGINE_CLI create-observation --project_id "$PROJECT_PUBLIC_ID" --subject sku:smoke \
+  --name stock.on-hand --withdraws "$OBS_ID" --observed_at 2026-01-02T03:04:05Z > /dev/null
+OBS_WITHDRAWN=$($NATURALI_ENGINE_CLI list-observations --project_id "$PROJECT_PUBLIC_ID" --subject sku:smoke \
+  | jq -r --arg id "$OBS_ID" '[.data[] | select(.id == $id) | .withdrawn_by | startswith("obs_")] | tostring')
+if [ "$OBS_WITHDRAWN" != "[true]" ]; then
+  echo "ERROR: the withdrawn reading should name what withdrew it, got '$OBS_WITHDRAWN'" >&2
+  exit 1
+fi
+echo "Observations: recorded once by key, older reading refused, withdrawal: OK"
+
 echo "=== Actor spend bindings ==="
 $NATURALI_ENGINE_CLI put-ledger-account --ledger_id "$LDG_ID" --key revenue --min_balance null > /dev/null
 ASB_RESP=$($NATURALI_ENGINE_CLI create-actor-spend-binding --project_id "$PROJECT_PUBLIC_ID" \

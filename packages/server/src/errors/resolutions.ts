@@ -267,6 +267,14 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'Send the changed request under a new `idempotency_key`; repeating the original body under this key replays what it already names.',
   PLAYBOOK_VALIDATION_FAILED:
     'Fix every problem `meta.problems` lists and retry. `{{POST /playbooks/validate}}` answers the same check without writing.',
+  OBSERVATION_FUTURE:
+    'Check the clock of whatever measured it. Never replace `observed_at` with the time of sending: the age of a reading counts from when it was measured.',
+  OBSERVATION_OUT_OF_ORDER:
+    'Drop the reading: a later one is recorded. An observer that sends several readings of one `subject` and `name` sends them in the order they were measured.',
+  OBSERVATION_WITHDRAW_INVALID:
+    'List the readings of that `subject` and `name` with {{GET /observations}}, and withdraw the last one or record a new one.',
+  OBSERVATION_WITHDRAW_FORBIDDEN:
+    'Ask who made the observation to withdraw it, or record a reading of your own.',
   LEDGER_INSUFFICIENT_BALANCE:
     'Credit the source account first, or lower its `min_balance` with {{PUT /ledgers/{ledger_id}/accounts/{key}}}, then retry the transfer.',
   LEDGER_ACCOUNT_FROZEN:

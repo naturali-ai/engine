@@ -417,24 +417,20 @@ export const deleteProject = async (args: {
 
   const dependentCount = await countProjectDependents({ projectId });
 
-  if (dependentCount > 0) {
-    if (!args.force) {
-      throw new DomainError(
-        'PROJECT_HAS_DEPENDENTS',
-        `Project '${args.id}' has dependent resources and cannot be deleted.`
-      );
-    }
-
-    log(
-      'deleteProject: force-cascading id=%s dependents=%d',
-      args.id,
-      dependentCount
+  if (dependentCount > 0 && !args.force) {
+    throw new DomainError(
+      'PROJECT_HAS_DEPENDENTS',
+      `Project '${args.id}' has dependent resources and cannot be deleted.`
     );
+  }
 
-    await carryDeletedProjectRuns({ projectId });
+  log('deleteProject: id=%s dependents=%d', args.id, dependentCount);
+
+  await carryDeletedProjectRuns({ projectId });
+  // Whatever the count: a dependent may have been written since.
+  if (args.force) {
     await forceDeleteProjectWithDependents({ project, projectId });
   } else {
-    await carryDeletedProjectRuns({ projectId });
     await deleteProjectWithNonDependents({ project, projectId });
   }
 };

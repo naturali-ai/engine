@@ -57,6 +57,7 @@ const RESOURCE_OPERATIONS = {
   ledger_account: ['getLedgerAccount', 'listLedgerAccounts'],
   ledger_transfer: ['getLedgerTransfer', 'listLedgerTransfers'],
   metadata_schema: ['getMetadataSchema', 'listMetadataSchemas'],
+  observation: ['getObservation', 'listObservations'],
   model_route: ['getModelRoute', 'listModelRoutes'],
   actor_auth_static_code: ['getStaticCode', 'listStaticCodes'],
   oauth_client: ['getOauthClient', 'listOauthClients'],

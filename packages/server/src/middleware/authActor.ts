@@ -18,6 +18,7 @@ export const resolveActorToken = async (args: {
     authUser: {
       oauthProjectPublicId: projectPublicId,
       actor: actorId,
+      principalKind: 'agent',
       terms: {
         pinned: projectPublicId,
         grant: actorGrant({ actorToken: actorTokenId, actor: actorId }),

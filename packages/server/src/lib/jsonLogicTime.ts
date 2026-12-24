@@ -43,10 +43,14 @@ const hasValidFields = (match: RegExpExecArray): boolean => {
   return hasValidDate(match) && hasValidClock(match);
 };
 
+/** The epoch ms of an ISO 8601 time with a UTC offset; `NaN` for any other. */
+export const parseIsoTime = (value: unknown): number => {
+  const match = typeof value === 'string' ? ISO_TIME.exec(value) : null;
+  return match && hasValidFields(match) ? Date.parse(match[0]) : NaN;
+};
+
 const readTime = (args: { operator: string; value: unknown }): number => {
-  const match =
-    typeof args.value === 'string' ? ISO_TIME.exec(args.value) : null;
-  const time = match && hasValidFields(match) ? Date.parse(match[0]) : NaN;
+  const time = parseIsoTime(args.value);
   if (!Number.isFinite(time)) {
     throw new Error(
       `${args.operator} needs an ISO 8601 time with a UTC offset, got ${JSON.stringify(args.value) ?? 'undefined'}.`

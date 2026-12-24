@@ -40,7 +40,13 @@ export const claimIdempotencyKey = async <Created, Replayed>(args: {
 export const idempotencyKeyReused = (args: {
   idempotencyKey: string;
   claimedBy:
-    'run' | 'generation' | 'message' | 'task' | 'transition' | 'transfer';
+    | 'run'
+    | 'generation'
+    | 'message'
+    | 'observation'
+    | 'task'
+    | 'transition'
+    | 'transfer';
 }): DomainError => {
   return new DomainError(
     'IDEMPOTENCY_KEY_REUSED',

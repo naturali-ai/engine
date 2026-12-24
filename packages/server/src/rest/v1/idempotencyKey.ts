@@ -27,6 +27,13 @@ const parseKey = (args: { raw: unknown; source: string }) => {
       `${args.source} must be at most ${IDEMPOTENCY_KEY_MAX_LENGTH} characters.`
     );
   }
+  // The column holds neither, and would store another key in its place.
+  if (args.raw.includes('\0') || !args.raw.isWellFormed()) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      `${args.source} must have no null character and no half of a surrogate pair.`
+    );
+  }
   return args.raw;
 };
 

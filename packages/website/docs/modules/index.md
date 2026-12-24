@@ -33,6 +33,7 @@ Project-scoped data and semantic search.
 - [Knowledge](./knowledge.md) — unified search across documents and memory entries
 - [Memories](./memories.md) — durable context stores for agents
 - [Metadata Schemas](./metadata-schemas.md) — the structure a resource's metadata must satisfy
+- [Observations](./observations.md) — what somebody measured, in order, never edited
 
 ## Agents & Conversations
 

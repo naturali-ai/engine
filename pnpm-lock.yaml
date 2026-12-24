@@ -496,6 +496,9 @@ importers:
       '@aws-sdk/credential-providers':
         specifier: ^3.1196.0
         version: 3.1196.0
+      '@naturali/control':
+        specifier: workspace:*
+        version: link:../control
       '@naturali/engine-postgresdb':
         specifier: workspace:*
         version: link:../postgresdb
