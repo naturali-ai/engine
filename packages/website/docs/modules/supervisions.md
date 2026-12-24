@@ -1,5 +1,5 @@
 ---
-description: "Keep one subject under closed-loop control: decide by what was observed, act, confirm the effect, and record every decision."
+description: 'Keep one subject under closed-loop control: decide by what was observed, act, confirm the effect, and record every decision.'
 ---
 
 import Tabs from '@theme/Tabs';
@@ -48,6 +48,8 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `state` | string | Where it is in the state machine of its kind |
 | `status` | string \| null | What the last decision said; `null` before the first |
 | `open_action` | integer \| null | The generation that decided the action nobody has confirmed or settled |
+| `pending_action` | object \| null | The action [to be done now](#doing-the-action): `{ generation, action, until }` |
+| `needs_person` | object \| null | Why it [waits for a person](#calling-a-person): `{ reason, since }` |
 | `memory` | object | What the kind remembers from one decision to the next |
 | `head` | string | The digest of the last record |
 | `next_wake_at` | string \| null | When its next deadline falls |
@@ -208,6 +210,62 @@ It answers the record: `record.record.decision` has the `status` and the `reason
 
 No refusal leaves a record.
 
+### Previewing an event
+
+[`POST /api/v1/supervisions/{supervision_id}/preview`](/docs/api/supervisions/preview-supervision-event) answers what an event of yours would decide now: the `decision`, the `action`, the `memory` it would leave and the observations it would read, by id and never by value. The event has no `id`, and nothing is recorded. It takes the role the event takes, and another permission. A preview is no promise: the event decides again, by what was observed until then.
+
+### Doing the action
+
+Who executes works from `pending_action`, never from a notice or from an old record. This lists what is to be done:
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine list-supervisions --project-id "$PROJECT_ID" --pending-action true
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.supervisions.listSupervisions({
+  query: { project_id: PROJECT_ID, pending_action: true },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl "https://api.example.com/api/v1/supervisions?project_id=$PROJECT_ID&pending_action=true" \
+  -H "Authorization: Bearer <token>"
+```
+
+</TabItem>
+</Tabs>
+
+`pending_action` is there only while the action may still be done. It goes when the effect is confirmed, a person settles it, `until` passes, or a [stop](#stopping-every-action) is made after it was decided, and releasing the stop brings none back.
+
+1. Read the supervision right before you write, and do only what `pending_action` says.
+2. Do each `(id, generation)` once, and let the target refuse a `generation` lower than the last it saw.
+3. Where the effect is observed, the observation carries `causation` `supervision:<id>:<generation>`, which is how the kind knows whose effect it is.
+
+An action nobody confirms until its deadline calls a person.
+
+### Calling a person
+
+`needs_person` says why a supervision waits for somebody, so that nobody depends on having seen a notice. `?needs_person=true` lists them.
+
+| Why | Since | Until |
+| --- | --- | --- |
+| A decision with the status `REVIEW` | That decision | It changes state or what is open, or decides anything but to wait |
+| The clock can decide nothing from the data (`CONTROL_INVALID`) | The first time in a row | The clock decides again |
+| A stop holds what it would do (`HELD`) | The first time in a row | The clock decides again, once the stop is released |
+
+A review is said before the other two. A kind that calls people by another status than `REVIEW` is not listed here.
+
 ### Closing
 
 An event of `type` `close` ends a supervision, sent by a provisioner. It is a record like any other. A supervision with an open action is not closed (`409 SUPERVISION_INTERVENTION_OPEN`): confirm or settle the action first. A closed one takes no other event, and its subject is free for another.
@@ -218,9 +276,57 @@ An event of `type` `close` ends a supervision, sent by a provisioner. It is a re
 
 Several stops may be active, and one is enough to hold. Anyone with the permission stops; only a person signed in as themselves [releases](/docs/api/supervisions/release-action-stop) one (`403 SUPERVISION_ROLE_FORBIDDEN`).
 
+### Reading and proving the history
+
+[`GET /api/v1/supervisions/{supervision_id}/records`](/docs/api/supervisions/list-supervision-records) returns the records in the order they were decided. `after` skips up to a `generation`, so a reader goes on from the last one it has.
+
+[`GET /api/v1/supervisions/{supervision_id}/audit`](/docs/api/supervisions/audit-supervision) takes every decision again, from the recorded evidence and by the same rule. `verified` is `true` when all gave the same; `diverged` names the first record that does not hold. It proves that the rule gives these decisions for this evidence, not that the evidence is true. It reads the whole history in one request: export a long one.
+
+[`GET /api/v1/supervisions/{supervision_id}/export`](/docs/api/supervisions/export-supervision) streams all that an audit needs, as NDJSON: a header, then one record a line. Whoever keeps the file proves the decisions later without this server, with the audit in `packages/control` of the engine's repository.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine export-supervision --supervision-id "$SUPERVISION_ID" > supervision.ndjson
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.supervisions.exportSupervision({
+  path: { supervision_id: SUPERVISION_ID },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl "https://api.example.com/api/v1/supervisions/$SUPERVISION_ID/export" \
+  -H "Authorization: Bearer <token>" > supervision.ndjson
+```
+
+</TabItem>
+</Tabs>
+
+Then, in the repository:
+
+```bash
+node packages/control/dist/audit.mjs supervision.ndjson
+```
+
+With `after`, the export has the header of now and only the records that came later. Put them after the ones you kept, under the new header:
+
+```bash
+{ head -n 1 new.ndjson; tail -n +2 kept.ndjson; tail -n +2 new.ndjson; } > supervision.ndjson
+```
+
 ### Events
 
-`supervisions.decided` fires for every record. Its `data` is a notice: `id`, `project_id`, `generation`, `digest` and `status`, never the input or the action. It may arrive late or twice, so it is never an order: read the supervision before acting on it.
+`supervisions.decided` fires for every record. Its `data` is a notice: `id`, `project_id`, `generation`, `digest` and `status`, never the input or the action. It may arrive late or twice, so it is never an order: [the action to be done](#doing-the-action) is in the supervision.
 
 ### Deleting
 
@@ -229,4 +335,5 @@ There is no route that deletes a supervision, a record, a kind or a stop. Deleti
 ## Access Rules
 
 - A supervision, a kind and a stop are `srn:project/<project>/supervision/<id>`, `…/supervision_kind/<id>` and `…/action_stop/<id>`.
-- Whoever may read a supervision reads its config and its memory.
+- Whoever may read a supervision reads its config, its memory and its pending action.
+- Whoever may list its records reads what was sent, by whom, and every action. Whoever may export it reads, besides, the value of each observation it was decided by.

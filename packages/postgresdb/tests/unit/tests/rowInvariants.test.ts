@@ -70,6 +70,7 @@ type Row = Partial<{
   wakeAt: string | null;
   acts: boolean;
   settles: boolean;
+  actionUntil: string;
   projectId: number;
   supervisionId: string;
   memory: object;
@@ -84,8 +85,9 @@ type Supervision = Awaited<ReturnType<typeof openSupervision>>;
 const append = async (supervision: Supervision, row: Row = {}) => {
   await supervision.reload();
   const next = supervision.generation + 1;
-  const { eventId, ...said } = {
+  const { eventId, actionUntil, ...said } = {
     eventId: null,
+    actionUntil: null,
     generation: next,
     recordGeneration: next,
     prev: supervision.head,
@@ -127,6 +129,7 @@ const append = async (supervision: Supervision, row: Row = {}) => {
     memory: said.memory,
     salts: {},
     settles: said.settles,
+    actionUntil,
   });
   return supervision.reload();
 };
@@ -394,6 +397,9 @@ describe('a row starts', () => {
       lastEvaluatedAt: later(9),
       lastActionGeneration: 7,
       lastSettleGeneration: 7,
+      actionUntil: later(9),
+      reviewGeneration: 7,
+      stuckGeneration: 7,
       held: true,
       nextWakeAt: later(9),
       seenByClock: { stream: 7 },
@@ -408,6 +414,9 @@ describe('a row starts', () => {
       lastEvaluatedAt: new Date(START),
       lastActionGeneration: null,
       lastSettleGeneration: null,
+      actionUntil: null,
+      reviewGeneration: null,
+      stuckGeneration: null,
       held: false,
       nextWakeAt: new Date(START),
       closedAt: null,
@@ -621,6 +630,9 @@ describe('a supervision follows its records', () => {
     { nextWakeAt: null },
     { closedAt: later(1) },
     { held: true },
+    { actionUntil: later(1) },
+    { reviewGeneration: 1 },
+    { stuckGeneration: 1 },
     { generation: 1 },
     { wakeAttemptedAt: later(1), head: 'other' },
   ])('and nobody else writes %j', async (change) => {
@@ -722,6 +734,89 @@ describe('what wakes a supervision', () => {
     expect(supervision.held).toBe(true);
     await append(supervision);
     expect(supervision.held).toBe(false);
+  });
+});
+
+describe('an action is to be done', () => {
+  const ordered = { state: 'ordered', entered_at: later(1), open_action: 1 };
+  const act = { acts: true, actionUntil: later(9), memory: ordered };
+
+  test('while the supervision stays where the action left it', async () => {
+    const supervision = await append(await openSupervision(), act);
+    expect(supervision.actionUntil).toEqual(new Date(later(9)));
+
+    await append(supervision, { memory: { ...ordered, tries: 2 } });
+    expect(supervision.actionUntil).toEqual(new Date(later(9)));
+  });
+
+  test.each([
+    { ...ordered, state: 'review' },
+    { ...ordered, entered_at: later(2) },
+    { ...ordered, open_action: 0 },
+  ])('and not once it is at %j', async (memory) => {
+    const supervision = await append(await openSupervision(), act);
+
+    expect((await append(supervision, { memory })).actionUntil).toBeNull();
+  });
+});
+
+describe('a person is needed', () => {
+  const FAILED = { status: 'CONTROL_INVALID' };
+  const actor = { eventId: 'actor' };
+  const inReview = { state: 'review', entered_at: later(1) };
+  const asked = { status: 'REVIEW', memory: inReview };
+
+  const review = async () => {
+    const supervision = await append(await openSupervision(), asked);
+    expect(supervision.reviewGeneration).toBe(1);
+    return supervision;
+  };
+
+  test('from a review on, whatever says only to wait', async () => {
+    const supervision = await review();
+    for (const status of ['WAIT', 'HELD', 'CONTROL_INVALID']) {
+      await append(supervision, { status, memory: inReview });
+      expect(supervision.reviewGeneration).toBe(1);
+    }
+    await append(supervision, asked);
+    expect(supervision.reviewGeneration).toBe(5);
+  });
+
+  test.each<[string, Row]>([
+    ['something else is decided', { status: 'OK', memory: inReview }],
+    ['it waits somewhere else', { memory: { state: 'judging' } }],
+    ['it is closed', { status: 'CLOSED', memory: inReview, type: 'close' }],
+  ])('until %s', async (_, row) => {
+    const supervision = await append(await review(), { ...actor, ...row });
+
+    expect(supervision.reviewGeneration).toBeNull();
+  });
+
+  test('while the clock cannot decide, since the first time', async () => {
+    const supervision = await append(await openSupervision());
+    await append(supervision, { ...actor, ...FAILED });
+    expect(supervision.stuckGeneration).toBeNull();
+
+    await append(supervision, FAILED);
+    await append(supervision, FAILED);
+    await append(supervision, { eventId: 'other' });
+    expect(supervision.stuckGeneration).toBe(3);
+
+    await append(supervision, { status: 'HELD' });
+    await append(supervision, { status: 'HELD' });
+    expect(supervision.stuckGeneration).toBe(6);
+
+    await append(supervision, FAILED);
+    expect(supervision.stuckGeneration).toBe(8);
+    await append(supervision);
+    expect(supervision.stuckGeneration).toBeNull();
+  });
+
+  test('and not once it is closed', async () => {
+    const supervision = await append(await openSupervision(), FAILED);
+    const end = { ...actor, type: 'close', status: 'CLOSED' };
+
+    expect((await append(supervision, end)).stuckGeneration).toBeNull();
   });
 });
 

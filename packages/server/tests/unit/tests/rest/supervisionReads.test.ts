@@ -1,0 +1,502 @@
+import { execFile } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+import { db } from 'src/db';
+import type { Response } from 'supertest';
+
+import {
+  createScopedPrincipal,
+  setupProjectWithUsers,
+} from '../../fixtures/bootstrap';
+import { decodeJwtClaims } from '../../fixtures/jwtClaims';
+import { pollFor } from '../../fixtures/poll';
+import {
+  conformanceKind,
+  createServiceKey,
+  sendAsHost,
+} from '../../fixtures/supervisions';
+import { authenticatedTestClient } from '../../testClient';
+
+const ACTIONS = [
+  'supervisions:PublishSupervisionKind',
+  'supervisions:CreateSupervision',
+  'supervisions:ListSupervisions',
+  'supervisions:GetSupervision',
+  'supervisions:SubmitSupervisionEvent',
+  'supervisions:PreviewSupervisionEvent',
+  'supervisions:ListSupervisionRecords',
+  'supervisions:AuditSupervision',
+  'supervisions:ExportSupervision',
+  'supervisions:CreateActionStop',
+  'supervisions:ReleaseActionStop',
+];
+
+const AUDIT_CLI = path.join(__dirname, '../../../../../control/dist/audit.mjs');
+
+type Answer = Pick<Response, 'body' | 'status' | 'text'>;
+
+const codeOf = ({ status, body }: Answer) => {
+  return { status, code: body.error?.code };
+};
+
+const CANCELLED = { outcome: 'cancelled', note: 'the supplier closed' };
+
+let seq = 0;
+
+/** The verdict of the audit that ships with the kernel, on a file alone. */
+const auditOutside = async (lines: string[]): Promise<string> => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'supervision-'));
+  const file = path.join(dir, 'supervision.ndjson');
+  await fs.writeFile(file, lines.join('\n'));
+  try {
+    return await new Promise((resolve) => {
+      execFile(process.execPath, [AUDIT_CLI, file], (_error, out, err) => {
+        resolve((out || err).trim());
+      });
+    });
+  } finally {
+    await fs.rm(dir, { recursive: true });
+  }
+};
+
+describe('Reading supervisions', () => {
+  let projectId: string;
+  let adminToken: string;
+  let noPermToken: string;
+  /** Provisions; Ana reviews. */
+  let ops: { token: string; id: string };
+  let ana: { token: string; id: string };
+  let meterKey: string;
+
+  const person = async (username: string, actions = ACTIONS) => {
+    const token = await createScopedPrincipal({
+      adminToken,
+      projectId,
+      username,
+      actions,
+    });
+    return { token, id: String(decodeJwtClaims(token).publicId) };
+  };
+
+  const post = async (
+    route: string,
+    body: object,
+    token = ops.token
+  ): Promise<Answer> => {
+    return authenticatedTestClient(token).post(`/api/v1${route}`).send(body);
+  };
+
+  const get = async (
+    route: string,
+    query: object = {},
+    token = ops.token
+  ): Promise<Answer> => {
+    return authenticatedTestClient(token).get(`/api/v1${route}`).query(query);
+  };
+
+  const done = async (answer: Promise<Answer>) => {
+    const { status, body } = await answer;
+    expect({ ok: status < 300, error: body.error }).toEqual({ ok: true });
+    return body;
+  };
+
+  beforeAll(async () => {
+    const setup = await setupProjectWithUsers({
+      prefix: 'supervisionreads',
+      policyActions: ACTIONS,
+    });
+    ({ projectId, adminToken } = setup);
+    noPermToken = setup.noPermToken as string;
+    ops = await person('supreadsops');
+    ana = await person('supreadsana');
+    const { key } = await createServiceKey({
+      adminToken,
+      projectId,
+      service: 'meter',
+    });
+    meterKey = key;
+    const content = conformanceKind('restock');
+    await done(post('/supervision-kinds', { project_id: projectId, content }));
+  }, 60_000);
+
+  /** A store with one item left, so the next tick orders 19 of them. */
+  const lowStore = async (config: object = {}) => {
+    seq += 1;
+    const subject = `store:${seq}`;
+    const { id } = await done(
+      post('/supervisions', {
+        project_id: projectId,
+        kind: { key: 'restock', version: 1 },
+        config: {
+          subject,
+          min: 5,
+          restock_level: 10,
+          target: 20,
+          lead_time: 3600,
+          max_silence: 600,
+          roles: {
+            meter: [{ type: 'service', id: 'meter' }],
+            buyer: [{ type: 'service', id: 'buyer' }],
+            reviewer: [{ type: 'user', id: ana.id }],
+            provisioner: [{ type: 'user', id: ops.id }],
+          },
+          ...config,
+        },
+      })
+    );
+    await done(
+      post(
+        '/observations',
+        {
+          project_id: projectId,
+          subject,
+          name: 'stock.level',
+          value: { qty: 1 },
+          observed_at: new Date().toISOString(),
+        },
+        meterKey
+      )
+    );
+    return { id: id as string, subject };
+  };
+
+  const read = async (id: string) => {
+    return done(get(`/supervisions/${id}`));
+  };
+
+  const settle = async (id: string, expected_generation: number) => {
+    seq += 1;
+    const event = {
+      id: `settle-${seq}`,
+      type: 'settle',
+      input: CANCELLED,
+    };
+    const sent = { event, expected_generation };
+    return done(post(`/supervisions/${id}/events`, sent, ana.token));
+  };
+
+  const stop = async (): Promise<string> => {
+    const body = { project_id: projectId, reason: 'wrong prices' };
+    return (await done(post('/action-stops', body))).id;
+  };
+  const release = (id: string) => {
+    return done(post(`/action-stops/${id}/release`, {}));
+  };
+
+  /** Which of the two filters answer the supervision, by the value asked. */
+  const listedAs = async (subject: string) => {
+    const found = async (filter: string) => {
+      const { data } = await done(
+        get('/supervisions', { subject, [filter]: 'true' })
+      );
+      const { data: others } = await done(
+        get('/supervisions', { subject, [filter]: 'false' })
+      );
+      expect(data.length + others.length).toBe(1);
+      return data.length === 1;
+    };
+    return {
+      pending: await found('pending_action'),
+      person: await found('needs_person'),
+    };
+  };
+
+  describe('what is to be done', () => {
+    test('an action, from its decision until it is stopped for good', async () => {
+      const { id, subject } = await lowStore();
+      expect(await read(id)).toMatchObject({
+        pending_action: null,
+        needs_person: null,
+      });
+
+      const { record } = await sendAsHost({ id });
+      const { evaluated_at } = record.record;
+      expect((await read(id)).pending_action).toEqual({
+        generation: 1,
+        action: record.action,
+        until: new Date(Date.parse(evaluated_at) + 3_600_000).toISOString(),
+      });
+      expect(await listedAs(subject)).toEqual({ pending: true, person: false });
+
+      await release(await stop());
+      expect(await read(id)).toMatchObject({
+        pending_action: null,
+        open_action: 1,
+      });
+      expect(await listedAs(subject)).toEqual({
+        pending: false,
+        person: false,
+      });
+    });
+
+    test('nothing past the deadline, and then a person until they answer', async () => {
+      const { id, subject } = await lowStore({ lead_time: 1 });
+      await sendAsHost({ id });
+      const late = await pollFor({
+        read: () => {
+          return read(id);
+        },
+        pick: (each) => {
+          return each.pending_action === null ? each : undefined;
+        },
+      });
+      expect(late).toMatchObject({ state: 'ordered', needs_person: null });
+      expect((await listedAs(subject)).pending).toBe(false);
+
+      const { record } = await sendAsHost({ id });
+      const called = {
+        reason: 'delivery_overdue',
+        since: record.record.evaluated_at,
+      };
+      expect((await read(id)).needs_person).toEqual(called);
+      const again = (await sendAsHost({ id })).record.record;
+      expect(again.decision.status).toBe('WAIT');
+      expect((await read(id)).needs_person).toEqual(called);
+      expect(await listedAs(subject)).toEqual({ pending: false, person: true });
+
+      await settle(id, 3);
+      expect((await read(id)).needs_person).toBeNull();
+    });
+
+    test('a person while a stop holds it', async () => {
+      const { id } = await lowStore();
+      const stopId = await stop();
+      const { record } = await sendAsHost({ id });
+      expect(await read(id)).toMatchObject({
+        pending_action: null,
+        needs_person: { reason: 'stopped', since: record.record.evaluated_at },
+      });
+
+      await release(stopId);
+      await sendAsHost({ id });
+      expect(await read(id)).toMatchObject({
+        pending_action: { generation: 2 },
+        needs_person: null,
+      });
+    });
+
+    test('400 for a filter that is neither true nor false', async () => {
+      const answer = await get('/supervisions', { needs_person: 'maybe' });
+      expect(codeOf(answer)).toEqual({
+        status: 400,
+        code: 'VALIDATION_FAILED',
+      });
+    });
+  });
+
+  describe('a preview', () => {
+    const preview = (id: string, event: object, token = ana.token) => {
+      return post(`/supervisions/${id}/preview`, { event }, token);
+    };
+    const settled = { type: 'settle', input: CANCELLED };
+
+    const overdue = async () => {
+      const { id } = await lowStore({ lead_time: 1 });
+      await sendAsHost({ id });
+      await pollFor({
+        read: async () => {
+          return (await sendAsHost({ id })).record.record.decision.status;
+        },
+        pick: (status) => {
+          return status === 'REVIEW' || undefined;
+        },
+      });
+      return id;
+    };
+
+    test('decides as the event will, and changes nothing', async () => {
+      const id = await overdue();
+      const before = await read(id);
+
+      const { body, status } = await preview(id, settled);
+
+      expect(status).toBe(200);
+      expect(await read(id)).toEqual(before);
+      const { record } = await settle(id, before.generation);
+      const { action_commitment: _none, ...decision } = record.record.decision;
+      expect(body.decision).toEqual({
+        ...decision,
+        wake_at: expect.any(String),
+      });
+      expect(body.action).toBeNull();
+      expect({ ...body.memory, entered_at: null }).toEqual({
+        ...record.memory,
+        entered_at: null,
+      });
+    });
+
+    test('names the readings and never says their value', async () => {
+      const id = await overdue();
+      const { body } = await preview(id, settled);
+
+      expect(body.inputs[0].candidates).toEqual([
+        { observation_id: expect.stringMatching(/^obs_/), withdrawn_by: null },
+      ]);
+      expect(JSON.stringify(body.inputs)).not.toContain('"qty"');
+    });
+
+    test('answers while an event is being decided', async () => {
+      const id = await overdue();
+      await db.sequelize.transaction(async (transaction) => {
+        await db.Supervision.findOne({
+          where: { publicId: id },
+          lock: true,
+          transaction,
+        });
+        expect((await preview(id, settled)).status).toBe(200);
+      });
+    });
+
+    test('is refused where the event would be', async () => {
+      const id = await overdue();
+      const refused = async (event: object, token?: string) => {
+        return codeOf(await preview(id, event, token));
+      };
+      const forbidden = { status: 403, code: 'SUPERVISION_ROLE_FORBIDDEN' };
+      expect(await refused(settled, ops.token)).toEqual(forbidden);
+      expect(await refused({ type: 'tick' })).toEqual(forbidden);
+      expect(await refused({ type: 'settle', input: {} })).toEqual({
+        status: 400,
+        code: 'VALIDATION_FAILED',
+      });
+      const close = { type: 'close' };
+      expect(await refused(close, ops.token)).toEqual({
+        status: 409,
+        code: 'SUPERVISION_INTERVENTION_OPEN',
+      });
+
+      await settle(id, (await read(id)).generation);
+      const { generation } = await read(id);
+      const event = { id: 'end', ...close };
+      const sent = { event, expected_generation: generation };
+      await done(post(`/supervisions/${id}/events`, sent));
+      expect(await refused(settled)).toEqual({
+        status: 409,
+        code: 'SUPERVISION_CLOSED',
+      });
+    });
+  });
+
+  describe('the history', () => {
+    /** Orders, waits twice and waits again: four records. */
+    const lived = async () => {
+      const { id } = await lowStore();
+      for (let turn = 0; turn < 4; turn += 1) await sendAsHost({ id });
+      return id;
+    };
+    const exported = async (id: string, query: object = {}) => {
+      const { status, text } = await get(`/supervisions/${id}/export`, query);
+      expect(status).toBe(200);
+      return text.trimEnd().split('\n');
+    };
+    const generationsOf = (data: { generation: number }[]) => {
+      return data.map(({ generation }) => {
+        return generation;
+      });
+    };
+
+    test('is listed in order, from any generation on', async () => {
+      const id = await lived();
+      const route = `/supervisions/${id}/records`;
+      const first = await done(get(route, { limit: 3 }));
+      expect(generationsOf(first.data)).toEqual([1, 2, 3]);
+      const rest = { limit: 3, cursor: first.next_cursor };
+      expect(generationsOf((await done(get(route, rest))).data)).toEqual([4]);
+      const { data, next_cursor } = await done(get(route, { after: 2 }));
+      expect(generationsOf(data)).toEqual([3, 4]);
+      expect(next_cursor).toBeNull();
+      expect(first.data[0]).toMatchObject({
+        event: { id: null },
+        action: { order_qty: 19 },
+        record: { supervision_id: id },
+      });
+      for (const after of ['-1', '1.5', 'x', '2147483648']) {
+        expect(codeOf(await get(route, { after }))).toEqual({
+          status: 400,
+          code: 'VALIDATION_FAILED',
+        });
+      }
+    });
+
+    test('is verified here, and outside from the export alone', async () => {
+      const id = await lived();
+      const { generation, head } = await read(id);
+      expect(await done(get(`/supervisions/${id}/audit`))).toEqual({
+        verified: true,
+        diverged: null,
+        unverifiable: [],
+        generation,
+        head,
+      });
+      expect(await auditOutside(await exported(id))).toBe(
+        'verified: 4 generations'
+      );
+    });
+
+    test('is exported from where the last export ended', async () => {
+      const id = await lived();
+      const [, ...kept] = await exported(id);
+      await sendAsHost({ id });
+      const [header, ...added] = await exported(id, { after: 4 });
+
+      expect(added).toHaveLength(1);
+      expect(await auditOutside([header, ...kept, ...added])).toBe(
+        'verified: 5 generations'
+      );
+    });
+
+    test('says where it was altered behind the application', async () => {
+      const id = await lived();
+      await db.sequelize.transaction(async (transaction) => {
+        await db.sequelize.query(
+          `SET LOCAL session_replication_role = replica`,
+          { transaction }
+        );
+        await db.sequelize.query(
+          `UPDATE supervision_records SET action = '{"qty":900}'
+            WHERE generation = 1 AND supervision_id =
+              (SELECT id FROM supervisions WHERE public_id = :id)`,
+          { replacements: { id }, transaction }
+        );
+      });
+      const diverged = { at: 1, reason: 'input' };
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: false,
+        diverged,
+      });
+    });
+
+    test('of a new one is empty, and holds', async () => {
+      const { id } = await lowStore();
+      expect(await exported(id)).toHaveLength(1);
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: true,
+        generation: 0,
+      });
+    });
+  });
+
+  test('each route takes its own permission', async () => {
+    const { id } = await lowStore();
+    const reader = await person('supreadsreader', [
+      'supervisions:GetSupervision',
+    ]);
+    const event = { type: 'settle', input: { outcome: 'done' } };
+    const answers = (token: string) => {
+      return [
+        post(`/supervisions/${id}/preview`, { event }, token),
+        ...['records', 'audit', 'export'].map((name) => {
+          return get(`/supervisions/${id}/${name}`, {}, token);
+        }),
+      ];
+    };
+    for (const { status } of await Promise.all(answers(reader.token))) {
+      expect(status).toBe(403);
+    }
+    for (const { status } of await Promise.all(answers(noPermToken))) {
+      expect(status).toBe(404);
+    }
+  });
+});

@@ -1,5 +1,5 @@
 export { audit, type AuditVerdict } from './audit/audit';
-export type { AuditEntry, AuditHeader } from './audit/entry';
+export type { AuditEntry, AuditHeader, StoredObservation } from './audit/entry';
 export { commit, digest, genesis, requestDigest } from './digest';
 export {
   checkExpression,
@@ -25,6 +25,7 @@ export {
   digestObservation,
   type ObservationBody,
 } from './supervision/commitments';
+export { dueAt } from './supervision/decide';
 export { inputQueries, type InputQuery } from './supervision/inputs';
 export {
   recordDigest,

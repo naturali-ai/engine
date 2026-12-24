@@ -48,6 +48,16 @@ import { SupervisionKindVersion } from './SupervisionKindVersion';
         [Op.and]: [Sequelize.literal(`memory->>'open_action' <> '0'`)],
       },
     },
+    {
+      name: 'supervisions_project_id_needs_person_idx',
+      fields: ['project_id'],
+      where: {
+        [Op.or]: [
+          { review_generation: { [Op.ne]: null } },
+          { stuck_generation: { [Op.ne]: null } },
+        ],
+      },
+    },
   ],
   hooks: {
     beforeValidate: (instance: Supervision) => {
@@ -142,6 +152,18 @@ export class Supervision extends Model {
 
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare lastSettleGeneration: number | null;
+
+  /** `null` once the state the last action led to is left. */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare actionUntil: Date | null;
+
+  /** The record that called a person, until another answers it. */
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare reviewGeneration: number | null;
+
+  /** The first of the clock records in a row that could decide nothing. */
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare stuckGeneration: number | null;
 
   /** The last clock record was held by a stop. */
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })

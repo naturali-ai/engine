@@ -37,6 +37,26 @@
       "description": "Send an event to a supervision, or close it"
     },
     {
+      "operationId": "previewSupervisionEvent",
+      "action": "supervisions:PreviewSupervisionEvent",
+      "description": "See what a supervision would decide on an event, without recording it"
+    },
+    {
+      "operationId": "listSupervisionRecords",
+      "action": "supervisions:ListSupervisionRecords",
+      "description": "List the records of a supervision, with what was sent and decided"
+    },
+    {
+      "operationId": "auditSupervision",
+      "action": "supervisions:AuditSupervision",
+      "description": "Redo the history of a supervision and compare it with its records"
+    },
+    {
+      "operationId": "exportSupervision",
+      "action": "supervisions:ExportSupervision",
+      "description": "Export the records of a supervision, with the observations they read"
+    },
+    {
       "operationId": "createActionStop",
       "action": "supervisions:CreateActionStop",
       "description": "Stop every new action of the project's supervisions"

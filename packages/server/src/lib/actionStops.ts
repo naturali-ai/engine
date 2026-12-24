@@ -124,6 +124,20 @@ export const releaseStop = async (args: {
   return getActionStop({ id });
 };
 
+/** The active stop the transaction sees, or null. */
+export const activeStop = async (args: {
+  projectId: number;
+  transaction: Transaction;
+}): Promise<{ id: string } | null> => {
+  const { projectId, transaction } = args;
+  const row = await db.ActionStop.findOne({
+    where: { projectId, releasedAt: null },
+    order: [['id', 'ASC']],
+    transaction,
+  });
+  return row && { id: row.publicId };
+};
+
 /**
  * An active stop, or null, that no other can precede until the transaction
  * ends. False at once while one is being made: who decides never waits.
@@ -140,10 +154,5 @@ export const readStop = async (args: {
     id: projectId,
   });
   if (!held) return false;
-  const row = await db.ActionStop.findOne({
-    where: { projectId, releasedAt: null },
-    order: [['id', 'ASC']],
-    transaction,
-  });
-  return row && { id: row.publicId };
+  return activeStop({ projectId, transaction });
 };
