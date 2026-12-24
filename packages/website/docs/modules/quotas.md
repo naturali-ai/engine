@@ -119,7 +119,7 @@ A `triggers` quota caps how many [triggers](./triggers.md) exist, whatever their
 
 ### Channel enforcement
 
-A `channels` quota caps how many [channels](./channels.md) are `active`; a disabled one does not count. It takes `window: current`, is always `enforce` (`monitor` is `400`), and is `400` on a deployment that does not [build channels in](./channels.md#configuration).
+A `channels` quota caps how many [channels](./channels.md) are `active`; a disabled one does not count. It takes `window: current` and is always `enforce` (`monitor` is `400`).
 
 - **Checked before the provider is asked**: [`POST /api/v1/channels`](/docs/api/channels/create-channel), [`PATCH /api/v1/channels/{channel_id}`](/docs/api/channels/update-channel) turning a disabled channel on, a [formation](./formations.md) apply and a `builtin` tool cross one gate, before a credential is acquired. The count and the write are serialized per project and per organization, so concurrent writes never pass the limit.
 - **At the limit, refused** with `429 QUOTA_EXCEEDED`, `meta.used` beside `limit` and no `Retry-After`. Disabling or deleting a channel frees a slot. A project over a lowered limit keeps its active channels, and edits them.
