@@ -4,7 +4,7 @@ import type { PolicySets } from '../lib/iam';
 import { extractProjectIdsFromPolicies } from '../lib/policyProjectIds';
 import { isSrnId } from '../lib/srn';
 import { projectPathSrn, projectSrn, type SrnParent } from '../lib/srnNames';
-import { readSystemTagBags } from '../lib/systemTaggedRecords';
+import { readStepTagBags } from '../lib/systemTaggedRecords';
 
 export type IsAllowedFn = ((args: {
   projectPublicId: string;
@@ -12,7 +12,9 @@ export type IsAllowedFn = ((args: {
   resource?: string;
   resources?: string[];
   resourceType?: string;
-  /** The system tags of the resource's tagged nodes. */
+  /** The tags of the resource's tagged nodes. */
+  tagBags?: readonly Record<string, string>[];
+  /** The system tags of the same nodes, in the same order. */
   systemTagBags?: readonly Record<string, string>[];
   /** The action keys the check supplies (`tasks:Transition`). */
   context?: Record<string, string>;
@@ -94,8 +96,8 @@ const filterAccessibleProjects = async (args: {
     args.projectPublicIds ? { where: { publicId: args.projectPublicIds } } : {}
   );
   // The records the write names (its parent, its resource) are the check's
-  // `iam:SystemTag/<key>` bags, as a check on the stored record reads them.
-  const systemTagBags = await readSystemTagBags({
+  // tagged nodes, decided on their bags as a check on the stored record is.
+  const bags = await readStepTagBags({
     steps: [
       ...(args.resourceParent ? [args.resourceParent] : []),
       ...(args.resourceType
@@ -111,7 +113,7 @@ const filterAccessibleProjects = async (args: {
       projectPublicId: proj.publicId as string,
       action: args.action,
       resourceType: args.resourceType,
-      systemTagBags,
+      ...bags,
       context: args.context,
       ...scopingNames({
         projectPublicId: proj.publicId as string,
