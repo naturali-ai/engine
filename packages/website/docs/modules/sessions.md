@@ -36,7 +36,7 @@ Sessions are a top-level resource at `/sessions`. Each belongs to an [Agent](./a
 | `name`                   | string          | Optional display name                                                                                                                                    |
 | `actor_id`               | string \| null  | Optional public ID of the [Actor](./actors.md) linked on create (`actor_` prefix); `null` when none was supplied                                         |
 | `tags`                   | object          | Free-form key-value metadata                                                                                                                             |
-| `system_tags` | object | Keys only the platform writes; never accepted on a write — see [IAM — System tags](iam.md#system-tags) |
+| `system_tags` | object | Keys only the platform and an unrestricted credential write; the operator's keys are accepted on create and update — see [IAM — System tags](iam.md#system-tags) |
 | `auto_generate`          | boolean         | When `true`, saving a message automatically triggers LLM generation (default: `false`)                                                                   |
 | `message_delay_seconds`  | integer \| null | Debounce delay in seconds before the LLM is called after a user message. `null` means no delay (default).                                                |
 | `inactivity_ttl_seconds` | integer         | Seconds of inactivity before the session expires. `0` means never expires (default: `0`)                                                                 |

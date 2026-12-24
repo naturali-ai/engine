@@ -20,7 +20,7 @@ import {
 import { emptyPage } from 'src/lib/pagination';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import { principalFromAuthUser } from 'src/lib/principals';
-import { readTagBag, readTagQuery } from 'src/lib/tags';
+import { readTagBag, readTagQuery, type SystemTags } from 'src/lib/tags';
 
 import {
   type AuthenticatedContext,
@@ -31,7 +31,7 @@ import {
 import { resolveListScope } from './listScope';
 import { compileReadPolicy } from './readPolicy';
 import { makeItemRouteAuthorizer } from './resourceAccess';
-import { declareBodyTags } from './tagRoutes';
+import { declareBodyTags, readBodySystemTags } from './tagRoutes';
 
 const actorsRouter = new Router<Context>();
 
@@ -126,6 +126,7 @@ const performCreateActor = async (args: {
   body: CreateActorBody;
   agentDbId: number | undefined;
   chatDbId: number | undefined;
+  systemTags: SystemTags | undefined;
 }): Promise<{ status: 200 | 201; actor: unknown }> => {
   const instructions = args.body.instructions ?? null;
 
@@ -137,6 +138,7 @@ const performCreateActor = async (args: {
       instructions,
       agentId: args.agentDbId,
       chatId: args.chatDbId,
+      systemTags: args.systemTags,
       source: args.source,
     });
     return { status: result.created ? 201 : 200, actor: result.actor };
@@ -149,6 +151,7 @@ const performCreateActor = async (args: {
     instructions,
     agentId: args.agentDbId,
     chatId: args.chatDbId,
+    systemTags: args.systemTags,
     source: args.source,
   });
 
@@ -169,6 +172,10 @@ actorsRouter.post('/actors', async (ctx: Context) => {
   if (validationError) {
     throw new DomainError('VALIDATION_FAILED', validationError);
   }
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: 'actors:UpdateActorSystemTags',
+  });
 
   const targetProjectId = await resolveWriteProjectId({
     ctx,
@@ -189,6 +196,7 @@ actorsRouter.post('/actors', async (ctx: Context) => {
     body,
     agentDbId: resolved.agentId ?? undefined,
     chatDbId: resolved.chatId ?? undefined,
+    systemTags,
   });
 
   ctx.status = result.status;
@@ -205,6 +213,10 @@ actorsRouter.patch('/actors/:actor_id', async (ctx: Context) => {
   declareBodyTags(ctx);
   requireAuth(ctx);
   await actorAccess.authorizeWrite({ ctx, action: 'actors:UpdateActor' });
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: 'actors:UpdateActorSystemTags',
+  });
 
   const body = ctx.request.body as {
     name?: string;
@@ -223,6 +235,7 @@ actorsRouter.patch('/actors/:actor_id', async (ctx: Context) => {
     agentId: body.agent_id,
     chatId: body.chat_id,
     tags: readTagBag(body.tags),
+    systemTags,
     source: callerSource(ctx),
   });
 

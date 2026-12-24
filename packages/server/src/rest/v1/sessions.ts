@@ -41,7 +41,7 @@ import {
 } from './servedActor';
 import { sessionSubResourcesRouter } from './sessionSubResources';
 import { authorizeSharedUse } from './sharedAccess';
-import { declareBodyTags } from './tagRoutes';
+import { declareBodyTags, readBodySystemTags } from './tagRoutes';
 
 export const sessionsRouter = new Router<Context>();
 
@@ -161,6 +161,10 @@ sessionsRouter.post('/sessions', async (ctx: Context) => {
     message_delay_seconds?: number | null;
     max_context_messages?: number | null;
   };
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: 'agents:UpdateSessionSystemTags',
+  });
 
   // A credential confined to a grantee project opens the session there, on an
   // agent shared with it.
@@ -188,6 +192,7 @@ sessionsRouter.post('/sessions', async (ctx: Context) => {
     inactivityTtlSeconds: body.inactivity_ttl_seconds,
     messageDelaySeconds: body.message_delay_seconds,
     maxContextMessages: readMaxContextMessages(body.max_context_messages),
+    systemTags,
   });
 
   ctx.status = 201;
@@ -268,6 +273,10 @@ sessionsRouter.get('/sessions/:session_id', async (ctx: Context) => {
 
 sessionsRouter.patch('/sessions/:session_id', async (ctx: Context) => {
   const { agentId } = await checkSessionAccess(ctx, 'agents:UpdateSession');
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: 'agents:UpdateSessionSystemTags',
+  });
 
   const body = ctx.request.body as {
     name?: string | null;
@@ -292,6 +301,7 @@ sessionsRouter.patch('/sessions/:session_id', async (ctx: Context) => {
     inactivityTtlSeconds: body.inactivity_ttl_seconds,
     messageDelaySeconds: body.message_delay_seconds,
     maxContextMessages: readMaxContextMessages(body.max_context_messages),
+    systemTags,
   });
 });
 

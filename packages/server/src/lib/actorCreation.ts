@@ -9,6 +9,7 @@ import {
 } from './actorIdentityStore';
 import { actorIncludes, type ActorRow, actors, mapActor } from './actors';
 import type { Transaction } from './dbTransaction';
+import type { SystemTags } from './tags';
 import { isUniqueViolation } from './uniqueViolation';
 
 const log = createDebug('naturali-engine:actors');
@@ -21,6 +22,8 @@ type NewActor = {
   chatId?: number | null;
   /** Set on the actor only when this call creates it. */
   tags?: Record<string, string>;
+  /** The operator's keys, set only when this call creates it. */
+  systemTags?: SystemTags;
 };
 
 /** Inserts the actor and, for an `external_id`, links it as an identity. */
@@ -39,6 +42,7 @@ const insertActor = async (args: {
       agentId: args.actor.agentId ?? null,
       chatId: args.actor.chatId ?? null,
       ...(args.actor.tags ? { tags: args.actor.tags } : {}),
+      ...(args.actor.systemTags ? { systemTags: args.actor.systemTags } : {}),
     },
     { transaction: args.transaction }
   );

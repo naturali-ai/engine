@@ -38,6 +38,7 @@ import { requireMemoryStore } from './memoryStoreAccess';
 import { compileReadPolicy } from './readPolicy';
 import {
   declareBodyTags,
+  readBodySystemTags,
   registerTagRoutes,
   type TagAccess,
 } from './tagRoutes';
@@ -178,6 +179,10 @@ memoryStoresRouter.post('/memory-stores', async (ctx: Context) => {
   };
 
   const tags = readTagBag(body.tags);
+  const systemTags = await readBodySystemTags({
+    ctx,
+    action: 'memories:UpdateMemoryStoreSystemTags',
+  });
   const duplicateThreshold = readThreshold({
     value: body.duplicate_threshold,
     field: 'duplicate_threshold',
@@ -199,6 +204,7 @@ memoryStoresRouter.post('/memory-stores', async (ctx: Context) => {
     name: body.name,
     description: body.description,
     tags,
+    systemTags,
     duplicateThreshold,
     supersedeThreshold,
   });
@@ -218,6 +224,10 @@ memoryStoresRouter.put(
       memoryStorePublicId: ctx.params.memory_store_id,
       child: null,
       action: 'memories:UpdateMemoryStore',
+    });
+    const systemTags = await readBodySystemTags({
+      ctx,
+      action: 'memories:UpdateMemoryStoreSystemTags',
     });
 
     const body = ctx.request.body as {
@@ -249,6 +259,7 @@ memoryStoresRouter.put(
       name: body.name,
       description: body.description,
       tags: readNullableTagBag(body.tags),
+      systemTags,
       duplicateThreshold,
       supersedeThreshold,
     });

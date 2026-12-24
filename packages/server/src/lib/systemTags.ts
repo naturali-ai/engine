@@ -101,3 +101,22 @@ export const resolveOperatorSystemTags = (args: {
   );
   return assertTagBagLimits({ ...kept, ...args.incoming });
 };
+
+/**
+ * The `systemTags` column an update writes: the operator's keys its body
+ * carries replace the prefixed keys of `current`, as the `system-tags` `PUT`
+ * does; nothing when the body names none.
+ */
+export const systemTagsUpdate = (args: {
+  current: SystemTags | null | undefined;
+  incoming: SystemTags | undefined;
+}): { systemTags?: SystemTags } => {
+  if (args.incoming === undefined) return {};
+  return {
+    systemTags: resolveOperatorSystemTags({
+      current: args.current,
+      incoming: args.incoming,
+      merge: false,
+    }),
+  };
+};

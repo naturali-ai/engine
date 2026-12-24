@@ -454,8 +454,8 @@ describe('Collections', () => {
         key: 'k',
         body: { data: {}, system_tags: { owner: 'x' } },
       });
-      expect(response.status).toBe(400);
-      expect(response.body.error.code).toBe('VALIDATION_FAILED');
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe('FORBIDDEN');
     });
 
     test('stores a system-looking key as a tenant tag', async () => {

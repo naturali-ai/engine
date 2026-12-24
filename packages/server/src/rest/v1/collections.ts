@@ -36,7 +36,11 @@ import {
   writePreconditionOf,
 } from './helpers';
 import { resolveListScope } from './listScope';
-import { declareBodyTags, registerTagRoutes } from './tagRoutes';
+import {
+  declareBodyTags,
+  readBodySystemTags,
+  registerTagRoutes,
+} from './tagRoutes';
 
 const collectionsRouter = new Router<Context>();
 
@@ -173,11 +177,16 @@ collectionsRouter.put(
         ];
       },
     });
+    const systemTags = await readBodySystemTags({
+      ctx,
+      action: 'collections:UpdateCollectionItemSystemTags',
+    });
     const result = await putCollectionItem({
       collection,
       key: ctx.params.key,
       data: body.data,
       tags,
+      systemTags,
       expectedVersion: writePreconditionOf(ctx),
     });
     ctx.status = result.created ? 201 : 200;
@@ -197,11 +206,16 @@ collectionsRouter.patch(
       access: 'write',
       nextTags: tags,
     });
+    const systemTags = await readBodySystemTags({
+      ctx,
+      action: 'collections:UpdateCollectionItemSystemTags',
+    });
     ctx.body = await patchCollectionItem({
       collection,
       key: ctx.params.key,
       data: body.data,
       tags,
+      systemTags,
       expectedVersion: writePreconditionOf(ctx),
     });
   }

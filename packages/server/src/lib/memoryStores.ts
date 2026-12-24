@@ -4,7 +4,13 @@ import { emptyPage, paginatedList } from 'src/lib/pagination';
 import { registerResourceFieldMap } from 'src/lib/policyCompiler';
 import { makeResourceAccessor } from 'src/lib/resourceAccessor';
 import { projectSrn, rowSrn } from 'src/lib/srnNames';
-import { applyTagFilter, mergeTags, resourceTagCheck } from 'src/lib/tags';
+import { systemTagsUpdate } from 'src/lib/systemTags';
+import {
+  applyTagFilter,
+  mergeTags,
+  resourceTagCheck,
+  type SystemTags,
+} from 'src/lib/tags';
 
 import { projectScopeWhere } from './projectScope';
 
@@ -54,6 +60,7 @@ export const createMemoryStore = async (args: {
   name: string;
   description?: string;
   tags?: Record<string, string>;
+  systemTags?: SystemTags;
   duplicateThreshold?: number | null;
   supersedeThreshold?: number | null;
 }) => {
@@ -62,6 +69,7 @@ export const createMemoryStore = async (args: {
     name: args.name,
     description: args.description ?? null,
     tags: args.tags ?? null,
+    ...(args.systemTags && { systemTags: args.systemTags }),
     duplicateThreshold: args.duplicateThreshold ?? null,
     supersedeThreshold: args.supersedeThreshold ?? null,
   });
@@ -228,6 +236,7 @@ export const updateMemoryStore = async (args: {
   name?: string;
   description?: string | null;
   tags?: Record<string, string> | null;
+  systemTags?: SystemTags;
   duplicateThreshold?: number | null;
   supersedeThreshold?: number | null;
 }) => {
@@ -235,6 +244,13 @@ export const updateMemoryStore = async (args: {
     where: { publicId: args.id },
   });
   if (!memoryStore) return null;
+  Object.assign(
+    memoryStore,
+    systemTagsUpdate({
+      current: memoryStore.systemTags,
+      incoming: args.systemTags,
+    })
+  );
 
   if (args.name !== undefined) memoryStore.name = args.name;
   if (args.description !== undefined)

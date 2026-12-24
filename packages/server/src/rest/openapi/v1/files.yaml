@@ -118,6 +118,14 @@ paths:
             schema:
               type: object
               properties:
+                system_tags:
+                  description: >-
+                    Keys under the deployment's system tag prefix the file
+                    carries from its create, validated as the `system-tags`
+                    write validates them. Unrestricted credential only; any
+                    other is `403 FORBIDDEN`.
+                  allOf:
+                    - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
                 project_id:
                   x-naturali-engine-ref: projects
                   type: string
@@ -1299,6 +1307,13 @@ components:
         - content
       additionalProperties: false
       properties:
+        system_tags:
+          description: >-
+            Keys under the deployment's system tag prefix the file carries
+            from its create, validated as the `system-tags` write validates
+            them. Unrestricted credential only; any other is `403 FORBIDDEN`.
+          allOf:
+            - $ref: './tags.yaml#/components/schemas/SystemTagWrite'
         project_id:
           x-naturali-engine-ref: projects
           type: string

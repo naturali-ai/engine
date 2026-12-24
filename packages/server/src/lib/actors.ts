@@ -22,7 +22,8 @@ import {
 import { makeResourceAccessor } from './resourceAccessor';
 import { agentReferences } from './resourceReferences';
 import { rowSrn } from './srnNames';
-import { applyTagFilter, mergeTags } from './tags';
+import { systemTagsUpdate } from './systemTags';
+import { applyTagFilter, mergeTags, type SystemTags } from './tags';
 
 const log = createDebug('naturali-engine:actors');
 
@@ -250,6 +251,7 @@ export const updateActor = async (args: {
   agentId?: string | null;
   chatId?: string | null;
   tags?: Record<string, string>;
+  systemTags?: SystemTags;
 }) => {
   log('updateActor %o', args);
 
@@ -261,6 +263,10 @@ export const updateActor = async (args: {
     instructions: args.instructions,
     tags: args.tags,
   });
+  Object.assign(
+    updates,
+    systemTagsUpdate({ current: actor.systemTags, incoming: args.systemTags })
+  );
 
   const resolved = await resolveActorLinkedIds({
     agentId: args.agentId,

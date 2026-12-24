@@ -466,8 +466,8 @@ describe('Actors', () => {
         .patch(`/api/v1/actors/${actorId}`)
         .send({ system_tags: { owner: 'me' } });
 
-      expect(response.status).toBe(400);
-      expect(response.body.error.code).toBe('VALIDATION_FAILED');
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe('FORBIDDEN');
     });
 
     test('a tag value that is not a string is refused', async () => {

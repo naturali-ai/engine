@@ -251,7 +251,7 @@ export type WriteMemoryArgs = {
   content: string;
   sourceType?: MemorySource;
   tags?: Record<string, string> | null;
-  /** The platform's provenance keys; never a caller's. */
+  /** The platform's provenance keys, or the operator's (`readBodySystemTags`). */
   systemTags?: Record<string, string>;
   metadata?: Record<string, unknown> | null;
   /**

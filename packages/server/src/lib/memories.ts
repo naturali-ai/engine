@@ -18,7 +18,8 @@ import { paginatedList } from 'src/lib/pagination';
 import { registerResourceFieldMap } from 'src/lib/policyCompiler';
 import type { RequestPrincipal } from 'src/lib/principals';
 import { assertStorageQuota, contentBytes } from 'src/lib/quotaStorage';
-import { applyTagFilter } from 'src/lib/tags';
+import { systemTagsUpdate } from 'src/lib/systemTags';
+import { applyTagFilter, type SystemTags } from 'src/lib/tags';
 import {
   assertWritePrecondition,
   versionConflict,
@@ -259,6 +260,7 @@ export const updateMemory = async (args: {
   id: string;
   content?: string;
   tags?: Record<string, string> | null;
+  systemTags?: SystemTags;
   metadata?: Record<string, unknown> | null;
   /** `null`/absent states no precondition; see {@link readWritePrecondition}. */
   expectedVersion?: number | null;
@@ -320,6 +322,10 @@ export const updateMemory = async (args: {
   if (args.metadata !== undefined) {
     updates.metadata = args.metadata;
   }
+  Object.assign(
+    updates,
+    systemTagsUpdate({ current: entry.systemTags, incoming: args.systemTags })
+  );
 
   // A conditional `UPDATE`, never a read-then-write: the loser of a race
   // learns it lost from the statement's own row count rather than from a

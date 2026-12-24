@@ -272,7 +272,7 @@ export const createDocument = async (
     title?: string;
     metadata?: Record<string, unknown>;
     tags?: Record<string, string>;
-    /** The platform's provenance keys; never a caller's. */
+    /** The platform's provenance keys, or the operator's (`readBodySystemTags`). */
     systemTags?: SystemTags;
     chunkStrategy?: ChunkStrategy;
     chunkSize?: number;
@@ -392,6 +392,8 @@ export const updateDocument = async (
     pathWrite: PathWrite;
     metadata?: Record<string, unknown> | null;
     tags?: Record<string, string> | null;
+    /** The operator's keys (`readBodySystemTags`); see `systemTagsUpdate`. */
+    systemTags?: SystemTags;
     /** A restore's archived bag; see `tagsAfterUpdate`. */
     archivedTags?: Record<string, string> | null;
     chunkStrategy?: ChunkStrategy;

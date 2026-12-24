@@ -159,8 +159,8 @@ describe('conversation system tags', () => {
           system_tags: { conversation: 'conv_impostor' },
         });
 
-      expect(res.status).toBe(400);
-      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
     });
 
     test('a document update naming system_tags is refused', async () => {
@@ -173,8 +173,8 @@ describe('conversation system tags', () => {
         .patch(`/api/v1/documents/${created.body.id}`)
         .send({ system_tags: { actor: 'actor_impostor' } });
 
-      expect(res.status).toBe(400);
-      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
     });
 
     test('an actor create naming system_tags is refused', async () => {
@@ -186,8 +186,8 @@ describe('conversation system tags', () => {
           system_tags: { actor: 'actor_impostor' },
         });
 
-      expect(res.status).toBe(400);
-      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
     });
 
     test('tags have no reserved keys, and a system-looking one stays in tags', async () => {
