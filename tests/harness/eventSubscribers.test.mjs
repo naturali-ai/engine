@@ -53,7 +53,7 @@ const FOLLOWS = /(?<!\.)\bonEvent\(|\beventBus\.\w+\(/;
 const FOLLOWERS = {
   'lib/activity.ts': 'the live feed: a line of it starts no work',
   'lib/playbookExecutions.ts':
-    'a shortcut: the playbook sweep settles an execution whose run ended unheard',
+    'a shortcut: the queue item of a parked execution rereads its run, which settles it when the run ended unheard',
 };
 
 /** An emit with no write to commit with, and why. */

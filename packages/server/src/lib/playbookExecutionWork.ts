@@ -198,9 +198,6 @@ const resumeStarted = async (
   if (isParkedExecution(execution)) {
     return parkedUntil(await settleFromRun({ execution }));
   }
-  // A previous release claims an execution under a lease: one it holds is its own.
-  const lease = execution.leaseExpiresAt;
-  if (lease && lease.getTime() > Date.now()) return lease;
   log('runQueuedExecution: %s interrupted', execution.publicId);
   await settleExecution({
     executionId: execution.id as number,
