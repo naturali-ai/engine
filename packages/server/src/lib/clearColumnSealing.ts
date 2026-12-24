@@ -3,7 +3,6 @@ import { CLEAR_CREDENTIAL_COLUMNS } from '@naturali/engine-postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { loggableError } from './loggableError';
 import { sealValue } from './queuedSecrets';
 import { createScheduler } from './scheduler';
 
@@ -99,16 +98,7 @@ export const sealClearColumns = async (): Promise<number> => {
 const scheduler = createScheduler({
   log,
   defaultIntervalMs: 60 * 60 * 1000,
-  sweeps: [
-    async () => {
-      try {
-        return await sealClearColumns();
-      } catch (error) {
-        log('sealClearColumns failed %o', loggableError(error));
-        return 0;
-      }
-    },
-  ],
+  sweeps: [sealClearColumns],
 });
 
 export const startClearColumnSealingScheduler = scheduler.start;
