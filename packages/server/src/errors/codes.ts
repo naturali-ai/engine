@@ -460,7 +460,7 @@ export const ERROR_CODES = {
   IDENTITY_LAST: {
     httpStatus: 400,
     description:
-      "The identity is the actor's last; an actor keeps at least one.",
+      "The identity is the actor's last, and the unlink does not set `allow_last`.",
   },
   FORBIDDEN: {
     httpStatus: 403,

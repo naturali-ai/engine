@@ -79,7 +79,7 @@ An actor has sign-in identities, `<provider>:<id>` strings (`email:ada@example.c
 - [`GET /actors/{actor_id}/identities`](/docs/api/actors/list-actor-identities) lists them (`actors:ListActorIdentities`).
 - [`POST /actors/{actor_id}/identities`](/docs/api/actors/link-actor-identity) with `{ "identity": "<provider>:<id>" }` links one as the caller (`actors:LinkActorIdentity`): `201`, or `200` when the actor already holds it. An identity another actor of the project holds is `409 IDENTITY_ALREADY_LINKED`, whose message and `meta` name no actor.
 - An [OAuth connection with `link: true`](./oauth-connections.md#linking-an-identity) links the identity the provider proves.
-- [`DELETE /actors/{actor_id}/identities/{identity}`](/docs/api/actors/unlink-actor-identity) unlinks one (`actors:UnlinkActorIdentity`); the actor's last is `400 IDENTITY_LAST`. Unlinking the identity that is its `external_id` clears `external_id`.
+- [`DELETE /actors/{actor_id}/identities/{identity}`](/docs/api/actors/unlink-actor-identity) unlinks one (`actors:UnlinkActorIdentity`); the actor's last is `400 IDENTITY_LAST` unless `allow_last=true`, which also asks `actors:UnlinkLastActorIdentity`. An actor with no identity keeps its data and is reached by its id; no sign-in finds it until one is linked, so set it only for an actor nobody signs in as. Unlinking the identity that is its `external_id` clears `external_id`.
 
 [Deleting the actor](#deleting-an-actor) deletes its identities.
 
