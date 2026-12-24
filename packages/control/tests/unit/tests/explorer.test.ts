@@ -112,7 +112,6 @@ describe('the explorer', () => {
       'a time of its own',
       { [ROW]: { '==': ['2026-01-01T00:00:00.000Z', 'x'] } },
     ],
-    ['the age of', { [`${INPUT}/age_from`]: 'observed' }],
     [
       'a revision',
       { [`${INPUT}/observation/revision`]: { var: 'event.input.r' } },
@@ -394,6 +393,7 @@ describe('the explorer', () => {
     (seed) => {
       walkBoth({ ...restock(), stops: true }, seed);
       walkBoth({ ...restock(), world: ANY_COUNT }, seed);
+      walkBoth(restock({ remove: ['/inputs/0/max_age'] }), seed);
       walkBoth(fourEyes(), seed);
     },
     60_000
@@ -444,7 +444,8 @@ describe('the explorer', () => {
     expect(explore({ ...restock(), world }).broken?.what).toBe('left out');
   }, 60_000);
 
-  test.each([1, 2, 3])(
+  // Few walks record, after a settle, a count from before it, and let it age.
+  test.each([1, 2, 3, 11, 18, 21])(
     'reads one name from the settle on, and by its age (%i)',
     (seed) => {
       const { kind } = restock();

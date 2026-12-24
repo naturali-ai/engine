@@ -178,9 +178,8 @@ const deadlineOf = (
   input: KindInput,
   observation: Observation
 ): string | null => {
-  const { max_age: seconds, age_from } = input;
-  const { observed_at, recorded_at, valid_until } = observation;
-  const time = age_from === 'observed' ? observed_at : recorded_at;
+  const { max_age: seconds } = input;
+  const { observed_at: time, valid_until } = observation;
   const aged =
     seconds === undefined ? undefined : addSeconds({ time, seconds });
   return earliest([valid_until, aged]);
@@ -217,10 +216,12 @@ const viewOf = ({ observation, status, deadline }: Reading): JsonObject => {
   };
 };
 
-/** The last recorded first. The id settles a tie, so any order answers the same. */
-const byRecorded = (left: Observation, right: Observation): number => {
+/** The last observed first. The id settles a tie, so any order answers the same. */
+const byObserved = (left: Observation, right: Observation): number => {
+  // Two times are as long, so the pair compares as the first, then the second.
   const keys = (observation: Observation) => {
-    return [observation.recorded_at, observation.observation_id];
+    const { observed_at, recorded_at, observation_id } = observation;
+    return [`${observed_at} ${recorded_at}`, observation_id];
   };
   const [time, id] = keys(left);
   const [otherTime, otherId] = keys(right);
@@ -300,7 +301,7 @@ const resolve = (
         })
       );
     })
-    .sort(byRecorded);
+    .sort(byObserved);
   if (candidates.length > MAX_STREAMS) {
     return unreadable({
       name,

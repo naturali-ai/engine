@@ -175,13 +175,6 @@ const requireModelledInputs = (
   uses: Use[],
   lists: Set<string>
 ): void => {
-  if (
-    kind.inputs.some(({ age_from }) => {
-      return age_from === 'observed';
-    })
-  ) {
-    refuse('the age of what was observed');
-  }
   const queries = uses.filter(({ path, within }) => {
     return within === 'revision' && !/^(config|memory)\./.test(path);
   });

@@ -15,7 +15,6 @@ export type KindInput = {
   after: 'last_action' | 'last_settle' | 'line_opened';
   causation?: true;
   max_age?: number;
-  age_from?: 'observed' | 'recorded';
   pick: 'all' | 'latest';
 };
 
