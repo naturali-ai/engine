@@ -34,7 +34,7 @@ const areApart = (args: {
  * Who observes an effect is nobody who proposes, does or arranges it, and who
  * arranges it neither does it nor proposes it unattended. Compared by who can
  * act as each, so two credentials of one person do not pass for two. It names
- * the roles and nobody: who owns a key is not the caller's to learn here.
+ * the roles, not the identity, which may be the owner of another's key.
  */
 export const assertSeparateRoles = async (args: {
   kind: Kind;

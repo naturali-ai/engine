@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import type { JsonObject } from '@naturali/control';
 import { db } from 'src/db';
 import { signToken } from 'src/lib/signedTokens';
@@ -787,16 +789,35 @@ describe('Supervisions', () => {
   });
 
   describe('one busy supervision', () => {
+    const lockWaiters = async () => {
+      const [rows] = await db.sequelize.query(
+        `SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`
+      );
+      return rows;
+    };
+
     test('tells every actor to come back, and delays no other', async () => {
       const [busy, free] = [await fourEyes(), await fourEyes()];
       await whileHeld(busy.id, async () => {
-        // Whoever waited for the row would wait for this block to end.
+        let isDone = false;
+        const waited = (async () => {
+          let sessions = 0;
+          while (!isDone) {
+            sessions += (await lockWaiters()).length;
+            await sleep(20);
+          }
+          return sessions;
+        })();
         const [other, ...answers] = await Promise.all([
           propose(free.id),
           ...Array.from({ length: 20 }, () => {
             return propose(busy.id);
           }),
-        ]);
+        ]).finally(() => {
+          isDone = true;
+        });
+        expect(await waited).toBe(0);
         expect(other.status).toBe(200);
         for (const answer of answers) {
           expect(codeOf(answer).code).toBe('SUPERVISION_BUSY');
@@ -818,11 +839,7 @@ describe('Supervisions', () => {
         waiting = sendAsHost({ id: next, eventId: 'one' });
         await pollFor({
           read: async () => {
-            const [rows] = await db.sequelize.query(
-              `SELECT 1 FROM pg_stat_activity
-                WHERE datname = current_database() AND wait_event_type = 'Lock'`
-            );
-            return rows.length;
+            return (await lockWaiters()).length;
           },
           pick: (waiters) => {
             return waiters === 1 || undefined;

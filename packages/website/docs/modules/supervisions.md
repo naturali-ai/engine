@@ -141,6 +141,11 @@ The IAM permission says who may call the route; the role says who may send an ev
 
 In a kind that acts, whoever observes what it reads neither acts nor arranges, and whoever arranges neither executes nor proposes unattended. The roles are compared by who can act as each, so two keys of one person, or of one service, do not pass for two, and a service's key counts as its owner too: `422 SUPERVISION_ROLE_OVERLAP`, with the roles in `meta.roles`.
 
+The check knows the users, the keys and the services of the deployment, and nothing beyond them:
+
+- `{ "type": "service" }` is the service alone, not the owner of its key. An administrator who names the service vouches that somebody else runs it.
+- A principal only a [trusted issuer](./api-keys.md#who-is-behind-a-key) knows is taken by its `id`. Two ids of one person there are two, so the issuer must name each person by one.
+
 ### Sending an event
 
 [`POST /api/v1/supervisions/{supervision_id}/events`](/docs/api/supervisions/submit-supervision-event) sends an event the kind declares:
