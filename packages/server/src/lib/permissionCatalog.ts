@@ -21,7 +21,6 @@ import {
 import createDebug from 'debug';
 
 import { loggableError } from './loggableError';
-import { isModuleBuiltIn } from './optionalModules';
 
 const log = createDebug('naturali-engine:permission-catalog');
 
@@ -113,7 +112,7 @@ const readPermissionFiles = (): PermissionFile[] => {
       log('readPermissionFiles: skipping malformed file=%s', file);
       continue;
     }
-    if (isModuleBuiltIn(raw.module)) parsed.push(raw);
+    parsed.push(raw);
   }
   return parsed;
 };
@@ -219,8 +218,7 @@ export const listModuleNames = (): Set<string> => {
  * The reads of `module` that show the caller a `noun` (`Tool`): each
  * `Get<Noun>…` and `List<Nouns>…`, so a read of what the resource holds
  * (`ListCollectionItems`) counts too. Throws when none match, so a misspelled
- * noun fails at load instead of hiding every refusal as a `404`. A module this
- * deployment leaves off has none, and its routes are not mounted.
+ * noun fails at load instead of hiding every refusal as a `404`.
  */
 const readsByNoun = new Map<string, string[]>();
 
@@ -229,7 +227,6 @@ export const readsShowing = (args: {
   noun: string;
 }): string[] => {
   const { noun } = args;
-  if (!isModuleBuiltIn(args.module)) return [];
   const key = `${args.module}:${noun}`;
   const cachedReads = readsByNoun.get(key);
   if (cachedReads) return cachedReads;

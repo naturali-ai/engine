@@ -2041,7 +2041,6 @@ components:
             permissions
 
     ChannelResourceProperties:
-      x-naturali-engine-module: channels
       description: >-
         Connects a messaging channel within the formation's project. An enabled
         channel counts toward the `channels` quota.

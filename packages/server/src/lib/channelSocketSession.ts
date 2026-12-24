@@ -25,7 +25,7 @@ export const connectionFingerprint = (
 };
 
 /** A position as it is stored: for the connection it is of, and no other. */
-export const storedState = (args: {
+const storedState = (args: {
   fingerprint: string;
   state: Record<string, unknown>;
 }): Record<string, unknown> => {

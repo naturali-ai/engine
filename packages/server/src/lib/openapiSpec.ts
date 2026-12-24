@@ -10,7 +10,6 @@ import {
   hasProperties,
   isObjectRecord,
 } from './openapiSchemaFields';
-import { isModuleBuiltIn } from './optionalModules';
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
 
@@ -43,16 +42,14 @@ const getSpecDir = (): string => {
   return fs.existsSync(candidate1) ? candidate1 : candidate2;
 };
 
-/** The spec files of the modules this deployment builds in, in filename order. */
+/** The per-module spec files, in filename order. */
 export const listSpecFiles = (): string[] => {
   const specDir = getSpecDir();
   if (!fs.existsSync(specDir)) return [];
   return fs
     .readdirSync(specDir)
     .filter((file) => {
-      return (
-        file.endsWith('.yaml') && isModuleBuiltIn(path.basename(file, '.yaml'))
-      );
+      return file.endsWith('.yaml');
     })
     .sort()
     .map((file) => {
@@ -67,17 +64,6 @@ const COMPONENT_SECTIONS = [
   'securitySchemes',
   'parameters',
 ] as const;
-
-/**
- * Names, on a component schema of a spec every deployment serves, the module
- * it belongs to: a deployment that leaves the module off serves no schema of it.
- */
-const SCHEMA_MODULE = 'x-naturali-engine-module';
-
-const isSchemaBuiltIn = (schema: unknown): boolean => {
-  const module = isObjectRecord(schema) ? schema[SCHEMA_MODULE] : undefined;
-  return typeof module !== 'string' || isModuleBuiltIn(module);
-};
 
 const loadSpecFile = (filePath: string): SpecFile | null => {
   try {
@@ -102,13 +88,7 @@ export const loadMergedOpenApiSpec = (): MergedSpec => {
     for (const section of COMPONENT_SECTIONS) {
       Object.assign(
         merged.components[section],
-        Object.fromEntries(
-          Object.entries(spec.components?.[section] ?? {}).filter(
-            ([, schema]) => {
-              return isSchemaBuiltIn(schema);
-            }
-          )
-        )
+        spec.components?.[section] ?? {}
       );
     }
   }

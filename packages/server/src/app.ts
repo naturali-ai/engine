@@ -15,7 +15,6 @@ import {
 
 import type { Context } from './Context';
 import { initializeActivityListener } from './lib/activity';
-import { isModuleBuiltIn } from './lib/optionalModules';
 import { initializePlaybookExecutionListener } from './lib/playbookExecutions';
 import { setupMcpMiddleware } from './mcp/server';
 import { auditMiddleware } from './middleware/audit';
@@ -81,7 +80,7 @@ app.use(oauthAuthorizationServer.routes());
 // Public inbound hook receiver — outside /api/v1: HMAC-authenticated, no case
 // transform, excluded from the generated SDK/CLI/MCP surface.
 app.use(hooksRouter.routes());
-if (isModuleBuiltIn('channels')) app.use(channelHooksRouter.routes());
+app.use(channelHooksRouter.routes());
 
 // Public key set tool servers verify tool assertions against.
 app.use(toolAssertionKeysRouter.routes());

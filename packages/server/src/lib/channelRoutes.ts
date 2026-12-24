@@ -162,7 +162,7 @@ const assertUnclaimed = async (args: {
 };
 
 /** The columns of a route as the write leaves it, its writer held to its agent. */
-export const routeColumns = async (args: {
+const routeColumns = async (args: {
   channel: Pick<ChannelRow, 'kind' | 'projectId'>;
   route: RouteFields;
   action: ActionBody;

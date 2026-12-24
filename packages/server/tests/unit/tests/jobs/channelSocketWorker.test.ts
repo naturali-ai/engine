@@ -520,13 +520,6 @@ describe('starting the worker', () => {
     }
   };
 
-  test('opens nothing where the module is off', async () => {
-    await startedWith({
-      NATURALI_ENGINE_CHANNELS_ENABLED: 'false',
-      CHANNEL_WORKER_DISABLED: 'false',
-    });
-  });
-
   test('opens nothing in a process that handles no channel work', async () => {
     await startedWith({ CHANNEL_WORKER_DISABLED: 'true' });
   });

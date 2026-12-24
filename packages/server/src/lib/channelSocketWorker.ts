@@ -20,7 +20,6 @@ import {
   openSocketSession,
 } from './channelSocketSession';
 import { loggableError } from './loggableError';
-import { isModuleBuiltIn } from './optionalModules';
 import { createScheduler } from './scheduler';
 
 /**
@@ -246,8 +245,6 @@ export const createSocketWorker = () => {
   return {
     sweep,
     start: (): void => {
-      // Off, the module is not built in: no socket opens.
-      if (!isModuleBuiltIn('channels')) return;
       sockets.stopping = false;
       scheduler.start();
     },

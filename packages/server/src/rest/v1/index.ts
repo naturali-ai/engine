@@ -1,5 +1,4 @@
 import { Router } from '@ttoss/http-server';
-import { isModuleBuiltIn } from 'src/lib/optionalModules';
 
 import { activityRouter } from './activity';
 import { actorAuthRouter } from './actorAuth';
@@ -15,7 +14,6 @@ import { aiProvidersRouter } from './aiProviders';
 import { apiKeysRouter } from './apiKeys';
 import { auditLogRouter } from './auditLog';
 import { chainsRouter } from './chains';
-import { channelImportsRouter } from './channelImports';
 import { channelRoutesRouter } from './channelRoutes';
 import { channelsRouter } from './channels';
 import { chatsRouter } from './chats';
@@ -72,14 +70,6 @@ import { webhooksRouter } from './webhooks';
 import { workflowsRouter } from './workflows';
 
 const v1Router = new Router();
-
-/** The routes of the modules a deployment may leave out. */
-const OPTIONAL_ROUTERS = {
-  channels: channelsRouter,
-  'channel-routes': channelRoutesRouter,
-  addresses: addressesRouter,
-  'channel-imports': channelImportsRouter,
-};
 
 v1Router.use(activityRouter.routes());
 v1Router.use(formationsRouter.routes());
@@ -146,8 +136,8 @@ v1Router.use(usageRouter.routes());
 v1Router.use(usersRouter.routes());
 v1Router.use(webhooksRouter.routes());
 v1Router.use(openapiRouter.routes());
-for (const [module, router] of Object.entries(OPTIONAL_ROUTERS)) {
-  if (isModuleBuiltIn(module)) v1Router.use(router.routes());
-}
+v1Router.use(channelsRouter.routes());
+v1Router.use(channelRoutesRouter.routes());
+v1Router.use(addressesRouter.routes());
 
 export { v1Router };

@@ -114,9 +114,9 @@ const channelConnector = (args: {
   };
 };
 
-const startWorkers = (): void => {
+const startWorkers = (args: { opensSockets: boolean }): void => {
   startQueueWorker();
-  startChannelSocketWorker();
+  if (args.opensSockets) startChannelSocketWorker();
 };
 
 const stopWorkers = async (): Promise<void> => {
@@ -162,9 +162,14 @@ const hearChannelEvents = () => {
 
 /**
  * The shared flow running in this process, between a stub model and the fixture
- * providers. `reset` puts every one back to its default before a test.
+ * providers. `reset` puts every one back to its default before a test. With
+ * `opensSockets` false only the queues run by themselves: each test holds the
+ * sockets.
  */
-export const startChannelFlow = async (args: { prefix: string }) => {
+export const startChannelFlow = async (args: {
+  prefix: string;
+  opensSockets?: boolean;
+}) => {
   process.env.CHANNEL_DELIVERY_RETRY_BASE_MS = '1';
   process.env.CHANNEL_WORKER_INTERVAL_MS = '25';
   const modelRequests: ModelRequest[] = [];
@@ -186,7 +191,7 @@ export const startChannelFlow = async (args: { prefix: string }) => {
     prefix: args.prefix,
     policyActions: [],
   });
-  startWorkers();
+  startWorkers({ opensSockets: args.opensSockets ?? true });
 
   /** An agent the stub model answers for. */
   const createModelAgent = async (body: Record<string, unknown> = {}) => {

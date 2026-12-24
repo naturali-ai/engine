@@ -1,19 +1,15 @@
-import { bytesToBase64, createChat } from '@xdevplatform/chat-xdk-server';
 import { db } from 'src/db';
 import { postRefused } from 'src/lib/channelPost';
 
 import {
-  outcomesOf,
   sendHook,
-  sessionOf,
   settledInHaste,
   settledOutcomes,
 } from '../../fixtures/channels/channelFlow';
 import { startChannelFlow } from '../../fixtures/channels/flowSetup';
 import { unencryptedMessageEvent } from '../../fixtures/channels/xChatEvents';
 import { xDelivery, xDriver } from '../../fixtures/channels/xDriver';
-import { xKeyOf } from '../../fixtures/channels/xPeople';
-import { fakeX, xApi, xCredentials } from '../../fixtures/channels/xProvider';
+import { fakeX, xApi } from '../../fixtures/channels/xProvider';
 
 // What the x kind reads and writes in a conversation, beyond what every kind
 // does (`channelFlow.test.ts`).
@@ -222,90 +218,4 @@ test('a bot without its key version fails its messages, naming no credential', a
 
   expect(outcomes[0].status).toBe('failed');
   expect(JSON.stringify(outcomes)).not.toContain('*secret*');
-});
-
-test('a bot imported with its keys goes on with them, and registers none', async () => {
-  const botId = '8811';
-  const person = '77';
-  const chat = await createChat();
-  const registration = chat.generateKeypairs().publicKey;
-  fakeX.keys.set(botId, [xKeyOf({ registration, version: '42' })]);
-  const credentials = {
-    ...xCredentials(botId),
-    chat_private_keys: bytesToBase64(chat.exportKeys()),
-  };
-  const { admin, projectId } = flow.project;
-  const agentId = await flow.createModelAgent();
-  const actorId = await flow.project.post('/api/v1/actors', {
-    project_id: projectId,
-    name: 'Ana',
-  });
-  const sessionId = await flow.project.post('/api/v1/sessions', {
-    agent_id: agentId,
-    actor_id: actorId,
-  });
-  const channelId = 'chan_ImportedX';
-  const imported = await admin
-    .put(`/api/v1/channel-imports/${channelId}`)
-    .send({
-      project_id: projectId,
-      kind: 'x',
-      connection: {
-        routing_key: botId,
-        transport: 'webhook',
-        config: {
-          bot_user_id: botId,
-          username: 'imported_bot',
-          chat_key_version: '42',
-          webhook_id: 'wh_old',
-          subscription_id: 'sub_old',
-        },
-        credentials,
-      },
-      default: { action: 'agent', agent_id: agentId },
-      addresses: [
-        {
-          id: 'addr_ImportedX',
-          identifier: `x:dm:${person}`,
-          actor_id: actorId,
-          actor_bound: false,
-        },
-      ],
-      conversations: [
-        {
-          address_id: 'addr_ImportedX',
-          agent_id: agentId,
-          session_id: sessionId,
-          actor_id: null,
-        },
-      ],
-    });
-  expect(imported.status).toBe(200);
-  expect(imported.text).not.toContain(credentials.chat_private_keys);
-  const enabled = await admin
-    .patch(`/api/v1/channels/${channelId}`)
-    .send({ active: true });
-  expect(enabled.body.config).toEqual({
-    bot_user_id: botId,
-    username: 'imported_bot',
-    chat_key_version: '42',
-  });
-
-  await sendHook(
-    await xDriver.message({
-      account: Number(botId),
-      channelId,
-      person: Number(person),
-      text: 'still there?',
-      id: 1,
-    })
-  );
-  await settledOutcomes({ channelId, events: 1 });
-
-  expect(flow.posts(xDriver)).toEqual([
-    { person, text: 'You said: still there?' },
-  ]);
-  expect((await sessionOf({ channelId })).publicId).toBe(sessionId);
-  expect(requestsTo('POST /2/users/{id}/public_keys')).toEqual([]);
-  expect((await outcomesOf(channelId))[0].status).toBe('answered');
 });
