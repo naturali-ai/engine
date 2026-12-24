@@ -440,12 +440,27 @@ export const addConversationDocumentMessage = async (
 };
 
 /** One message of a conversation, with what {@link mapMessage} reads off it. */
-export const findMessageRow = async (where: {
-  conversationId: number;
-  documentId: number;
+export const findMessageRow = async (args: {
+  conversationPublicId: string;
+  documentPublicId: string;
 }): Promise<ConversationMessageRow | null> => {
   return db.ConversationMessage.findOne({
-    where,
-    include: conversationMessageIncludes(),
+    include: [
+      {
+        model: db.Conversation,
+        as: 'conversation',
+        where: { publicId: args.conversationPublicId },
+        required: true,
+      },
+      {
+        model: db.Document,
+        as: 'document',
+        where: { publicId: args.documentPublicId },
+        required: true,
+        include: [{ model: db.File, as: 'file' }],
+      },
+      { model: db.Actor, as: 'actor' },
+      { model: db.Agent, as: 'agent' },
+    ],
   });
 };

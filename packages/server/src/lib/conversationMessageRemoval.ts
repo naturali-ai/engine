@@ -1,4 +1,3 @@
-import { db } from '../db';
 import { findMessageRow, mapMessage } from './conversationMessages';
 import { destroyConversationMessage } from './conversationTurnDocuments';
 import { emitResourceEvent } from './eventBus';
@@ -7,25 +6,9 @@ export const removeConversationMessage = async (args: {
   conversationId: string;
   documentId: string;
 }) => {
-  const conversation = await db.Conversation.findOne({
-    where: { publicId: args.conversationId },
-  });
-
-  if (!conversation) {
-    return null;
-  }
-
-  const document = await db.Document.findOne({
-    where: { publicId: args.documentId },
-  });
-
-  if (!document) {
-    return null;
-  }
-
   const message = await findMessageRow({
-    conversationId: conversation.id,
-    documentId: document.id,
+    conversationPublicId: args.conversationId,
+    documentPublicId: args.documentId,
   });
 
   if (!message) {
@@ -41,7 +24,7 @@ export const removeConversationMessage = async (args: {
       return emitResourceEvent({
         transaction,
         type: 'conversation_messages.deleted',
-        projectId: conversation.projectId,
+        projectId: message.conversation.projectId,
         resourceType: 'conversation_message',
         resourceId: args.documentId,
         path: message.document?.file?.path,
