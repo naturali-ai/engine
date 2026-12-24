@@ -167,10 +167,9 @@ paths:
         `meta.limit` and `meta.metric`.
 
 
-        `channels` caps the active channels the same way, on a deployment that
-        builds channels in (400 on any other). Creating one or enabling a
-        disabled one past the cap is refused before its provider is asked for
-        anything; disabling or deleting a channel frees a slot.
+        `channels` caps the active channels the same way. Creating one or
+        enabling a disabled one past the cap is refused before its provider is
+        asked for anything; disabling or deleting a channel frees a slot.
       operationId: createQuota
       x-raises:
         - AGENT_NOT_FOUND
