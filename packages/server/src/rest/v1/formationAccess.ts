@@ -5,6 +5,7 @@ import {
   type FormationActor,
   getFormation,
 } from 'src/lib/formations';
+import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { projectSrn } from 'src/lib/srnNames';
 import { recordAuthorizationDecision } from 'src/middleware/audit';
 
@@ -12,6 +13,8 @@ import {
   requestPrincipalFromCtx,
   requireAuth,
   requireCallerUser,
+  resolveWriteProjectId,
+  resolveWriteProjectPublicId,
 } from './helpers';
 import { requireAllowed } from './resourceAccess';
 
@@ -44,12 +47,17 @@ export const authorizeFormation = async (args: {
   return formation;
 };
 
-/** The deploying caller: the account it acts for and the credential itself. */
-export const formationActorOf = (
-  ctx: Context & { authUser: AuthUser }
-): FormationActor => {
+/**
+ * The deploying caller: the account it acts for and the credential itself.
+ * A credential with no user is refused naming `action`, the route's own.
+ */
+export const formationActorOf = (args: {
+  ctx: Context & { authUser: AuthUser };
+  action: string;
+}): FormationActor => {
+  const { ctx } = args;
   return {
-    userId: requireCallerUser(ctx, 'formations:CreateFormation').id,
+    userId: requireCallerUser(ctx, args.action).id,
     author: requestPrincipalFromCtx(ctx),
     isAllowed: ctx.authUser.isAllowed,
     getPolicies: ctx.authUser.getPolicies,
@@ -83,4 +91,40 @@ export const assertStaticMetadata = (metadata: unknown): void => {
       .join('; ')}`,
     { details: violations }
   );
+};
+
+export type DeployBody = {
+  project_id?: string;
+  name: string;
+  template?: unknown;
+  metadata?: unknown;
+  parameters?: Record<string, string>;
+};
+
+export type DeployScope = {
+  projectId: number;
+  projectPublicId: string;
+  metadata: Record<string, unknown> | null | undefined;
+};
+
+/** The project a deploy writes to, once `action` is allowed there. */
+export const deployScope = async (args: {
+  ctx: Context & { authUser: AuthUser };
+  body: DeployBody;
+  action: string;
+}): Promise<DeployScope> => {
+  const { ctx, body } = args;
+  const projectId = await resolveWriteProjectId({
+    ctx,
+    projectPublicId: body.project_id,
+    action: args.action,
+    resourceType: 'formation',
+  });
+  const projectPublicId = resolveWriteProjectPublicId({
+    ctx,
+    projectPublicId: body.project_id,
+  });
+  const metadata = readNullableMetadataBag(body.metadata);
+  assertStaticMetadata(metadata);
+  return { projectId: Number(projectId), projectPublicId, metadata };
 };
