@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.203.0](https://github.com/naturali-ai/engine/compare/v0.202.0...v0.203.0) (2026-12-24)
+
+### Features
+
+* **control:** count the age of evidence from when it was measured ([#2742](https://github.com/naturali-ai/engine/issues/2742)) ([087b1fc](https://github.com/naturali-ai/engine/commit/087b1fc08d66af52c6394d441bcee0d2bdf5fd6a))
+* **control:** narrow the format before anybody depends on it ([#2741](https://github.com/naturali-ai/engine/issues/2741)) ([0ee5e0d](https://github.com/naturali-ai/engine/commit/0ee5e0db0dad104217435460decca75c95808e16))
+
 # [0.202.0](https://github.com/naturali-ai/engine/compare/v0.201.0...v0.202.0) (2026-12-24)
 
 **Note:** Version bump only for package @naturali/control

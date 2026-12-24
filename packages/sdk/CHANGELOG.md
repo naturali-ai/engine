@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.203.0](https://github.com/naturali-ai/engine/compare/v0.202.0...v0.203.0) (2026-12-24)
+
+**Note:** Version bump only for package @naturali/engine-sdk
+
 # [0.202.0](https://github.com/naturali-ai/engine/compare/v0.201.0...v0.202.0) (2026-12-24)
 
 * feat(channels)!: remove the channel import route and always build channels in (#2736) ([3e4b4fe](https://github.com/naturali-ai/engine/commit/3e4b4fe82ccb1260aca7f17b2cb21336227822d8)), references [#2736](https://github.com/naturali-ai/engine/issues/2736)

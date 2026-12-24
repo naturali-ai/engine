@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.203.0](https://github.com/naturali-ai/engine/compare/v0.202.0...v0.203.0) (2026-12-24)
+
+### Bug Fixes
+
+* **tools:** offer no tool the system_tags only an unrestricted credential may send ([#2744](https://github.com/naturali-ai/engine/issues/2744)) ([ca900f2](https://github.com/naturali-ai/engine/commit/ca900f256e4b04d1e3f0af4880566703c046af2a))
+
+### Features
+
+* **control:** count the age of evidence from when it was measured ([#2742](https://github.com/naturali-ai/engine/issues/2742)) ([087b1fc](https://github.com/naturali-ai/engine/commit/087b1fc08d66af52c6394d441bcee0d2bdf5fd6a))
+
 # [0.202.0](https://github.com/naturali-ai/engine/compare/v0.201.0...v0.202.0) (2026-12-24)
 
 * feat(channels)!: remove the channel import route and always build channels in (#2736) ([3e4b4fe](https://github.com/naturali-ai/engine/commit/3e4b4fe82ccb1260aca7f17b2cb21336227822d8)), references [#2736](https://github.com/naturali-ai/engine/issues/2736)
