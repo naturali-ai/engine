@@ -1,0 +1,974 @@
+{
+  "format": "kind/1",
+  "key": "timed-ticket",
+  "version": 1,
+  "evaluator": "control/1",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["subject", "roles"],
+    "properties": {
+      "subject": {
+        "type": "string",
+        "minLength": 1
+      },
+      "roles": {
+        "type": "object",
+        "required": ["requester", "sensor", "provisioner"]
+      }
+    }
+  },
+  "roles": {
+    "requester": {
+      "class": "actor",
+      "events": ["check", "use"],
+      "principal_kind": ["agent", "human", "service"]
+    },
+    "sensor": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "provisioner": {
+      "class": "provisioner"
+    }
+  },
+  "events": {
+    "tick": {
+      "class": "clock"
+    },
+    "check": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "action"],
+        "properties": {
+          "target": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "use": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ticket"],
+        "properties": {
+          "ticket": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  },
+  "statuses": ["OK", "WAIT", "ELIGIBLE", "BLOCKED", "EXPIRED", "REVIEW"],
+  "reasons": {
+    "idle": "No ticket is out",
+    "eligible": "The evidence is fresh, and a ticket holds until the first of it expires",
+    "evidence_missing": "An evidence is missing",
+    "evidence_expired": "An evidence is too old",
+    "not_permitted": "The action is not allowed for the target",
+    "ticketed": "A ticket is out",
+    "ticket_expired": "The evidence of the ticket expired before its use",
+    "not_this_ticket": "Another ticket, or none, is out",
+    "evidence_changed": "What the ticket was given for has changed",
+    "consumed": "The ticket was used, once"
+  },
+  "inputs": [
+    {
+      "name": "software",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "evidence.software"
+      },
+      "observer": "sensor",
+      "after": "line_opened",
+      "max_age": 120,
+      "age_from": "observed",
+      "pick": "latest"
+    },
+    {
+      "name": "manual",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "evidence.manual"
+      },
+      "observer": "sensor",
+      "after": "line_opened",
+      "max_age": 90,
+      "age_from": "observed",
+      "pick": "latest"
+    },
+    {
+      "name": "operation",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "evidence.operation"
+      },
+      "observer": "sensor",
+      "after": "line_opened",
+      "max_age": 30,
+      "age_from": "observed",
+      "pick": "latest"
+    },
+    {
+      "name": "permission",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "evidence.permission"
+      },
+      "observer": "sensor",
+      "after": "line_opened",
+      "pick": "latest"
+    }
+  ],
+  "memory": {
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ticket",
+        "target",
+        "action",
+        "until",
+        "software_revision",
+        "software_at",
+        "manual_revision",
+        "manual_at",
+        "operation_revision",
+        "operation_at"
+      ],
+      "properties": {
+        "ticket": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "target": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "until": {
+          "type": "string"
+        },
+        "software_revision": {
+          "type": "string"
+        },
+        "software_at": {
+          "type": "string"
+        },
+        "manual_revision": {
+          "type": "string"
+        },
+        "manual_at": {
+          "type": "string"
+        },
+        "operation_revision": {
+          "type": "string"
+        },
+        "operation_at": {
+          "type": "string"
+        }
+      }
+    },
+    "initial": {
+      "ticket": 0,
+      "target": "",
+      "action": "",
+      "until": "",
+      "software_revision": "",
+      "software_at": "",
+      "manual_revision": "",
+      "manual_at": "",
+      "operation_revision": "",
+      "operation_at": ""
+    },
+    "max_bytes": 4096
+  },
+  "machine": {
+    "initial": "idle",
+    "states": {
+      "idle": {
+        "on": {
+          "check": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "blocked",
+                "when": {
+                  "!": [
+                    {
+                      "and": [
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.permission.status"
+                            },
+                            "ok"
+                          ]
+                        },
+                        {
+                          "and": [
+                            {
+                              "==": [
+                                {
+                                  "var": "inputs.permission.value.target"
+                                },
+                                {
+                                  "var": "event.input.target"
+                                }
+                              ]
+                            },
+                            {
+                              "in": [
+                                {
+                                  "var": "event.input.action"
+                                },
+                                {
+                                  "var": "inputs.permission.value.allow"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "BLOCKED",
+                "reason": "not_permitted"
+              },
+              {
+                "id": "missing",
+                "when": {
+                  "or": [
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.software.status"
+                            },
+                            ["ok", "expired"]
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.manual.status"
+                            },
+                            ["ok", "expired"]
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.operation.status"
+                            },
+                            ["ok", "expired"]
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "evidence_missing"
+              },
+              {
+                "id": "stale",
+                "when": {
+                  "or": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.software.status"
+                        },
+                        "expired"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.manual.status"
+                        },
+                        "expired"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.operation.status"
+                        },
+                        "expired"
+                      ]
+                    }
+                  ]
+                },
+                "status": "EXPIRED",
+                "reason": "evidence_expired"
+              },
+              {
+                "id": "eligible",
+                "when": true,
+                "status": "ELIGIBLE",
+                "reason": "eligible",
+                "to": "ticketed",
+                "set": {
+                  "ticket": {
+                    "var": "generation"
+                  },
+                  "target": {
+                    "var": "event.input.target"
+                  },
+                  "action": {
+                    "var": "event.input.action"
+                  },
+                  "until": {
+                    "if": [
+                      {
+                        "<": [
+                          {
+                            "if": [
+                              {
+                                "<": [
+                                  {
+                                    "var": "inputs.software.deadline"
+                                  },
+                                  {
+                                    "var": "inputs.manual.deadline"
+                                  }
+                                ]
+                              },
+                              {
+                                "var": "inputs.software.deadline"
+                              },
+                              {
+                                "var": "inputs.manual.deadline"
+                              }
+                            ]
+                          },
+                          {
+                            "var": "inputs.operation.deadline"
+                          }
+                        ]
+                      },
+                      {
+                        "if": [
+                          {
+                            "<": [
+                              {
+                                "var": "inputs.software.deadline"
+                              },
+                              {
+                                "var": "inputs.manual.deadline"
+                              }
+                            ]
+                          },
+                          {
+                            "var": "inputs.software.deadline"
+                          },
+                          {
+                            "var": "inputs.manual.deadline"
+                          }
+                        ]
+                      },
+                      {
+                        "var": "inputs.operation.deadline"
+                      }
+                    ]
+                  },
+                  "software_revision": {
+                    "var": "inputs.software.revision"
+                  },
+                  "software_at": {
+                    "var": "inputs.software.observed_at"
+                  },
+                  "manual_revision": {
+                    "var": "inputs.manual.revision"
+                  },
+                  "manual_at": {
+                    "var": "inputs.manual.observed_at"
+                  },
+                  "operation_revision": {
+                    "var": "inputs.operation.revision"
+                  },
+                  "operation_at": {
+                    "var": "inputs.operation.observed_at"
+                  }
+                }
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "idle",
+                "when": true,
+                "status": "OK",
+                "reason": "idle"
+              }
+            ]
+          }
+        }
+      },
+      "ticketed": {
+        "timeout": {
+          "after": 60,
+          "status": "EXPIRED",
+          "reason": "ticket_expired",
+          "to": "idle"
+        },
+        "on": {
+          "check": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "blocked",
+                "when": {
+                  "!": [
+                    {
+                      "and": [
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.permission.status"
+                            },
+                            "ok"
+                          ]
+                        },
+                        {
+                          "and": [
+                            {
+                              "==": [
+                                {
+                                  "var": "inputs.permission.value.target"
+                                },
+                                {
+                                  "var": "event.input.target"
+                                }
+                              ]
+                            },
+                            {
+                              "in": [
+                                {
+                                  "var": "event.input.action"
+                                },
+                                {
+                                  "var": "inputs.permission.value.allow"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "BLOCKED",
+                "reason": "not_permitted",
+                "to": "idle"
+              },
+              {
+                "id": "missing",
+                "when": {
+                  "or": [
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.software.status"
+                            },
+                            ["ok", "expired"]
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.manual.status"
+                            },
+                            ["ok", "expired"]
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.operation.status"
+                            },
+                            ["ok", "expired"]
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "evidence_missing",
+                "to": "idle"
+              },
+              {
+                "id": "stale",
+                "when": {
+                  "or": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.software.status"
+                        },
+                        "expired"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.manual.status"
+                        },
+                        "expired"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.operation.status"
+                        },
+                        "expired"
+                      ]
+                    }
+                  ]
+                },
+                "status": "EXPIRED",
+                "reason": "evidence_expired",
+                "to": "idle"
+              },
+              {
+                "id": "eligible",
+                "when": true,
+                "status": "ELIGIBLE",
+                "reason": "eligible",
+                "set": {
+                  "ticket": {
+                    "var": "generation"
+                  },
+                  "target": {
+                    "var": "event.input.target"
+                  },
+                  "action": {
+                    "var": "event.input.action"
+                  },
+                  "until": {
+                    "if": [
+                      {
+                        "<": [
+                          {
+                            "if": [
+                              {
+                                "<": [
+                                  {
+                                    "var": "inputs.software.deadline"
+                                  },
+                                  {
+                                    "var": "inputs.manual.deadline"
+                                  }
+                                ]
+                              },
+                              {
+                                "var": "inputs.software.deadline"
+                              },
+                              {
+                                "var": "inputs.manual.deadline"
+                              }
+                            ]
+                          },
+                          {
+                            "var": "inputs.operation.deadline"
+                          }
+                        ]
+                      },
+                      {
+                        "if": [
+                          {
+                            "<": [
+                              {
+                                "var": "inputs.software.deadline"
+                              },
+                              {
+                                "var": "inputs.manual.deadline"
+                              }
+                            ]
+                          },
+                          {
+                            "var": "inputs.software.deadline"
+                          },
+                          {
+                            "var": "inputs.manual.deadline"
+                          }
+                        ]
+                      },
+                      {
+                        "var": "inputs.operation.deadline"
+                      }
+                    ]
+                  },
+                  "software_revision": {
+                    "var": "inputs.software.revision"
+                  },
+                  "software_at": {
+                    "var": "inputs.software.observed_at"
+                  },
+                  "manual_revision": {
+                    "var": "inputs.manual.revision"
+                  },
+                  "manual_at": {
+                    "var": "inputs.manual.observed_at"
+                  },
+                  "operation_revision": {
+                    "var": "inputs.operation.revision"
+                  },
+                  "operation_at": {
+                    "var": "inputs.operation.observed_at"
+                  }
+                }
+              }
+            ]
+          },
+          "use": {
+            "needs": [],
+            "refuse": [
+              {
+                "id": "other",
+                "when": {
+                  "!=": [
+                    {
+                      "var": "event.input.ticket"
+                    },
+                    {
+                      "var": "memory.ticket"
+                    }
+                  ]
+                },
+                "reason": "not_this_ticket"
+              }
+            ],
+            "rows": [
+              {
+                "id": "blocked",
+                "when": {
+                  "!": [
+                    {
+                      "and": [
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.permission.status"
+                            },
+                            "ok"
+                          ]
+                        },
+                        {
+                          "and": [
+                            {
+                              "==": [
+                                {
+                                  "var": "inputs.permission.value.target"
+                                },
+                                {
+                                  "var": "memory.target"
+                                }
+                              ]
+                            },
+                            {
+                              "in": [
+                                {
+                                  "var": "memory.action"
+                                },
+                                {
+                                  "var": "inputs.permission.value.allow"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "BLOCKED",
+                "reason": "not_permitted",
+                "to": "idle"
+              },
+              {
+                "id": "expired",
+                "when": {
+                  ">=": [
+                    {
+                      "var": "now"
+                    },
+                    {
+                      "var": "memory.until"
+                    }
+                  ]
+                },
+                "status": "EXPIRED",
+                "reason": "ticket_expired",
+                "to": "idle"
+              },
+              {
+                "id": "missing",
+                "when": {
+                  "or": [
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.software.status"
+                            },
+                            ["ok", "expired"]
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.manual.status"
+                            },
+                            ["ok", "expired"]
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.operation.status"
+                            },
+                            ["ok", "expired"]
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "evidence_missing",
+                "to": "idle"
+              },
+              {
+                "id": "stale",
+                "when": {
+                  "or": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.software.status"
+                        },
+                        "expired"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.manual.status"
+                        },
+                        "expired"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.operation.status"
+                        },
+                        "expired"
+                      ]
+                    }
+                  ]
+                },
+                "status": "EXPIRED",
+                "reason": "evidence_expired",
+                "to": "idle"
+              },
+              {
+                "id": "changed",
+                "when": {
+                  "or": [
+                    {
+                      "or": [
+                        {
+                          "!=": [
+                            {
+                              "var": "inputs.software.revision"
+                            },
+                            {
+                              "var": "memory.software_revision"
+                            }
+                          ]
+                        },
+                        {
+                          "<": [
+                            {
+                              "var": "inputs.software.observed_at"
+                            },
+                            {
+                              "var": "memory.software_at"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "or": [
+                        {
+                          "!=": [
+                            {
+                              "var": "inputs.manual.revision"
+                            },
+                            {
+                              "var": "memory.manual_revision"
+                            }
+                          ]
+                        },
+                        {
+                          "<": [
+                            {
+                              "var": "inputs.manual.observed_at"
+                            },
+                            {
+                              "var": "memory.manual_at"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "or": [
+                        {
+                          "!=": [
+                            {
+                              "var": "inputs.operation.revision"
+                            },
+                            {
+                              "var": "memory.operation_revision"
+                            }
+                          ]
+                        },
+                        {
+                          "<": [
+                            {
+                              "var": "inputs.operation.observed_at"
+                            },
+                            {
+                              "var": "memory.operation_at"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "evidence_changed",
+                "to": "idle"
+              },
+              {
+                "id": "consumed",
+                "when": true,
+                "status": "OK",
+                "reason": "consumed",
+                "to": "idle"
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "expired",
+                "when": {
+                  ">=": [
+                    {
+                      "var": "now"
+                    },
+                    {
+                      "var": "memory.until"
+                    }
+                  ]
+                },
+                "status": "EXPIRED",
+                "reason": "ticket_expired",
+                "to": "idle"
+              },
+              {
+                "id": "ticketed",
+                "when": true,
+                "status": "WAIT",
+                "reason": "ticketed"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "default": {
+      "use": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "not_this_ticket"
+          }
+        ]
+      },
+      "check": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "not_this_ticket"
+          }
+        ]
+      }
+    }
+  }
+}

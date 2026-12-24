@@ -1,0 +1,1279 @@
+{
+  "format": "kind/1",
+  "key": "publication",
+  "version": 1,
+  "evaluator": "control/1",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "subject",
+      "risk_horizon",
+      "publish_window",
+      "max_silence",
+      "produce_within",
+      "approve_within",
+      "publish_within",
+      "roles"
+    ],
+    "properties": {
+      "subject": {
+        "type": "string",
+        "minLength": 1
+      },
+      "risk_horizon": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "publish_window": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "max_silence": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "produce_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "approve_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "publish_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "roles": {
+        "type": "object",
+        "required": ["owner", "desk", "channel", "publisher", "provisioner"]
+      }
+    }
+  },
+  "roles": {
+    "owner": {
+      "class": "actor",
+      "events": ["resolve", "settle"],
+      "principal_kind": ["human"]
+    },
+    "desk": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "channel": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "publisher": {
+      "class": "executor"
+    },
+    "provisioner": {
+      "class": "provisioner"
+    }
+  },
+  "events": {
+    "tick": {
+      "class": "clock"
+    },
+    "resolve": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["note"],
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "settle": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome", "note"],
+        "properties": {
+          "outcome": {
+            "enum": ["done", "cancelled"]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "statuses": ["OK", "WAIT", "ACT", "REVIEW"],
+  "reasons": {
+    "published": "It went out",
+    "suspended": "The campaign is suspended",
+    "unsupported": "It has no time to go out",
+    "past_deadline": "Its time passed, and it is not out",
+    "no_reading": "A source is silent, or what it said is too old",
+    "seen": "Every source speaks again",
+    "no_reading_in_time": "A source stayed silent too long",
+    "due": "It is ready, approved where it must be, and its window is open",
+    "at_risk": "It is not ready, and its time is near",
+    "content_missing": "The content is not ready",
+    "approval_missing": "The approval it needs was not given",
+    "scheduled": "It is ready, and its window is not open",
+    "awaiting_effect": "The effect has not been observed",
+    "confirmed": "The effect was observed",
+    "unconfirmed": "The effect was not observed in time",
+    "in_review": "A person has not decided",
+    "resolved": "A person ended the review",
+    "settled": "A person says how the action ended",
+    "nothing_to_resolve": "Nothing waits for a review",
+    "nothing_to_settle": "No action waits for a person"
+  },
+  "inputs": [
+    {
+      "name": "terms",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "desk.terms"
+      },
+      "observer": "desk",
+      "after": "line_opened",
+      "pick": "latest"
+    },
+    {
+      "name": "standing",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "desk.standing"
+      },
+      "observer": "desk",
+      "after": "last_settle",
+      "max_age": 86400,
+      "pick": "latest"
+    },
+    {
+      "name": "channel",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "channel.post"
+      },
+      "observer": "channel",
+      "after": "last_settle",
+      "max_age": 3600,
+      "pick": "latest"
+    },
+    {
+      "name": "result",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "desk.standing"
+      },
+      "observer": "desk",
+      "after": "last_action",
+      "causation": true,
+      "pick": "latest"
+    },
+    {
+      "name": "posted",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "channel.post"
+      },
+      "observer": "channel",
+      "after": "last_action",
+      "causation": true,
+      "pick": "latest"
+    }
+  ],
+  "memory": {
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["response", "posted"],
+      "properties": {
+        "response": {
+          "type": "string"
+        },
+        "posted": {
+          "type": "boolean"
+        }
+      }
+    },
+    "initial": {
+      "response": "",
+      "posted": false
+    },
+    "max_bytes": 4096
+  },
+  "machine": {
+    "initial": "watching",
+    "states": {
+      "watching": {
+        "on": {
+          "tick": {
+            "needs": ["terms", "standing", "channel"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading",
+              "to": "blind"
+            },
+            "rows": [
+              {
+                "id": "published",
+                "when": {
+                  "or": [
+                    {
+                      "var": "memory.posted"
+                    },
+                    {
+                      "and": [
+                        {
+                          "!": [
+                            {
+                              "is_null": [
+                                {
+                                  "var": "inputs.channel.value.status"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.channel.value.status"
+                            },
+                            "published"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "published"
+              },
+              {
+                "id": "suspended",
+                "when": {
+                  "and": [
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.standing.value.suspended"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.standing.value.suspended"
+                        },
+                        true
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "suspended"
+              },
+              {
+                "id": "unsupported",
+                "when": {
+                  "is_null": [
+                    {
+                      "var": "inputs.terms.value.publish_at"
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "unsupported",
+                "to": "review"
+              },
+              {
+                "id": "past-deadline",
+                "when": {
+                  "<": [
+                    {
+                      "var": "inputs.terms.value.publish_at"
+                    },
+                    {
+                      "var": "now"
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "past_deadline",
+                "to": "review"
+              },
+              {
+                "id": "due",
+                "when": {
+                  "and": [
+                    {
+                      "and": [
+                        {
+                          "!": [
+                            {
+                              "is_null": [
+                                {
+                                  "var": "inputs.standing.value.content_ready"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.standing.value.content_ready"
+                            },
+                            true
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "or": [
+                        {
+                          "!": [
+                            {
+                              "and": [
+                                {
+                                  "!": [
+                                    {
+                                      "is_null": [
+                                        {
+                                          "var": "inputs.terms.value.approval_required"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "==": [
+                                    {
+                                      "var": "inputs.terms.value.approval_required"
+                                    },
+                                    true
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "and": [
+                            {
+                              "!": [
+                                {
+                                  "is_null": [
+                                    {
+                                      "var": "inputs.standing.value.approval"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "==": [
+                                {
+                                  "var": "inputs.standing.value.approval"
+                                },
+                                "granted"
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "now"
+                        },
+                        {
+                          "time_add": [
+                            {
+                              "var": "inputs.terms.value.publish_at"
+                            },
+                            {
+                              "-": [
+                                0,
+                                {
+                                  "var": "config.publish_window"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "due",
+                "to": "publishing",
+                "action": {
+                  "response": "publish"
+                },
+                "set": {
+                  "response": "publish",
+                  "posted": true
+                }
+              },
+              {
+                "id": "at-risk",
+                "when": {
+                  "and": [
+                    {
+                      "!": [
+                        {
+                          "and": [
+                            {
+                              "and": [
+                                {
+                                  "!": [
+                                    {
+                                      "is_null": [
+                                        {
+                                          "var": "inputs.standing.value.content_ready"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "==": [
+                                    {
+                                      "var": "inputs.standing.value.content_ready"
+                                    },
+                                    true
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "or": [
+                                {
+                                  "!": [
+                                    {
+                                      "and": [
+                                        {
+                                          "!": [
+                                            {
+                                              "is_null": [
+                                                {
+                                                  "var": "inputs.terms.value.approval_required"
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "==": [
+                                            {
+                                              "var": "inputs.terms.value.approval_required"
+                                            },
+                                            true
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "and": [
+                                    {
+                                      "!": [
+                                        {
+                                          "is_null": [
+                                            {
+                                              "var": "inputs.standing.value.approval"
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "==": [
+                                        {
+                                          "var": "inputs.standing.value.approval"
+                                        },
+                                        "granted"
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "now"
+                        },
+                        {
+                          "time_add": [
+                            {
+                              "var": "inputs.terms.value.publish_at"
+                            },
+                            {
+                              "-": [
+                                0,
+                                {
+                                  "var": "config.risk_horizon"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "at_risk",
+                "to": "review"
+              },
+              {
+                "id": "content",
+                "when": {
+                  "!": [
+                    {
+                      "and": [
+                        {
+                          "!": [
+                            {
+                              "is_null": [
+                                {
+                                  "var": "inputs.standing.value.content_ready"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.standing.value.content_ready"
+                            },
+                            true
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "content_missing",
+                "to": "producing",
+                "action": {
+                  "response": "produce"
+                },
+                "set": {
+                  "response": "produce"
+                }
+              },
+              {
+                "id": "approval",
+                "when": {
+                  "!": [
+                    {
+                      "or": [
+                        {
+                          "!": [
+                            {
+                              "and": [
+                                {
+                                  "!": [
+                                    {
+                                      "is_null": [
+                                        {
+                                          "var": "inputs.terms.value.approval_required"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "==": [
+                                    {
+                                      "var": "inputs.terms.value.approval_required"
+                                    },
+                                    true
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "and": [
+                            {
+                              "!": [
+                                {
+                                  "is_null": [
+                                    {
+                                      "var": "inputs.standing.value.approval"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "==": [
+                                {
+                                  "var": "inputs.standing.value.approval"
+                                },
+                                "granted"
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "approval_missing",
+                "to": "approving",
+                "action": {
+                  "response": "approve"
+                },
+                "set": {
+                  "response": "approve"
+                }
+              },
+              {
+                "id": "scheduled",
+                "when": true,
+                "status": "OK",
+                "reason": "scheduled"
+              }
+            ]
+          }
+        }
+      },
+      "blind": {
+        "timeout": {
+          "after": {
+            "var": "config.max_silence"
+          },
+          "status": "REVIEW",
+          "reason": "no_reading_in_time",
+          "to": "review"
+        },
+        "on": {
+          "tick": {
+            "needs": ["terms", "standing", "channel"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading"
+            },
+            "rows": [
+              {
+                "id": "seen",
+                "when": true,
+                "status": "OK",
+                "reason": "seen",
+                "to": "watching"
+              }
+            ]
+          }
+        }
+      },
+      "producing": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "produced",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.result.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "!": [
+                          {
+                            "is_null": [
+                              {
+                                "var": "inputs.result.value.content_ready"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.result.value.content_ready"
+                          },
+                          true
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.produce_within"
+          },
+          "status": "REVIEW",
+          "reason": "unconfirmed",
+          "to": "review_action"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "at-risk",
+                "when": {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.terms.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.terms.value.publish_at"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "now"
+                        },
+                        {
+                          "time_add": [
+                            {
+                              "var": "inputs.terms.value.publish_at"
+                            },
+                            {
+                              "-": [
+                                0,
+                                {
+                                  "var": "config.risk_horizon"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "at_risk",
+                "to": "review_action"
+              },
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_effect"
+              }
+            ]
+          }
+        }
+      },
+      "approving": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "approved",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.result.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "!": [
+                          {
+                            "is_null": [
+                              {
+                                "var": "inputs.result.value.approval"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.result.value.approval"
+                          },
+                          "granted"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.approve_within"
+          },
+          "status": "REVIEW",
+          "reason": "unconfirmed",
+          "to": "review_action"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "at-risk",
+                "when": {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.terms.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.terms.value.publish_at"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      ">=": [
+                        {
+                          "var": "now"
+                        },
+                        {
+                          "time_add": [
+                            {
+                              "var": "inputs.terms.value.publish_at"
+                            },
+                            {
+                              "-": [
+                                0,
+                                {
+                                  "var": "config.risk_horizon"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "at_risk",
+                "to": "review_action"
+              },
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_effect"
+              }
+            ]
+          }
+        }
+      },
+      "publishing": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "posted",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.posted.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "!": [
+                          {
+                            "is_null": [
+                              {
+                                "var": "inputs.posted.value.status"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.posted.value.status"
+                          },
+                          "published"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.publish_within"
+          },
+          "status": "REVIEW",
+          "reason": "unconfirmed",
+          "to": "review_action"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_effect"
+              }
+            ]
+          }
+        }
+      },
+      "review_action": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "produced",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "memory.response"
+                      },
+                      "produce"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.result.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "and": [
+                          {
+                            "!": [
+                              {
+                                "is_null": [
+                                  {
+                                    "var": "inputs.result.value.content_ready"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "==": [
+                              {
+                                "var": "inputs.result.value.content_ready"
+                              },
+                              true
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            },
+            {
+              "id": "approved",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "memory.response"
+                      },
+                      "approve"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.result.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "and": [
+                          {
+                            "!": [
+                              {
+                                "is_null": [
+                                  {
+                                    "var": "inputs.result.value.approval"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "==": [
+                              {
+                                "var": "inputs.result.value.approval"
+                              },
+                              "granted"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            },
+            {
+              "id": "posted",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "memory.response"
+                      },
+                      "publish"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.posted.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "and": [
+                          {
+                            "!": [
+                              {
+                                "is_null": [
+                                  {
+                                    "var": "inputs.posted.value.status"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "==": [
+                              {
+                                "var": "inputs.posted.value.status"
+                              },
+                              "published"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            }
+          ]
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "settle": {
+            "rows": [
+              {
+                "id": "undone",
+                "when": {
+                  "and": [
+                    {
+                      "!=": [
+                        {
+                          "var": "event.input.outcome"
+                        },
+                        "done"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "memory.response"
+                        },
+                        "publish"
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "settled",
+                "to": "watching",
+                "set": {
+                  "posted": false
+                },
+                "settle": true
+              },
+              {
+                "id": "settled",
+                "when": true,
+                "status": "OK",
+                "reason": "settled",
+                "to": "watching",
+                "settle": true
+              }
+            ]
+          }
+        }
+      },
+      "review": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "resolved",
+                "when": true,
+                "status": "OK",
+                "reason": "resolved",
+                "to": "watching"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "default": {
+      "resolve": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_resolve"
+          }
+        ]
+      },
+      "settle": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_settle"
+          }
+        ]
+      }
+    }
+  }
+}

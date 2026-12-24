@@ -15,7 +15,9 @@ import {
   NOW,
   type State,
 } from './model';
-import { refuse, requireModelled } from './modelled';
+import { requireModelled } from './modelled';
+import { reachOf } from './times';
+import { refuse } from './uses';
 
 export const before = (time: string, seconds: number): string => {
   return new Date(Date.parse(time) - seconds * 1000).toISOString();
@@ -37,7 +39,8 @@ const horizonOf = <W>({ kind, config, slack }: Exploring<W>): number => {
   const ages = kind.inputs.map(({ max_age }) => {
     return max_age ?? 0;
   });
-  return Math.max(...deadlines, ...ages) + slack + 2;
+  const reach = reachOf(kind, config);
+  return Math.max(...deadlines, ...ages, reach) + slack + 2;
 };
 
 /** Anchors only move forward: what came before one stays before it. */

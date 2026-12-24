@@ -15,11 +15,11 @@ import {
   type State,
 } from './model';
 import {
-  refuse,
   requireModelledInput,
   requireModelledReading,
   requireModelledTimes,
 } from './modelled';
+import { refuse } from './uses';
 
 /** Whether the sweep of the host would take the line now. */
 export const isDue = <W>(
@@ -131,7 +131,7 @@ export const take = <W>(args: {
   const told = { ...result, line: { ...result.line, memory } };
   const world =
     exploring.world.follow?.({ world: from, event, result: told }) ?? from;
-  requireModelledTimes(from, world);
+  requireModelledTimes(exploring.kind, from, world);
   return {
     ...state,
     line,
@@ -198,7 +198,7 @@ export const apply = <W>(
 ): State<W> => {
   const { defect } = exploring;
   let next = { ...state, world };
-  requireModelledTimes(state.world, world, observes);
+  requireModelledTimes(exploring.kind, state.world, world, observes);
   if (executes) next.pending = null;
   if (observes) {
     const isUnseen = defect !== 'a_reading_wakes_nobody' || state.isUnseen;

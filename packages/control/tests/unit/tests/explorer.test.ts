@@ -98,13 +98,16 @@ describe('the explorer', () => {
       'recorded_at',
       { [ROW]: { '<': [{ var: 'inputs.level.recorded_at' }, 'x'] } },
     ],
-    ['now', { [ROW]: { '<': [{ var: 'now' }, '2027-01-01T00:00:00.000Z'] } }],
+    [
+      'a time of its own',
+      { [ROW]: { '<': [{ var: 'now' }, '2027-01-01T00:00:00.000Z'] } },
+    ],
     ['entered_at', { [ROW]: { '==': [{ var: 'memory.entered_at' }, 'x'] } }],
     ['inputs.level', { [ROW]: { is_null: [{ var: 'inputs.level' }] } }],
     ['value.generation', { [ROW]: { var: 'inputs.level.value.generation' } }],
     ['generations', { [ROW]: { '>': [{ var: 'generation' }, 6] } }],
     ['generations', { [ROW]: { '>': [{ var: 'memory.open_action' }, 6] } }],
-    ['a time of its own', { [ROW]: { '<': [LEVEL, { time_add: ['x', 1] }] } }],
+    ['with a time', { [ROW]: { '<': [LEVEL, { time_add: ['x', 1] }] } }],
     [
       'a time of its own',
       { [ROW]: { '==': ['2026-01-01T00:00:00.000Z', 'x'] } },

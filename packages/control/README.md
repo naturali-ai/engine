@@ -53,7 +53,7 @@ implementation to run.
 A kind is the rule of a line, as data: a state machine in the format `kind/1`.
 Each state declares how evidence leaves it (`confirm`), its deadline
 (`timeout`) and what every event decides (`on`, or `default`).
-`conformance/kinds` holds seven:
+`conformance/kinds` holds ten:
 
 | Kind                 | What it decides                                                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -64,6 +64,9 @@ Each state declares how evidence leaves it (`confirm`), its deadline
 | `evolution-line`     | An integration, with the checks that earlier changes made due and a debt that must fall every so many changes |
 | `quorum-publication` | A publication, once enough independent origins say the same; it goes to review when they stop                 |
 | `composed-admission` | What every port of one round allows, for a target                                                             |
+| `timed-ticket`       | A ticket that is good while its evidence is, used once, and only if nothing changed                           |
+| `receivable`         | What a debt requires: to match a payment, settle, follow up a promise or collect, or nothing                  |
+| `publication`        | What a post requires to go out approved and on time, or that a person look at it                              |
 
 `validateKind(json)` runs at publication and answers `{ kind, problems }`: the
 kind and no problems, or `null` and each problem with its `code`, its place as a
@@ -100,8 +103,11 @@ appears. It finds with a shortest path an action with another open, or without
 evidence; a line nobody wakes, that wakes itself for ever, or from where there is no way
 back; and a decision that fails. It holds for that config and that model, and proves nothing
 of a host. It refuses a kind or a model where it knows that it could take one time,
-generation or reading for another. `tests/unit/tests/kind-*.test.ts` hold the last five
-kinds of the table to it, each with defects planted in its rules.
+generation or reading for another. It follows a time of the domain,
+such as a due date, that the kind only compares with `now`. `tests/unit/tests/kind-*.test.ts`
+hold to it every kind that the table has after `four-eyes`, each with defects planted in its
+rules, but `timed-ticket`: the explorer does not follow an age from when a thing was observed,
+so that one answers the 216 cases of a truth table.
 
 A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,

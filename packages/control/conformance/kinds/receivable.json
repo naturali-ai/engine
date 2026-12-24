@@ -1,0 +1,1591 @@
+{
+  "format": "kind/1",
+  "key": "receivable",
+  "version": 1,
+  "evaluator": "control/1",
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "subject",
+      "cooldown",
+      "discount_limit",
+      "max_silence",
+      "collect_within",
+      "follow_up_within",
+      "reconcile_within",
+      "settle_within",
+      "roles"
+    ],
+    "properties": {
+      "subject": {
+        "type": "string",
+        "minLength": 1
+      },
+      "cooldown": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "discount_limit": {
+        "type": "number",
+        "minimum": 0
+      },
+      "max_silence": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "collect_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "follow_up_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "reconcile_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "settle_within": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "roles": {
+        "type": "object",
+        "required": ["owner", "ledger", "crm", "collector", "provisioner"]
+      }
+    }
+  },
+  "roles": {
+    "owner": {
+      "class": "actor",
+      "events": ["resolve", "settle"],
+      "principal_kind": ["human"]
+    },
+    "ledger": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "crm": {
+      "class": "observer",
+      "principal_kind": ["service"]
+    },
+    "collector": {
+      "class": "executor"
+    },
+    "provisioner": {
+      "class": "provisioner"
+    }
+  },
+  "events": {
+    "tick": {
+      "class": "clock"
+    },
+    "resolve": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["authorize", "note"],
+        "properties": {
+          "authorize": {
+            "type": "number",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "settle": {
+      "class": "actor",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["outcome", "note"],
+        "properties": {
+          "outcome": {
+            "enum": ["done", "cancelled"]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "statuses": ["OK", "WAIT", "ACT", "REVIEW"],
+  "reasons": {
+    "ended": "It is paid or resolved",
+    "unsupported": "The ledger says what no rule reads",
+    "no_reading": "A source is silent, or what it said is too old",
+    "seen": "Every source speaks again",
+    "no_reading_in_time": "A source stayed silent too long",
+    "payment_unmatched": "A payment was seen and is not matched",
+    "settlement_proposed": "A settlement within what is allowed is proposed",
+    "discount_over_limit": "The proposed discount needs a person",
+    "disputed": "The debtor disputes it",
+    "promise_broken": "The promised date passed",
+    "promised": "A promise to pay holds it",
+    "contacted": "The debtor was contacted lately",
+    "overdue": "It is due, and nothing holds it",
+    "not_due": "It is not due yet",
+    "awaiting_effect": "The effect has not been observed",
+    "confirmed": "The effect was observed",
+    "unconfirmed": "The effect was not observed in time",
+    "in_review": "A person has not decided",
+    "resolved": "A person ended the review",
+    "settled": "A person says how the action ended",
+    "nothing_to_resolve": "Nothing waits for a review",
+    "nothing_to_settle": "No action waits for a person"
+  },
+  "inputs": [
+    {
+      "name": "terms",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "ledger.terms"
+      },
+      "observer": "ledger",
+      "after": "line_opened",
+      "pick": "latest"
+    },
+    {
+      "name": "standing",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "ledger.standing"
+      },
+      "observer": "ledger",
+      "after": "last_settle",
+      "max_age": 86400,
+      "pick": "latest"
+    },
+    {
+      "name": "contact",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "crm.contact"
+      },
+      "observer": "crm",
+      "after": "line_opened",
+      "max_age": 86400,
+      "pick": "latest"
+    },
+    {
+      "name": "result",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "ledger.standing"
+      },
+      "observer": "ledger",
+      "after": "last_action",
+      "causation": true,
+      "pick": "latest"
+    },
+    {
+      "name": "contacted",
+      "observation": {
+        "subject": {
+          "var": "config.subject"
+        },
+        "name": "crm.contact"
+      },
+      "observer": "crm",
+      "after": "last_action",
+      "causation": true,
+      "pick": "latest"
+    }
+  ],
+  "memory": {
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["response", "authorized", "contacted_at"],
+      "properties": {
+        "response": {
+          "type": "string"
+        },
+        "authorized": {
+          "type": "number",
+          "minimum": 0
+        },
+        "contacted_at": {
+          "type": "string"
+        }
+      }
+    },
+    "initial": {
+      "response": "",
+      "authorized": 0,
+      "contacted_at": ""
+    },
+    "max_bytes": 4096
+  },
+  "machine": {
+    "initial": "watching",
+    "states": {
+      "watching": {
+        "on": {
+          "tick": {
+            "needs": ["terms", "standing", "contact"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading",
+              "to": "blind"
+            },
+            "rows": [
+              {
+                "id": "closed",
+                "when": {
+                  "and": [
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.standing.value.status"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "in": [
+                        {
+                          "var": "inputs.standing.value.status"
+                        },
+                        ["PAID", "RESOLVED"]
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "ended"
+              },
+              {
+                "id": "unsupported",
+                "when": {
+                  "or": [
+                    {
+                      "is_null": [
+                        {
+                          "var": "inputs.standing.value.status"
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.standing.value.status"
+                            },
+                            ["OPEN", "DISPUTED"]
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "is_null": [
+                        {
+                          "var": "inputs.terms.value.amount"
+                        }
+                      ]
+                    },
+                    {
+                      "<=": [
+                        {
+                          "var": "inputs.terms.value.amount"
+                        },
+                        0
+                      ]
+                    },
+                    {
+                      "is_null": [
+                        {
+                          "var": "inputs.terms.value.currency"
+                        }
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.terms.value.currency"
+                        },
+                        ""
+                      ]
+                    },
+                    {
+                      "is_null": [
+                        {
+                          "var": "inputs.terms.value.due_at"
+                        }
+                      ]
+                    },
+                    {
+                      "is_null": [
+                        {
+                          "var": "inputs.standing.value.payment_observed"
+                        }
+                      ]
+                    },
+                    {
+                      "is_null": [
+                        {
+                          "var": "inputs.standing.value.payment_matched"
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.standing.value.payment_observed"
+                            },
+                            [true, false]
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.standing.value.payment_matched"
+                            },
+                            [true, false]
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "and": [
+                        {
+                          "and": [
+                            {
+                              "!": [
+                                {
+                                  "is_null": [
+                                    {
+                                      "var": "inputs.standing.value.payment_matched"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "==": [
+                                {
+                                  "var": "inputs.standing.value.payment_matched"
+                                },
+                                true
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "!": [
+                            {
+                              "and": [
+                                {
+                                  "!": [
+                                    {
+                                      "is_null": [
+                                        {
+                                          "var": "inputs.standing.value.payment_observed"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "==": [
+                                    {
+                                      "var": "inputs.standing.value.payment_observed"
+                                    },
+                                    true
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "and": [
+                        {
+                          "!": [
+                            {
+                              "is_null": [
+                                {
+                                  "var": "inputs.standing.value.promise"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "!": [
+                            {
+                              "in": [
+                                {
+                                  "var": "inputs.standing.value.promise"
+                                },
+                                ["ACTIVE", "INACTIVE"]
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "and": [
+                        {
+                          "and": [
+                            {
+                              "!": [
+                                {
+                                  "is_null": [
+                                    {
+                                      "var": "inputs.standing.value.promise"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "==": [
+                                {
+                                  "var": "inputs.standing.value.promise"
+                                },
+                                "ACTIVE"
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.standing.value.promised_at"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "is_null": [
+                        {
+                          "var": "inputs.standing.value.disputed"
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "in": [
+                            {
+                              "var": "inputs.standing.value.disputed"
+                            },
+                            [true, false]
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "and": [
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.standing.value.status"
+                            },
+                            "DISPUTED"
+                          ]
+                        },
+                        {
+                          "!": [
+                            {
+                              "and": [
+                                {
+                                  "!": [
+                                    {
+                                      "is_null": [
+                                        {
+                                          "var": "inputs.standing.value.disputed"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "==": [
+                                    {
+                                      "var": "inputs.standing.value.disputed"
+                                    },
+                                    true
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "unsupported",
+                "to": "review"
+              },
+              {
+                "id": "unmatched",
+                "when": {
+                  "and": [
+                    {
+                      "and": [
+                        {
+                          "!": [
+                            {
+                              "is_null": [
+                                {
+                                  "var": "inputs.standing.value.payment_observed"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.standing.value.payment_observed"
+                            },
+                            true
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "and": [
+                            {
+                              "!": [
+                                {
+                                  "is_null": [
+                                    {
+                                      "var": "inputs.standing.value.payment_matched"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "==": [
+                                {
+                                  "var": "inputs.standing.value.payment_matched"
+                                },
+                                true
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "payment_unmatched",
+                "to": "reconciling",
+                "action": {
+                  "response": "reconcile"
+                },
+                "set": {
+                  "response": "reconcile"
+                }
+              },
+              {
+                "id": "discount-invalid",
+                "when": {
+                  "and": [
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.standing.value.discount"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "<": [
+                        {
+                          "var": "inputs.standing.value.discount"
+                        },
+                        0
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "unsupported",
+                "to": "review"
+              },
+              {
+                "id": "over-limit",
+                "when": {
+                  "and": [
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.standing.value.discount"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      ">": [
+                        {
+                          "var": "inputs.standing.value.discount"
+                        },
+                        {
+                          "var": "config.discount_limit"
+                        }
+                      ]
+                    },
+                    {
+                      "!=": [
+                        {
+                          "var": "inputs.standing.value.discount"
+                        },
+                        {
+                          "var": "memory.authorized"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "discount_over_limit",
+                "to": "review"
+              },
+              {
+                "id": "settlement",
+                "when": {
+                  "!": [
+                    {
+                      "is_null": [
+                        {
+                          "var": "inputs.standing.value.discount"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "settlement_proposed",
+                "to": "settling",
+                "action": {
+                  "response": "settle",
+                  "discount": {
+                    "var": "inputs.standing.value.discount"
+                  }
+                },
+                "set": {
+                  "response": "settle",
+                  "authorized": 0
+                }
+              },
+              {
+                "id": "disputed",
+                "when": {
+                  "and": [
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.standing.value.disputed"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.standing.value.disputed"
+                        },
+                        true
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "disputed"
+              },
+              {
+                "id": "broken",
+                "when": {
+                  "and": [
+                    {
+                      "and": [
+                        {
+                          "!": [
+                            {
+                              "is_null": [
+                                {
+                                  "var": "inputs.standing.value.promise"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.standing.value.promise"
+                            },
+                            "ACTIVE"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "<": [
+                        {
+                          "var": "inputs.standing.value.promised_at"
+                        },
+                        {
+                          "var": "now"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "promise_broken",
+                "to": "following_up",
+                "action": {
+                  "response": "follow_up"
+                },
+                "set": {
+                  "response": "follow_up"
+                }
+              },
+              {
+                "id": "promised",
+                "when": {
+                  "and": [
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.standing.value.promise"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.standing.value.promise"
+                        },
+                        "ACTIVE"
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "promised"
+              },
+              {
+                "id": "contacted",
+                "when": {
+                  "or": [
+                    {
+                      "and": [
+                        {
+                          "!": [
+                            {
+                              "is_null": [
+                                {
+                                  "var": "inputs.contact.value.last_at"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "<=": [
+                            {
+                              "var": "now"
+                            },
+                            {
+                              "time_add": [
+                                {
+                                  "var": "inputs.contact.value.last_at"
+                                },
+                                {
+                                  "var": "config.cooldown"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "and": [
+                        {
+                          "!=": [
+                            {
+                              "var": "memory.contacted_at"
+                            },
+                            ""
+                          ]
+                        },
+                        {
+                          "<=": [
+                            {
+                              "var": "now"
+                            },
+                            {
+                              "time_add": [
+                                {
+                                  "var": "memory.contacted_at"
+                                },
+                                {
+                                  "var": "config.cooldown"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "contacted"
+              },
+              {
+                "id": "overdue",
+                "when": {
+                  "<": [
+                    {
+                      "var": "inputs.terms.value.due_at"
+                    },
+                    {
+                      "var": "now"
+                    }
+                  ]
+                },
+                "status": "ACT",
+                "reason": "overdue",
+                "to": "collecting",
+                "action": {
+                  "response": "collect"
+                },
+                "set": {
+                  "response": "collect",
+                  "contacted_at": {
+                    "var": "now"
+                  }
+                }
+              },
+              {
+                "id": "not-due",
+                "when": true,
+                "status": "OK",
+                "reason": "not_due"
+              }
+            ]
+          }
+        }
+      },
+      "blind": {
+        "timeout": {
+          "after": {
+            "var": "config.max_silence"
+          },
+          "status": "REVIEW",
+          "reason": "no_reading_in_time",
+          "to": "review"
+        },
+        "on": {
+          "tick": {
+            "needs": ["terms", "standing", "contact"],
+            "on_missing": {
+              "status": "WAIT",
+              "reason": "no_reading"
+            },
+            "rows": [
+              {
+                "id": "seen",
+                "when": true,
+                "status": "OK",
+                "reason": "seen",
+                "to": "watching"
+              }
+            ]
+          }
+        }
+      },
+      "collecting": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "contacted",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.contacted.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "!": [
+                      {
+                        "is_null": [
+                          {
+                            "var": "inputs.contacted.value.last_at"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.collect_within"
+          },
+          "status": "REVIEW",
+          "reason": "unconfirmed",
+          "to": "review_action"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_effect"
+              }
+            ]
+          }
+        }
+      },
+      "following_up": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "renewed",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.result.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "!": [
+                          {
+                            "is_null": [
+                              {
+                                "var": "inputs.result.value.promise"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.result.value.promise"
+                          },
+                          "ACTIVE"
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "!": [
+                      {
+                        "is_null": [
+                          {
+                            "var": "inputs.result.value.promised_at"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    ">": [
+                      {
+                        "var": "inputs.result.value.promised_at"
+                      },
+                      {
+                        "var": "now"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.follow_up_within"
+          },
+          "status": "REVIEW",
+          "reason": "unconfirmed",
+          "to": "review_action"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_effect"
+              }
+            ]
+          }
+        }
+      },
+      "reconciling": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "matched",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.result.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "!": [
+                          {
+                            "is_null": [
+                              {
+                                "var": "inputs.result.value.payment_matched"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.result.value.payment_matched"
+                          },
+                          true
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.reconcile_within"
+          },
+          "status": "REVIEW",
+          "reason": "unconfirmed",
+          "to": "review_action"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_effect"
+              }
+            ]
+          }
+        }
+      },
+      "settling": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "resolved",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.result.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "!": [
+                          {
+                            "is_null": [
+                              {
+                                "var": "inputs.result.value.status"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.result.value.status"
+                          },
+                          "RESOLVED"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            }
+          ]
+        },
+        "timeout": {
+          "after": {
+            "var": "config.settle_within"
+          },
+          "status": "REVIEW",
+          "reason": "unconfirmed",
+          "to": "review_action"
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "awaiting_effect"
+              }
+            ]
+          }
+        }
+      },
+      "review_action": {
+        "confirm": {
+          "tick": [
+            {
+              "id": "contacted",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "memory.response"
+                      },
+                      "collect"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.contacted.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "!": [
+                          {
+                            "is_null": [
+                              {
+                                "var": "inputs.contacted.value.last_at"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            },
+            {
+              "id": "renewed",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "memory.response"
+                      },
+                      "follow_up"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.result.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "and": [
+                          {
+                            "!": [
+                              {
+                                "is_null": [
+                                  {
+                                    "var": "inputs.result.value.promise"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "==": [
+                              {
+                                "var": "inputs.result.value.promise"
+                              },
+                              "ACTIVE"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "!": [
+                          {
+                            "is_null": [
+                              {
+                                "var": "inputs.result.value.promised_at"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        ">": [
+                          {
+                            "var": "inputs.result.value.promised_at"
+                          },
+                          {
+                            "var": "now"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            },
+            {
+              "id": "matched",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "memory.response"
+                      },
+                      "reconcile"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.result.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "and": [
+                          {
+                            "!": [
+                              {
+                                "is_null": [
+                                  {
+                                    "var": "inputs.result.value.payment_matched"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "==": [
+                              {
+                                "var": "inputs.result.value.payment_matched"
+                              },
+                              true
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            },
+            {
+              "id": "resolved",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "memory.response"
+                      },
+                      "settle"
+                    ]
+                  },
+                  {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.result.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "and": [
+                          {
+                            "!": [
+                              {
+                                "is_null": [
+                                  {
+                                    "var": "inputs.result.value.status"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "==": [
+                              {
+                                "var": "inputs.result.value.status"
+                              },
+                              "RESOLVED"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "OK",
+              "reason": "confirmed",
+              "to": "watching"
+            }
+          ]
+        },
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "settle": {
+            "rows": [
+              {
+                "id": "done",
+                "when": {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "event.input.outcome"
+                        },
+                        "done"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "memory.response"
+                        },
+                        "collect"
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "settled",
+                "to": "watching",
+                "set": {
+                  "contacted_at": {
+                    "var": "now"
+                  }
+                },
+                "settle": true
+              },
+              {
+                "id": "undone",
+                "when": {
+                  "==": [
+                    {
+                      "var": "memory.response"
+                    },
+                    "collect"
+                  ]
+                },
+                "status": "OK",
+                "reason": "settled",
+                "to": "watching",
+                "set": {
+                  "contacted_at": ""
+                },
+                "settle": true
+              },
+              {
+                "id": "settled",
+                "when": true,
+                "status": "OK",
+                "reason": "settled",
+                "to": "watching",
+                "settle": true
+              }
+            ]
+          }
+        }
+      },
+      "review": {
+        "on": {
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "waiting",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          },
+          "resolve": {
+            "rows": [
+              {
+                "id": "resolved",
+                "when": true,
+                "status": "OK",
+                "reason": "resolved",
+                "to": "watching",
+                "set": {
+                  "authorized": {
+                    "var": "event.input.authorize"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "default": {
+      "resolve": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_resolve"
+          }
+        ]
+      },
+      "settle": {
+        "rows": [
+          {
+            "id": "nothing",
+            "when": true,
+            "status": "WAIT",
+            "reason": "nothing_to_settle"
+          }
+        ]
+      }
+    }
+  }
+}
