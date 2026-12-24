@@ -33,10 +33,9 @@ type Firing = {
   id: string;
   status: string;
   source: string;
-  attempts: number;
   input: Record<string, unknown> | null;
   result: Record<string, unknown> | null;
-  error: { code: string } | null;
+  error: { code: string; meta?: Record<string, unknown> } | null;
 };
 
 type Target = { type: string; id: string };
@@ -308,10 +307,9 @@ describe.each(Object.keys(SOURCES))('a %s firing', (source) => {
     expect(stub.routeRequests).toHaveLength(0);
     await drain();
 
-    expect(await onlyFiring(triggerId)).toMatchObject({
-      status: 'completed',
-      attempts: 1,
-    });
+    const firing = await onlyFiring(triggerId);
+    expect(firing.status).toBe('completed');
+    expect(firing).not.toHaveProperty('attempts');
     expect(stub.routeRequests).toHaveLength(1);
     expect(await items()).toHaveLength(0);
   });
@@ -346,10 +344,7 @@ describe('a firing another worker takes over right before its start', () => {
     expect((await onlyFiring(triggerId)).status).toBe('running');
 
     await drain();
-    expect(await onlyFiring(triggerId)).toMatchObject({
-      status: 'completed',
-      attempts: 2,
-    });
+    expect((await onlyFiring(triggerId)).status).toBe('completed');
     expect(stub.routeRequests).toHaveLength(1);
   });
 });
@@ -411,6 +406,7 @@ describe('a firing out of attempts', () => {
       status: 'failed',
       error: { code: 'TRIGGER_FIRING_ABANDONED' },
     });
+    expect(body.error.meta).toEqual({ target_started: false });
     expect(stub.routeRequests).toHaveLength(0);
     const [item] = await items();
     expect(item.failedAt).not.toBeNull();

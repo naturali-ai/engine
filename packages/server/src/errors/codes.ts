@@ -1372,7 +1372,7 @@ export const ERROR_CODES = {
   TRIGGER_FIRING_ABANDONED: {
     httpStatus: 500,
     description:
-      "A firing was interrupted without reaching a result and is not attempted again: repeatedly before its target started, or once after a tool or workflow target did (`meta.target_started`), which may then have taken effect. `meta.attempts` is how many starts it had. It appears as a firing's recorded `error`, never as a response: by the time it is written there is nobody left to answer.",
+      "A firing was interrupted without reaching a result and is not attempted again: repeatedly before its target started, or once after a tool or workflow target did (`meta.target_started`), which may then have taken effect. It appears as a firing's recorded `error`, never as a response: by the time it is written there is nobody left to answer.",
   },
   VERSION_CONFLICT: {
     httpStatus: 409,
