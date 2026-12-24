@@ -12,7 +12,7 @@ const linesOf = (folder: string): number => {
   })) {
     if (!path.endsWith('.ts')) continue;
     const code = readFileSync(join(folder, path), 'utf8')
-      .replaceAll(/^\s*\/\*[\s\S]*?\*\/\s*$/gm, '')
+      .replaceAll(/^\s*\/\*[\s\S]*?\*\//gm, '')
       .split('\n');
     lines += code.filter((line) => {
       return line.trim() !== '' && !line.trim().startsWith('//');

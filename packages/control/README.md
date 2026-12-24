@@ -125,7 +125,8 @@ KiB, and binds every role of the kind to at least one `{ type, id }`.
 A deadline is a whole number of seconds, from 1 to 10^9. A constant one is
 checked with the kind, and one that reads the config, with the config. It
 reads nothing else, so it can always be counted. The seconds of a `time_add` are
-checked the same way where the kind or the config settles them.
+checked the same way where they read at most the config, but for a missing value:
+the rule may test for it first.
 
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
 Only a provisioner sends `close`, and nobody sends a clock. The host takes

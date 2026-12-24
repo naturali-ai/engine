@@ -334,6 +334,42 @@ describe('validateConfig', () => {
     }
   });
 
+  const TIME = '2026-01-01T00:00:00.000Z';
+  const OVER = { time_add: [TIME, { '+': [{ var: 'config.min' }, 1e9] }] };
+  const IS_OVER = { '<': [OVER, TIME] };
+
+  test.each<[string, JsonValue, string]>([
+    ['in an action', OVER, ''],
+    ['in a list', [[OVER]], '/0/0'],
+    ['for each item', { filter: [[], IS_OVER] }, '/filter/1/</0'],
+    ['in the time of another', { time_add: [OVER, 1] }, '/time_add/0'],
+    [
+      'in the seconds of another',
+      { time_add: [TIME, { if: [IS_OVER, 1, 2] }] },
+      '/time_add/1/if/0/</0',
+    ],
+    [
+      'over what can be written',
+      {
+        time_add: [
+          TIME,
+          { '+': [{ var: 'config.min' }, Number.MAX_VALUE, Number.MAX_VALUE] },
+        ],
+      },
+      '',
+    ],
+  ])('finds the seconds of a time_add %s', (_name, expression, inside) => {
+    const at = '/machine/states/normal/on/tick/rows/0/action/due';
+    const kind = accepted(
+      change({ kind: 'restock', set: { [at]: expression } })
+    );
+    expect(
+      validateConfig({ kind, config: RESTOCK_CONFIG }).problems
+    ).toMatchObject([
+      { code: 'bad_deadline', at: `${at}${inside}/time_add/1` },
+    ]);
+  });
+
   test('refuses to move a time by more than the limit, as the config is known', () => {
     const grace = { var: 'config.grace' };
     const when: JsonValue = {
@@ -364,7 +400,7 @@ describe('validateConfig', () => {
       expect(placesOf({ grace })).toEqual([]);
     }
     expect(placesOf({})).toEqual([]);
-    for (const grace of [1e9 + 1, -1e9 - 1, 1e12, 1.5]) {
+    for (const grace of [1e9 + 1, -1e9 - 1, 1e12, 1.5, '60', true, [1]]) {
       expect(placesOf({ grace })).toEqual([
         `bad_deadline ${at}/and/1/>=/1/time_add/1`,
       ]);
