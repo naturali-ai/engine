@@ -527,9 +527,6 @@ export const forceDeleteProjectWithDependents = async (args: {
   );
 
   await db.sequelize.transaction(async (transaction) => {
-    // Waits for whoever is writing in the project and holds off the rest: each
-    // new row locks the project, then may want one this has already deleted.
-    await db.Project.findByPk(projectId, { transaction, lock: true });
     await db.sequelize.query('SELECT set_config(:setting, :projectId, true)', {
       replacements: {
         setting: DELETING_PROJECT_SETTING,
