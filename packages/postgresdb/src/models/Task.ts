@@ -50,16 +50,6 @@ import { Workflow } from './Workflow';
       name: 'tasks_project_id_status_entered_state_at_idx',
       fields: ['project_id', 'status', 'entered_state_at'],
     },
-    // Overdue stall deadlines.
-    {
-      name: 'tasks_status_stall_deadline_at_idx',
-      fields: ['status', 'stall_deadline_at'],
-    },
-    // Overdue holds.
-    {
-      name: 'tasks_status_hold_until_idx',
-      fields: ['status', 'hold_until'],
-    },
     // A create's deduplication key is unique within its project; null for a
     // create that sent none, which Postgres never counts as a duplicate.
     {

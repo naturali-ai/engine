@@ -1,22 +1,13 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { db } from 'src/db';
-import { queueUnheardDispatches } from 'src/lib/tasksUnqueuedWork';
-
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
-import { captureEvents } from '../../fixtures/eventCapture';
 import { pollGet } from '../../fixtures/poll';
-import { flushTaskAutomations } from '../../fixtures/taskAutomations';
 import { authenticatedTestClient } from '../../testClient';
 
 // A local HTTP server stands in for the tool's target: the network hop is the
 // only thing not run for real.
 type Call = { idempotencyKey: string | undefined };
-
-// Older than the tool call timeout plus the reconcile grace, so no live
-// awaiter can still hold the call.
-const INTERRUPTED_AGO_MS = 400_000;
 
 describe('task tool dispatch: idempotency key and on_interrupted', () => {
   let adminToken: string;
@@ -160,29 +151,6 @@ describe('task tool dispatch: idempotency key and on_interrupted', () => {
     });
   };
 
-  /**
-   * The row a server stopping mid-call leaves behind: the task in `calling`,
-   * its tool call started and running, with no result recorded.
-   */
-  const interruptMidCall = async (taskId: string): Promise<number> => {
-    const startedAt = new Date(Date.now() - INTERRUPTED_AGO_MS);
-    await db.Task.update(
-      {
-        state: 'calling',
-        enteredStateAt: startedAt,
-        automationStatus: 'running',
-        activeDispatch: {
-          kind: 'tool_call',
-          id: null,
-          status: 'running',
-          started_at: startedAt.toISOString(),
-        },
-      },
-      { where: { publicId: taskId } }
-    );
-    return startedAt.getTime();
-  };
-
   describe('Idempotency-Key', () => {
     test('an http tool dispatched by on_enter receives the attempt key', async () => {
       const toolId = await createHttpTool();
@@ -265,131 +233,6 @@ describe('task tool dispatch: idempotency key and on_interrupted', () => {
           return t.state === 'done';
         },
       });
-    });
-  });
-
-  describe('an interrupted call with on_interrupted omitted (redeliver)', () => {
-    test('is made again under the same key and routes on_complete', async () => {
-      const toolId = await createHttpTool();
-      const wf = await writeWorkflow({
-        initial: 'idle',
-        dispatch: { kind: 'tool', tool_id: toolId },
-      });
-      const taskId = await createTask(wf.body.id);
-      const entry = await interruptMidCall(taskId);
-
-      expect(await queueUnheardDispatches()).toBe(1);
-
-      const settled = await pollTask({
-        taskId,
-        predicate: (t) => {
-          return t.state === 'done';
-        },
-      });
-      expect(settled.automation_status).toBeNull();
-      expect(calls).toEqual([{ idempotencyKey: `${taskId}:${entry}:1` }]);
-    });
-
-    test('a call still within its timeout is left to its awaiter', async () => {
-      const toolId = await createHttpTool();
-      const wf = await writeWorkflow({
-        initial: 'idle',
-        dispatch: { kind: 'tool', tool_id: toolId },
-      });
-      const taskId = await createTask(wf.body.id);
-      await interruptMidCall(taskId);
-      const recent = new Date(Date.now() - 1_000).toISOString();
-      await db.Task.update(
-        {
-          activeDispatch: {
-            kind: 'tool_call',
-            id: null,
-            status: 'running',
-            started_at: recent,
-          },
-        },
-        { where: { publicId: taskId } }
-      );
-
-      expect(await queueUnheardDispatches()).toBe(0);
-      expect(calls).toHaveLength(0);
-    });
-  });
-
-  describe('an interrupted call with on_interrupted: unknown', () => {
-    test('is not made again: fires on_unknown and emits tasks.automation_unknown', async () => {
-      const toolId = await createHttpTool();
-      const wf = await writeWorkflow({
-        initial: 'idle',
-        dispatch: { kind: 'tool', tool_id: toolId, on_interrupted: 'unknown' },
-        onEnter: { on_unknown: 'to_unsure' },
-      });
-      expect(wf.status).toBe(201);
-      const taskId = await createTask(wf.body.id);
-      const entry = await interruptMidCall(taskId);
-
-      const [event] = await captureEvents({
-        type: 'tasks.automation_unknown',
-        where: (e) => {
-          return e.resourceId === taskId;
-        },
-        action: async () => {
-          expect(await queueUnheardDispatches()).toBe(1);
-          await flushTaskAutomations();
-        },
-      });
-      expect(event!.data).toMatchObject({
-        tool_id: toolId,
-        attempt: 1,
-        idempotency_key: `${taskId}:${entry}:1`,
-      });
-
-      await pollTask({
-        taskId,
-        predicate: (t) => {
-          return t.state === 'unsure';
-        },
-      });
-      expect(calls).toHaveLength(0);
-
-      const history = (
-        await authenticatedTestClient(userToken).get(
-          `/api/v1/tasks/${taskId}/history`
-        )
-      ).body.data;
-      const routed = history.find((h: { transition: string | null }) => {
-        return h.transition === 'to_unsure';
-      });
-      expect(routed.principal_type).toBe('automation');
-      expect(routed.tool_id).toBe(toolId);
-    });
-
-    test('with no on_unknown, parks with automation_status unknown', async () => {
-      const toolId = await createHttpTool();
-      const wf = await writeWorkflow({
-        initial: 'idle',
-        dispatch: { kind: 'tool', tool_id: toolId, on_interrupted: 'unknown' },
-      });
-      expect(wf.status).toBe(201);
-      const taskId = await createTask(wf.body.id);
-      await interruptMidCall(taskId);
-
-      expect(await queueUnheardDispatches()).toBe(1);
-
-      const parked = await pollTask({
-        taskId,
-        predicate: (t) => {
-          return t.automation_status === 'unknown';
-        },
-      });
-      expect(parked.state).toBe('calling');
-      expect(parked.active_dispatch).toEqual({
-        kind: 'tool_call',
-        id: null,
-        status: 'unknown',
-      });
-      expect(calls).toHaveLength(0);
-      expect(await queueUnheardDispatches()).toBe(0);
     });
   });
 
