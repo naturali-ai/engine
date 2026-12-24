@@ -3,6 +3,25 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.204.0](https://github.com/naturali-ai/engine/compare/v0.203.0...v0.204.0) (2026-12-24)
+
+* refactor(server)!: remove the sweep for unqueued trigger firings and a firing's attempts (#2760) ([fe5c9de](https://github.com/naturali-ai/engine/commit/fe5c9de1658411b876131e7b431479b4b61058da)), references [#2760](https://github.com/naturali-ai/engine/issues/2760)
+
+### Bug Fixes
+
+* **server:** decide checks under a tagged node on its tags, not only its system tags ([#2759](https://github.com/naturali-ai/engine/issues/2759)) ([d660a15](https://github.com/naturali-ai/engine/commit/d660a15815afe1d76e2ca3fc189ca6e3557418c8))
+* **server:** refuse a formation update or apply while one is in flight ([#2755](https://github.com/naturali-ai/engine/issues/2755)) ([fb09414](https://github.com/naturali-ai/engine/commit/fb09414adac20814d14ce526767b0d078a93665d))
+* **server:** validate the body of an operation that takes no credential ([#2761](https://github.com/naturali-ai/engine/issues/2761)) ([8102bf5](https://github.com/naturali-ai/engine/commit/8102bf520d89cf70c0ed23d5e843edb10dfe734d))
+
+### Features
+
+* **postgresdb:** observation and supervision tables the database keeps ([#2743](https://github.com/naturali-ai/engine/issues/2743)) ([84a7e66](https://github.com/naturali-ai/engine/commit/84a7e66e9343aa93f817f9dabe4f3647fdea2cb2))
+
+### BREAKING CHANGES
+
+* a trigger firing has no `attempts` field, and a
+  TRIGGER_FIRING_ABANDONED error has no `meta.attempts`.
+
 # [0.203.0](https://github.com/naturali-ai/engine/compare/v0.202.0...v0.203.0) (2026-12-24)
 
 **Note:** Version bump only for package @naturali/engine-website
