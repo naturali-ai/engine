@@ -42,9 +42,9 @@ const createProject = async (): Promise<number> => {
   return project.id;
 };
 
-const openLine = async (row: object = {}) => {
+const openSupervision = async (row: object = {}) => {
   count += 1;
-  return models.Line.create({
+  return models.Supervision.create({
     projectId,
     kindVersionId,
     kindKey: 'restock',
@@ -71,22 +71,24 @@ type Row = Partial<{
   acts: boolean;
   settles: boolean;
   projectId: number;
-  lineId: string;
+  supervisionId: string;
   memory: object;
   seen: Record<string, number>;
 }>;
 
-type Line = Awaited<ReturnType<typeof openLine>>;
+type Supervision = Awaited<ReturnType<typeof openSupervision>>;
 
-/** The next record of the line as it stands, but for what a case changes. */
-const append = async (line: Line, row: Row = {}) => {
-  await line.reload();
-  const next = line.generation + 1;
+/**
+ * The next record of the supervision as it stands, but for what a case changes.
+ */
+const append = async (supervision: Supervision, row: Row = {}) => {
+  await supervision.reload();
+  const next = supervision.generation + 1;
   const { eventId, ...said } = {
     eventId: null,
     generation: next,
     recordGeneration: next,
-    prev: line.head,
+    prev: supervision.head,
     at: later(next),
     type: 'tick',
     status: 'WAIT',
@@ -94,25 +96,28 @@ const append = async (line: Line, row: Row = {}) => {
     acts: false,
     settles: false,
     projectId,
-    lineId: line.publicId,
+    supervisionId: supervision.publicId,
     memory: { state: 'idle' },
     seen: {},
     ...row,
   };
-  await models.LineRecord.create({
-    lineId: line.id,
+  await models.SupervisionRecord.create({
+    supervisionId: supervision.id,
     projectId: said.projectId,
     generation: said.generation,
     eventId,
     record: {
-      line_id: said.lineId,
+      supervision_id: said.supervisionId,
       generation: said.recordGeneration,
-      event: { type: said.type, ...(eventId && { id_commit: 'commit' }) },
+      event: {
+        type: said.type,
+        ...(eventId && { id_commitment: 'commitment' }),
+      },
       evaluated_at: said.at,
       seen: said.seen,
       decision: {
         status: said.status,
-        action_commit: said.acts ? 'action' : null,
+        action_commitment: said.acts ? 'action' : null,
         wake_at: said.wakeAt,
       },
       prev: said.prev,
@@ -123,7 +128,7 @@ const append = async (line: Line, row: Row = {}) => {
     salts: {},
     settles: said.settles,
   });
-  return line.reload();
+  return supervision.reload();
 };
 
 const openStream = async (row: object = {}) => {
@@ -146,7 +151,7 @@ const observe = async (stream: Stream, streamSeq: number, row: object = {}) => {
     streamSeq,
     value: 3,
     valueSalt: 'salt',
-    valueCommit: 'commit',
+    valueCommitment: 'commitment',
     observedAt: START,
     recordedAt: START,
     observerType: 'api_key',
@@ -154,14 +159,14 @@ const observe = async (stream: Stream, streamSeq: number, row: object = {}) => {
     observerKind: 'service',
     observerIdentity: 'meter',
     observerSalt: 'salt',
-    observerCommit: 'commit',
+    observerCommitment: 'commitment',
     requestDigest: 'digest',
     ...row,
   });
 };
 
 const stop = async (project = projectId) => {
-  return models.LineStop.create({
+  return models.ActionStop.create({
     projectId: project,
     reason: 'wrong price list',
     createdBy: { id: 'user' },
@@ -172,11 +177,11 @@ const stop = async (project = projectId) => {
 /** One row in every table held here. */
 const fill = async () => {
   await observe(await openStream(), 1);
-  const line = await append(await openLine());
-  await models.LineWatch.create({
-    lineId: line.id,
+  const supervision = await append(await openSupervision());
+  await models.SupervisionWatch.create({
+    supervisionId: supervision.id,
     projectId,
-    subject: line.subject,
+    subject: supervision.subject,
     name: 'stock.count',
   });
   await stop();
@@ -197,7 +202,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   projectId = await createProject();
-  const kind = await models.LineKindVersion.create({
+  const kind = await models.SupervisionKindVersion.create({
     projectId,
     key: 'restock',
     version: 1,
@@ -239,7 +244,7 @@ describe('the triggers in the database', () => {
   });
 
   test('come back with the next sync', async () => {
-    await run('DROP TRIGGER lines_follow ON lines');
+    await run('DROP TRIGGER supervisions_follow ON supervisions');
     expect(await inDatabase()).not.toEqual(declared);
 
     await sequelize.sync(SCHEMA_SYNC_OPTIONS);
@@ -274,7 +279,7 @@ test('no row goes with its project unless the deletion names it', async () => {
         `SELECT set_config('${DELETING_PROJECT_SETTING}', '${named}', true)`,
         { transaction }
       );
-      await models.LineStop.destroy({
+      await models.ActionStop.destroy({
         where: { projectId: other },
         transaction,
       });
@@ -287,11 +292,13 @@ test('no row goes with its project unless the deletion names it', async () => {
   await expect(deleteStops(projectId)).rejects.toThrow('is refused');
   await deleteStops(other);
 
-  expect(await models.LineStop.count({ where: { projectId: other } })).toBe(0);
+  expect(await models.ActionStop.count({ where: { projectId: other } })).toBe(
+    0
+  );
   // The setting ended with its transaction.
   await stop(other);
   await expect(
-    models.LineStop.destroy({ where: { projectId: other } })
+    models.ActionStop.destroy({ where: { projectId: other } })
   ).rejects.toThrow('is refused');
 });
 
@@ -301,7 +308,7 @@ describe('a stream', () => {
     await observe(stream, 1);
     await observe(stream, 2);
 
-    expect((await stream.reload()).seq).toBe(2);
+    expect((await stream.reload()).lastSeq).toBe(2);
   });
 
   test.each([1, 3])('at 1 refuses an observation at %i', async (seq) => {
@@ -310,7 +317,7 @@ describe('a stream', () => {
 
     await expect(observe(stream, seq)).rejects.toThrow();
 
-    expect((await stream.reload()).seq).toBe(1);
+    expect((await stream.reload()).lastSeq).toBe(1);
   });
 
   test('does not move without an observation', async () => {
@@ -318,7 +325,7 @@ describe('a stream', () => {
     await observe(stream, 1);
     await stream.reload();
 
-    await expect(stream.update({ seq: 2 })).rejects.toThrow(
+    await expect(stream.update({ lastSeq: 2 })).rejects.toThrow(
       'only by its next observation'
     );
   });
@@ -339,7 +346,7 @@ describe('a stop', () => {
   );
 
   test('starts active, whatever its creator says', async () => {
-    const active = await models.LineStop.create({
+    const active = await models.ActionStop.create({
       projectId,
       reason: 'wrong price list',
       createdBy: {},
@@ -379,20 +386,20 @@ describe('a stop', () => {
 });
 
 describe('a row starts', () => {
-  test('at rest, whatever its creator says of a line', async () => {
-    const line = await openLine({
+  test('at rest, whatever its creator says of a supervision', async () => {
+    const supervision = await openSupervision({
       generation: 7,
       lastEvaluatedAt: later(9),
       lastActionGeneration: 7,
       lastSettleGeneration: 7,
       held: true,
       nextWakeAt: later(9),
-      clockSeen: { stream: 7 },
+      seenByClock: { stream: 7 },
       closedAt: later(9),
       wakeAttemptedAt: later(9),
     });
 
-    expect(await line.reload()).toMatchObject({
+    expect(await supervision.reload()).toMatchObject({
       generation: 0,
       lastEvaluatedAt: new Date(START),
       lastActionGeneration: null,
@@ -403,28 +410,32 @@ describe('a row starts', () => {
       wakeAttemptedAt: null,
       head: 'genesis',
     });
-    expect(line.clockSeen).toEqual({});
+    expect(supervision.seenByClock).toEqual({});
   });
 
   test('at zero, whatever its creator says of a stream', async () => {
-    const stream = await openStream({ seq: 7 });
+    const stream = await openStream({ lastSeq: 7 });
 
-    expect((await stream.reload()).seq).toBe(0);
+    expect((await stream.reload()).lastSeq).toBe(0);
   });
 
   test('pointing only at rows of its own project', async () => {
     const other = await createProject();
-    const line = await openLine();
+    const supervision = await openSupervision();
     const stream = await openStream();
     const reading = await observe(stream, 1);
     const elsewhere = await openStream({ projectId: other });
     const refused = 'names no row with the same project_id';
 
-    await expect(openLine({ projectId: other })).rejects.toThrow(refused);
-    await expect(append(line, { projectId: other })).rejects.toThrow(refused);
+    await expect(openSupervision({ projectId: other })).rejects.toThrow(
+      refused
+    );
+    await expect(append(supervision, { projectId: other })).rejects.toThrow(
+      refused
+    );
     await expect(
-      models.LineWatch.create({
-        lineId: line.id,
+      models.SupervisionWatch.create({
+        supervisionId: supervision.id,
         projectId: other,
         subject: 'item',
         name: 'stock.count',
@@ -442,8 +453,8 @@ describe('a row starts', () => {
     const stream = await openStream();
     const elsewhere = await observe(await openStream(), 1);
 
-    await expect(openLine({ kindKey: 'restok' })).rejects.toThrow(
-      'lines.kind_version_id names no row with the same project_id, kind_key'
+    await expect(openSupervision({ kindKey: 'restok' })).rejects.toThrow(
+      'supervisions.kind_version_id names no row with the same project_id, kind_key'
     );
     await expect(
       observe(stream, 1, { observerIdentity: 'somebody else' })
@@ -463,10 +474,10 @@ test('a parent in the same statement is held to the project too', async () => {
 
   await expect(
     run(`WITH kind AS (
-           INSERT INTO line_kind_versions
+           INSERT INTO supervision_kind_versions
              (id, public_id, project_id, key, version, content, digest, created_at)
            VALUES (900001, 'k', ${other}, 'k', 1, '{}', 'd', now()))
-         INSERT INTO lines
+         INSERT INTO supervisions
            (public_id, project_id, kind_version_id, kind_key, subject, config,
             config_salt, config_digest, created_at, head, memory)
          VALUES ('l', ${projectId}, 900001, 'k', 's', '{}', 's', 'd', now(),
@@ -488,7 +499,7 @@ test('streams and observations number past 32 bits', async () => {
   expect((await withdrawal.reload()).withdrawsId).toBe(reading.id);
 });
 
-test.each(['observations', 'line_records'])(
+test.each(['observations', 'supervision_records'])(
   'deleting a project finds its %s by an index',
   async (table) => {
     const found = await run(
@@ -504,22 +515,22 @@ test.each(['observations', 'line_records'])(
 
 test('text a caller wrote is kept to the last space', async () => {
   const subject = `${'a'.repeat(300)}  `;
-  const line = await openLine({ subject });
+  const supervision = await openSupervision({ subject });
 
-  expect((await line.reload()).subject).toBe(subject);
+  expect((await supervision.reload()).subject).toBe(subject);
 });
 
-describe('a line follows its records', () => {
+describe('a supervision follows its records', () => {
   test('in what each one decided', async () => {
-    const line = await openLine();
-    await append(line, {
+    const supervision = await openSupervision();
+    await append(supervision, {
       acts: true,
       eventId: 'one',
     });
-    await append(line, { settles: true, eventId: 'two' });
-    await append(line, { memory: { state: 'done' } });
+    await append(supervision, { settles: true, eventId: 'two' });
+    await append(supervision, { memory: { state: 'done' } });
 
-    expect(line).toMatchObject({
+    expect(supervision).toMatchObject({
       generation: 3,
       head: 'digest-3',
       memory: { state: 'done' },
@@ -538,33 +549,37 @@ describe('a line follows its records', () => {
     ['follows another record', { prev: 'genesis' }],
     ['goes back in time', { at: later(0) }],
     ['has no time', { at: '' }],
-    ['is of another line', { lineId: 'line_other' }],
+    ['is of another supervision', { supervisionId: 'sup_other' }],
     ['repeats an event', { eventId: 'one' }],
   ])('and refuses one that %s', async (_, row) => {
-    const line = await append(await openLine(), { eventId: 'one' });
+    const supervision = await append(await openSupervision(), {
+      eventId: 'one',
+    });
 
-    await expect(append(line, row)).rejects.toThrow();
+    await expect(append(supervision, row)).rejects.toThrow();
 
-    expect(await line.reload()).toMatchObject({
+    expect(await supervision.reload()).toMatchObject({
       generation: 1,
       head: 'digest-1',
     });
   });
 
   test('and two may share an instant', async () => {
-    const line = await append(await openLine(), { at: later(1) });
+    const supervision = await append(await openSupervision(), { at: later(1) });
 
-    expect((await append(line, { at: later(1) })).generation).toBe(2);
+    expect((await append(supervision, { at: later(1) })).generation).toBe(2);
   });
 
   test('until one closes it', async () => {
-    const line = await append(await openLine(), {
+    const supervision = await append(await openSupervision(), {
       type: 'close',
       eventId: 'end',
     });
-    expect(line.closedAt).toEqual(new Date(later(1)));
+    expect(supervision.closedAt).toEqual(new Date(later(1)));
 
-    await expect(append(line)).rejects.toThrow('only by its next record');
+    await expect(append(supervision)).rejects.toThrow(
+      'only by its next record'
+    );
   });
 
   test.each([
@@ -576,90 +591,95 @@ describe('a line follows its records', () => {
     { generation: 1 },
     { wakeAttemptedAt: later(1), head: 'other' },
   ])('and nobody else writes %j', async (change) => {
-    const line = await openLine();
+    const supervision = await openSupervision();
 
-    await expect(line.update(change)).rejects.toThrow(
+    await expect(supervision.update(change)).rejects.toThrow(
       'only by its next record'
     );
   });
 
   test('but the sweep notes when it tried', async () => {
-    const line = await openLine();
-    await line.update({ wakeAttemptedAt: later(5) });
+    const supervision = await openSupervision();
+    await supervision.update({ wakeAttemptedAt: later(5) });
 
-    expect(await line.reload()).toMatchObject({
+    expect(await supervision.reload()).toMatchObject({
       generation: 0,
       wakeAttemptedAt: new Date(later(5)),
     });
   });
 });
 
-describe('what wakes a line', () => {
+describe('what wakes a supervision', () => {
   const actor = { eventId: 'actor' };
   const FAILED = { status: 'CONTROL_INVALID' };
 
   test('starts due, and only the clock consumes it', async () => {
-    const line = await append(await openLine(), {
+    const supervision = await append(await openSupervision(), {
       ...actor,
       wakeAt: later(100),
       seen: { stream: 1 },
     });
-    expect(line.nextWakeAt).toEqual(new Date(START));
-    expect(line.clockSeen).toEqual({});
+    expect(supervision.nextWakeAt).toEqual(new Date(START));
+    expect(supervision.seenByClock).toEqual({});
 
-    await append(line, { wakeAt: later(100), seen: { stream: 1 } });
-    expect(line.nextWakeAt).toEqual(new Date(later(100)));
-    expect(line.clockSeen).toEqual({ stream: 1 });
+    await append(supervision, { wakeAt: later(100), seen: { stream: 1 } });
+    expect(supervision.nextWakeAt).toEqual(new Date(later(100)));
+    expect(supervision.seenByClock).toEqual({ stream: 1 });
   });
 
   test('an actor brings it forward and never puts it off', async () => {
-    const line = await append(await openLine(), { wakeAt: later(100) });
+    const supervision = await append(await openSupervision(), {
+      wakeAt: later(100),
+    });
 
-    await append(line, { eventId: 'late', wakeAt: later(200) });
-    expect(line.nextWakeAt).toEqual(new Date(later(100)));
-    await append(line, { eventId: 'none', wakeAt: null });
-    expect(line.nextWakeAt).toEqual(new Date(later(100)));
-    await append(line, { eventId: 'soon', wakeAt: later(50) });
-    expect(line.nextWakeAt).toEqual(new Date(later(50)));
+    await append(supervision, { eventId: 'late', wakeAt: later(200) });
+    expect(supervision.nextWakeAt).toEqual(new Date(later(100)));
+    await append(supervision, { eventId: 'none', wakeAt: null });
+    expect(supervision.nextWakeAt).toEqual(new Date(later(100)));
+    await append(supervision, { eventId: 'soon', wakeAt: later(50) });
+    expect(supervision.nextWakeAt).toEqual(new Date(later(50)));
   });
 
   test('a clock with nothing ahead leaves none', async () => {
-    const line = await append(await openLine(), { wakeAt: null });
+    const supervision = await append(await openSupervision(), { wakeAt: null });
 
-    expect(line.nextWakeAt).toBeNull();
+    expect(supervision.nextWakeAt).toBeNull();
   });
 
   test('a clock that failed keeps what is ahead, or tries in a minute', async () => {
-    const line = await append(await openLine(), FAILED);
-    expect(line.nextWakeAt).toEqual(new Date(later(61)));
+    const supervision = await append(await openSupervision(), FAILED);
+    expect(supervision.nextWakeAt).toEqual(new Date(later(61)));
 
-    await append(line, FAILED);
-    expect(line.nextWakeAt).toEqual(new Date(later(61)));
+    await append(supervision, FAILED);
+    expect(supervision.nextWakeAt).toEqual(new Date(later(61)));
 
-    await append(line, { wakeAt: null });
-    await append(line, FAILED);
-    expect(line.nextWakeAt).toEqual(new Date(later(64)));
+    await append(supervision, { wakeAt: null });
+    await append(supervision, FAILED);
+    expect(supervision.nextWakeAt).toEqual(new Date(later(64)));
   });
 
-  test('a stop holds the line until a clock decides otherwise', async () => {
-    const line = await append(await openLine(), { ...actor, status: 'HELD' });
-    expect(line.held).toBe(false);
+  test('a stop holds the supervision until a clock decides otherwise', async () => {
+    const supervision = await append(await openSupervision(), {
+      ...actor,
+      status: 'HELD',
+    });
+    expect(supervision.held).toBe(false);
 
-    await append(line, { status: 'HELD' });
-    expect(line.held).toBe(true);
-    await append(line, { eventId: 'other' });
-    expect(line.held).toBe(true);
-    await append(line);
-    expect(line.held).toBe(false);
+    await append(supervision, { status: 'HELD' });
+    expect(supervision.held).toBe(true);
+    await append(supervision, { eventId: 'other' });
+    expect(supervision.held).toBe(true);
+    await append(supervision);
+    expect(supervision.held).toBe(false);
   });
 });
 
-test('one line is open per kind and subject', async () => {
-  const line = await openLine();
-  const again = { ...line.get(), id: undefined, publicId: undefined };
-  await expect(models.Line.create(again)).rejects.toThrow();
+test('one supervision is open per kind and subject', async () => {
+  const supervision = await openSupervision();
+  const again = { ...supervision.get(), id: undefined, publicId: undefined };
+  await expect(models.Supervision.create(again)).rejects.toThrow();
 
-  await append(line, { type: 'close', eventId: 'end' });
+  await append(supervision, { type: 'close', eventId: 'end' });
 
-  await expect(models.Line.create(again)).resolves.toBeDefined();
+  await expect(models.Supervision.create(again)).resolves.toBeDefined();
 });

@@ -13,7 +13,8 @@ import { Project } from './Project';
 
 /**
  * The readings one observer makes of one thing, in the order they commit.
- * `seq` counts them, withdrawals included, and moves only by an observation.
+ * `last_seq` counts them, withdrawals included, and moves only by an
+ * observation.
  */
 @Table({
   tableName: 'observation_streams',
@@ -75,5 +76,5 @@ export class ObservationStream extends Model {
   declare name: string;
 
   @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 })
-  declare seq: number;
+  declare lastSeq: number;
 }

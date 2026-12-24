@@ -1058,7 +1058,7 @@ describe('Projects', () => {
         streamSeq: 1,
         value: 3,
         valueSalt: 'salt',
-        valueCommit: 'commit',
+        valueCommitment: 'commitment',
         observedAt: now,
         recordedAt: now,
         observerType: 'api_key',
@@ -1066,7 +1066,7 @@ describe('Projects', () => {
         observerKind: 'service',
         observerIdentity: 'meter',
         observerSalt: 'salt',
-        observerCommit: 'commit',
+        observerCommitment: 'commitment',
         requestDigest: 'digest',
       };
       const { id: withdrawsId } = await db.Observation.create(observation);
@@ -1075,7 +1075,7 @@ describe('Projects', () => {
         streamSeq: 2,
         withdrawsId,
       });
-      const kind = await db.LineKindVersion.create({
+      const kind = await db.SupervisionKindVersion.create({
         projectId,
         key: 'restock',
         version: 1,
@@ -1083,7 +1083,7 @@ describe('Projects', () => {
         digest: 'kind',
         createdAt: now,
       });
-      const line = await db.Line.create({
+      const supervision = await db.Supervision.create({
         projectId,
         kindVersionId: kind.id,
         kindKey: 'restock',
@@ -1095,12 +1095,12 @@ describe('Projects', () => {
         head: 'genesis',
         memory: {},
       });
-      await db.LineRecord.create({
-        lineId: line.id,
+      await db.SupervisionRecord.create({
+        supervisionId: supervision.id,
         generation: 1,
         projectId,
         record: {
-          line_id: line.publicId,
+          supervision_id: supervision.publicId,
           generation: 1,
           event: { type: 'tick' },
           evaluated_at: now.toISOString(),
@@ -1114,13 +1114,13 @@ describe('Projects', () => {
         salts: {},
         settles: false,
       });
-      await db.LineWatch.create({
-        lineId: line.id,
+      await db.SupervisionWatch.create({
+        supervisionId: supervision.id,
         projectId,
         subject: 'item:1',
         name: 'stock.count',
       });
-      await db.LineStop.create({
+      await db.ActionStop.create({
         projectId,
         reason: 'wrong price list',
         createdBy: {},
@@ -1136,7 +1136,9 @@ describe('Projects', () => {
       expect(await remove('')).toBe(409);
       expect(await remove('?force=true')).toBe(204);
 
-      expect(await db.LineRecord.count({ where: { projectId } })).toBe(0);
+      expect(await db.SupervisionRecord.count({ where: { projectId } })).toBe(
+        0
+      );
       expect(await db.Observation.count({ where: { projectId } })).toBe(0);
     });
 

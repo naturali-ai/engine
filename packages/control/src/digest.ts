@@ -4,7 +4,9 @@ import { canonicalJson, type JsonValue } from './json';
 
 const SALT_BYTES = 16;
 
-/** For content that names nobody: a kind, the header of a line, a record. */
+/**
+ * For content that names nobody: a kind, the header of a supervision, a record.
+ */
 export const digest = (value: JsonValue): string => {
   return `sha256:${createHash('sha256').update(canonicalJson(value)).digest('hex')}`;
 };
@@ -37,9 +39,9 @@ export const requestDigest = (args: {
   return commit({ value, salt });
 };
 
-/** What the first record of a line follows. */
+/** What the first record of a supervision follows. */
 export const genesis = (header: {
-  line_id: string;
+  supervision_id: string;
   kind_digest: string;
   control: string;
   config_digest: string;

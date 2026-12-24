@@ -8,42 +8,42 @@ import {
 } from '@ttoss/postgresdb';
 
 import { applyRowInvariants } from '../rowInvariants';
-import { Line } from './Line';
 import { Project } from './Project';
+import { Supervision } from './Supervision';
 
 /**
- * What a line reads that its config alone decides. A reading here wakes the line
- * while it is open.
+ * What a supervision reads that its config alone decides. A reading here wakes
+ * the supervision while it is open.
  */
 @Table({
-  tableName: 'line_watches',
+  tableName: 'supervision_watches',
   timestamps: false,
   indexes: [
     {
-      name: 'line_watches_project_id_subject_name_idx',
+      name: 'supervision_watches_project_id_subject_name_idx',
       fields: ['project_id', 'subject', 'name'],
     },
   ],
   hooks: {
     afterSync: async () => {
-      await applyRowInvariants(LineWatch);
+      await applyRowInvariants(SupervisionWatch);
     },
   },
 })
-export class LineWatch extends Model {
+export class SupervisionWatch extends Model {
   @ForeignKey(() => {
-    return Line;
+    return Supervision;
   })
   @Column({ type: DataType.INTEGER, allowNull: false, primaryKey: true })
-  declare lineId: number;
+  declare supervisionId: number;
 
   @BelongsTo(
     () => {
-      return Line;
+      return Supervision;
     },
     { onDelete: 'NO ACTION' }
   )
-  declare line: Line;
+  declare supervision: Supervision;
 
   @Column({ type: DataType.TEXT, allowNull: false, primaryKey: true })
   declare subject: string;

@@ -139,7 +139,7 @@
         "name": "desk.terms"
       },
       "observer": "desk",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "pick": "latest"
     },
     {

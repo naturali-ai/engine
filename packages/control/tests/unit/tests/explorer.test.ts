@@ -12,7 +12,7 @@ import {
 import { edited, fourEyes, restock, shelf } from '../explorer/samples';
 import { anyCount } from '../explorer/stock';
 import { accepted } from '../fixtures/kinds';
-import { sent } from '../fixtures/line';
+import { sent } from '../fixtures/supervision';
 
 const ANY_COUNT = anyCount([0, 1, 2]);
 
@@ -314,7 +314,7 @@ describe('the explorer', () => {
           stream_id: 's',
           name: 'change.applied',
           value: {},
-          causation: `line:line_1:${last}`,
+          causation: `supervision:sup_1:${last}`,
         };
         return [
           { label: 'proposes', sends: sent('propose', { change: 'x' }, 'ana') },
@@ -375,7 +375,7 @@ describe('the explorer', () => {
     ['observed when', [level({ observed_at: '' })]],
     ['a time as taken', [{ label: 'takes', world: { taken: JUST_BEFORE } }]],
     ['not recorded now', [level({ recorded_at: JUST_BEFORE })]],
-    ['a causation', [level({ causation: 'line:line_1:3' })]],
+    ['a causation', [level({ causation: 'supervision:sup_1:3' })]],
     ['a revision that nobody', [level({ revision: 'r1' })]],
     ['a revision that nobody', [level({ revision: '' })]],
     ['of a time', [level({ value: { at: NOW } })]],
@@ -450,7 +450,11 @@ describe('the explorer', () => {
     (seed) => {
       const { kind } = restock();
       const { max_age: _, ...since } = kind.inputs[0];
-      const aged = { ...kind.inputs[0], name: 'aged', after: 'line_opened' };
+      const aged = {
+        ...kind.inputs[0],
+        name: 'aged',
+        after: 'supervision_opened',
+      };
       const inputs = JSON.parse(JSON.stringify([since, aged]));
       walkBoth({ ...restock(), kind: { ...kind, inputs } }, seed);
     },

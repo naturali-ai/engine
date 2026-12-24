@@ -4,13 +4,17 @@ import type { Observation, Sender } from './types';
 /** All that an observation says, and its place in the stream. */
 export type ObservationBody = Omit<
   Observation,
-  'observer' | 'observer_commit' | 'redacted' | 'value_commit' | 'withdrawn_by'
+  | 'observer'
+  | 'observer_commitment'
+  | 'redacted'
+  | 'value_commitment'
+  | 'withdrawn_by'
 > & {
   /** The observation it withdraws. */
   withdraws: string | null;
 };
 
-/** The `value_commit` of an observation. */
+/** The `value_commitment` of an observation. */
 export const digestObservation = (args: {
   body: ObservationBody;
   salt: Uint8Array;

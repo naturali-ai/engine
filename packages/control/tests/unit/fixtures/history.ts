@@ -5,15 +5,24 @@ import {
   digestObservation,
   type JsonObject,
   type Kind,
-  type Line,
-  type LineEvent,
   type Observation,
   type ObservationBody,
   type StepResult,
+  type Supervision,
+  type SupervisionEvent,
 } from 'src/index';
 
 import { RESTOCK_CONFIG } from './kinds';
-import { at, level, restock, run, SALTS, sent, start, tick } from './line';
+import {
+  at,
+  level,
+  restock,
+  run,
+  SALTS,
+  sent,
+  start,
+  tick,
+} from './supervision';
 
 const hex = (salt: Uint8Array): string => {
   return Buffer.from(salt).toString('hex');
@@ -24,8 +33,8 @@ const SALT = new Uint8Array(16).fill(7);
 const bodyOf = (observation: Observation): ObservationBody => {
   const {
     observer: _observer,
-    value_commit: _value,
-    observer_commit: _who,
+    value_commitment: _value,
+    observer_commitment: _who,
     withdrawn_by: _withdrawn,
     redacted: _redacted,
     ...body
@@ -37,8 +46,11 @@ const bodyOf = (observation: Observation): ObservationBody => {
 export const stored = (observation: Observation): Observation => {
   return {
     ...observation,
-    value_commit: digestObservation({ body: bodyOf(observation), salt: SALT }),
-    observer_commit: commitPrincipal({
+    value_commitment: digestObservation({
+      body: bodyOf(observation),
+      salt: SALT,
+    }),
+    observer_commitment: commitPrincipal({
       principal: observation.observer,
       salt: SALT,
     }),
@@ -46,7 +58,7 @@ export const stored = (observation: Observation): Observation => {
 };
 
 const entryOf = (args: {
-  event: LineEvent;
+  event: SupervisionEvent;
   readings: Observation[];
   result: StepResult;
 }): AuditEntry => {
@@ -64,7 +76,7 @@ const entryOf = (args: {
       input: event.input,
       principal: event.principal,
       action: result.action,
-      memory: result.line.memory,
+      memory: result.supervision.memory,
     },
     salts: {
       event_id: hex(event_id),
@@ -92,46 +104,50 @@ const entryOf = (args: {
 
 type Move = {
   now: string;
-  event?: LineEvent;
+  event?: SupervisionEvent;
   readings?: Observation[];
   stop?: { id: string };
   /** What a host that forges the record would tell the step. */
-  forged?: Partial<Line>;
+  forged?: Partial<Supervision>;
 };
 
-/** What a host would export of a line that took these events. */
+/** What a host would export of a supervision that took these events. */
 export const historyOf = (args: {
   kind: Kind;
   config: JsonObject;
   moves: Move[];
-}): { header: AuditHeader; entries: AuditEntry[]; line: Line } => {
+}): {
+  header: AuditHeader;
+  entries: AuditEntry[];
+  supervision: Supervision;
+} => {
   const { kind, config } = args;
-  let line = start({ kind, config });
-  const { line_id, created_at } = line;
+  let supervision = start({ kind, config });
+  const { supervision_id, created_at } = supervision;
   const entries = args.moves.map(({ event = tick, forged, ...move }) => {
     const readings = (move.readings ?? []).map(stored);
     const result = run({
       ...move,
       kind,
-      line: { ...line, ...forged },
+      supervision: { ...supervision, ...forged },
       event,
       readings,
     });
-    line = result.line;
+    supervision = result.supervision;
     return entryOf({ event, readings, result });
   });
   return {
     header: {
-      format: 'line/1',
-      line_id,
+      format: 'supervision/1',
+      supervision_id,
       created_at,
       kind,
       config,
       config_salt: hex(new Uint8Array(16).fill(9)),
-      head: line.head,
+      head: supervision.head,
     },
     entries,
-    line,
+    supervision,
   };
 };
 

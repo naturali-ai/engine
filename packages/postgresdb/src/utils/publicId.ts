@@ -95,9 +95,9 @@ export const PUBLIC_ID_PREFIXES = {
   playbookCaseUpstream: 'pbk_cup_',
   observation: 'obs_',
   observationStream: 'obs_str_',
-  line: 'line_',
-  lineKindVersion: 'line_kd_',
-  lineStop: 'line_st_',
+  supervision: 'sup_',
+  supervisionKindVersion: 'sup_kd_',
+  actionStop: 'act_st_',
 } as const;
 
 /**

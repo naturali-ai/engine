@@ -50,15 +50,17 @@ describe('digests', () => {
     ).not.toBe(first);
   });
 
-  test('two lines never share a genesis', () => {
+  test('two supervisions never share a genesis', () => {
     const header = {
-      line_id: 'l1',
+      supervision_id: 'l1',
       kind_digest: digest({}),
       control: 'control/1',
       config_digest: commit({ value: {}, salt }),
       created_at: '2026-01-01T00:00:00.000Z',
     };
     expect(genesis(header)).toBe(digest(header));
-    expect(genesis({ ...header, line_id: 'l2' })).not.toBe(genesis(header));
+    expect(genesis({ ...header, supervision_id: 'l2' })).not.toBe(
+      genesis(header)
+    );
   });
 });

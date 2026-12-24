@@ -4,7 +4,7 @@ import { audit, type AuditHeader, type JsonValue } from '../src/index';
 
 type Outcome = { code: 0 | 1 | 2 | 3; output: string };
 
-const USAGE = 'usage: naturali-control-audit <line.jsonl>';
+const USAGE = 'usage: naturali-control-audit <supervision.jsonl>';
 
 const MOST_LISTED = 20;
 
@@ -30,9 +30,9 @@ const linesOf = async function* (file: string): AsyncGenerator<string> {
 };
 
 /**
- * Audits the export of one line: the header, then one record a line. The code is
- * 0 when every decision was redone, 1 on a divergence, 2 when the file is no
- * export, and 3 when the chain holds but something was erased.
+ * Audits the export of one supervision: the header, then one record a line. The
+ * code is 0 when every decision was redone, 1 on a divergence, 2 when the file
+ * is no export, and 3 when the chain holds but something was erased.
  */
 export const auditFile = async (file: string | undefined): Promise<Outcome> => {
   if (file === undefined) return { code: 2, output: USAGE };

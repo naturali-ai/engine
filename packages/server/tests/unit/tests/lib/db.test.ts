@@ -203,7 +203,7 @@ describe('syncSchemaWithAdvisoryLock', () => {
 });
 
 describe('a schema sync kept waiting by an open transaction', () => {
-  const HELD = 'LOCK TABLE line_watches IN ROW EXCLUSIVE MODE';
+  const HELD = 'LOCK TABLE supervision_watches IN ROW EXCLUSIVE MODE';
   const savedTimeout = process.env.SCHEMA_SYNC_LOCK_TIMEOUT_MS;
 
   const write = () => {

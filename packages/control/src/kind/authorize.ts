@@ -6,7 +6,7 @@ import type { Kind, PrincipalKind } from './types';
 /** Who sends the event, as the host's credential says and never the request. */
 export type Principal = { type: string; id: string; kind: PrincipalKind };
 
-/** The one event no kind declares: it ends the line. */
+/** The one event no kind declares: it ends the supervision. */
 export const CLOSE = 'close';
 
 const PRINCIPAL_KINDS = ['agent', 'human', 'service'];
@@ -45,8 +45,8 @@ export const hasRole = (args: {
 };
 
 /**
- * Whether a principal may send an event to a line. The clock is nobody's: the
- * host sends it without asking.
+ * Whether a principal may send an event to a supervision. The clock is
+ * nobody's: the host sends it without asking.
  */
 export const authorize = (args: {
   kind: Kind;

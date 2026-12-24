@@ -11,7 +11,7 @@ import {
   run,
   sent,
   start,
-} from '../fixtures/line';
+} from '../fixtures/supervision';
 
 const READY = { content_ready: true };
 
@@ -62,8 +62,8 @@ const readingsOf = ({ terms, standing, status = 'scheduled' }: Said) => {
 
 const answerTo = (said: Said) => {
   const { kind, config } = publication({ due: 0 });
-  const line = start({ kind, config });
-  return run({ kind, line, readings: readingsOf(said), now: at(1) });
+  const supervision = start({ kind, config });
+  return run({ kind, supervision, readings: readingsOf(said), now: at(1) });
 };
 
 describe('a post goes out approved, and on time', () => {
@@ -169,18 +169,18 @@ describe('a post goes out approved, and on time', () => {
     'does not wait in %s once its time is near',
     (state) => {
       const { kind, config } = publication({ due: 0 });
-      const line = inState(start({ kind, config }), state, {
+      const supervision = inState(start({ kind, config }), state, {
         open_action: 1,
         response: 'produce',
       });
       const readings = readingsOf({ terms: { publish_at: at(1) } });
-      const result = run({ kind, line, readings, now: at(0) });
+      const result = run({ kind, supervision, readings, now: at(0) });
       expect(decided(result)).toMatchObject({
         reason: 'awaiting_effect',
       });
       const late = run({
         kind,
-        line,
+        supervision,
         readings: readingsOf({ terms: { publish_at: at(1.5) } }),
         now: at(1),
       });
@@ -191,17 +191,27 @@ describe('a post goes out approved, and on time', () => {
   test('orders it once, though the channel says that it is not out', () => {
     const near = readingsOf({ terms: { publish_at: at(2) } });
     const { kind, config } = publication({ due: 0 });
-    const line = start({ kind, config });
-    const first = run({ kind, line, readings: near, now: at(1) });
+    const supervision = start({ kind, config });
+    const first = run({ kind, supervision, readings: near, now: at(1) });
     expect(first.action).toEqual({ response: 'publish' });
-    const review = inState(first.line, 'review_action');
+    const review = inState(first.supervision, 'review_action');
     const reasons = ['done', 'cancelled'].map((outcome) => {
       const event = sent('settle', { outcome, note: '' }, 'r');
-      const settled = run({ kind, line: review, event, now: at(1) }).line;
+      const settled = run({
+        kind,
+        supervision: review,
+        event,
+        now: at(1),
+      }).supervision;
       const later = near.map((each) => {
         return { ...each, stream_seq: 2, recorded_at: at(2) };
       });
-      const next = run({ kind, line: settled, readings: later, now: at(2) });
+      const next = run({
+        kind,
+        supervision: settled,
+        readings: later,
+        now: at(2),
+      });
       return decided(next).reason;
     });
     expect(reasons).toEqual(['published', 'due']);

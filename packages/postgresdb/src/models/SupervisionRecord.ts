@@ -8,44 +8,44 @@ import {
 } from '@ttoss/postgresdb';
 
 import { applyRowInvariants } from '../rowInvariants';
-import { Line } from './Line';
 import { Project } from './Project';
+import { Supervision } from './Supervision';
 
 /**
  * One decision. `record` is the document the core wrote, which commits to the
  * content beside it; an audit reads both and trusts no other column.
  */
 @Table({
-  tableName: 'line_records',
+  tableName: 'supervision_records',
   timestamps: false,
   indexes: [
     {
-      name: 'line_records_line_id_event_id_unique',
+      name: 'supervision_records_supervision_id_event_id_unique',
       unique: true,
-      fields: ['line_id', 'event_id'],
+      fields: ['supervision_id', 'event_id'],
     },
-    { name: 'line_records_project_id_idx', fields: ['project_id'] },
+    { name: 'supervision_records_project_id_idx', fields: ['project_id'] },
   ],
   hooks: {
     afterSync: async () => {
-      await applyRowInvariants(LineRecord);
+      await applyRowInvariants(SupervisionRecord);
     },
   },
 })
-export class LineRecord extends Model {
+export class SupervisionRecord extends Model {
   @ForeignKey(() => {
-    return Line;
+    return Supervision;
   })
   @Column({ type: DataType.INTEGER, allowNull: false, primaryKey: true })
-  declare lineId: number;
+  declare supervisionId: number;
 
   @BelongsTo(
     () => {
-      return Line;
+      return Supervision;
     },
     { onDelete: 'NO ACTION' }
   )
-  declare line: Line;
+  declare supervision: Supervision;
 
   @Column({ type: DataType.INTEGER, allowNull: false, primaryKey: true })
   declare generation: number;

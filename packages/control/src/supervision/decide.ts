@@ -6,7 +6,7 @@ import type { Confirm, Kind, Outcome, Row, State } from '../kind/types';
 import { compileSchema } from '../schema';
 import { addSeconds } from '../time';
 import { attempt, DataFailure } from './failure';
-import type { Line, Memory } from './types';
+import type { Memory, Supervision } from './types';
 
 const MAX_ACTION_BYTES = 16 * 1024;
 
@@ -21,7 +21,7 @@ export type Decision = {
 
 type Deciding = {
   kind: Kind;
-  line: Line;
+  supervision: Supervision;
   type: string;
   /** What every expression of the state reads. */
   scope: JsonObject;
@@ -100,13 +100,13 @@ const remember = (args: {
   set?: JsonObject;
 }): Memory => {
   const { deciding, outcome, effect, set } = args;
-  const { kind, line, now } = deciding;
-  const { state, entered_at, open_action, ...declared } = line.memory;
+  const { kind, supervision, now } = deciding;
+  const { state, entered_at, open_action, ...declared } = supervision.memory;
   const next = { ...declared, ...set };
   if (set) checkMemory(kind, next);
   const to = outcome.to ?? state;
   const openAfter = {
-    acts: line.generation + 1,
+    acts: supervision.generation + 1,
     confirms: 0,
     keeps: open_action,
     settles: 0,
@@ -133,7 +133,7 @@ const decideAs = (args: {
 
 const decideRow = (deciding: Deciding, row: Row): Decision => {
   const { status, reason, id: rule_id } = row;
-  const { scope, isStopped, line } = deciding;
+  const { scope, isStopped, supervision } = deciding;
   if (row.action && isStopped) {
     return {
       status: 'HELD',
@@ -141,7 +141,7 @@ const decideRow = (deciding: Deciding, row: Row): Decision => {
       rule_id,
       effect: 'keeps',
       action: null,
-      memory: line.memory,
+      memory: supervision.memory,
     };
   }
   return attempt({
@@ -158,9 +158,13 @@ const decideRow = (deciding: Deciding, row: Row): Decision => {
 };
 
 const decideTimeout = (deciding: Deciding, state: State): Decision | null => {
-  const { kind, line, now } = deciding;
+  const { kind, supervision, now } = deciding;
   if (!state.timeout) return null;
-  const due = dueAt({ kind, config: line.config, memory: line.memory });
+  const due = dueAt({
+    kind,
+    config: supervision.config,
+    memory: supervision.memory,
+  });
   if (due === null || now < due) return null;
   return decideAs({ deciding, outcome: state.timeout });
 };
@@ -193,8 +197,8 @@ const isMissing = (scope: JsonObject, name: string): boolean => {
  * needs, refuses and states. The first that answers is the decision.
  */
 export const decide = (deciding: Deciding): Decision => {
-  const { kind, line, type, scope } = deciding;
-  const { state: name } = line.memory;
+  const { kind, supervision, type, scope } = deciding;
+  const { state: name } = supervision.memory;
   const state = kind.machine.states[name];
   const placed = handlerIn({ kind, state: name, event: type });
   if (!placed) throw new RangeError(`the kind declares no event "${type}"`);

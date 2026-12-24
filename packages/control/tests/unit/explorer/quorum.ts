@@ -1,7 +1,7 @@
 import type { JsonObject, Memory, Observation, StepResult } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
-import { sent } from '../fixtures/line';
+import { sent } from '../fixtures/supervision';
 import { areTwoAlive, byExecutor, type Flying } from './flight';
 import type { Move, World } from './model';
 import { type Edit, edited } from './samples';
@@ -167,14 +167,14 @@ const misjudgedIn = (
 
 const faultOf = (
   facts: Facts,
-  { action, record, line }: StepResult
+  { action, record, supervision }: StepResult
 ): string | null => {
   if (action) {
     const isRight = isSupported(facts, action.text);
     return isRight ? null : 'publishes without a quorum';
   }
   if (facts.rejected >= LIMIT) return 'an attempt too many';
-  return misjudgedIn(facts, record.decision.reason, line.memory);
+  return misjudgedIn(facts, record.decision.reason, supervision.memory);
 };
 
 const quorumWorld = (ids: string[]): World<Facts> => {
@@ -188,7 +188,7 @@ const quorumWorld = (ids: string[]): World<Facts> => {
       wrong: null,
     },
     moves: ({ world, memory, pending }) => {
-      const cause = `line:line_1:${memory.open_action}`;
+      const cause = `supervision:sup_1:${memory.open_action}`;
       const action = pending && { ...pending, cause };
       return [
         ...byExecutor({ world, pending: action, land }),
@@ -200,7 +200,8 @@ const quorumWorld = (ids: string[]): World<Facts> => {
     follow: ({ world, result }) => {
       const { reason } = result.record.decision;
       const isBack = reason === 'unsupported';
-      const isOver = result.line.memory.state === 'idle' && reason !== 'idle';
+      const isOver =
+        result.supervision.memory.state === 'idle' && reason !== 'idle';
       const before = isOver && !isBack ? 0 : world.rejected;
       const rejected = before + (isBack ? 1 : 0);
       return {

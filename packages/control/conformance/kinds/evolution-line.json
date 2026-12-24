@@ -158,7 +158,7 @@
     "replaced": "The author sent another revision",
     "taught": "The report makes a check due from now on",
     "awaiting_evidence": "A report has not arrived",
-    "diverged": "The reference is at a revision this line did not accept",
+    "diverged": "The reference is at a revision this supervision did not accept",
     "inconclusive": "A required check has no result",
     "repair": "A required check failed, or a forbidden import is new",
     "returned": "The author may send another revision",
@@ -192,7 +192,7 @@
         }
       },
       "observer": "ci",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "pick": "latest"
     },
     {
@@ -207,7 +207,7 @@
         }
       },
       "observer": "analyser",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "pick": "latest"
     },
     {
@@ -219,7 +219,7 @@
         "name": "git.ref"
       },
       "observer": "reader",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "pick": "latest"
     },
     {

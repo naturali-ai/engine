@@ -1,7 +1,7 @@
 import type { JsonObject, Memory } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
-import { sent } from '../fixtures/line';
+import { sent } from '../fixtures/supervision';
 import { before } from './canonical';
 import { areTwoAlive, byExecutor, type Flying } from './flight';
 import { type Move, NOW, type World } from './model';
@@ -20,13 +20,13 @@ type Debt = {
 
 type Owed = Flying & {
   debt: Debt;
-  /** What the ledger last told the line. */
+  /** What the ledger last told the supervision. */
   told: Debt | null;
   /** Whether it changed since. Two times would not tell, once both are old. */
   hasNews: boolean;
   due_at: string;
   isStated: boolean;
-  /** The last contact, whether or not the line knows of it. */
+  /** The last contact, whether or not the supervision knows of it. */
   last_at: string | null;
   /** Actions that landed, and that their source has not told yet. */
   landed: { ledger: string; crm: string };
@@ -131,7 +131,9 @@ const byDebtor = (owed: Owed, turns: Turn[]): Move<Owed>[] => {
   });
 };
 
-/** A source speaks when it has news, or when the line lost what it said. */
+/**
+ * A source speaks when it has news, or when the supervision lost what it said.
+ */
 const bySources = (owed: Owed, { state }: Memory): Move<Owed>[] => {
   const { debt, hasNews, due_at, isStated, last_at, landed } = owed;
   const isLost = state === 'blind';
@@ -263,7 +265,7 @@ const receivableWorld = (turns: Turn[], due: number): World<Owed> => {
       wrong: null,
     },
     moves: ({ world, memory, pending }) => {
-      const cause = `line:line_1:${memory.open_action}`;
+      const cause = `supervision:sup_1:${memory.open_action}`;
       const action = pending && { ...pending, cause };
       return [
         ...byExecutor({ world, pending: action, land }),

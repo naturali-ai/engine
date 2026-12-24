@@ -10,7 +10,7 @@ import {
   SHELF,
 } from '../explorer/samples';
 import { anyCount, stockWorld } from '../explorer/stock';
-import { run, tick } from '../fixtures/line';
+import { run, tick } from '../fixtures/supervision';
 
 /** The core without the rule that a deadline decides at any event. */
 const deafToDeadlines: Decide = (args) => {
@@ -20,7 +20,7 @@ const deafToDeadlines: Decide = (args) => {
   return run({ ...args, kind });
 };
 
-/** The core without one of the two changes that wake a line at once. */
+/** The core without one of the two changes that wake a supervision at once. */
 const sleepingAfter = (change: 'memory' | 'state'): Decide => {
   return (args) => {
     const result = structuredClone(run(args));

@@ -1,4 +1,4 @@
-import type { JsonObject, Line } from 'src/index';
+import type { JsonObject, Supervision } from 'src/index';
 
 import { describeKind } from '../explorer/holds';
 import { receivable, TURNS } from '../explorer/receivable';
@@ -11,7 +11,7 @@ import {
   run,
   sent,
   start,
-} from '../fixtures/line';
+} from '../fixtures/supervision';
 
 const worldOf = (name?: string) => {
   return (edit?: Edit) => {
@@ -69,8 +69,8 @@ const readingsOf = ({ terms, standing, last_at }: Said, seconds: number) => {
 
 const answerTo = (said: Said) => {
   const { kind, config } = receivable([], 0);
-  const line = start({ kind, config });
-  return run({ kind, line, readings: readingsOf(said, 1), now: at(1) });
+  const supervision = start({ kind, config });
+  return run({ kind, supervision, readings: readingsOf(said, 1), now: at(1) });
 };
 
 describe('a debt is paid, resolved or held', () => {
@@ -232,19 +232,28 @@ describe('a debt is paid, resolved or held', () => {
     expect(first.action).toEqual({ response: 'collect' });
     const said = readingsOf({}, 2).map((each) => {
       return each.name === 'crm.contact'
-        ? { ...each, value, causation: `line:line_1:${first.line.generation}` }
+        ? {
+            ...each,
+            value,
+            causation: `supervision:sup_1:${first.supervision.generation}`,
+          }
         : each;
     });
-    const tell = (line: Line, now: string) => {
-      return run({ kind, line, readings: said, now });
+    const tell = (supervision: Supervision, now: string) => {
+      return run({ kind, supervision, readings: said, now });
     };
     const cancelled = { outcome: 'cancelled', note: '' };
     const event = sent('settle', cancelled, 'r');
-    const review = inState(first.line, 'review_action');
-    const watching = inState(first.line, 'watching');
-    expect(tell(first.line, at(2)).action).toBeNull();
+    const review = inState(first.supervision, 'review_action');
+    const watching = inState(first.supervision, 'watching');
+    expect(tell(first.supervision, at(2)).action).toBeNull();
     expect(decided(tell(watching, at(3))).reason).toBe('contacted');
-    const undone = run({ kind, line: review, event, now: at(2) }).line;
+    const undone = run({
+      kind,
+      supervision: review,
+      event,
+      now: at(2),
+    }).supervision;
     expect(undone.memory.contacted_at).toBe('');
   });
 });

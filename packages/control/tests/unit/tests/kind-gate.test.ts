@@ -1,7 +1,14 @@
 import { changeGate } from '../explorer/gate';
 import { describeKind } from '../explorer/holds';
 import { type Edit, withRow } from '../explorer/samples';
-import { at, decided, inState, reading, run, start } from '../fixtures/line';
+import {
+  at,
+  decided,
+  inState,
+  reading,
+  run,
+  start,
+} from '../fixtures/supervision';
 
 const REPORT = {
   passed: ['test'],
@@ -152,7 +159,7 @@ describe('a change enters by the gate', () => {
 
   test('a change below the best score waits, though its base is lower', () => {
     const { kind, config } = changeGate([]);
-    const line = inState(start({ kind, config }), 'judging', {
+    const supervision = inState(start({ kind, config }), 'judging', {
       candidate: 'new',
       floor: 3,
     });
@@ -168,7 +175,7 @@ describe('a change enters by the gate', () => {
     };
     const reasonOf = (score: number) => {
       const readings = [scored('main', 1, 1), scored('new', score, 2)];
-      return decided(run({ kind, line, readings, now: at(0) })).reason;
+      return decided(run({ kind, supervision, readings, now: at(0) })).reason;
     };
     expect([reasonOf(2), reasonOf(3)]).toEqual(['rejected', 'approved']);
   });

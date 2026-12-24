@@ -1,9 +1,9 @@
 import { commit, digest, requestDigest } from '../digest';
 import type { JsonObject, JsonValue } from '../json';
 import type { Kind, PrincipalKind } from '../kind/types';
-import { commitPrincipal } from './commits';
+import { commitPrincipal } from './commitments';
 import type { ResolvedInput } from './inputs';
-import type { Line, LineEvent, Seen } from './types';
+import type { Seen, Supervision, SupervisionEvent } from './types';
 
 /** 16 random bytes each: one per content that may be erased by itself. */
 export type Salts = {
@@ -15,18 +15,18 @@ export type Salts = {
   memory: Uint8Array;
 };
 
-/** Why a line decided what it decided, with no content in the clear. */
-export type LineRecord = {
-  line_id: string;
+/** Why a supervision decided what it decided, with no content in the clear. */
+export type SupervisionRecord = {
+  supervision_id: string;
   generation: number;
   event: {
-    id_commit?: string;
+    id_commitment?: string;
     type: string;
-    input_commit: string;
+    input_commitment: string;
     cause: JsonValue;
   };
   request_digest: string;
-  principal: { kind: PrincipalKind; commit: string };
+  principal: { kind: PrincipalKind; commitment: string };
   evaluated_at: string;
   versions: {
     control: string;
@@ -42,8 +42,8 @@ export type LineRecord = {
     candidates: {
       observation_id: string;
       stream_seq: number;
-      value_commit: string;
-      observer: { kind: PrincipalKind; commit: string };
+      value_commitment: string;
+      observer: { kind: PrincipalKind; commitment: string };
       withdrawn_by: string | null;
     }[];
   }[];
@@ -53,26 +53,29 @@ export type LineRecord = {
     state_from: string;
     state_to: string;
     rule_id: string | null;
-    action_commit: string | null;
+    action_commitment: string | null;
     wake_at: string | null;
   };
   stop: { id: string } | null;
-  memory_commit: string;
+  memory_commitment: string;
   prev: string;
   digest: string;
 };
 
-/** What the next record of the line follows. */
+/** What the next record of the supervision follows. */
 export const recordDigest = (
-  record: LineRecord | Omit<LineRecord, 'digest'>
+  record: SupervisionRecord | Omit<SupervisionRecord, 'digest'>
 ): string => {
   const { digest: _digest, ...body } = { digest: null, ...record };
   return digest(body);
 };
 
-export const versionsOf = (kind: Kind, line: Line): LineRecord['versions'] => {
+export const versionsOf = (
+  kind: Kind,
+  supervision: Supervision
+): SupervisionRecord['versions'] => {
   const { evaluator: control, key, version } = kind;
-  const { kind_digest, config_digest } = line;
+  const { kind_digest, config_digest } = supervision;
   return {
     control,
     kind: { key, version, digest: kind_digest },
@@ -80,7 +83,9 @@ export const versionsOf = (kind: Kind, line: Line): LineRecord['versions'] => {
   };
 };
 
-const inputRecord = (input: ResolvedInput): LineRecord['inputs'][number] => {
+const inputRecord = (
+  input: ResolvedInput
+): SupervisionRecord['inputs'][number] => {
   const { name, status, chosen, deadline, candidates } = input;
   return {
     name,
@@ -88,14 +93,14 @@ const inputRecord = (input: ResolvedInput): LineRecord['inputs'][number] => {
     chosen,
     deadline,
     candidates: candidates.map((observation) => {
-      const { observation_id, stream_seq, value_commit, withdrawn_by } =
+      const { observation_id, stream_seq, value_commitment, withdrawn_by } =
         observation;
       const { kind } = observation.observer;
       return {
         observation_id,
         stream_seq,
-        value_commit,
-        observer: { kind, commit: observation.observer_commit },
+        value_commitment,
+        observer: { kind, commitment: observation.observer_commitment },
         withdrawn_by,
       };
     }),
@@ -104,31 +109,32 @@ const inputRecord = (input: ResolvedInput): LineRecord['inputs'][number] => {
 
 export const writeRecord = (args: {
   kind: Kind;
-  line: Line;
-  event: LineEvent;
+  supervision: Supervision;
+  event: SupervisionEvent;
   seen: Seen;
   stop: { id: string } | null;
   now: string;
   salts: Salts;
   inputs: ResolvedInput[];
   decision: Omit<
-    LineRecord['decision'],
-    'action_commit' | 'state_from' | 'state_to'
+    SupervisionRecord['decision'],
+    'action_commitment' | 'state_from' | 'state_to'
   >;
   action: JsonObject | null;
-  memory: Line['memory'];
-}): LineRecord => {
-  const { kind, line, event, stop, salts, decision, action, memory } = args;
+  memory: Supervision['memory'];
+}): SupervisionRecord => {
+  const { kind, supervision, event, stop, salts, decision, action, memory } =
+    args;
   const { type, input } = event;
   const body = {
-    line_id: line.line_id,
-    generation: line.generation + 1,
+    supervision_id: supervision.supervision_id,
+    generation: supervision.generation + 1,
     event: {
       ...(event.id === null
         ? {}
-        : { id_commit: commit({ value: event.id, salt: salts.event_id }) }),
+        : { id_commitment: commit({ value: event.id, salt: salts.event_id }) }),
       type,
-      input_commit: commit({ value: input, salt: salts.input }),
+      input_commitment: commit({ value: input, salt: salts.input }),
       cause: event.cause,
     },
     request_digest: requestDigest({
@@ -139,24 +145,25 @@ export const writeRecord = (args: {
     }),
     principal: {
       kind: event.principal.kind,
-      commit: commitPrincipal({
+      commitment: commitPrincipal({
         principal: event.principal,
         salt: salts.principal,
       }),
     },
     evaluated_at: args.now,
-    versions: versionsOf(kind, line),
+    versions: versionsOf(kind, supervision),
     seen: args.seen,
     inputs: args.inputs.map(inputRecord),
     decision: {
       ...decision,
-      state_from: line.memory.state,
+      state_from: supervision.memory.state,
       state_to: memory.state,
-      action_commit: action && commit({ value: action, salt: salts.action }),
+      action_commitment:
+        action && commit({ value: action, salt: salts.action }),
     },
     stop: stop && { id: stop.id },
-    memory_commit: commit({ value: memory, salt: salts.memory }),
-    prev: line.head,
+    memory_commitment: commit({ value: memory, salt: salts.memory }),
+    prev: supervision.head,
   };
   return { ...body, digest: recordDigest(body) };
 };

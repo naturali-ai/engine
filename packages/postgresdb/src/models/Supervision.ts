@@ -9,46 +9,47 @@ import {
 
 import { applyRowInvariants } from '../rowInvariants';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
-import { LineKindVersion } from './LineKindVersion';
 import { Project } from './Project';
+import { SupervisionKindVersion } from './SupervisionKindVersion';
 
 /**
- * One supervised subject. Its creator says what it is, its genesis and its first
- * memory; the database keeps the rest, first at rest and then as each record says.
+ * One supervised subject. Its creator says what it is, its genesis and its
+ * first memory; the database keeps the rest, first at rest and then as each
+ * record says.
  */
 @Table({
-  tableName: 'lines',
+  tableName: 'supervisions',
   timestamps: false,
   indexes: [
     {
-      name: 'lines_public_id_unique',
+      name: 'supervisions_public_id_unique',
       unique: true,
       fields: ['public_id'],
     },
     {
-      name: 'lines_project_id_kind_key_subject_unique',
+      name: 'supervisions_project_id_kind_key_subject_unique',
       unique: true,
       fields: ['project_id', 'kind_key', 'subject'],
       where: { closed_at: null },
     },
     {
-      name: 'lines_next_wake_at_idx',
+      name: 'supervisions_next_wake_at_idx',
       fields: ['next_wake_at'],
       where: { closed_at: null },
     },
   ],
   hooks: {
-    beforeValidate: (instance: Line) => {
+    beforeValidate: (instance: Supervision) => {
       if (!instance.publicId) {
-        instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.line);
+        instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.supervision);
       }
     },
     afterSync: async () => {
-      await applyRowInvariants(Line);
+      await applyRowInvariants(Supervision);
     },
   },
 })
-export class Line extends Model {
+export class Supervision extends Model {
   @Column({ type: DataType.STRING(32), allowNull: false })
   declare publicId: string;
 
@@ -67,20 +68,20 @@ export class Line extends Model {
   declare project: Project;
 
   @ForeignKey(() => {
-    return LineKindVersion;
+    return SupervisionKindVersion;
   })
   @Column({ type: DataType.INTEGER, allowNull: false })
   declare kindVersionId: number;
 
   @BelongsTo(
     () => {
-      return LineKindVersion;
+      return SupervisionKindVersion;
     },
     { onDelete: 'NO ACTION' }
   )
-  declare kind: LineKindVersion;
+  declare kind: SupervisionKindVersion;
 
-  /** The kind's own, here for the one open line per kind and subject. */
+  /** The kind's own, here for the one open supervision per kind and subject. */
   @Column({ type: DataType.STRING(64), allowNull: false })
   declare kindKey: string;
 
@@ -109,7 +110,7 @@ export class Line extends Model {
   @Column({ type: DataType.JSON, allowNull: false })
   declare memory: object;
 
-  /** Starts as `createdAt`. Time never goes back in a line. */
+  /** Starts as `createdAt`. Time never goes back in a supervision. */
   @Column({
     type: DataType.DATE,
     allowNull: false,
@@ -133,7 +134,7 @@ export class Line extends Model {
 
   /** What the last clock record had seen, by stream. */
   @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
-  declare clockSeen: Record<string, number>;
+  declare seenByClock: Record<string, number>;
 
   @Column({ type: DataType.DATE, allowNull: true })
   declare closedAt: Date | null;

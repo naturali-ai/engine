@@ -106,7 +106,7 @@ export class Observation extends Model {
   declare valueSalt: string;
 
   @Column({ type: DataType.STRING(80), allowNull: false })
-  declare valueCommit: string;
+  declare valueCommitment: string;
 
   /** When the source measured it, by the source's clock. */
   @Column({ type: DataType.DATE, allowNull: false })
@@ -136,15 +136,18 @@ export class Observation extends Model {
   )
   declare withdraws: Observation | null;
 
+  /** The kind of credential, as a principal has it: `user`, `api_key`. */
   @Column({ type: DataType.TEXT, allowNull: false })
   declare observerType: string;
 
   @Column({ type: DataType.TEXT, allowNull: false })
   declare observerId: string;
 
+  /** What is behind the credential: `human`, `agent` or `service`. */
   @Column({ type: DataType.STRING(16), allowNull: false })
   declare observerKind: string;
 
+  /** Who that is, whichever credential they used. */
   @Column({ type: DataType.TEXT, allowNull: false })
   declare observerIdentity: string;
 
@@ -152,7 +155,7 @@ export class Observation extends Model {
   declare observerSalt: string;
 
   @Column({ type: DataType.STRING(80), allowNull: false })
-  declare observerCommit: string;
+  declare observerCommitment: string;
 
   @Column({ type: DataType.TEXT, allowNull: true })
   declare idempotencyKey: string | null;

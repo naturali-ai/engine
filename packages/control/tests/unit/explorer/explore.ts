@@ -1,6 +1,6 @@
-import type { LineEvent, StepResult } from 'src/index';
+import type { StepResult, SupervisionEvent } from 'src/index';
 
-import { start, tick } from '../fixtures/line';
+import { start, tick } from '../fixtures/supervision';
 import { age, canonicalOf } from './canonical';
 import { type Edge, firstRestless, firstStuck } from './graph';
 import {
@@ -33,7 +33,7 @@ type Next<World> = {
 const faultOf = <W>(args: {
   exploring: Exploring<W>;
   state: State<W>;
-  event: LineEvent;
+  event: SupervisionEvent;
   result: StepResult;
 }): string | null => {
   const { exploring, state, event, result } = args;
@@ -42,7 +42,8 @@ const faultOf = <W>(args: {
   const isKept = decision.state_from === decision.state_to;
   if (isKept && isOverdue(exploring, state)) return 'ignores the deadline';
   if (!result.action) return null;
-  if (state.line.memory.open_action !== 0) return 'acts with an action open';
+  if (state.supervision.memory.open_action !== 0)
+    return 'acts with an action open';
   // What follows an action is no evidence for one.
   const isBlind = exploring.kind.inputs.some(({ after }, index) => {
     return after !== 'last_action' && inputs[index].status !== 'ok';
@@ -54,7 +55,7 @@ const decided = <W>(args: {
   exploring: Exploring<W>;
   state: State<W>;
   label: string;
-  event: LineEvent;
+  event: SupervisionEvent;
 }): Next<W> => {
   const { exploring, state, label, event } = args;
   const result = ask(exploring, state, event);
@@ -70,7 +71,7 @@ const decided = <W>(args: {
   };
 };
 
-/** A clock would change the line, and none is on its way. */
+/** A clock would change the supervision, and none is on its way. */
 const isAsleep = <W>(exploring: Exploring<W>, state: State<W>): boolean => {
   if (isDue(exploring, state)) return false;
   return isChange(state, ask(exploring, state, tick));
@@ -99,8 +100,8 @@ export const nextOf = <W>(
   state: State<W>
 ): Next<W>[] => {
   const { world, stops } = exploring;
-  const { line, isStopped } = state;
-  const { memory } = line;
+  const { supervision, isStopped } = state;
+  const { memory } = supervision;
   const pending = pendingOf(exploring, state);
   const quiet = { isStill: false, isChange: false };
   const moves = world
@@ -139,14 +140,14 @@ export const nextOf = <W>(
 const LONG_AGO = '2000-01-01T00:00:00.000Z';
 
 export const opening = <W>({ kind, config, world }: Exploring<W>): State<W> => {
-  const { config: _, ...line } = start({ kind, config });
+  const { config: _, ...supervision } = start({ kind, config });
   return {
-    line: {
-      ...line,
+    supervision: {
+      ...supervision,
       head: '',
       generation: FIRST_GENERATION,
       created_at: LONG_AGO,
-      memory: { ...line.memory, entered_at: NOW },
+      memory: { ...supervision.memory, entered_at: NOW },
     },
     readings: [],
     pending: null,
@@ -196,8 +197,8 @@ const faultOfWhole = <W>(
   states: State<W>[],
   edges: Edge[]
 ): { what: string; at: number } | null => {
-  const isGood = states.map(({ line, world: reached }) => {
-    const isInitial = line.memory.state === kind.machine.initial;
+  const isGood = states.map(({ supervision, world: reached }) => {
+    const isInitial = supervision.memory.state === kind.machine.initial;
     return isInitial && (world.isGood?.(reached) ?? true);
   });
   const stuck = firstStuck(edges, isGood);

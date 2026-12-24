@@ -2,8 +2,8 @@
  * What a project owns, and how it is taken apart.
  *
  * `deleteProject` (in `projects.ts`) needs two answers: does anything still
- * reference this project, and — under `force=true` — in what order do those rows
- * come off. Both live here, as lists of model names rather than as one
+ * reference this project, and — under `force=true` — in what order do those
+ * rows come off. Both live here, as lists of model names rather than as one
  * hand-written `count`/`destroy` line per model, because the hand-written form
  * is what silently omitted eight models and answered `500` for any project
  * holding one.
@@ -100,11 +100,11 @@ export const PROJECT_CASCADE_ORDER = [
   'Ledger',
 
   // Records and what they are about before the rows they point at.
-  'LineRecord',
-  'LineWatch',
-  'Line',
-  'LineKindVersion',
-  'LineStop',
+  'SupervisionRecord',
+  'SupervisionWatch',
+  'Supervision',
+  'SupervisionKindVersion',
+  'ActionStop',
   'Observation',
   'ObservationStream',
 
@@ -187,7 +187,8 @@ type ProjectScopedModelName = (typeof PROJECT_CASCADE_ORDER)[number];
  * carry no financial meaning), but a priced event is billing history: counting
  * it forces `force=true` before the cascade can erase spend. Ledger is counted
  * for the same reason: its transfers are balances someone holds. So are what a
- * line decided and what it read, which the database keeps from any other delete.
+ * supervision decided and what it read, which the database keeps from any other
+ * delete.
  *
  * AuditEntry is absent for the opposite reason — its `projectId` is nullable
  * and `ON DELETE SET NULL`, so the audit trail deliberately outlives the
@@ -216,9 +217,9 @@ export const PROJECT_COUNTED_MODELS = [
   'GuardrailEvaluation',
   'IngestionRule',
   'Ledger',
-  'Line',
-  'LineKindVersion',
-  'LineStop',
+  'Supervision',
+  'SupervisionKindVersion',
+  'ActionStop',
   'MemoryStore',
   'MetadataSchema',
   'ModelRoute',

@@ -102,10 +102,10 @@ const advancing = (args: { table: string; advance: string }): string => {
 
 const STREAM_FOLLOWS = `
   BEGIN
-    OLD.seq := OLD.seq + 1;
+    OLD.last_seq := OLD.last_seq + 1;
     IF (NEW = OLD AND EXISTS (
       SELECT FROM observations
-       WHERE stream_id = OLD.id AND stream_seq = NEW.seq
+       WHERE stream_id = OLD.id AND stream_seq = NEW.last_seq
     )) IS NOT TRUE THEN
       RAISE EXCEPTION 'stream % moves only by its next observation', OLD.id
         USING ERRCODE = 'restrict_violation';
@@ -126,22 +126,23 @@ const STOP_FOLLOWS = `
     RETURN NEW;
   END`;
 
-const LINE_STARTS = `
+const SUPERVISION_STARTS = `
     NEW.generation := 0;
     NEW.last_evaluated_at := NEW.created_at;
     NEW.last_action_generation := NULL;
     NEW.last_settle_generation := NULL;
     NEW.held := false;
     NEW.next_wake_at := NEW.created_at;
-    NEW.clock_seen := '{}';
+    NEW.seen_by_clock := '{}';
     NEW.closed_at := NULL;
     NEW.wake_attempted_at := NULL;`;
 
 /**
- * A line is what its records add up to. Only a clock record consumes what is
- * due: any other keeps the wake it found, even one that is already past.
+ * A supervision is what its records add up to. Only a clock record consumes
+ * what is due: any other keeps the wake it found, even one that is already
+ * past.
  */
-const LINE_FOLLOWS = `
+const SUPERVISION_FOLLOWS = `
   DECLARE
     content record;
     written jsonb;
@@ -156,16 +157,16 @@ const LINE_FOLLOWS = `
       END IF;
     END IF;
 
-    SELECT * INTO content FROM line_records
-     WHERE line_id = OLD.id AND generation = OLD.generation + 1;
+    SELECT * INTO content FROM supervision_records
+     WHERE supervision_id = OLD.id AND generation = OLD.generation + 1;
     written := content.record;
     at := written->>'evaluated_at';
     IF ((written->>'generation')::integer = NEW.generation
-        AND written->>'line_id' = OLD.public_id
+        AND written->>'supervision_id' = OLD.public_id
         AND written->>'prev' = OLD.head
         AND at >= OLD.last_evaluated_at
         AND OLD.closed_at IS NULL) IS NOT TRUE THEN
-      RAISE EXCEPTION 'line % changes only by its next record', OLD.id
+      RAISE EXCEPTION 'supervision % changes only by its next record', OLD.id
         USING ERRCODE = 'restrict_violation';
     END IF;
 
@@ -175,7 +176,7 @@ const LINE_FOLLOWS = `
     OLD.head := written->>'digest';
     OLD.memory := content.memory;
     OLD.last_evaluated_at := at;
-    IF decision->>'action_commit' IS NOT NULL THEN
+    IF decision->>'action_commitment' IS NOT NULL THEN
       OLD.last_action_generation := NEW.generation;
     END IF;
     IF content.settles THEN
@@ -185,11 +186,11 @@ const LINE_FOLLOWS = `
       OLD.closed_at := at;
     END IF;
 
-    IF written->'event'->>'id_commit' IS NOT NULL THEN
+    IF written->'event'->>'id_commitment' IS NOT NULL THEN
       OLD.next_wake_at := LEAST(OLD.next_wake_at, wake);
       RETURN OLD;
     END IF;
-    OLD.clock_seen := written->'seen';
+    OLD.seen_by_clock := written->'seen';
     OLD.held := decision->>'status' = 'HELD';
     IF decision->>'status' <> 'CONTROL_INVALID' THEN
       OLD.next_wake_at := wake;
@@ -206,11 +207,11 @@ const LINE_FOLLOWS = `
 export const ROW_INVARIANTS: Record<string, string> = {
   observation_streams:
     following({ table: 'observation_streams', follow: STREAM_FOLLOWS }) +
-    starting({ table: 'observation_streams', set: 'NEW.seq := 0;' }),
+    starting({ table: 'observation_streams', set: 'NEW.last_seq := 0;' }),
   observations:
     advancing({
       table: 'observations',
-      advance: `UPDATE observation_streams SET seq = NEW.stream_seq
+      advance: `UPDATE observation_streams SET last_seq = NEW.stream_seq
                WHERE id = NEW.stream_id`,
     }) +
     within({
@@ -226,35 +227,41 @@ export const ROW_INVARIANTS: Record<string, string> = {
         },
       },
     }),
-  line_kind_versions: immutable('line_kind_versions'),
-  lines:
-    following({ table: 'lines', follow: LINE_FOLLOWS }) +
-    starting({ table: 'lines', set: LINE_STARTS }) +
+  supervision_kind_versions: immutable('supervision_kind_versions'),
+  supervisions:
+    following({ table: 'supervisions', follow: SUPERVISION_FOLLOWS }) +
+    starting({ table: 'supervisions', set: SUPERVISION_STARTS }) +
     within({
-      table: 'lines',
+      table: 'supervisions',
       parents: {
         kind_version_id: {
-          of: 'line_kind_versions',
+          of: 'supervision_kind_versions',
           copies: { key: 'kind_key' },
         },
       },
     }),
-  line_records:
+  supervision_records:
     advancing({
-      table: 'line_records',
-      advance: `UPDATE lines SET generation = NEW.generation
-               WHERE id = NEW.line_id`,
+      table: 'supervision_records',
+      advance: `UPDATE supervisions SET generation = NEW.generation
+               WHERE id = NEW.supervision_id`,
     }) +
-    within({ table: 'line_records', parents: { line_id: { of: 'lines' } } }),
-  line_stops:
-    following({ table: 'line_stops', follow: STOP_FOLLOWS }) +
+    within({
+      table: 'supervision_records',
+      parents: { supervision_id: { of: 'supervisions' } },
+    }),
+  action_stops:
+    following({ table: 'action_stops', follow: STOP_FOLLOWS }) +
     starting({
-      table: 'line_stops',
+      table: 'action_stops',
       set: 'NEW.released_at := NULL; NEW.released_by := NULL;',
     }),
-  line_watches:
-    immutable('line_watches') +
-    within({ table: 'line_watches', parents: { line_id: { of: 'lines' } } }),
+  supervision_watches:
+    immutable('supervision_watches') +
+    within({
+      table: 'supervision_watches',
+      parents: { supervision_id: { of: 'supervisions' } },
+    }),
 };
 
 /** The `afterSync` of a table held here. One statement batch, so atomic. */

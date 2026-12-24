@@ -12,38 +12,38 @@ import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
 import { Project } from './Project';
 
 /**
- * One published version of a rule, as its author wrote it. Lines point at it
- * and audits replay it, so it never changes.
+ * One published version of a rule, as its author wrote it. Supervisions point
+ * at it and audits replay it, so it never changes.
  */
 @Table({
-  tableName: 'line_kind_versions',
+  tableName: 'supervision_kind_versions',
   timestamps: false,
   indexes: [
     {
-      name: 'line_kind_versions_public_id_unique',
+      name: 'supervision_kind_versions_public_id_unique',
       unique: true,
       fields: ['public_id'],
     },
     {
-      name: 'line_kind_versions_project_id_key_version_unique',
+      name: 'supervision_kind_versions_project_id_key_version_unique',
       unique: true,
       fields: ['project_id', 'key', 'version'],
     },
   ],
   hooks: {
-    beforeValidate: (instance: LineKindVersion) => {
+    beforeValidate: (instance: SupervisionKindVersion) => {
       if (!instance.publicId) {
         instance.publicId = generatePublicId(
-          PUBLIC_ID_PREFIXES.lineKindVersion
+          PUBLIC_ID_PREFIXES.supervisionKindVersion
         );
       }
     },
     afterSync: async () => {
-      await applyRowInvariants(LineKindVersion);
+      await applyRowInvariants(SupervisionKindVersion);
     },
   },
 })
-export class LineKindVersion extends Model {
+export class SupervisionKindVersion extends Model {
   @Column({ type: DataType.STRING(32), allowNull: false })
   declare publicId: string;
 

@@ -16,32 +16,32 @@ import { Project } from './Project';
  * active, each with its own release, and one is enough to hold.
  */
 @Table({
-  tableName: 'line_stops',
+  tableName: 'action_stops',
   timestamps: false,
   indexes: [
     {
-      name: 'line_stops_public_id_unique',
+      name: 'action_stops_public_id_unique',
       unique: true,
       fields: ['public_id'],
     },
     {
-      name: 'line_stops_project_id_active_idx',
+      name: 'action_stops_project_id_active_idx',
       fields: ['project_id'],
       where: { released_at: null },
     },
   ],
   hooks: {
-    beforeValidate: (instance: LineStop) => {
+    beforeValidate: (instance: ActionStop) => {
       if (!instance.publicId) {
-        instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.lineStop);
+        instance.publicId = generatePublicId(PUBLIC_ID_PREFIXES.actionStop);
       }
     },
     afterSync: async () => {
-      await applyRowInvariants(LineStop);
+      await applyRowInvariants(ActionStop);
     },
   },
 })
-export class LineStop extends Model {
+export class ActionStop extends Model {
   @Column({ type: DataType.STRING(32), allowNull: false })
   declare publicId: string;
 

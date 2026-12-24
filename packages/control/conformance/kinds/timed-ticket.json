@@ -92,7 +92,7 @@
         "name": "evidence.software"
       },
       "observer": "sensor",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "max_age": 120,
       "pick": "latest"
     },
@@ -105,7 +105,7 @@
         "name": "evidence.manual"
       },
       "observer": "sensor",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "max_age": 90,
       "pick": "latest"
     },
@@ -118,7 +118,7 @@
         "name": "evidence.operation"
       },
       "observer": "sensor",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "max_age": 30,
       "pick": "latest"
     },
@@ -131,7 +131,7 @@
         "name": "evidence.permission"
       },
       "observer": "sensor",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "pick": "latest"
     }
   ],

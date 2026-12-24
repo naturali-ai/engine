@@ -92,8 +92,8 @@ describe('syncSchemaIfChanged', () => {
   });
 
   test.each([
-    'DROP TRIGGER line_records_kept ON line_records',
-    'ALTER TABLE line_records DISABLE TRIGGER line_records_kept',
+    'DROP TRIGGER supervision_records_kept ON supervision_records',
+    'ALTER TABLE supervision_records DISABLE TRIGGER supervision_records_kept',
     `CREATE OR REPLACE FUNCTION refuse_row_change() RETURNS trigger AS $$
        BEGIN RETURN OLD; END $$ LANGUAGE plpgsql`,
     `ALTER FUNCTION refuse_row_change() SET control.deleting_project = '1'`,
@@ -102,7 +102,7 @@ describe('syncSchemaIfChanged', () => {
       const [rows] = await sequelize.query(
         `SELECT g.tgenabled, pg_get_functiondef(p.oid) FROM pg_trigger g
            JOIN pg_proc p ON p.oid = g.tgfoid
-          WHERE g.tgname = 'line_records_kept'`
+          WHERE g.tgname = 'supervision_records_kept'`
       );
       return rows;
     };
@@ -116,14 +116,14 @@ describe('syncSchemaIfChanged', () => {
   });
 
   test('syncs when what a table refuses changed', async () => {
-    const { lines } = ROW_INVARIANTS;
-    ROW_INVARIANTS.lines = `${lines} -- changed`;
+    const { supervisions } = ROW_INVARIANTS;
+    ROW_INVARIANTS.supervisions = `${supervisions} -- changed`;
     try {
       expect(await syncSchemaIfChanged({ sequelize })).toEqual({
         synced: true,
       });
     } finally {
-      ROW_INVARIANTS.lines = lines;
+      ROW_INVARIANTS.supervisions = supervisions;
     }
   });
 

@@ -8,36 +8,36 @@ import { requireTimes } from '../time';
 import { decide, type Decision } from './decide';
 import { DataFailure } from './failure';
 import { type ResolvedInput, resolveInputs, scopeOfInputs } from './inputs';
-import { type LineRecord, type Salts, writeRecord } from './record';
-import type { Line, LineEvent, Observation, Seen } from './types';
+import { type Salts, type SupervisionRecord, writeRecord } from './record';
+import type { Observation, Seen, Supervision, SupervisionEvent } from './types';
 import { wakeAt } from './wake';
 
 const MAX_INPUT_BYTES = 16 * 1024;
 
 const MAX_ID_LENGTH = 256;
 
-/** A new line, from the memory `validateConfig` answered. */
-export const openLine = (args: {
-  line_id: string;
+/** A new supervision, from the memory `validateConfig` answered. */
+export const openSupervision = (args: {
+  supervision_id: string;
   kind: Kind;
   kind_digest: string;
   config: JsonObject;
   config_salt: Uint8Array;
   memory: JsonObject;
   created_at: string;
-}): Line => {
-  const { line_id, kind, kind_digest, config, created_at } = args;
+}): Supervision => {
+  const { supervision_id, kind, kind_digest, config, created_at } = args;
   requireTimes([created_at]);
   const config_digest = commit({ value: config, salt: args.config_salt });
   return {
-    line_id,
+    supervision_id,
     created_at,
     kind_digest,
     config,
     config_digest,
     generation: 0,
     head: genesis({
-      line_id,
+      supervision_id,
       kind_digest,
       control: kind.evaluator,
       config_digest,
@@ -92,9 +92,11 @@ export const eventProblems = (args: {
 
 type StepArgs = {
   kind: Kind;
-  line: Line;
-  event: LineEvent;
-  /** What the host found for each of `inputQueries`, by the name of the input. */
+  supervision: Supervision;
+  event: SupervisionEvent;
+  /**
+   * What the host found for each of `inputQueries`, by the name of the input.
+   */
   candidates: Record<string, Observation[]>;
   seen: Seen;
   /** The active stop of the project. */
@@ -104,19 +106,19 @@ type StepArgs = {
 };
 
 export type StepResult = {
-  record: LineRecord;
+  record: SupervisionRecord;
   action: JsonObject | null;
-  /** The line for the next step, with the memory after this one. */
-  line: Line;
+  /** The supervision for the next step, with the memory after this one. */
+  supervision: Supervision;
 };
 
 /** What the host checks before it asks. Skipping it is a defect of the host. */
 const requireRequest = (args: StepArgs): void => {
-  const { kind, line, event, candidates, now } = args;
+  const { kind, supervision, event, candidates, now } = args;
   const [problem] = eventProblems({ kind, ...event });
   if (problem) throw new RangeError(`${problem.at} ${problem.message}`.trim());
-  if (event.type === CLOSE && line.memory.open_action !== 0) {
-    throw new RangeError('a line with an open action cannot be closed');
+  if (event.type === CLOSE && supervision.memory.open_action !== 0) {
+    throw new RangeError('a supervision with an open action cannot be closed');
   }
   for (const [name, observations] of Object.entries(candidates)) {
     const streams = new Set(
@@ -139,49 +141,50 @@ const requireRequest = (args: StepArgs): void => {
   ]);
 };
 
-const closing = (line: Line): Decision => {
+const closing = (supervision: Supervision): Decision => {
   return {
     status: 'CLOSED',
     reason: 'closed',
     rule_id: null,
     effect: 'keeps',
     action: null,
-    memory: line.memory,
+    memory: supervision.memory,
   };
 };
 
-const failing = (line: Line, failure: DataFailure): Decision => {
+const failing = (supervision: Supervision, failure: DataFailure): Decision => {
   return {
     status: 'CONTROL_INVALID',
     reason: failure.reason,
     rule_id: failure.rule_id,
     effect: 'keeps',
     action: null,
-    memory: line.memory,
+    memory: supervision.memory,
   };
 };
 
 const evaluateEvent = (
   args: StepArgs & { inputs: ResolvedInput[] }
 ): { decision: Decision; wake_at: string | null } => {
-  const { kind, line, event, stop, now, inputs } = args;
-  if (event.type === CLOSE) return { decision: closing(line), wake_at: null };
+  const { kind, supervision, event, stop, now, inputs } = args;
+  if (event.type === CLOSE)
+    return { decision: closing(supervision), wake_at: null };
   const { type, input, principal } = event;
   const scope: JsonObject = {
     event: { type, input, principal },
-    config: line.config,
-    memory: line.memory,
+    config: supervision.config,
+    memory: supervision.memory,
     inputs: scopeOfInputs(inputs),
     now,
-    generation: line.generation + 1,
+    generation: supervision.generation + 1,
   };
   try {
     const isStopped = stop !== null;
-    const decision = decide({ kind, line, type, scope, now, isStopped });
+    const decision = decide({ kind, supervision, type, scope, now, isStopped });
     const wake_at = wakeAt({
       kind,
-      config: line.config,
-      before: line.memory,
+      config: supervision.config,
+      before: supervision.memory,
       memory: decision.memory,
       inputs,
       scope,
@@ -190,8 +193,8 @@ const evaluateEvent = (
     return { decision, wake_at };
   } catch (error) {
     if (!(error instanceof DataFailure)) throw error;
-    // The host keeps the deadline the line had.
-    return { decision: failing(line, error), wake_at: null };
+    // The host keeps the deadline the supervision had.
+    return { decision: failing(supervision, error), wake_at: null };
   }
 };
 
@@ -203,7 +206,7 @@ const evaluateEvent = (
  */
 export const step = (args: StepArgs): StepResult => {
   requireRequest(args);
-  const { line, now, seen } = args;
+  const { supervision, now, seen } = args;
   const inputs = resolveInputs(args);
   const { decision, wake_at } = evaluateEvent({ ...args, inputs });
   const { status, reason, rule_id, effect, action, memory } = decision;
@@ -219,13 +222,13 @@ export const step = (args: StepArgs): StepResult => {
   return {
     record,
     action,
-    line: {
-      ...line,
+    supervision: {
+      ...supervision,
       generation,
       head: record.digest,
       memory,
-      last_action: effect === 'acts' ? anchor : line.last_action,
-      last_settle: effect === 'settles' ? anchor : line.last_settle,
+      last_action: effect === 'acts' ? anchor : supervision.last_action,
+      last_settle: effect === 'settles' ? anchor : supervision.last_settle,
     },
   };
 };
