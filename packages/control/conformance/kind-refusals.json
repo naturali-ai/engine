@@ -498,7 +498,7 @@
         },
         "name": "level",
         "observer": "meter",
-        "after": "line_opened",
+        "after": "supervision_opened",
         "pick": "latest"
       }
     },
@@ -833,7 +833,7 @@
     }
   },
   {
-    "name": "the status of a stopped line",
+    "name": "the status of a stopped supervision",
     "kind": "restock",
     "set": {
       "/statuses": ["OK", "ACT", "WAIT", "REVIEW", "HELD"]
@@ -1274,7 +1274,7 @@
     }
   },
   {
-    "name": "the reason of a stopped line",
+    "name": "the reason of a stopped supervision",
     "kind": "restock",
     "set": {
       "/reasons/stopped": "x"

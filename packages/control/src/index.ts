@@ -24,15 +24,24 @@ export {
   commitPrincipal,
   digestObservation,
   type ObservationBody,
-} from './line/commits';
-export { inputQueries, type InputQuery } from './line/inputs';
-export { type LineRecord, recordDigest, type Salts } from './line/record';
-export { eventProblems, openLine, step, type StepResult } from './line/step';
+} from './supervision/commitments';
+export { inputQueries, type InputQuery } from './supervision/inputs';
+export {
+  recordDigest,
+  type Salts,
+  type SupervisionRecord,
+} from './supervision/record';
+export {
+  eventProblems,
+  openSupervision,
+  step,
+  type StepResult,
+} from './supervision/step';
 export type {
-  Line,
-  LineEvent,
   Memory,
   Observation,
   Seen,
   Sender,
-} from './line/types';
+  Supervision,
+  SupervisionEvent,
+} from './supervision/types';

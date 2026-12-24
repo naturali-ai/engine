@@ -1,4 +1,4 @@
-import { type JsonValue, type Line, type Observation } from 'src/index';
+import { type JsonValue, type Observation, type Supervision } from 'src/index';
 
 import {
   accepted,
@@ -19,7 +19,7 @@ import {
   restock,
   run,
   start,
-} from '../fixtures/line';
+} from '../fixtures/supervision';
 
 describe('inputs', () => {
   const REVISIONED = accepted(
@@ -34,7 +34,7 @@ describe('inputs', () => {
   );
 
   test('the validity table: only fresh evidence of this revision acts', () => {
-    const line = start({
+    const supervision = start({
       kind: REVISIONED,
       config: { ...RESTOCK_CONFIG, sha: 'a' },
     });
@@ -77,7 +77,7 @@ describe('inputs', () => {
         });
         const result = run({
           kind: REVISIONED,
-          line,
+          supervision,
           now: at(now),
           readings: changed ? [observation] : [],
         });
@@ -97,12 +97,12 @@ describe('inputs', () => {
   });
 
   test('asked at 10:29 and decided at 10:30, the evidence is over', () => {
-    const line = opened();
+    const supervision = opened();
     const readings = [
       { ...level(0, 2), valid_until: '2026-01-01T10:30:00.000Z' },
     ];
     const decide = (now: string) => {
-      return run({ kind: restock, line, now, readings });
+      return run({ kind: restock, supervision, now, readings });
     };
     const kept = decide('2026-01-01T10:29:59.999Z').record;
     const over = decide('2026-01-01T10:30:00.000Z').record;
@@ -114,7 +114,7 @@ describe('inputs', () => {
   test.each<[string, Partial<Observation>]>([
     ['another subject', { subject: 'store:2' }],
     ['another name', { name: 'stock.other' }],
-    ['recorded before the line', { recorded_at: at(-1) }],
+    ['recorded before the supervision', { recorded_at: at(-1) }],
     [
       'an agent',
       {
@@ -140,7 +140,7 @@ describe('inputs', () => {
   ])('a reading of %s is no candidate', (_name, edit) => {
     const { record, action } = run({
       kind: restock,
-      line: opened(),
+      supervision: opened(),
       now: at(10),
       readings: [{ ...level(9, 2), ...edit }],
     });
@@ -163,7 +163,7 @@ describe('inputs', () => {
     const measured = (seconds: number) => {
       const { record, action } = run({
         kind,
-        line: start({ kind, config: RESTOCK_CONFIG }),
+        supervision: start({ kind, config: RESTOCK_CONFIG }),
         now: at(10),
         readings: [{ ...level(10, 2), observed_at: at(seconds) }],
       });
@@ -192,8 +192,13 @@ describe('inputs', () => {
       };
     };
     const chosen = (readings: Observation[]) => {
-      const line = opened();
-      const { record } = run({ kind: restock, line, now: at(10), readings });
+      const supervision = opened();
+      const { record } = run({
+        kind: restock,
+        supervision,
+        now: at(10),
+        readings,
+      });
       return record.inputs[0].chosen;
     };
     expect(chosen([from('late', 1, 9), from('newer', 5, 5)])).toEqual([
@@ -204,38 +209,41 @@ describe('inputs', () => {
   });
 
   test('evidence that closes an action is no settle', () => {
-    const { line } = run({
+    const { supervision } = run({
       kind: restock,
-      line: ordered(),
+      supervision: ordered(),
       now: at(20),
       readings: [level(15, 20, 2)],
     });
-    expect(line.last_settle).toBeNull();
-    expect(line.last_action?.generation).toBe(1);
+    expect(supervision.last_settle).toBeNull();
+    expect(supervision.last_action?.generation).toBe(1);
   });
 
   test('a cause confirms its own action, and no other', () => {
     const kind = fourEyes;
-    const line: Line = {
+    const supervision: Supervision = {
       ...inState(start({ kind, config: FOUR_EYES_CONFIG }), 'executing', {
         open_action: 4,
       }),
       generation: 4,
       last_action: { generation: 4, evaluated_at: OPENED, seen: { s: 3 } },
     };
-    const confirms = (edit: Partial<Observation>, from: Line = line) => {
+    const confirms = (
+      edit: Partial<Observation>,
+      from: Supervision = supervision
+    ) => {
       const effect = reading({
         recorded_at: at(1),
         stream_id: 's',
         stream_seq: 4,
         subject: 'repo:1',
         name: 'change.applied',
-        causation: 'line:line_1:4',
+        causation: 'supervision:sup_1:4',
         ...edit,
       });
       const { record } = run({
         kind,
-        line: from,
+        supervision: from,
         now: at(5),
         readings: [effect],
       });
@@ -243,13 +251,13 @@ describe('inputs', () => {
     };
     expect(confirms({})).toBe(true);
     expect(confirms({ causation: null })).toBe(false);
-    expect(confirms({ causation: 'line:line_1:3' })).toBe(false);
+    expect(confirms({ causation: 'supervision:sup_1:3' })).toBe(false);
     expect(confirms({ stream_seq: 3 })).toBe(false);
-    expect(confirms({}, { ...line, last_action: null })).toBe(false);
+    expect(confirms({}, { ...supervision, last_action: null })).toBe(false);
   });
 
   test('a stream the action did not see counts only from its time', () => {
-    const line = ordered();
+    const supervision = ordered();
     const kind = accepted(
       change({ kind: 'restock', set: { '/inputs/0/after': 'last_action' } })
     );
@@ -258,7 +266,7 @@ describe('inputs', () => {
         ...level(seconds, 20),
         stream_id: 'stream_other',
       };
-      return decided(run({ kind, line, now: at(20), readings: [other] }))
+      return decided(run({ kind, supervision, now: at(20), readings: [other] }))
         .reason;
     };
     expect(reason(9.999)).toBe('no_reading');
@@ -266,7 +274,7 @@ describe('inputs', () => {
   });
 
   test('takes the last of all streams, in whatever order', () => {
-    const line = opened();
+    const supervision = opened();
     const readings = [
       { ...level(5, 2, 90), observation_id: 'a', stream_id: 'a' },
       { ...level(8, 9, 1), observation_id: 'b', stream_id: 'b' },
@@ -277,10 +285,10 @@ describe('inputs', () => {
         withdrawn_by: 'd',
       },
     ];
-    const one = run({ kind: restock, line, now: at(10), readings });
+    const one = run({ kind: restock, supervision, now: at(10), readings });
     const other = run({
       kind: restock,
-      line,
+      supervision,
       now: at(10),
       readings: readings.toReversed(),
     });
@@ -291,7 +299,7 @@ describe('inputs', () => {
     });
     const { record } = run({
       kind: restock,
-      line,
+      supervision,
       now: at(10),
       readings: tied,
     });
@@ -330,7 +338,7 @@ describe('inputs', () => {
         },
       })
     );
-    const line = start({ kind, config: RESTOCK_CONFIG });
+    const supervision = start({ kind, config: RESTOCK_CONFIG });
     const from = (stream: string, edit: Partial<Observation> = {}) => {
       return {
         ...level(5, 2),
@@ -341,7 +349,7 @@ describe('inputs', () => {
     };
     const withdrawn = from('c', { withdrawn_by: 'd' });
     const decide = (readings: Observation[]) => {
-      return run({ kind, line, now: at(10), readings }).record;
+      return run({ kind, supervision, now: at(10), readings }).record;
     };
     expect(decide([from('a'), from('b'), withdrawn])).toMatchObject({
       decision: { status: 'ACT' },
@@ -367,7 +375,7 @@ describe('inputs', () => {
     );
     const { record } = run({
       kind,
-      line: inState(start({ kind, config: RESTOCK_CONFIG }), 'blind'),
+      supervision: inState(start({ kind, config: RESTOCK_CONFIG }), 'blind'),
       now: at(20),
       readings: [{ ...level(1, 9), valid_until: at(10) }],
     });

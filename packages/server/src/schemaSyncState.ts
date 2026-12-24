@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 
-import { SCHEMA_SYNC_OPTIONS } from '@naturali/engine-postgresdb';
+import {
+  ROW_INVARIANTS,
+  SCHEMA_SYNC_OPTIONS,
+} from '@naturali/engine-postgresdb';
 import type { Sequelize } from '@ttoss/postgresdb';
 
 import { syncSchemaWithAdvisoryLock } from './db';
@@ -50,10 +53,10 @@ const modelsFingerprint = (sequelize: Sequelize): string => {
     ];
   });
 
-  return digest([SCHEMA_SYNC_OPTIONS, tables]);
+  return digest([SCHEMA_SYNC_OPTIONS, tables, ROW_INVARIANTS]);
 };
 
-/** Every column, index, constraint and enum value of the models' tables. */
+/** Every column, index, constraint, trigger and enum value of the models' tables. */
 const DATABASE_SCHEMA_SQL = `
   WITH tables AS (
     SELECT c.oid, c.relname
@@ -77,6 +80,12 @@ const DATABASE_SCHEMA_SQL = `
       SELECT concat_ws(' ', 'constraint', t.relname, k.conname,
                        pg_get_constraintdef(k.oid))
         FROM tables t JOIN pg_constraint k ON k.conrelid = t.oid
+      UNION ALL
+      SELECT concat_ws(' ', 'trigger', g.tgenabled, pg_get_triggerdef(g.oid),
+                       md5(pg_get_functiondef(p.oid)))
+        FROM tables t
+        JOIN pg_trigger g ON g.tgrelid = t.oid AND NOT g.tgisinternal
+        JOIN pg_proc p ON p.oid = g.tgfoid
       UNION ALL
       SELECT concat_ws(' ', 'enum', y.typname, e.enumsortorder, e.enumlabel)
         FROM pg_type y JOIN pg_enum e ON e.enumtypid = y.oid

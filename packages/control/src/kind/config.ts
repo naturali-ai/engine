@@ -156,8 +156,8 @@ const sizeProblem = (config: JsonValue): ConfigProblem | undefined => {
 };
 
 /**
- * Whether a line may be created with this config, and the declared memory it
- * starts with. The kind is one `validateKind` accepted.
+ * Whether a supervision may be created with this config, and the declared
+ * memory it starts with. The kind is one `validateKind` accepted.
  */
 export const validateConfig = (args: {
   kind: Kind;

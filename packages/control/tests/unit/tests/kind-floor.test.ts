@@ -1,7 +1,7 @@
 import { floorOnBranch } from '../explorer/floor';
 import { describeKind } from '../explorer/holds';
 import { withRow } from '../explorer/samples';
-import { at, decided, reading, run, start } from '../fixtures/line';
+import { at, decided, reading, run, start } from '../fixtures/supervision';
 
 const SCORE = { var: 'inputs.level.value.score' };
 
@@ -67,21 +67,26 @@ describe('an indicator keeps its floor', () => {
 
   test('the first measure is held to the floor of the config', () => {
     const { kind, config } = floorOnBranch();
-    const line = start({ kind, config: { ...config, floor: 5 } });
+    const supervision = start({ kind, config: { ...config, floor: 5 } });
     const now = at(1);
     const readings = [measured(4)];
-    expect(decided(run({ kind, line, readings, now })).reason).toBe(
+    expect(decided(run({ kind, supervision, readings, now })).reason).toBe(
       'below_floor'
     );
   });
 
   test('a measure too old is no measure', () => {
     const { kind, config } = floorOnBranch();
-    const line = start({ kind, config });
+    const supervision = start({ kind, config });
     const readings = [measured(1)];
-    const well = run({ kind, line, readings, now: at(1) });
+    const well = run({ kind, supervision, readings, now: at(1) });
     expect(decided(well).reason).toBe('at_floor');
-    const late = run({ kind, line: well.line, readings, now: at(10) });
+    const late = run({
+      kind,
+      supervision: well.supervision,
+      readings,
+      now: at(10),
+    });
     expect(decided(late)).toMatchObject({
       reason: 'no_reading',
       state_to: 'blind',

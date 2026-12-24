@@ -7,7 +7,9 @@ type FailureReason =
   | 'memory_invalid'
   | 'memory_too_large';
 
-/** The data gives no decision. It becomes a record, and never reaches the host. */
+/**
+ * The data gives no decision. It becomes a record, and never reaches the host.
+ */
 export class DataFailure extends Error {
   readonly reason: FailureReason;
 

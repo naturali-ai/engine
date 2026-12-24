@@ -12,6 +12,11 @@ export class CanonicalJsonError extends TypeError {
   override readonly name = 'CanonicalJsonError';
 }
 
+/** A database keeps neither a lone surrogate nor U+0000 as it was written. */
+export const isText = (value: string): boolean => {
+  return value.isWellFormed() && !value.includes('\u0000');
+};
+
 const MAX_DEPTH = 64;
 
 /** Far above any observation or memory, and far below what a string can hold. */
@@ -40,8 +45,10 @@ const writeScalar = (args: {
   const { writer, value } = args;
   if (typeof value === 'string') {
     reserve({ writer, length: value.length });
-    if (!value.isWellFormed()) {
-      throw new CanonicalJsonError('canonical JSON has no lone surrogate');
+    if (!isText(value)) {
+      throw new CanonicalJsonError(
+        'canonical JSON has neither a lone surrogate nor U+0000'
+      );
     }
   }
   if (typeof value === 'number' && !Number.isFinite(value)) {

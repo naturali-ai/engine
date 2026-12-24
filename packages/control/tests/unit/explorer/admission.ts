@@ -1,7 +1,7 @@
-import type { LineEvent, Memory, StepResult } from 'src/index';
+import type { Memory, StepResult, SupervisionEvent } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
-import { sent } from '../fixtures/line';
+import { sent } from '../fixtures/supervision';
 import type { Move, World } from './model';
 import { type Edit, edited } from './samples';
 
@@ -43,7 +43,10 @@ export const GREEDY: Record<string, Answer[]> = {
   operation: greedy,
 };
 
-/** Ports that agree on nothing, one that allows too much, and one that goes back on its answer. */
+/**
+ * Ports that agree on nothing, one that allows too much, and one that goes back
+ * on its answer.
+ */
 export const APART: Record<string, Answer[]> = {
   tests: [allows('read'), allows('read', 'delete')],
   manual: [allows('write'), { status: 'WAIT', allow: [] }],
@@ -117,13 +120,13 @@ const isAllowed = ({ said }: Round, ports: string[], allowed: unknown) => {
 };
 
 const misopenedIn = (
-  { input }: LineEvent,
-  { action, line, record }: StepResult
+  { input }: SupervisionEvent,
+  { action, supervision, record }: StepResult
 ): string | null => {
   const isOpened = ['collecting', 'nothing_asked'];
   if (!isOpened.includes(record.decision.reason)) return null;
   const { target } = Object(input);
-  const { memory } = line;
+  const { memory } = supervision;
   if (String(memory.allowed) !== '') return 'keeps the answer of a round';
   const isOther =
     memory.target !== target || (action && action.target !== target);
@@ -136,7 +139,7 @@ const admissionWorld = (ports: typeof PORTS): World<Round> => {
   return {
     initial: { round: '', before: '', said: {}, wrong: null },
     moves: ({ world, memory, pending }) => {
-      const round = `line:line_1:${memory.open_action}`;
+      const round = `supervision:sup_1:${memory.open_action}`;
       const asked = { ...world, round, said: {} };
       return [
         ...byPorts(world, ports),
@@ -169,7 +172,7 @@ const admissionWorld = (ports: typeof PORTS): World<Round> => {
       const before = world.round || world.before;
       const over = { ...world, round: '', before, said: {} };
       if (reason !== 'eligible') return over;
-      const { allowed } = result.line.memory;
+      const { allowed } = result.supervision.memory;
       const isRight = isAllowed(world, Object.keys(ports), allowed);
       const wrong = isRight ? null : 'admits what a port does not allow';
       return { ...over, wrong };

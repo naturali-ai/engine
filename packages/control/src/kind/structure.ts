@@ -21,7 +21,7 @@ const refuseClasses = (kind: Kind, refuse: Refuse): void => {
     refuse('/roles', 'a kind that acts declares exactly one executor');
   }
   if (rolesOfClass(kind, 'provisioner').length === 0) {
-    refuse('/roles', 'a kind declares who creates and closes its lines');
+    refuse('/roles', 'a kind declares who creates and closes its supervisions');
   }
 };
 
@@ -151,7 +151,9 @@ const coverProblems = (kind: Kind): KindProblem[] => {
   });
 };
 
-/** What a line holds is small, and ajv compiles a schema by recursion. */
+/**
+ * What a supervision holds is small, and ajv compiles a schema by recursion.
+ */
 const MAX_SCHEMAS = 512;
 
 const schemaProblems = (kind: Kind): KindProblem[] => {

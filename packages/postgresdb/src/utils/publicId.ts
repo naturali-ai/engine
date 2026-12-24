@@ -93,6 +93,11 @@ export const PUBLIC_ID_PREFIXES = {
   playbookExport: 'pbk_exp_',
   playbookUpgrade: 'pbk_upg_',
   playbookCaseUpstream: 'pbk_cup_',
+  observation: 'obs_',
+  observationStream: 'obs_str_',
+  supervision: 'sup_',
+  supervisionKindVersion: 'sup_kd_',
+  actionStop: 'act_st_',
 } as const;
 
 /**

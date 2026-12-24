@@ -150,7 +150,7 @@
         "name": "ledger.terms"
       },
       "observer": "ledger",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "pick": "latest"
     },
     {
@@ -175,7 +175,7 @@
         "name": "crm.contact"
       },
       "observer": "crm",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "max_age": 86400,
       "pick": "latest"
     },

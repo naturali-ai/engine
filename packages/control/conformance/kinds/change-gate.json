@@ -208,7 +208,7 @@
         }
       },
       "observer": "meter",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "pick": "latest"
     },
     {
@@ -238,7 +238,7 @@
         }
       },
       "observer": "meter",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "pick": "latest"
     },
     {

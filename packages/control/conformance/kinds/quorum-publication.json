@@ -179,7 +179,7 @@
     "supported": "Enough independent origins say the same",
     "awaiting_catalog": "The publication has not been observed",
     "published": "The catalog holds this value",
-    "accepted": "This value is what the line watches",
+    "accepted": "This value is what the supervision watches",
     "unconfirmed": "The publication was not observed in time",
     "sources_changed": "What is published lost its sources",
     "in_review": "A person has not decided",
@@ -200,7 +200,7 @@
         "name": "fact.value"
       },
       "observer": "source",
-      "after": "line_opened",
+      "after": "supervision_opened",
       "pick": "all"
     },
     {

@@ -1,7 +1,7 @@
 import type { JsonObject, Memory } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
-import { sent } from '../fixtures/line';
+import { sent } from '../fixtures/supervision';
 import { areTwoAlive, byExecutor, type Flying } from './flight';
 import type { Move, World } from './model';
 import { type Edit, edited } from './samples';
@@ -236,7 +236,7 @@ const evolutionWorld = (
     follow: ({ world, event, result }) => {
       const { decision, inputs } = result.record;
       const { state_from, reason } = decision;
-      const { memory } = result.line;
+      const { memory } = result.supervision;
       const [report] = inputs;
       const isTold = state_from === 'judging' && report.status === 'ok';
       const taught = isTold ? CHANGES[world.asked].promote : [];

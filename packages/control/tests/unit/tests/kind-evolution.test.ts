@@ -11,7 +11,7 @@ import {
   run,
   sent,
   start,
-} from '../fixtures/line';
+} from '../fixtures/supervision';
 
 const judging = (id: string, change?: Edit['set']): Edit => {
   const at = 'judging/on/tick/rows';
@@ -223,7 +223,7 @@ describe('a line of changes evolves', () => {
     ['authorized', { passed: ['owed', 'test'], failed: [] }],
   ])('answers %s to a report of %j', (reason, report) => {
     const { kind, config } = evolutionLine([]);
-    const line = inState(start({ kind, config }), 'judging', {
+    const supervision = inState(start({ kind, config }), 'judging', {
       candidate: 'new',
       obligations: ['owed'],
     });
@@ -242,18 +242,23 @@ describe('a line of changes evolves', () => {
       told('arch.imports', 'new', { forbidden: ['a'] }),
       told('git.ref', null, { revision: 'main' }),
     ];
-    const result = run({ kind, line, readings, now: at(0) });
+    const result = run({ kind, supervision, readings, now: at(0) });
     expect(decided(result).reason).toBe(reason);
   });
 
   test('a debt that fell stays so when a person adopts a revision', () => {
     const { kind, config } = evolutionLine([]);
-    const line = inState(start({ kind, config }), 'review', {
+    const supervision = inState(start({ kind, config }), 'review', {
       base: 'main',
       debt: ['a'],
     });
     const event = sent('resolve', { adopt: 'outside', note: '' }, 'r');
-    const { memory } = run({ kind, line, event, now: at(0) }).line;
+    const { memory } = run({
+      kind,
+      supervision,
+      event,
+      now: at(0),
+    }).supervision;
     expect(memory).toMatchObject({ base: 'outside', debt: ['a'] });
   });
 });

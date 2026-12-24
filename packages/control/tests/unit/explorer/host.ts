@@ -1,11 +1,11 @@
 import {
   authorize,
   evaluate,
-  type LineEvent,
   type StepResult,
+  type SupervisionEvent,
 } from 'src/index';
 
-import { reading, run, tick } from '../fixtures/line';
+import { reading, run, tick } from '../fixtures/supervision';
 import { before } from './canonical';
 import {
   type Exploring,
@@ -21,7 +21,7 @@ import {
 } from './modelled';
 import { refuse } from './uses';
 
-/** Whether the sweep of the host would take the line now. */
+/** Whether the sweep of the host would take the supervision now. */
 export const isDue = <W>(
   { defect }: Exploring<W>,
   { isUnseen, isHeld, isStopped, next_wake_at }: State<W>
@@ -36,9 +36,9 @@ export const isDue = <W>(
 /** Whether the state of the machine is past its deadline. */
 export const isOverdue = <W>(
   { kind, config }: Exploring<W>,
-  { line }: State<W>
+  { supervision }: State<W>
 ): boolean => {
-  const { memory } = line;
+  const { memory } = supervision;
   const { timeout } = kind.machine.states[memory.state];
   if (!timeout) return false;
   const after = evaluate({ expression: timeout.after, scope: { config } });
@@ -58,16 +58,18 @@ export const pendingOf = <W>(exploring: Exploring<W>, state: State<W>) => {
 /** The world changes far more often than what the step reads. */
 const ANSWERS = new WeakMap<object, Map<string, StepResult>>();
 
-/** What the line answers to an event, without the line taking it. */
+/**
+ * What the supervision answers to an event, without the supervision taking it.
+ */
 export const ask = <W>(
   exploring: Exploring<W>,
-  { line, readings, isStopped }: State<W>,
-  event: LineEvent
+  { supervision, readings, isStopped }: State<W>,
+  event: SupervisionEvent
 ): StepResult => {
   const { kind, config, decide = run } = exploring;
   const answers = ANSWERS.get(exploring) ?? new Map<string, StepResult>();
   ANSWERS.set(exploring, answers);
-  const key = JSON.stringify([event, line, readings, isStopped]);
+  const key = JSON.stringify([event, supervision, readings, isStopped]);
   const known = answers.get(key);
   if (known) return known;
   const { type, principal } = event;
@@ -77,17 +79,24 @@ export const ask = <W>(
   }
   requireModelledInput(kind, event.input);
   const stop = isStopped ? { id: 'stop_1' } : undefined;
-  const whole = { ...line, config };
-  const answer = decide({ kind, line: whole, now: NOW, event, readings, stop });
+  const whole = { ...supervision, config };
+  const answer = decide({
+    kind,
+    supervision: whole,
+    now: NOW,
+    event,
+    readings,
+    stop,
+  });
   answers.set(key, answer);
   return answer;
 };
 
 export const isChange = <W>(from: State<W>, result: StepResult): boolean => {
-  const { memory } = from.line;
+  const { memory } = from.supervision;
   return (
     result.action !== null ||
-    JSON.stringify(memory) !== JSON.stringify(result.line.memory)
+    JSON.stringify(memory) !== JSON.stringify(result.supervision.memory)
   );
 };
 
@@ -109,32 +118,32 @@ const wakeOf = <W>(args: {
   return first ?? null;
 };
 
-/** The line takes the event, as the host would store it. */
+/** The supervision takes the event, as the host would store it. */
 export const take = <W>(args: {
   exploring: Exploring<W>;
   state: State<W>;
-  event: LineEvent;
+  event: SupervisionEvent;
   result: StepResult;
 }): State<W> => {
   const { exploring, state, event, result } = args;
   const { action, record } = result;
-  const { config: _, ...line } = { ...result.line, head: '' };
+  const { config: _, ...supervision } = { ...result.supervision, head: '' };
   const isClock = event === tick;
   const { state_from, state_to, status } = record.decision;
-  const { open_action } = line.memory;
+  const { open_action } = supervision.memory;
   const isOver =
     (state_from !== state_to || open_action === 0) &&
     exploring.defect !== 'the_executor_reads_old_decisions';
   const { world: from } = state;
   // A time the reduction may change is no news for the world.
-  const memory = { ...line.memory, entered_at: NOW };
-  const told = { ...result, line: { ...result.line, memory } };
+  const memory = { ...supervision.memory, entered_at: NOW };
+  const told = { ...result, supervision: { ...result.supervision, memory } };
   const world =
     exploring.world.follow?.({ world: from, event, result: told }) ?? from;
   requireModelledTimes(exploring.kind, from, world);
   return {
     ...state,
-    line,
+    supervision,
     pending: action ?? (isOver ? null : state.pending),
     isUnseen: state.isUnseen && !isClock,
     isHeld: isClock ? status === 'HELD' : state.isHeld,
@@ -153,7 +162,7 @@ const record = <W>(
     const isSame = revision === (observes.revision ?? null);
     return stream_id !== observes.stream_id || !isSame;
   });
-  const { last_action, last_settle } = state.line;
+  const { last_action, last_settle } = state.supervision;
   const last = Math.max(
     0,
     ...state.readings.map((other) => {
