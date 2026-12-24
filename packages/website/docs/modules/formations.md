@@ -604,6 +604,10 @@ A formation's `name` is unique among the project's formations that are not `dele
 
 [`POST /api/v1/formations/plan`](/docs/api/formations/plan-formation) with `name` instead of `formation_id` compares against the same formation, or plans every resource as a `create` when the name is free; sending both is `400 VALIDATION_FAILED`.
 
+### One Deploy at a Time
+
+A formation runs one deploy at a time. While its `status` is `creating` or `updating`, [`PUT /api/v1/formations/{formation_id}`](/docs/api/formations/update-formation) and an apply to its name answer `409 FORMATION_DEPLOY_IN_PROGRESS`, `error.meta.status` naming the running deploy's status; nothing is deployed, and the running deploy finishes unchanged. Retry once the formation's `status` is neither.
+
 ### A Failed Deploy Still Answers 2xx
 
 A deploy is a reconciler, so the two failure kinds are reported differently:

@@ -10,6 +10,7 @@ import {
   collectApplyAuthorizationRequests,
 } from './formationsAuthorization';
 import { applyFormationConditions } from './formationsConditions';
+import { claimFormationUpdate } from './formationsDeployClaim';
 import { findFormationResources } from './formationsResources';
 import {
   redactPlanChanges,
@@ -359,7 +360,7 @@ export const updateFormation = async (args: {
     formationId: formation.id as number,
   });
 
-  // Ahead of the operation row and the `updating` status, so a refused update
+  // Ahead of the claim and the operation row, so a refused update
   // leaves the stack exactly as it was.
   await assertResourceActionsAuthorized({
     authorize: args.authorize,
@@ -373,6 +374,8 @@ export const updateFormation = async (args: {
     }),
   });
 
+  await claimFormationUpdate({ formation });
+
   const operation = await db.FormationOperation.create({
     formationId: formation.id as number,
     operationType: 'update',
@@ -384,7 +387,6 @@ export const updateFormation = async (args: {
 
   log('updateFormation: created operation operationId=%s', operation.publicId);
 
-  await formation.update({ status: 'updating' });
   if (args.metadata !== undefined) {
     await formation.update({ metadata: args.metadata });
   }

@@ -567,6 +567,11 @@ export const ERROR_CODES = {
     description:
       "One or more of the formation's resources could not be deleted, so the stack is left in `delete_failed`. `meta.failures` names each blocking resource (its logical id, type, and the underlying error) — the common case is a resource the platform refuses to delete on its own, such as an agent that has generation or trace history. Resolve those, then delete the formation again.",
   },
+  FORMATION_DEPLOY_IN_PROGRESS: {
+    httpStatus: 409,
+    description:
+      'An update or apply reached a formation whose deploy is still running: its status is `creating` or `updating`, which `meta.status` names. Nothing was deployed; the running deploy goes on unchanged.',
+  },
   FORMATION_REPLACE_CLEANUP_FAILED: {
     httpStatus: 500,
     description:
