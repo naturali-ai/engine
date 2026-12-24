@@ -255,10 +255,10 @@ export const startSessionResponse = async (
   }
 };
 
-const findSessionAcceptingMessages = async (args: {
+export const findSessionAcceptingMessages = async (args: {
   agentId: number;
   sessionId: string;
-}) => {
+}): Promise<NonNullable<Awaited<ReturnType<typeof findSessionRecord>>>> => {
   const session = await findSessionRecord(args);
 
   if (!session) {
@@ -392,39 +392,6 @@ export const addSessionMessage = async (
     authority: args.authority,
     authUser: args.authUser,
     generateFn: generateSessionResponse,
-  });
-};
-
-/**
- * Saves a message and runs the one turn that answers it, whatever the
- * session's `auto_generate` and message delay say.
- */
-export const sendSessionMessage = async (args: {
-  agentId: number;
-  sessionId: string;
-  message: string;
-  toolContext?: Record<string, string>;
-  authUser: AuthUser | undefined;
-  // See `generateSessionResponse`.
-  authority: WorkAuthority | null;
-  initiatorGenerationId?: string | null;
-  // Saves the message once, however often the send is repeated.
-  idempotencyKey?: string;
-  onRecorded?: CreateGenerationArgs['onRecorded'];
-  // See `CreateGenerationArgs.channelTurn`.
-  channelTurn?: boolean;
-}) => {
-  await appendSessionMessage(args);
-
-  return generateSessionResponse({
-    agentId: args.agentId,
-    sessionId: args.sessionId,
-    toolContext: args.toolContext,
-    authority: args.authority,
-    authUser: args.authUser,
-    initiatorGenerationId: args.initiatorGenerationId,
-    onRecorded: args.onRecorded,
-    channelTurn: args.channelTurn,
   });
 };
 
