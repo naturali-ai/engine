@@ -9,6 +9,7 @@ import {
 
 import { fillAgentPublicId } from '../utils/agentPublicId';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { sealedColumn } from '../utils/sealedColumn';
 import { Actor } from './Actor';
 import { Agent } from './Agent';
 import { Conversation } from './Conversation';
@@ -180,12 +181,9 @@ export class Session extends Model {
   })
   declare autoGenerate: boolean;
 
-  @Column({
-    type: DataType.JSON,
-    allowNull: true,
-    defaultValue: null,
-    field: 'tool_context',
-  })
+  @Column(
+    sealedColumn({ attribute: 'toolContext', field: 'tool_context_sealed' })
+  )
   declare toolContext: Record<string, string> | null;
 
   @Column({

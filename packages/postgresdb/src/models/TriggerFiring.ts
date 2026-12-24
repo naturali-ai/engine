@@ -8,6 +8,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { sealedColumn } from '../utils/sealedColumn';
 import { Project } from './Project';
 import { Trigger } from './Trigger';
 
@@ -124,7 +125,7 @@ export class TriggerFiring extends Model {
 
   // The authority the work runs under (`lib/workAuthority.ts`); null when it
   // has none, and such work is refused.
-  @Column({ type: DataType.JSON, allowNull: true })
+  @Column(sealedColumn({ attribute: 'authority', field: 'authority_sealed' }))
   declare authority: object | null;
 
   @Column({ type: DataType.DATE, allowNull: true })

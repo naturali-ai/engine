@@ -89,6 +89,15 @@ export const expireWorkWithoutAuthority = defineMigration({
           column: 'authority',
         }))
       ) {
+        // `2026-12-24-sealed-credential-columns` holds it sealed beside it.
+        if (
+          await context.columnExists({
+            table: work.table,
+            column: 'authority_sealed',
+          })
+        ) {
+          continue;
+        }
         return false;
       }
       const open = await context.countOf({
