@@ -2,6 +2,7 @@ import { db } from 'src/db';
 
 import { approvalAnswer } from '../../fixtures/approvalDecisions';
 import {
+  repliedEvents,
   sendHook,
   sessionOf,
   settledOutcomes,
@@ -566,6 +567,36 @@ describe('a turn that waits on someone', () => {
       { person: '42', text: 'The refund was declined.' },
     ]);
   });
+
+  test.each([
+    ['its answer', 'The refund was declined.'],
+    ['its error line', null],
+  ])(
+    'replies with %s to the message the approval continues, not a later one',
+    async (_case, continued) => {
+      const { channelId, write } = await flow.connect({
+        driver: telegram,
+        agent: await gatedAgent(),
+      });
+      await write({ text: 'Refund it' });
+      await settledOutcomes({ channelId, events: 1 });
+      flow.answerWith(({ text }) => {
+        if (!text.startsWith('Approval decision')) {
+          return stubCompletion({ content: 'Hello again.' });
+        }
+        return continued === null
+          ? { error: 'not a completion' }
+          : stubCompletion({ content: continued });
+      });
+      await write({ text: 'Hi' });
+      await settledOutcomes({ channelId, events: 2 });
+
+      await reject();
+
+      await settledOutcomes({ channelId, events: 3 });
+      expect(await repliedEvents(channelId)).toEqual([0, 1, 0]);
+    }
+  );
 
   test('delivers what the approval leads to after the session was replaced', async () => {
     const { channelId, write } = await flow.connect({
