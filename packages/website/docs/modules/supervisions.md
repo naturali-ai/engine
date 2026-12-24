@@ -262,9 +262,9 @@ An action nobody confirms until its deadline calls a person.
 | --- | --- | --- |
 | A decision with the status `REVIEW` | That decision | It changes state or what is open, or decides anything but to wait |
 | The clock can decide nothing from the data (`CONTROL_INVALID`) | The first time in a row | The clock decides again |
-| A stop holds what it would do (`HELD`) | The first time in a row | The clock decides again, once the stop is released |
+| A stop holds what the clock would do (`HELD`) | The first time in a row | The clock decides again, once the stop is released |
 
-A review is said before the other two. A kind that calls people by another status than `REVIEW` is not listed here.
+A review is said before the other two. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer. A kind that calls people by another status than `REVIEW` is not listed here.
 
 ### Closing
 

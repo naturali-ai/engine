@@ -1142,7 +1142,8 @@ components:
           nullable: true
           description: >-
             Why it waits for a person, or null: a review nobody answered, data
-            that keeps the clock from deciding, or a stop that holds it.
+            that keeps the clock from deciding, or a stop that holds what the clock
+            would do.
           required: [reason, since]
           properties:
             reason:

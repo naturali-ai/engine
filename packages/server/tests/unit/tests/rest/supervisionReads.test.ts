@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { db } from 'src/db';
+import { exportSupervision } from 'src/lib/supervisionHistory';
+import { loadSupervision } from 'src/lib/supervisions';
 import type { Response } from 'supertest';
 
 import {
@@ -117,8 +119,12 @@ describe('Reading supervisions', () => {
       service: 'meter',
     });
     meterKey = key;
-    const content = conformanceKind('restock');
-    await done(post('/supervision-kinds', { project_id: projectId, content }));
+    for (const name of ['restock', 'four-eyes']) {
+      const content = conformanceKind(name);
+      await done(
+        post('/supervision-kinds', { project_id: projectId, content })
+      );
+    }
   }, 60_000);
 
   /** A store with one item left, so the next tick orders 19 of them. */
@@ -155,6 +161,7 @@ describe('Reading supervisions', () => {
           name: 'stock.level',
           value: { qty: 1 },
           observed_at: new Date().toISOString(),
+          valid_until: '2100-01-01T00:00:00.000Z',
         },
         meterKey
       )
@@ -177,9 +184,9 @@ describe('Reading supervisions', () => {
     return done(post(`/supervisions/${id}/events`, sent, ana.token));
   };
 
-  const stop = async (): Promise<string> => {
-    const body = { project_id: projectId, reason: 'wrong prices' };
-    return (await done(post('/action-stops', body))).id;
+  const stop = async (project = projectId, token = ops.token) => {
+    const body = { project_id: project, reason: 'wrong prices' };
+    return (await done(post('/action-stops', body, token))).id as string;
   };
   const release = (id: string) => {
     return done(post(`/action-stops/${id}/release`, {}));
@@ -203,6 +210,16 @@ describe('Reading supervisions', () => {
     };
   };
 
+  /** Writes what no trigger lets the application write. */
+  const behindTheApplication = async (sql: string, id: string) => {
+    await db.sequelize.transaction(async (transaction) => {
+      await db.sequelize.query(`SET LOCAL session_replication_role = replica`, {
+        transaction,
+      });
+      await db.sequelize.query(sql, { replacements: { id }, transaction });
+    });
+  };
+
   describe('what is to be done', () => {
     test('an action, from its decision until it is stopped for good', async () => {
       const { id, subject } = await lowStore();
@@ -219,6 +236,12 @@ describe('Reading supervisions', () => {
         until: new Date(Date.parse(evaluated_at) + 3_600_000).toISOString(),
       });
       expect(await listedAs(subject)).toEqual({ pending: true, person: false });
+
+      const { id: other } = await done(
+        post('/projects', { name: 'another project' }, adminToken)
+      );
+      await stop(other, adminToken);
+      expect((await read(id)).pending_action).not.toBeNull();
 
       await release(await stop());
       expect(await read(id)).toMatchObject({
@@ -256,14 +279,24 @@ describe('Reading supervisions', () => {
       expect((await read(id)).needs_person).toEqual(called);
       expect(await listedAs(subject)).toEqual({ pending: false, person: true });
 
+      for (const stuck of ['1', 'NULL']) {
+        await behindTheApplication(
+          `UPDATE supervisions SET stuck_generation = ${stuck}
+            WHERE public_id = :id`,
+          id
+        );
+        expect((await read(id)).needs_person).toEqual(called);
+      }
+
       await settle(id, 3);
       expect((await read(id)).needs_person).toBeNull();
     });
 
     test('a person while a stop holds it', async () => {
-      const { id } = await lowStore();
+      const { id, subject } = await lowStore();
       const stopId = await stop();
       const { record } = await sendAsHost({ id });
+      expect((await listedAs(subject)).person).toBe(true);
       expect(await read(id)).toMatchObject({
         pending_action: null,
         needs_person: { reason: 'stopped', since: record.record.evaluated_at },
@@ -335,6 +368,73 @@ describe('Reading supervisions', () => {
         { observation_id: expect.stringMatching(/^obs_/), withdrawn_by: null },
       ]);
       expect(JSON.stringify(body.inputs)).not.toContain('"qty"');
+
+      const [{ observation_id: withdraws }] = body.inputs[0].candidates;
+      const { subject } = await read(id);
+      const observed_at = new Date().toISOString();
+      const withdrawal = await done(
+        post(
+          '/observations',
+          {
+            project_id: projectId,
+            subject,
+            name: 'stock.level',
+            withdraws,
+            observed_at,
+          },
+          meterKey
+        )
+      );
+      expect((await preview(id, settled)).body.inputs[0].candidates).toEqual([
+        { observation_id: withdraws, withdrawn_by: withdrawal.id },
+      ]);
+    });
+
+    test('says a stop would hold it, which calls nobody', async () => {
+      seq += 1;
+      const user = ({ id }: { id: string }) => {
+        return [{ type: 'user', id }];
+      };
+      const { id } = await done(
+        post('/supervisions', {
+          project_id: projectId,
+          kind: { key: 'four-eyes', version: 1 },
+          config: {
+            subject: `repo:${seq}`,
+            n: 1,
+            ttl: 3600,
+            confirm_within: 600,
+            roles: {
+              proposer: user(ops),
+              approver: user(ana),
+              executor: [{ type: 'service', id: 'deployer' }],
+              meter: [{ type: 'service', id: 'meter' }],
+              provisioner: user(ops),
+            },
+          },
+        })
+      );
+      const event = { id: 'p', type: 'propose', input: { change: 'a' } };
+      const sent = { event, expected_generation: 0 };
+      await done(post(`/supervisions/${id}/events`, sent));
+      const approve = { type: 'approve', input: { proposal: 1 } };
+      const statusOf = async () => {
+        return (await preview(id, approve)).body.decision.status;
+      };
+      expect(await statusOf()).toBe('ACT');
+
+      const stopId = await stop();
+      expect(await statusOf()).toBe('HELD');
+      const approval = {
+        event: { id: 'a', ...approve },
+        expected_generation: 1,
+      };
+      const { record } = await done(
+        post(`/supervisions/${id}/events`, approval, ana.token)
+      );
+      expect(record.record.decision.status).toBe('HELD');
+      expect((await read(id)).needs_person).toBeNull();
+      await release(stopId);
     });
 
     test('answers while an event is being decided', async () => {
@@ -449,23 +549,33 @@ describe('Reading supervisions', () => {
 
     test('says where it was altered behind the application', async () => {
       const id = await lived();
-      await db.sequelize.transaction(async (transaction) => {
-        await db.sequelize.query(
-          `SET LOCAL session_replication_role = replica`,
-          { transaction }
-        );
-        await db.sequelize.query(
-          `UPDATE supervision_records SET action = '{"qty":900}'
-            WHERE generation = 1 AND supervision_id =
-              (SELECT id FROM supervisions WHERE public_id = :id)`,
-          { replacements: { id }, transaction }
-        );
-      });
+      await behindTheApplication(
+        `UPDATE supervision_records SET action = '{"qty":900}'
+          WHERE generation = 1 AND supervision_id =
+            (SELECT id FROM supervisions WHERE public_id = :id)`,
+        id
+      );
       const diverged = { at: 1, reason: 'input' };
       expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
         verified: false,
         diverged,
       });
+    });
+
+    test('is whole however long, and ends at the head it started from', async () => {
+      const { id } = await lowStore();
+      for (let turn = 0; turn < 101; turn += 1) await sendAsHost({ id });
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: true,
+        generation: 101,
+      });
+      const lines = exportSupervision({
+        supervision: await loadSupervision(id),
+      });
+      await sendAsHost({ id });
+      const kept: string[] = [];
+      for await (const line of lines) kept.push(line.trimEnd());
+      expect(await auditOutside(kept)).toBe('verified: 101 generations');
     });
 
     test('of a new one is empty, and holds', async () => {
@@ -480,22 +590,36 @@ describe('Reading supervisions', () => {
 
   test('each route takes its own permission', async () => {
     const { id } = await lowStore();
-    const reader = await person('supreadsreader', [
-      'supervisions:GetSupervision',
-    ]);
-    const event = { type: 'settle', input: { outcome: 'done' } };
+    const event = { type: 'settle', input: CANCELLED };
     const answers = (token: string) => {
-      return [
+      return Promise.all([
         post(`/supervisions/${id}/preview`, { event }, token),
         ...['records', 'audit', 'export'].map((name) => {
           return get(`/supervisions/${id}/${name}`, {}, token);
         }),
-      ];
+      ]);
     };
-    for (const { status } of await Promise.all(answers(reader.token))) {
-      expect(status).toBe(403);
+    const own = [
+      'PreviewSupervisionEvent',
+      'ListSupervisionRecords',
+      'AuditSupervision',
+      'ExportSupervision',
+    ];
+    for (const [at, action] of own.entries()) {
+      const { token } = await person(`supreadsonly${at}`, [
+        `supervisions:${action}`,
+      ]);
+      const refused = (await answers(token)).map(({ body }) => {
+        return body.error?.code === 'FORBIDDEN';
+      });
+      expect({ action, refused }).toEqual({
+        action,
+        refused: own.map((each) => {
+          return each !== action;
+        }),
+      });
     }
-    for (const { status } of await Promise.all(answers(noPermToken))) {
+    for (const { status } of await answers(noPermToken)) {
       expect(status).toBe(404);
     }
   });

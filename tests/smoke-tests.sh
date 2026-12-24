@@ -7346,7 +7346,7 @@ SUP_PREVIEW=$($NATURALI_ENGINE_CLI preview-supervision-event --supervision_id "$
   --event '{"type":"note"}' | jq -r '.memory.notes')
 SUP_RECORDS=$($NATURALI_ENGINE_CLI list-supervision-records --supervision_id "$SUP_ID" | jq -r '.data | length')
 SUP_VERIFIED=$($NATURALI_ENGINE_CLI audit-supervision --supervision_id "$SUP_ID" | jq -r '.verified')
-SUP_LINES=$($NATURALI_ENGINE_CLI export-supervision --supervision_id "$SUP_ID" | grep -c '^{"')
+SUP_LINES=$($NATURALI_ENGINE_CLI export-supervision --supervision_id "$SUP_ID" | wc -l | tr -d ' ')
 SUP_READ="$SUP_PREVIEW $SUP_RECORDS $SUP_VERIFIED $SUP_LINES"
 if [ "$SUP_READ" != "2 1 true 2" ]; then
   echo "ERROR: preview, records, audit and export should be '2 1 true 2', got '$SUP_READ'" >&2
