@@ -57,6 +57,10 @@ import { Project } from './Project';
   },
 })
 export class Observation extends Model {
+  /** Observations only accumulate. BIGINT reads back as a string. */
+  @Column({ type: DataType.BIGINT, primaryKey: true, autoIncrement: true })
+  declare id: string;
+
   @Column({ type: DataType.STRING(32), allowNull: false })
   declare publicId: string;
 
@@ -121,8 +125,8 @@ export class Observation extends Model {
   @ForeignKey(() => {
     return Observation;
   })
-  @Column({ type: DataType.INTEGER, allowNull: true })
-  declare withdrawsId: number | null;
+  @Column({ type: DataType.BIGINT, allowNull: true })
+  declare withdrawsId: string | null;
 
   @BelongsTo(
     () => {

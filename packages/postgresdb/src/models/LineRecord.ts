@@ -24,6 +24,7 @@ import { Project } from './Project';
       unique: true,
       fields: ['line_id', 'event_id'],
     },
+    { name: 'line_records_project_id_idx', fields: ['project_id'] },
   ],
   hooks: {
     afterSync: async () => {

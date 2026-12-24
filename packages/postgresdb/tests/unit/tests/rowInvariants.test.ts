@@ -455,6 +455,31 @@ test('a parent in the same statement is held to the project too', async () => {
   ).rejects.toThrow('names no row of its project');
 });
 
+test('observations number past 32 bits', async () => {
+  const stream = await openStream();
+  await run(`SELECT setval('observations_id_seq', 2147483647)`);
+  const reading = await observe(stream, 1);
+
+  const withdrawal = await observe(stream, 2, { withdrawsId: reading.id });
+
+  expect(reading.id).toBe('2147483648');
+  expect((await withdrawal.reload()).withdrawsId).toBe(reading.id);
+});
+
+test.each(['observations', 'line_records'])(
+  'deleting a project finds its %s by an index',
+  async (table) => {
+    const found = await run(
+      `SELECT FROM pg_index i
+         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+        WHERE i.indrelid = '${table}'::regclass
+          AND i.indpred IS NULL AND a.attname = 'project_id'`
+    );
+
+    expect(found).not.toHaveLength(0);
+  }
+);
+
 test('text a caller wrote is kept to the last space', async () => {
   const subject = `${'a'.repeat(300)}  `;
   const line = await openLine({ subject });
