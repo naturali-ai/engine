@@ -567,6 +567,11 @@ export const ERROR_CODES = {
     description:
       "One or more of the formation's resources could not be deleted, so the stack is left in `delete_failed`. `meta.failures` names each blocking resource (its logical id, type, and the underlying error) — the common case is a resource the platform refuses to delete on its own, such as an agent that has generation or trace history. Resolve those, then delete the formation again.",
   },
+  FORMATION_DEPLOY_IN_PROGRESS: {
+    httpStatus: 409,
+    description:
+      'An update or apply reached a formation whose deploy is still running: its status is `creating` or `updating`, which `meta.status` names. Nothing was deployed; the running deploy goes on unchanged.',
+  },
   FORMATION_REPLACE_CLEANUP_FAILED: {
     httpStatus: 500,
     description:
@@ -1367,7 +1372,7 @@ export const ERROR_CODES = {
   TRIGGER_FIRING_ABANDONED: {
     httpStatus: 500,
     description:
-      "A firing was interrupted without reaching a result and is not attempted again: repeatedly before its target started, or once after a tool or workflow target did (`meta.target_started`), which may then have taken effect. `meta.attempts` is how many starts it had. It appears as a firing's recorded `error`, never as a response: by the time it is written there is nobody left to answer.",
+      "A firing was interrupted without reaching a result and is not attempted again: repeatedly before its target started, or once after a tool or workflow target did (`meta.target_started`), which may then have taken effect. It appears as a firing's recorded `error`, never as a response: by the time it is written there is nobody left to answer.",
   },
   VERSION_CONFLICT: {
     httpStatus: 409,

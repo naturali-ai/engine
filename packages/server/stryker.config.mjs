@@ -1,7 +1,12 @@
+import { targetFromEnv } from './scripts/mutation.mjs';
+
+const target = targetFromEnv();
+
 /**
  * Mutation testing over the policy, matching and file-path lib. Runs on
- * demand, never in CI: `pnpm mutation`. Only lib tests run: a REST test
- * crosses IAM on every request, so it would cover every mutant here.
+ * demand, never in CI: `pnpm mutation` runs it once per module of
+ * `scripts/mutation.mjs`. Only lib tests run: a REST test crosses IAM on every
+ * request, so it would cover every mutant here.
  *
  * @type {import('@stryker-mutator/api/core').PartialStrykerOptions}
  */
@@ -13,43 +18,14 @@ export default {
     projectType: 'custom',
     configFile: 'tests/unit/jest.config.ts',
     config: {
-      // The lib tests covering `mutate`: the whole `tests/lib` outruns the
-      // initial run's timeout.
-      testMatch: [
-        'chunking',
-        'eventMatching',
-        'filePaths',
-        'iam',
-        'iamRegistrations',
-        'ingestionRuleMatching',
-        'orchestrationValidation',
-        'organizationPolicies',
-        'permissionCatalog',
-        'policyCompiler',
-        'policyCompilerChildren',
-        'policyCompilerParentTags',
-        'policyCompilerPatternTable',
-        'policyGrantCoverage',
-        'policyWhereContract',
-      ].map((name) => {
-        return `<rootDir>/tests/lib/${name}.test.ts`;
-      }),
+      testMatch: target.testMatch,
       // The CI shard sequencer refuses a path outside `/packages/server/`.
       testSequencer: '@jest/test-sequencer',
     },
     // `roots` keeps `src/` out of Jest's module map, so it cannot relate them.
     enableFindRelatedTests: false,
   },
-  // Only modules a lib test reaches: one only `rest/` tests reach scores 0%.
-  mutate: [
-    'src/lib/chunking.ts',
-    'src/lib/eventMatching.ts',
-    'src/lib/filePaths.ts',
-    'src/lib/iamEngine.ts',
-    'src/lib/ingestionRuleMatching.ts',
-    'src/lib/orchestrationValidation.ts',
-    'src/lib/policyCompiler.ts',
-  ],
+  mutate: target.mutate,
   // Tests read sibling packages and the repository root by relative path,
   // which no sandbox copy keeps; Stryker restores the sources when it ends.
   inPlace: true,
@@ -57,8 +33,12 @@ export default {
   disableTypeChecks: false,
   ignorePatterns: ['dist', 'coverage', 'reports', '.turbo'],
   coverageAnalysis: 'perTest',
+  // A worker's first mutant loads its test files and clones a database.
+  timeoutMS: 180_000,
   concurrency: 4,
   reporters: ['clear-text', 'progress', 'html', 'json'],
+  jsonReporter: { fileName: target.jsonReport },
+  htmlReporter: { fileName: target.htmlReport },
   incremental: true,
-  incrementalFile: 'reports/stryker-incremental.json',
+  incrementalFile: target.incrementalFile,
 };

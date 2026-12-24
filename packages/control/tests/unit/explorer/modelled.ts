@@ -24,7 +24,9 @@ const generationKeys = (kind: Kind): string[] => {
 
 const PATHS = new WeakMap<Kind, Set<string>>();
 
-/** All that holds a generation: what keeps one, and what is sent to match it. */
+/**
+ * All that holds a generation: what keeps one, and what is sent to match it.
+ */
 const generationPaths = (kind: Kind): Set<string> => {
   const known = PATHS.get(kind);
   if (known) return known;
@@ -82,7 +84,9 @@ const holdsTime = (value: unknown): boolean => {
   return /\d{4}-\d\d-\d\dT/.test(JSON.stringify(value) ?? '');
 };
 
-/** What an expression answers of many readings: some of them, or one of each. */
+/**
+ * What an expression answers of many readings: some of them, or one of each.
+ */
 type Held = 'none' | 'some' | 'first';
 
 /**
@@ -274,7 +278,8 @@ export const requireModelledReading = (
 
 /**
  * Refuses a time that the world makes up: the distance from it to those of the
- * line would be lost. One the kind only compares with `now` has none to lose.
+ * supervision would be lost. One the kind only compares with `now` has none to
+ * lose.
  */
 export const requireModelledTimes = (
   kind: Kind,

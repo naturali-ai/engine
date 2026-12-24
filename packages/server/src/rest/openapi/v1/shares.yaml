@@ -235,6 +235,7 @@ paths:
         - RESOURCE_NOT_FOUND
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
+        - VALIDATION_FAILED
       x-iam-action: shares:GetShare
       x-iam-resource-type: share
       parameters:

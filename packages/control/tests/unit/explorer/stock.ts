@@ -1,4 +1,4 @@
-import { sent } from '../fixtures/line';
+import { sent } from '../fixtures/supervision';
 import { JUST_BEFORE, type Move, type World } from './model';
 
 type Stock = {

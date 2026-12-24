@@ -6,7 +6,7 @@ import type { Kind } from './types';
 
 type Read = { at: string; expression: JsonValue };
 
-/** The event the host sends when a line is due, if the kind has one. */
+/** The event the host sends when a supervision is due, if the kind has one. */
 export const clockOf = (kind: Kind): string | undefined => {
   return Object.keys(kind.events).find((event) => {
     return kind.events[event].class === 'clock';
@@ -40,7 +40,7 @@ export const clockReads = (args: {
     ...rows.flatMap(({ set }, index) => {
       return Object.entries(set ?? {})
         .filter(([, expression]) => {
-          // It changes the memory, and a change wakes the line by itself.
+          // It changes the memory, and a change wakes the supervision by itself.
           return !isNow(expression);
         })
         .map(([key, expression]) => {

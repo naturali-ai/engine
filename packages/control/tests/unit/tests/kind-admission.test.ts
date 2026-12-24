@@ -8,7 +8,14 @@ import {
 } from '../explorer/admission';
 import { describeKind } from '../explorer/holds';
 import { type Edit, withRow } from '../explorer/samples';
-import { at, decided, reading, run, sent, start } from '../fixtures/line';
+import {
+  at,
+  decided,
+  reading,
+  run,
+  sent,
+  start,
+} from '../fixtures/supervision';
 
 const answered = (id: string, change?: Edit['set']): Edit => {
   const at = 'answered/on/tick/rows';
@@ -137,8 +144,13 @@ describe('every port admits an action', () => {
       const { kind, config } = composedAdmission();
       const allow = ['read', 'write'];
       const event = sent('open', { target: 't', allow }, 'a');
-      const line = start({ kind, config });
-      const { line: asked } = run({ kind, line, event, now: at(1) });
+      const supervision = start({ kind, config });
+      const { supervision: asked } = run({
+        kind,
+        supervision,
+        event,
+        now: at(1),
+      });
       const readings = ['tests', 'manual', 'operation'].map((port) => {
         return reading({
           recorded_at: at(2),
@@ -146,13 +158,18 @@ describe('every port admits an action', () => {
           subject: 'plan:1',
           name: `port.${port}`,
           value: { status: 'OK', allow: port === strict ? ['read'] : allow },
-          causation: `line:line_1:${asked.memory.open_action}`,
+          causation: `supervision:sup_1:${asked.memory.open_action}`,
         });
       });
-      const answers = run({ kind, line: asked, readings, now: at(2) });
-      const ended = run({ kind, line: answers.line, readings, now: at(2) });
+      const answers = run({ kind, supervision: asked, readings, now: at(2) });
+      const ended = run({
+        kind,
+        supervision: answers.supervision,
+        readings,
+        now: at(2),
+      });
       expect(decided(ended).reason).toBe('eligible');
-      expect(ended.line.memory.allowed).toEqual(['read']);
+      expect(ended.supervision.memory.allowed).toEqual(['read']);
     }
   );
 });

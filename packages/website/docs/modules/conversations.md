@@ -7,7 +7,7 @@ import TabItem from '@theme/TabItem';
 
 # Conversations
 
-A Conversation is a multi-party dialogue within a project: ordered messages, each with a `role` (`user` or `assistant`) and an optional authoring [Actor](./actors.md).
+A Conversation is a multi-party dialogue within a project: ordered messages, each with a `role` (`user` or `assistant`, or `system` for a [notice the platform writes](#platform-notices)) and an optional authoring [Actor](./actors.md).
 
 ## Overview
 
@@ -71,6 +71,10 @@ Messages are ordered Document references with a `role` and optional `actor_id`. 
 
 `role: "system"` is refused with `400 VALIDATION_FAILED`: stored history feeds [agent generations](./agents.md#instructions), so a system entry would let conversation data rewrite the agent's prompt. System content belongs in the agent's `instructions` or the [actor persona](./actors.md).
 
+### Platform notices
+
+A message the platform writes itself to continue a turn (the outcome of a [decision](./deciders.md#approvals) on a held call or a question the agent asked, or the report of a generation it started) is stored with `role: "system"` and `actor_id: null`, so a reader tells it from what a participant wrote. The model reads it without a speaker label, and is told that an unlabelled turn is the platform's: a participant's message is always labelled, so the same sentence written by a participant stays that participant's.
+
 Listed messages carry the document's full `content`, `role`, `actor_id`, `idempotency_key`, and `agent_id` (set on `assistant` messages produced by [`POST /conversations/:id/generate`](/docs/api/conversations/generate-conversation-message), `null` otherwise). They come in `position` order, ascending by default; `?order=desc` reads the transcript from its end. Example: [Chat with an LLM - Step 7 (View the conversation history)](/docs/tutorials/chat-with-llm#step-7--view-the-conversation-history).
 
 Removing a message also deletes its Document and File, and deleting a conversation deletes every turn it holds. A document a [forked session](./sessions.md#forking) still references stays until the last message referencing it goes.
@@ -124,7 +128,7 @@ its [`system_tags`](iam.md#system-tags), written by the platform:
 | `conversation` | This conversation's id |
 | `actor` | The conversation's **owner** (`actor_id`), absent when it has none |
 | `agent` | The [agent](./agents.md) that generated the message, absent on a user turn |
-| `role` | `user` or `assistant` |
+| `role` | `user`, `assistant` or `system` |
 
 `actor` is the owner rather than the message's author, because the owner is
 stable for the whole conversation and is what an isolation rule names;
@@ -187,7 +191,7 @@ Flow (with `?wait=true`):
 
 1. Load messages ordered by `position`.
 2. Compose the system prompt from the agent's `instructions`, plus a line naming the agent and telling it to reply as itself, without a speaker label.
-3. Map `role: 'assistant'` messages to assistant turns; all others to user turns, prefixed `[<speaker name>]: `. A message's `metadata` is not part of the turn — the model sees `message` and nothing else the caller attached.
+3. Map `role: 'assistant'` messages to assistant turns; a [platform notice](#platform-notices) to a user turn with no label; all others to user turns, prefixed `[<speaker name>]: `. A message's `metadata` is not part of the turn — the model sees `message` and nothing else the caller attached.
 4. Dispatch to the Agents module, including agent tools and the `requires_action` client-tool flow.
 5. On `completed`, a new Document is attached as the next message with `role: 'assistant'`. The response includes:
    - **`content`** — the generated text (always a `string`).

@@ -1,7 +1,7 @@
 import { commit } from '../digest';
 import type { JsonValue } from '../json';
-import type { ObservationBody } from '../line/commits';
-import type { LineRecord } from '../line/record';
+import type { ObservationBody } from '../supervision/commitments';
+import type { SupervisionRecord } from '../supervision/record';
 import { type AuditEntry, readSalt, type StoredObservation } from './entry';
 
 type Match = 'differs' | 'erased' | 'same';
@@ -32,14 +32,14 @@ const matchOfOptional = (args: {
 
 /** Who somebody is, and the nature that stays in the clear. */
 const whoMatches = (
-  record: LineRecord['principal'],
+  record: SupervisionRecord['principal'],
   principal: StoredObservation['observer'] | AuditEntry['content']['principal'],
   salt: string | undefined
 ): Match[] => {
   if (!principal) return ['erased'];
   const { kind, ...value } = principal;
   return [
-    matchOf({ commitment: record.commit, value, salt }),
+    matchOf({ commitment: record.commitment, value, salt }),
     kind === record.kind ? 'same' : 'differs',
   ];
 };
@@ -51,12 +51,12 @@ const eventMatches = ({ record, content, salts }: AuditEntry): Match[] => {
   const isWhole = principal !== undefined && input !== undefined;
   return [
     matchOfOptional({
-      commitment: event.id_commit ?? null,
+      commitment: event.id_commitment ?? null,
       value: content.event_id,
       salt: salts.event_id,
     }),
     matchOf({
-      commitment: event.input_commit,
+      commitment: event.input_commitment,
       value: input,
       salt: salts.input,
     }),
@@ -67,14 +67,14 @@ const eventMatches = ({ record, content, salts }: AuditEntry): Match[] => {
       salt: salts.request,
     }),
     matchOfOptional({
-      commitment: decision.action_commit,
+      commitment: decision.action_commitment,
       value: content.action,
       salt: salts.action,
     }),
   ];
 };
 
-type Candidate = LineRecord['inputs'][number]['candidates'][number];
+type Candidate = SupervisionRecord['inputs'][number]['candidates'][number];
 
 const bodyMatches = (
   candidate: Candidate,
@@ -86,7 +86,7 @@ const bodyMatches = (
     body.observation_id === candidate.observation_id &&
     body.stream_seq === candidate.stream_seq;
   return [
-    matchOf({ commitment: candidate.value_commit, value: body, salt }),
+    matchOf({ commitment: candidate.value_commitment, value: body, salt }),
     isPlaced ? 'same' : 'differs',
   ];
 };
@@ -140,7 +140,7 @@ export const checkContents = (
     }
   );
   const memory = matchOf({
-    commitment: record.memory_commit,
+    commitment: record.memory_commitment,
     value: content.memory,
     salt: salts.memory,
   });

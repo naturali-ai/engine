@@ -1,6 +1,6 @@
 import type { Memory } from 'src/index';
 
-import { sent } from '../fixtures/line';
+import { sent } from '../fixtures/supervision';
 import { FIRST_GENERATION, type Move, type World } from './model';
 
 type Change = {
@@ -43,7 +43,7 @@ const byMeter = (world: Change): Move<Change>[] => {
           stream_id: 'stream_m',
           name: 'change.applied',
           value: {},
-          causation: `line:line_1:${generation}`,
+          causation: `supervision:sup_1:${generation}`,
         },
       },
       { label: 'the effect is never recorded', world: left },

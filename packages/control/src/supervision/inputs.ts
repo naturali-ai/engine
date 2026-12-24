@@ -5,7 +5,7 @@ import { own } from '../kind/machine';
 import type { Kind, KindInput } from '../kind/types';
 import { addSeconds } from '../time';
 import { attempt, DataFailure } from './failure';
-import type { Line, LineEvent, Observation, Seen } from './types';
+import type { Observation, Seen, Supervision, SupervisionEvent } from './types';
 
 /** What the host asks for one input: the last reading of each stream. */
 export type InputQuery = {
@@ -42,7 +42,7 @@ export type ResolvedInput = {
   read: () => JsonObject;
 };
 
-type Asking = { kind: Kind; line: Line; event: LineEvent };
+type Asking = { kind: Kind; supervision: Supervision; event: SupervisionEvent };
 
 const MAX_STREAMS = 64;
 
@@ -53,17 +53,21 @@ const asText = (value: JsonValue): string => {
 
 const sinceOf = (
   after: KindInput['after'],
-  line: Line
+  supervision: Supervision
 ): InputQuery['since'] | null => {
-  const opened = { recorded_at: line.created_at, observed_at: null, seen: {} };
-  if (after === 'line_opened') return opened;
+  const opened = {
+    recorded_at: supervision.created_at,
+    observed_at: null,
+    seen: {},
+  };
+  if (after === 'supervision_opened') return opened;
   if (after === 'last_action') {
-    if (!line.last_action) return null;
-    const { evaluated_at, seen } = line.last_action;
+    if (!supervision.last_action) return null;
+    const { evaluated_at, seen } = supervision.last_action;
     return { recorded_at: evaluated_at, observed_at: null, seen };
   }
-  if (!line.last_settle) return opened;
-  const { evaluated_at, seen } = line.last_settle;
+  if (!supervision.last_settle) return opened;
+  const { evaluated_at, seen } = supervision.last_settle;
   return { recorded_at: evaluated_at, observed_at: evaluated_at, seen };
 };
 
@@ -74,15 +78,15 @@ const observersOf = (config: JsonObject, role: string): JsonValue => {
 
 /** `null` when the input counts from an action, and there was none. */
 const queryOf = (args: Asking & { input: KindInput }): InputQuery | null => {
-  const { line, event, input } = args;
-  const since = sinceOf(input.after, line);
-  if (!since || (input.causation && !line.last_action)) return null;
-  const { config, memory } = line;
+  const { supervision, event, input } = args;
+  const since = sinceOf(input.after, supervision);
+  if (!since || (input.causation && !supervision.last_action)) return null;
+  const { config, memory } = supervision;
   const { type, input: sent, principal } = event;
   const scope: JsonObject = {
     config,
     memory,
-    generation: line.generation + 1,
+    generation: supervision.generation + 1,
     event: { type, input: sent, principal },
   };
   const text = (expression: JsonValue) => {
@@ -101,7 +105,7 @@ const queryOf = (args: Asking & { input: KindInput }): InputQuery | null => {
     observers: observersOf(config, input.observer),
     since,
     causation: input.causation
-      ? `line:${line.line_id}:${line.last_action?.generation}`
+      ? `supervision:${supervision.supervision_id}:${supervision.last_action?.generation}`
       : null,
   };
 };
@@ -168,7 +172,8 @@ export const earliest = (
 
 /**
  * A meter may run a little ahead, and a reading may be recorded between `now`
- * and the query. Its stream was seen, so nothing else would wake the line.
+ * and the query. Its stream was seen, so nothing else would wake the
+ * supervision.
  */
 const arrivalOf = ({ observed_at, recorded_at }: Observation): string => {
   return observed_at > recorded_at ? observed_at : recorded_at;
@@ -216,7 +221,9 @@ const viewOf = ({ observation, status, deadline }: Reading): JsonObject => {
   };
 };
 
-/** The last observed first. The id settles a tie, so any order answers the same. */
+/**
+ * The last observed first. The id settles a tie, so any order answers the same.
+ */
 const byObserved = (left: Observation, right: Observation): number => {
   // Two times are as long, so the pair compares as the first, then the second.
   const keys = (observation: Observation) => {
@@ -285,7 +292,7 @@ const resolve = (
     now: string;
   }
 ): ResolvedInput => {
-  const { kind, line, input, now } = args;
+  const { kind, supervision, input, now } = args;
   const query = queryOf(args);
   const { name, observer: role } = input;
   const candidates = args.candidates
@@ -295,7 +302,7 @@ const resolve = (
         answers({ query, observation }) &&
         hasRole({
           kind,
-          config: line.config,
+          config: supervision.config,
           role,
           principal: observation.observer,
         })

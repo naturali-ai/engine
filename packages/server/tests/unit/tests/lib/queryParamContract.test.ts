@@ -46,7 +46,7 @@ const readQueryNames = (source: string): Set<string> => {
   // Read through helpers that take the name as an argument rather than
   // touching `ctx.query` at the call site.
   for (const match of source.matchAll(
-    /(?:parseEnumListQuery|parseDateQuery)\(\{[^}]*name:\s*'([^']+)'/gs
+    /(?:parseEnumListQuery|parseEnumQuery|parseStringQuery|parseDateQuery)\(\{[^}]*name:\s*'([^']+)'/gs
   )) {
     names.add(match[1]);
   }
@@ -70,7 +70,7 @@ const declaredInFile = (source: string): Set<string> => {
       method,
       path: toTemplate(routePath),
     });
-    for (const name of names ?? []) declared.add(name);
+    for (const name of names?.keys() ?? []) declared.add(name);
   }
   return declared;
 };

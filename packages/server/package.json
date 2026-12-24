@@ -1,6 +1,6 @@
 {
   "name": "@naturali/engine-server",
-  "version": "0.203.0",
+  "version": "0.205.0",
   "private": true,
   "description": "naturali engine server. The self-hosted backend for AI applications. Ship the product, not the plumbing.",
   "keywords": [
@@ -32,7 +32,7 @@
     "lint": "pnpm run lint-openapi && eslint src tests",
     "lint-openapi": "spectral lint src/rest/openapi/**/*.yaml",
     "queue-soak": "tsx scripts/orchestrationQueueSoak.ts",
-    "mutation": "stryker run",
+    "mutation": "node scripts/mutation.mjs",
     "eval:live": "jest --projects tests/eval --testMatch '**/*.live.ts'",
     "test": "jest --projects tests/unit",
     "test:heap": "node scripts/checkTestHeap.mjs",

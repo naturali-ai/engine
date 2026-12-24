@@ -49,6 +49,11 @@ export type FakeFormationHandler = {
   replies: Partial<Record<string, ReplyFor>>;
   /** Delays the response, to drive the timeout path. */
   holdMs: number;
+  /**
+   * Holds the next request's response until `release`; `arrived` settles once
+   * that request reaches the handler, so a deploy is known to be in flight.
+   */
+  hold: () => { arrived: Promise<void>; release: () => void };
   /** A registration for the `test_channel` type, pointed at this handler. */
   registration: (args: {
     capabilities?: Array<'validate' | 'read'>;
@@ -129,7 +134,13 @@ const buildRegistration = (args: {
   };
 };
 
-const listenerFor = (handler: FakeFormationHandler): RequestListener => {
+type Gate = { arrive: () => void; released: Promise<void> };
+
+const listenerFor = (args: {
+  handler: FakeFormationHandler;
+  takeGate: () => Gate | null;
+}): RequestListener => {
+  const { handler } = args;
   return (req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => {
@@ -163,6 +174,12 @@ const listenerFor = (handler: FakeFormationHandler): RequestListener => {
         res.end(text);
       };
 
+      const gate = args.takeGate();
+      if (gate) {
+        gate.arrive();
+        void gate.released.then(respond);
+        return;
+      }
       if (handler.holdMs > 0) {
         setTimeout(respond, handler.holdMs);
         return;
@@ -174,11 +191,24 @@ const listenerFor = (handler: FakeFormationHandler): RequestListener => {
 
 export const startFakeFormationHandler =
   async (): Promise<FakeFormationHandler> => {
+    let gate: Gate | null = null;
     const handler: FakeFormationHandler = {
       baseUrl: '',
       recorded: [],
       replies: {},
       holdMs: 0,
+      hold: () => {
+        let arrive = () => {};
+        let release = () => {};
+        const arrived = new Promise<void>((resolve) => {
+          arrive = resolve;
+        });
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        gate = { arrive, released };
+        return { arrived, release };
+      },
       registration: (args) => {
         return buildRegistration({ ...args, baseUrl: handler.baseUrl });
       },
@@ -186,13 +216,23 @@ export const startFakeFormationHandler =
         handler.recorded.length = 0;
         handler.replies = {};
         handler.holdMs = 0;
+        gate = null;
       },
       close: async () => {
         return;
       },
     };
 
-    const server = createServer(listenerFor(handler));
+    const server = createServer(
+      listenerFor({
+        handler,
+        takeGate: () => {
+          const taken = gate;
+          gate = null;
+          return taken;
+        },
+      })
+    );
     await new Promise<void>((resolve) => {
       server.listen(0, '127.0.0.1', resolve);
     });

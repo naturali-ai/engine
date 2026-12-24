@@ -9,7 +9,10 @@ import { attempt, DataFailure } from './failure';
 import { earliest, type ResolvedInput } from './inputs';
 import type { Memory } from './types';
 
-/** `null` for what is no time, or fails: what would mend it wakes the line. */
+/**
+ * `null` for what is no time, or fails: what would mend it wakes the
+ * supervision.
+ */
 const timeOf = (expression: JsonValue, scope: JsonObject): string | null => {
   try {
     const value = attempt({
@@ -25,7 +28,9 @@ const timeOf = (expression: JsonValue, scope: JsonObject): string | null => {
   }
 };
 
-/** When time alone may change what the line decides, or `null` for never. */
+/**
+ * When time alone may change what the supervision decides, or `null` for never.
+ */
 export const wakeAt = (args: {
   kind: Kind;
   config: JsonObject;

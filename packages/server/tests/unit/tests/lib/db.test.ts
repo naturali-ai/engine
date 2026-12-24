@@ -9,6 +9,7 @@ import {
   syncSchemaWithAdvisoryLock,
 } from 'src/db';
 
+import { pollUntil } from '../../fixtures/poll';
 import { sequelize } from '../../setupTestsAfterEnv';
 
 describe('buildDatabaseConfig', () => {
@@ -199,6 +200,101 @@ describe('syncSchemaWithAdvisoryLock', () => {
       }
     }
   });
+});
+
+describe('a schema sync kept waiting by an open transaction', () => {
+  const HELD = 'LOCK TABLE supervision_watches IN ROW EXCLUSIVE MODE';
+  const savedTimeout = process.env.SCHEMA_SYNC_LOCK_TIMEOUT_MS;
+
+  const write = () => {
+    return sequelize.transaction(async (transaction) => {
+      await sequelize.query("SET LOCAL lock_timeout = '10s'", { transaction });
+      await sequelize.query(HELD, { transaction });
+    });
+  };
+
+  const syncBlocked = () => {
+    return pollUntil({
+      read: async () => {
+        const [rows] = await sequelize.query(
+          `SELECT FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`
+        );
+        return rows.length;
+      },
+      done: (waiting) => {
+        return waiting > 0;
+      },
+    });
+  };
+
+  const lockTimeouts = async () => {
+    const rows = await Promise.all(
+      Array.from({ length: 5 }, async () => {
+        const [row] = await sequelize.query(
+          `SELECT current_setting('lock_timeout') AS lock_timeout`
+        );
+        return (row as { lock_timeout: string }[])[0].lock_timeout;
+      })
+    );
+    return [...new Set(rows)];
+  };
+
+  afterEach(() => {
+    if (savedTimeout === undefined) {
+      delete process.env.SCHEMA_SYNC_LOCK_TIMEOUT_MS;
+    } else {
+      process.env.SCHEMA_SYNC_LOCK_TIMEOUT_MS = savedTimeout;
+    }
+  });
+
+  test('lets the writers behind it through, then completes', async () => {
+    let sync: Promise<void> | undefined;
+
+    await sequelize.transaction(async (transaction) => {
+      await sequelize.query(HELD, { transaction });
+      sync = syncSchemaWithAdvisoryLock({ sequelize });
+
+      await syncBlocked();
+      // The holder is still open: only a sync that gives way lets this through.
+      await write();
+    });
+
+    await sync;
+    expect(await lockTimeouts()).toEqual(['0']);
+  }, 30_000);
+
+  test('fails once the bound has passed', async () => {
+    process.env.SCHEMA_SYNC_LOCK_TIMEOUT_MS = '500';
+
+    await sequelize.transaction(async (transaction) => {
+      await sequelize.query(HELD, { transaction });
+
+      await expect(syncSchemaWithAdvisoryLock({ sequelize })).rejects.toThrow(
+        /lock timeout/i
+      );
+    });
+
+    expect(await lockTimeouts()).toEqual(['0']);
+  }, 30_000);
+
+  test('reports why it failed when it lost its connection', async () => {
+    await sequelize.transaction(async (transaction) => {
+      await sequelize.query(HELD, { transaction });
+      const sync = expect(
+        syncSchemaWithAdvisoryLock({ sequelize })
+      ).rejects.toThrow(/terminating connection/i);
+
+      await syncBlocked();
+      await sequelize.query(
+        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`
+      );
+      await sync;
+    });
+
+    expect(await lockTimeouts()).toEqual(['0']);
+  }, 30_000);
 });
 
 describe('logDatabaseConnectionError', () => {

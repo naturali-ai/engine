@@ -8,6 +8,9 @@ const NAME = '^[A-Za-z][A-Za-z0-9_-]{0,63}$';
 
 const ANY = {};
 
+/** What a database integer holds. */
+const MAX_VERSION = 2 ** 31 - 1;
+
 const TEXT = { type: 'string', minLength: 1, maxLength: 1024 };
 
 const ID = {
@@ -53,8 +56,9 @@ const ROW = { id: ID, when: ANY, ...OUTCOME };
 
 /**
  * The keywords of JSON Schema 2020-12 a kind may use. Every path of a value is
- * readable from `properties`, and a value is checked in time proportional to its
- * size: no pattern, no uniqueness, no reference, no whole object to compare.
+ * readable from `properties`, and a value is checked in time proportional to
+ * its size: no pattern, no uniqueness, no reference, no whole object to
+ * compare.
  */
 const SCHEMA_KEYWORDS: JsonObject = {
   type: {
@@ -150,7 +154,7 @@ const INPUT = record({
       },
     }),
     observer: NAMED,
-    after: { enum: ['last_action', 'last_settle', 'line_opened'] },
+    after: { enum: ['last_action', 'last_settle', 'supervision_opened'] },
     causation: { const: true },
     max_age: { type: 'integer', minimum: 1, maximum: MAX_SECONDS },
     pick: { enum: ['all', 'latest'] },
@@ -233,7 +237,7 @@ const KIND: JsonObject = {
       version: {
         type: 'integer',
         minimum: 1,
-        maximum: Number.MAX_SAFE_INTEGER,
+        maximum: MAX_VERSION,
       },
       evaluator: { const: 'control/1' },
       config: CONFIG_SCHEMA,
@@ -269,7 +273,9 @@ const KIND: JsonObject = {
 
 const readKind = compileSchema<Kind>(KIND);
 
-/** The kind as its format reads it, or the first place where it is not `kind/1`. */
+/**
+ * The kind as its format reads it, or the first place where it is not `kind/1`.
+ */
 export const readFormat = (
   value: unknown
 ): { kind: Kind; problems: [] } | { kind: null; problems: KindProblem[] } => {

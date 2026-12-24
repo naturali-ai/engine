@@ -2,8 +2,8 @@ import {
   evaluate,
   type JsonValue,
   type Kind,
-  type Line,
   type Observation,
+  type Supervision,
 } from 'src/index';
 
 import {
@@ -46,7 +46,7 @@ const horizonOf = <W>({ kind, config, slack }: Exploring<W>): number => {
 /** Anchors only move forward: what came before one stays before it. */
 const isPast = (args: {
   reading: Observation;
-  anchor: NonNullable<Line['last_settle']>;
+  anchor: NonNullable<Supervision['last_settle']>;
   isSettle: boolean;
 }): boolean => {
   const { reading, anchor, isSettle } = args;
@@ -61,16 +61,19 @@ const isPast = (args: {
 /** No input will ever read it again. */
 const isDead = (
   kind: Kind,
-  { last_action, last_settle }: Pick<Line, 'last_action' | 'last_settle'>,
+  {
+    last_action,
+    last_settle,
+  }: Pick<Supervision, 'last_action' | 'last_settle'>,
   reading: Observation
 ): boolean => {
-  const cause = `line:line_1:${last_action?.generation}`;
+  const cause = `supervision:sup_1:${last_action?.generation}`;
   return kind.inputs.every(({ observation, after, causation }) => {
     if (observation.name !== reading.name) return true;
     if (causation && reading.causation !== cause) return true;
     const isSettle = after === 'last_settle';
     const anchor = isSettle ? last_settle : last_action;
-    if (after === 'line_opened' || !anchor) return false;
+    if (after === 'supervision_opened' || !anchor) return false;
     return isPast({ reading, anchor, isSettle });
   });
 };
@@ -91,7 +94,7 @@ const isSpent = (kind: Kind, reading: Observation): boolean => {
 const readable = <W>(kind: Kind, state: State<W>): Observation[] => {
   return state.readings
     .filter((reading) => {
-      return !isDead(kind, state.line, reading);
+      return !isDead(kind, state.supervision, reading);
     })
     .map((reading) => {
       return isSpent(kind, reading) ? { ...reading, value: null } : reading;
@@ -103,10 +106,10 @@ const readable = <W>(kind: Kind, state: State<W>): Observation[] => {
  * is compared with.
  */
 const placeAnchor = (
-  anchor: Line['last_settle'],
+  anchor: Supervision['last_settle'],
   readings: Observation[],
   observed: string[] = []
-): Line['last_settle'] => {
+): Supervision['last_settle'] => {
   if (!anchor) return null;
   const { evaluated_at, seen } = anchor;
   const latest = evaluated_at < NOW ? JUST_BEFORE : NOW;
@@ -169,11 +172,11 @@ const requireInSight = (held: unknown[], found: number[]): void => {
 
 /** Generations are only told apart, and the last is the greatest. */
 const rankGenerations = <W>(state: State<W>): Map<number, number> => {
-  const { world, pending, readings, line } = state;
-  const held = [world, pending, readings, line.memory];
+  const { world, pending, readings, supervision } = state;
+  const held = [world, pending, readings, supervision.memory];
   const found = generationsOf(held);
   requireInSight(held, found);
-  const all = new Set([...found, ...generationsOf(line.last_action)]);
+  const all = new Set([...found, ...generationsOf(supervision.last_action)]);
   const order = [...all].sort((left, right) => {
     return left - right;
   });
@@ -197,7 +200,7 @@ const readsSince = (
 /** Whether some input reads it only if it came after an anchor. */
 const isAnchored = (kind: Kind, { name }: Observation): boolean => {
   return kind.inputs.some(({ observation, after }) => {
-    return observation.name === name && after !== 'line_opened';
+    return observation.name === name && after !== 'supervision_opened';
   });
 };
 
@@ -208,7 +211,7 @@ const isAnchored = (kind: Kind, { name }: Observation): boolean => {
 const placeRecorded = (args: {
   kind: Kind;
   readings: Observation[];
-  anchors: Line['last_settle'][];
+  anchors: Supervision['last_settle'][];
   oldest: string;
 }): Observation[] => {
   const { kind, readings, anchors, oldest } = args;
@@ -260,8 +263,8 @@ const observedIn = (held: unknown): string[] => {
 };
 
 /**
- * The same state for every two that the rule and the world cannot tell apart, so
- * that they are finite in number.
+ * The same state for every two that the rule and the world cannot tell apart,
+ * so that they are finite in number.
  */
 export const canonicalOf = <W>(exploring: Exploring<W>) => {
   const { kind } = exploring;
@@ -273,10 +276,10 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
   const longest = longestOf(kind.inputs);
 
   const reduce = (state: State<W>): State<W> => {
-    const { line, next_wake_at } = state;
-    const { memory } = line;
-    const last_action = readsActions ? line.last_action : null;
-    const last_settle = readsSettles ? line.last_settle : null;
+    const { supervision, next_wake_at } = state;
+    const { memory } = supervision;
+    const last_action = readsActions ? supervision.last_action : null;
+    const last_settle = readsSettles ? supervision.last_settle : null;
     const settled = last_settle?.evaluated_at ?? '';
     const readings = placeRecorded({
       kind,
@@ -305,8 +308,8 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
       readings: renumber(readings),
       next_wake_at:
         next_wake_at !== null && next_wake_at < NOW ? NOW : next_wake_at,
-      line: {
-        ...line,
+      supervision: {
+        ...supervision,
         generation: 0,
         memory: { ...memory, entered_at: isTimed ? memory.entered_at : oldest },
         last_action: placeAnchor(last_action, anchored),
@@ -316,16 +319,17 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
   };
 
   return (state: State<W>): State<W> => {
-    const { last_settle } = state.line;
+    const { last_settle } = state.supervision;
     const settled = (readsSettles && last_settle?.evaluated_at) || '';
     const reduced = reduce(state);
     const ranks = rankGenerations(reduced);
-    if (Math.max(0, ...ranks.keys()) > state.line.generation) {
+    if (Math.max(0, ...ranks.keys()) > state.supervision.generation) {
       refuse('a quantity as large as a generation');
     }
     const canonical = mapLeaves(reduced, (leaf, key) => {
       const rank = ranks.get(generationIn(leaf) ?? 0);
-      if (rank) return typeof leaf === 'number' ? rank : `line:line_1:${rank}`;
+      if (rank)
+        return typeof leaf === 'number' ? rank : `supervision:sup_1:${rank}`;
       if (typeof leaf !== 'string') return leaf;
       if (key === 'observed_at' && isTime(leaf)) {
         return placeObserved({ time: leaf, longest, settled });
@@ -333,7 +337,10 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
       return isTime(leaf) && leaf < oldest ? oldest : leaf;
     });
     const generation = FIRST_GENERATION + ranks.size;
-    return { ...canonical, line: { ...canonical.line, generation } };
+    return {
+      ...canonical,
+      supervision: { ...canonical.supervision, generation },
+    };
   };
 };
 

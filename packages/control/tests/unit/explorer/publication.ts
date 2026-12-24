@@ -1,7 +1,7 @@
 import type { JsonObject, Memory } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
-import { sent } from '../fixtures/line';
+import { sent } from '../fixtures/supervision';
 import { before } from './canonical';
 import { areTwoAlive, byExecutor, type Flying } from './flight';
 import { type Move, NOW, type World } from './model';
@@ -12,7 +12,7 @@ type Desk = { content_ready: boolean; approval: string; suspended: boolean };
 
 type Post = Flying & {
   desk: Desk;
-  /** What the desk last told the line. */
+  /** What the desk last told the supervision. */
   told: Desk | null;
   approval_required: boolean;
   publish_at: string;
@@ -61,7 +61,9 @@ const byClient = (post: Post, turns: Turn[]): Move<Post>[] => {
   ];
 };
 
-/** A source speaks when it has news, or when the line lost what it said. */
+/**
+ * A source speaks when it has news, or when the supervision lost what it said.
+ */
 const bySources = (post: Post, { state }: Memory): Move<Post>[] => {
   const { desk, told, landed, posts, isStated } = post;
   const { approval_required, publish_at } = post;
@@ -160,7 +162,7 @@ const publicationWorld = (args: {
       wrong: null,
     },
     moves: ({ world, memory, pending }) => {
-      const cause = `line:line_1:${memory.open_action}`;
+      const cause = `supervision:sup_1:${memory.open_action}`;
       const action = pending && { ...pending, cause };
       return [
         ...byExecutor({ world, pending: action, land }),

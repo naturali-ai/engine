@@ -1,7 +1,7 @@
 import type { JsonObject, Memory } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
-import { sent } from '../fixtures/line';
+import { sent } from '../fixtures/supervision';
 import { areTwoAlive, byExecutor, type Flying } from './flight';
 import { JUST_BEFORE, type Move, type World } from './model';
 import { type Edit, edited } from './samples';
@@ -12,7 +12,7 @@ type Main = Flying & {
   taken: { score: number; observed_at: string } | null;
   /** Corrections that landed, and are not measured yet. */
   landed: string[];
-  /** The floor of the line, as the last decision left it. */
+  /** The floor of the supervision, as the last decision left it. */
   floor: number;
   /** Corrections asked for since the indicator was well. */
   asked: number;
@@ -108,7 +108,7 @@ const floorWorld: World<Main> = {
     wrong: null,
   },
   moves: ({ world, memory, pending }) => {
-    const cause = `line:line_1:${memory.open_action}`;
+    const cause = `supervision:sup_1:${memory.open_action}`;
     const action = pending && { ...pending, cause };
     return [
       ...byExecutor({ world, pending: action, land }),
@@ -119,7 +119,7 @@ const floorWorld: World<Main> = {
   },
   follow: ({ world, result }) => {
     const { reason } = result.record.decision;
-    const floor = Number(result.line.memory.floor);
+    const floor = Number(result.supervision.memory.floor);
     const isLowered = reason === 'lowered';
     const told = result.action;
     const isMistold =

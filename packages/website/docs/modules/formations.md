@@ -233,7 +233,7 @@ A `${Name}` token inside a `sub` may also name a resource logical ID — see [Su
 
 #### Pseudo-Parameters
 
-A pseudo-parameter is read like a parameter without being declared; validate, plan and deploy accept it, and plan and deploy fill it in. A declared parameter of the same name takes its place.
+A pseudo-parameter is read like a parameter without being declared, in `param` and `sub`; validate, plan and deploy accept it, and plan and deploy fill it in. Its name is reserved: validate, plan and deploy refuse a template that declares it in `parameters`.
 
 | Name        | Value                                            |
 | ----------- | ------------------------------------------------ |
@@ -603,6 +603,10 @@ The next deploy deletes the resource again, so resolving the blocker (deleting t
 A formation's `name` is unique among the project's formations that are not `deleted`. [`POST /api/v1/formations/apply`](/docs/api/formations/apply-formation) deploys a template to the formation holding `name`: it creates one (`201`) when no formation holds the name, and updates that one (`200`) as `update-formation` does when one does, so a deploy script needs no formation id. A deleted formation frees its name. Applying needs `formations:ApplyFormation` on the project and, on an update, on the formation; an apply racing another create of the same name is `409 NAME_CONFLICT`.
 
 [`POST /api/v1/formations/plan`](/docs/api/formations/plan-formation) with `name` instead of `formation_id` compares against the same formation, or plans every resource as a `create` when the name is free; sending both is `400 VALIDATION_FAILED`.
+
+### One Deploy at a Time
+
+A formation runs one deploy at a time. While its `status` is `creating` or `updating`, [`PUT /api/v1/formations/{formation_id}`](/docs/api/formations/update-formation) and an apply to its name answer `409 FORMATION_DEPLOY_IN_PROGRESS`, `error.meta.status` naming the running deploy's status; nothing is deployed, and the running deploy finishes unchanged. Retry once the formation's `status` is neither.
 
 ### A Failed Deploy Still Answers 2xx
 

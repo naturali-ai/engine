@@ -3,6 +3,8 @@ import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
 import { completeIngestionCallback } from 'src/lib/documents';
 
+import { parseStringQuery } from './queryParams';
+
 /**
  * The HTTP transport constrains the converter output contract slightly: the
  * request body must be a JSON object (a bare top-level JSON string is
@@ -33,7 +35,7 @@ export const registerIngestionCallbackRoute = (args: {
   args.documentsRouter.post(
     '/documents/:document_id/ingestion-callback',
     async (ctx: Context) => {
-      const token = ctx.query.token as string | undefined;
+      const token = parseStringQuery({ ctx, name: 'token' });
       if (!token) {
         throw new DomainError(
           'INGESTION_CALLBACK_INVALID_TOKEN',

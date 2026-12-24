@@ -2,14 +2,14 @@ import type {
   JsonObject,
   JsonValue,
   Kind,
-  Line,
-  LineEvent,
   Memory,
   Observation,
   StepResult,
+  Supervision,
+  SupervisionEvent,
 } from 'src/index';
 
-import type { run } from '../fixtures/line';
+import type { run } from '../fixtures/supervision';
 
 /** The time never moves: what is in the past moves away from it. */
 export const NOW = '2026-01-01T10:00:00.000Z';
@@ -19,14 +19,16 @@ export const JUST_BEFORE = '2026-01-01T09:59:59.999Z';
 /** Where the generations start, so that no quantity is taken for one. */
 export const FIRST_GENERATION = 2 ** 40;
 
-/** What happens in the world, or what somebody in it asks of the line. */
+/**
+ * What happens in the world, or what somebody in it asks of the supervision.
+ */
 export type Move<World> = {
   label: string;
   world?: World;
   /** A meter records this, or takes back its last, or that of each revision. */
   observes?: Partial<Observation> & { stream_id: string };
   withdraws?: { stream_id: string; revision?: string };
-  sends?: LineEvent;
+  sends?: SupervisionEvent;
   /** The executor carries out the pending action. */
   executes?: true;
 };
@@ -50,7 +52,7 @@ export type World<State> = {
   /** The world after a decision. */
   follow?: (args: {
     world: State;
-    event: LineEvent;
+    event: SupervisionEvent;
     result: StepResult;
   }) => State;
   /** What must never be true of the world. */
@@ -76,7 +78,7 @@ export type Exploring<State> = {
   kind: Kind;
   config: JsonObject;
   world: World<State>;
-  /** The seconds a line that is due may wait for the clock. */
+  /** The seconds a supervision that is due may wait for the clock. */
   slack: number;
   /** Whether somebody may stop the project, and release it. */
   stops?: boolean;
@@ -90,7 +92,7 @@ export type Exploring<State> = {
 
 export type State<World> = {
   /** Its config never changes, so it is not part of the state. */
-  line: Omit<Line, 'config'>;
+  supervision: Omit<Supervision, 'config'>;
   readings: Observation[];
   pending: JsonObject | null;
   /** Something of a stream it watches was recorded since its last clock. */
@@ -136,12 +138,12 @@ export const mapLeaves = <T>(
   return walk(value as JsonValue, '') as T;
 };
 
-const CAUSATION = /^line:line_1:(\d+)$/;
+const CAUSATION = /^supervision:sup_1:(\d+)$/;
 
 /** The generation that a leaf is or names, whatever its key. */
 export const generationIn = (leaf: JsonValue): number | null => {
   if (typeof leaf === 'number') return leaf > FIRST_GENERATION ? leaf : null;
-  if (typeof leaf !== 'string' || !leaf.startsWith('line:')) return null;
+  if (typeof leaf !== 'string' || !leaf.startsWith('supervision:')) return null;
   const generation = Number(CAUSATION.exec(leaf)?.[1]);
   return generation > FIRST_GENERATION ? generation : null;
 };

@@ -5,12 +5,12 @@ import {
   type JsonObject,
   type JsonValue,
   type Kind,
-  type Line,
-  type LineEvent,
   type Observation,
-  openLine,
+  openSupervision,
   step,
   type StepResult,
+  type Supervision,
+  type SupervisionEvent,
   validateConfig,
 } from 'src/index';
 
@@ -18,7 +18,7 @@ import { accepted, kindJson, RESTOCK_CONFIG } from './kinds';
 
 export const OPENED = '2026-01-01T10:00:00.000Z';
 
-/** The time some seconds after the line was opened. */
+/** The time some seconds after the supervision was opened. */
 export const at = (seconds: number): string => {
   return new Date(Date.parse(OPENED) + seconds * 1000).toISOString();
 };
@@ -36,21 +36,24 @@ export const SALTS = {
   memory: salt(6),
 };
 
-export const start = (args: { kind: Kind; config: JsonObject }): Line => {
+export const start = (args: {
+  kind: Kind;
+  config: JsonObject;
+}): Supervision => {
   const { memory, problems } = validateConfig(args);
   expect(problems).toEqual([]);
   if (!memory) throw new Error('the config was refused');
-  return openLine({
+  return openSupervision({
     ...args,
     memory,
-    line_id: 'line_1',
+    supervision_id: 'sup_1',
     kind_digest: digest(args.kind),
     config_salt: salt(9),
     created_at: OPENED,
   });
 };
 
-export const tick: LineEvent = {
+export const tick: SupervisionEvent = {
   id: null,
   type: 'tick',
   input: null,
@@ -68,7 +71,7 @@ export const sent = (
   type: string,
   input: JsonValue,
   user: string
-): LineEvent => {
+): SupervisionEvent => {
   return {
     id: `${type}-${user}`,
     type,
@@ -102,13 +105,15 @@ export const reading = (
     withdrawn_by: null,
     redacted: false,
     observer: { type: 'service', id: 'm', kind: 'service', identity: 'svc:m' },
-    value_commit: 'sha256s:value',
-    observer_commit: 'sha256s:observer',
+    value_commitment: 'sha256s:value',
+    observer_commitment: 'sha256s:observer',
     ...edit,
   };
 };
 
-/** What the host finds: the last reading of each stream that has the revision. */
+/**
+ * What the host finds: the last reading of each stream that has the revision.
+ */
 const lastOf = (
   readings: Observation[],
   { name, revision }: InputQuery
@@ -128,15 +133,22 @@ const lastOf = (
 
 export const run = (args: {
   kind: Kind;
-  line: Line;
+  supervision: Supervision;
   now: string;
-  event?: LineEvent;
+  event?: SupervisionEvent;
   readings?: Observation[];
   seen?: Record<string, number>;
   stop?: { id: string };
 }): StepResult => {
-  const { kind, line, event = tick, readings = [], stop = null, now } = args;
-  const queries = inputQueries({ kind, line, event });
+  const {
+    kind,
+    supervision,
+    event = tick,
+    readings = [],
+    stop = null,
+    now,
+  } = args;
+  const queries = inputQueries({ kind, supervision, event });
   const candidates = Object.fromEntries(
     Object.entries(queries).map(([name, query]) => {
       return [name, lastOf(readings, query)];
@@ -155,7 +167,7 @@ export const run = (args: {
     );
   return step({
     kind,
-    line,
+    supervision,
     event,
     candidates,
     seen,
@@ -169,7 +181,7 @@ export const restock = accepted(kindJson('restock'));
 
 export const fourEyes = accepted(kindJson('four-eyes'));
 
-export const opened = (): Line => {
+export const opened = (): Supervision => {
   return start({ kind: restock, config: RESTOCK_CONFIG });
 };
 
@@ -187,25 +199,29 @@ export const decided = ({ record }: StepResult) => {
 };
 
 export const inState = (
-  line: Line,
+  supervision: Supervision,
   state: string,
   edit: JsonObject = {}
-): Line => {
-  return { ...line, memory: { ...line.memory, ...edit, state } };
+): Supervision => {
+  return { ...supervision, memory: { ...supervision.memory, ...edit, state } };
 };
 
-/** Below the minimum at 10 s: the line orders, and waits for the delivery. */
-export const ordered = (): Line => {
+/**
+ * Below the minimum at 10 s: the supervision orders, and waits for the
+ * delivery.
+ */
+export const ordered = (): Supervision => {
   const result = run({
     kind: restock,
-    line: opened(),
+    supervision: opened(),
     now: at(10),
     readings: [level(9, 2)],
   });
   expect(result.action).toEqual({ order_qty: 18 });
-  return result.line;
+  return result.supervision;
 };
 
-export const overdue = (): Line => {
-  return run({ kind: restock, line: ordered(), now: at(3610) }).line;
+export const overdue = (): Supervision => {
+  return run({ kind: restock, supervision: ordered(), now: at(3610) })
+    .supervision;
 };

@@ -14,9 +14,12 @@ export type Memory = JsonObject & {
   open_action: number;
 };
 
-/** A line as its last record left it. The host stores it and reads no rule. */
-export type Line = {
-  line_id: string;
+/**
+ * A supervision as its last record left it. The host stores it and reads no
+ * rule.
+ */
+export type Supervision = {
+  supervision_id: string;
   created_at: string;
   kind_digest: string;
   config: JsonObject;
@@ -32,12 +35,15 @@ export type Line = {
 /** A principal, who is behind the credential and whom it acts for. */
 export type Sender = Principal & { identity: string; acts_for: JsonValue };
 
-export type LineEvent = {
+export type SupervisionEvent = {
   /** `null` for the clock. */
   id: string | null;
   type: string;
   input: JsonValue;
-  /** Why the host woke the line. Written in the clear, so never by a caller. */
+  /**
+   * Why the host woke the supervision. Written in the clear, so never by a
+   * caller.
+   */
   cause: JsonValue;
   principal: Sender;
 };
@@ -59,6 +65,6 @@ export type Observation = {
   withdrawn_by: string | null;
   redacted: boolean;
   observer: Principal & { identity: string };
-  value_commit: string;
-  observer_commit: string;
+  value_commitment: string;
+  observer_commitment: string;
 };

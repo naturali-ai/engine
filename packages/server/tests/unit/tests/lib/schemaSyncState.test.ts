@@ -1,3 +1,4 @@
+import { ROW_INVARIANTS } from '@naturali/engine-postgresdb';
 import type { Sequelize } from '@ttoss/postgresdb';
 import * as dbModule from 'src/db';
 import {
@@ -88,6 +89,42 @@ describe('syncSchemaIfChanged', () => {
           WHERE table_name = 'secrets' AND column_name = 'encrypted_value'`
       )
     ).toBe(true);
+  });
+
+  test.each([
+    'DROP TRIGGER supervision_records_kept ON supervision_records',
+    'ALTER TABLE supervision_records DISABLE TRIGGER supervision_records_kept',
+    `CREATE OR REPLACE FUNCTION refuse_row_change() RETURNS trigger AS $$
+       BEGIN RETURN OLD; END $$ LANGUAGE plpgsql`,
+    `ALTER FUNCTION refuse_row_change() SET control.deleting_project = '1'`,
+  ])('puts back the refusal lost to %s', async (sql) => {
+    const refuses = async () => {
+      const [rows] = await sequelize.query(
+        `SELECT g.tgenabled, pg_get_functiondef(p.oid) FROM pg_trigger g
+           JOIN pg_proc p ON p.oid = g.tgfoid
+          WHERE g.tgname = 'supervision_records_kept'`
+      );
+      return rows;
+    };
+    const before = await refuses();
+    expect(before).toHaveLength(1);
+    await sequelize.query(sql);
+
+    expect(await syncSchemaIfChanged({ sequelize })).toEqual({ synced: true });
+
+    expect(await refuses()).toEqual(before);
+  });
+
+  test('syncs when what a table refuses changed', async () => {
+    const { supervisions } = ROW_INVARIANTS;
+    ROW_INVARIANTS.supervisions = `${supervisions} -- changed`;
+    try {
+      expect(await syncSchemaIfChanged({ sequelize })).toEqual({
+        synced: true,
+      });
+    } finally {
+      ROW_INVARIANTS.supervisions = supervisions;
+    }
   });
 
   test('a sync that failed is run again', async () => {

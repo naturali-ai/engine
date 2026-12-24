@@ -77,7 +77,6 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `result`          | object \| null                                   | `{ target_type, result_id, status, output }` — `result_id` is the run/generation public ID; `output` truncated                                                       |
 | `error`           | object \| null                                   | `{ code, message, meta }` when the firing failed                                                                                                                     |
 | `idempotency_key` | string \| null                                   | `<event_id>:<trigger_id>` for an `event` firing (`event_id` is the `id` in `input`), `<v1>:<trigger_id>` for a `webhook` firing, null otherwise — one firing per key |
-| `attempts`        | number                                           | Dispatch starts. Above 1 means an interrupted start was redelivered ([Delivery Guarantees](#delivery-guarantees))                                                    |
 | `started_at`      | string \| null                                   | ISO 8601 timestamp when execution began                                                                                                                              |
 | `completed_at`    | string \| null                                   | ISO 8601 timestamp when the firing reached a terminal status                                                                                                         |
 
@@ -502,9 +501,8 @@ stops gracefully gives it back at once.
   matched in the order of its writes, but a later event's firing may start
   before an earlier one's ends.
 
-`attempts` counts the starts made; above 1, one was interrupted. A target that _refused_ the
-work is different: that firing is `failed` with the reason in `error`, and is
-never retried.
+A target that _refused_ the work was not interrupted: that firing is `failed`
+with the reason in `error`, and is never retried.
 
 A schedule or event firing refused before it starts (an input its target
 refuses, `400 TRIGGER_INPUT_INVALID`, or an authority that no longer resolves)
@@ -523,14 +521,14 @@ poller's interval, unless the project sets a floor.
 
 The day fields take these beside numbers, names, ranges, steps and lists:
 
-| Token | Field | Meaning | Example |
-| --- | --- | --- | --- |
-| `?` | either | no restriction: the other day field alone decides | `0 0 15 * ?` fires on the 15th |
-| `L` | day of month | the last day | `0 0 L * *` |
-| `LW` | day of month | the last weekday, Monday to Friday | `0 0 LW * *` |
-| `<n>W` | day of month | the weekday nearest day `n` | `0 0 15W * *` |
-| `<d>#<n>` | day of week | the `n`th such weekday of the month | `0 0 * * MON#1` |
-| `<d>L` | day of week | the last such weekday of the month | `0 0 * * 5L` |
+| Token     | Field        | Meaning                                           | Example                        |
+| --------- | ------------ | ------------------------------------------------- | ------------------------------ |
+| `?`       | either       | no restriction: the other day field alone decides | `0 0 15 * ?` fires on the 15th |
+| `L`       | day of month | the last day                                      | `0 0 L * *`                    |
+| `LW`      | day of month | the last weekday, Monday to Friday                | `0 0 LW * *`                   |
+| `<n>W`    | day of month | the weekday nearest day `n`                       | `0 0 15W * *`                  |
+| `<d>#<n>` | day of week  | the `n`th such weekday of the month               | `0 0 * * MON#1`                |
+| `<d>L`    | day of week  | the last such weekday of the month                | `0 0 * * 5L`                   |
 
 `L` and `LW` stand alone or in a list (`L,LW`); joined to a day of month (`5L`)
 they are refused. With both day fields restricted, a day matching either fires.
@@ -676,11 +674,11 @@ a tool is told, not what the firing is allowed to reach.
 
 ## Configuration
 
-| Environment Variable                            | Required | Description                                               |
-| ----------------------------------------------- | -------- | --------------------------------------------------------- |
-| `NATURALI_ENGINE_TRIGGER_SCHEDULER_INTERVAL_MS` | No       | Scheduler poll interval in milliseconds (default `30000`) |
-| `NATURALI_ENGINE_TRIGGER_SCHEDULER_DISABLED`    | No       | Set to `true` to disable the schedule poller              |
-| `TRIGGER_WORKER_INTERVAL_MS`                    | No       | How often a process looks for firings it did not store itself, or that were interrupted, in ms (default `1000`). Its own are run at once. |
+| Environment Variable                            | Required | Description                                                                                                                                 |
+| ----------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NATURALI_ENGINE_TRIGGER_SCHEDULER_INTERVAL_MS` | No       | Scheduler poll interval in milliseconds (default `30000`)                                                                                   |
+| `NATURALI_ENGINE_TRIGGER_SCHEDULER_DISABLED`    | No       | Set to `true` to disable the schedule poller                                                                                                |
+| `TRIGGER_WORKER_INTERVAL_MS`                    | No       | How often a process looks for firings it did not store itself, or that were interrupted, in ms (default `1000`). Its own are run at once.   |
 | `TRIGGER_WORKER_DISABLED`                       | No       | Set to `true` to keep a process from running firings, leaving them to a [separate worker](./orchestrations.md#durable-background-execution) |
 
 ## Examples

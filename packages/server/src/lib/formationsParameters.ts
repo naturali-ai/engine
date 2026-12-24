@@ -159,8 +159,8 @@ export const resolveParameterValues = (
 };
 
 /**
- * Every value a deploy into `projectPublicId` substitutes: the
- * pseudo-parameters, with the declared parameters' values over them.
+ * Every value a deploy into `projectPublicId` substitutes: the declared
+ * parameters' values and the pseudo-parameters, whose names none may declare.
  */
 export const resolveTemplateValues = (args: {
   template: FormationTemplate;
@@ -168,8 +168,8 @@ export const resolveTemplateValues = (args: {
   projectPublicId: string;
 }): Map<string, unknown> => {
   return new Map([
-    ...pseudoParameterValues(args),
     ...resolveParameterValues(args.template, args.provided),
+    ...pseudoParameterValues(args),
   ]);
 };
 

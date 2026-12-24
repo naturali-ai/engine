@@ -9,8 +9,8 @@ import {
   type AuditHeader,
   digestObservation,
   type JsonValue,
-  type Line,
   recordDigest,
+  type Supervision,
 } from 'src/index';
 
 import { historyOf, restocked } from '../fixtures/history';
@@ -20,11 +20,20 @@ import {
   FOUR_EYES_CONFIG,
   RESTOCK_CONFIG,
 } from '../fixtures/kinds';
-import { at, fourEyes, level, reading, restock, sent } from '../fixtures/line';
+import {
+  at,
+  fourEyes,
+  level,
+  reading,
+  restock,
+  sent,
+} from '../fixtures/supervision';
 
 const VERIFIED = { verified: true, diverged: null, unverifiable: [] };
 
-/** The verdict on the line after somebody touched what the host exported. */
+/**
+ * The verdict on the supervision after somebody touched what the host exported.
+ */
 const auditAfter = (
   touch: (entries: AuditEntry[], header: AuditHeader) => void
 ) => {
@@ -44,13 +53,16 @@ const rechain = (entries: AuditEntry[], header: AuditHeader) => {
   header.head = prev;
 };
 
-/** One approves, the line acts, and the meter sees the effect of that action. */
+/**
+ * One approves, the supervision acts, and the meter sees the effect of that
+ * action.
+ */
 const approved = () => {
   const effect = reading({
     recorded_at: at(3),
     name: 'change.applied',
     subject: 'repo:1',
-    causation: 'line:line_1:2',
+    causation: 'supervision:sup_1:2',
   });
   return historyOf({
     kind: fourEyes,
@@ -66,7 +78,7 @@ const approved = () => {
 const other = `sha256s:${'0'.repeat(64)}`;
 
 describe('audit', () => {
-  test('redoes every decision of a line', async () => {
+  test('redoes every decision of a supervision', async () => {
     const { header, entries } = restocked();
     expect(
       entries.map(({ record }) => {
@@ -86,7 +98,7 @@ describe('audit', () => {
     expect(await audit({ header, entries })).toEqual(VERIFIED);
   });
 
-  test('takes a line with no record, and its genesis as the head', async () => {
+  test('takes a supervision with no record, and its genesis as the head', async () => {
     const { header } = historyOf({
       kind: restock,
       config: RESTOCK_CONFIG,
@@ -163,7 +175,7 @@ describe('audit', () => {
       'head',
     ],
     [
-      'a line cut at the end',
+      'a supervision cut at the end',
       (e) => {
         e.splice(7);
       },
@@ -171,9 +183,9 @@ describe('audit', () => {
       'head',
     ],
     [
-      'a record of another line',
+      'a record of another supervision',
       (e) => {
-        e[3].record.line_id = 'line_2';
+        e[3].record.supervision_id = 'sup_2';
       },
       4,
       'sequence',
@@ -255,7 +267,7 @@ describe('audit', () => {
       'input',
     ],
     [
-      'an action the line did not take',
+      'an action the supervision did not take',
       (e) => {
         e[2].content.action = { order_qty: 1 };
       },
@@ -315,7 +327,7 @@ describe('audit', () => {
     [
       'the memory it left',
       (e) => {
-        e[3].record.memory_commit = other;
+        e[3].record.memory_commitment = other;
         delete e[3].content.memory;
       },
       4,
@@ -392,7 +404,7 @@ describe('audit', () => {
     });
   });
 
-  test('finds a record after the line was closed', async () => {
+  test('finds a record after the supervision was closed', async () => {
     const history = historyOf({
       kind: restock,
       config: RESTOCK_CONFIG,
@@ -454,7 +466,7 @@ describe('audit', () => {
 
   test('finds an action the record hides, with no salt for it', async () => {
     const verdict = await auditAfter((e, h) => {
-      e[3].record.decision.action_commit = null;
+      e[3].record.decision.action_commitment = null;
       e[3].content.action = null;
       delete e[3].salts.action;
       rechain(e, h);
@@ -660,7 +672,7 @@ describe('audit', () => {
       },
     ],
     [
-      'a state the line was not in',
+      'a state the supervision was not in',
       ({ record }) => {
         record.decision.state_from = 'normal';
       },
@@ -699,7 +711,7 @@ describe('audit', () => {
     expect(verdict.diverged).toEqual({ at: 6, reason: 'record' });
   });
 
-  test.each<[string, Partial<Line>]>([
+  test.each<[string, Partial<Supervision>]>([
     ['with no settle', { last_settle: null }],
     [
       'with a settle that saw nothing',
@@ -799,7 +811,7 @@ describe('audit', () => {
   });
 
   test.each<[string, Partial<AuditHeader>]>([
-    ['another format', { format: 'line/2' as 'line/1' }],
+    ['another format', { format: 'supervision/2' as 'supervision/1' }],
     ['a refused kind', { kind: {} }],
     ['a refused config', { config: {} }],
     ['a salt that is no hex', { config_salt: 'z'.repeat(32) }],
@@ -821,7 +833,7 @@ describe('the CLI', () => {
   });
 
   const auditLines = async (lines: string[]) => {
-    const file = path.join(dir, 'line.jsonl');
+    const file = path.join(dir, 'supervision.jsonl');
     fs.writeFileSync(file, `${lines.join('\n')}\n`);
     return auditFile(file);
   };
@@ -833,8 +845,8 @@ describe('the CLI', () => {
     header: AuditHeader;
     entries: AuditEntry[];
   }) => {
-    return [header, ...entries].map((line) => {
-      return JSON.stringify(line);
+    return [header, ...entries].map((supervision) => {
+      return JSON.stringify(supervision);
     });
   };
 
@@ -855,7 +867,7 @@ describe('the CLI', () => {
   test('the published history is the one this core writes', async () => {
     const file = path.join(
       __dirname,
-      '../../../conformance/lines/restock.jsonl'
+      '../../../conformance/supervisions/restock.jsonl'
     );
     expect(fs.readFileSync(file, 'utf-8')).toBe(
       `${linesOf(restocked()).join('\n')}\n`

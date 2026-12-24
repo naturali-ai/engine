@@ -12,7 +12,7 @@ export type KindInput = {
   name: string;
   observation: { subject: JsonValue; name: string; revision?: JsonValue };
   observer: string;
-  after: 'last_action' | 'last_settle' | 'line_opened';
+  after: 'last_action' | 'last_settle' | 'supervision_opened';
   causation?: true;
   max_age?: number;
   pick: 'all' | 'latest';
@@ -45,7 +45,9 @@ export type State = {
   on: Record<string, Handler>;
 };
 
-/** The rule of a line, as data: a state machine in the format `kind/1`. */
+/**
+ * The rule of a supervision, as data: a state machine in the format `kind/1`.
+ */
 export type Kind = {
   format: 'kind/1';
   key: string;
@@ -71,5 +73,5 @@ export type Kind = {
   x?: JsonValue;
 };
 
-/** The state, when the line entered it, and the open action or 0. */
+/** The state, when the supervision entered it, and the open action or 0. */
 export const RESERVED_MEMORY = ['state', 'entered_at', 'open_action'];

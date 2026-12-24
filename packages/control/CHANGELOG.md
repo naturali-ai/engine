@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.205.0](https://github.com/naturali-ai/engine/compare/v0.204.0...v0.205.0) (2026-12-24)
+
+**Note:** Version bump only for package @naturali/control
+
+# [0.204.0](https://github.com/naturali-ai/engine/compare/v0.203.0...v0.204.0) (2026-12-24)
+
+### Features
+
+* **postgresdb:** observation and supervision tables the database keeps ([#2743](https://github.com/naturali-ai/engine/issues/2743)) ([84a7e66](https://github.com/naturali-ai/engine/commit/84a7e66e9343aa93f817f9dabe4f3647fdea2cb2))
+
 # [0.203.0](https://github.com/naturali-ai/engine/compare/v0.202.0...v0.203.0) (2026-12-24)
 
 ### Features

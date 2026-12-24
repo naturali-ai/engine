@@ -1,12 +1,14 @@
-import { models, SCHEMA_SYNC_OPTIONS } from '@naturali/engine-postgresdb';
+import { models } from '@naturali/engine-postgresdb';
 import type { App } from '@ttoss/http-server';
 import type { Sequelize } from '@ttoss/postgresdb';
-import { initialize, syncWithAdvisoryLock } from '@ttoss/postgresdb';
+import { initialize, withAdvisoryLock } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
+import { errorCodeOf } from './lib/databaseErrorCode';
 import { loggableError } from './lib/loggableError';
 import { installSealedColumns } from './lib/sealedColumns';
 import { installTaskSearchIndex } from './lib/taskSearchIndex';
+import { syncSchemaGivingWay } from './schemaSync';
 
 const log = createDebug('naturali-engine:db');
 
@@ -32,8 +34,9 @@ export const SCHEMA_SYNC_LOCK_KEY = 0x50a7_5c_00;
 const DEFAULT_SCHEMA_SYNC_LOCK_TIMEOUT_MS = 600_000;
 
 /**
- * Upper bound (ms) on how long a schema step waits to *acquire* its advisory
- * lock before failing fast. Overridable via `SCHEMA_SYNC_LOCK_TIMEOUT_MS`.
+ * Upper bound (ms) on how long a schema step waits for its advisory lock, and
+ * then for tables other transactions hold, before failing. Overridable via
+ * `SCHEMA_SYNC_LOCK_TIMEOUT_MS`.
  *
  * It must stay **larger than a legitimate migration's duration**: a process
  * merely waiting for a live peer's schema step to finish should wait it out,
@@ -61,11 +64,16 @@ export const syncSchemaWithAdvisoryLock = async (args: {
     SCHEMA_SYNC_LOCK_KEY,
     lockTimeoutMs
   );
-  await syncWithAdvisoryLock({
+  await withAdvisoryLock({
     sequelize: args.sequelize,
     key: SCHEMA_SYNC_LOCK_KEY,
-    sync: SCHEMA_SYNC_OPTIONS,
     lockTimeoutMs,
+    fn: () => {
+      return syncSchemaGivingWay({
+        sequelize: args.sequelize,
+        timeoutMs: lockTimeoutMs,
+      });
+    },
   });
 };
 
@@ -135,17 +143,6 @@ export const logDatabaseConnectionError = (error: unknown) => {
 // PostgreSQL error codes for "this object already exists": a unique violation
 // on `pg_extension_name_index`, or the duplicate-object error.
 const DUPLICATE_OBJECT_CODES = new Set(['23505', '42710']);
-
-const errorCodeOf = (error: object): string | undefined => {
-  for (const key of ['original', 'parent'] as const) {
-    const nested: unknown = (error as Record<string, unknown>)[key];
-    if (typeof nested === 'object' && nested !== null) {
-      const code = (nested as Record<string, unknown>).code;
-      if (typeof code === 'string') return code;
-    }
-  }
-  return undefined;
-};
 
 /**
  * Whether an initialization failure is the benign `CREATE EXTENSION` race.

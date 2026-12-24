@@ -27,6 +27,7 @@ import {
   authorizePolicy,
   policyNotFound,
 } from './policyAccess';
+import { parseStringQuery } from './queryParams';
 import { registerSystemTagRoutes } from './tagRoutes';
 
 const policiesRouter = new Router<Context>();
@@ -96,9 +97,12 @@ const listGlobalPolicies = async (args: {
 
 policiesRouter.get('/policies', async (ctx: Context) => {
   const action = 'policies:ListPolicies';
-  const userId = ctx.query.user_id as string | undefined;
-  const projectPublicId = ctx.query.project_id as string | undefined;
-  const organizationPublicId = ctx.query.organization_id as string | undefined;
+  const userId = parseStringQuery({ ctx, name: 'user_id' });
+  const projectPublicId = parseStringQuery({ ctx, name: 'project_id' });
+  const organizationPublicId = parseStringQuery({
+    ctx,
+    name: 'organization_id',
+  });
   const scope = parseEnumQuery({ ctx, name: 'scope', allowed: ['global'] });
   requireAuth(ctx);
 

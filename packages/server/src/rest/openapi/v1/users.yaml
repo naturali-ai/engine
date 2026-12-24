@@ -278,6 +278,7 @@ paths:
               required:
                 - username
                 - password
+              additionalProperties: false
               properties:
                 username:
                   type: string
@@ -293,6 +294,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserRecord'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
         '409':
           description: Users already exist
           content:
@@ -327,6 +330,7 @@ paths:
               required:
                 - username
                 - password
+              additionalProperties: false
               properties:
                 username:
                   type: string
@@ -342,6 +346,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
         '401':
           description: Invalid credentials
           content:

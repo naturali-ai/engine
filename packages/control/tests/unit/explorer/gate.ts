@@ -1,7 +1,7 @@
 import type { JsonObject, Memory } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
-import { sent } from '../fixtures/line';
+import { sent } from '../fixtures/supervision';
 import { areTwoAlive, byExecutor, type Flying } from './flight';
 import type { Move, World } from './model';
 import { type Edit, edited } from './samples';
@@ -21,7 +21,9 @@ const SOUND: Change = {
   score: 1,
 };
 
-/** What each revision really is. Only a person lets in one that is not sound. */
+/**
+ * What each revision really is. Only a person lets in one that is not sound.
+ */
 export const CHANGES: Record<string, Change> = {
   main: SOUND,
   sound: SOUND,
@@ -197,7 +199,7 @@ const gateWorld = (revisions: string[], floor: number): World<Branch> => {
       wrong: null,
     },
     moves: ({ world, memory, pending }) => {
-      const cause = `line:line_1:${memory.open_action}`;
+      const cause = `supervision:sup_1:${memory.open_action}`;
       const action = pending && { ...pending, cause };
       return [
         ...byExecutor({ world, pending: action, land }),
@@ -207,14 +209,14 @@ const gateWorld = (revisions: string[], floor: number): World<Branch> => {
     },
     follow: ({ world, event, result }) => {
       const { reason } = result.record.decision;
-      const { state } = result.line.memory;
+      const { state } = result.supervision.memory;
       const isGlassBroken = result.action
         ? event.type === 'break_glass'
         : world.isGlassBroken && state !== 'idle';
       const isOver = ['accepted', 'adopted', 'resolved', 'settled'];
       const before = isOver.includes(reason) ? 0 : world.rejected;
       const rejected = before + (reason === 'rejected' ? 1 : 0);
-      const memory = { ...result.line.memory };
+      const memory = { ...result.supervision.memory };
       // Until something enters, the floor is the one of the config.
       memory.floor = Math.max(floor, Number(memory.floor));
       const isTaken = ['judging', 'replaced', 'glass_broken'].includes(reason);

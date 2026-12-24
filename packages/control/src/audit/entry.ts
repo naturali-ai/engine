@@ -1,13 +1,13 @@
 import type { JsonObject, JsonValue } from '../json';
-import type { ObservationBody } from '../line/commits';
-import type { LineRecord, Salts } from '../line/record';
-import type { Memory, Observation, Sender } from '../line/types';
 import { compileSchema } from '../schema';
+import type { ObservationBody } from '../supervision/commitments';
+import type { Salts, SupervisionRecord } from '../supervision/record';
+import type { Memory, Observation, Sender } from '../supervision/types';
 
-/** What a line starts from, and the digest of its last record. */
+/** What a supervision starts from, and the digest of its last record. */
 export type AuditHeader = {
-  format: 'line/1';
-  line_id: string;
+  format: 'supervision/1';
+  supervision_id: string;
   created_at: string;
   kind: JsonValue;
   config: JsonValue;
@@ -30,7 +30,7 @@ export type StoredObservation = {
  * salt: a `null` is a content.
  */
 export type AuditEntry = {
-  record: LineRecord;
+  record: SupervisionRecord;
   content: {
     event_id?: string | null;
     input?: JsonValue;
@@ -67,8 +67,8 @@ const list = (items: JsonObject) => {
 };
 
 const HEADER = object({
-  format: { const: 'line/1' },
-  line_id: text,
+  format: { const: 'supervision/1' },
+  supervision_id: text,
   created_at: text,
   kind: {},
   config: {},
@@ -79,21 +79,21 @@ const HEADER = object({
 const CANDIDATE = object({
   observation_id: text,
   stream_seq: count,
-  value_commit: text,
-  observer: object({ kind: nature, commit: text }),
+  value_commitment: text,
+  observer: object({ kind: nature, commitment: text }),
   withdrawn_by: orNull('string'),
 });
 
 /** Every field the core writes, and no other. */
 const RECORD = object({
-  line_id: text,
+  supervision_id: text,
   generation: count,
   event: object(
-    { type: text, input_commit: text, cause: {} },
-    { id_commit: text }
+    { type: text, input_commitment: text, cause: {} },
+    { id_commitment: text }
   ),
   request_digest: text,
-  principal: object({ kind: nature, commit: text }),
+  principal: object({ kind: nature, commitment: text }),
   evaluated_at: text,
   versions: object({
     control: text,
@@ -116,11 +116,11 @@ const RECORD = object({
     state_from: text,
     state_to: text,
     rule_id: orNull('string'),
-    action_commit: orNull('string'),
+    action_commitment: orNull('string'),
     wake_at: orNull('string'),
   }),
   stop: { ...object({ id: text }), type: ['object', 'null'] },
-  memory_commit: text,
+  memory_commitment: text,
   prev: text,
   digest: text,
 });

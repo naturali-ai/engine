@@ -2,13 +2,14 @@
  * What a project owns, and how it is taken apart.
  *
  * `deleteProject` (in `projects.ts`) needs two answers: does anything still
- * reference this project, and — under `force=true` — in what order do those rows
- * come off. Both live here, as lists of model names rather than as one
+ * reference this project, and — under `force=true` — in what order do those
+ * rows come off. Both live here, as lists of model names rather than as one
  * hand-written `count`/`destroy` line per model, because the hand-written form
  * is what silently omitted eight models and answered `500` for any project
  * holding one.
  */
 
+import { DELETING_PROJECT_SETTING } from '@naturali/engine-postgresdb';
 import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
@@ -98,6 +99,15 @@ export const PROJECT_CASCADE_ORDER = [
   // Accounts, transfers and entries cascade at the DB level.
   'Ledger',
 
+  // Records and what they are about before the rows they point at.
+  'SupervisionRecord',
+  'SupervisionWatch',
+  'Supervision',
+  'SupervisionKindVersion',
+  'ActionStop',
+  'Observation',
+  'ObservationStream',
+
   'Generation',
   'Trace',
 
@@ -176,7 +186,9 @@ type ProjectScopedModelName = (typeof PROJECT_CASCADE_ORDER)[number];
  * `onDelete: 'CASCADE'` like Webhook/ApiKey (which stay excluded, since they
  * carry no financial meaning), but a priced event is billing history: counting
  * it forces `force=true` before the cascade can erase spend. Ledger is counted
- * for the same reason: its transfers are balances someone holds.
+ * for the same reason: its transfers are balances someone holds. So are what a
+ * supervision decided and what it read, which the database keeps from any other
+ * delete.
  *
  * AuditEntry is absent for the opposite reason — its `projectId` is nullable
  * and `ON DELETE SET NULL`, so the audit trail deliberately outlives the
@@ -205,9 +217,13 @@ export const PROJECT_COUNTED_MODELS = [
   'GuardrailEvaluation',
   'IngestionRule',
   'Ledger',
+  'Supervision',
+  'SupervisionKindVersion',
+  'ActionStop',
   'MemoryStore',
   'MetadataSchema',
   'ModelRoute',
+  'ObservationStream',
   'Orchestration',
   'OrchestrationRun',
   'Playbook',
@@ -511,6 +527,13 @@ export const forceDeleteProjectWithDependents = async (args: {
   );
 
   await db.sequelize.transaction(async (transaction) => {
+    await db.sequelize.query('SELECT set_config(:setting, :projectId, true)', {
+      replacements: {
+        setting: DELETING_PROJECT_SETTING,
+        projectId: String(projectId),
+      },
+      transaction,
+    });
     await nullifyProjectSelfReferences({
       generationIds: ids.generationIds,
       traceIds: ids.traceIds,

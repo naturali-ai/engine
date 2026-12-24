@@ -4,7 +4,8 @@
   "version": "1.0.0",
   "license": "Apache-2.0",
   "contributors": [
-    "Pedro Arantes <arantespp@gmail.com> (https://arantespp.com)"
+    "Pedro Arantes <arantespp@gmail.com> (https://arantespp.com)",
+    "Ennio Politi Lopes <enniolopes@gmail.com>"
   ],
   "repository": {
     "type": "git",

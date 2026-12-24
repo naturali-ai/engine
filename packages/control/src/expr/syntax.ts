@@ -1,4 +1,4 @@
-import { isJsonObject, type JsonValue } from '../json';
+import { isJsonObject, isText, type JsonValue } from '../json';
 import { OPERATORS } from './operators';
 
 /** Evaluated only as far as the answer needs, so they own their arguments. */
@@ -67,7 +67,7 @@ const MAX_LITERAL_LENGTH = 4096;
 const isWritable = (value: null | boolean | number | string): boolean => {
   if (typeof value === 'number') return Number.isFinite(value);
   if (typeof value !== 'string') return true;
-  return value.length <= MAX_LITERAL_LENGTH && value.isWellFormed();
+  return value.length <= MAX_LITERAL_LENGTH && isText(value);
 };
 
 /**

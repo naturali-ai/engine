@@ -30,7 +30,7 @@ An operator reads lists of at most 256 items, and a set operator compares at
 most 2^20 characters, so work and memory follow the static cost.
 
 `canonicalJson(value)` writes RFC 8785, or throws a `CanonicalJsonError` for a
-number that is not finite, malformed text, more than 64 levels or an output of
+number that is not finite, text with a lone surrogate or U+0000, more than 64 levels or an output of
 more than 2^20 characters.
 
 `checkExpression({ expression, roots })` runs at publication. It answers the
@@ -51,7 +51,7 @@ implementation to run.
 
 ## Kinds
 
-A kind is the rule of a line, as data: a state machine in the format `kind/1`.
+A kind is the rule of a supervision, as data: a state machine in the format `kind/1`.
 Each state declares how evidence leaves it (`confirm`), its deadline
 (`timeout`) and what every event decides (`on`, or `default`).
 `conformance/kinds` holds ten:
@@ -101,7 +101,7 @@ wait by the status `WAIT`, and by no other.
 That is for an exploration to find. `tests/unit/explorer` follows a kind, with a small
 model of what it controls, through every order of events until no new state
 appears. It finds with a shortest path an action with another open, or without
-evidence; a line nobody wakes, that wakes itself for ever, or from where there is no way
+evidence; a supervision nobody wakes, that wakes itself for ever, or from where there is no way
 back; and a decision that fails. It holds for that config and that model, and proves nothing
 of a host. It refuses a kind or a model where it knows that it could take one time,
 generation or reading for another. It follows a time of the domain,
@@ -117,8 +117,8 @@ A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `exclusiveMaximum`. `enum` and `const` hold scalars, and a schema holds at
 most 512, with itself. So does the schema of the memory.
 
-`validateConfig({ kind, config })` runs when a line is created. It answers the
-declared memory the line starts with, or the problems, where a schema names its
+`validateConfig({ kind, config })` runs when a supervision is created. It answers the
+declared memory the supervision starts with, or the problems, where a schema names its
 first mismatch only. A config has at most 64
 KiB, and binds every role of the kind to at least one `{ type, id }`.
 
@@ -141,18 +141,18 @@ that time is when to look again, so it reads no `event`, no `generation` and no
 `now`. A clock may also keep `now` itself in the memory, and an action may read it in
 any way.
 
-## Lines
+## Supervisions
 
-A line is a kind with a config, from `openLine` on. For each event the host asks
+A supervision is a kind with a config, from `openSupervision` on. For each event the host asks
 `eventProblems` whether it is a request to this kind and `authorize` whether the
 sender may send it, runs `inputQueries` and calls `step`.
 
-`inputQueries({ kind, line, event })` answers what to look for: the last reading
+`inputQueries({ kind, supervision, event })` answers what to look for: the last reading
 of each stream that has the `subject`, the `name`, the `revision` and one of the
 `observers`, up to 65 streams an input. An input it leaves out has no candidate.
 
-`step({ kind, line, event, candidates, seen, stop, now, salts })` answers
-`{ record, action, line }`, the last being the line for the next step. It reads no
+`step({ kind, supervision, event, candidates, seen, stop, now, salts })` answers
+`{ record, action, supervision }`, the last being the supervision for the next step. It reads no
 clock and changes no argument, so a preview is the same call. It decides by the
 first of these that answers:
 
@@ -195,13 +195,13 @@ caller write `cause`, which is in the clear.
 
 ## Audit
 
-`audit({ header, entries })` redoes the history of a line from what the host kept,
-one record at a time: it opens the line from the `header`, checks what each record
+`audit({ header, entries })` redoes the history of a supervision from what the host kept,
+one record at a time: it opens the supervision from the `header`, checks what each record
 commits to, calls `step` with the same evidence and compares the whole record. It
 answers `{ verified, diverged, unverifiable }`:
 
 - `diverged` is the first generation that does not hold, and why; the audit ends
-  there. `sequence`: out of place, of another line, or after the `close`. `chain`:
+  there. `sequence`: out of place, of another supervision, or after the `close`. `chain`:
   a digest. `input`: an evidence, an event or an action that is not the one
   committed to. `sender`: the config gives them no role to send it. `decision`,
   `memory`: the rule gives another. `record`: nothing the core writes, or observations other than those it names,
@@ -210,19 +210,19 @@ answers `{ verified, diverged, unverifiable }`:
 - `unverifiable` lists the generations an erased content keeps from being redone.
   The chain covers them, and their record still says a person decided. What is left
   of them must match its commitment, if its salt is left too, and name states,
-  events and versions of the line. Their decision is what the record says.
+  events and versions of the supervision. Their decision is what the record says.
 - `verified` is true only if every generation was redone.
 
 It proves that the rule gives these decisions for this evidence. It does not prove
 that the evidence is true, nor that the head is the one the host published: compare
-it with a head kept elsewhere. It throws for a header that is no line.
+it with a head kept elsewhere. It throws for a header that is no supervision.
 
 An export is JSON Lines: the header, then one entry a record (`AuditHeader` and
 `AuditEntry`). An absent content was erased; `null` is a content.
-`conformance/lines/restock.jsonl` is one.
+`conformance/supervisions/restock.jsonl` is one.
 
 ```
-naturali-control-audit line.jsonl
+naturali-control-audit supervision.jsonl
 ```
 
 exits with 0 if verified, 1 on a divergence, 2 if the file is no export, and 3 if the
@@ -235,7 +235,7 @@ chain holds but something was erased.
 is: without the salt, a value with few possibilities is found by trying each.
 `digestObservation` commits an observation, `commitPrincipal` who sent or observed,
 `requestDigest` a request, and `genesis` is what the first record of a
-line follows.
+supervision follows.
 
 ## Boundary
 

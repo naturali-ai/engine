@@ -37,6 +37,15 @@ const hasPassed = (deadline: Date): boolean => {
   return deadline.getTime() <= Date.now();
 };
 
+/** A read that lost to a settler answers what it wrote; a delete leaves it be. */
+const readAgain = async (doc: DocumentRow): Promise<void> => {
+  try {
+    await doc.reload();
+  } catch (error) {
+    if (await db.Document.count({ where: { id: doc.id } })) throw error;
+  }
+};
+
 const fail = async (args: {
   doc: DocumentRow;
   where: Record<string, unknown>;
@@ -52,7 +61,10 @@ const fail = async (args: {
     await emitIngestFailed({ docId: doc.id as number, error, transaction });
     return true;
   });
-  if (!failed) return false;
+  if (!failed) {
+    await readAgain(doc);
+    return false;
+  }
   await doc.reload();
   log('fail: document=%s code=%s', doc.publicId, error.code);
   return true;
@@ -82,7 +94,7 @@ export const failOverdueConversion = async (
  * `CONVERSION_TIMEOUT` while awaiting a callback, else with
  * `INGESTION_TIMEOUT` when the queue holds no item for it, as after a
  * `wait: true` request whose process stopped. Mutates `doc` in place and
- * returns whether it did.
+ * returns whether it did; one another settler failed first is read again.
  */
 export const recoverStaleDocument = async (
   doc: DocumentRow

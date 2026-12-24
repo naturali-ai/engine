@@ -30,15 +30,9 @@ const WORK = [
   },
   {
     table: 'playbook_executions',
-    columns: [
-      'status',
-      'lease_expires_at',
-      'finished_at',
-      'error',
-      'updated_at',
-    ],
+    columns: ['status', 'finished_at', 'error', 'updated_at'],
     terminal: ['completed', 'failed'],
-    end: `status = 'failed', lease_expires_at = NULL, finished_at = now(),
+    end: `status = 'failed', finished_at = now(),
   error = ${storedError({ work: `'Playbook execution ''' || public_id || ''''` })}`,
   },
   {
