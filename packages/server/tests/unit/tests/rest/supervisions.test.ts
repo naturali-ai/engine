@@ -1,5 +1,3 @@
-import { setTimeout as sleep } from 'node:timers/promises';
-
 import type { JsonObject } from '@naturali/control';
 import { db } from 'src/db';
 import { signToken } from 'src/lib/signedTokens';
@@ -801,14 +799,12 @@ describe('Supervisions', () => {
       const [busy, free] = [await fourEyes(), await fourEyes()];
       await whileHeld(busy.id, async () => {
         let isDone = false;
-        const waited = (async () => {
-          let sessions = 0;
-          while (!isDone) {
-            sessions += (await lockWaiters()).length;
-            await sleep(20);
-          }
-          return sessions;
-        })();
+        const waited = pollFor({
+          read: lockWaiters,
+          pick: ({ length }) => {
+            return length > 0 || isDone ? length : undefined;
+          },
+        });
         const [other, ...answers] = await Promise.all([
           propose(free.id),
           ...Array.from({ length: 20 }, () => {
