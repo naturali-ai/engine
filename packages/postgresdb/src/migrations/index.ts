@@ -140,6 +140,7 @@ import { ledgerTransferAllowBelowMinBalance } from './2026-12-19-ledgerTransferA
 import { queueItems } from './2026-12-22-queueItems';
 import { queueItemsContracted } from './2026-12-23-queueItemsContracted';
 import { repeatedIndexesDropped } from './2026-12-23-repeatedIndexesDropped';
+import { playbookLeaseIndexesDropped } from './2026-12-24-playbookLeaseIndexesDropped';
 import { taskDeadlineIndexesDropped } from './2026-12-24-taskDeadlineIndexesDropped';
 
 /**
@@ -303,4 +304,5 @@ export const MIGRATIONS: Migration[] = [
   queueItemsContracted,
   repeatedIndexesDropped,
   taskDeadlineIndexesDropped,
+  playbookLeaseIndexesDropped,
 ];

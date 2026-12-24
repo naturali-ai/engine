@@ -31,10 +31,6 @@ import { PlaybookCase } from './PlaybookCase';
       name: 'playbook_executions_run_id_idx',
       fields: ['executor_type', 'run_id'],
     },
-    {
-      name: 'playbook_executions_status_lease_idx',
-      fields: ['status', 'lease_expires_at'],
-    },
   ],
   hooks: {
     beforeValidate: (instance: PlaybookExecution) => {
@@ -137,13 +133,6 @@ export class PlaybookExecution extends Model {
    */
   @Column({ type: DataType.JSON, allowNull: true })
   declare onBehalfOf: Record<string, string | null> | null;
-
-  /**
-   * Until when a `running` execution a previous release claimed is known
-   * alive. Null for one the queue runs: its item holds the lease.
-   */
-  @Column({ type: DataType.DATE, allowNull: true })
-  declare leaseExpiresAt: Date | null;
 
   @Column({ type: DataType.DATE, allowNull: true })
   declare finishedAt: Date | null;
