@@ -5,7 +5,6 @@ import {
   ForeignKey,
   Model,
   Op,
-  Sequelize,
   Table,
 } from '@ttoss/postgresdb';
 
@@ -42,11 +41,9 @@ import { SupervisionKindVersion } from './SupervisionKindVersion';
       where: { closed_at: null },
     },
     {
-      name: 'supervisions_project_id_open_action_idx',
-      fields: ['project_id'],
-      where: {
-        [Op.and]: [Sequelize.literal(`memory->>'open_action' <> '0'`)],
-      },
+      name: 'supervisions_project_id_action_until_idx',
+      fields: ['project_id', 'action_until'],
+      where: { action_until: { [Op.ne]: null } },
     },
     {
       name: 'supervisions_project_id_needs_person_idx',
