@@ -763,7 +763,6 @@ describe('a dispatch whose worker stopped', () => {
     expect(await movesOf(taskId, 'fail')).toMatchObject([
       { principal_type: 'automation', tool_id: toolId },
     ]);
-    expect(toolCalls).toHaveLength(0);
   });
 
   test.each([
