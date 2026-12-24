@@ -2,6 +2,10 @@ import fs from 'node:fs';
 
 import { db } from 'src/db';
 import {
+  failOverdueConversion,
+  recoverStaleDocument,
+} from 'src/lib/documentIngestionRecovery';
+import {
   buildFileDownloadUrl,
   signFileDownloadToken,
   verifyFileDownloadToken,
@@ -951,6 +955,43 @@ describe('IngestionRules', () => {
         return docId;
       };
 
+      // The worker parks the item only after it records the deferral: until
+      // then it may still read the document and settle it itself.
+      const waitUntilParked = (docId: string): Promise<true> => {
+        return pollFor({
+          read: async () => {
+            const doc = await db.Document.findOne({
+              where: { publicId: docId },
+            });
+            return db.QueueItem.findOne({
+              where: {
+                queue: 'document_ingestion',
+                groupKey: String(doc?.id),
+                claimedAt: null,
+                failedAt: null,
+              },
+            });
+          },
+          pick: (item) => {
+            return item && item.availableAt.getTime() > Date.now()
+              ? true
+              : undefined;
+          },
+        });
+      };
+
+      const backdate = (docId: string) => {
+        // `status` must accompany `updatedAt`: a silent bulk `update()`
+        // carrying only a timestamp is a no-op, even when the row matches.
+        return db.Document.update(
+          {
+            status: 'processing',
+            updatedAt: new Date(Date.now() - 60 * 60 * 1000),
+          },
+          { where: { publicId: docId }, silent: true }
+        );
+      };
+
       const latestCallbackToken = (): string => {
         const calls = callToolSpy.mock.calls;
         const input = calls[calls.length - 1][0].input as {
@@ -1126,15 +1167,10 @@ describe('IngestionRules', () => {
       test('a stale conversion times out with CONVERSION_TIMEOUT, and a late callback then loses the race', async () => {
         const docId = await ingestPendingAudio('callback-timeout.mp3');
         const token = latestCallbackToken();
+        await waitUntilParked(docId);
 
-        // A converter that never called back. `status` must accompany
-        // `updatedAt`: a silent bulk `update()` carrying only a timestamp is a
-        // no-op, even when the row matches the `where`.
-        const stale = new Date(Date.now() - 60 * 60 * 1000);
-        await db.Document.update(
-          { status: 'processing', updatedAt: stale },
-          { where: { publicId: docId }, silent: true }
-        );
+        // A converter that never called back.
+        await backdate(docId);
 
         const res = await authenticatedTestClient(adminToken).get(
           `/api/v1/documents/${docId}/status`
@@ -1149,6 +1185,34 @@ describe('IngestionRules', () => {
           .post(`/api/v1/documents/${docId}/ingestion-callback?token=${token}`)
           .send({ text: 'Too late.' });
         expect(lateCallback.status).toBe(409);
+      });
+
+      test('a read that loses the timeout to another settler answers the failure it lost to', async () => {
+        const docId = await ingestPendingAudio('callback-timeout-race.mp3');
+        await waitUntilParked(docId);
+        await backdate(docId);
+
+        const read = await db.Document.findOne({ where: { publicId: docId } });
+        const settler = await db.Document.findOne({
+          where: { publicId: docId },
+        });
+        expect(await failOverdueConversion(settler!)).toBe(true);
+
+        expect(await recoverStaleDocument(read!)).toBe(false);
+        expect(read!.status).toBe('failed');
+        expect(read!.error).toMatchObject({ code: 'CONVERSION_TIMEOUT' });
+      });
+
+      test('a read that loses the timeout to a delete answers what it read', async () => {
+        const docId = await ingestPendingAudio('callback-timeout-delete.mp3');
+        await waitUntilParked(docId);
+        await backdate(docId);
+
+        const read = await db.Document.findOne({ where: { publicId: docId } });
+        await db.Document.destroy({ where: { publicId: docId } });
+
+        expect(await recoverStaleDocument(read!)).toBe(false);
+        expect(read!.status).toBe('processing');
       });
     });
   });
