@@ -147,7 +147,7 @@ A `channel` [formation resource](./formations.md#resource-declaration) takes the
 | `channels.delivery_failed` | An answer was resent until the channel gave up |
 | `sessions.created` | A new dialogue opened: its session names the channel and the address in `system_tags.channel` and `system_tags.address` |
 
-A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a refused turn adds `error`, a failed delivery `attempts` and `error`. `address_id` and `session_id` are null for an action that keeps neither. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
+A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a refused turn adds `error`, and a refused continuation names the message of the turn it continues, a failed delivery `attempts` and `error`. `address_id` and `session_id` are null for an action that keeps neither. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
 
 ### Kinds
 
