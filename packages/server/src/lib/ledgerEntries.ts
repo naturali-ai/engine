@@ -68,6 +68,7 @@ export const listLedgerAccountEntries = async (args: {
     where,
     order: [['id', 'DESC']],
     tiebreak: [],
+    model: db.LedgerEntry,
     query: ({ where: pageWhere, limit, order }) => {
       return db.LedgerEntry.findAll({
         where: pageWhere,

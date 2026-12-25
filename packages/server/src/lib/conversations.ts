@@ -112,6 +112,7 @@ export const listConversations = async (args: {
     },
     where: hasPolicyConstraints(where) ? where : undefined,
     order: [['createdAt', 'ASC']],
+    model: db.Conversation,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Conversation.findAll({
         where: pageWhere,
@@ -375,6 +376,7 @@ export const listConversationMessages = async (args: {
     order: [['position', direction === 'desc' ? 'DESC' : 'ASC']],
     // `position` is unique within one conversation.
     tiebreak: [],
+    model: db.ConversationMessage,
     query: ({ where, limit, order }) => {
       return db.ConversationMessage.findAll({
         where,

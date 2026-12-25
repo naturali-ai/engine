@@ -190,6 +190,7 @@ export const listPolicies = async (args: {
     },
     where: Object.keys(where).length > 0 ? where : undefined,
     order: [['createdAt', 'ASC']],
+    model: db.Policy,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Policy.findAll({
         where: pageWhere,

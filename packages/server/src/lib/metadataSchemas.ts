@@ -239,6 +239,7 @@ export const listMetadataSchemas = async (args: {
     filters: { projectIds: args.projectIds, resourceType: args.resourceType },
     where,
     order: [['createdAt', 'ASC']],
+    model: db.MetadataSchema,
     query: ({ where: pageWhere, limit, order }) => {
       return db.MetadataSchema.findAll({
         where: pageWhere,

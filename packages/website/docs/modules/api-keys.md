@@ -115,16 +115,17 @@ A request with that key for an action outside the set is `403 FORBIDDEN`, whatev
 
 ### A narrowed key stays inside its boundary
 
-Key management is self-service, so the boundary also guards the key being written. Under a key whose `policy_ids` are `[pol_A, pol_B]`:
+Key management is self-service, so the boundary also guards the key being written. A narrowed key writes a key with any policies its own cover, whatever their ids: every grant of theirs is one it holds where the written key acts. A `Deny` of its own that meets one of those grants must be carried too, by naming its policy. Under a key whose `policy_ids` are `[pol_A, pol_B]`, `pol_A` allowing `files:*` and `pol_B` denying `files:DeleteFile`:
 
-| Operation                                                                                                                                     | Behavior                                      |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| [`POST /api-keys`](/docs/api/api-keys/create-api-key) with no `policy_ids`                                                                    | Mints a key with `policy_ids: [pol_A, pol_B]` |
-| [`POST /api-keys`](/docs/api/api-keys/create-api-key) or [`PATCH /api-keys/{id}`](/docs/api/api-keys/update-api-key) with `policy_ids: [pol_A]` | Accepted                                      |
-| Either with `policy_ids: []`, or naming `pol_C`                                                                                               | `403 API_KEY_POLICY_BOUNDARY`                 |
-| [`PATCH /api-keys/{id}`](/docs/api/api-keys/update-api-key) with no `policy_ids`                                                                | Leaves the stored list unchanged              |
+| Operation                                                                                                                                                        | Behavior                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| [`POST /api-keys`](/docs/api/api-keys/create-api-key) with no `policy_ids`                                                                                       | Mints a key with `policy_ids: [pol_A, pol_B]` |
+| [`POST /api-keys`](/docs/api/api-keys/create-api-key) or [`PATCH /api-keys/{id}`](/docs/api/api-keys/update-api-key) naming a policy that allows `files:GetFile` | Accepted                                      |
+| Either with `policy_ids: []`, or naming a policy that allows `secrets:GetSecret`                                                                                 | `403 API_KEY_POLICY_BOUNDARY`                 |
+| Either with `policy_ids: [pol_A]`, which leaves out the `Deny`                                                                                                   | `403 API_KEY_POLICY_BOUNDARY`                 |
+| [`PATCH /api-keys/{id}`](/docs/api/api-keys/update-api-key) with no `policy_ids`                                                                                 | Leaves the stored list unchanged              |
 
-`meta` carries `key_policy_ids` and `requested_policy_ids`. Otherwise a narrowed key could mint a policy-less key for the same owner and act with the owner's full permissions. An `api_key` [formation](./formations.md) resource follows the same table.
+`meta` carries `key_policy_ids`, `requested_policy_ids` and `ungranted`, each grant outside the boundary. The policies are compared when the key is written: narrowing `pol_A` later does not narrow a key that names other policies. A deployment that keeps keys of its own asks the same comparison with [`POST /api/v1/iam/policy-coverage`](/docs/api/iam/check-iam-policy-coverage). Otherwise a narrowed key could mint a policy-less key for the same owner and act with the owner's full permissions. An `api_key` [formation](./formations.md) resource follows the same table.
 
 ### A project-scoped token writes no key
 

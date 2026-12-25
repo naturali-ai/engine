@@ -145,6 +145,7 @@ export const listTraces = async (args: {
     },
     where: Object.keys(where).length > 0 ? where : undefined,
     order: [['createdAt', 'DESC']],
+    model: db.Trace,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Trace.findAll({
         where: pageWhere,

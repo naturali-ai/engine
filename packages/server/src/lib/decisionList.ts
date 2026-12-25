@@ -1,4 +1,5 @@
 import createDebug from 'debug';
+import { db } from 'src/db';
 
 import type { ActorDecisionsWhere } from './decisionActors';
 import {
@@ -73,6 +74,7 @@ export const listDecisions = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.Decision,
     query: ({ where: pageWhere, limit, order }) => {
       return findDecisionRows({ where: pageWhere, limit, order });
     },

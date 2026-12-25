@@ -3,7 +3,6 @@ import {
   createApiKey,
   deleteApiKey,
   getApiKey,
-  heldKeyPolicyIds,
   updateApiKey,
 } from '../apiKeys';
 import { toOptionalString } from '../resource-inputs/normalizers';
@@ -41,12 +40,10 @@ export const apiKeysFormationModule = defineFormationModule({
     const policyIds = await boundKeyPolicyIds({
       narrowed: actor.narrowed,
       keyPolicyIds: actor.keyPolicyBoundary,
-      requestedPolicyIds: await heldKeyPolicyIds({
-        policyIds: policyPublicIds,
-        writer: actor,
-        projectId,
-        organizationId: null,
-      }),
+      policyIds: policyPublicIds,
+      writer: actor,
+      projectId,
+      organizationId: null,
       inheritWhenOmitted: true,
       onRefused: () => {
         actor.recordRefusal('api-keys:CreateApiKey');
@@ -66,12 +63,10 @@ export const apiKeysFormationModule = defineFormationModule({
     const policyIds = await boundKeyPolicyIds({
       narrowed: actor.narrowed,
       keyPolicyIds: actor.keyPolicyBoundary,
-      requestedPolicyIds: await heldKeyPolicyIds({
-        policyIds: policyPublicIds,
-        writer: actor,
-        projectId,
-        organizationId: null,
-      }),
+      policyIds: policyPublicIds,
+      writer: actor,
+      projectId,
+      organizationId: null,
       inheritWhenOmitted: false,
       onRefused: () => {
         actor.recordRefusal('api-keys:UpdateApiKey');

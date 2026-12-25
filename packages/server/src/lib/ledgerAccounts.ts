@@ -283,6 +283,7 @@ export const listLedgerAccounts = async (args: {
     where: { ledgerId: args.ledger.id },
     order: [['key', 'ASC']],
     tiebreak: [],
+    model: db.LedgerAccount,
     query: async ({ where, limit, order }) => {
       const rows = await db.LedgerAccount.findAll({ where, order, limit });
       balances = await accountBalances(rows);

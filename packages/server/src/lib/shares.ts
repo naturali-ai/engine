@@ -288,6 +288,7 @@ export const listPublishedShares = async (args: {
     filters: { projectIds: args.projectIds, resource: args.resource },
     where,
     order: [['createdAt', 'ASC']],
+    model: db.Share,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Share.findAll({
         where: pageWhere,
@@ -334,6 +335,7 @@ export const listReceivedShares = async (args: {
       ],
     },
     order: [['createdAt', 'ASC']],
+    model: db.Share,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Share.findAll({
         where: pageWhere,
@@ -374,6 +376,7 @@ export const listShareAcceptances = async (args: {
     filters: { shareId: args.shareId, statuses: args.statuses },
     where,
     order: [['createdAt', 'ASC']],
+    model: db.ShareAcceptance,
     query: ({ where: pageWhere, limit, order }) => {
       return db.ShareAcceptance.findAll({
         where: pageWhere,

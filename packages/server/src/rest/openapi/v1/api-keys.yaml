@@ -94,7 +94,7 @@ paths:
         - When the request is narrowed beyond its credential's own grant (an OAuth access token, an IAM token, an `On-Behalf-Of` assertion, or a call durable work makes under its stored authority), it returns `403 CREDENTIAL_NARROWED`: a key would outlive that narrowing.
         - When the request is authenticated with a **project-scoped API key**, the new key is confined to that same project: omitting `project_id` defaults to it, naming a different project returns `403 API_KEY_PROJECT_SCOPE`, and `project_id: null` (an unscoped key) is likewise refused. Minting an unscoped key requires an unscoped credential.
         - With `organization_id`, the key is an **organization key**: it acts on the organization's own resources and its projects, nowhere else, and manages only keys of the organization or of a project in it. Reading, updating and revoking one need `organizations:GetApiKey`, `organizations:UpdateApiKey` and `organizations:RevokeApiKey` on `srn:organization/<organization_id>/api_key/<api_key_id>`.
-        - When the request is authenticated with an **API key narrowed by `policy_ids`**, the new key stays inside that boundary: omitting `policy_ids` inherits the caller's own, a non-empty subset of them is accepted, and an empty list or any other policy returns `403 API_KEY_POLICY_BOUNDARY`.
+        - When the request is authenticated with an **API key narrowed by `policy_ids`**, the new key stays inside that boundary: omitting `policy_ids` inherits the caller's own, policies its own cover are accepted, and an empty list, a policy granting more or a list leaving out a `Deny` of its own that meets the grants returns `403 API_KEY_POLICY_BOUNDARY`.
       operationId: createApiKey
       x-raises:
         - ACTION_NOT_HELD

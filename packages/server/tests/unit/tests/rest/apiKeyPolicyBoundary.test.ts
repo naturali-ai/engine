@@ -13,6 +13,18 @@ describe('API key policy boundary', () => {
   let projectId: string;
   let readPolicyId: string;
   let otherPolicyId: string;
+  let fullPolicyId: string;
+  let denyPolicyId: string;
+
+  const createPolicy = async (
+    statement: Record<string, unknown>[]
+  ): Promise<string> => {
+    const res = await authenticatedTestClient(adminToken)
+      .post('/api/v1/policies')
+      .send({ document: { statement } });
+    expect(res.status).toBe(201);
+    return res.body.id;
+  };
 
   const mintKey = async (args: { token: string; policyIds?: string[] }) => {
     const res = await authenticatedTestClient(args.token)
@@ -35,23 +47,16 @@ describe('API key policy boundary', () => {
     userToken = setup.userToken;
     projectId = setup.projectId;
 
-    const readPolicy = await authenticatedTestClient(adminToken)
-      .post('/api/v1/policies')
-      .send({
-        document: {
-          statement: [{ effect: 'Allow', action: ['secrets:ListSecrets'] }],
-        },
-      });
-    readPolicyId = readPolicy.body.id;
-
-    const otherPolicy = await authenticatedTestClient(adminToken)
-      .post('/api/v1/policies')
-      .send({
-        document: {
-          statement: [{ effect: 'Allow', action: ['files:GetFile'] }],
-        },
-      });
-    otherPolicyId = otherPolicy.body.id;
+    readPolicyId = await createPolicy([
+      { effect: 'Allow', action: ['secrets:ListSecrets'] },
+    ]);
+    otherPolicyId = await createPolicy([
+      { effect: 'Allow', action: ['files:GetFile'] },
+    ]);
+    fullPolicyId = await createPolicy([{ effect: 'Allow', action: ['*'] }]);
+    denyPolicyId = await createPolicy([
+      { effect: 'Deny', action: ['files:DeleteFile'] },
+    ]);
   });
 
   describe('a narrowed key', () => {
@@ -125,7 +130,99 @@ describe('API key policy boundary', () => {
       expect(res.body.error.meta).toEqual({
         key_policy_ids: [readPolicyId],
         requested_policy_ids: [otherPolicyId],
+        ungranted: [
+          {
+            policy_id: otherPolicyId,
+            statement: 0,
+            action: 'files:GetFile',
+            resource: `srn:project/${projectId}`,
+          },
+        ],
       });
+    });
+
+    test('policies the caller does not carry are accepted when its own cover them', async () => {
+      const full = await mintKey({
+        token: userToken,
+        policyIds: [fullPolicyId],
+      });
+
+      const minted = await mintKey({
+        token: full.key,
+        policyIds: [readPolicyId, otherPolicyId],
+      });
+
+      expect(minted.policy_ids).toEqual([readPolicyId, otherPolicyId]);
+    });
+
+    test('a policy granting a caller of one action everything returns 403', async () => {
+      const narrowed = await mintKey({
+        token: userToken,
+        policyIds: [readPolicyId],
+      });
+
+      const res = await authenticatedTestClient(narrowed.key)
+        .post('/api/v1/api-keys')
+        .send({ name: 'Everything', policy_ids: [readPolicyId, fullPolicyId] });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('API_KEY_POLICY_BOUNDARY');
+      expect(res.body.error.meta.ungranted).toEqual([
+        {
+          policy_id: fullPolicyId,
+          statement: 0,
+          action: '*',
+          resource: `srn:project/${projectId}`,
+        },
+      ]);
+    });
+
+    test('leaving out a Deny of the caller that its grants meet returns 403', async () => {
+      const capped = await mintKey({
+        token: userToken,
+        policyIds: [fullPolicyId, denyPolicyId],
+      });
+
+      const res = await authenticatedTestClient(capped.key)
+        .post('/api/v1/api-keys')
+        .send({ name: 'Uncapped', policy_ids: [fullPolicyId] });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('API_KEY_POLICY_BOUNDARY');
+    });
+
+    test('a Deny of the caller is carried, or meets no grant', async () => {
+      const capped = await mintKey({
+        token: userToken,
+        policyIds: [fullPolicyId, denyPolicyId],
+      });
+
+      const carried = await mintKey({
+        token: capped.key,
+        policyIds: [denyPolicyId, fullPolicyId],
+      });
+      const unmet = await mintKey({
+        token: capped.key,
+        policyIds: [readPolicyId],
+      });
+
+      expect(carried.policy_ids).toEqual([denyPolicyId, fullPolicyId]);
+      expect(unmet.policy_ids).toEqual([readPolicyId]);
+    });
+
+    test('an unscoped key gives what its policies cover in every project', async () => {
+      const unscoped = await authenticatedTestClient(userToken)
+        .post('/api/v1/api-keys')
+        .send({ name: 'Unscoped', policy_ids: [fullPolicyId] });
+      expect(unscoped.status).toBe(201);
+
+      const minted = await authenticatedTestClient(unscoped.body.key)
+        .post('/api/v1/api-keys')
+        .send({ name: 'Unscoped child', policy_ids: [readPolicyId] });
+
+      expect(minted.status).toBe(201);
+      expect(minted.body.project_id).toBeNull();
+      expect(minted.body.policy_ids).toEqual([readPolicyId]);
     });
 
     test('an empty policy_ids returns 403', async () => {
@@ -193,6 +290,24 @@ describe('API key policy boundary', () => {
 
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('API_KEY_POLICY_BOUNDARY');
+    });
+
+    test('another key takes a policy the caller only covers', async () => {
+      const full = await mintKey({
+        token: userToken,
+        policyIds: [fullPolicyId],
+      });
+      const target = await mintKey({
+        token: userToken,
+        policyIds: [readPolicyId],
+      });
+
+      const res = await authenticatedTestClient(full.key)
+        .patch(`/api/v1/api-keys/${target.id}`)
+        .send({ policy_ids: [readPolicyId, otherPolicyId] });
+
+      expect(res.status).toBe(200);
+      expect(res.body.policy_ids).toEqual([readPolicyId, otherPolicyId]);
     });
 
     test('renaming leaves the boundary unchecked', async () => {
@@ -263,16 +378,9 @@ describe('API key policy boundary', () => {
     };
 
     beforeAll(async () => {
-      const deployPolicy = await authenticatedTestClient(adminToken)
-        .post('/api/v1/policies')
-        .send({
-          document: {
-            statement: [
-              { effect: 'Allow', action: ['formations:*', 'api-keys:*'] },
-            ],
-          },
-        });
-      deployPolicyId = deployPolicy.body.id;
+      deployPolicyId = await createPolicy([
+        { effect: 'Allow', action: ['formations:*', 'api-keys:*'] },
+      ]);
     });
 
     test('omitting policy_ids mints a key carrying the deployer boundary', async () => {
@@ -308,6 +416,24 @@ describe('API key policy boundary', () => {
       expect(res.body.status).not.toBe('active');
       expect(JSON.stringify(res.body)).toContain('API_KEY_POLICY_BOUNDARY');
       expect(await keyNamed('fbound-wider')).toBeUndefined();
+    });
+
+    test('a policy the deployer covers under another id is deployed', async () => {
+      const full = await mintKey({
+        token: userToken,
+        policyIds: [fullPolicyId],
+      });
+
+      const res = await deployKeyStack({
+        token: full.key,
+        name: 'fbound-covered',
+        policyIds: [otherPolicyId],
+      });
+
+      expect(res.body.status).toBe('active');
+      expect((await keyNamed('fbound-covered'))?.policy_ids).toEqual([
+        otherPolicyId,
+      ]);
     });
 
     test('an update clearing policy_ids is refused', async () => {

@@ -115,6 +115,7 @@ export const listLedgerTransfers = async (args: {
     filters: { ledger: args.ledger.publicId, account: args.account },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.LedgerTransfer,
     query: ({ where: pageWhere, limit, order }) => {
       return db.LedgerTransfer.findAll({
         where: pageWhere,

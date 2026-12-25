@@ -306,6 +306,7 @@ export const listSpendBindings = async (args: {
     filters: { organizationPublicId: args.organizationPublicId },
     where,
     order: [['createdAt', 'ASC']],
+    model: db.SpendBinding,
     query: ({ where: pageWhere, limit, order }) => {
       return db.SpendBinding.findAll({
         where: pageWhere,

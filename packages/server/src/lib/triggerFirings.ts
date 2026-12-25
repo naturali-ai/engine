@@ -183,6 +183,7 @@ export const listTriggerFirings = async (args: {
     filters: { triggerPublicId: args.triggerPublicId },
     where: args.policyWhere,
     order: [['createdAt', 'DESC']],
+    model: db.TriggerFiring,
     query: ({ where, limit, order }) => {
       return db.TriggerFiring.findAll({
         where,

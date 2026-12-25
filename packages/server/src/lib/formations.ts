@@ -310,6 +310,7 @@ export const listFormations = async (args: {
     filters: { projectIds: args.projectIds, metadata: args.metadata },
     where,
     order: [['createdAt', 'ASC']],
+    model: db.Formation,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Formation.findAll({
         where: pageWhere,
@@ -410,6 +411,7 @@ export const listFormationEvents = async (args: {
     },
     where: { formationId: formation.id as number },
     order: [['createdAt', 'ASC']],
+    model: db.FormationOperation,
     query: ({ where: pageWhere, limit, order }) => {
       return db.FormationOperation.findAll({
         where: pageWhere,

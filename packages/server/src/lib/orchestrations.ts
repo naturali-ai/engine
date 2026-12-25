@@ -447,6 +447,7 @@ export const listOrchestrations = async (args: {
       ...(args.ids ? { publicId: [...args.ids] } : {}),
     },
     order: [['createdAt', 'DESC']],
+    model: db.Orchestration,
     query: ({ where, limit, order }) => {
       return db.Orchestration.findAll({
         where,
@@ -739,6 +740,7 @@ export const listOrchestrationRuns = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.OrchestrationRun,
     query: ({ where: pageWhere, limit, order }) => {
       return db.OrchestrationRun.findAll({
         where: pageWhere,

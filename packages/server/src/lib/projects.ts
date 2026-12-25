@@ -194,6 +194,7 @@ export const listProjects = async (args: {
     filters: {},
     where,
     order: [['createdAt', 'ASC']],
+    model: db.Project,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Project.findAll({ where: pageWhere, order, limit });
     },

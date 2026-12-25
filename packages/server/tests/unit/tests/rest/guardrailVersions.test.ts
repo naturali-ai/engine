@@ -221,6 +221,26 @@ describe('Guardrail versions', () => {
       expect(typeof res.body.next_cursor).toBe('string');
     });
 
+    test('refuses a cursor whose version key is not an integer', async () => {
+      const first = await authenticatedTestClient(userToken).get(
+        `/api/v1/guardrails/${listedId}/versions?limit=1`
+      );
+      const payload = JSON.parse(
+        Buffer.from(first.body.next_cursor, 'base64url').toString('utf8')
+      );
+      payload.k[0] = 'two';
+
+      const res = await authenticatedTestClient(userToken)
+        .get(`/api/v1/guardrails/${listedId}/versions`)
+        .query({
+          limit: 1,
+          cursor: Buffer.from(JSON.stringify(payload)).toString('base64url'),
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('INVALID_CURSOR');
+    });
+
     test('unknown guardrail returns 404', async () => {
       const res = await authenticatedTestClient(userToken).get(
         '/api/v1/guardrails/guard_missing/versions'

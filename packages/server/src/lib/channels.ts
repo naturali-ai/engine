@@ -259,6 +259,7 @@ export const listChannels = (args: {
     filters: { projectIds: args.projectIds },
     where: { ...projectScopeWhere(args), ...args.policyWhere },
     order: [['createdAt', 'DESC']],
+    model: db.Channel,
     query: ({ where, limit, order }) => {
       return db.Channel.findAll({
         where,

@@ -29,6 +29,7 @@ export const listUsers = async (args?: { limit?: number; cursor?: string }) => {
     filters: {},
     where: undefined,
     order: [['createdAt', 'ASC']],
+    model: db.User,
     query: ({ where, limit, order }) => {
       return db.User.findAll({ where, order, limit });
     },

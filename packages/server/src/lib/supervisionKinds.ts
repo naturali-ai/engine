@@ -73,6 +73,7 @@ export const listSupervisionKinds = async (args: {
       ...(key === undefined ? {} : { key }),
     },
     order: [['createdAt', 'DESC']],
+    model: db.SupervisionKindVersion,
     query: ({ where, limit: rows, order }) => {
       return db.SupervisionKindVersion.findAll({
         where,

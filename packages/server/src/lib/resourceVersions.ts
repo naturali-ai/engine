@@ -258,6 +258,7 @@ const makeVersionReads = <TMappedVersion, TMappedResource>(
       // share a `createdAt`, and a non-deterministic page boundary in
       // history is worse than useless.
       order: [['version', 'DESC']],
+      model: store.versionModel(),
       query: ({ where, limit, order }) => {
         return store.versionModel().findAll({
           where,

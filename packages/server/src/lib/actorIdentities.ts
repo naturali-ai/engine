@@ -27,6 +27,7 @@ export const listActorIdentities = async (args: {
     where: { actorId: actor.id as number },
     order: [['createdAt', 'ASC']],
     tiebreak: ['id'],
+    model: db.ActorIdentity,
     query: ({ where, limit, order }) => {
       return db.ActorIdentity.findAll({ where, order, limit });
     },

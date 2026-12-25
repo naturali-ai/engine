@@ -470,7 +470,7 @@ export const ERROR_CODES = {
   API_KEY_POLICY_BOUNDARY: {
     httpStatus: 403,
     description:
-      'The credential is an API key narrowed by `policy_ids`, and the request would write an API key outside that boundary: no `policy_ids`, an empty list, or a policy the credential does not carry. A narrowed key may only mint or update keys whose `policy_ids` are a non-empty subset of its own. The error meta reports `key_policy_ids` and `requested_policy_ids`.',
+      'The credential is an API key narrowed by `policy_ids`, and the request would write an API key outside that boundary: an empty list, a policy granting what those of the credential do not hold, or a list leaving out a `Deny` of theirs that meets its grants. The error meta reports `key_policy_ids`, `requested_policy_ids` and `ungranted`, each grant outside the boundary: `policy_id`, `statement` index, `action` and `resource`.',
   },
   POLICY_GRANT_NOT_HELD: {
     httpStatus: 403,
