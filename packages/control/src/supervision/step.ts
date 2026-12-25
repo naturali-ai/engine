@@ -6,7 +6,7 @@ import type { Kind } from '../kind/types';
 import { compileSchema, type Mismatch } from '../schema';
 import { requireTimes } from '../time';
 import { decide, type Decision } from './decide';
-import { DataFailure } from './failure';
+import { DataFailure, FAILED } from './failure';
 import { type ResolvedInput, resolveInputs, scopeOfInputs } from './inputs';
 import { type Salts, type SupervisionRecord, writeRecord } from './record';
 import type { Observation, Seen, Supervision, SupervisionEvent } from './types';
@@ -114,7 +114,7 @@ export type StepResult = {
 
 /** What the host checks before it asks. Skipping it is a defect of the host. */
 const requireRequest = (args: StepArgs): void => {
-  const { kind, supervision, event, candidates, now } = args;
+  const { kind, supervision, event, candidates, seen, now } = args;
   const [problem] = eventProblems({ kind, ...event });
   if (problem) throw new RangeError(`${problem.at} ${problem.message}`.trim());
   if (event.type === CLOSE && supervision.memory.open_action !== 0) {
@@ -128,6 +128,14 @@ const requireRequest = (args: StepArgs): void => {
     );
     if (streams.size < observations.length) {
       throw new RangeError(`the input "${name}" has two readings of a stream`);
+    }
+    for (const { stream_id, stream_seq } of observations) {
+      // `seen` may lack a stream: a host watches only so many.
+      if (stream_seq > (own(seen, stream_id) ?? stream_seq)) {
+        throw new RangeError(
+          `the input "${name}" has a reading past what was seen of its stream`
+        );
+      }
     }
   }
   requireTimes([
@@ -154,7 +162,7 @@ const closing = (supervision: Supervision): Decision => {
 
 const failing = (supervision: Supervision, failure: DataFailure): Decision => {
   return {
-    status: 'CONTROL_INVALID',
+    status: FAILED,
     reason: failure.reason,
     rule_id: failure.rule_id,
     effect: 'keeps',
@@ -178,24 +186,18 @@ const evaluateEvent = (
     now,
     generation: supervision.generation + 1,
   };
-  try {
-    const isStopped = stop !== null;
-    const decision = decide({ kind, supervision, type, scope, now, isStopped });
-    const wake_at = wakeAt({
-      kind,
-      config: supervision.config,
-      before: supervision.memory,
-      memory: decision.memory,
-      inputs,
-      scope,
-      now,
-    });
-    return { decision, wake_at };
-  } catch (error) {
-    if (!(error instanceof DataFailure)) throw error;
-    // The host keeps the deadline the supervision had.
-    return { decision: failing(supervision, error), wake_at: null };
-  }
+  const isStopped = stop !== null;
+  const decisionOf = (): Decision => {
+    try {
+      return decide({ kind, supervision, type, scope, now, isStopped });
+    } catch (error) {
+      if (!(error instanceof DataFailure)) throw error;
+      return failing(supervision, error);
+    }
+  };
+  const decision = decisionOf();
+  const wake_at = wakeAt({ kind, supervision, decision, inputs, scope, now });
+  return { decision, wake_at };
 };
 
 /**

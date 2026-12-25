@@ -15,7 +15,8 @@ export const clockOf = (kind: Kind): string | undefined => {
 
 /**
  * All that may change what the clock decides in a state, or what it remembers.
- * An action is no part: a row that acts does so the first time it is true.
+ * An action that fails is apart, in `clockActions`: any other is decided the
+ * first time its row is true.
  */
 export const clockReads = (args: {
   kind: Kind;
@@ -24,19 +25,21 @@ export const clockReads = (args: {
 }): Read[] => {
   const { kind, state, clock } = args;
   const placed = handlerIn({ kind, state, event: clock });
+  if (!placed) return [];
+  const { at: place, handler } = placed;
+  const { refuse, rows } = handler;
   const conditionsOf = (at: string, rows: { when: JsonValue }[] = []) => {
     return rows.map(({ when }, index) => {
       return { at: `${at}/${index}/when`, expression: when };
     });
   };
-  const { refuse, rows = [] } = placed?.handler ?? {};
   return [
     ...conditionsOf(
       `/machine/states/${state}/confirm/${clock}`,
       own(kind.machine.states[state].confirm, clock)
     ),
-    ...conditionsOf(`${placed?.at}/refuse`, refuse),
-    ...conditionsOf(`${placed?.at}/rows`, rows),
+    ...conditionsOf(`${place}/refuse`, refuse),
+    ...conditionsOf(`${place}/rows`, rows),
     ...rows.flatMap(({ set }, index) => {
       return Object.entries(set ?? {})
         .filter(([, expression]) => {
@@ -44,10 +47,24 @@ export const clockReads = (args: {
           return !isNow(expression);
         })
         .map(([key, expression]) => {
-          return { at: `${placed?.at}/rows/${index}/set/${key}`, expression };
+          return { at: `${place}/rows/${index}/set/${key}`, expression };
         });
     }),
   ];
+};
+
+/** Where the action of a row fails, time may mend it. */
+export const clockActions = (args: {
+  kind: Kind;
+  state: string;
+  clock: string;
+}): JsonValue[] => {
+  const { kind, state, clock } = args;
+  const placed = handlerIn({ kind, state, event: clock });
+  if (!placed) return [];
+  return placed.handler.rows.flatMap(({ action }) => {
+    return Object.values(action ?? {});
+  });
 };
 
 /** What time changes and nobody knows when would be seen late. */

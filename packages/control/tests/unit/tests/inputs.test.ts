@@ -1,4 +1,9 @@
-import { type JsonValue, type Observation, type Supervision } from 'src/index';
+import {
+  type JsonValue,
+  type Observation,
+  step,
+  type Supervision,
+} from 'src/index';
 
 import {
   accepted,
@@ -18,7 +23,9 @@ import {
   reading,
   restock,
   run,
+  SALTS,
   start,
+  tick,
 } from '../fixtures/supervision';
 
 describe('inputs', () => {
@@ -153,6 +160,25 @@ describe('inputs', () => {
         deadline: null,
         candidates: [],
       },
+    ]);
+  });
+
+  test('a reading of another revision is no candidate, though the host finds it', () => {
+    const { record } = step({
+      kind: REVISIONED,
+      supervision: start({
+        kind: REVISIONED,
+        config: { ...RESTOCK_CONFIG, sha: 'a' },
+      }),
+      event: tick,
+      candidates: { level: [{ ...level(9, 2), revision: 'b' }] },
+      seen: { stream_m: 1 },
+      stop: null,
+      now: at(10),
+      salts: SALTS,
+    });
+    expect(record.inputs).toMatchObject([
+      { status: 'missing', candidates: [] },
     ]);
   });
 

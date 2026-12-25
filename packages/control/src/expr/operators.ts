@@ -130,6 +130,8 @@ const canonicalIdentity = (value: JsonValue): string => {
  */
 const identityOf = (keys?: JsonValue) => {
   const names = keys === undefined ? undefined : asList(keys).map(asText);
+  // By no key every item is the same, and a difference would be empty.
+  if (names?.length === 0) throw mismatch('at least one key');
   let written = 0;
   return (item: JsonValue) => {
     const compared =

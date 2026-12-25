@@ -7,6 +7,9 @@ type FailureReason =
   | 'memory_invalid'
   | 'memory_too_large';
 
+/** The status of a decision that the data made impossible. */
+export const FAILED = 'CONTROL_INVALID';
+
 /**
  * The data gives no decision. It becomes a record, and never reaches the host.
  */
