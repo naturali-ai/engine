@@ -1046,8 +1046,13 @@
     },
     "OBSERVATION_OUT_OF_ORDER": {
       "http_status": 409,
-      "hint": "Drop the reading: a later one is recorded. An observer that sends several readings of one `subject` and `name` sends them in the order they were measured.",
-      "routes": []
+      "hint": "Drop the reading: a later one stands. If that one is wrong, withdraw it with POST /api/v1/observations and send this one again. An observer that sends several readings of one `subject` and `name` sends them in the order they were measured.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/observations"
+        }
+      ]
     },
     "OBSERVATION_WITHDRAW_FORBIDDEN": {
       "http_status": 403,
@@ -1056,7 +1061,7 @@
     },
     "OBSERVATION_WITHDRAW_INVALID": {
       "http_status": 409,
-      "hint": "List the readings of that `subject` and `name` with GET /api/v1/observations, and withdraw the last one or record a new one.",
+      "hint": "List the readings of that `subject` and `name` with GET /api/v1/observations, and withdraw the last one not withdrawn, or record a new one.",
       "routes": [
         {
           "method": "GET",

@@ -32,6 +32,20 @@ const MAX_STREAMS = 65;
  */
 export const MAX_SEEN = 2048;
 
+const lastWhere = (revision: string): string => {
+  return `(SELECT * FROM observations
+            WHERE stream_id = stream.id AND withdraws_id IS NULL
+              AND ${revision}
+            ORDER BY stream_seq DESC LIMIT 1)`;
+};
+
+/**
+ * The last reading of `stream` that `asked` takes. One condition for both cases
+ * would use the index of neither, and read the stream back to the revision.
+ */
+const LAST = `${lastWhere('asked.revision IS NULL')}
+  UNION ALL ${lastWhere('revision = asked.revision')}`;
+
 /**
  * Of each input, the last reading of each stream whose last one is by who may
  * observe it: the core filters again, but nobody else may crowd them out.
@@ -49,12 +63,7 @@ const READINGS = `
            'identity', reading.observer_identity) AS observer
     FROM asked CROSS JOIN LATERAL (
       SELECT stream.*, last.id AS last_id
-        FROM observation_streams stream CROSS JOIN LATERAL (
-          SELECT * FROM observations
-           WHERE stream_id = stream.id AND withdraws_id IS NULL
-             AND (asked.revision IS NULL OR revision = asked.revision)
-           ORDER BY stream_seq DESC LIMIT 1
-        ) last
+        FROM observation_streams stream CROSS JOIN LATERAL (${LAST}) last
        WHERE stream.project_id = :projectId
          AND stream.subject = asked.subject AND stream.name = asked.name
          AND (asked.causation IS NULL OR last.causation = asked.causation)

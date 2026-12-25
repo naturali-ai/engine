@@ -19,7 +19,14 @@ type StreamFilter = {
   observerIdentity?: string;
 };
 
-const buildIncludes = (stream: StreamFilter = {}) => {
+/**
+ * A filter of the streams names the projects too, as their index begins with
+ * it. With no filter it would only mislead the planner about a small project.
+ */
+const buildIncludes = (
+  args: { stream?: StreamFilter; projectIds?: ProjectScope } = {}
+) => {
+  const { stream = {}, projectIds } = args;
   const filtered = Object.keys(stream).length > 0;
   return [
     { model: db.Project, as: 'project' },
@@ -27,7 +34,9 @@ const buildIncludes = (stream: StreamFilter = {}) => {
       model: db.ObservationStream,
       as: 'stream',
       required: true,
-      ...(filtered ? { where: stream } : {}),
+      ...(filtered
+        ? { where: { ...stream, ...projectScopeWhere({ projectIds }) } }
+        : {}),
     },
     { model: db.Observation, as: 'withdraws', attributes: ['publicId'] },
     { model: db.Observation, as: 'withdrawnBy', attributes: ['publicId'] },
@@ -151,7 +160,7 @@ export const listObservations = async (args: {
     query: ({ where, limit, order }) => {
       return db.Observation.findAll({
         where,
-        include: buildIncludes(stream),
+        include: buildIncludes({ stream, projectIds }),
         order,
         limit,
       });

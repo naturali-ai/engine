@@ -51,10 +51,8 @@ export const previewEvent = async (
     );
     const current = await db.Supervision.findByPk(id, { transaction });
     if (!current) throw supervisionNotFound(publicId);
-    const { generation: expectedGeneration } = current;
-    const sent = { ...args, expectedGeneration };
-    assertEvent(sent);
-    assertAccepted({ ...sent, current });
+    assertEvent(args);
+    assertAccepted({ ...args, current });
     const { result } = await decide({
       ...args,
       current,

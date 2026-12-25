@@ -475,12 +475,12 @@ paths:
           $ref: './errors.yaml#/components/responses/NotFound'
         '409':
           description: >-
-            Another event is being decided (`SUPERVISION_BUSY`: send the same
-            one again), the supervision changed after `expected_generation`
-            (`SUPERVISION_STALE`), the `id` names another request
-            (`SUPERVISION_EVENT_REUSED`), the supervision is closed
-            (`SUPERVISION_CLOSED`) or cannot be while an action is open
-            (`SUPERVISION_INTERVENTION_OPEN`), or the clock went back
+            Another event is being decided or a stop is being made
+            (`SUPERVISION_BUSY`: send the same one again), the supervision
+            changed after `expected_generation` (`SUPERVISION_STALE`), the `id`
+            names another request (`SUPERVISION_EVENT_REUSED`), the supervision
+            is closed (`SUPERVISION_CLOSED`) or cannot be while an action is
+            open (`SUPERVISION_INTERVENTION_OPEN`), or the clock went back
             (`SUPERVISION_CLOCK_REGRESSED`). Nothing is recorded.
           content:
             application/json:
@@ -515,7 +515,6 @@ paths:
         - SUPERVISION_CLOSED
         - SUPERVISION_INTERVENTION_OPEN
         - SUPERVISION_ROLE_FORBIDDEN
-        - SUPERVISION_STALE
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: supervisions:PreviewSupervisionEvent
@@ -746,16 +745,21 @@ paths:
         Stops every new action of the project's supervisions, from when it
         answers. They go on deciding, and what would act is recorded as `HELD`.
         Several stops may be active, each with its own release, and one is
-        enough to hold. What an executor already started is not undone.
+        enough to hold. What an executor already started is not undone. The
+        same idempotency key with the same request answers the stop it already
+        made (`200`), as it is now, and makes no other.
       operationId: createActionStop
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - IDEMPOTENCY_KEY_REUSED
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: supervisions:CreateActionStop
       x-iam-resource-type: action_stop
+      parameters:
+        - $ref: './idempotency.yaml#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -763,6 +767,12 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateActionStopRequest'
       responses:
+        '200':
+          description: The stop the key already made, released or not
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionStop'
         '201':
           description: Actions stopped
           content:
@@ -778,6 +788,14 @@ paths:
         '404':
           description: >-
             The project is being deleted (`RESOURCE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            The idempotency key names another request
+            (`IDEMPOTENCY_KEY_REUSED`). Nothing is stopped.
           content:
             application/json:
               schema:
@@ -1552,6 +1570,15 @@ components:
           maxLength: 1024
           description: Why, for whoever decides to release it.
           example: The supplier feed is sending wrong prices
+        idempotency_key:
+          type: string
+          maxLength: 255
+          description: >-
+            The request's deduplication key, of whoever sends it in this
+            project: the same key with the same request, by the same
+            credential, answers the stop it made (`200`); otherwise it is
+            `409 IDEMPOTENCY_KEY_REUSED`.
+          example: wrong-prices-2026-12-24
     ActionStop:
       type: object
       required:
