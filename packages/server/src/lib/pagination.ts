@@ -101,6 +101,14 @@ const encodeCursor = (payload: CursorPayload): string => {
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
 };
 
+/**
+ * Postgres has no year 0 and the query layer writes no BC suffix, so a date
+ * before year 1 fails in the query; JavaScript's ceiling is below Postgres's.
+ */
+const isStorableDate = (date: Date): boolean => {
+  return !Number.isNaN(date.getTime()) && date.getUTCFullYear() >= 1;
+};
+
 const isCursorValue = (value: unknown): value is CursorValue => {
   if (['string', 'number', 'boolean'].includes(typeof value)) return true;
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -110,7 +118,7 @@ const isCursorValue = (value: unknown): value is CursorValue => {
   return (
     Object.keys(value).length === 1 &&
     typeof iso === 'string' &&
-    !Number.isNaN(Date.parse(iso))
+    isStorableDate(new Date(iso))
   );
 };
 

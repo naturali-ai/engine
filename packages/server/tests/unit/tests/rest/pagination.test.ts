@@ -220,6 +220,8 @@ describe('list pagination', () => {
         { key: 0, value: 'not-a-date' },
         { key: 0, value: 5 },
         { key: 0, value: true },
+        { key: 0, value: { d: '-000001-01-01T00:00:00Z' } },
+        { key: 0, value: { d: '0000-12-31T00:00:00Z' } },
         { key: 1, value: 5 },
         { key: 1, value: false },
       ])('refuses key $key as $value', async ({ key, value }) => {
