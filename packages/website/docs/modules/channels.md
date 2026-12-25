@@ -87,6 +87,7 @@ An accepted message is always answered, deliberately left unanswered, or failed 
 2. It is given to what answers it. A message whose agent keeps a dialogue takes its place in the conversation: an [address](./addresses.md), its thread and the agent.
 3. A conversation runs one turn at a time. What arrives during a turn is answered after it, and messages one author left waiting get one turn.
 4. The answer is stored with the session message it carries, then sent, split where it is longer than the provider takes. One the provider does not take is resent up to 3 times, waiting 1, 4 and 16 seconds, or as long as the provider asks; one asking for more than a minute, or refused for good, ends the resends.
+5. An answer replies to the latest message its turn answered. A message gets a second answer only when its turn asked for an [approval](./deciders.md#approvals): what the turn said while it waited, then what the approval leads to, both replying to that message. A turn that waited on a client's tool outputs past its deadline gets the error line, then the answer if the outputs come later.
 
 Work a stopped server left is taken over by another:
 
@@ -146,7 +147,7 @@ A `channel` [formation resource](./formations.md#resource-declaration) takes the
 | `channels.delivery_failed` | An answer was resent until the channel gave up |
 | `sessions.created` | A new dialogue opened: its session names the channel and the address in `system_tags.channel` and `system_tags.address` |
 
-A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a refused turn adds `error`, a failed delivery `attempts` and `error`. `address_id` and `session_id` are null for an action that keeps neither. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
+A channel event's `data` is the channel as [`GET /channels/{channel_id}`](/docs/api/channels/get-channel) answers it, plus `surface`, `address_id`, `session_id` and the provider's `message_id`; a refused turn adds `error`, and a refused continuation names the message of the turn it continues, a failed delivery `attempts` and `error`. `address_id` and `session_id` are null for an action that keeps neither. A subscriber needs `channels:GetChannel` on the channel. The event holds no text of the message: reading that takes the permission on its [session](./sessions.md).
 
 ### Kinds
 

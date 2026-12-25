@@ -53,6 +53,17 @@ type DrainArgs = {
   onSettled?: (args: { item: QueueItem }) => void;
 };
 
+/** What a claim keeps: none once the stop began, given back unrun. */
+const keptUnlessStopping = async (items: QueueItem[]): Promise<QueueItem[]> => {
+  if (!stopping) return items;
+  await Promise.all(
+    items.map((item) => {
+      return releaseItem({ item });
+    })
+  );
+  return [];
+};
+
 const claimBatch = async (args: DrainArgs): Promise<Held[]> => {
   const { queue } = args;
   const consumer = consumerOf(queue);
@@ -64,8 +75,9 @@ const claimBatch = async (args: DrainArgs): Promise<Held[]> => {
   });
   reserved.set(queue.name, claiming + limit);
   try {
-    const items = await claimItems({ queue, limit, now: args.now });
+    const claimed = await claimItems({ queue, limit, now: args.now });
     consumer.onPolled?.({ at: (args.now ?? new Date()).getTime() });
+    const items = await keptUnlessStopping(claimed);
     const batch = items.map((item) => {
       return { consumer, item };
     });

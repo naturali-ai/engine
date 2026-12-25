@@ -6,6 +6,7 @@ import createDebug from 'debug';
 
 import { errorCodeOf } from './lib/databaseErrorCode';
 import { loggableError } from './lib/loggableError';
+import { installSealedColumns } from './lib/sealedColumns';
 import { installTaskSearchIndex } from './lib/taskSearchIndex';
 import { syncSchemaGivingWay } from './schemaSync';
 
@@ -185,6 +186,7 @@ export const initializeDatabase = async (app: App) => {
   }
 
   installTaskSearchIndex();
+  installSealedColumns();
   app.context.db = db;
 
   return db;

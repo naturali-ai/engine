@@ -33,6 +33,7 @@ import {
   resolveWriteProjectId,
 } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { compileChildList } from './readPolicy';
 import { requireAllowed } from './resourceAccess';
 import { resourcePins } from './resourcePins';
@@ -327,7 +328,7 @@ triggersRouter.post('/triggers/:trigger_id/fire', async (ctx: Context) => {
 triggersRouter.get('/trigger-firings', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const triggerPublicId = ctx.query.trigger_id as string | undefined;
+  const triggerPublicId = parseStringQuery({ ctx, name: 'trigger_id' });
   if (!triggerPublicId) {
     throw new DomainError('VALIDATION_FAILED', 'trigger_id is required.');
   }

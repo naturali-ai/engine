@@ -105,17 +105,14 @@ const start = async (args: {
   });
 };
 
-const abandonment = (args: {
-  item: QueueItem;
-  firing: FiringRow;
-}): StoredError => {
-  const { firing, item } = args;
+const abandonment = (args: { item: QueueItem }): StoredError => {
+  const { item } = args;
   return {
     code: 'TRIGGER_FIRING_ABANDONED',
     message: item.effectStarted
       ? 'Firing was interrupted after its target started and before a result was recorded: it may or may not have taken effect, and it was not started again.'
       : `Firing was interrupted ${item.failures} times before its target started.`,
-    meta: { attempts: firing.attempts, target_started: item.effectStarted },
+    meta: { target_started: item.effectStarted },
   };
 };
 
@@ -139,7 +136,7 @@ registerQueue({
         await settleFiring({
           firing,
           outcome: {
-            error: interrupted ? abandonment({ item, firing }) : error,
+            error: interrupted ? abandonment({ item }) : error,
           },
         });
       },

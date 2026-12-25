@@ -218,6 +218,7 @@ paths:
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - FORMATION_DEPLOY_INTERRUPTED
         - FORMATION_DEPLOY_IN_PROGRESS
         - FORMATION_INVALID_METADATA
         - FORMATION_INVALID_PARAMETERS
@@ -612,10 +613,14 @@ paths:
 
         A formation whose deploy is still running (`status` `creating` or
         `updating`) refuses the update with `409 FORMATION_DEPLOY_IN_PROGRESS`
-        and the running deploy goes on unchanged.
+        and the running deploy goes on unchanged. A deploy whose process stopped
+        holds the formation only until its operation goes unrenewed for the
+        lease period: the next update fails that operation with
+        `FORMATION_DEPLOY_INTERRUPTED` and deploys.
       operationId: updateFormation
       x-raises:
         - FORBIDDEN
+        - FORMATION_DEPLOY_INTERRUPTED
         - FORMATION_DEPLOY_IN_PROGRESS
         - FORMATION_INVALID_METADATA
         - FORMATION_INVALID_PARAMETERS

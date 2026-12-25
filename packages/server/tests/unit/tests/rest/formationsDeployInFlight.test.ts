@@ -1,3 +1,4 @@
+import { db } from 'src/db';
 import {
   registerFormationResourceTypes,
   unregisterFormationResourceTypes,
@@ -9,6 +10,7 @@ import {
   startFakeFormationHandler,
   TEST_CHANNEL_ACTIONS,
 } from '../../fixtures/formationHandler';
+import { pollFor } from '../../fixtures/poll';
 import { authenticatedTestClient } from '../../testClient';
 
 // The handler holds the first deploy's response, so the second request lands
@@ -95,6 +97,7 @@ beforeAll(async () => {
       'formations:UpdateFormation',
       'formations:GetFormation',
       'formations:ListFormations',
+      'formations:ListFormationEvents',
       ...TEST_CHANNEL_ACTIONS,
     ],
     createNoPermUser: false,
@@ -206,5 +209,186 @@ describe('POST /api/v1/formations/apply', () => {
 
     expect(next.status).toBe(200);
     expect(next.body.status).toBe('active');
+  });
+});
+
+type OperationWire = {
+  operation_type: string;
+  status: string;
+  error: { code: string } | null;
+  updated_at: string;
+};
+
+const operationsOf = async (formationId: string): Promise<OperationWire[]> => {
+  const res = await authenticatedTestClient(userToken).get(
+    `/api/v1/formations/${formationId}/events`
+  );
+  expect(res.status).toBe(200);
+  return res.body.data as OperationWire[];
+};
+
+const backdateOperations = async (args: { formationId: string }) => {
+  // Raw SQL: Sequelize stamps the current time over an explicit `updatedAt`.
+  await db.sequelize.query(
+    `UPDATE formation_operations SET updated_at = now() - interval '1 day'
+     WHERE status = 'running' AND formation_id =
+       (SELECT id FROM formations WHERE public_id = :formationId)`,
+    { replacements: { formationId: args.formationId } }
+  );
+};
+
+/** Leaves the formation as a deploy whose process died mid-run leaves it. */
+const strandDeploy = async (args: {
+  formationId: string;
+  status: 'creating' | 'updating';
+}) => {
+  const formation = await db.Formation.findOne({
+    where: { publicId: args.formationId },
+  });
+  if (!formation) throw new Error(`formation ${args.formationId} not found`);
+  await formation.update({ status: args.status });
+  await db.FormationOperation.create({
+    formationId: formation.id as number,
+    operationType: args.status === 'creating' ? 'create' : 'update',
+    status: 'running',
+    events: null,
+    plan: null,
+    error: null,
+  });
+  await backdateOperations({ formationId: args.formationId });
+};
+
+const appliedStranded = async (status: 'creating' | 'updating') => {
+  const name = nextName();
+  expect((await apply({ name, kind: 'first' })).status).toBe(201);
+  const formationId = await formationIdByName(name);
+  await strandDeploy({ formationId, status });
+  handler.reset();
+  return { name, formationId };
+};
+
+describe('a deploy whose process died', () => {
+  test('a stranded update accepts the next update, which ends as it says', async () => {
+    const { formationId } = await appliedStranded('updating');
+
+    const res = await put({ formationId, kind: 'second' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('active');
+    expect(res.body.template.resources.Chan.properties.kind).toBe('second');
+    const operations = await operationsOf(formationId);
+    expect(
+      operations.map((operation) => {
+        return [operation.status, operation.error?.code ?? null];
+      })
+    ).toEqual([
+      ['completed', null],
+      ['failed', 'FORMATION_DEPLOY_INTERRUPTED'],
+      ['completed', null],
+    ]);
+  });
+
+  test('a stranded create accepts the next apply, which ends as it says', async () => {
+    const { name, formationId } = await appliedStranded('creating');
+
+    const res = await apply({ name, kind: 'second' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.id).toBe(formationId);
+    expect(res.body.status).toBe('active');
+    expect(res.body.template.resources.Chan.properties.kind).toBe('second');
+  });
+
+  test('the deploy that took it over holds it against the next one', async () => {
+    const { formationId } = await appliedStranded('updating');
+
+    const { first: updated, second } = await whileInFlight({
+      first: put({ formationId, kind: 'second' }),
+      second: () => {
+        return put({ formationId, kind: 'third' });
+      },
+    });
+
+    expectInFlight({ res: second, status: 'updating' });
+    expect(updated.status).toBe(200);
+    expect(updated.body.template.resources.Chan.properties.kind).toBe('second');
+  });
+});
+
+describe('a deploy that runs past the lease period', () => {
+  const ttl = process.env.FORMATION_DEPLOY_LEASE_TTL_MS;
+
+  beforeEach(() => {
+    process.env.FORMATION_DEPLOY_LEASE_TTL_MS = '1500';
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    if (ttl === undefined) delete process.env.FORMATION_DEPLOY_LEASE_TTL_MS;
+    else process.env.FORMATION_DEPLOY_LEASE_TTL_MS = ttl;
+  });
+
+  test('a renewal that fails does not stop the deploy', async () => {
+    const name = nextName();
+    expect((await apply({ name, kind: 'first' })).status).toBe(201);
+    const formationId = await formationIdByName(name);
+    handler.reset();
+
+    const { first: updated, second } = await whileInFlight({
+      first: put({ formationId, kind: 'second' }),
+      second: async () => {
+        // Installed once the claim is done, so the only update it meets is a renewal.
+        const renewal = jest
+          .spyOn(db.FormationOperation, 'update')
+          .mockRejectedValueOnce(new Error('database is down'));
+        await pollFor({
+          read: () => {
+            return renewal.mock.calls.length;
+          },
+          pick: (calls) => {
+            return calls > 0 ? calls : undefined;
+          },
+        });
+        return put({ formationId, kind: 'third' });
+      },
+    });
+
+    expectInFlight({ res: second, status: 'updating' });
+    expect(updated.status).toBe(200);
+    expect(updated.body.status).toBe('active');
+    expect(updated.body.template.resources.Chan.properties.kind).toBe('second');
+  });
+
+  test('renews its operation and stays protected by the 409', async () => {
+    const name = nextName();
+    expect((await apply({ name, kind: 'first' })).status).toBe(201);
+    const formationId = await formationIdByName(name);
+    handler.reset();
+
+    const { first: updated, second } = await whileInFlight({
+      first: put({ formationId, kind: 'second' }),
+      second: async () => {
+        await backdateOperations({ formationId });
+        const since = Date.now();
+        await pollFor({
+          read: () => {
+            return operationsOf(formationId);
+          },
+          pick: (operations) => {
+            return operations.find((operation) => {
+              return (
+                operation.status === 'running' &&
+                new Date(operation.updated_at).getTime() >= since - 60_000
+              );
+            });
+          },
+        });
+        return put({ formationId, kind: 'third' });
+      },
+    });
+
+    expectInFlight({ res: second, status: 'updating' });
+    expect(updated.status).toBe(200);
+    expect(updated.body.template.resources.Chan.properties.kind).toBe('second');
   });
 });

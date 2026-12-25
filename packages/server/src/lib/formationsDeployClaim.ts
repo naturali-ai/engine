@@ -1,45 +1,176 @@
-import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 import { db } from 'src/db';
 
 import { DomainError, notFound } from '../errors';
+import type { Transaction } from './dbTransaction';
+import { buildFormationError } from './formationsTypes';
+import { durationFromEnv, holdLease } from './leases';
+import { loggableError } from './loggableError';
 
 const log = createDebug('naturali-engine:formationsDeployClaim');
+
+type FormationRow = InstanceType<(typeof db)['Formation']>;
+type OperationRow = InstanceType<(typeof db)['FormationOperation']>;
 
 /** The statuses a deploy holds while it runs; another deploy waits them out. */
 const IN_FLIGHT_STATUSES = ['creating', 'updating'];
 
 /**
- * Moves the formation to `updating` unless a deploy holds it. One conditional
- * UPDATE both checks and writes, so two concurrent claims cannot both pass.
+ * How long a running operation counts as live unrenewed. Its `updatedAt` is
+ * the lease: the deploying process rewrites it three times per period, so a
+ * row older than this was left by a process that died.
  */
-export const claimFormationUpdate = async (args: {
-  formation: InstanceType<(typeof db)['Formation']>;
-}): Promise<void> => {
-  const { formation } = args;
-  const [claimed] = await db.Formation.update(
-    { status: 'updating' },
+export const formationDeployLeaseTtlMs = (): number => {
+  return durationFromEnv({
+    name: 'FORMATION_DEPLOY_LEASE_TTL_MS',
+    fallbackMs: 120_000,
+  });
+};
+
+const leaseCutoff = (): Date => {
+  return new Date(Date.now() - formationDeployLeaseTtlMs());
+};
+
+const openOperation = (args: {
+  formationId: number;
+  operationType: 'create' | 'update';
+  transaction: Transaction;
+}): Promise<OperationRow> => {
+  return db.FormationOperation.create(
     {
-      where: {
-        id: formation.id as number,
-        status: { [Op.notIn]: [...IN_FLIGHT_STATUSES, 'deleted'] },
+      formationId: args.formationId,
+      operationType: args.operationType,
+      status: 'running',
+      events: null,
+      plan: null,
+      error: null,
+    },
+    { transaction: args.transaction }
+  );
+};
+
+/**
+ * Creates the formation in `creating` with the operation that deploys it, in
+ * one transaction, so no claim ever sees the status without its operation.
+ */
+export const openFormationCreate = async (args: {
+  values: Pick<
+    FormationRow,
+    'projectId' | 'name' | 'template' | 'outputs' | 'metadata'
+  >;
+}): Promise<{ formation: FormationRow; operation: OperationRow }> => {
+  return db.sequelize.transaction(async (transaction) => {
+    const formation = await db.Formation.create(
+      { ...args.values, status: 'creating' },
+      { transaction }
+    );
+    const operation = await openOperation({
+      formationId: formation.id as number,
+      operationType: 'create',
+      transaction,
+    });
+    return { formation, operation };
+  });
+};
+
+/** Fails the running operations whose lease lapsed; whether a live one is left. */
+const settleDeadOperations = async (args: {
+  formationId: number;
+  transaction: Transaction;
+}): Promise<boolean> => {
+  const cutoff = leaseCutoff();
+  const running = await db.FormationOperation.findAll({
+    where: { formationId: args.formationId, status: 'running' },
+    transaction: args.transaction,
+  });
+  const dead = running.filter((operation) => {
+    return operation.updatedAt <= cutoff;
+  });
+  for (const operation of dead) {
+    await operation.update(
+      {
+        status: 'failed',
+        error: buildFormationError({
+          code: 'FORMATION_DEPLOY_INTERRUPTED',
+          message:
+            'The process running this deploy stopped before it settled; the next deploy took the formation over.',
+        }),
       },
-    }
-  );
-  await formation.reload();
-  log(
-    'claimFormationUpdate: formationId=%s claimed=%d status=%s',
-    formation.publicId,
-    claimed,
-    formation.status
-  );
-  if (claimed === 1) return;
-  if (IN_FLIGHT_STATUSES.includes(formation.status)) {
-    throw new DomainError(
-      'FORMATION_DEPLOY_IN_PROGRESS',
-      `Formation '${formation.publicId}' is ${formation.status}; wait for that deploy to settle.`,
-      { status: formation.status }
+      { transaction: args.transaction }
     );
   }
-  throw notFound({ noun: 'Formation', id: formation.publicId });
+  return dead.length < running.length;
+};
+
+/**
+ * Moves the formation to `updating` and opens the operation that deploys it,
+ * unless a live deploy holds it. A status no live operation stands behind was
+ * left by a process that died: its operations fail and the claim proceeds.
+ * The formation row lock serializes concurrent claims.
+ */
+export const claimFormationUpdate = async (args: {
+  formation: FormationRow;
+}): Promise<OperationRow> => {
+  const { formation } = args;
+  const formationId = formation.id as number;
+  const operation = await db.sequelize.transaction(async (transaction) => {
+    const locked = await db.Formation.findByPk(formationId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!locked || locked.status === 'deleted') {
+      throw notFound({ noun: 'Formation', id: formation.publicId });
+    }
+    const held = await settleDeadOperations({ formationId, transaction });
+    if (held && IN_FLIGHT_STATUSES.includes(locked.status)) {
+      throw new DomainError(
+        'FORMATION_DEPLOY_IN_PROGRESS',
+        `Formation '${formation.publicId}' is ${locked.status}; wait for that deploy to settle.`,
+        { status: locked.status }
+      );
+    }
+    await locked.update({ status: 'updating' }, { transaction });
+    return openOperation({ formationId, operationType: 'update', transaction });
+  });
+  await formation.reload();
+  log(
+    'claimFormationUpdate: formationId=%s operationId=%s',
+    formation.publicId,
+    operation.publicId
+  );
+  return operation;
+};
+
+const renewOperation = async (operation: OperationRow): Promise<boolean> => {
+  // Sequelize stamps `updatedAt` on every write, so rewriting the status renews.
+  const [renewed] = await db.FormationOperation.update(
+    { status: 'running' },
+    { where: { id: operation.id as number, status: 'running' } }
+  );
+  return renewed > 0;
+};
+
+/** Runs `deploy` while renewing the lease of the operation that holds it. */
+export const holdingFormationDeploy = async <T>(args: {
+  operation: OperationRow;
+  deploy: () => Promise<T>;
+}): Promise<T> => {
+  const lease = holdLease({
+    intervalMs: formationDeployLeaseTtlMs() / 3,
+    renew: () => {
+      return renewOperation(args.operation);
+    },
+    onError: (error) => {
+      log(
+        'holdingFormationDeploy: renew failed operationId=%s %o',
+        args.operation.publicId,
+        loggableError(error)
+      );
+    },
+  });
+  try {
+    return await args.deploy();
+  } finally {
+    lease.release();
+  }
 };

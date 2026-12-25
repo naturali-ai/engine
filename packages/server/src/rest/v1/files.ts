@@ -19,6 +19,7 @@ import { registerFileAccessRoutes } from './fileAccessRoutes';
 import { parsePagination, requireAuth } from './helpers';
 import { resolveListScope } from './listScope';
 import { resolvePathWriteProjectId } from './pathWriteAccess';
+import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
 import { readBodySystemTags } from './tagRoutes';
 
@@ -61,7 +62,7 @@ const filesRouter = new Router<Context>();
 filesRouter.get('/files', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const pathPrefix = (ctx.query as Record<string, string>).path_prefix;
+  const pathPrefix = parseStringQuery({ ctx, name: 'path_prefix' });
   const tags = readTagQuery(ctx.query.tags);
   const { limit, cursor } = parsePagination(ctx);
 

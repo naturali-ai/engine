@@ -19,6 +19,7 @@ import { setAuditResourceHint } from 'src/middleware/audit';
 
 import { parsePagination, requireAuth } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
 import { authorizeResource } from './resourceAccess';
 import { resourcePins } from './resourcePins';
@@ -88,7 +89,7 @@ const splitBody = <A extends Partial<ActionFields>>(
 
 channelRoutesRouter.get('/channel-routes', async (ctx: Context) => {
   requireAuth(ctx);
-  const channelId = ctx.query.channel_id as string | undefined;
+  const channelId = parseStringQuery({ ctx, name: 'channel_id' });
   if (channelId) {
     const channel = await channelRecords.findByPublicId({ id: channelId });
     const { projectPublicId } = await authorizeOnChannel({

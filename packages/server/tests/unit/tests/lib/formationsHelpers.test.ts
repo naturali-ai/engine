@@ -162,6 +162,12 @@ describe('formationsHelpers', () => {
       }).toThrow('Unresolved srn: Pending');
     });
 
+    test('is unresolved without an SRN lookup', () => {
+      expect(() => {
+        return resolveRefs({ srn: 'MyAgent' }, resolvedIds);
+      }).toThrow('Unresolved srn: MyAgent');
+    });
+
     test('is a dependency, like a ref', () => {
       expect(collectRefs({ resource: [{ srn: 'MyAgent' }] })).toEqual([
         'MyAgent',
@@ -349,6 +355,7 @@ describe('formationsHelpers', () => {
       const map = new Map<string, string>();
       expect(resolveParamExpressions('literal', map)).toBe('literal');
       expect(resolveParamExpressions(7, map)).toBe(7);
+      expect(resolveParamExpressions(null, map)).toBeNull();
     });
 
     test('resolves an unresolved param to undefined (use previous value)', () => {
@@ -650,6 +657,63 @@ describe('formationsHelpers', () => {
       );
     });
 
+    test('reads as a create when not told it is an update', () => {
+      const template: FormationTemplate = {
+        resources: {
+          A: { type: 'agents', properties: { name: { param: 'agentName' } } },
+        },
+        parameters: { agentName: { use_previous_value: true } },
+      };
+      expect(getMissingParams(template)).toEqual(['agentName']);
+    });
+
+    test('an update still needs a param not declared use_previous_value', () => {
+      const template: FormationTemplate = {
+        resources: {
+          A: { type: 'agents', properties: { name: { param: 'agentName' } } },
+        },
+        parameters: { agentName: {} },
+      };
+      expect(getMissingParams(template, undefined, true)).toEqual([
+        'agentName',
+      ]);
+    });
+
+    test.each([
+      ['a template with no parameters', undefined],
+      ['a template declaring another', { other: {} }],
+    ])('reports an undeclared param of %s', (_label, parameters) => {
+      const template: FormationTemplate = {
+        resources: {
+          A: { type: 'agents', properties: { name: { param: 'agentName' } } },
+        },
+        parameters,
+      };
+      expect(getMissingParams(template, undefined, false)).toEqual([
+        'agentName',
+      ]);
+      expect(getMissingParams(template, undefined, true)).toEqual([
+        'agentName',
+      ]);
+    });
+
+    test.each<[string, Partial<FormationTemplate>]>([
+      ['outputs', { outputs: { Stage: { param: 'stage' } } }],
+      [
+        'conditions',
+        { conditions: { IsProd: { equals: [{ param: 'stage' }, 'prod'] } } },
+      ],
+    ])('reports a param used only in %s', (_section, section) => {
+      const template: FormationTemplate = {
+        resources: {
+          A: { type: 'memory_store', properties: { name: 'm' } },
+        },
+        parameters: { stage: {} },
+        ...section,
+      };
+      expect(getMissingParams(template)).toEqual(['stage']);
+    });
+
     test('reports a param used only in top-level metadata', () => {
       const template: FormationTemplate = {
         resources: {
@@ -720,6 +784,14 @@ describe('formationsHelpers', () => {
       expect(buildAuditableParameters({ template, previous: null })).toEqual({
         a: 'x',
       });
+    });
+
+    test('returns null when no declared parameter has a value to record', () => {
+      const template: FormationTemplate = {
+        resources: {},
+        parameters: { keep: { use_previous_value: true } },
+      };
+      expect(buildAuditableParameters({ template, previous: null })).toBeNull();
     });
 
     test('never carries over a parameter not declared use_previous_value', () => {
@@ -822,6 +894,56 @@ describe('formationsHelpers', () => {
       expect(graph.get('B')?.has('A')).toBe(true);
     });
 
+    test('detects a ref_attr dependency', () => {
+      const template: FormationTemplate = {
+        resources: {
+          A: { type: 'agents', properties: {} },
+          B: { type: 'tool', properties: { url: { ref_attr: 'A.name' } } },
+        },
+      };
+      expect(buildDependencyGraph(template).get('B')).toEqual(new Set(['A']));
+    });
+
+    test('a malformed ref_attr names no dependency', () => {
+      const template: FormationTemplate = {
+        resources: {
+          A: { type: 'agents', properties: {} },
+          B: { type: 'tool', properties: { url: { ref_attr: 'A' } } },
+        },
+      };
+      expect(buildDependencyGraph(template).get('B')).toEqual(new Set());
+    });
+
+    test('a sub token naming a parameter is no dependency', () => {
+      const template: FormationTemplate = {
+        parameters: { stage: {} },
+        resources: {
+          A: { type: 'agents', properties: { name: { sub: 'a-${stage}' } } },
+        },
+      };
+      expect(buildDependencyGraph(template).get('A')).toEqual(new Set());
+    });
+
+    test('dependsOn: false keeps only what the properties read', () => {
+      const template: FormationTemplate = {
+        resources: {
+          A: { type: 'agents', properties: {} },
+          B: { type: 'agents', properties: {} },
+          C: {
+            type: 'actors',
+            properties: { agent_id: { ref: 'A' } },
+            depends_on: ['B'],
+          },
+        },
+      };
+      expect(buildDependencyGraph(template).get('C')).toEqual(
+        new Set(['A', 'B'])
+      );
+      expect(
+        buildDependencyGraph(template, { dependsOn: false }).get('C')
+      ).toEqual(new Set(['A']));
+    });
+
     test('ignores self-references', () => {
       const template: FormationTemplate = {
         resources: {
@@ -914,8 +1036,7 @@ describe('formationsHelpers', () => {
       });
     });
 
-    // A template deployed into one project could name another
-    // project's resource, and the lookup resolved it on the public id alone.
+    // A public id alone never resolves: the lookup is scoped to the project.
     test('lookupActorInternalId refuses an actor in another project', async () => {
       const otherProject = await db.Project.create({
         name: 'Lookup Other Project',

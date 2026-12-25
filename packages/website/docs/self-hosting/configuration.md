@@ -148,6 +148,17 @@ constraint owns the index.
 | `NATURALI_ENGINE_OPENAPI_DOCUMENT_PATH` | `/api/v1/openapi.json` | The path a `hint` names the OpenAPI document at, set apart from `NATURALI_ENGINE_ROUTE_PREFIX`                                                                                                                                                                                                                                                                                                                                                                                |
 | `NATURALI_ENGINE_ERROR_HINTS_CONFIG`    | —                      | Path to a JSON file `{ "hints": { "<CODE>": "<hint>" }, "omit_meta": { "<CODE>": ["<key>"] } }`. A `hints` entry replaces the runtime's hint for that code; a route in it is written `{{PATCH /agents/{agent_id}}}`, relative to the prefix, and the OpenAPI document `{{openapi_document}}`. An `omit_meta` entry leaves those keys out of that code's `meta` on every surface. A code the runtime does not define, an empty hint or an empty key list fails boot |
 | `ACTOR_TOKEN_AUDIENCE`       | `NATURALI_ENGINE_BASE_URL` | The `aud` an [actor access token](../modules/actor-tokens.md#calling-the-api-as-the-actor) must name to authenticate; behind a gateway that relays actor tokens, the gateway's public URL |
+| `BACKGROUND_STOP_GRACE_MS`   | `20000`                | How long, in milliseconds, background work already running gets to finish after `SIGTERM` or `SIGINT` before it goes back to its queue for another process |
+
+On `SIGTERM` or `SIGINT` a process claims no new background work, gives what is
+running `BACKGROUND_STOP_GRACE_MS` to finish, then gives back what is left and
+exits. A [generation](../modules/generations.md#lifecycle) whose model was
+already called is never repeated, so one cut by the stop fails with
+`GENERATION_INTERRUPTED`: set the grace above your longest turn, and the
+orchestrator's stop timeout (ECS `StopTimeout`, Kubernetes
+`terminationGracePeriodSeconds`; 30 s by default) about 10 s above the grace,
+for releasing items and storing audit entries. Any non-positive-integer value
+falls back to the default.
 
 ### Header Prefix
 
@@ -235,7 +246,7 @@ A `message` or `meta` that quotes what another party wrote (a tool target's body
 | ------------------------ | -------- | ----------------------------------------------------------------- |
 | `SECRETS_ENCRYPTION_KEY` | **Yes**  | 64-character hex string (32 bytes) used to encrypt stored secrets |
 
-Also encrypts [webhook](../modules/webhooks.md) and [trigger](../modules/triggers.md) signing secrets at rest. If lost, outbound webhook delivery and inbound webhook-trigger signature verification fail until each affected secret is rotated and subscribers receive the new value.
+Also encrypts [webhook](../modules/webhooks.md) and [trigger](../modules/triggers.md) signing secrets at rest, and every stored [`tool_context`](../advanced/tool-context.md#where-it-is-accepted) with the authority of the work that carries one. If lost, outbound webhook delivery and inbound webhook-trigger signature verification fail until each affected secret is rotated and subscribers receive the new value.
 
 Generate a key:
 
@@ -415,6 +426,7 @@ Change `EMBEDDING_MODEL` and `EMBEDDING_DIMENSIONS` together. Dimensions may not
 | Variable                          | Default   | Description                                                                                                                                                                                                                   |
 | --------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `FORMATION_RESOURCE_TYPES_CONFIG` | _(unset)_ | Path to a JSON file that registers [custom resource types](../modules/formations.md#custom-resource-types) and [disables built-in ones](../modules/formations.md#disabling-a-built-in-type). Unset serves every built-in type |
+| `FORMATION_DEPLOY_LEASE_TTL_MS`   | `120000`  | How long a running deploy holds its formation unrenewed; the deploying process renews it three times per period, and the next update or apply [takes over](../modules/formations.md#one-deploy-at-a-time) a deploy past it |
 
 Read once at boot; any problem in the file fails the boot. Shape and checks: [Formations configuration](../modules/formations.md#configuration).
 
