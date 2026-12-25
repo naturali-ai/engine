@@ -229,6 +229,25 @@ describe('validateKind', () => {
     );
   });
 
+  test('takes a schema of 512 schemas, names and values, and no more', () => {
+    const listing = (length: number) => {
+      const values = Array.from({ length: 250 }, () => {
+        return 1;
+      });
+      const properties = { a: { enum: values }, b: { enum: values } };
+      const rest = { enum: values.slice(0, length) };
+      const schema = { type: 'object', properties: { ...properties, rest } };
+      return change({
+        kind: 'restock',
+        set: { '/events/settle/input': schema },
+      });
+    };
+    // Four schemas, and the values they list.
+    const at = '/events/settle/input';
+    expect(found(listing(8))).not.toContainEqual({ code: 'too_costly', at });
+    expect(found(listing(9))).toContainEqual({ code: 'too_costly', at });
+  });
+
   test('counts the names and the values a schema lists', () => {
     const names = Array.from({ length: 200 }, (_, index) => {
       return `n${index}`;
