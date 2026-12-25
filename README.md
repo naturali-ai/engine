@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./packages/website/static/img/brand/readme-banner.jpg" alt="naturali engine: open-source engine for AI agents, Apache-2.0" width="100%">
+  <img src="./packages/website/static/img/brand/readme-banner.jpg" alt="naturali engine: ship the product, not the plumbing. Open-source engine for AI agents, Apache-2.0" width="100%">
 </p>
 
 # naturali engine
