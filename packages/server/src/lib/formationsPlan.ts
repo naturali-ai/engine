@@ -4,6 +4,7 @@ import {
   collectApplyAuthorizationRequests,
   collectAuthorizationDenials,
 } from './formationsAuthorization';
+import { findUnchangedResources } from './formationsChange';
 import { deployedResourceOf } from './formationsComparison';
 import { applyFormationConditions } from './formationsConditions';
 import { buildDependencyGraph, topologicalSort } from './formationsHelpers';
@@ -116,6 +117,15 @@ export const planFormation = async (args: {
     requests: await collectApplyAuthorizationRequests({
       template,
       existingResources,
+      unchanged: deployedFormation
+        ? await findUnchangedResources({
+            formation: deployedFormation,
+            template: args.template,
+            parameters: args.parameters,
+            existingResources,
+            projectPublicId: args.projectPublicId,
+          })
+        : new Set(),
     }),
   });
 

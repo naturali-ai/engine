@@ -5,10 +5,6 @@ import { emptyPage, type Page, paginatedList } from 'src/lib/pagination';
 
 import { DomainError, notFound } from '../errors';
 import { applyFormationTemplate } from './formationsApply';
-import {
-  assertResourceActionsAuthorized,
-  collectApplyAuthorizationRequests,
-} from './formationsAuthorization';
 import { applyFormationConditions } from './formationsConditions';
 import {
   claimFormationUpdate,
@@ -35,6 +31,10 @@ import {
   type PlanResult,
   planResultToWire,
 } from './formationsTypes';
+import {
+  authorizeFormationApply,
+  authorizeFormationUpdate,
+} from './formationsUpdateAuthorization';
 import { orderedHasMany, type ResourceIncludes } from './modelIncludes';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
@@ -229,15 +229,14 @@ export const createFormation = async (args: {
   );
   // Before the formation row exists: a refusal must leave nothing behind, not a
   // `failed` stack the caller then has to clean up.
-  await assertResourceActionsAuthorized({
+  const assertUpdateAsked = await authorizeFormationApply({
     authorize: args.authorize,
-    requests: await collectApplyAuthorizationRequests({
-      template: applyFormationConditions({
-        template: args.template,
-        parameters: args.parameters,
-      }).template,
-      existingResources: [],
-    }),
+    template: applyFormationConditions({
+      template: args.template,
+      parameters: args.parameters,
+    }).template,
+    existingResources: [],
+    unchanged: new Set(),
   });
 
   // The unique index is the one name check, so a create racing another for
@@ -271,6 +270,7 @@ export const createFormation = async (args: {
         actor: args.actor,
         operation,
         parameters: args.parameters,
+        assertUpdateAsked,
       });
     },
   });
@@ -357,16 +357,10 @@ export const updateFormation = async (args: {
 
   // Ahead of the claim and the operation row, so a refused update
   // leaves the stack exactly as it was.
-  await assertResourceActionsAuthorized({
-    authorize: args.authorize,
-    requests: await collectApplyAuthorizationRequests({
-      template: applyFormationConditions({
-        template: args.template,
-        parameters: args.parameters,
-        previous: formation.resolvedParameters,
-      }).template,
-      existingResources,
-    }),
+  const assertUpdateAsked = await authorizeFormationUpdate({
+    ...args,
+    formation,
+    existingResources,
   });
 
   const operation = await claimFormationUpdate({ formation });
@@ -388,6 +382,7 @@ export const updateFormation = async (args: {
         actor: args.actor,
         operation,
         parameters: args.parameters,
+        assertUpdateAsked,
       });
     },
   });

@@ -4,21 +4,17 @@ import type { db } from 'src/db';
 
 import { isObjectRecord } from './formation-modules/formationSpecLoader';
 import { isOrphanedResource } from './formationsApplyHelpers';
-import {
-  type DeployedResource,
+import { changeSinceLastApplied } from './formationsChange';
+import type {
+  DeployedResource,
   propertyComparisonFor,
 } from './formationsComparison';
 import { resolveParamExpressions, resolveRefs } from './formationsHelpers';
 import {
   driftedFrom,
-  mergeWithPrevious,
   normalizeDeclaredProperties,
 } from './formationsProperties';
-import {
-  clearablePropertiesOf,
-  getFormationModule,
-  ownAppliedProperties,
-} from './formationsRegistry';
+import { getFormationModule } from './formationsRegistry';
 import {
   maskNoEchoProperties,
   noEchoPropertiesOf,
@@ -195,26 +191,19 @@ export const planResourceChange = async (args: {
     };
   }
 
-  const lastApplied = ownAppliedProperties({
-    resourceType: decl.type,
-    lastApplied: lastAppliedProperties,
-  });
-  const comparison = propertyComparisonFor({
-    declared: { type: decl.type, properties: resolvedProperties },
-    deployed: args.deployed,
-  });
   // The verdict apply takes, from the same inputs: live state never decides
   // the action, so the plan previews what the deploy does.
   const {
     merged: desired,
     changed,
     changedPaths,
-  } = mergeWithPrevious({
-    resolved: resolvedProperties,
     lastApplied,
-    clearable: clearablePropertiesOf(decl.type),
-    uncleared: 'keep',
     comparison,
+  } = changeSinceLastApplied({
+    resourceType: decl.type,
+    resolvedProperties,
+    lastAppliedProperties,
+    deployed: args.deployed,
   });
   const live = await readLive({
     resourceType: decl.type,

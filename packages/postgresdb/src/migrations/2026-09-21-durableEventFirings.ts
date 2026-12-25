@@ -5,7 +5,7 @@ import { defineMigration } from '@ttoss/postgresdb';
  * matched: `idempotency_key` so a redelivered event cannot run a target twice,
  * `causation_chain` so a firing run outside the emitting request still knows
  * the cycle it is part of. `attempts` and `lease_expires_at` come with them;
- * no model names them.
+ * no model names them, and `2026-12-25-trigger-firing-lease-dropped` drops them.
  *
  * `sync` creates missing tables and never alters an existing one, so these are
  * a migration, applied once `idempotency_key` exists. Every column is nullable

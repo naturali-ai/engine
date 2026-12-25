@@ -372,6 +372,7 @@ const dependenciesOf = (args: {
   logicalId: string;
   decl: FormationTemplate['resources'][string];
   logicalIds: Set<string>;
+  dependsOn: boolean;
 }): Set<string> => {
   const { decl, logicalIds } = args;
   const named = [
@@ -384,7 +385,7 @@ const dependenciesOf = (args: {
     ...collectSubTokens(decl.properties).filter((token) => {
       return logicalIds.has(token);
     }),
-    ...(decl.depends_on ?? []),
+    ...(args.dependsOn ? (decl.depends_on ?? []) : []),
   ];
   return new Set(
     named.filter((dep) => {
@@ -393,13 +394,18 @@ const dependenciesOf = (args: {
   );
 };
 
+/** `dependsOn: false` keeps only the resources a declaration's properties read. */
 export const buildDependencyGraph = (
-  template: FormationTemplate
+  template: FormationTemplate,
+  { dependsOn }: { dependsOn: boolean } = { dependsOn: true }
 ): Map<string, Set<string>> => {
   const logicalIds = new Set(Object.keys(template.resources));
   return new Map(
     Object.entries(template.resources).map(([logicalId, decl]) => {
-      return [logicalId, dependenciesOf({ logicalId, decl, logicalIds })];
+      return [
+        logicalId,
+        dependenciesOf({ logicalId, decl, logicalIds, dependsOn }),
+      ];
     })
   );
 };
