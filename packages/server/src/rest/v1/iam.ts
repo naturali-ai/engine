@@ -9,6 +9,7 @@ import {
   assertAttachableAction,
   attachPolicies,
 } from 'src/lib/policyAttachments';
+import { checkPolicyCoverage } from 'src/lib/policyBoundary';
 import { revokePrincipal } from 'src/lib/principalRevocations';
 import { projectSrn } from 'src/lib/srnNames';
 import { isReservedPrefixKey } from 'src/lib/toolContext';
@@ -23,6 +24,7 @@ import {
   requireAuth,
   resolveWriteProjectId,
 } from './helpers';
+import { authorizeNamedPolicyRead } from './policyAccess';
 
 const iamRouter = new Router<Context>();
 
@@ -53,6 +55,24 @@ iamRouter.post('/iam/check', async (ctx: Context) => {
     resource: body.resource,
     tags: body.context?.tags,
     keys: body.context?.keys,
+  });
+  discardAuthorizationChecks(ctx);
+});
+
+/**
+ * @openapi
+ * Managed via packages/server/src/rest/openapi/v1/iam.yaml
+ */
+iamRouter.post('/iam/policy-coverage', async (ctx: Context) => {
+  requireAuth(ctx);
+  const body = ctx.request.body as Record<string, unknown>;
+  ctx.body = await checkPolicyCoverage({
+    holderPolicyIds: body.holder_policy_ids,
+    policyIds: body.policy_ids,
+    projectId: body.project_id,
+    authorizeRead: (policyId) => {
+      return authorizeNamedPolicyRead({ ctx, policyId });
+    },
   });
   discardAuthorizationChecks(ctx);
 });
