@@ -89,7 +89,8 @@ describe('Supervision kinds', () => {
       );
       const { status, body } = await get(`/supervision-kinds/${id}`);
       expect(status).toBe(200);
-      expect(body).toMatchObject({ digest: digest(content), content });
+      expect(body.digest).toBe(digest(content));
+      expect(body.content).toEqual(content);
     }
   );
 
