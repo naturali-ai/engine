@@ -8,7 +8,7 @@ import {
   isPublicOperation,
   matchOpenApiPath,
 } from '../lib/openapiSpec';
-import { validateRequestBody } from '../lib/requestValidation';
+import { readObjectBody, validateRequestBody } from '../lib/requestValidation';
 
 const log = createDebug('naturali-engine:strictFields');
 
@@ -18,7 +18,8 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH']);
 
 /**
  * Routes that must stay lenient even though they have a property-based request
- * schema. Keyed by `<METHOD> <OpenAPI path template>`.
+ * schema: their fields are not checked, but the body is still an object.
+ * Keyed by `<METHOD> <OpenAPI path template>`.
  *
  * These are the intentional exclusions from the strict-field-validation PRD:
  * LLM passthrough endpoints that legitimately accept extra sampling params,
@@ -116,25 +117,30 @@ const validateQueryParams = (ctx: Context): void => {
   );
 };
 
-/** The route template whose body schema the request is held to, if any. */
-const templateToValidate = (ctx: Context): string | null => {
+/**
+ * What the request body is held to: the route template's schema, only the
+ * object shape on an opt-out route, or nothing.
+ */
+type BodyCheck = { template: string; fields: boolean } | null;
+
+const bodyCheckOf = (ctx: Context): BodyCheck => {
   if (!MUTATING_METHODS.has(ctx.method) || !ctx.path.startsWith('/api/v1')) {
     return null;
   }
   const template = matchOpenApiPath({ path: ctx.path });
   if (!template) return null;
   if (isPublicOperation({ method: ctx.method, path: template })) {
-    return template;
+    return { template, fields: true };
   }
   const body: unknown = ctx.request?.body;
   if (!ctx.authUser || !(isPlainObject(body) || Array.isArray(body))) {
     return null;
   }
   if (STRICT_FIELDS_OPT_OUT.has(`${ctx.method} ${template}`)) {
-    log('skip opt-out: %s %s', ctx.method, template);
-    return null;
+    log('skip fields of opt-out: %s %s', ctx.method, template);
+    return { template, fields: false };
   }
-  return template;
+  return { template, fields: true };
 };
 
 /**
@@ -156,13 +162,15 @@ const templateToValidate = (ctx: Context): string | null => {
 export const strictFieldsMiddleware = async (ctx: Context, next: Next) => {
   validateQueryParams(ctx);
 
-  const template = templateToValidate(ctx);
-  if (template) {
+  const check = bodyCheckOf(ctx);
+  if (check?.fields) {
     validateRequestBody({
       method: ctx.method,
-      path: template,
+      path: check.template,
       body: ctx.request?.body,
     });
+  } else if (check) {
+    readObjectBody(ctx.request?.body);
   }
 
   await next();

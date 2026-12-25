@@ -177,6 +177,32 @@ describe('strictFieldsMiddleware', () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
+  test.each([...STRICT_FIELDS_OPT_OUT])(
+    'an opt-out route still refuses a body that is a list (%s)',
+    async (route) => {
+      const [method, path] = route.split(' ');
+      const { next, thrown } = await run(
+        makeCtx({ method, path, body: ['a'], authUser })
+      );
+
+      expect(next).not.toHaveBeenCalled();
+      expect((thrown as { code?: string }).code).toBe('VALIDATION_FAILED');
+    }
+  );
+
+  test.each([...STRICT_FIELDS_OPT_OUT])(
+    'an opt-out route reads an empty list as an empty body (%s)',
+    async (route) => {
+      const [method, path] = route.split(' ');
+      const { next, thrown } = await run(
+        makeCtx({ method, path, body: [], authUser })
+      );
+
+      expect(thrown).toBeUndefined();
+      expect(next).toHaveBeenCalledTimes(1);
+    }
+  );
+
   test('skips routes with no property-based body schema (tags map)', async () => {
     const ctx = makeCtx({
       method: 'PUT',
