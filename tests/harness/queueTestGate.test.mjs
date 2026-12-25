@@ -7,7 +7,7 @@ import {
   pullNumberFromQueueRef,
   runQueueGate,
   testedTreeArtifact,
-} from '../../scripts/queueTestGate.mjs';
+} from '../../.github/scripts/queueTestGate.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname;
 const PR_WORKFLOW = readFileSync(`${ROOT}.github/workflows/pr.yml`, 'utf-8');
@@ -138,6 +138,13 @@ describe('pr.yml wiring', () => {
       /name: tested-tree-\$\{\{ steps\.tree\.outputs\.tree \}\}/
     );
     assert.equal(testedTreeArtifact({ tree: 'abc' }), 'tested-tree-abc');
+  });
+
+  test('the gate runs from the directory a code owner approves', () => {
+    assert.match(
+      jobBlock('changes'),
+      /^ {8}run: node \.github\/scripts\/queueTestGate\.mjs$/m
+    );
   });
 
   test('outside the queue no job passed', () => {

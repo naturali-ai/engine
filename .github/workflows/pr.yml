@@ -22,7 +22,7 @@ jobs:
       code: ${{ github.event_name == 'merge_group' || steps.filter.outputs.code }}
       knowledge_docs: ${{ steps.filter.outputs.knowledge_docs }}
       # The jobs a green run of the PR passed on this queue entry's exact tree
-      # (`scripts/queueTestGate.mjs`): a heavy job named here skips, any other
+      # (`.github/scripts/queueTestGate.mjs`): a heavy job named here skips, any other
       # follows its own condition. The cheap ones always run.
       passed: ${{ steps.gate.outputs.passed || '[]' }}
       # Only a schema change can break the previous release, which runs its own
@@ -32,7 +32,9 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          sparse-checkout: scripts
+          sparse-checkout: |
+            .github/scripts
+            scripts
 
       - name: Read the tree under test
         id: tree
@@ -60,7 +62,7 @@ jobs:
       - name: Name the jobs a PR run already passed on this tree
         id: gate
         if: github.event_name == 'merge_group'
-        run: node scripts/queueTestGate.mjs
+        run: node .github/scripts/queueTestGate.mjs
         env:
           GH_TOKEN: ${{ github.token }}
 

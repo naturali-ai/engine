@@ -10,226 +10,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The release commit is usually the previous PR's tree plus version bumps,
-  # tested a minute earlier. The gate proves that (`scripts/releaseTestGate.mjs`)
-  # and, when it can, skips the test jobs below; when it cannot, or errors,
-  # they run.
-  release-test-gate:
-    name: Release Test Gate
+  # A commit reaches `main` only through the merge queue, and the queue's run
+  # of `pr.yml` on that same commit is the proof it is tested. Nothing here
+  # tests it again: without that run there is no release.
+  queue-proof:
+    name: Queue Proof
     runs-on: ubuntu-latest
     timeout-minutes: 10
     if: "startsWith(github.event.head_commit.message, 'chore(release):')"
     permissions:
       actions: read
-      contents: read
-      pull-requests: read
-    outputs:
-      tested: ${{ steps.gate.outputs.tested }}
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          # The release commit and its parent.
-          fetch-depth: 2
-
-      - name: Check whether the release tree was already tested
-        id: gate
-        run: node scripts/releaseTestGate.mjs
+      # Asks again on an API error or an empty answer before it gives up.
+      - name: Require the merge queue's green run of this commit
         env:
           GH_TOKEN: ${{ github.token }}
-
-  build-and-test:
-    name: Build and Test
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: release-test-gate
-    if: needs.release-test-gate.outputs.tested != 'true'
-
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '26.13.0'
-          cache: 'pnpm'
-
-      - name: Cache Turbo
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-turbo-
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      # The server suite runs in the `server-tests` shard matrix, as in
-      # `pr.yml`: the whole suite on this one runner outlasts the runner.
-      - name: Build and test
         run: |
-          pnpm turbo run build typecheck lint
-          pnpm turbo run test --filter='!@naturali/engine-server'
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/pr.yml/runs"
+          query="head_sha=$GITHUB_SHA&event=merge_group&status=success&per_page=1"
 
-      - name: Test test-harness scripts
-        run: pnpm run test:harness
+          for wait in 15 30 45 60 0; do
+            count=$(gh api "$runs?$query" --jq '.total_count') || count=0
+            if [ "$count" -ge 1 ]; then
+              echo "The merge queue's run of pr.yml passed on $GITHUB_SHA."
+              exit 0
+            fi
+            sleep "$wait"
+          done
 
-  server-tests:
-    name: Server Tests (${{ matrix.shard }}/${{ strategy.job-total }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    needs: release-test-gate
-    if: needs.release-test-gate.outputs.tested != 'true'
-
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '26.13.0'
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build workspace dependencies
-        run: pnpm turbo run build --filter='@naturali/engine-server^...'
-
-      # See the note in pr.yml.
-      - name: Restore Jest transform cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ${{ runner.temp }}/jest-cache
-          key: jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-${{ github.run_id }}
-          restore-keys: |
-            jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-
-
-      # Thresholds are enforced once over the merged coverage, in
-      # `server-coverage`; no shard sees more than its slice of the source.
-      - name: Run tests
-        run: >
-          pnpm --filter @naturali/engine-server exec jest --projects tests/unit
-          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-          --cacheDirectory=${{ runner.temp }}/jest-cache
-          --coverageReporters=json
-          --coverageThreshold={}
-
-      # Saved from `main` too: a merge-queue run reads only `main`'s caches.
-      - name: Save Jest transform cache
-        if: matrix.shard == 1
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ${{ runner.temp }}/jest-cache
-          key: jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-${{ github.run_id }}
-
-      - name: Upload shard coverage
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: coverage-shard-${{ matrix.shard }}
-          path: packages/server/tests/unit/coverage/coverage-final.json
-          retention-days: 1
-
-  server-coverage:
-    name: Server Coverage
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    needs: [release-test-gate, server-tests]
-    if: needs.release-test-gate.outputs.tested != 'true'
-
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '26.13.0'
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Download shard coverage
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: coverage-shard-*
-          path: coverage-shards
-
-      - name: Resolve Jest config
-        working-directory: packages/server
-        run: pnpm exec jest --projects tests/unit --showConfig > "$RUNNER_TEMP/jest-config.json"
-
-      - name: Enforce coverage thresholds
-        run: >
-          node scripts/mergeCoverage.mjs
-          --config "$RUNNER_TEMP/jest-config.json"
-          --cwd packages/server
-          coverage-shards/*/coverage-final.json
-
-  smoke-test:
-    name: Smoke Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    needs: release-test-gate
-    if: needs.release-test-gate.outputs.tested != 'true'
-
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Free disk space
-        uses: ./.github/actions/free-disk-space
-        with:
-          phase: start
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      # See the note in pr.yml: `pnpm run smoke-tests` is a `docker compose up`,
-      # so the workspace install here read nothing.
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '26.13.0'
-
-      - name: Setup Ollama
-        uses: ./.github/actions/setup-ollama
-
-      - name: Wait for disk space
-        uses: ./.github/actions/free-disk-space
-        with:
-          phase: wait
-
-      - name: Run smoke tests
-        run: pnpm run smoke-tests
-        env:
-          COMPOSE_BAKE: '1'
-
-      # See the note in pr.yml: the tool_choice shim's stdout is not attached by
-      # `up`, so dump it when the stack fails.
-      - name: Smoke stack logs (on failure)
-        if: failure()
-        run: docker compose -f tests/docker-compose.smoke.yml logs --no-color --tail=400 ollama-tool-choice
+          echo "::error::No successful merge-queue run of pr.yml for $GITHUB_SHA."
+          exit 1
 
   push-release-tag:
     name: Push Release Tag
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [release-test-gate, build-and-test, server-tests, server-coverage, smoke-test, tutorials-test]
-    # The test jobs are skipped when the gate proved the tree tested, and a
-    # skipped need would skip this job too — so require the gate itself to
-    # pass and no test job to have failed or been cancelled instead.
-    if: >-
-      !cancelled()
-      && needs.release-test-gate.result == 'success'
-      && !contains(needs.*.result, 'failure')
-      && !contains(needs.*.result, 'cancelled')
+    needs: queue-proof
     permissions:
       contents: write
     steps:
@@ -418,49 +235,3 @@ jobs:
         with:
           subject-name: index.docker.io/naturali/engine
           subject-digest: ${{ steps.build.outputs.digest }}
-
-  tutorials-test:
-    name: Tutorials Tests (${{ matrix.shard }}/${{ strategy.job-total }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    needs: release-test-gate
-    if: needs.release-test-gate.outputs.tested != 'true'
-
-    # Each shard brings its own server and Ollama: the tutorials already run in
-    # parallel inside one container, where the shared Ollama is the bottleneck.
-    # `run-tutorials.sh` picks the slice from TUTORIAL_SHARD.
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Free disk space
-        uses: ./.github/actions/free-disk-space
-        with:
-          phase: start
-
-      - name: Setup Ollama
-        uses: ./.github/actions/setup-ollama
-
-      - name: Wait for disk space
-        uses: ./.github/actions/free-disk-space
-        with:
-          phase: wait
-
-      - name: Run tutorials tests
-        run: bash tests/compose-test.sh tests/docker-compose.tutorials.yml tutorials
-        env:
-          TUTORIAL_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-
-      # See the note in pr.yml: the tool_choice shim's stdout is not attached by
-      # `up`, so dump it when the stack fails.
-      - name: Tutorials stack logs (on failure)
-        if: failure()
-        run: docker compose -f tests/docker-compose.tutorials.yml logs --no-color --tail=400 ollama-tool-choice
-
-      - name: Cleanup tutorials stack
-        if: always()
-        run: docker compose -f tests/docker-compose.tutorials.yml down --volumes

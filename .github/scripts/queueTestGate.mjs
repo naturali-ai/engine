@@ -12,7 +12,7 @@
  * `tests/harness/queueTestGate.test.mjs` pins these rules.
  *
  * Usage (in CI, on `merge_group`, with GH_TOKEN set):
- *   node scripts/queueTestGate.mjs
+ *   node .github/scripts/queueTestGate.mjs
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
