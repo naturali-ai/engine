@@ -225,6 +225,7 @@ A kind with an event of class `clock` decides on its own. The server sends that 
 | The last stop was released, and it had held what the clock would do | `released` |
 
 - **Nothing is lost.** Each is a state of the supervision and not a message, so it lasts until the clock decides. A server that stops, a wake that fails and an event of a person in between all leave it there, and several servers record one decision.
+- **It does not repeat what failed.** After a `CONTROL_INVALID` it decides again when one of these happens, not before.
 - **It decides what is, not what was.** Between two decisions only the last reading of each stream counts. Record what must not be missed as the state it leads to.
 - **A subject the config does not fix wakes nothing.** Where the kind takes the subject from an event or from the memory, a reading counts at the next deadline or event.
 - **Readings of up to 2,048 streams wake one supervision**, the oldest ones. Others count when something else wakes it.
@@ -297,7 +298,7 @@ Several stops may be active, and one is enough to hold. Anyone with the permissi
 
 [`GET /api/v1/supervisions/{supervision_id}/records`](/docs/api/supervisions/list-supervision-records) returns the records in the order they were decided. `after` skips up to a `generation`, so a reader goes on from the last one it has.
 
-[`GET /api/v1/supervisions/{supervision_id}/audit`](/docs/api/supervisions/audit-supervision) takes every decision again, from the recorded evidence and by the same rule. `verified` is `true` when all gave the same; `diverged` names the first record that does not hold. It proves that the rule gives these decisions for this evidence, not that the evidence is true. It reads the whole history in one request: export a long one.
+[`GET /api/v1/supervisions/{supervision_id}/audit`](/docs/api/supervisions/audit-supervision) takes every decision again, from the recorded evidence and by the same rule. `verified` is `true` when all gave the same; `diverged` names the first record that does not hold, or has the `reason` `supervision` when no record is wrong and the supervision is not what they add up to: something other than a record changed its state, its `next_wake_at` or another of its fields. Trust the records then, not the supervision. It proves that the rule gives these decisions for this evidence, not that the evidence is true. It reads the whole history in one request: export a long one.
 
 [`GET /api/v1/supervisions/{supervision_id}/export`](/docs/api/supervisions/export-supervision) streams all that an audit needs, as NDJSON: a header, then one record a line. Whoever keeps the file proves the decisions later without this server, with the audit in `packages/control` of the engine's repository.
 

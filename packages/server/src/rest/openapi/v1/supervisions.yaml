@@ -645,8 +645,9 @@ paths:
       summary: Audit a supervision
       description: >-
         Takes every decision again, from the recorded evidence and by the same
-        rule, and compares it with its record. It reads the whole history: for
-        a long one, export it and audit the file.
+        rule, and compares it with its record. Then it compares the supervision
+        with what its records add up to. It reads the whole history: for a long
+        one, export it and audit the file, which has only the records.
       operationId: auditSupervision
       x-raises:
         - FORBIDDEN
@@ -1324,22 +1325,38 @@ components:
       properties:
         verified:
           type: boolean
-          description: Whether every decision was taken again and gave the same.
+          description: >-
+            Whether every decision was taken again and gave the same, and the
+            supervision is what its records add up to.
           example: true
         diverged:
           type: object
           nullable: true
-          description: The first record that does not hold, where the audit ends.
+          description: >-
+            The first record that does not hold, where the audit ends, or the
+            supervision itself.
           required: [at, reason]
           properties:
             at:
               type: integer
-              description: Its generation.
+              description: Its generation, or the last one for `supervision`.
               example: 7
             reason:
               type: string
+              description: >-
+                What does not hold. With `supervision` no record is wrong, and
+                what the supervision says of itself, such as its state or
+                `next_wake_at`, was changed by something other than a record.
               enum:
-                [sequence, chain, input, sender, decision, memory, record, head]
+                - sequence
+                - chain
+                - input
+                - sender
+                - decision
+                - memory
+                - record
+                - head
+                - supervision
         unverifiable:
           type: array
           description: >-

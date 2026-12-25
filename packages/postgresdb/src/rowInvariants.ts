@@ -48,17 +48,26 @@ const starting = (args: { table: string; set: string }): string => {
     FOR EACH ROW EXECUTE FUNCTION ${table}_start();`;
 };
 
+type Parent = {
+  of: string;
+  /** What is the same in both, as its column: ours. */
+  copies?: Record<string, string>;
+  /** What else holds between it and `NEW`, and how a refusal says so. */
+  where?: { sql: string; says: string };
+};
+
 /**
  * Each column names a row of the same project, or that project could not be
- * deleted, with the same `copies` (its column: ours). Checked after the insert,
- * when a parent in the same statement or just committed is visible.
+ * deleted. Checked after the insert, when a parent in the same statement or
+ * just committed is visible, and only then: a content may be erased later.
  */
 const within = (args: {
   table: string;
-  parents: Record<string, { of: string; copies?: Record<string, string> }>;
+  parents: Record<string, Parent>;
 }): string => {
   const { table, parents } = args;
-  const checks = Object.entries(parents).map(([column, { of, copies }]) => {
+  const checks = Object.entries(parents).map(([column, parent]) => {
+    const { of, copies, where } = parent;
     const agreed = Object.entries({ project_id: 'project_id', ...copies });
     const agrees = agreed.map(([theirs, ours]) => {
       return ` AND ${theirs} = NEW.${ours}`;
@@ -69,8 +78,9 @@ const within = (args: {
     return `
     IF NEW.${column} IS NOT NULL AND NOT EXISTS (
       SELECT FROM ${of} WHERE id = NEW.${column}${agrees.join('')}
+       ${where ? `AND (${where.sql})` : ''}
     ) THEN
-      RAISE EXCEPTION '${table}.${column} names no row with the same ${same.join(', ')}'
+      RAISE EXCEPTION '${table}.${column} names no row with the same ${same.join(', ')}${where ? `, or ${where.says}` : ''}'
         USING ERRCODE = 'restrict_violation';
     END IF;`;
   });
@@ -157,6 +167,14 @@ const STREAM_MOVES = `
     BEFORE UPDATE ON observation_streams FOR EACH ROW
     EXECUTE FUNCTION observation_streams_move();`;
 
+/** A reader pairs the two by their order, and looks for no value in it. */
+const IS_WITHDRAWAL_OF = {
+  sql: `stream_seq = NEW.stream_seq - 1 AND withdraws_id IS NULL
+    AND num_nonnulls(
+      NEW.value, NEW.revision, NEW.valid_until, NEW.causation) = 0`,
+  says: 'it is not the reading right before, withdrawn with nothing else said',
+};
+
 const STOP_FOLLOWS = `
   BEGIN
     IF OLD.released_at IS NULL AND NEW.released_by IS NOT NULL THEN
@@ -170,33 +188,44 @@ const STOP_FOLLOWS = `
     RETURN NEW;
   END`;
 
-const SUPERVISION_STARTS = `
-    NEW.generation := 0;
-    NEW.last_evaluated_at := NEW.created_at;
-    NEW.status := NULL;
-    NEW.changed_generation := 0;
-    NEW.last_action_generation := NULL;
-    NEW.last_settle_generation := NULL;
-    NEW.action_until := NULL;
-    NEW.review_generation := NULL;
-    NEW.stuck_generation := NULL;
-    NEW.held := false;
-    NEW.next_wake_at := (
-      SELECT NEW.created_at
+/**
+ * A supervision is what its records add up to, from `at_rest` on by `next`.
+ * Each trigger keeps the row there, and an audit asks `holds` whether it is.
+ * `STABLE`: all that an audit reads is of one snapshot.
+ */
+const SUPERVISION_AT_REST = `
+  CREATE OR REPLACE FUNCTION supervisions_at_rest(it supervisions)
+  RETURNS supervisions STABLE AS $$
+  BEGIN
+    it.generation := 0;
+    it.last_evaluated_at := it.created_at;
+    it.status := NULL;
+    it.changed_generation := 0;
+    it.last_action_generation := NULL;
+    it.last_settle_generation := NULL;
+    it.action_until := NULL;
+    it.review_generation := NULL;
+    it.stuck_generation := NULL;
+    it.held := false;
+    it.next_wake_at := (
+      SELECT it.created_at
         FROM supervision_kind_versions kind, json_each(kind.content->'events')
-       WHERE kind.id = NEW.kind_version_id AND value->>'class' = 'clock'
+       WHERE kind.id = it.kind_version_id AND value->>'class' = 'clock'
     );
-    NEW.seen_by_clock := '{}';
-    NEW.seen_count := 0;
-    NEW.closed_at := NULL;
-    NEW.wake_attempted_at := NULL;`;
+    it.seen_by_clock := '{}';
+    it.seen_count := 0;
+    it.closed_at := NULL;
+    it.wake_attempted_at := NULL;
+    RETURN it;
+  END ${END_OF_FUNCTION}`;
 
 /**
- * A supervision is what its records add up to. Only a clock record consumes
- * what is due: any other keeps the wake it found, even one that is already
- * past.
+ * `NULL` where no record follows. A change here makes an audit refuse the rows
+ * that hold what it decided before: a migration must fold them again.
  */
-const SUPERVISION_FOLLOWS = `
+const SUPERVISION_NEXT = `
+  CREATE OR REPLACE FUNCTION supervisions_next(it supervisions)
+  RETURNS supervisions STABLE AS $$
   DECLARE
     content record;
     written jsonb;
@@ -206,81 +235,112 @@ const SUPERVISION_FOLLOWS = `
     at timestamptz;
     wake timestamptz;
   BEGIN
+    SELECT * INTO content FROM supervision_records
+     WHERE supervision_id = it.id AND generation = it.generation + 1;
+    written := content.record;
+    at := written->>'evaluated_at';
+    IF ((written->>'generation')::integer = it.generation + 1
+        AND written->>'supervision_id' = it.public_id
+        AND written->>'prev' = it.head
+        AND at >= it.last_evaluated_at
+        AND it.closed_at IS NULL) IS NOT TRUE THEN
+      RETURN NULL;
+    END IF;
+
+    decision := written->'decision';
+    status := decision->>'status';
+    wake := decision->>'wake_at';
+    it.generation := it.generation + 1;
+    it.head := written->>'digest';
+    it.status := status;
+    moved := EXISTS (
+      SELECT FROM unnest(ARRAY['state', 'entered_at', 'open_action']) AS key
+       WHERE it.memory->>key IS DISTINCT FROM content.memory->>key
+    );
+    IF it.memory::jsonb <> content.memory::jsonb THEN
+      it.changed_generation := it.generation;
+    END IF;
+    it.memory := content.memory;
+    it.last_evaluated_at := at;
+    IF decision->>'action_commitment' IS NOT NULL THEN
+      it.last_action_generation := it.generation;
+      it.action_until := content.action_until;
+    ELSIF moved THEN
+      it.action_until := NULL;
+    END IF;
+    IF status = 'REVIEW' THEN
+      it.review_generation := it.generation;
+    ELSIF moved OR status NOT IN ('WAIT', 'HELD', 'CONTROL_INVALID') THEN
+      it.review_generation := NULL;
+    END IF;
+    IF content.settles THEN
+      it.last_settle_generation := it.generation;
+    END IF;
+    IF written->'event'->>'type' = 'close' THEN
+      it.closed_at := at;
+      it.stuck_generation := NULL;
+    END IF;
+
+    IF written->'event'->>'id_commitment' IS NOT NULL THEN
+      -- Only the clock consumes what is due, even what is already past.
+      it.next_wake_at := LEAST(it.next_wake_at, wake);
+      RETURN it;
+    END IF;
+    it.next_wake_at := wake;
+    it.seen_by_clock := written->'seen';
+    it.seen_count := (
+      SELECT count(*) FROM jsonb_object_keys(it.seen_by_clock)
+    );
+    IF status NOT IN ('HELD', 'CONTROL_INVALID') THEN
+      it.stuck_generation := NULL;
+    ELSIF it.stuck_generation IS NULL OR it.held <> (status = 'HELD') THEN
+      it.stuck_generation := it.generation;
+    END IF;
+    it.held := status = 'HELD';
+    RETURN it;
+  END ${END_OF_FUNCTION}`;
+
+/** Whether `kept`, begun as `given`, is what all its records add up to. */
+const SUPERVISION_HOLDS = `
+  CREATE OR REPLACE FUNCTION supervisions_holds(kept supervisions, given jsonb)
+  RETURNS boolean STABLE AS $$
+  DECLARE
+    it supervisions;
+    after supervisions := jsonb_populate_record(kept, given);
+  BEGIN
+    after := supervisions_at_rest(after);
+    WHILE after.id IS NOT NULL LOOP
+      it := after;
+      after := supervisions_next(it);
+    END LOOP;
+    it.wake_attempted_at := kept.wake_attempted_at;
+    RETURN to_jsonb(it) = to_jsonb(kept);
+  END ${END_OF_FUNCTION}`;
+
+const SUPERVISION_FOLLOWS = `
+  DECLARE
+    after supervisions;
+  BEGIN
     IF NEW.generation = OLD.generation THEN
       OLD.wake_attempted_at := NEW.wake_attempted_at;
       IF NEW::text = OLD::text THEN
         RETURN NEW;
       END IF;
     END IF;
-
-    SELECT * INTO content FROM supervision_records
-     WHERE supervision_id = OLD.id AND generation = OLD.generation + 1;
-    written := content.record;
-    at := written->>'evaluated_at';
-    IF ((written->>'generation')::integer = NEW.generation
-        AND written->>'supervision_id' = OLD.public_id
-        AND written->>'prev' = OLD.head
-        AND at >= OLD.last_evaluated_at
-        AND OLD.closed_at IS NULL) IS NOT TRUE THEN
+    after := supervisions_next(OLD);
+    IF (after.generation = NEW.generation) IS NOT TRUE THEN
       RAISE EXCEPTION 'supervision % changes only by its next record', OLD.id
         USING ERRCODE = 'restrict_violation';
     END IF;
-
-    decision := written->'decision';
-    status := decision->>'status';
-    wake := decision->>'wake_at';
-    OLD.generation := NEW.generation;
-    OLD.head := written->>'digest';
-    OLD.status := status;
-    moved := EXISTS (
-      SELECT FROM unnest(ARRAY['state', 'entered_at', 'open_action']) AS key
-       WHERE OLD.memory->>key IS DISTINCT FROM content.memory->>key
-    );
-    IF OLD.memory::jsonb <> content.memory::jsonb THEN
-      OLD.changed_generation := NEW.generation;
-    END IF;
-    OLD.memory := content.memory;
-    OLD.last_evaluated_at := at;
-    IF decision->>'action_commitment' IS NOT NULL THEN
-      OLD.last_action_generation := NEW.generation;
-      OLD.action_until := content.action_until;
-    ELSIF moved THEN
-      OLD.action_until := NULL;
-    END IF;
-    IF status = 'REVIEW' THEN
-      OLD.review_generation := NEW.generation;
-    ELSIF moved OR status NOT IN ('WAIT', 'HELD', 'CONTROL_INVALID') THEN
-      OLD.review_generation := NULL;
-    END IF;
-    IF content.settles THEN
-      OLD.last_settle_generation := NEW.generation;
-    END IF;
-    IF written->'event'->>'type' = 'close' THEN
-      OLD.closed_at := at;
-      OLD.stuck_generation := NULL;
-    END IF;
-
-    IF written->'event'->>'id_commitment' IS NOT NULL THEN
-      OLD.next_wake_at := LEAST(OLD.next_wake_at, wake);
-      RETURN OLD;
-    END IF;
-    OLD.seen_by_clock := written->'seen';
-    OLD.seen_count := (
-      SELECT count(*) FROM jsonb_object_keys(OLD.seen_by_clock)
-    );
-    IF status NOT IN ('HELD', 'CONTROL_INVALID') THEN
-      OLD.stuck_generation := NULL;
-    ELSIF OLD.stuck_generation IS NULL OR OLD.held <> (status = 'HELD') THEN
-      OLD.stuck_generation := NEW.generation;
-    END IF;
-    OLD.held := status = 'HELD';
-    IF status <> 'CONTROL_INVALID' THEN
-      OLD.next_wake_at := wake;
-    ELSIF (OLD.next_wake_at > at) IS NOT TRUE THEN
-      OLD.next_wake_at := at + interval '60 seconds';
-    END IF;
-    RETURN OLD;
+    RETURN after;
   END`;
+
+/** The replay reads the column, and the clock is told by the record. */
+const IS_ONE_SENDER = {
+  sql: `(NEW.event_id IS NULL) =
+    (NEW.record->'event'->>'id_commitment' IS NULL)`,
+  says: 'the record is of an actor by its event_id or its id_commitment alone',
+};
 
 /**
  * What the database refuses whoever asks, by table. It lives beside the models
@@ -312,13 +372,20 @@ export const ROW_INVARIANTS: Record<string, string> = {
         withdraws_id: {
           of: 'observations',
           copies: { stream_id: 'stream_id' },
+          where: IS_WITHDRAWAL_OF,
         },
       },
     }),
   supervision_kind_versions: immutable('supervision_kind_versions'),
   supervisions:
+    SUPERVISION_AT_REST +
+    SUPERVISION_NEXT +
+    SUPERVISION_HOLDS +
     following({ table: 'supervisions', follow: SUPERVISION_FOLLOWS }) +
-    starting({ table: 'supervisions', set: SUPERVISION_STARTS }) +
+    starting({
+      table: 'supervisions',
+      set: 'NEW := supervisions_at_rest(NEW);',
+    }) +
     within({
       table: 'supervisions',
       parents: {
@@ -338,7 +405,9 @@ export const ROW_INVARIANTS: Record<string, string> = {
     }) +
     within({
       table: 'supervision_records',
-      parents: { supervision_id: { of: 'supervisions' } },
+      parents: {
+        supervision_id: { of: 'supervisions', where: IS_ONE_SENDER },
+      },
     }),
   action_stops:
     following({ table: 'action_stops', follow: STOP_FOLLOWS }) +

@@ -115,6 +115,20 @@ describe('syncSchemaIfChanged', () => {
     expect(await refuses()).toEqual(before);
   });
 
+  test('puts back a function that a trigger calls', async () => {
+    const definition = `SELECT pg_get_functiondef(
+      'supervisions_next(supervisions)'::regprocedure) AS definition`;
+    const [before] = await sequelize.query(definition);
+    await sequelize.query(
+      `CREATE OR REPLACE FUNCTION supervisions_next(it supervisions)
+         RETURNS supervisions AS $$ BEGIN RETURN it; END $$ LANGUAGE plpgsql`
+    );
+
+    expect(await syncSchemaIfChanged({ sequelize })).toEqual({ synced: true });
+
+    expect((await sequelize.query(definition))[0]).toEqual(before);
+  });
+
   test('syncs when what a table refuses changed', async () => {
     const { supervisions } = ROW_INVARIANTS;
     ROW_INVARIANTS.supervisions = `${supervisions} -- changed`;
