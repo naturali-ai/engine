@@ -26,7 +26,7 @@ jobs:
       tested: ${{ steps.gate.outputs.tested }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # The release commit and its parent.
           fetch-depth: 2
@@ -44,17 +44,17 @@ jobs:
     if: needs.release-test-gate.outputs.tested != 'true'
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
 
       - name: Cache Turbo
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-${{ github.sha }}
@@ -86,11 +86,11 @@ jobs:
         shard: [1, 2, 3, 4]
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -103,7 +103,7 @@ jobs:
 
       # See the note in pr.yml.
       - name: Restore Jest transform cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ runner.temp }}/jest-cache
           key: jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-${{ github.run_id }}
@@ -123,13 +123,13 @@ jobs:
       # Saved from `main` too: a merge-queue run reads only `main`'s caches.
       - name: Save Jest transform cache
         if: matrix.shard == 1
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ runner.temp }}/jest-cache
           key: jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-${{ github.run_id }}
 
       - name: Upload shard coverage
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage-shard-${{ matrix.shard }}
           path: packages/server/tests/unit/coverage/coverage-final.json
@@ -142,11 +142,11 @@ jobs:
     if: needs.release-test-gate.outputs.tested != 'true'
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -155,7 +155,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Download shard coverage
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: coverage-shard-*
           path: coverage-shards
@@ -178,18 +178,18 @@ jobs:
     if: needs.release-test-gate.outputs.tested != 'true'
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Free disk space
         uses: ./.github/actions/free-disk-space
         with:
           phase: start
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
       # See the note in pr.yml: `pnpm run smoke-tests` is a `docker compose up`,
       # so the workspace install here read nothing.
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
 
@@ -227,7 +227,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Read version from lerna.json
         id: version
@@ -241,34 +241,34 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
 
-  release:
-    name: Release Packages and Website
+  # Dependency install and build scripts run here, where no credential can
+  # publish; `release` only ships what this job uploads.
+  build-release:
+    name: Build Packages and Website
     needs: push-release-tag
     # The implicit `success()` reads every ancestor, so the test jobs the gate
     # skipped would skip this job too; the tag job has already judged them.
     if: "!cancelled() && needs.push-release-tag.result == 'success'"
     runs-on: ubuntu-latest
     permissions:
-      id-token: write
       contents: read
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # Full history so Docusaurus showLastUpdateTime / sitemap lastmod
           # resolve real per-file git dates instead of the HEAD commit date.
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Cache Turbo
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-${{ github.sha }}
@@ -281,6 +281,51 @@ jobs:
       - name: Build SDK and CLI
         run: pnpm turbo run build --filter=@naturali/engine-sdk --filter=@naturali/engine-cli
 
+      - name: Build Website
+        run: pnpm turbo run build --filter=@naturali/engine-website
+
+      - name: Upload the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-build
+          path: |
+            packages/sdk/dist
+            packages/cli/dist
+            packages/website/build
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Release Packages and Website
+    needs: build-release
+    # Stated on the build alone, for the same reason as `build-release`.
+    if: "!cancelled() && needs.build-release.result == 'success'"
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.13.0'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Download the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-build
+          path: packages
+
+      # pnpm reads the installed SDK to replace `workspace:*` in the CLI.
+      - name: Install dependencies without running their scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts --prod --filter @naturali/engine-cli...
+
       # Published via npm trusted publishing (OIDC), not a token: the `id-token:
       # write` permission above lets pnpm exchange a GitHub OIDC token for a
       # short-lived npm credential. Each package registers this repo and the
@@ -290,11 +335,8 @@ jobs:
       # is not needed.
       - name: Publish SDK and CLI
         run: |
-          pnpm --filter @naturali/engine-sdk publish --no-git-checks
-          pnpm --filter @naturali/engine-cli publish --no-git-checks
-
-      - name: Build Website
-        run: pnpm turbo run build --filter=@naturali/engine-website
+          pnpm --filter @naturali/engine-sdk publish --no-git-checks --ignore-scripts
+          pnpm --filter @naturali/engine-cli publish --no-git-checks --ignore-scripts
 
       # The role trusts only `main` of this repository through GitHub OIDC
       # (`id-token: write` above); it may write only under `engine/` in the
@@ -302,7 +344,7 @@ jobs:
       # IAM cannot scope an invalidation to a path, so this job keeps to
       # `/engine/*`. The stack is naturali-ai/naturali.ai `infra/engine-site.yaml`.
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: arn:aws:iam::286273777423:role/gha-engine-site-deploy
           aws-region: us-east-1
@@ -327,23 +369,23 @@ jobs:
       attestations: write
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Extract Docker metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
         with:
           images: naturali/engine
           tags: |
@@ -353,7 +395,7 @@ jobs:
 
       - name: Build and push
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           target: production
@@ -364,7 +406,7 @@ jobs:
           sbom: true
 
       - name: Attest Docker image
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-name: index.docker.io/naturali/engine
           subject-digest: ${{ steps.build.outputs.digest }}
@@ -384,7 +426,7 @@ jobs:
         shard: [1, 2]
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Free disk space
         uses: ./.github/actions/free-disk-space

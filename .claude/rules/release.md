@@ -20,10 +20,12 @@ paths:
    `https://hub.docker.com/v2/repositories/naturali/engine/tags/<version>` and
    `https://registry.npmjs.org/@naturali/engine-sdk/latest`.
 3. `main.yml`: `release-test-gate` → build/smoke/tutorials → `push-release-tag`
-   → `release` (npm publish via OIDC trusted publishing + website deploy) and
-   `publish-docker`, in parallel. The gate skips the test jobs only when the
-   release commit is version bumps and changelogs on a tree whose PR run passed
-   every job; anything else (lockfile change, `package.json` edit beyond `version`,
+   → `build-release` → `release` (npm publish via OIDC trusted publishing +
+   website deploy) and `publish-docker`, in parallel. `release` holds the
+   publishing credentials, so it runs no dependency script and only ships what
+   `build-release` built. The gate skips the test jobs only when the release
+   commit is version bumps and changelogs on a tree whose PR run passed every
+   job; anything else (lockfile change, `package.json` edit beyond `version`,
    last PR merged while behind `main`) runs them.
 
 ### A release that tightens a formation-declarable schema

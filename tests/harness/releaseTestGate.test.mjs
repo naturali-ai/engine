@@ -265,15 +265,19 @@ describe('main.yml wiring', () => {
   /**
    * The implicit `success()` reads every ancestor, so a job downstream of the
    * tag inherits the skipped test jobs and is skipped with them. Each one has
-   * to state its condition on the tag job alone.
+   * to state its condition on the one job it needs.
    */
   test('every job after the tag runs whenever the tag was pushed', () => {
-    for (const job of ['release', 'publish-docker']) {
+    for (const { job, upstream } of [
+      { job: 'build-release', upstream: 'push-release-tag' },
+      { job: 'release', upstream: 'build-release' },
+      { job: 'publish-docker', upstream: 'push-release-tag' },
+    ]) {
       const block = jobBlock(job);
 
-      assert.match(block, /needs: push-release-tag/, job);
+      assert.ok(block.includes(`needs: ${upstream}\n`), job);
       assert.match(block, /!cancelled\(\)/, job);
-      assert.match(block, /needs\.push-release-tag\.result == 'success'/, job);
+      assert.ok(block.includes(`needs.${upstream}.result == 'success'`), job);
     }
   });
 

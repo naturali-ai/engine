@@ -1,0 +1,9 @@
+{
+  "axis": "`.github/workflows` × publish-credentials",
+  "rule": "a job that can publish runs only pinned actions and no dependency code.",
+  "chosen": "1",
+  "status": "decided",
+  "decided": "2026-12-25T14:26:20.035Z",
+  "id": "G-004",
+  "question": "How far should publishing be isolated?"
+}
