@@ -452,8 +452,8 @@ jobs:
     name: Release Lockfile
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # `lerna version` rewrites the lockfile and `main.yml` installs frozen
-    # before it tags anything. It runs on every PR.
+    # `lerna version` rewrites the lockfile and `main.yml` builds the release
+    # with a frozen install. It runs on every PR.
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

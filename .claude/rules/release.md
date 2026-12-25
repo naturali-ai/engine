@@ -26,7 +26,8 @@ paths:
    `main.yml` runs no check: `queue-proof` requires the merge queue's
    successful run of `pr.yml` on the release commit itself, and without it
    nothing is tagged or published. When it fails on a commit the queue did
-   pass, re-run the job.
+   pass, re-run the job. A release commit merged past the queue has no proof:
+   release it with a release PR that goes through the queue.
 
 ### A release that tightens a formation-declarable schema
 

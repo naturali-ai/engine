@@ -10,9 +10,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # A commit reaches `main` only through the merge queue, and the queue's run
-  # of `pr.yml` on that same commit is the proof it is tested. Nothing here
-  # tests it again: without that run there is no release.
+  # The merge queue's run of `pr.yml` on a commit is the one proof that commit
+  # is tested. Nothing here tests it again: a commit that reached `main` past
+  # the queue has no such run, and is not released.
   queue-proof:
     name: Queue Proof
     runs-on: ubuntu-latest
@@ -22,16 +22,19 @@ jobs:
       actions: read
 
     steps:
-      # Asks again on an API error or an empty answer before it gives up.
+      # Asks again on an API error or an empty answer before it gives up. The
+      # conclusion is read from each run: the API's own `status` filter leaves
+      # out some runs that succeeded.
       - name: Require the merge queue's green run of this commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           runs="repos/$GITHUB_REPOSITORY/actions/workflows/pr.yml/runs"
-          query="head_sha=$GITHUB_SHA&event=merge_group&status=success&per_page=1"
+          query="head_sha=$GITHUB_SHA&event=merge_group&per_page=100"
+          green='[.workflow_runs[] | select(.conclusion == "success")] | length'
 
           for wait in 15 30 45 60 0; do
-            count=$(gh api "$runs?$query" --jq '.total_count') || count=0
+            count=$(gh api "$runs?$query" --jq "$green") || count=0
             if [ "$count" -ge 1 ]; then
               echo "The merge queue's run of pr.yml passed on $GITHUB_SHA."
               exit 0
@@ -69,9 +72,6 @@ jobs:
   build-release:
     name: Build Packages and Website
     needs: push-release-tag
-    # The implicit `success()` reads every ancestor, so the test jobs the gate
-    # skipped would skip this job too; the tag job has already judged them.
-    if: "!cancelled() && needs.push-release-tag.result == 'success'"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -123,8 +123,6 @@ jobs:
   release:
     name: Release Packages and Website
     needs: build-release
-    # Stated on the build alone, for the same reason as `build-release`.
-    if: "!cancelled() && needs.build-release.result == 'success'"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -182,9 +180,6 @@ jobs:
   publish-docker:
     name: Publish Docker Image
     needs: push-release-tag
-    # The implicit `success()` reads every ancestor, so the test jobs the gate
-    # skipped would skip this job too; the tag job has already judged them.
-    if: "!cancelled() && needs.push-release-tag.result == 'success'"
     runs-on: ubuntu-latest
     # A normal run takes about 10 minutes; the arm64 leg under QEMU can hang
     # silently, so fail it fast for a re-run instead of the 6 h default.
