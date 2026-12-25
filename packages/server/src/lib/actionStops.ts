@@ -1,4 +1,5 @@
 import type { Sender } from '@naturali/control';
+import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
@@ -79,6 +80,24 @@ export const listActionStops = async (args: {
   });
 };
 
+/**
+ * Never before what was decided, even where the clock went back: a stop ends
+ * every action decided until it, and a release brings none back.
+ */
+const stopTime = async (args: {
+  projectId: number;
+  transaction: Transaction;
+}): Promise<Date> => {
+  const { projectId, transaction } = args;
+  const now = await databaseNow(transaction);
+  const last = await db.Supervision.findOne({
+    where: { projectId, lastEvaluatedAt: { [Op.gt]: now } },
+    order: [['lastEvaluatedAt', 'DESC']],
+    transaction,
+  });
+  return last ? last.lastEvaluatedAt : now;
+};
+
 export const stopActions = async (
   args: ProjectRef & { reason: string; sender: Sender }
 ): Promise<MappedStop> => {
@@ -92,7 +111,7 @@ export const stopActions = async (
       namespace: 'actionStop',
       id: projectId,
     });
-    const createdAt = await databaseNow(transaction);
+    const createdAt = await stopTime({ projectId, transaction });
     const { publicId } = await db.ActionStop.create(
       { projectId, reason, createdBy: sender, createdAt },
       { transaction }

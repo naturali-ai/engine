@@ -99,6 +99,17 @@ const topLevelFieldErrors = (args: {
   return { missingFields, typeErrors };
 };
 
+/** What is absent has no field; a list is no object at all. */
+const objectOf = (body: unknown) => {
+  if (Array.isArray(body)) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      'The body is a JSON object, not a list.'
+    );
+  }
+  return isObjectRecord(body) ? body : {};
+};
+
 /**
  * Validates a request body against the route's OpenAPI request schema — the
  * single source of truth for the REST contract, SDK, CLI and MCP surface.
@@ -132,8 +143,7 @@ export const validateRequestBody = (args: {
   });
 
   if (!schema) return;
-
-  const body = isObjectRecord(args.body) ? args.body : {};
+  const body = objectOf(args.body);
 
   const walkedUnknownFields = collectUnknownFields(
     { schema, value: body },

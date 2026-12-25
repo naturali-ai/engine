@@ -685,13 +685,20 @@ describe('Supervisions', () => {
     test('409 when the clock of the database went back', async () => {
       const { id } = await fourEyes();
       await propose(id);
-      await db.sequelize.query('ALTER TABLE supervisions DISABLE TRIGGER USER');
-      await db.Supervision.update(
-        { lastEvaluatedAt: new Date(Date.now() + 60_000) },
-        { where: { publicId: id } }
-      );
-      await db.sequelize.query('ALTER TABLE supervisions ENABLE TRIGGER USER');
+      const decideAt = async (lastEvaluatedAt: Date) => {
+        const table = 'ALTER TABLE supervisions';
+        await db.sequelize.query(`${table} DISABLE TRIGGER USER`);
+        await db.Supervision.update(
+          { lastEvaluatedAt },
+          { where: { publicId: id } }
+        );
+        await db.sequelize.query(`${table} ENABLE TRIGGER USER`);
+      };
+      const now = Date.now();
+      await decideAt(new Date(now + 60_000));
       const res = await propose(id, { expected_generation: 1 });
+      // The stops of the project are dated from its last decision.
+      await decideAt(new Date(now));
       expect(codeOf(res)).toEqual({
         status: 409,
         code: 'SUPERVISION_CLOCK_REGRESSED',

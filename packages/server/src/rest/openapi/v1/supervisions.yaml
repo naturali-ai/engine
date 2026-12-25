@@ -690,8 +690,8 @@ paths:
       summary: Export a supervision
       description: >-
         Streams what an audit needs, one JSON object a line: a header, then
-        each record with its content, its salts and the observations it read,
-        values included. The file is audited with no access to this server.
+        each record with its content, its salts and every observation it had to
+        choose from, withdrawn ones too, with its value. The file is audited with no access to this server.
       operationId: exportSupervision
       x-raises:
         - FORBIDDEN

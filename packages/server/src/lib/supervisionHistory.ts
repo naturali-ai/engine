@@ -3,6 +3,8 @@ import {
   type AuditEntry,
   type AuditHeader,
   type AuditVerdict,
+  commit,
+  digest,
   type JsonObject,
   type JsonValue,
   type Kind,
@@ -29,6 +31,8 @@ type RecordRow = InstanceType<(typeof db)['SupervisionRecord']>;
 
 /** Each may name hundreds of observations, and all of a batch are in memory. */
 const BATCH_SIZE = 10;
+
+const SALT_BYTES = 16;
 
 export const mapRecord = (row: RecordRow) => {
   return {
@@ -128,6 +132,17 @@ const readEntries = async function* (args: {
   if (remains === 0) throw supervisionNotFound(publicId);
 };
 
+/** The core refuses to audit from a kind or a config it cannot open. */
+const hasItsHeader = (supervision: SupervisionRow): boolean => {
+  const { kind, config, configSalt, configDigest } = supervision;
+  const salt = Buffer.from(configSalt, 'hex');
+  return (
+    salt.length === SALT_BYTES &&
+    digest(kind.content as JsonValue) === kind.digest &&
+    commit({ value: config as JsonValue, salt }) === configDigest
+  );
+};
+
 /**
  * deferred: it redoes the whole history in the request, some hundred records a
  * second; past what a client waits for, an export is audited outside.
@@ -138,18 +153,15 @@ export const auditSupervision = async (args: {
   const { supervision } = args;
   const { generation, head } = supervision;
   log('auditSupervision: id=%s', supervision.publicId);
-  try {
-    const verdict = await audit({
-      header: headerOf(supervision),
-      entries: readEntries({ supervision, after: 0 }),
-    });
-    return { ...verdict, generation, head };
-  } catch (error) {
-    // The core refuses a kind or a config that no record can follow from.
-    if (!(error instanceof RangeError)) throw error;
+  if (!hasItsHeader(supervision)) {
     const diverged = { at: 1, reason: 'chain' } as const;
     return { verified: false, diverged, unverifiable: [], generation, head };
   }
+  const verdict = await audit({
+    header: headerOf(supervision),
+    entries: readEntries({ supervision, after: 0 }),
+  });
+  return { ...verdict, generation, head };
 };
 
 /** What `naturali-control-audit` reads: the header, then a record a line. */

@@ -259,21 +259,6 @@ describe('Reading supervisions', () => {
       });
     });
 
-    test('nothing once stopped, whatever the clock said when it was', async () => {
-      const { id, subject } = await lowStore();
-      await sendAsHost({ id });
-      const stopId = await stop();
-      await behindTheApplication(
-        `UPDATE action_stops SET created_at = created_at - interval '1 hour'
-          WHERE public_id = :id`,
-        stopId
-      );
-      expect((await read(id)).pending_action).toBeNull();
-      expect((await listedAs(subject)).pending).toBe(false);
-      await release(stopId);
-      expect((await read(id)).pending_action).toBeNull();
-    });
-
     test('nothing past the deadline, and then a person until they answer', async () => {
       const { id, subject } = await lowStore({ lead_time: 1 });
       await sendAsHost({ id });
@@ -517,6 +502,28 @@ describe('Reading supervisions', () => {
     });
   });
 
+  test('a stop ends an action decided before the clock went back', async () => {
+    const { id, subject } = await lowStore();
+    await sendAsHost({ id });
+    const later = (at: string) => {
+      return `to_char(${at} AT TIME ZONE 'UTC' + interval '1 hour',
+                        'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+    };
+    await behindTheApplication(
+      `UPDATE supervisions
+            SET last_evaluated_at = last_evaluated_at + interval '1 hour',
+                action_until = action_until + interval '1 hour',
+                memory = jsonb_set(memory::jsonb, '{entered_at}', to_jsonb(
+                  ${later("(memory->>'entered_at')::timestamptz")}))
+          WHERE public_id = :id`,
+      id
+    );
+    expect((await read(id)).pending_action).not.toBeNull();
+    await release(await stop());
+    expect((await read(id)).pending_action).toBeNull();
+    expect((await listedAs(subject)).pending).toBe(false);
+  });
+
   test('a preview is refused while the clock is before the last decision', async () => {
     const { id } = await lowStore();
     await sendAsHost({ id });
@@ -537,16 +544,16 @@ describe('Reading supervisions', () => {
     ).toEqual(refused);
   });
 
-  test.each(['preview', 'events'])(
-    '400 for a list where %s takes an object',
-    async (name) => {
-      const { id } = await lowStore();
-      expect(codeOf(await post(`/supervisions/${id}/${name}`, []))).toEqual({
-        status: 400,
-        code: 'VALIDATION_FAILED',
-      });
-    }
-  );
+  test.each([
+    '/supervisions/none/preview',
+    '/supervisions/none/events',
+    '/projects/none/pause',
+  ])('400 for a list as the body of %s', async (route) => {
+    expect(codeOf(await post(route, []))).toEqual({
+      status: 400,
+      code: 'VALIDATION_FAILED',
+    });
+  });
 
   describe('the history', () => {
     /** Orders, waits twice and waits again: four records. */
@@ -685,23 +692,31 @@ describe('Reading supervisions', () => {
     test('fails where its project is deleted meanwhile', async () => {
       const id = await lived();
       const supervision = await loadSupervision(id);
-      await behindTheApplication(
-        `DELETE FROM supervision_records WHERE supervision_id =
-           (SELECT id FROM supervisions WHERE public_id = :id)`,
-        id
-      );
-      await behindTheApplication(
-        `DELETE FROM supervisions WHERE public_id = :id`,
-        id
-      );
+      const erase = async () => {
+        for (const table of ['supervision_records', 'supervisions']) {
+          const own = table === 'supervisions' ? 'id' : 'supervision_id';
+          await behindTheApplication(
+            `DELETE FROM ${table} WHERE ${own} =
+               (SELECT id FROM supervisions WHERE public_id = :id)`,
+            id
+          );
+        }
+      };
+      const find = db.Observation.findAll.bind(db.Observation);
+      const reading = jest.spyOn(db.Observation, 'findAll');
+      reading.mockImplementationOnce(async (options) => {
+        await erase();
+        return find(options);
+      });
 
       const gone = { code: 'RESOURCE_NOT_FOUND' };
-      const lines = exportSupervision({ supervision });
-      await lines.next();
-      await expect(lines.next()).rejects.toMatchObject(gone);
       await expect(auditSupervision({ supervision })).rejects.toMatchObject(
         gone
       );
+      reading.mockRestore();
+      const lines = exportSupervision({ supervision });
+      await lines.next();
+      await expect(lines.next()).rejects.toMatchObject(gone);
       const principal: Sender = {
         type: 'user',
         id: ana.id,

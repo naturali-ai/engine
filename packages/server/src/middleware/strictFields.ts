@@ -127,7 +127,6 @@ const templateToValidate = (ctx: Context): string | null => {
     return template;
   }
   const body: unknown = ctx.request?.body;
-  // A list where the route takes an object lacks every field of it.
   if (!ctx.authUser || !(isPlainObject(body) || Array.isArray(body))) {
     return null;
   }
