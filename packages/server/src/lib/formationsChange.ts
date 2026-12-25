@@ -150,6 +150,7 @@ export const findUnchangedResources = async (args: {
       resolvedIds,
       srnOf,
       projectId: formation.projectId,
+      unresolved: 'fail',
     }).catch(() => {
       return null;
     });
