@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.207.0](https://github.com/naturali-ai/engine/compare/v0.206.2...v0.207.0) (2026-12-25)
+
+### Features
+
+* **server:** name the playbook case a session is working on ([#2790](https://github.com/naturali-ai/engine/issues/2790)) ([cbc71d5](https://github.com/naturali-ai/engine/commit/cbc71d5d38567407b55834d4b6dae7da193cbe93))
+
 ## [0.206.2](https://github.com/naturali-ai/engine/compare/v0.206.1...v0.206.2) (2026-12-25)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
