@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -10,31 +11,48 @@ import { describe, test } from 'node:test';
  * is tested. `main.yml` checks that the run exists and publishes; it defines
  * no check of its own, so the checks have one definition and a release ships
  * only what the queue proved.
+ *
+ * The workflow is read as parsed YAML, and what may hold is listed: a key
+ * nothing here lists fails, however it is spelled.
  */
 
 const ROOT = new URL('../..', import.meta.url).pathname;
-const MAIN_WORKFLOW = readFileSync(
-  `${ROOT}.github/workflows/main.yml`,
-  'utf-8'
+const { load } = createRequire(join(ROOT, 'packages/server/package.json'))(
+  'js-yaml'
 );
+const MAIN = load(readFileSync(`${ROOT}.github/workflows/main.yml`, 'utf-8'));
+const SHA = 'a'.repeat(40);
+const CHECKOUT = 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803';
 
-const [, jobsText] = MAIN_WORKFLOW.split(/\njobs:\n/);
-const starts = [...jobsText.matchAll(/^ {2}["']?([\w-]+)["']?\s*:/gm)];
-const jobs = new Map(
-  starts.map((match, index) => {
-    return [match[1], jobsText.slice(match.index, starts[index + 1]?.index)];
-  })
-);
+const [PROOF_STEP] = MAIN.jobs['queue-proof'].steps;
 
-const jobBlock = (name) => {
-  assert.ok(jobs.has(name), `job ${name} not found`);
-  return jobs.get(name);
+const TAG_JOB = {
+  name: 'Push Release Tag',
+  'runs-on': 'ubuntu-latest',
+  'timeout-minutes': 10,
+  needs: 'queue-proof',
+  permissions: { contents: 'write' },
+  steps: [
+    { uses: CHECKOUT },
+    {
+      name: 'Read version from lerna.json',
+      id: 'version',
+      run: `echo "version=$(node -e "console.log(require('./lerna.json').version)")" >> "$GITHUB_OUTPUT"`,
+    },
+    {
+      name: 'Push tag',
+      run: [
+        'git tag "v${{ steps.version.outputs.version }}"',
+        'git push origin "v${{ steps.version.outputs.version }}"',
+        '',
+      ].join('\n'),
+    },
+  ],
+  outputs: { version: '${{ steps.version.outputs.version }}' },
 };
 
-const SHA = '0697ec230e7d0697ec230e7d0697ec230e7d0697';
-
 const run = (conclusion) => {
-  return { conclusion };
+  return { status: 'completed', conclusion };
 };
 
 /**
@@ -44,9 +62,6 @@ const run = (conclusion) => {
  * own `--jq`, and a `sleep` that returns at once.
  */
 const runProof = ({ answers }) => {
-  const [, script] = jobBlock('queue-proof').split(/\n {8}run: \|\n/);
-  assert.ok(script, 'queue-proof has no run step');
-
   const bin = mkdtempSync(join(tmpdir(), 'queue-proof-'));
   const calls = join(bin, 'calls');
   writeFileSync(calls, '');
@@ -62,13 +77,13 @@ const runProof = ({ answers }) => {
     join(bin, 'gh'),
     [
       '#!/bin/bash',
-      `echo "$2" >> "${calls}"`,
+      `echo "$*" >> "${calls}"`,
       `n=$(($(wc -l < "${calls}") - 1))`,
       `[ "$n" -ge ${answers.length} ] && n=${answers.length - 1}`,
       `answer=$(cat "${bin}/answer-$n")`,
       '[ "$answer" = fail ] && exit 1',
       '[ "${answer#raw:}" != "$answer" ] && echo "${answer#raw:}" && exit 0',
-      '[ "$1" = api ] && [ "$3" = --jq ] || exit 2',
+      '[ "$1" = api ] && [ "$3" = --jq ] && [ "$#" = 4 ] || exit 2',
       'echo "$answer" | jq -r "$4"',
     ].join('\n')
   );
@@ -78,7 +93,7 @@ const runProof = ({ answers }) => {
 
   const { status } = spawnSync(
     'bash',
-    ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script],
+    ['--noprofile', '--norc', '-eo', 'pipefail', '-c', PROOF_STEP.run],
     {
       env: {
         PATH: `${bin}:${process.env.PATH}`,
@@ -98,7 +113,8 @@ describe('the queue proof', () => {
     assert.equal(status, 0);
     assert.equal(calls.length, 1);
 
-    const [path, query] = calls[0].split('?');
+    const [, url] = calls[0].split(' ');
+    const [path, query] = url.split('?');
     assert.equal(path, 'repos/o/r/actions/workflows/pr.yml/runs');
     assert.deepEqual(
       [...new URLSearchParams(query)].filter(([key]) => {
@@ -118,18 +134,29 @@ describe('the queue proof', () => {
   });
 
   test('fails when no run on the commit succeeded', () => {
-    for (const runs of [
-      [],
-      [run('failure')],
-      [run('cancelled')],
-      [run('skipped')],
-      [run(null)],
+    for (const conclusion of [
+      'failure',
+      'cancelled',
+      'skipped',
+      'neutral',
+      'timed_out',
+      'action_required',
+      'startup_failure',
+      'stale',
+      null,
     ]) {
-      const { status, calls } = runProof({ answers: [runs] });
+      const { status } = runProof({ answers: [[run(conclusion)]] });
 
-      assert.notEqual(status, 0, JSON.stringify(runs));
-      assert.ok(calls.length > 1, 'asks again before giving up');
+      assert.notEqual(status, 0, `${conclusion}`);
     }
+    assert.notEqual(runProof({ answers: [[]] }).status, 0);
+  });
+
+  test('asks the same question on every attempt', () => {
+    const { calls } = runProof({ answers: [[]] });
+
+    assert.ok(calls.length > 1, 'asks again before giving up');
+    assert.deepEqual(new Set(calls).size, 1);
   });
 
   test('asks again after an API error, then passes', () => {
@@ -150,73 +177,77 @@ describe('the queue proof', () => {
 
 describe('main.yml wiring', () => {
   test('main.yml proves, tags and publishes, and runs no check', () => {
-    assert.deepEqual(
-      [...jobs.keys()],
-      [
-        'queue-proof',
-        'push-release-tag',
-        'build-release',
-        'release',
-        'publish-docker',
-      ]
-    );
-  });
-
-  test('the proof runs on a release commit', () => {
-    assert.match(
-      jobBlock('queue-proof'),
-      /^ {4}if: "startsWith\(github\.event\.head_commit\.message, 'chore\(release\):'\)"$/m
-    );
-  });
-
-  /**
-   * A job runs when every job it needs succeeded, so a chain with no
-   * condition of its own cannot run past a proof that failed or was skipped.
-   */
-  test('the proof is the only condition, and nothing may fail quietly', () => {
-    const conditions = MAIN_WORKFLOW.split('\n').filter((line) => {
-      return /^\s*(?:- )?["']?(?:if|continue-on-error)["']?\s*:/.test(line);
-    });
-
-    assert.deepEqual(conditions, [
-      `    if: "startsWith(github.event.head_commit.message, 'chore(release):')"`,
+    assert.deepEqual(Object.keys(MAIN), ['name', 'on', 'concurrency', 'jobs']);
+    assert.deepEqual(Object.keys(MAIN.jobs), [
+      'queue-proof',
+      'push-release-tag',
+      'build-release',
+      'release',
+      'publish-docker',
     ]);
   });
 
-  test('each job waits on the one before it', () => {
+  test('the proof job is the proof step, on a release commit', () => {
+    const { run: script, ...step } = PROOF_STEP;
+
+    assert.equal(typeof script, 'string');
+    assert.deepEqual(
+      { ...MAIN.jobs['queue-proof'], steps: [step] },
+      {
+        name: 'Queue Proof',
+        'runs-on': 'ubuntu-latest',
+        'timeout-minutes': 10,
+        if: "startsWith(github.event.head_commit.message, 'chore(release):')",
+        permissions: { actions: 'read' },
+        steps: [
+          {
+            name: "Require the merge queue's green run of this commit",
+            env: { GH_TOKEN: '${{ github.token }}' },
+          },
+        ],
+      }
+    );
+  });
+
+  test('the tag job tags, and nothing else', () => {
+    assert.deepEqual(MAIN.jobs['push-release-tag'], TAG_JOB);
+  });
+
+  /**
+   * A job runs when every job it needs succeeded. With no condition, no
+   * tolerated failure and no shell of its own, a job after the tag cannot run
+   * past a proof that failed or was skipped.
+   */
+  test('each job after the tag waits on the one before it, unconditionally', () => {
     for (const [job, upstream] of [
-      ['push-release-tag', 'queue-proof'],
       ['build-release', 'push-release-tag'],
       ['release', 'build-release'],
       ['publish-docker', 'push-release-tag'],
     ]) {
-      const needs = jobBlock(job).match(/^ {4}needs:.*$/gm);
+      const { steps, ...keys } = MAIN.jobs[job];
 
-      assert.deepEqual(needs, [`    needs: ${upstream}`], job);
+      assert.deepEqual(
+        Object.keys(keys).sort(),
+        ['name', 'needs', 'permissions', 'runs-on', 'timeout-minutes'],
+        job
+      );
+      assert.equal(keys.needs, upstream, job);
+      for (const step of steps) {
+        const unknown = Object.keys(step).filter((key) => {
+          return !['name', 'id', 'uses', 'with', 'run'].includes(key);
+        });
+
+        assert.deepEqual(unknown, [], `${job}: ${step.name ?? step.uses}`);
+      }
     }
-    assert.doesNotMatch(jobBlock('queue-proof'), /^ {4}needs:/m);
-  });
-
-  test('the proof and the tag run nothing else', () => {
-    const steps = (job) => {
-      return jobBlock(job).match(/^ {6}- /gm).length;
-    };
-
-    assert.equal(steps('queue-proof'), 1);
-    assert.equal(steps('push-release-tag'), 3);
   });
 
   /**
-   * The arm64 leg builds under QEMU and can stop producing output without
-   * exiting; unbounded, it holds the release for the runner's 6 h default.
+   * The arm64 leg builds under emulation and can hang after its last stage
+   * exits; unbounded, it holds the release for the runner's 6 h default.
    * A normal run takes about 10 minutes.
    */
   test('the Docker publish is bounded well below the runner default', () => {
-    const match = jobBlock('publish-docker').match(
-      /\n {4}timeout-minutes: (\d+)\n/
-    );
-
-    assert.ok(match, 'publish-docker has no job-level timeout-minutes');
-    assert.ok(Number(match[1]) <= 60, `timeout-minutes is ${match[1]}`);
+    assert.ok(MAIN.jobs['publish-docker']['timeout-minutes'] <= 60);
   });
 });
