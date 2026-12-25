@@ -14,6 +14,7 @@ export const MUTATION_TARGETS = {
   chunking: ['chunking'],
   eventMatching: ['eventMatching'],
   filePaths: ['filePaths'],
+  formationsHelpers: ['formationsHelpers', 'formationsValidation'],
   iamEngine: [
     'iam',
     'iamRegistrations',
