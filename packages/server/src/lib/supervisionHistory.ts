@@ -60,6 +60,7 @@ export const listRecords = async (args: {
   return paginatedList({
     limit,
     cursor,
+    model: db.SupervisionRecord,
     filters: { supervisionId, after },
     where: { supervisionId, generation: { [Op.gt]: after } },
     order: [['generation', 'ASC']],
