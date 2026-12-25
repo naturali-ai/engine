@@ -456,6 +456,43 @@ describe('audit', () => {
     });
   });
 
+  test.each<[string, number[], number]>([
+    ['before the supervision was opened', [-1], 1],
+    ['before the last record', [10, 20, 19], 3],
+  ])('finds a decision taken %s', async (_, seconds, generation) => {
+    const forged = () => {
+      return historyOf({
+        kind: restock,
+        config: RESTOCK_CONFIG,
+        moves: seconds.map((second) => {
+          return { now: at(second) };
+        }),
+      });
+    };
+    const diverged = { at: generation, reason: 'sequence' };
+    expect((await audit(forged())).diverged).toEqual(diverged);
+    const erased = forged();
+    for (const { content } of erased.entries) delete content.principal;
+    expect((await audit(erased)).diverged).toEqual(diverged);
+  });
+
+  test('takes two decisions of one instant', async () => {
+    const history = historyOf({
+      kind: restock,
+      config: RESTOCK_CONFIG,
+      moves: [{ now: at(0) }, { now: at(0) }],
+    });
+    expect(await audit(history)).toEqual(VERIFIED);
+  });
+
+  test('finds evidence from after what was seen of its stream', async () => {
+    const verdict = await auditAfter((e, h) => {
+      e[3].record.seen = { stream_m: 3 };
+      rechain(e, h);
+    });
+    expect(verdict.diverged).toEqual({ at: 4, reason: 'record' });
+  });
+
   test('goes on from a close it could not redo', async () => {
     expect(
       await auditAfter((e) => {
@@ -679,8 +716,9 @@ describe('audit', () => {
     ],
     [
       'a state the kind has not',
-      ({ record }) => {
+      ({ record, content }) => {
         record.decision.state_to = 'nowhere';
+        delete content.memory;
       },
     ],
     [

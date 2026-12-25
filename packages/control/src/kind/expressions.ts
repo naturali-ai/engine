@@ -1,11 +1,15 @@
 import { checkExpression, type PathShape } from '../expr/check';
+import { addedSeconds } from '../expr/reads';
 import type { JsonValue } from '../json';
 import { shapeOf } from '../schema';
 import { confirmsOf, handlersOf, own } from './machine';
 import type { KindProblem } from './problem';
 import { type Kind, type KindInput, RESERVED_MEMORY } from './types';
 
-/** deferred: a bound to calibrate on the conformance kinds before the freeze. */
+/**
+ * Nodes a `Group` may visit: about a second of work at the worst. No conformance
+ * kind takes over two thirds of it.
+ */
 const MAX_COST = 2 ** 16;
 
 type Roots = Record<string, PathShape>;
@@ -14,8 +18,9 @@ type Roots = Record<string, PathShape>;
 type Group = {
   at: string;
   roots: Roots;
-  /** `roots` of its own where one reads more than the rest of the group. */
-  expressions: { at: string; expression: JsonValue; roots?: Roots }[];
+  expressions: { at: string; expression: JsonValue }[];
+  /** Also evaluated with these roots, if they read nothing else. */
+  seconds?: JsonValue[];
 };
 
 const leaves = (names: string[]): PathShape => {
@@ -90,7 +95,6 @@ const conditionsOf = (at: string, rows: { when: JsonValue }[] | undefined) => {
   });
 };
 
-/** All that `validateConfig` evaluates. */
 const configGroup = (kind: Kind, roots: ReturnType<typeof rootsOf>): Group => {
   const { config_invariants = [], machine, memory } = kind;
   return {
@@ -145,22 +149,27 @@ const groupsOf = (kind: Kind): Group[] => {
   ];
 };
 
-const groupProblems = ({ at, roots, expressions }: Group): KindProblem[] => {
+const groupProblems = (group: Group): KindProblem[] => {
+  const { at, roots, expressions, seconds = [] } = group;
   const problems: KindProblem[] = [];
   let total = 0;
-  for (const { at: place, expression, roots: wider } of expressions) {
-    const checked = checkExpression({ expression, roots: wider ?? roots });
+  for (const { at: place, expression } of expressions) {
+    const checked = checkExpression({ expression, roots });
     total += checked.cost;
     for (const problem of checked.problems) {
       const inside = problem.at === '/' ? '' : problem.at;
       problems.push({ ...problem, at: `${place}${inside}` });
     }
   }
+  for (const expression of seconds) {
+    if (total > MAX_COST) break;
+    total += checkExpression({ expression, roots }).cost;
+  }
   if (total > MAX_COST) {
     problems.push({
       code: 'too_costly',
       at,
-      message: `may visit ${total} nodes, and the limit is ${MAX_COST}`,
+      message: `may visit more than ${MAX_COST} nodes`,
     });
   }
   return problems;
@@ -176,5 +185,11 @@ export const expressionsOf = (
 };
 
 export const expressionProblems = (kind: Kind): KindProblem[] => {
-  return groupsOf(kind).flatMap(groupProblems);
+  const [config, ...others] = groupsOf(kind);
+  const seconds = expressionsOf(kind)
+    .flatMap(addedSeconds)
+    .map(({ expression }) => {
+      return expression;
+    });
+  return [{ ...config, seconds }, ...others].flatMap(groupProblems);
 };

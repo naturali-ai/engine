@@ -58,9 +58,9 @@ export const addedSeconds = (args: {
 
 /**
  * What a checked expression compares `now` with: where time alone changes its
- * answer. `isKnown` is false when no time says when to look again: it reads
- * `now` in another way, for each item of a list, or against what the next event
- * changes by itself.
+ * answer. `isKnown` is false when those are not all: it also reads `now` in
+ * another way, for each item of a list, or against what the next event changes
+ * by itself.
  */
 export const comparedWithNow = (
   expression: JsonValue
@@ -80,12 +80,11 @@ export const comparedWithNow = (
       for (const argument of node.args) visit(argument, inside);
       return;
     }
-    times.push(time);
     if (
       readsRoot({ expression: time, roots: ['event', 'generation', 'now'] })
     ) {
       isKnown = false;
-    }
+    } else times.push(time);
   };
   visit(expression, false);
   return { times, isKnown };
