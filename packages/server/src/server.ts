@@ -10,7 +10,6 @@ import { stopOnSignal } from './lib/backgroundStop';
 import { loadBootConfigOrExit } from './lib/bootConfig';
 import { startChannelRetentionScheduler } from './lib/channelRetention';
 import { startChannelSocketWorker } from './lib/channelSocketWorker';
-import { startClearColumnSealingScheduler } from './lib/clearColumnSealing';
 import { startContentRetentionScheduler } from './lib/contentRetentionScheduler';
 import { startDecisionsScheduler } from './lib/decisionsScheduler';
 import { startEvalReaper } from './lib/evaluationWorker';
@@ -99,8 +98,6 @@ const startServer = async () => {
     // Reaps eval runs a disconnected client left mid-flight instead of leaving
     // them `running` forever.
     startEvalReaper();
-    // expand-contract: 2026-12-24-sealed-credential-columns
-    startClearColumnSealingScheduler();
   } catch (error) {
     // This is a fatal, process-terminating failure, so print to stderr
     // unconditionally rather than via the opt-in `debug` logger — otherwise the
