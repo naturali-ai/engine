@@ -1459,6 +1459,14 @@ components:
             The parent conversation position this session branched after, or
             null when it is not a fork or was forked at the tip.
           example: 7
+        playbook_case_id:
+          type: string
+          nullable: true
+          description: >
+            Public ID of the playbook case the session is working on: the last
+            one a tool call of its generations opened, read or wrote. Null
+            before the first, and once that case is deleted.
+          example: pbk_case_V1StGXR8Z5jdHi6B
         usage:
           allOf:
             - $ref: './usage-totals.yaml#/components/schemas/UsageTotals'
