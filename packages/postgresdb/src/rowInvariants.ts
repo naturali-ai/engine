@@ -142,17 +142,19 @@ const STREAM_FOLLOWS = `
 
 /**
  * Apart from what `follow` checks, so that it stays when a release that does
- * not know `moved_at` is deployed again. It fires after it, by its name.
+ * not know `moved_at` is deployed again. It fires after it, by its name. No
+ * `WHEN`: a sync could not alter a column that one names.
  */
 const STREAM_MOVES = `
   CREATE OR REPLACE FUNCTION observation_streams_move() RETURNS trigger AS $$
   BEGIN
-    NEW.moved_at := COALESCE(OLD.moved_at, clock_timestamp());
+    IF NEW.last_seq <> OLD.last_seq THEN
+      NEW.moved_at := COALESCE(OLD.moved_at, clock_timestamp());
+    END IF;
     RETURN NEW;
   END ${END_OF_FUNCTION}
   CREATE OR REPLACE TRIGGER observation_streams_move
     BEFORE UPDATE ON observation_streams FOR EACH ROW
-    WHEN (NEW.last_seq <> OLD.last_seq)
     EXECUTE FUNCTION observation_streams_move();`;
 
 const STOP_FOLLOWS = `
