@@ -545,14 +545,23 @@ describe('Reading supervisions', () => {
   });
 
   test.each([
-    '/supervisions/none/preview',
-    '/supervisions/none/events',
-    '/projects/none/pause',
-  ])('400 for a list as the body of %s', async (route) => {
-    expect(codeOf(await post(route, []))).toEqual({
+    ['/supervisions/none/preview', []],
+    ['/supervisions/none/events', []],
+    ['/projects/none/pause', ['a reason']],
+  ])('400 for a list as the body of %s', async (route, body) => {
+    expect(codeOf(await post(route, body))).toEqual({
       status: 400,
       code: 'VALIDATION_FAILED',
     });
+  });
+
+  test('an empty list is an empty body where no field is required', async () => {
+    const { id } = await done(
+      post('/projects', { name: 'a project to pause' }, adminToken)
+    );
+    expect(
+      await done(post(`/projects/${id}/pause`, [], adminToken))
+    ).toMatchObject({ id });
   });
 
   describe('the history', () => {

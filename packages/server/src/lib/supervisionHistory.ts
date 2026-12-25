@@ -138,6 +138,7 @@ const hasItsHeader = (supervision: SupervisionRow): boolean => {
   const salt = Buffer.from(configSalt, 'hex');
   return (
     salt.length === SALT_BYTES &&
+    salt.toString('hex') === configSalt &&
     digest(kind.content as JsonValue) === kind.digest &&
     commit({ value: config as JsonValue, salt }) === configDigest
   );

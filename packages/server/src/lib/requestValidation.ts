@@ -99,9 +99,9 @@ const topLevelFieldErrors = (args: {
   return { missingFields, typeErrors };
 };
 
-/** What is absent has no field; a list is no object at all. */
+/** What is absent has no field, and some clients write an empty object `[]`. */
 const objectOf = (body: unknown) => {
-  if (Array.isArray(body)) {
+  if (Array.isArray(body) && body.length > 0) {
     throw new DomainError(
       'VALIDATION_FAILED',
       'The body is a JSON object, not a list.'
