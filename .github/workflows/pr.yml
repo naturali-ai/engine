@@ -458,6 +458,7 @@ jobs:
     name: All Checks Passed
     runs-on: ubuntu-latest
     needs:
+      - changes
       - docs-lint
       - build-and-test
       - server-tests
@@ -474,6 +475,7 @@ jobs:
       - name: Check all jobs passed
         run: |
           for result in \
+            "${{ needs.changes.result }}" \
             "${{ needs.docs-lint.result }}" \
             "${{ needs.build-and-test.result }}" \
             "${{ needs.server-tests.result }}" \
