@@ -598,6 +598,49 @@ describe('a turn that waits on someone', () => {
     }
   );
 
+  test('announces a refused continuation with the message it continues, not a later one', async () => {
+    const { channelId, write } = await flow.connect({
+      driver: telegram,
+      agent: await gatedAgent(),
+    });
+    await write({ text: 'Refund it' });
+    await settledOutcomes({ channelId, events: 1 });
+    flow.answerWith(() => {
+      return stubCompletion({ content: 'Hello again.' });
+    });
+    await write({ text: 'Hi' });
+    await settledOutcomes({ channelId, events: 2 });
+    const channel = await db.Channel.findOne({
+      where: { publicId: channelId },
+      rejectOnEmpty: true,
+    });
+    await flow.project.post('/api/v1/quotas', {
+      project_id: flow.project.projectId,
+      scope: 'agent',
+      metric: 'tokens',
+      window: 'calendar_month',
+      limit: 1,
+      scope_ref: channel.agentPublicId,
+    });
+
+    await reject();
+
+    const outcomes = await settledOutcomes({ channelId, events: 3 });
+    expect(outcomes[2]).toMatchObject({
+      source: 'continuation',
+      status: 'failed',
+      code: 'QUOTA_EXCEEDED',
+    });
+    const [continued] = await db.ChannelInbound.findAll({
+      where: { channelId: channel.id as number },
+      order: [['id', 'ASC']],
+    });
+    expect((await flow.eventOf('channels.turn_refused')).data).toMatchObject({
+      message_id: continued.messageId,
+      error: { code: 'QUOTA_EXCEEDED' },
+    });
+  });
+
   test('delivers what the approval leads to after the session was replaced', async () => {
     const { channelId, write } = await flow.connect({
       driver: telegram,

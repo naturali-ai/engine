@@ -222,10 +222,29 @@ export const failureOf = (error: unknown): TurnFailure => {
   };
 };
 
-const failureLine = async (args: {
+/** The message a turn answers; a continuation's is the turn it continues. */
+const answeredMessageOfTurn = async (
+  row: InboundRow
+): Promise<AnsweredMessage | null> => {
+  const turn = turnOf(row);
+  if (turn?.type === 'message') {
+    return {
+      messageId: turn.message.messageId,
+      authorId: turn.message.author.id,
+    };
+  }
+  if (turn?.type !== 'continuation') return null;
+  return continuedMessageOf({
+    row,
+    initiatorGenerationId: turn.initiatorGenerationId,
+  });
+};
+
+const failureLine = (args: {
   row: InboundRow;
   failure: TurnFailure;
-}): Promise<Answer | null> => {
+  answers: AnsweredMessage | null;
+}): Answer | null => {
   const { failure, row } = args;
   const turn = turnOf(row);
   if (!turn) return null;
@@ -250,10 +269,7 @@ const failureLine = async (args: {
     key: `inbound:${row.id}`,
     channel: row.channel,
     conversation: row.channelConversation,
-    answers: await continuedMessageOf({
-      row,
-      initiatorGenerationId: turn.initiatorGenerationId,
-    }),
+    answers: args.answers,
     content,
   });
 };
@@ -285,13 +301,19 @@ export const failTurn = async (args: {
     }),
   ]);
   log('failTurn: inbound=%o code=%s', [...ids], failure.error.code);
+  const answers = await answeredMessageOfTurn(row);
   await settleWithAnswer({
     ids: [...ids],
     outcome: { status: 'failed', error: failure.error },
-    answer: await failureLine(args),
+    answer: failureLine({ ...args, answers }),
     also: async (transaction) => {
       if (row.generationPublicId) return;
-      await emitTurnRefused({ row, error: failure.error, transaction });
+      await emitTurnRefused({
+        row,
+        messageId: answers?.messageId ?? null,
+        error: failure.error,
+        transaction,
+      });
     },
   });
 };
