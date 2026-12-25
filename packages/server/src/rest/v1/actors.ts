@@ -278,9 +278,17 @@ actorsRouter.delete(
       ctx,
       action: 'actors:UnlinkActorIdentity',
     });
+    const allowLast = ctx.query.allow_last === 'true';
+    if (allowLast) {
+      await actorAccess.authorizeWrite({
+        ctx,
+        action: 'actors:UnlinkLastActorIdentity',
+      });
+    }
     await unlinkActorIdentity({
       id: ctx.params.actor_id,
       identity: ctx.params.identity,
+      allowLast,
     });
     ctx.status = 204;
   }

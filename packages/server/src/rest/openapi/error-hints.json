@@ -686,7 +686,7 @@
     },
     "IDENTITY_LAST": {
       "http_status": 400,
-      "hint": "Link another identity with POST /api/v1/actors/{actor_id}/identities first, or delete the actor.",
+      "hint": "Link another identity with POST /api/v1/actors/{actor_id}/identities first, or set `allow_last=true` to leave the actor with none.",
       "routes": [
         {
           "method": "POST",

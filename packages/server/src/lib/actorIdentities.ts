@@ -55,12 +55,14 @@ export const linkActorIdentity = async (args: {
 };
 
 /**
- * Unlinks one of the actor's identities, never its last. Unlinking its
- * `external_id` clears it, so an `external_id` is always an identity.
+ * Unlinks one of the actor's identities; its last only with `allowLast`.
+ * Unlinking its `external_id` clears it, so an `external_id` is always an
+ * identity.
  */
 export const unlinkActorIdentity = async (args: {
   id: string;
   identity: string;
+  allowLast: boolean;
 }) => {
   log('unlinkActorIdentity: actor=%s identity=%s', args.id, args.identity);
   const actor = await actors.getByPublicId({ id: args.id });
@@ -79,10 +81,10 @@ export const unlinkActorIdentity = async (args: {
       return candidate.identity === args.identity;
     });
     if (!row) throw notFound({ noun: 'Identity', id: args.identity });
-    if (rows.length === 1) {
+    if (rows.length === 1 && !args.allowLast) {
       throw new DomainError(
         'IDENTITY_LAST',
-        `The identity '${args.identity}' is the actor's last; link another first.`
+        `The identity '${args.identity}' is the actor's last; link another first, or set allow_last.`
       );
     }
     await row.destroy({ transaction });
