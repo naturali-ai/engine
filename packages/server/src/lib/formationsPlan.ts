@@ -1,5 +1,6 @@
 import { db } from 'src/db';
 
+import { seedResolvedNames } from './formationsApplyHelpers';
 import {
   collectApplyAuthorizationRequests,
   collectAuthorizationDenials,
@@ -51,6 +52,57 @@ const deployedStateOf = async (args: {
   return { existingMap, lastAppliedMap, existingResources, deployedFormation };
 };
 
+/** Each declared resource's change, resolved as the apply resolves it. */
+const planDeclaredChanges = (args: {
+  projectId: number;
+  projectPublicId: string;
+  template: FormationTemplate;
+  parameters?: Record<string, string>;
+  state: Awaited<ReturnType<typeof deployedStateOf>>;
+}): Promise<PlanChange[]> => {
+  const { template, projectPublicId } = args;
+  const { existingMap, lastAppliedMap, deployedFormation } = args.state;
+  const templateResourceKeys = new Set(Object.keys(template.resources));
+  const resolvedParams = resolveTemplateValues({
+    template,
+    provided: args.parameters,
+    projectPublicId,
+  });
+  const { resolvedIds, srnOf } = seedResolvedNames({
+    existingMap: new Map(
+      args.state.existingResources.map((resource) => {
+        return [resource.logicalId, resource];
+      })
+    ),
+    template,
+    projectPublicId,
+  });
+  return Promise.all(
+    (topologicalSort(buildDependencyGraph(template)) ?? []).map((logicalId) => {
+      return planResourceChange({
+        logicalId,
+        decl: template.resources[logicalId],
+        template,
+        physicalResourceId: existingMap.get(logicalId),
+        projectId: args.projectId,
+        resolvedParams,
+        resolvedIds,
+        srnOf,
+        templateResourceKeys,
+        lastAppliedProperties: lastAppliedMap.get(logicalId),
+        deployed: deployedFormation
+          ? deployedResourceOf({
+              formation: deployedFormation,
+              logicalId,
+              physicalIds: existingMap,
+              projectPublicId,
+            })
+          : undefined,
+      });
+    })
+  );
+};
+
 export const planFormation = async (args: {
   projectId: number;
   projectPublicId: string;
@@ -69,38 +121,17 @@ export const planFormation = async (args: {
     previous: deployedFormation?.resolvedParameters,
   });
   const template = conditioned.template;
-  const graph = buildDependencyGraph(template);
-  const sortedOrder = topologicalSort(graph) ?? [];
-  const resolvedParams = resolveTemplateValues({
-    template,
-    provided: args.parameters,
-    projectPublicId: args.projectPublicId,
-  });
   const templateResourceKeys = new Set(Object.keys(template.resources));
-
-  const changes: PlanChange[] = await Promise.all(
-    sortedOrder.map((logicalId) => {
-      return planResourceChange({
-        logicalId,
-        decl: template.resources[logicalId],
-        template,
-        physicalResourceId: existingMap.get(logicalId),
-        projectId: args.projectId,
-        resolvedParams,
-        existingMap,
-        templateResourceKeys,
-        lastAppliedProperties: lastAppliedMap.get(logicalId),
-        deployed: deployedFormation
-          ? deployedResourceOf({
-              formation: deployedFormation,
-              logicalId,
-              physicalIds: existingMap,
-              projectPublicId: args.projectPublicId,
-            })
-          : undefined,
-      });
-    })
-  );
+  const changes = await planDeclaredChanges({
+    ...args,
+    template,
+    state: {
+      existingMap,
+      lastAppliedMap,
+      existingResources,
+      deployedFormation,
+    },
+  });
 
   // Surface resources the ledger still tracks but the new template no longer
   // declares — they are about to be deleted on `update-formation` — so `plan`

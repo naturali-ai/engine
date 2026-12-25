@@ -69,34 +69,52 @@ export const formationSrnOf = (args: {
   };
 };
 
+/**
+ * What an expression naming a resource that has no id yet becomes: a failure
+ * (`fail`, the apply's), or the expression as declared (`declared`, the plan's).
+ */
+export type UnresolvedExpressions = 'fail' | 'declared';
+
 const resolved = (args: {
   kind: string;
   logicalId: string;
   value: string | undefined;
-}): string => {
-  if (args.value === undefined) {
-    throw new Error(`Unresolved ${args.kind}: ${args.logicalId}`);
-  }
-  return args.value;
+  expression: unknown;
+  unresolved: UnresolvedExpressions;
+}): unknown => {
+  if (args.value !== undefined) return args.value;
+  if (args.unresolved === 'declared') return args.expression;
+  throw new Error(`Unresolved ${args.kind}: ${args.logicalId}`);
 };
 
-/** Without `srnOf`, an `srn` expression is unresolved, like a missing `ref`. */
-export const resolveRefs = (
-  value: unknown,
-  resolvedIds: Map<string, string>,
-  srnOf?: FormationSrnOf
-): unknown => {
+/** `value` with each `ref`, `srn` and resource `sub` replaced by what it names. */
+export const resolveResourceExpressions = (args: {
+  value: unknown;
+  resolvedIds: ReadonlyMap<string, string>;
+  /** Without it, an `srn` expression is unresolved, like a missing `ref`. */
+  srnOf?: FormationSrnOf;
+  unresolved: UnresolvedExpressions;
+}): unknown => {
+  const { value, resolvedIds, srnOf, unresolved } = args;
   if (isRef(value)) {
     const logicalId = value.ref;
     return resolved({
       kind: 'ref',
       logicalId,
       value: resolvedIds.get(logicalId),
+      expression: value,
+      unresolved,
     });
   }
   if (isSrnExpression(value)) {
     const logicalId = value.srn;
-    return resolved({ kind: 'srn', logicalId, value: srnOf?.(logicalId) });
+    return resolved({
+      kind: 'srn',
+      logicalId,
+      value: srnOf?.(logicalId),
+      expression: value,
+      unresolved,
+    });
   }
   if (isSub(value)) {
     // A sub surviving param resolution only carries resource logical ids and
@@ -108,17 +126,31 @@ export const resolveRefs = (
   }
   if (Array.isArray(value)) {
     return value.map((item) => {
-      return resolveRefs(item, resolvedIds, srnOf);
+      return resolveResourceExpressions({ ...args, value: item });
     });
   }
   if (typeof value === 'object' && value !== null) {
     const result: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      result[k] = resolveRefs(v, resolvedIds, srnOf);
+      result[k] = resolveResourceExpressions({ ...args, value: v });
     }
     return result;
   }
   return value;
+};
+
+/** Without `srnOf`, an `srn` expression is unresolved, like a missing `ref`. */
+export const resolveRefs = (
+  value: unknown,
+  resolvedIds: ReadonlyMap<string, string>,
+  srnOf?: FormationSrnOf
+): unknown => {
+  return resolveResourceExpressions({
+    value,
+    resolvedIds,
+    srnOf,
+    unresolved: 'fail',
+  });
 };
 
 export const isRefAttr = (value: unknown): value is RefAttrExpression => {

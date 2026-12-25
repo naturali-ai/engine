@@ -13,6 +13,7 @@ import { sealedColumn } from '../utils/sealedColumn';
 import { Actor } from './Actor';
 import { Agent } from './Agent';
 import { Conversation } from './Conversation';
+import { PlaybookCase } from './PlaybookCase';
 import { Project } from './Project';
 
 @Table({
@@ -149,6 +150,28 @@ export class Session extends Model {
     field: 'forked_from_position',
   })
   declare forkedFromPosition: number | null;
+
+  /**
+   * The case the session is working on: the last one a tool call of its
+   * generations opened, read or wrote.
+   */
+  @ForeignKey(() => {
+    return PlaybookCase;
+  })
+  @Column({
+    type: DataType.INTEGER,
+    allowNull: true,
+    field: 'playbook_case_id',
+  })
+  declare playbookCaseId: number | null;
+
+  @BelongsTo(
+    () => {
+      return PlaybookCase;
+    },
+    { foreignKey: 'playbookCaseId', as: 'playbookCase', onDelete: 'SET NULL' }
+  )
+  declare playbookCase: PlaybookCase | null;
 
   @Column({ type: DataType.STRING, defaultValue: 'open' })
   declare status: string;

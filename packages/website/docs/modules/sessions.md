@@ -44,6 +44,7 @@ Sessions are a top-level resource at `/sessions`. Each belongs to an [Agent](./a
 | `last_activity_at`       | string \| null  | ISO 8601 timestamp of the last user message; `null` until the first message is added                                                                     |
 | `forked_from_session_id` | string \| null  | Public ID of the session this one was [forked](#forking) from; `null` when it is not a fork, or once the parent is deleted                               |
 | `forked_from_position`   | integer \| null | Parent conversation `position` this session branched after; `null` when it is not a fork or was forked at the tip                                        |
+| `playbook_case_id`       | string \| null  | The [playbook case](./playbooks.md) the session is working on: the last one a tool call of its generations opened, read or wrote                        |
 | `usage`                  | object          | What the session's generations cost — `cost_usd` and token counts. Single-session read only; see [Session cost](#session-cost)                           |
 | `created_at`             | string          | ISO 8601 creation timestamp                                                                                                                              |
 | `updated_at`             | string          | ISO 8601 last-updated timestamp                                                                                                                          |

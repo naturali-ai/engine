@@ -20,6 +20,7 @@ export const sessionIncludes = (): ResourceIncludes => {
     // One level only: lineage is read as "which session did this branch from",
     // never as a tree. `GET /sessions/{id}/forks` walks the other direction.
     { model: db.Session, as: 'forkedFrom' },
+    { model: db.PlaybookCase, as: 'playbookCase', attributes: ['publicId'] },
   ];
 };
 
@@ -34,6 +35,7 @@ export type SessionRow = InstanceType<(typeof db)['Session']> & {
   conversation?: InstanceType<(typeof db)['Conversation']>;
   actor?: InstanceType<(typeof db)['Actor']> | null;
   forkedFrom?: InstanceType<(typeof db)['Session']> | null;
+  playbookCase?: InstanceType<(typeof db)['PlaybookCase']> | null;
 };
 
 export const sessions = makeResourceAccessor<SessionRow>({

@@ -19,6 +19,7 @@ const extractSessionIds = (session: SessionRow) => {
     // Null on a session that was not forked, and also on a fork whose parent
     // has since been deleted (`ON DELETE SET NULL`) — the fork itself survives.
     forked_from_session_id: session.forkedFrom?.publicId ?? null,
+    playbook_case_id: session.playbookCase?.publicId ?? null,
   };
 };
 
