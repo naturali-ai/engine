@@ -206,7 +206,7 @@ beforeEach(async () => {
     projectId,
     key: 'restock',
     version: 1,
-    content: {},
+    content: { events: { tick: { class: 'clock' } } },
     digest: 'kind',
     createdAt: START,
   });
@@ -676,6 +676,21 @@ describe('what wakes a supervision', () => {
     await append(supervision, { wakeAt: later(100), seen: { stream: 1 } });
     expect(supervision.nextWakeAt).toEqual(new Date(later(100)));
     expect(supervision.seenByClock).toEqual({ stream: 1 });
+  });
+
+  test('nothing does where the kind has no clock', async () => {
+    const { id } = await models.SupervisionKindVersion.create({
+      projectId,
+      key: 'restock',
+      version: 2,
+      content: { events: { note: { class: 'actor' } } },
+      digest: 'kind',
+      createdAt: START,
+    });
+    const supervision = await openSupervision({ kindVersionId: id });
+    expect(supervision.nextWakeAt).toBeNull();
+    await append(supervision, { ...actor, wakeAt: null });
+    expect(supervision.nextWakeAt).toBeNull();
   });
 
   test('an actor brings it forward and never puts it off', async () => {
