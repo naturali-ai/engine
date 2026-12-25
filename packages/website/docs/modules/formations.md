@@ -608,6 +608,8 @@ A formation's `name` is unique among the project's formations that are not `dele
 
 A formation runs one deploy at a time. While its `status` is `creating` or `updating`, [`PUT /api/v1/formations/{formation_id}`](/docs/api/formations/update-formation) and an apply to its name answer `409 FORMATION_DEPLOY_IN_PROGRESS`, `error.meta.status` naming the running deploy's status; nothing is deployed, and the running deploy finishes unchanged. Retry once the formation's `status` is neither.
 
+A running deploy holds its formation through its `running` operation, whose `updated_at` the deploying process renews three times per `FORMATION_DEPLOY_LEASE_TTL_MS` (two minutes by default). A deploy whose process stopped (a crash, a restart mid-deploy) stops renewing, so its formation does not stay locked: once its operation is older than `FORMATION_DEPLOY_LEASE_TTL_MS`, the next update or apply fails that operation with `error.code: "FORMATION_DEPLOY_INTERRUPTED"` and deploys, and the formation ends as that deploy says. Changes the interrupted deploy applied stay recorded on the formation, so the next deploy reconciles them to its template.
+
 ### A Failed Deploy Still Answers 2xx
 
 A deploy is a reconciler, so the two failure kinds are reported differently:
@@ -950,6 +952,7 @@ The un-deleted id stays on the record as pending cleanup; the next deploy and th
 | Environment Variable              | Required | Description                                                                                                                                                                                                |
 | --------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `FORMATION_RESOURCE_TYPES_CONFIG` | No       | Path to a JSON file registering [custom resource types](#custom-resource-types) and [disabling built-in ones](#disabling-a-built-in-type). Unset (the default) means the built-in types are the whole set. |
+| `FORMATION_DEPLOY_LEASE_TTL_MS`   | No       | How long a running deploy holds its formation without renewing, in ms (default `120000`); past it, the next update or apply [takes the formation over](#one-deploy-at-a-time).                             |
 
 ```json
 {

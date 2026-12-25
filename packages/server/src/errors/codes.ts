@@ -570,7 +570,12 @@ export const ERROR_CODES = {
   FORMATION_DEPLOY_IN_PROGRESS: {
     httpStatus: 409,
     description:
-      'An update or apply reached a formation whose deploy is still running: its status is `creating` or `updating`, which `meta.status` names. Nothing was deployed; the running deploy goes on unchanged.',
+      'An update or apply reached a formation whose deploy is still running: its status is `creating` or `updating`, which `meta.status` names, and the process running that deploy still renews its operation. Nothing was deployed; the running deploy goes on unchanged.',
+  },
+  FORMATION_DEPLOY_INTERRUPTED: {
+    httpStatus: 500,
+    description:
+      'The process running a deploy stopped renewing its operation (`FORMATION_DEPLOY_LEASE_TTL_MS`, two minutes by default) before the deploy settled. It is recorded on that operation, never answered: the next update or apply fails the operation with it and deploys over the formation.',
   },
   FORMATION_REPLACE_CLEANUP_FAILED: {
     httpStatus: 500,
