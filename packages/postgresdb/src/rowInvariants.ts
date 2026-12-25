@@ -157,7 +157,11 @@ const SUPERVISION_STARTS = `
     NEW.review_generation := NULL;
     NEW.stuck_generation := NULL;
     NEW.held := false;
-    NEW.next_wake_at := NEW.created_at;
+    NEW.next_wake_at := (
+      SELECT NEW.created_at
+        FROM supervision_kind_versions kind, json_each(kind.content->'events')
+       WHERE kind.id = NEW.kind_version_id AND value->>'class' = 'clock'
+    );
     NEW.seen_by_clock := '{}';
     NEW.closed_at := NULL;
     NEW.wake_attempted_at := NULL;`;

@@ -113,6 +113,9 @@ describe('Durable platform events', () => {
   };
 
   beforeAll(async () => {
+    // Before any write: a drain kicked by a setup event re-drains on its own
+    // and would run what a test stores.
+    process.env.EVENT_WORKER_DISABLED = 'true';
     const setup = await setupProjectWithUsers({
       prefix: 'evtdur',
       policyActions: [
@@ -170,15 +173,17 @@ describe('Durable platform events', () => {
     triggerId = trigger.body.id;
   });
 
+  afterAll(() => {
+    delete process.env.EVENT_WORKER_DISABLED;
+  });
+
   beforeEach(() => {
-    process.env.EVENT_WORKER_DISABLED = 'true';
     jest.spyOn(global, 'fetch').mockImplementation(() => {
       return Promise.resolve(new Response('{"ok":true}', { status: 200 }));
     });
   });
 
   afterEach(() => {
-    delete process.env.EVENT_WORKER_DISABLED;
     jest.restoreAllMocks();
   });
 

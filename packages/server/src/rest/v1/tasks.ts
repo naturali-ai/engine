@@ -39,6 +39,7 @@ import {
 import { idempotencyKeyOf } from './idempotencyKey';
 import { LIST_IDS_MAX, parseIdListQuery } from './idListQuery';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
 import { declareBodyTags } from './tagRoutes';
 import { authorizeTask, mayFireTransition, taskPins } from './taskAccess';
@@ -97,7 +98,7 @@ const listFiltersQuery = async (ctx: Context) => {
     projectIds: hasAccess ? projectIds : [],
     policyWhere,
     workflowId,
-    state: ctx.query.state as string | undefined,
+    state: parseStringQuery({ ctx, name: 'state' }),
     statuses: parseEnumListQuery({
       ctx,
       name: 'status',
@@ -113,12 +114,12 @@ const listFiltersQuery = async (ctx: Context) => {
       name: 'priority',
       allowed: TASK_PRIORITIES,
     }),
-    assignee: ctx.query.assignee as string | undefined,
+    assignee: parseStringQuery({ ctx, name: 'assignee' }),
     blocked: blockedQuery(ctx),
-    upstreamOf: ctx.query.upstream_of as string | undefined,
-    linkedFrom: ctx.query.linked_from as string | undefined,
-    linkedTo: ctx.query.linked_to as string | undefined,
-    linkKind: ctx.query.link_kind as string | undefined,
+    upstreamOf: parseStringQuery({ ctx, name: 'upstream_of' }),
+    linkedFrom: parseStringQuery({ ctx, name: 'linked_from' }),
+    linkedTo: parseStringQuery({ ctx, name: 'linked_to' }),
+    linkKind: parseStringQuery({ ctx, name: 'link_kind' }),
     metadata,
     tags,
   };

@@ -9,6 +9,7 @@ import {
 
 import { fillAgentPublicId } from '../utils/agentPublicId';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { sealedColumn } from '../utils/sealedColumn';
 import { Actor } from './Actor';
 import { Agent } from './Agent';
 import { Conversation } from './Conversation';
@@ -274,7 +275,7 @@ export class Generation extends Model {
 
   // The authority the work runs under (`lib/workAuthority.ts`); null when it
   // has none, and such work is refused.
-  @Column({ type: DataType.JSON, allowNull: true })
+  @Column(sealedColumn({ attribute: 'authority', field: 'authority_sealed' }))
   declare authority: object | null;
 
   @Column({
@@ -351,7 +352,9 @@ export class Generation extends Model {
 
   // Recovery state for a generation paused on a client tool. Its own column
   // rather than an exclusion rule on `metadata`, so it cannot reach a response.
-  @Column({ type: DataType.JSON, allowNull: true })
+  @Column(
+    sealedColumn({ attribute: 'pendingState', field: 'pending_state_sealed' })
+  )
   declare pendingState: Record<string, unknown> | null;
 
   // What the turn's tool definitions cost to send (`toolSurfaceMeasure.ts`).

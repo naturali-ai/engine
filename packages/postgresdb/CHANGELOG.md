@@ -3,6 +3,47 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.207.1](https://github.com/naturali-ai/engine/compare/v0.207.0...v0.207.1) (2026-12-25)
+
+**Note:** Version bump only for package @naturali/engine-postgresdb
+
+# [0.207.0](https://github.com/naturali-ai/engine/compare/v0.206.2...v0.207.0) (2026-12-25)
+
+### Features
+
+* **server:** name the playbook case a session is working on ([#2790](https://github.com/naturali-ai/engine/issues/2790)) ([cbc71d5](https://github.com/naturali-ai/engine/commit/cbc71d5d38567407b55834d4b6dae7da193cbe93))
+
+## [0.206.2](https://github.com/naturali-ai/engine/compare/v0.206.1...v0.206.2) (2026-12-25)
+
+**Note:** Version bump only for package @naturali/engine-postgresdb
+
+## [0.206.1](https://github.com/naturali-ai/engine/compare/v0.206.0...v0.206.1) (2026-12-25)
+
+**Note:** Version bump only for package @naturali/engine-postgresdb
+
+# [0.206.0](https://github.com/naturali-ai/engine/compare/v0.205.0...v0.206.0) (2026-12-25)
+
+### Bug Fixes
+
+* **server:** store a tool_context and an authority encrypted at rest ([#2753](https://github.com/naturali-ai/engine/issues/2753)) ([956dcb7](https://github.com/naturali-ai/engine/commit/956dcb7e4cfbf142339ea797d6f210f385466752))
+
+# [0.205.0](https://github.com/naturali-ai/engine/compare/v0.204.0...v0.205.0) (2026-12-24)
+
+**Note:** Version bump only for package @naturali/engine-postgresdb
+
+# [0.204.0](https://github.com/naturali-ai/engine/compare/v0.203.0...v0.204.0) (2026-12-24)
+
+* refactor(server)!: remove the sweep for unqueued trigger firings and a firing's attempts (#2760) ([fe5c9de](https://github.com/naturali-ai/engine/commit/fe5c9de1658411b876131e7b431479b4b61058da)), references [#2760](https://github.com/naturali-ai/engine/issues/2760)
+
+### Features
+
+* **postgresdb:** observation and supervision tables the database keeps ([#2743](https://github.com/naturali-ai/engine/issues/2743)) ([84a7e66](https://github.com/naturali-ai/engine/commit/84a7e66e9343aa93f817f9dabe4f3647fdea2cb2))
+
+### BREAKING CHANGES
+
+* a trigger firing has no `attempts` field, and a
+  TRIGGER_FIRING_ABANDONED error has no `meta.attempts`.
+
 # [0.203.0](https://github.com/naturali-ai/engine/compare/v0.202.0...v0.203.0) (2026-12-24)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb

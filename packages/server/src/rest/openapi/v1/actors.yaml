@@ -18,6 +18,9 @@ tags:
     description: Manage actors associated with projects
 security:
   - bearerAuth: []
+x-iam-actions-without-operation:
+  'actors:UnlinkLastActorIdentity':
+    resource_types: ['actor']
 paths:
   /api/v1/actors:
     get:
@@ -953,7 +956,8 @@ paths:
       summary: Unlink an identity from an actor
       description: >-
         Unlinks one of the actor's identities; the last one is refused with
-        `IDENTITY_LAST`. Unlinking the actor's `external_id` clears it.
+        `IDENTITY_LAST` unless `allow_last` is `true`. Unlinking the actor's
+        `external_id` clears it.
       operationId: unlinkActorIdentity
       x-raises:
         - AGENT_NOT_FOUND
@@ -981,6 +985,17 @@ paths:
           schema:
             type: string
             example: 'email:ada@example.com'
+        - name: allow_last
+          in: query
+          required: false
+          description: >-
+            Unlinks the identity even when it is the actor's last. The actor
+            and its data stay, reached by its id; no sign-in finds it until
+            another identity is linked. Asks `actors:UnlinkLastActorIdentity`
+            beside the route's own action.
+          schema:
+            type: boolean
+            default: false
       responses:
         '204':
           description: Identity unlinked

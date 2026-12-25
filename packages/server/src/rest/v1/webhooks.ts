@@ -18,6 +18,7 @@ import {
 
 import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { requireAllowed } from './resourceAccess';
 
 const webhooksRouter = new Router<Context>();
@@ -183,7 +184,7 @@ webhooksRouter.delete('/webhooks/:webhook_id', async (ctx: Context) => {
 webhooksRouter.get('/webhook-deliveries', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const webhookPublicId = ctx.query.webhook_id as string | undefined;
+  const webhookPublicId = parseStringQuery({ ctx, name: 'webhook_id' });
   if (!webhookPublicId) {
     throw new DomainError('VALIDATION_FAILED', 'webhook_id is required');
   }

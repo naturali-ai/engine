@@ -147,14 +147,44 @@ const isDeletable = (resource: ResourceRow): boolean => {
   );
 };
 
+/** What creating or updating one declared resource needs. */
+export const buildDeclaredRequests = async (args: {
+  logicalId: string;
+  decl: FormationTemplate['resources'][string];
+  existing: ResourceRow | undefined;
+  unchanged: boolean;
+}): Promise<FormationAuthorizationRequest[]> => {
+  const { logicalId, decl, existing } = args;
+  const creating = isCreateChange(existing);
+  const physicalResourceId = creating ? null : existing?.physicalResourceId;
+  const built = await buildAuthorizationRequest({
+    logicalId,
+    resourceType: decl.type,
+    operation: creating ? 'create' : 'update',
+    physicalResourceId,
+    properties: decl.properties,
+  });
+  if (!built) return [];
+  const request = { ...built, ...declaredRequestTags(decl) };
+  const references = buildReferenceRequests({ request, decl });
+  if (args.unchanged) return references;
+  return [
+    request,
+    ...(await buildMoveRequests({ request, decl, physicalResourceId })),
+    ...references,
+  ];
+};
+
 /**
  * Every action applying `template` over `existingResources` would perform —
- * a create or an update per declared resource, plus a delete per resource the
- * new template no longer declares.
+ * a create per new resource, an update per one it writes, plus a delete per
+ * resource the new template no longer declares. `unchanged` names the ones it
+ * leaves as they are (`findUnchangedResources`), asked only on what they name.
  */
 export const collectApplyAuthorizationRequests = async (args: {
   template: FormationTemplate;
   existingResources: ResourceRow[];
+  unchanged: ReadonlySet<string>;
 }): Promise<FormationAuthorizationRequest[]> => {
   const existingMap = new Map(
     args.existingResources.map((resource) => {
@@ -165,22 +195,13 @@ export const collectApplyAuthorizationRequests = async (args: {
   const requests: FormationAuthorizationRequest[] = [];
 
   for (const [logicalId, decl] of Object.entries(args.template.resources)) {
-    const existing = existingMap.get(logicalId);
-    const creating = isCreateChange(existing);
-    const physicalResourceId = creating ? null : existing?.physicalResourceId;
-    const built = await buildAuthorizationRequest({
-      logicalId,
-      resourceType: decl.type,
-      operation: creating ? 'create' : 'update',
-      physicalResourceId,
-      properties: decl.properties,
-    });
-    if (!built) continue;
-    const request = { ...built, ...declaredRequestTags(decl) };
     requests.push(
-      request,
-      ...(await buildMoveRequests({ request, decl, physicalResourceId })),
-      ...buildReferenceRequests({ request, decl })
+      ...(await buildDeclaredRequests({
+        logicalId,
+        decl,
+        existing: existingMap.get(logicalId),
+        unchanged: args.unchanged.has(logicalId),
+      }))
     );
   }
 
@@ -265,3 +286,6 @@ export const assertResourceActionsAuthorized = async (args: {
     extra: { denied_actions: [first, ...rest].map(authorizationDenialToWire) },
   });
 };
+
+/** Asked by the apply before it updates the resource; refuses by throwing. */
+export type AssertUpdateAsked = (logicalId: string) => Promise<void>;

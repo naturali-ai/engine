@@ -233,7 +233,7 @@ A `${Name}` token inside a `sub` may also name a resource logical ID — see [Su
 
 #### Pseudo-Parameters
 
-A pseudo-parameter is read like a parameter without being declared; validate, plan and deploy accept it, and plan and deploy fill it in. A declared parameter of the same name takes its place.
+A pseudo-parameter is read like a parameter without being declared, in `param` and `sub`; validate, plan and deploy accept it, and plan and deploy fill it in. Its name is reserved: validate, plan and deploy refuse a template that declares it in `parameters`.
 
 | Name        | Value                                            |
 | ----------- | ------------------------------------------------ |
@@ -608,6 +608,8 @@ A formation's `name` is unique among the project's formations that are not `dele
 
 A formation runs one deploy at a time. While its `status` is `creating` or `updating`, [`PUT /api/v1/formations/{formation_id}`](/docs/api/formations/update-formation) and an apply to its name answer `409 FORMATION_DEPLOY_IN_PROGRESS`, `error.meta.status` naming the running deploy's status; nothing is deployed, and the running deploy finishes unchanged. Retry once the formation's `status` is neither.
 
+A running deploy holds its formation through its `running` operation, whose `updated_at` the deploying process renews three times per `FORMATION_DEPLOY_LEASE_TTL_MS` (two minutes by default). A deploy whose process stopped (a crash, a restart mid-deploy) stops renewing, so its formation does not stay locked: once its operation is older than `FORMATION_DEPLOY_LEASE_TTL_MS`, the next update or apply fails that operation with `error.code: "FORMATION_DEPLOY_INTERRUPTED"` and deploys, and the formation ends as that deploy says. Changes the interrupted deploy applied stay recorded on the formation, so the next deploy reconciles them to its template.
+
 ### A Failed Deploy Still Answers 2xx
 
 A deploy is a reconciler, so the two failure kinds are reported differently:
@@ -713,14 +715,14 @@ curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/formations/plan" \
 
 Each entry in `plan-formation`'s `changes[]` carries `logical_id`, `resource_type`, `action`, `physical_resource_id`, `drifted`, `changed_properties` and a `diff` object:
 
-| Field                | Type            | Description                                                                                                                                                                                                      |
-| -------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `action`             | string          | What the deploy does: `create`, `update`, `delete` or `no_change`                                                                                                                                                |
-| `drifted`            | boolean \| null | On an `update` or `no_change`: whether the resource differs from what the last deploy applied, or no longer exists; `null` when its live state cannot be read                                                    |
-| `changed_properties` | array           | On an `update`: `{ path, before, after }` for each property path that differs from what the last deploy applied, nested object fields joined by `.` (`tags.tier`); an array is compared whole                    |
-| `diff.desired`       | object          | Resolved desired-state properties, after parameter and `ref`/`sub` substitution — credential-bearing properties read as `{ "no_echo": true }`, see [Secrets in Templates](#secrets-in-templates)                 |
-| `diff.current`       | object \| null  | The live properties — `null` for a `create`, an unregistered resource type, a resource that no longer exists, or a failed read                                                                                   |
-| `deletion_blocker`   | object          | On a `delete`: the refusal the resource will answer, `{ code, message, meta? }` (see [Removing a Resource Whose Delete Is Refused](#removing-a-resource-whose-delete-is-refused)); absent when none is predicted |
+| Field                | Type            | Description                                                                                                                                                                                                                                        |
+| -------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action`             | string          | What the deploy does: `create`, `update`, `delete` or `no_change`                                                                                                                                                                                  |
+| `drifted`            | boolean \| null | On an `update` or `no_change`: whether the resource differs from what the last deploy applied, or no longer exists; `null` when its live state cannot be read                                                                                      |
+| `changed_properties` | array           | On an `update`: `{ path, before, after }` for each property path that differs from what the last deploy applied, nested object fields joined by `.` (`tags.tier`); an array is compared whole                                                      |
+| `diff.desired`       | object          | Desired-state properties, resolved as the deploy resolves them; an expression naming a resource not yet created reads as declared — credential-bearing properties read as `{ "no_echo": true }`, see [Secrets in Templates](#secrets-in-templates) |
+| `diff.current`       | object \| null  | The live properties — `null` for a `create`, an unregistered resource type, a resource that no longer exists, or a failed read                                                                                                                     |
+| `deletion_blocker`   | object          | On a `delete`: the refusal the resource will answer, `{ code, message, meta? }` (see [Removing a Resource Whose Delete Is Refused](#removing-a-resource-whose-delete-is-refused)); absent when none is predicted                                   |
 
 `changed_properties` lists what the deploy changes without every other property of the resource, so a review reads the edit, not the whole agent. `before` is the value the last deploy applied and `after` the one this deploy applies, `null` where none is set. A credential, a write-only property and a property whose value reads a `no_echo` parameter read as `{ "no_echo": true }` on both sides, in `changed_properties` and in `diff`.
 
@@ -736,7 +738,7 @@ Plan and apply share one change rule:
 - Comparison is **structural**; key order in a nested value bag is not a change.
 - An **empty field** is not a change: a `null` field equals an absent one at every depth, so a declared `null` equals a property the read leaves out and a nested field the read holds `null` equals one the template omits; except a top-level write-only property, which no read returns.
 - A **schema default** is not a change: both sides are compared with every `default` the type's properties schema declares filled in, at every depth, so a playbook node omitting `final` equals one read back with `final: false`, and an agent omitting `max_steps` equals one deployed with `max_steps: 20`. Every default a type's create route declares, its properties schema declares too. A value the deployment stores for an empty property fills in the same way: an `oauth_client` declaring `redirect_uri: null` equals one holding `OAUTH_DEFAULT_REDIRECT_URI`.
-- A **write-only property** compares equal when it resolves to the value the formation last deployed, including one sent back as `{ "no_echo": true }`: the same declaration, each `param` it reads given the value that deploy recorded in `resolved_parameters`, and each `ref` naming a resource the deploy does not replace. A different value, or a `param` declared `no_echo` (never recorded), is a change.
+- A **write-only property** compares equal when it resolves to the value the formation last deployed, including one sent back as `{ "no_echo": true }`: the same declaration, each `param` it reads given the value that deploy recorded in `resolved_parameters`, and each `ref` or `srn` naming a resource the deploy does not replace. A different value, or a `param` declared `no_echo` (never recorded), is a change.
 - A value resolving to `undefined` (a kept `use_previous_value` parameter), at any depth, reuses the previous value at the same path, or is dropped when there is none: a kept `param` inside `document.statement[0].action` keeps that action while the rest of the statement updates.
 
 ### A Stored Template That Stops Validating
@@ -781,7 +783,8 @@ The check runs over the whole template **before anything is applied**: no format
 - A `trigger` resource acts under its `policy_ids` ([execution identity](./triggers.md#execution-identity)), which the deploying caller must hold, so a firing never exceeds who declared it.
 - A resource's `tags` are its [request tags](./iam.md#request-tags). A value computed from a `param`, `sub` or `ref` is unknown at this check, so a key any condition in the caller's policies names as `iam:RequestTag/<key>` is refused with `403 FORBIDDEN` whatever the value resolves to; a literal value is evaluated.
 - A `document` or `file` resource is checked on the path it writes, as on the routes ([documents](./documents.md#path-based-srns), [files](./files.md#path-based-srns)): a create on its declared path (a path computed from a `param`, `sub` or `ref` is checked on `*` here and again on the resolved path when applied), an update or delete on its id and its stored path, so a path grant reaches it; an update that states `path`, `prefix` or `filename` also on its destination, before anything is applied and again when applied (a destination a `param`, `sub` or `ref` computes, only when applied). A refusal at apply fails that resource with `FORBIDDEN` and the [rollback](#rollback-on-a-failed-deploy) runs.
-- Each update or delete is asked with the resource's [`system_tags`](./iam.md#system-tags) (and its parent's, for a child), so a `Deny` on `iam:SystemTag/<key>` refuses an update that would change a stamped resource, or a teardown that would remove it. An update asks the action of every resource the template still declares, changed or not.
+- Each update or delete is asked with the resource's [`system_tags`](./iam.md#system-tags) (and its parent's, for a child), so a `Deny` on `iam:SystemTag/<key>` refuses an update that would change a stamped resource, or a teardown that would remove it.
+- An update asks the update action only of the resources it writes: one whose properties resolve to what the last deploy applied needs none. The action is still asked when a value it reads is known only during the deploy (the id of a resource being created, or of a custom type's resource being changed, or an attribute of any resource being changed), and when its `deletion_policy` changes. An action on a resource its properties name, such as `secrets:UseSecret`, is asked either way. An update that turns out to be needed only during the deploy is asked then, and a refusal fails the deploy and [rolls it back](#rollback-on-a-failed-deploy).
 - A [custom resource type](#custom-resource-types) has no naturali engine action, so it is gated on the request's `formations:*` action alone.
 
 ### System tags
@@ -950,6 +953,7 @@ The un-deleted id stays on the record as pending cleanup; the next deploy and th
 | Environment Variable              | Required | Description                                                                                                                                                                                                |
 | --------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `FORMATION_RESOURCE_TYPES_CONFIG` | No       | Path to a JSON file registering [custom resource types](#custom-resource-types) and [disabling built-in ones](#disabling-a-built-in-type). Unset (the default) means the built-in types are the whole set. |
+| `FORMATION_DEPLOY_LEASE_TTL_MS`   | No       | How long a running deploy holds its formation without renewing, in ms (default `120000`); past it, the next update or apply [takes the formation over](#one-deploy-at-a-time).                             |
 
 ```json
 {

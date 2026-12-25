@@ -2,6 +2,7 @@ import { db } from 'src/db';
 import { postRefused } from 'src/lib/channelPost';
 
 import {
+  repliedEvents,
   sessionOf,
   settledOutcomes,
 } from '../../fixtures/channels/channelFlow';
@@ -128,6 +129,8 @@ describe.each(KIND_DRIVERS)('a $kind channel', (driver) => {
       { person: '42', text: 'You said: one' },
       { person: '42', text: 'You said: three' },
     ]);
+    // Each answer replies to the message its turn answered, not the latest.
+    expect(await repliedEvents(channelId)).toEqual([0, 2]);
     const [, second] = flow.modelRequests;
     expect(
       second.messages.filter(({ role }) => {

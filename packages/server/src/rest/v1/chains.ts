@@ -10,6 +10,7 @@ import { readsShowing } from 'src/lib/permissionCatalog';
 
 import { parseEnumListQuery, parsePagination, requireAuth } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 
 const chainsRouter = new Router<Context>();
@@ -48,7 +49,7 @@ chainsRouter.get('/chains', async (ctx: Context) => {
       name: 'status',
       allowed: CHAIN_STATUSES,
     }),
-    agentId: ctx.query.agent_id as string | undefined,
+    agentId: parseStringQuery({ ctx, name: 'agent_id' }),
     ...parsePagination(ctx),
   });
 });

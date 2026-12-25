@@ -26,6 +26,7 @@ import {
   resolveWriteProjectId,
 } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 
 export const usageRouter = new Router<Context>();
@@ -66,24 +67,23 @@ type UpsertPricesBody = {
  * `strictFieldsMiddleware` against each route's declared parameters.
  */
 const usageNarrowings = (ctx: Context): UsageNarrowings => {
-  const query = ctx.query as Record<string, string | undefined>;
   return {
-    meterType: query.meter_type,
-    model: query.model,
-    source: query.source,
-    triggerId: query.trigger_id,
-    actionId: query.action_id,
-    outcome: query.outcome,
-    sessionId: query.session_id,
-    actorId: query.actor_id,
-    agentId: query.agent_id,
-    aiProviderId: query.ai_provider_id,
-    orchestrationRunId: query.orchestration_run_id,
-    orchestrationId: query.orchestration_id,
-    generationId: query.generation_id,
-    traceId: query.trace_id,
-    toolId: query.tool_id,
-    publisherProjectId: query.publisher_project_id,
+    meterType: parseStringQuery({ ctx, name: 'meter_type' }),
+    model: parseStringQuery({ ctx, name: 'model' }),
+    source: parseStringQuery({ ctx, name: 'source' }),
+    triggerId: parseStringQuery({ ctx, name: 'trigger_id' }),
+    actionId: parseStringQuery({ ctx, name: 'action_id' }),
+    outcome: parseStringQuery({ ctx, name: 'outcome' }),
+    sessionId: parseStringQuery({ ctx, name: 'session_id' }),
+    actorId: parseStringQuery({ ctx, name: 'actor_id' }),
+    agentId: parseStringQuery({ ctx, name: 'agent_id' }),
+    aiProviderId: parseStringQuery({ ctx, name: 'ai_provider_id' }),
+    orchestrationRunId: parseStringQuery({ ctx, name: 'orchestration_run_id' }),
+    orchestrationId: parseStringQuery({ ctx, name: 'orchestration_id' }),
+    generationId: parseStringQuery({ ctx, name: 'generation_id' }),
+    traceId: parseStringQuery({ ctx, name: 'trace_id' }),
+    toolId: parseStringQuery({ ctx, name: 'tool_id' }),
+    publisherProjectId: parseStringQuery({ ctx, name: 'publisher_project_id' }),
   };
 };
 
@@ -143,12 +143,10 @@ usageRouter.get('/usage/events', async (ctx: Context) => {
 usageRouter.get('/usage/aggregate', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const {
-    from,
-    to,
-    group_by: groupBy,
-    include,
-  } = ctx.query as Record<string, string | undefined>;
+  const from = parseStringQuery({ ctx, name: 'from' });
+  const to = parseStringQuery({ ctx, name: 'to' });
+  const groupBy = parseStringQuery({ ctx, name: 'group_by' });
+  const include = parseStringQuery({ ctx, name: 'include' });
 
   const { projectIds, projectPublicId } = await resolveListScope({
     ctx,
@@ -353,10 +351,11 @@ usageRouter.get('/usage/receipt', async (ctx: Context) => {
     projectSelector: 'none',
   });
 
-  const {
-    generation_id: generationId,
-    orchestration_run_id: orchestrationRunId,
-  } = ctx.query as Record<string, string | undefined>;
+  const generationId = parseStringQuery({ ctx, name: 'generation_id' });
+  const orchestrationRunId = parseStringQuery({
+    ctx,
+    name: 'orchestration_run_id',
+  });
 
   ctx.body = await resolveReceipt({
     generationId,

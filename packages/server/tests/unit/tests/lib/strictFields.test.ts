@@ -1,4 +1,5 @@
 import type { Context } from 'src/Context';
+import { isPublicOperation } from 'src/lib/openapiSpec';
 
 type Middleware = (ctx: Context, next: () => Promise<void>) => Promise<void>;
 
@@ -119,6 +120,29 @@ describe('strictFieldsMiddleware', () => {
 
     expect(thrown).toBeUndefined();
     expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  test('validates an unauthenticated body on an operation with no security', async () => {
+    const ctx = makeCtx({
+      method: 'POST',
+      path: '/api/v1/users/login',
+      body: {},
+      authUser: undefined,
+    });
+
+    const { next, thrown } = await run(ctx);
+
+    expect(thrown).toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  test('opts out no operation that declares no security', () => {
+    const publicOptOuts = [...STRICT_FIELDS_OPT_OUT].filter((route) => {
+      const [method, path] = route.split(' ');
+      return isPublicOperation({ method, path });
+    });
+
+    expect(publicOptOuts).toEqual([]);
   });
 
   test('skips non-mutating methods', async () => {

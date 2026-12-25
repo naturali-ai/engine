@@ -3,6 +3,34 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.207.1](https://github.com/naturali-ai/engine/compare/v0.207.0...v0.207.1) (2026-12-25)
+
+**Note:** Version bump only for package @naturali/engine-cli
+
+# [0.207.0](https://github.com/naturali-ai/engine/compare/v0.206.2...v0.207.0) (2026-12-25)
+
+**Note:** Version bump only for package @naturali/engine-cli
+
+## [0.206.2](https://github.com/naturali-ai/engine/compare/v0.206.1...v0.206.2) (2026-12-25)
+
+**Note:** Version bump only for package @naturali/engine-cli
+
+## [0.206.1](https://github.com/naturali-ai/engine/compare/v0.206.0...v0.206.1) (2026-12-25)
+
+**Note:** Version bump only for package @naturali/engine-cli
+
+# [0.206.0](https://github.com/naturali-ai/engine/compare/v0.205.0...v0.206.0) (2026-12-25)
+
+**Note:** Version bump only for package @naturali/engine-cli
+
+# [0.205.0](https://github.com/naturali-ai/engine/compare/v0.204.0...v0.205.0) (2026-12-24)
+
+**Note:** Version bump only for package @naturali/engine-cli
+
+# [0.204.0](https://github.com/naturali-ai/engine/compare/v0.203.0...v0.204.0) (2026-12-24)
+
+**Note:** Version bump only for package @naturali/engine-cli
+
 # [0.203.0](https://github.com/naturali-ai/engine/compare/v0.202.0...v0.203.0) (2026-12-24)
 
 **Note:** Version bump only for package @naturali/engine-cli

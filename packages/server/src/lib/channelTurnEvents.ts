@@ -47,16 +47,11 @@ const surfaceOf = (row: InboundRow): string | null => {
     : (row.channelConversation?.surface ?? null);
 };
 
-const messageOf = (row: InboundRow): string | null => {
-  const turn = turnOf(row);
-  return turn?.type === 'message'
-    ? turn.message.messageId
-    : (row.channelConversation?.lastMessageId ?? null);
-};
-
 /** Announces an accepted message that starts no turn, and why. */
 export const emitTurnRefused = async (args: {
   row: InboundRow;
+  /** A continuation's is the message its turn answered, never the latest. */
+  messageId: string | null;
   error: StoredError;
   transaction: Transaction;
 }): Promise<void> => {
@@ -73,7 +68,7 @@ export const emitTurnRefused = async (args: {
         channelConversation?.sessionId,
         transaction
       ),
-      message_id: messageOf(args.row),
+      message_id: args.messageId,
       error: args.error,
     },
   });

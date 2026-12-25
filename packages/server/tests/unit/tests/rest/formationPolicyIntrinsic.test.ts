@@ -15,7 +15,6 @@ describe('a policy resource built with an intrinsic', () => {
 
   const policyOn = (resource: unknown) => {
     return {
-      parameters: { ProjectId: { type: 'string' } },
       resources: {
         ToolPolicy: {
           type: 'policy',
@@ -75,7 +74,6 @@ describe('a policy resource built with an intrinsic', () => {
       .send({
         project_id: projectId,
         template: policyOn(subResource),
-        parameters: { ProjectId: projectId },
       });
 
     expect(res.status).toBe(200);
@@ -103,7 +101,6 @@ describe('a policy resource built with an intrinsic', () => {
         project_id: projectId,
         name: 'policy-sub',
         template: policyOn(subResource),
-        parameters: { ProjectId: projectId },
       });
     expect(created.status).toBe(201);
     expect(created.body.status).toBe('active');
@@ -127,7 +124,6 @@ describe('a policy resource built with an intrinsic', () => {
         project_id: projectId,
         name: 'policy-sub-invalid',
         template: policyOn({ sub: 'foo-${ProjectId}' }),
-        parameters: { ProjectId: projectId },
       });
 
     expect(created.status).toBe(201);

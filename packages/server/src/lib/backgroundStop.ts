@@ -12,10 +12,18 @@ import { stopQueueWorker } from './queues';
 
 const log = createDebug('naturali-engine:worker');
 
-// Container runtimes kill a process soon after `SIGTERM` (30 s by default on
-// ECS and Kubernetes): what is left of that window is for releasing the items
-// still running and storing the audit results.
-const SHUTDOWN_TIMEOUT_MS = 20_000;
+// Container runtimes kill a process a set time after `SIGTERM` (30 s by
+// default on ECS and Kubernetes): the grace must leave about 10 s of it for
+// releasing the items still running and storing the audit results.
+const DEFAULT_STOP_GRACE_MS = 20_000;
+
+/** How long running work gets to finish once the process is told to stop. */
+export const stopGraceMs = (): number => {
+  const parsed = Number(process.env.BACKGROUND_STOP_GRACE_MS || NaN);
+  return Number.isInteger(parsed) && parsed > 0
+    ? parsed
+    : DEFAULT_STOP_GRACE_MS;
+};
 
 /**
  * Stops the background work of this process: nothing new is claimed, what is
@@ -25,7 +33,7 @@ const SHUTDOWN_TIMEOUT_MS = 20_000;
 export const stopBackgroundWork = async (args?: {
   timeoutMs?: number;
 }): Promise<void> => {
-  const timeoutMs = args?.timeoutMs ?? SHUTDOWN_TIMEOUT_MS;
+  const timeoutMs = args?.timeoutMs ?? stopGraceMs();
   stopOrchestrationScheduler();
   stopOrchestrationWorker();
   stopEvalReaper();

@@ -2,21 +2,15 @@ import { defineMigration } from '@ttoss/postgresdb';
 
 /**
  * An event trigger's firing is owned by the database from the moment it is
- * matched, not by whichever process happened to be handling the write that
- * emitted the event.
- *
- * Four columns carry that: `idempotency_key` so a redelivered event cannot run
- * a target twice, `causation_chain` so a firing recovered outside the emitting
- * request still knows the cycle it is part of, and `attempts` +
- * `lease_expires_at` so the sweep can tell an interrupted firing from one that
- * is still running.
+ * matched: `idempotency_key` so a redelivered event cannot run a target twice,
+ * `causation_chain` so a firing run outside the emitting request still knows
+ * the cycle it is part of. `attempts` and `lease_expires_at` come with them;
+ * no model names them, and `2026-12-25-trigger-firing-lease-dropped` drops them.
  *
  * `sync` creates missing tables and never alters an existing one, so these are
- * a migration. Every column is nullable or defaulted: a firing written before
- * they exist had no key, no stored chain and no lease, which is exactly what
- * those values say. The two indexes the models declare over the new columns
- * are built by the sync the entrypoint runs once every migration has, and
- * `schemaDrift.test.ts` is what holds it to that.
+ * a migration, applied once `idempotency_key` exists. Every column is nullable
+ * or defaulted: a firing written before they exist had no key and no stored
+ * chain, which is exactly what those values say.
  */
 export const durableEventFirings = defineMigration({
   name: '2026-09-21-durable-event-firings',
@@ -26,7 +20,7 @@ export const durableEventFirings = defineMigration({
     if (!(await context.tableExists({ table: 'trigger_firings' }))) return true;
     return context.columnExists({
       table: 'trigger_firings',
-      column: 'lease_expires_at',
+      column: 'idempotency_key',
     });
   },
   up: async (context) => {

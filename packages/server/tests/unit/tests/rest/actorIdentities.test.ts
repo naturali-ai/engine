@@ -426,6 +426,49 @@ describe('Actor identities', () => {
       expect(res.body.error.code).toBe('IDENTITY_LAST');
     });
 
+    test('204 unlinks the last with allow_last, and the actor links again', async () => {
+      const x = `x:${unique('swap')}`;
+      const actor = await createActor({ external_id: x });
+
+      const res = await api()
+        .delete(identitiesPath(actor.id, x))
+        .query({ allow_last: true });
+
+      expect(res.status).toBe(204);
+      const read = await api().get(`/api/v1/actors/${actor.id}`);
+      expect(read.status).toBe(200);
+      expect(read.body.identities).toEqual([]);
+      expect(read.body.external_id).toBeUndefined();
+      expect((await link(actor.id, x)).status).toBe(201);
+    });
+
+    test('allow_last=false keeps refusing the last', async () => {
+      const email = `email:${unique('false')}@b.c`;
+      const actor = await createActor({ external_id: email });
+
+      const res = await api()
+        .delete(identitiesPath(actor.id, email))
+        .query({ allow_last: false });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('IDENTITY_LAST');
+    });
+
+    test('403 for allow_last without actors:UnlinkLastActorIdentity', async () => {
+      const email = `email:${unique('deny')}@b.c`;
+      const actor = await createActor({ external_id: email });
+      const token = await scopedToken(['actors:UnlinkActorIdentity']);
+
+      const res = await authenticatedTestClient(token)
+        .delete(identitiesPath(actor.id, email))
+        .query({ allow_last: true });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.meta.action).toBe('actors:UnlinkLastActorIdentity');
+      const listed = await api().get(identitiesPath(actor.id));
+      expect(listed.body.data).toHaveLength(1);
+    });
+
     test('404 for an identity the actor does not have', async () => {
       const actor = await createActor({
         external_id: `email:${unique('none')}@b.c`,

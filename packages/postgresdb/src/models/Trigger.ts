@@ -8,6 +8,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { sealedColumn } from '../utils/sealedColumn';
 import { Project } from './Project';
 
 @Table({
@@ -88,7 +89,9 @@ export class Trigger extends Model {
    * reference, which keeps the credential in the secret store and leaves only
    * its name here.
    */
-  @Column({ type: DataType.JSON, allowNull: true })
+  @Column(
+    sealedColumn({ attribute: 'toolContext', field: 'tool_context_sealed' })
+  )
   declare toolContext: Record<string, string> | null;
 
   // 5-field cron expression (UTC); present only for schedule triggers.

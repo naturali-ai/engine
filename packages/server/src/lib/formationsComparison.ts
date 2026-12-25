@@ -14,6 +14,8 @@ import {
 } from './formation-modules/formationSpecLoader';
 import {
   collectParamRefs,
+  type FormationSrnOf,
+  formationSrnOf,
   resolveParamExpressions,
   resolveRefs,
 } from './formationsHelpers';
@@ -39,6 +41,8 @@ export type DeployedResource = {
   parameters: Record<string, string> | null;
   /** The physical id each resource held when that deploy ended. */
   physicalIds: ReadonlyMap<string, string>;
+  /** The SRN each resource held when that deploy ended. */
+  srnOf: FormationSrnOf;
 };
 
 export const deployedResourceOf = (args: {
@@ -48,6 +52,7 @@ export const deployedResourceOf = (args: {
   };
   logicalId: string;
   physicalIds: ReadonlyMap<string, string>;
+  projectPublicId: string;
 }): DeployedResource | undefined => {
   const template = args.formation.template as FormationTemplate | null;
   const declaration = template?.resources[args.logicalId];
@@ -57,19 +62,24 @@ export const deployedResourceOf = (args: {
     template,
     parameters: args.formation.resolvedParameters,
     physicalIds: args.physicalIds,
+    srnOf: formationSrnOf({
+      template,
+      resolvedIds: args.physicalIds,
+      projectPublicId: args.projectPublicId,
+    }),
   };
 };
 
 /**
  * `value`, from the deployed declaration, as that deploy resolved it; `undefined`
- * when a parameter it reads is masked or was not recorded, or a ref names a
- * resource the deploy did not leave.
+ * when a parameter it reads is masked or was not recorded, or a ref or srn
+ * names a resource the deploy did not leave.
  */
 const resolvedAsDeployed = (args: {
   value: unknown;
   deployed: DeployedResource;
 }): unknown => {
-  const { template, parameters, physicalIds } = args.deployed;
+  const { template, parameters, physicalIds, srnOf } = args.deployed;
   const logicalIds = new Set(Object.keys(template.resources));
   const used = collectParamRefs(args.value).filter((name) => {
     return !logicalIds.has(name);
@@ -93,7 +103,8 @@ const resolvedAsDeployed = (args: {
     );
     return resolveRefs(
       resolveParamExpressions(args.value, values, logicalIds),
-      new Map(physicalIds)
+      new Map(physicalIds),
+      srnOf
     );
   } catch {
     return undefined;

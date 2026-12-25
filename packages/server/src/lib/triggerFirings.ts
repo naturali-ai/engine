@@ -51,7 +51,6 @@ export const mapTriggerFiring = (instance: TriggerFiringInstance) => {
     result: instance.result,
     error: instance.error,
     idempotency_key: instance.idempotencyKey,
-    attempts: instance.attempts,
     acted_as:
       instance.actedAsPrincipalType && instance.actedAsPrincipalId
         ? {

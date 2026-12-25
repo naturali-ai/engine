@@ -30,9 +30,12 @@ export const workAuthority = defineMigration({
   isApplied: async (context) => {
     for (const table of ADDED) {
       if (!(await context.tableExists({ table }))) continue;
-      if (!(await context.columnExists({ table, column: 'authority' }))) {
-        return false;
+      if (await context.columnExists({ table, column: 'authority' })) continue;
+      // `2026-12-24-sealed-credential-columns` holds it sealed beside it.
+      if (await context.columnExists({ table, column: 'authority_sealed' })) {
+        continue;
       }
+      return false;
     }
     for (const { table, column } of DROPPED) {
       if (!(await context.tableExists({ table }))) continue;

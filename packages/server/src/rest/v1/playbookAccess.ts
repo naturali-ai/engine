@@ -1,5 +1,6 @@
 import type { Context } from 'src/Context';
 import { DomainError } from 'src/errors';
+import { writingGenerationOf } from 'src/lib/onBehalfOf';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import {
   findCasePinnedFields,
@@ -7,6 +8,7 @@ import {
   playbookCases,
 } from 'src/lib/playbookCases';
 import { playbooks } from 'src/lib/playbooks';
+import { recordSessionCase } from 'src/lib/playbookSessionCase';
 
 import {
   authorizeResource,
@@ -120,6 +122,19 @@ const pinnedCase = (authorize: CaseAuthorize): CaseAuthorize => {
   };
 };
 
+/** A session's tool call on a case makes it the one the session works on. */
+const sessionCase = (authorize: CaseAuthorize): CaseAuthorize => {
+  return async (args) => {
+    const access = await authorize(args);
+    const { authUser, params } = args.ctx;
+    await recordSessionCase({
+      generationId: authUser ? writingGenerationOf(authUser) : null,
+      casePublicId: params.case_id,
+    });
+    return access;
+  };
+};
+
 /**
  * The actor a case listing filters by: the served actor, else the
  * `?actor_id` pin. A pin naming another actor than the served one is refused.
@@ -133,11 +148,12 @@ export const caseListActor = (ctx: Context): string | undefined => {
 
 /**
  * Every `/playbook-cases/:case_id` route authorizes against the case's SRN and
- * honours its pins and the served actor.
+ * honours its pins and the served actor. A session's tool call through one
+ * names the case on its session.
  */
 export const playbookCaseAccess = {
-  authorizeRead: pinnedCase(caseAuthorizer.authorizeRead),
-  authorizeWrite: pinnedCase(caseAuthorizer.authorizeWrite),
+  authorizeRead: sessionCase(pinnedCase(caseAuthorizer.authorizeRead)),
+  authorizeWrite: sessionCase(pinnedCase(caseAuthorizer.authorizeWrite)),
 };
 
 /**

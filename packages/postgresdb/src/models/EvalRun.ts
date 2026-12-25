@@ -8,6 +8,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { sealedColumn } from '../utils/sealedColumn';
 import { Eval } from './Eval';
 
 /**
@@ -195,12 +196,14 @@ export class EvalRun extends Model {
    * state — a finished run outlives the work by a long way and nothing reads
    * the bag once the last item has run.
    */
-  @Column({ type: DataType.JSON, allowNull: true, defaultValue: null })
+  @Column(
+    sealedColumn({ attribute: 'toolContext', field: 'tool_context_sealed' })
+  )
   declare toolContext: Record<string, string> | null;
 
   // The authority the work runs under (`lib/workAuthority.ts`); null when it
   // has none, and such work is refused.
-  @Column({ type: DataType.JSON, allowNull: true })
+  @Column(sealedColumn({ attribute: 'authority', field: 'authority_sealed' }))
   declare authority: object | null;
 
   @Column({ type: DataType.DATE, allowNull: true })
