@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type { Sender } from '@naturali/control';
 import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
@@ -7,6 +9,7 @@ import { DomainError, notFound } from '../errors';
 import { lockForTransaction, tryShareForTransaction } from './advisoryLocks';
 import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
+import { idempotencyKeyReused } from './idempotencyClaim';
 import { type Page, paginatedList } from './pagination';
 import { holdProject, type ProjectRef } from './projectHold';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
@@ -99,27 +102,58 @@ const stopTime = async (args: {
   return last ? last.lastEvaluatedAt : now;
 };
 
-export const stopActions = async (
-  args: ProjectRef & { reason: string; sender: Sender }
-): Promise<MappedStop> => {
-  const { projectId, reason, sender } = args;
-  log('stopActions: projectId=%d', projectId);
-  const id = await db.sequelize.transaction(async (transaction) => {
-    await holdProject({ ...args, transaction });
-    await lockForTransaction({
-      sequelize: db.sequelize,
-      transaction,
-      namespace: 'actionStop',
-      id: projectId,
-    });
-    const createdAt = await stopTime({ projectId, transaction });
-    const { publicId } = await db.ActionStop.create(
-      { projectId, reason, createdBy: sender, createdAt },
-      { transaction }
-    );
-    return publicId;
+type Stop = ProjectRef & {
+  reason: string;
+  sender: Sender;
+  idempotencyKey: string | undefined;
+};
+
+/** The id of the stop the key already made, or null. */
+const replayOf = async (
+  args: Stop & { transaction: Transaction }
+): Promise<string | null> => {
+  const { projectId, reason, sender, idempotencyKey, transaction } = args;
+  if (idempotencyKey === undefined) return null;
+  const row = await db.ActionStop.findOne({
+    where: {
+      projectId,
+      idempotencyKey,
+      createdBy: { identity: sender.identity },
+    },
+    transaction,
   });
-  return getActionStop({ id });
+  if (!row) return null;
+  if (row.reason !== reason || !isDeepStrictEqual(row.createdBy, sender)) {
+    throw idempotencyKeyReused({ idempotencyKey, claimedBy: 'stop' });
+  }
+  return row.publicId;
+};
+
+export const stopActions = async (
+  args: Stop
+): Promise<{ stop: MappedStop; created: boolean }> => {
+  const { projectId, reason, sender, idempotencyKey } = args;
+  log('stopActions: projectId=%d', projectId);
+  const { id, created } = await db.sequelize.transaction(
+    async (transaction) => {
+      await holdProject({ ...args, transaction });
+      await lockForTransaction({
+        sequelize: db.sequelize,
+        transaction,
+        namespace: 'actionStop',
+        id: projectId,
+      });
+      const replayed = await replayOf({ ...args, transaction });
+      if (replayed !== null) return { id: replayed, created: false };
+      const createdAt = await stopTime({ projectId, transaction });
+      const { publicId } = await db.ActionStop.create(
+        { projectId, reason, createdBy: sender, createdAt, idempotencyKey },
+        { transaction }
+      );
+      return { id: publicId, created: true };
+    }
+  );
+  return { stop: await getActionStop({ id }), created };
 };
 
 /** Once: a stop already released stays as its first release left it. */

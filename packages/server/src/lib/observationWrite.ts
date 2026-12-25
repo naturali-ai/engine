@@ -107,6 +107,27 @@ const streamOf = async (args: Within): Promise<StreamRow> => {
   );
 };
 
+/**
+ * What orders the next observation: neither a reading taken back nor what took
+ * it back. Read from the end, two rows for each correction since.
+ */
+const lastStanding = async (args: {
+  stream: StreamRow;
+  transaction: Transaction;
+}): Promise<ObservationRow | null> => {
+  const { stream, transaction } = args;
+  return db.Observation.findOne({
+    where: {
+      streamId: stream.id,
+      withdrawsId: null,
+      '$withdrawnBy.id$': null,
+    },
+    include: [{ model: db.Observation, as: 'withdrawnBy', attributes: [] }],
+    order: [['streamSeq', 'DESC']],
+    transaction,
+  });
+};
+
 const assertInTime = (args: {
   content: ObservationContent;
   last: ObservationRow | null;
@@ -124,7 +145,7 @@ const assertInTime = (args: {
   if (last && observedAt < last.observedAt.getTime()) {
     throw new DomainError(
       'OBSERVATION_OUT_OF_ORDER',
-      'A later reading of this subject and name is already recorded.',
+      'A later reading of this subject and name is recorded, and not withdrawn.',
       {
         last_observation_id: last.publicId,
         last_observed_at: last.observedAt.toISOString(),
@@ -133,16 +154,14 @@ const assertInTime = (args: {
   }
 };
 
-/** The id of the reading a withdrawal names: the last of its stream. */
+/** The id of the reading a withdrawal names: the last that stands. */
 const withdrawnId = async (
   args: Within & { last: ObservationRow | null }
 ): Promise<string | null> => {
   const { content, last, projectId, observer, transaction } = args;
   const { withdraws } = content;
   if (withdraws === null) return null;
-  if (last?.publicId === withdraws && last.withdrawsId === null) {
-    return last.id;
-  }
+  if (last?.publicId === withdraws) return last.id;
   const named = await db.Observation.findOne({
     where: { projectId, publicId: withdraws },
     transaction,
@@ -155,7 +174,7 @@ const withdrawnId = async (
   }
   throw new DomainError(
     'OBSERVATION_WITHDRAW_INVALID',
-    `Observation '${withdraws}' is not your last reading of this subject and name.`
+    `Observation '${withdraws}' is not your last reading of this subject and name that stands.`
   );
 };
 
@@ -247,10 +266,7 @@ const attempt = (args: Write): Promise<Recorded> => {
       return { observation: mapObservation(replayed), created: false };
     }
     const stream = await streamOf(within);
-    const last = await db.Observation.findOne({
-      where: { streamId: stream.id, streamSeq: stream.lastSeq },
-      transaction,
-    });
+    const last = await lastStanding({ stream, transaction });
     const now = await databaseNow(transaction);
     assertInTime({ content: args.content, last, now });
     const withdrawsId = await withdrawnId({ ...within, last });

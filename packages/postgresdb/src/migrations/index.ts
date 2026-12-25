@@ -146,6 +146,7 @@ import { sealedCredentialColumns } from './2026-12-24-sealedCredentialColumns';
 import { taskDeadlineIndexesDropped } from './2026-12-24-taskDeadlineIndexesDropped';
 import { webhookDeliveryLeaseDropped } from './2026-12-24-webhookDeliveryLeaseDropped';
 import { sealedCredentialColumnsContracted } from './2026-12-25-sealedCredentialColumnsContracted';
+import { supervisionListIndexes } from './2026-12-25-supervisionListIndexes';
 import { triggerFiringLeaseDropped } from './2026-12-25-triggerFiringLeaseDropped';
 
 /**
@@ -315,4 +316,5 @@ export const MIGRATIONS: Migration[] = [
   sealedCredentialColumns,
   triggerFiringLeaseDropped,
   sealedCredentialColumnsContracted,
+  supervisionListIndexes,
 ];

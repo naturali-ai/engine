@@ -92,7 +92,7 @@ curl -X POST https://api.example.com/api/v1/observations \
 
 ### Streams
 
-The readings of one `subject` and `name` by one observer form a **stream**, ordered by `stream_seq`. They are recorded in the order they were measured: a reading with an `observed_at` before the last one's is `409 OBSERVATION_OUT_OF_ORDER`, and two of the same instant are both kept, in the order they arrived. Two observers never share a stream, so one never delays the other and their readings can be compared.
+The readings of one `subject` and `name` by one observer form a **stream**, ordered by `stream_seq`. They are recorded in the order they were measured: an `observed_at` before the one of the last reading that stands is `409 OBSERVATION_OUT_OF_ORDER`, and two of the same instant are both kept, in the order they arrived. A [withdrawn](#withdrawing) reading no longer stands, and orders nothing. Two observers never share a stream, so one never delays the other and their readings can be compared.
 
 `observed_at` may be at most 5 seconds after the server's clock (`400 OBSERVATION_FUTURE`). It is the time of measuring, not of sending: a reading that waited in a queue keeps its own.
 
@@ -112,7 +112,7 @@ Streams follow `identity`, so a person's own key continues the stream they start
 
 ### Withdrawing
 
-A wrong reading is taken back by another observation with `withdraws` naming it. A withdrawal takes `subject`, `name` and `observed_at`, and no `value`, `revision`, `valid_until` or `causation`. Only the last reading of a stream can be withdrawn (`409 OBSERVATION_WITHDRAW_INVALID`), and only by who made it (`403 OBSERVATION_WITHDRAW_FORBIDDEN`). The withdrawn reading stays readable, with `withdrawn_by`. To correct a value, withdraw the reading and record another.
+A wrong reading is taken back by another observation with `withdraws` naming it. A withdrawal takes `subject`, `name` and `observed_at`, and no `value`, `revision`, `valid_until` or `causation`. Its `observed_at` is when the reading was found wrong, never before the reading. Only the last reading of a stream that stands can be withdrawn (`409 OBSERVATION_WITHDRAW_INVALID`), so several are taken back from the last to the first, and only by who made it (`403 OBSERVATION_WITHDRAW_FORBIDDEN`). The withdrawn reading stays readable, with `withdrawn_by`. To correct a value, withdraw the reading and record another, measured before or after the wrong one.
 
 ### Retrying
 

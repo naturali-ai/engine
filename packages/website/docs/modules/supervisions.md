@@ -147,6 +147,7 @@ The check knows the users, the keys and the services of the deployment, and noth
 
 - `{ "type": "service" }` is the service alone, not the owner of its key. An administrator who names the service vouches that somebody else runs it.
 - A principal only a [trusted issuer](./api-keys.md#who-is-behind-a-key) knows is taken by its `id`. Two ids of one person there are two, so the issuer must name each person by one.
+- A resource that acts under its own grant, such as a trigger, is itself and nobody else. Whoever may change it can act as it, so give that permission to nobody who holds another of the roles.
 
 ### Sending an event
 
@@ -205,7 +206,7 @@ It answers the record: `record.record.decision` has the `status` and the `reason
 
 - **Retrying is safe.** The same `event.id` with the same request answers the decision already recorded, with `replayed: true`. With another request, or from another credential, it is `409 SUPERVISION_EVENT_REUSED`.
 - **Nobody decides on what already changed.** `expected_generation` is the `generation` you read. If the state or the memory changed after it, the event is `409 SUPERVISION_STALE`; decisions that changed neither do not count.
-- **Nobody waits.** One event is decided at a time. While another is, yours is `409 SUPERVISION_BUSY`: send the same one after `meta.retry_after_ms`.
+- **Nobody waits.** One event is decided at a time. While another is, or while a [stop](#stopping-every-action) is being made, yours is `409 SUPERVISION_BUSY`: send the same one after `meta.retry_after_ms`.
 - **What cannot be decided is recorded.** When the data makes the rule impossible to evaluate, the decision is `CONTROL_INVALID` with its `reason`, and the state and the memory stay as they were.
 
 No refusal leaves a record.
@@ -292,6 +293,8 @@ An event of `type` `close` ends a supervision, sent by a provisioner. It is a re
 [`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) stops every new action of the project. Once it answers, no decision acts: what would have is recorded as `HELD`, with the stop. Supervisions keep deciding, so deadlines still run out and people are still called. What an executor already started is not undone.
 
 Several stops may be active, and one is enough to hold. Anyone with the permission stops; only a person signed in as themselves [releases](/docs/api/supervisions/release-action-stop) one (`403 SUPERVISION_ROLE_FORBIDDEN`).
+
+An `Idempotency-Key` header (or `idempotency_key` in the body) makes a retry safe: the same key and the same `reason`, sent by the same credential, answer the stop already made (`200`), even one released since, and make no other. So look at `released_at`: to stop again, use a new key. The key belongs to the caller's `identity`, so two people may stop under the same one; with another `reason`, or through another of their credentials, it is `409 IDEMPOTENCY_KEY_REUSED`. See [Idempotency](../advanced/idempotency.md).
 
 ### Reading and proving the history
 
