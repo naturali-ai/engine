@@ -9,6 +9,7 @@ import {
   stopOrchestrationWorker,
 } from './orchestrationWorker';
 import { stopQueueWorker } from './queues';
+import { stopSupervisionClock } from './supervisionClock';
 
 const log = createDebug('naturali-engine:worker');
 
@@ -37,6 +38,7 @@ export const stopBackgroundWork = async (args?: {
   stopOrchestrationScheduler();
   stopOrchestrationWorker();
   stopEvalReaper();
+  stopSupervisionClock();
   const [items, tasks] = await Promise.all([
     stopQueueWorker({ timeoutMs }),
     settleExternalTasks({ timeoutMs }),

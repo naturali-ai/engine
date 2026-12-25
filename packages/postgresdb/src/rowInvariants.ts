@@ -120,7 +120,7 @@ const advancing = (args: {
     FOR EACH ROW EXECUTE FUNCTION ${table}_advance();`;
 };
 
-/** Each observation moves it. A sweep says that all who watch it have read. */
+/** An observation counts. A sweep says that all who watch the stream have read. */
 const STREAM_FOLLOWS = `
   BEGIN
     IF NEW.moved_at IS NULL THEN
@@ -137,9 +137,23 @@ const STREAM_FOLLOWS = `
       RAISE EXCEPTION 'stream % moves only by its next observation', OLD.id
         USING ERRCODE = 'restrict_violation';
     END IF;
-    NEW.moved_at := COALESCE(OLD.moved_at, clock_timestamp());
     RETURN NEW;
   END`;
+
+/**
+ * Apart from what `follow` checks, so that it stays when a release that does
+ * not know `moved_at` is deployed again. It fires after it, by its name.
+ */
+const STREAM_MOVES = `
+  CREATE OR REPLACE FUNCTION observation_streams_move() RETURNS trigger AS $$
+  BEGIN
+    NEW.moved_at := COALESCE(OLD.moved_at, clock_timestamp());
+    RETURN NEW;
+  END ${END_OF_FUNCTION}
+  CREATE OR REPLACE TRIGGER observation_streams_move
+    BEFORE UPDATE ON observation_streams FOR EACH ROW
+    WHEN (NEW.last_seq <> OLD.last_seq)
+    EXECUTE FUNCTION observation_streams_move();`;
 
 const STOP_FOLLOWS = `
   BEGIN
@@ -171,6 +185,7 @@ const SUPERVISION_STARTS = `
        WHERE kind.id = NEW.kind_version_id AND value->>'class' = 'clock'
     );
     NEW.seen_by_clock := '{}';
+    NEW.seen_count := 0;
     NEW.closed_at := NULL;
     NEW.wake_attempted_at := NULL;`;
 
@@ -248,6 +263,9 @@ const SUPERVISION_FOLLOWS = `
       RETURN OLD;
     END IF;
     OLD.seen_by_clock := written->'seen';
+    OLD.seen_count := (
+      SELECT count(*) FROM jsonb_object_keys(OLD.seen_by_clock)
+    );
     IF status NOT IN ('HELD', 'CONTROL_INVALID') THEN
       OLD.stuck_generation := NULL;
     ELSIF OLD.stuck_generation IS NULL OR OLD.held <> (status = 'HELD') THEN
@@ -269,6 +287,7 @@ const SUPERVISION_FOLLOWS = `
 export const ROW_INVARIANTS: Record<string, string> = {
   observation_streams:
     following({ table: 'observation_streams', follow: STREAM_FOLLOWS }) +
+    STREAM_MOVES +
     starting({
       table: 'observation_streams',
       set: 'NEW.last_seq := 0; NEW.moved_at := NULL;',

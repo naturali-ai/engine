@@ -354,11 +354,11 @@ There is no route that deletes a supervision, a record, a kind or a stop. Deleti
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `SUPERVISION_CLOCK_INTERVAL_MS` | `5000` | How often a process looks for supervisions to wake, at most 500 a time |
-| `SUPERVISION_CLOCK_WORKERS` | Half of `DATABASE_POOL_MAX` | How many a process decides at once. At most 4 are of one project, and projects take turns |
+| `SUPERVISION_CLOCK_INTERVAL_MS` | `5000` | How often a process looks for supervisions to wake, at most 500 a time. A look that takes longer delays the next |
+| `SUPERVISION_CLOCK_WORKERS` | Half of `DATABASE_POOL_MAX` | How many a process decides at once. At most 4 are of one project, and projects take turns. Keep it below `DATABASE_POOL_MAX`, or requests may find no connection |
 | `SUPERVISION_CLOCK_DISABLED` | unset | `true` keeps this process from looking. At least one API process must |
 
-Each process that looks prints one line a minute to standard output:
+Each process that looks prints one line a minute to standard output, or one a look if they are rarer:
 
 ```json
 {"event":"supervision_clock","woken":12,"failed":0,"slowest_ms":9,"waiting":0,"most_late_ms":3100}
@@ -366,8 +366,8 @@ Each process that looks prints one line a minute to standard output:
 
 | Alarm on | It means |
 | --- | --- |
-| No such line for some minutes | Nothing wakes, or the database does not answer. Raise it outside the server, so that it does not stop with it |
-| `failed` above 0 | Supervisions the clock could not decide; standard error names each one, with the reason |
+| No such line for some minutes, or some looks if they are rarer | Nothing wakes, or the database does not answer. Raise it outside the server, so that it does not stop with it |
+| `failed` above 0 | Supervisions the clock could not decide; standard error names the first ten since the last line, with the reason |
 | `most_late_ms` or `waiting` that stays high | What is due is not decided: there is more than the processes decide, or the same ones fail each time. `most_late_ms` is of the 500 looked at |
 | `slowest_ms` above 500 | The search itself is slow |
 

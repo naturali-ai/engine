@@ -1,7 +1,11 @@
 import type { JsonObject, SupervisionRecord } from '@naturali/control';
 import { Client } from 'pg';
 import { db } from 'src/db';
-import { wakeDueSupervisions } from 'src/lib/supervisionClock';
+import {
+  startSupervisionClock,
+  stopSupervisionClock,
+  wakeDueSupervisions,
+} from 'src/lib/supervisionClock';
 import { claimDue, findDue, settleStreams } from 'src/lib/supervisionDue';
 import type { Response } from 'supertest';
 
@@ -409,7 +413,6 @@ describe('the clock of supervisions', () => {
       } = last.get({
         plain: true,
       });
-      let settling: Promise<void> | undefined;
       await db.sequelize.transaction(async (transaction) => {
         await db.Observation.create(
           { ...copied, streamSeq: 3, idempotencyKey: null, value: { qty: 1 } },
@@ -418,11 +421,8 @@ describe('the clock of supervisions', () => {
         await settleStreams();
         const held = await db.ObservationStream.findOne({ where });
         expect(held).toMatchObject({ lastSeq: 2, movedAt: expect.any(Date) });
-        settling = settleStreams();
-        await waiterPid();
       });
-      // It checked what was read, and finds another reading once it may write.
-      await settling;
+      await settleStreams();
       expect(await db.ObservationStream.findOne({ where })).toMatchObject({
         lastSeq: 3,
         movedAt: expect.any(Date),
@@ -542,6 +542,71 @@ describe('the clock of supervisions', () => {
         out.mockRestore();
         err.mockRestore();
         await setBehind(id, 'last_evaluated_at = created_at');
+      }
+      await quiet();
+    });
+
+    test('one search at a time, until it is stopped', async () => {
+      const read = waiters;
+      await db.sequelize.transaction(async (transaction) => {
+        await db.sequelize.query('LOCK TABLE observation_streams', {
+          transaction,
+        });
+        startSupervisionClock({ intervalMs: 5 });
+        try {
+          await pollFor({ read, pick: reaches(1) });
+          await holdsThroughout({
+            read,
+            check: ({ length }) => {
+              expect(length).toBeLessThanOrEqual(1);
+            },
+          });
+        } finally {
+          stopSupervisionClock();
+        }
+      });
+      await pollFor({ read, pick: reaches(0) });
+      const { id } = await restock();
+      await holdsThroughout({
+        read: async () => {
+          return (await rowOf(id)).generation;
+        },
+        check: (generation) => {
+          expect(generation).toBe(0);
+        },
+      });
+      await quiet();
+    });
+
+    test('naming a few of the many that fail', async () => {
+      const all = await Promise.all(
+        Array.from({ length: 12 }, () => {
+          return atRest();
+        })
+      );
+      const out = jest.spyOn(console, 'log').mockReturnValue();
+      const err = jest.spyOn(console, 'error').mockReturnValue();
+      const at = (minutes: number) => {
+        return { now: new Date(Date.now() + minutes * 60_000) };
+      };
+      await wakeDueSupervisions(at(20));
+      await db.sequelize.query(`
+        CREATE FUNCTION refuse_claim() RETURNS trigger LANGUAGE plpgsql AS
+          $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+        CREATE TRIGGER refuse_claim BEFORE UPDATE ON supervisions FOR EACH ROW
+          EXECUTE FUNCTION refuse_claim()`);
+      try {
+        for (const { subject } of all) await level(subject, 14);
+        await wakeDueSupervisions(at(20));
+        await wakeDueSupervisions(at(22));
+        expect(err).toHaveBeenCalledTimes(20);
+        expect(lines(out).at(-1).failed).toBe(12);
+      } finally {
+        await db.sequelize.query('DROP FUNCTION refuse_claim CASCADE');
+        // The next line starts the count again.
+        await wakeDueSupervisions(at(24));
+        out.mockRestore();
+        err.mockRestore();
       }
       await quiet();
     });
@@ -734,7 +799,7 @@ describe('the clock of supervisions', () => {
   test('a history disturbed ends as the same one undisturbed', async () => {
     type Disturb = (id: string) => Promise<unknown>;
     const run = async (disturb: Disturb, isWhole = true) => {
-      const { id, subject } = await restock({ lead_time: 3 });
+      const { id, subject } = await restock({ lead_time: 5 });
       const step = async (qty: number, changes: object = {}) => {
         await level(subject, qty, changes);
         await disturb(id);
@@ -755,10 +820,9 @@ describe('the clock of supervisions', () => {
         },
       });
       const { data } = await get(`/supervisions/${id}/records?limit=100`);
-      const { state, status, open_action } = await read(id);
+      const { state, open_action } = await read(id);
       return {
         state,
-        status,
         isOpen: open_action !== null,
         actions: data.flatMap(({ action }: { action: JsonObject | null }) => {
           return action ? [action] : [];

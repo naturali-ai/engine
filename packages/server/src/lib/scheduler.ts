@@ -80,6 +80,9 @@ export const createSweep = <M>(config: SweepConfig<M>): Sweep => {
   };
 };
 
+/** Past this, Node fires a timer at once, and again without end. */
+const MAX_INTERVAL_MS = 2 ** 31 - 1;
+
 type SchedulerConfig = {
   log: Logger;
   defaultIntervalMs: number;
@@ -134,7 +137,7 @@ export const createScheduler = (
     const intervalMs = args?.intervalMs ?? envIntervalMs;
     const resolvedInterval =
       Number.isFinite(intervalMs) && intervalMs > 0
-        ? intervalMs
+        ? Math.min(intervalMs, MAX_INTERVAL_MS)
         : config.defaultIntervalMs;
 
     config.log('start: interval=%dms', resolvedInterval);

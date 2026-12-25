@@ -361,6 +361,24 @@ describe('a stream', () => {
   });
 });
 
+test('a stream still moves once a release without `moved_at` is back', async () => {
+  const stream = await openStream();
+  const { sequelize } = stream;
+  const [[{ body }]] = (await sequelize.query(
+    `SELECT pg_get_functiondef('observation_streams_follow'::regproc) AS body`
+  )) as unknown as [[{ body: string }]];
+  // What that release installs: `follow` alone, blind to the column.
+  await sequelize.query(`
+    CREATE OR REPLACE FUNCTION observation_streams_follow() RETURNS trigger
+    LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$`);
+  try {
+    await observe(stream, 1);
+  } finally {
+    await sequelize.query(body);
+  }
+  expect((await stream.reload()).movedAt).toEqual(expect.any(Date));
+});
+
 describe('a stop', () => {
   const release = { releasedBy: { id: 'user' }, releasedAt: later(1) };
 
@@ -430,6 +448,7 @@ describe('a row starts', () => {
       held: true,
       nextWakeAt: later(9),
       seenByClock: { stream: 7 },
+      seenCount: 7,
       closedAt: later(9),
       wakeAttemptedAt: later(9),
     });
@@ -448,6 +467,7 @@ describe('a row starts', () => {
       nextWakeAt: new Date(START),
       closedAt: null,
       wakeAttemptedAt: null,
+      seenCount: 0,
       head: 'genesis',
     });
     expect(supervision.seenByClock).toEqual({});
@@ -714,7 +734,10 @@ describe('what wakes a supervision', () => {
 
     await append(supervision, { wakeAt: later(100), seen: { stream: 1 } });
     expect(supervision.nextWakeAt).toEqual(new Date(later(100)));
-    expect(supervision.seenByClock).toEqual({ stream: 1 });
+    expect(supervision).toMatchObject({
+      seenByClock: { stream: 1 },
+      seenCount: 1,
+    });
   });
 
   test('nothing does where the kind has no clock', async () => {

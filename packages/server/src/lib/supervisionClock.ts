@@ -3,7 +3,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { loggableError } from './loggableError';
-import { createScheduler, createSweep } from './scheduler';
+import { createScheduler, createSweep, type Sweep } from './scheduler';
 import { claimDue, type Due, findDue, settleStreams } from './supervisionDue';
 import { wakeSupervision } from './supervisionEvents';
 import { loadSupervision } from './supervisions';
@@ -20,6 +20,9 @@ const log = createDebug('naturali-engine:supervisions');
 const BATCH_LIMIT = 500;
 const WAKES_PER_PROJECT = 4;
 const SIGNAL_EVERY_MS = 60_000;
+
+/** Failures printed between two lines. `failed` counts them all. */
+const PRINTED_FAILURES = 10;
 
 /** What needs nobody: the next round finds it if it is still due. */
 const PASSES = ['SUPERVISION_BUSY', 'RESOURCE_NOT_FOUND'];
@@ -63,6 +66,8 @@ const signal = (args: { due: Due[]; now: Date }): void => {
 
 const reportFailed = (row: Due, error: unknown): void => {
   since.failed += 1;
+  if (since.failed > PRINTED_FAILURES) return;
+
   // eslint-disable-next-line no-console
   console.error(
     `supervision ${row.public_id} was not woken:`,
@@ -117,13 +122,28 @@ export const wakeDueSupervisions = createSweep<Due>({
   },
 });
 
+let isSearching = false;
+
+/** A search slower than the interval delays the next, never runs beside it. */
+const oneAtATime: Sweep = async (args) => {
+  if (isSearching) return 0;
+  isSearching = true;
+  try {
+    return await wakeDueSupervisions(args);
+  } finally {
+    isSearching = false;
+  }
+};
+
 const scheduler = createScheduler({
   log,
   defaultIntervalMs: 5000,
   envVar: 'SUPERVISION_CLOCK_INTERVAL_MS',
   disabledEnvVar: 'SUPERVISION_CLOCK_DISABLED',
-  sweeps: [wakeDueSupervisions],
+  sweeps: [oneAtATime],
 });
 
 /** Called once from `server.ts`. */
 export const startSupervisionClock = scheduler.start;
+
+export const stopSupervisionClock = scheduler.stop;

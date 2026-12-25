@@ -179,6 +179,10 @@ export class Supervision extends Model {
   @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
   declare seenByClock: Record<string, number>;
 
+  /** How many streams that is: counted once, not for each stream searched. */
+  @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 })
+  declare seenCount: number;
+
   @Column({ type: DataType.DATE, allowNull: true })
   declare closedAt: Date | null;
 
