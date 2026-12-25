@@ -413,6 +413,8 @@ describe('the clock of supervisions', () => {
       } = last.get({
         plain: true,
       });
+      let isRecorded = false;
+      let settling: Promise<void> | undefined;
       await db.sequelize.transaction(async (transaction) => {
         await db.Observation.create(
           { ...copied, streamSeq: 3, idempotencyKey: null, value: { qty: 1 } },
@@ -421,8 +423,14 @@ describe('the clock of supervisions', () => {
         await settleStreams();
         const held = await db.ObservationStream.findOne({ where });
         expect(held).toMatchObject({ lastSeq: 2, movedAt: expect.any(Date) });
+        settling = (async () => {
+          while (!isRecorded) await settleStreams();
+        })();
+        await waiterPid();
       });
-      await settleStreams();
+      // It checked what was read, and finds another reading once it may write.
+      isRecorded = true;
+      await settling;
       expect(await db.ObservationStream.findOne({ where })).toMatchObject({
         lastSeq: 3,
         movedAt: expect.any(Date),

@@ -27,23 +27,43 @@ const BEHIND = `supervision_watches watch
 /** As many streams as one statement settles. */
 const SETTLED_AT_ONCE = 5000;
 
+/** For each stream being recorded. Longer than it, none is settled this time. */
+const SETTLE_WAIT = '100ms';
+
+const orNull = async <T>(lock: () => Promise<T>): Promise<T | null> => {
+  try {
+    return await lock();
+  } catch (error) {
+    if (isLockNotAvailable(error)) return null;
+    throw error;
+  }
+};
+
 /**
  * Settles each stream that all who watch it have read, so that a search looks
- * only at what moved since. One being recorded is skipped, and one that moved
- * after it was checked is left: that reading may be new to somebody. Who is
- * created meanwhile is due anyway.
+ * only at what moved since. One that moved after it was checked is left: that
+ * reading may be new to somebody. Who is created meanwhile is due anyway. Cut
+ * short, it settles none, and the search finds the same.
  */
 export const settleStreams = async (): Promise<void> => {
-  await db.sequelize.query(
-    `WITH checked AS MATERIALIZED (
-       SELECT stream.id, stream.last_seq FROM observation_streams stream
-        WHERE stream.moved_at IS NOT NULL
-          AND NOT EXISTS (SELECT FROM ${BEHIND})
-        LIMIT ${SETTLED_AT_ONCE} FOR NO KEY UPDATE OF stream SKIP LOCKED
-     )
-     UPDATE observation_streams stream SET moved_at = NULL FROM checked
-      WHERE stream.id = checked.id AND stream.last_seq = checked.last_seq`
-  );
+  await orNull(() => {
+    return db.sequelize.transaction(async (transaction) => {
+      await db.sequelize.query(`SET LOCAL lock_timeout = '${SETTLE_WAIT}'`, {
+        transaction,
+      });
+      await db.sequelize.query(
+        `WITH checked AS MATERIALIZED (
+           SELECT stream.id, stream.last_seq FROM observation_streams stream
+            WHERE stream.moved_at IS NOT NULL
+              AND NOT EXISTS (SELECT FROM ${BEHIND})
+            LIMIT ${SETTLED_AT_ONCE}
+         )
+         UPDATE observation_streams stream SET moved_at = NULL FROM checked
+          WHERE stream.id = checked.id AND stream.last_seq = checked.last_seq`,
+        { transaction }
+      );
+    });
+  });
 };
 
 export type Due = {
@@ -98,8 +118,8 @@ export const findDue = async (args: { limit: number }): Promise<Due[]> => {
  * holds is left for the next round: waiting would stop the whole search.
  */
 export const claimDue = async (row: Due): Promise<boolean> => {
-  try {
-    const [claimed] = await db.sequelize.query(
+  const answer = await orNull(() => {
+    return db.sequelize.query(
       `UPDATE supervisions SET wake_attempted_at = clock_timestamp()
         WHERE id = (
           SELECT id FROM supervisions
@@ -109,11 +129,8 @@ export const claimDue = async (row: Due): Promise<boolean> => {
         ) RETURNING id`,
       { replacements: { id: row.id, attempted: row.wake_attempted_at } }
     );
-    return claimed.length > 0;
-  } catch (error) {
-    if (isLockNotAvailable(error)) return false;
-    throw error;
-  }
+  });
+  return answer !== null && answer[0].length > 0;
 };
 
 /** As many streams as a cause names. The record says all it saw. */
