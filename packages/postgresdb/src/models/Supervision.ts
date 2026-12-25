@@ -41,6 +41,11 @@ import { SupervisionKindVersion } from './SupervisionKindVersion';
       where: { closed_at: null },
     },
     {
+      name: 'supervisions_project_id_held_idx',
+      fields: ['project_id'],
+      where: { held: true, closed_at: null },
+    },
+    {
       name: 'supervisions_project_id_action_until_idx',
       fields: ['project_id', 'action_until'],
       where: { action_until: { [Op.ne]: null } },
@@ -173,6 +178,10 @@ export class Supervision extends Model {
   /** What the last clock record had seen, by stream. */
   @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
   declare seenByClock: Record<string, number>;
+
+  /** How many streams that is: counted once, not for each stream searched. */
+  @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 })
+  declare seenCount: number;
 
   @Column({ type: DataType.DATE, allowNull: true })
   declare closedAt: Date | null;

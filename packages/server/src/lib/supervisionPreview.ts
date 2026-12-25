@@ -59,7 +59,7 @@ export const previewEvent = async (
       ...args,
       current,
       stop: await activeStop({ projectId, transaction }),
-      now: await timeOf({ current, transaction }),
+      now: (await timeOf({ current, transaction })).toISOString(),
       transaction,
     });
     const { decision, inputs } = result.record;

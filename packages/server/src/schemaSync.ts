@@ -1,16 +1,13 @@
 import { SCHEMA_SYNC_OPTIONS } from '@naturali/engine-postgresdb';
 import type { Sequelize } from '@ttoss/postgresdb';
 
-import { errorCodeOf } from './lib/databaseErrorCode';
+import { isLockNotAvailable } from './lib/databaseErrorCode';
 
 /** Longest single wait for a table: every later writer queues behind it. */
 const TABLE_LOCK_TIMEOUT_MS = 3_000;
 
 /** Lets those writers through before the next attempt. */
 const RETRY_PAUSE_MS = 1_000;
-
-/** Postgres' `lock_not_available`, raised when `lock_timeout` fires. */
-const LOCK_NOT_AVAILABLE = '55P03';
 
 const HOOK_NAME = 'boundTableLocks';
 
@@ -72,10 +69,7 @@ export const syncSchemaGivingWay = async (args: {
           await sequelize.sync(SCHEMA_SYNC_OPTIONS);
           return;
         } catch (error) {
-          if (
-            errorCodeOf(error) !== LOCK_NOT_AVAILABLE ||
-            Date.now() >= deadline
-          ) {
+          if (!isLockNotAvailable(error) || Date.now() >= deadline) {
             throw error;
           }
           process.stderr.write(

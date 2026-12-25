@@ -46,6 +46,21 @@ describe('createScheduler', () => {
     scheduler.stop();
   });
 
+  test('an interval no timer can hold is the longest one it can', async () => {
+    const sweep = okSweep();
+    const scheduler = createScheduler({
+      log,
+      defaultIntervalMs: 5000,
+      sweeps: [sweep],
+    });
+
+    scheduler.start({ intervalMs: 3_000_000_000 });
+    await jest.advanceTimersByTimeAsync(60_000);
+
+    expect(sweep).toHaveBeenCalledTimes(1);
+    scheduler.stop();
+  });
+
   test('keeps ticking on the interval after the sweep at start', async () => {
     const sweep = okSweep();
     const scheduler = createScheduler({

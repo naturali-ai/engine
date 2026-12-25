@@ -120,8 +120,15 @@ const advancing = (args: {
     FOR EACH ROW EXECUTE FUNCTION ${table}_advance();`;
 };
 
+/** An observation counts. A sweep says that all who watch the stream have read. */
 const STREAM_FOLLOWS = `
   BEGIN
+    IF NEW.moved_at IS NULL THEN
+      OLD.moved_at := NULL;
+      IF NEW = OLD THEN
+        RETURN NEW;
+      END IF;
+    END IF;
     OLD.last_seq := OLD.last_seq + 1;
     IF (NEW = OLD AND EXISTS (
       SELECT FROM observations
@@ -132,6 +139,23 @@ const STREAM_FOLLOWS = `
     END IF;
     RETURN NEW;
   END`;
+
+/**
+ * Apart from what `follow` checks, so that it stays when a release that does
+ * not know `moved_at` is deployed again. It fires after it, by its name. No
+ * `WHEN`: Postgres refuses to alter a column that one names.
+ */
+const STREAM_MOVES = `
+  CREATE OR REPLACE FUNCTION observation_streams_move() RETURNS trigger AS $$
+  BEGIN
+    IF NEW.last_seq <> OLD.last_seq THEN
+      NEW.moved_at := COALESCE(OLD.moved_at, clock_timestamp());
+    END IF;
+    RETURN NEW;
+  END ${END_OF_FUNCTION}
+  CREATE OR REPLACE TRIGGER observation_streams_move
+    BEFORE UPDATE ON observation_streams FOR EACH ROW
+    EXECUTE FUNCTION observation_streams_move();`;
 
 const STOP_FOLLOWS = `
   BEGIN
@@ -163,6 +187,7 @@ const SUPERVISION_STARTS = `
        WHERE kind.id = NEW.kind_version_id AND value->>'class' = 'clock'
     );
     NEW.seen_by_clock := '{}';
+    NEW.seen_count := 0;
     NEW.closed_at := NULL;
     NEW.wake_attempted_at := NULL;`;
 
@@ -240,6 +265,9 @@ const SUPERVISION_FOLLOWS = `
       RETURN OLD;
     END IF;
     OLD.seen_by_clock := written->'seen';
+    OLD.seen_count := (
+      SELECT count(*) FROM jsonb_object_keys(OLD.seen_by_clock)
+    );
     IF status NOT IN ('HELD', 'CONTROL_INVALID') THEN
       OLD.stuck_generation := NULL;
     ELSIF OLD.stuck_generation IS NULL OR OLD.held <> (status = 'HELD') THEN
@@ -261,7 +289,11 @@ const SUPERVISION_FOLLOWS = `
 export const ROW_INVARIANTS: Record<string, string> = {
   observation_streams:
     following({ table: 'observation_streams', follow: STREAM_FOLLOWS }) +
-    starting({ table: 'observation_streams', set: 'NEW.last_seq := 0;' }),
+    STREAM_MOVES +
+    starting({
+      table: 'observation_streams',
+      set: 'NEW.last_seq := 0; NEW.moved_at := NULL;',
+    }),
   observations:
     advancing({
       table: 'observations',

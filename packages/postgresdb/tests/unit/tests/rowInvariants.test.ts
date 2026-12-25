@@ -332,6 +332,51 @@ describe('a stream', () => {
       'only by its next observation'
     );
   });
+
+  test('says since when it moved, until a sweep settles it', async () => {
+    const stream = await openStream({ movedAt: START });
+    expect((await stream.reload()).movedAt).toBeNull();
+    await expect(stream.update({ movedAt: START })).rejects.toThrow(
+      'only by its next observation'
+    );
+    await observe(await stream.reload(), 1);
+    const { movedAt } = await stream.reload();
+    expect(movedAt).toEqual(expect.any(Date));
+    await observe(stream, 2);
+    expect(await stream.reload()).toMatchObject({ lastSeq: 2, movedAt });
+
+    for (const change of [
+      { movedAt: START },
+      { movedAt: null, subject: 'other' },
+    ]) {
+      await expect(stream.update(change)).rejects.toThrow(
+        'only by its next observation'
+      );
+      await stream.reload();
+    }
+    await stream.update({ movedAt: null });
+    expect(await stream.reload()).toMatchObject({ lastSeq: 2, movedAt: null });
+    await observe(stream, 3);
+    expect((await stream.reload()).movedAt).toEqual(expect.any(Date));
+  });
+});
+
+test('a stream still moves once a release without `moved_at` is back', async () => {
+  const stream = await openStream();
+  const { sequelize } = stream;
+  const [[{ body }]] = (await sequelize.query(
+    `SELECT pg_get_functiondef('observation_streams_follow'::regproc) AS body`
+  )) as unknown as [[{ body: string }]];
+  // What that release installs: `follow` alone, blind to the column.
+  await sequelize.query(`
+    CREATE OR REPLACE FUNCTION observation_streams_follow() RETURNS trigger
+    LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$`);
+  try {
+    await observe(stream, 1);
+  } finally {
+    await sequelize.query(body);
+  }
+  expect((await stream.reload()).movedAt).toEqual(expect.any(Date));
 });
 
 describe('a stop', () => {
@@ -403,6 +448,7 @@ describe('a row starts', () => {
       held: true,
       nextWakeAt: later(9),
       seenByClock: { stream: 7 },
+      seenCount: 7,
       closedAt: later(9),
       wakeAttemptedAt: later(9),
     });
@@ -421,6 +467,7 @@ describe('a row starts', () => {
       nextWakeAt: new Date(START),
       closedAt: null,
       wakeAttemptedAt: null,
+      seenCount: 0,
       head: 'genesis',
     });
     expect(supervision.seenByClock).toEqual({});
@@ -687,7 +734,10 @@ describe('what wakes a supervision', () => {
 
     await append(supervision, { wakeAt: later(100), seen: { stream: 1 } });
     expect(supervision.nextWakeAt).toEqual(new Date(later(100)));
-    expect(supervision.seenByClock).toEqual({ stream: 1 });
+    expect(supervision).toMatchObject({
+      seenByClock: { stream: 1 },
+      seenCount: 1,
+    });
   });
 
   test('nothing does where the kind has no clock', async () => {

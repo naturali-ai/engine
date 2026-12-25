@@ -27,10 +27,10 @@ type Row = {
 const MAX_STREAMS = 65;
 
 /**
- * deferred: a stream past this many of one supervision counts as never seen,
- * until who may observe a subject and name is limited when it is written.
+ * deferred: a stream past this many of one supervision wakes it no more, until
+ * who may observe a subject and name is limited when it is written.
  */
-const MAX_SEEN = 2048;
+export const MAX_SEEN = 2048;
 
 /**
  * Of each input, the last reading of each stream whose last one is by who may
