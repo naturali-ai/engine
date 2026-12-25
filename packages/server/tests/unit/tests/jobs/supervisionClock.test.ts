@@ -554,7 +554,7 @@ describe('the clock of supervisions', () => {
       await quiet();
     });
 
-    test('one search at a time, until it is stopped', async () => {
+    test('one search at a time, or past one without an answer, until stopped', async () => {
       const read = waiters;
       await db.sequelize.transaction(async (transaction) => {
         await db.sequelize.query('LOCK TABLE observation_streams', {
@@ -569,6 +569,20 @@ describe('the clock of supervisions', () => {
               expect(length).toBeLessThanOrEqual(1);
             },
           });
+          // One without an answer for a minute is given up, and one replaces it.
+          const later = performance.now() + 60_000;
+          const clock = jest.spyOn(performance, 'now').mockReturnValue(later);
+          try {
+            await pollFor({ read, pick: reaches(2) });
+            await holdsThroughout({
+              read,
+              check: ({ length }) => {
+                expect(length).toBeLessThanOrEqual(2);
+              },
+            });
+          } finally {
+            clock.mockRestore();
+          }
         } finally {
           stopSupervisionClock();
         }
@@ -592,6 +606,9 @@ describe('the clock of supervisions', () => {
           return atRest();
         })
       );
+      const named = all.map(({ id }) => {
+        return `'${id}'`;
+      });
       const out = jest.spyOn(console, 'log').mockReturnValue();
       const err = jest.spyOn(console, 'error').mockReturnValue();
       const at = (minutes: number) => {
@@ -602,7 +619,7 @@ describe('the clock of supervisions', () => {
         CREATE FUNCTION refuse_claim() RETURNS trigger LANGUAGE plpgsql AS
           $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
         CREATE TRIGGER refuse_claim BEFORE UPDATE ON supervisions FOR EACH ROW
-          EXECUTE FUNCTION refuse_claim()`);
+          WHEN (OLD.public_id IN (${named})) EXECUTE FUNCTION refuse_claim()`);
       try {
         for (const { subject } of all) await level(subject, 14);
         await wakeDueSupervisions(at(20));

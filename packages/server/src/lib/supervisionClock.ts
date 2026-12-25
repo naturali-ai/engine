@@ -122,16 +122,20 @@ export const wakeDueSupervisions = createSweep<Due>({
   },
 });
 
-let isSearching = false;
+/** By then its answer may never come: a connection can end in silence. */
+const GIVEN_UP_AFTER_MS = 60_000;
+
+let searchingSince = -Infinity;
 
 /** A search slower than the interval delays the next, never runs beside it. */
 const oneAtATime: Sweep = async (args) => {
-  if (isSearching) return 0;
-  isSearching = true;
+  const at = performance.now();
+  if (at - searchingSince < GIVEN_UP_AFTER_MS) return 0;
+  searchingSince = at;
   try {
     return await wakeDueSupervisions(args);
   } finally {
-    isSearching = false;
+    if (searchingSince === at) searchingSince = -Infinity;
   }
 };
 
