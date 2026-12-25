@@ -117,6 +117,7 @@ export const listLedgers = async (args: {
     filters: { projectIds: args.projectIds },
     where,
     order: [['createdAt', 'ASC']],
+    model: db.Ledger,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Ledger.findAll({
         where: pageWhere,

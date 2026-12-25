@@ -367,6 +367,7 @@ export const listExceptions = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.ExceptionItem,
     query: ({ where: pageWhere, limit, order }) => {
       return db.ExceptionItem.findAll({
         where: pageWhere,

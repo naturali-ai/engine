@@ -278,6 +278,7 @@ export const listPlaybookCaseUpgrades = async (args: {
     filters: { projectIds: args.projectIds, caseId: args.caseId },
     where: { caseId: row.id as number },
     order: [['createdAt', 'DESC']],
+    model: db.PlaybookUpgrade,
     query: ({ where, limit, order }) => {
       return db.PlaybookUpgrade.findAll({ where, order, limit });
     },

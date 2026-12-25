@@ -163,6 +163,7 @@ const assertionPage = async (args: {
     filters: args.filters,
     where: args.where,
     order: [['createdAt', args.direction]],
+    model: db.MemoryAssertion,
     query: ({ where, limit, order }) => {
       return db.MemoryAssertion.findAll({
         where,

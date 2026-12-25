@@ -81,6 +81,7 @@ export const listWebhooks = async (args: {
     filters: { projectIds: args.projectIds },
     where: projectScopeWhere({ projectIds: args.projectIds }),
     order: [['createdAt', 'ASC']],
+    model: db.Webhook,
     query: ({ where, limit, order }) => {
       return db.Webhook.findAll({
         where,
@@ -273,6 +274,7 @@ export const listWebhookDeliveries = async (args: {
     filters: { webhookId: args.webhookId },
     where: { webhookId: args.webhookId },
     order: [['createdAt', 'DESC']],
+    model: db.WebhookDelivery,
     query: ({ where, limit, order }) => {
       return db.WebhookDelivery.findAll({
         where,

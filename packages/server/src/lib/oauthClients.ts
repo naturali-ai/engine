@@ -183,6 +183,7 @@ export const listOauthClients = async (args: {
     filters: { projectIds: args.projectIds },
     where: projectScopeWhere({ projectIds: args.projectIds }),
     order: [['createdAt', 'ASC']],
+    model: db.OauthProviderClient,
     query: ({ where, limit, order }) => {
       return db.OauthProviderClient.findAll({
         where,

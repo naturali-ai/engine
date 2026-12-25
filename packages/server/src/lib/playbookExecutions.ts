@@ -294,6 +294,7 @@ export const listPlaybookCaseExecutions = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.PlaybookExecution,
     query: ({ where: pageWhere, limit, order }) => {
       return db.PlaybookExecution.findAll({ where: pageWhere, order, limit });
     },

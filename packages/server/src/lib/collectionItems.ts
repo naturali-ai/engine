@@ -317,6 +317,7 @@ export const listCollectionItems = async (args: {
         where,
         order: [['key', 'ASC']],
         tiebreak: [],
+        model: db.CollectionItem,
         query: ({ where: pageWhere, limit, order }) => {
           return db.CollectionItem.findAll({
             where: pageWhere,

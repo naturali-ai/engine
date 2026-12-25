@@ -181,6 +181,7 @@ export const listActorSpendBindings = async (args: {
     filters: { projectIds: args.projectIds },
     where: projectScopeWhere({ projectIds: args.projectIds }),
     order: [['createdAt', 'ASC']],
+    model: db.ActorSpendBinding,
     query: ({ where, limit, order }) => {
       return db.ActorSpendBinding.findAll({
         where,

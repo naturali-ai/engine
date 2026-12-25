@@ -332,6 +332,7 @@ export const listOauthConnections = async (args: {
       ...(oauthClientId ? { oauthClientId } : {}),
     },
     order: [['createdAt', 'ASC']],
+    model: db.OauthConnection,
     query: ({ where, limit, order }) => {
       return db.OauthConnection.findAll({
         where,

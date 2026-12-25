@@ -210,6 +210,7 @@ export const listActivity = async (
     },
     where: buildActivityWhere(args),
     order: [['createdAt', 'DESC']],
+    model: db.ActivityEntry,
     query: ({ where, limit, order }) => {
       return db.ActivityEntry.findAll({
         where,

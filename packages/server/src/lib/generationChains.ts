@@ -107,6 +107,7 @@ export const listChains = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.GenerationChain,
     query: ({ where: pageWhere, limit, order }) => {
       return db.GenerationChain.findAll({
         where: pageWhere,

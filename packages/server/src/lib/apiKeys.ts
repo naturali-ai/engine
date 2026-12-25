@@ -320,6 +320,7 @@ export const listApiKeys = async (args: ListApiKeysArgs) => {
     },
     where: conditions.length > 0 ? { [Op.and]: conditions } : undefined,
     order: [['createdAt', 'DESC']],
+    model: db.ApiKey,
     query: ({ where: pageWhere, limit, order }) => {
       return db.ApiKey.findAll({
         where: pageWhere,

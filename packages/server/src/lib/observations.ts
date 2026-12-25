@@ -111,6 +111,7 @@ export const listObservations = async (args: {
       ...(recordedAt ? { recordedAt } : {}),
     },
     order: [['recordedAt', 'DESC']],
+    model: db.Observation,
     query: ({ where, limit, order }) => {
       return db.Observation.findAll({
         where,

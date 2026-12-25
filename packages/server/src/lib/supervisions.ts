@@ -86,6 +86,7 @@ export const listSupervisions = async (args: {
       ...(subject === undefined ? {} : { subject }),
     },
     order: [['createdAt', 'DESC']],
+    model: db.Supervision,
     query: ({ where, limit: rows, order }) => {
       return db.Supervision.findAll({
         where,

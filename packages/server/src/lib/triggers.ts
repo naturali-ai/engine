@@ -159,6 +159,7 @@ export const listTriggers = async (
     },
     where: buildTriggerListWhere(args),
     order: [['createdAt', 'DESC']],
+    model: db.Trigger,
     query: ({ where, limit, order }) => {
       return db.Trigger.findAll({
         where,

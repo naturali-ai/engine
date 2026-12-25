@@ -209,6 +209,7 @@ export const listOrganizations = async (args: {
     filters: { ownerUserId: args.ownerUserId },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.Organization,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Organization.findAll({ where: pageWhere, order, limit });
     },

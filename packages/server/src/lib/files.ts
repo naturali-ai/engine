@@ -94,6 +94,7 @@ export const listFiles = async (args: {
     },
     where: hasPolicyConstraints(where) ? where : undefined,
     order: [['createdAt', 'ASC']],
+    model: db.File,
     query: ({ where: pageWhere, limit, order }) => {
       return db.File.findAll({
         where: pageWhere,
