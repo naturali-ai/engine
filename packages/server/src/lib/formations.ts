@@ -31,6 +31,7 @@ import {
   type PlanResult,
   planResultToWire,
 } from './formationsTypes';
+import { authorizeFormationUpdate } from './formationsUpdateAuthorization';
 import { orderedHasMany, type ResourceIncludes } from './modelIncludes';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
@@ -233,6 +234,7 @@ export const createFormation = async (args: {
         parameters: args.parameters,
       }).template,
       existingResources: [],
+      unchanged: new Set(),
     }),
   });
 
@@ -278,6 +280,8 @@ export const createFormation = async (args: {
     actor: args.actor,
     operation,
     parameters: args.parameters,
+    // A create updates nothing.
+    assertUpdateAsked: async () => {},
   });
 
   const refreshed = await formations.reload(formation);
@@ -362,16 +366,10 @@ export const updateFormation = async (args: {
 
   // Ahead of the claim and the operation row, so a refused update
   // leaves the stack exactly as it was.
-  await assertResourceActionsAuthorized({
-    authorize: args.authorize,
-    requests: await collectApplyAuthorizationRequests({
-      template: applyFormationConditions({
-        template: args.template,
-        parameters: args.parameters,
-        previous: formation.resolvedParameters,
-      }).template,
-      existingResources,
-    }),
+  const assertUpdateAsked = await authorizeFormationUpdate({
+    ...args,
+    formation,
+    existingResources,
   });
 
   await claimFormationUpdate({ formation });
@@ -399,6 +397,7 @@ export const updateFormation = async (args: {
     actor: args.actor,
     operation,
     parameters: args.parameters,
+    assertUpdateAsked,
   });
 
   const refreshed = await formations.reload(formation);
