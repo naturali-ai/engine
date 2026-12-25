@@ -26,6 +26,15 @@ describe('Embeddings', () => {
       expect(response.status).toBe(401);
     });
 
+    test('a body that is a list returns 400', async () => {
+      const response = await authenticatedTestClient(adminToken)
+        .post('/api/v1/embeddings')
+        .send(['a']);
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_FAILED');
+    });
+
     test('missing input and inputs returns 400', async () => {
       const response = await authenticatedTestClient(adminToken)
         .post('/api/v1/embeddings')

@@ -99,8 +99,11 @@ const topLevelFieldErrors = (args: {
   return { missingFields, typeErrors };
 };
 
-/** What is absent has no field, and some clients write an empty object `[]`. */
-const objectOf = (body: unknown) => {
+/**
+ * The body as the object every JSON body is: what is absent has no field, and
+ * some clients write an empty object `[]`. Any other list is refused.
+ */
+export const readObjectBody = (body: unknown): Record<string, unknown> => {
   if (Array.isArray(body) && body.length > 0) {
     throw new DomainError(
       'VALIDATION_FAILED',
@@ -143,7 +146,7 @@ export const validateRequestBody = (args: {
   });
 
   if (!schema) return;
-  const body = objectOf(args.body);
+  const body = readObjectBody(args.body);
 
   const walkedUnknownFields = collectUnknownFields(
     { schema, value: body },
