@@ -95,6 +95,7 @@ export const planFormation = async (args: {
               formation: deployedFormation,
               logicalId,
               physicalIds: existingMap,
+              projectPublicId: args.projectPublicId,
             })
           : undefined,
       });
