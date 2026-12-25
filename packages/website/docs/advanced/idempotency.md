@@ -17,6 +17,7 @@ This page is the canonical definition. Module pages describe what their own repl
 
 | Operation | Scope | First request | Retry under the key | Same key, different request |
 | --- | --- | --- | --- | --- |
+| [`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) | caller, in a project | `201` | `200` with the stop as it is now | `409 IDEMPOTENCY_KEY_REUSED` |
 | [`POST /api/v1/agents/{agent_id}/generate`](/docs/api/agents/create-agent-generation) | project | runs as usual | `202` with the generation handle | `409 IDEMPOTENCY_KEY_REUSED` |
 | [`POST /api/v1/ledgers/{ledger_id}/transfers`](/docs/api/ledgers/create-ledger-transfer) | ledger | `201` | `200` with the transfer | `409 IDEMPOTENCY_KEY_REUSED` |
 | [`POST /api/v1/ledgers/{ledger_id}/transfer-batches`](/docs/api/ledgers/create-ledger-transfer-batch) | ledger | `201` | `200` with the transfers | `409 IDEMPOTENCY_KEY_REUSED` |
@@ -27,7 +28,7 @@ This page is the canonical definition. Module pages describe what their own repl
 | [`POST /api/v1/tasks`](/docs/api/tasks/create-task) | project | `201` | `200` with the task as it is now | `409 IDEMPOTENCY_KEY_REUSED` |
 | [`POST /api/v1/tasks/{task_id}/transitions`](/docs/api/tasks/transition-task) | task | `200` | `200` with the task as it is now | `409 IDEMPOTENCY_KEY_REUSED` |
 
-A retry that arrives while the original is still running replays it too. What each operation compares to decide "same request" is on its module page: [agents](../modules/agents.md#running-a-generation-at-most-once), [ledgers](../modules/ledgers.md#exactly-once), [observations](../modules/observations.md#retrying), [orchestrations](../modules/orchestrations.md#starting-a-run-at-most-once), [sessions](../modules/sessions.md#idempotency), [task creates](../modules/workflows.md#retrying-a-create), [task transitions](../modules/workflows.md#retrying-a-transition).
+A retry that arrives while the original is still running replays it too. What each operation compares to decide "same request" is on its module page: [action stops](../modules/supervisions.md#stopping-every-action), [agents](../modules/agents.md#running-a-generation-at-most-once), [ledgers](../modules/ledgers.md#exactly-once), [observations](../modules/observations.md#retrying), [orchestrations](../modules/orchestrations.md#starting-a-run-at-most-once), [sessions](../modules/sessions.md#idempotency), [task creates](../modules/workflows.md#retrying-a-create), [task transitions](../modules/workflows.md#retrying-a-transition).
 
 ## Sending a key
 

@@ -1,0 +1,189 @@
+import { db } from 'src/db';
+
+import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { decodeJwtClaims } from '../../fixtures/jwtClaims';
+import {
+  conformanceKind,
+  createServiceKey,
+  sendAsHost,
+} from '../../fixtures/supervisions';
+import { authenticatedTestClient } from '../../testClient';
+
+/**
+ * A read that scans answers the same as one that goes to its rows, so only the
+ * plan tells them apart: this explains what was run, among enough rows for the
+ * planner to choose as it does in a large table.
+ */
+
+const SUBJECT = 'plan:1';
+const ROWS = 3000;
+
+/** Copies of the rows of the test, where no trigger refuses them. */
+const COPIES = `
+  SET LOCAL session_replication_role = replica;
+  INSERT INTO supervisions (public_id, project_id, kind_version_id, kind_key,
+    subject, config, config_salt, config_digest, created_at, head, memory,
+    last_evaluated_at)
+  SELECT 'sup_plan' || n, project_id, kind_version_id, kind_key, 'copy:' || n,
+         config, config_salt, config_digest, created_at - n * interval '1 s',
+         head, memory, last_evaluated_at
+    FROM supervisions, generate_series(1, ${ROWS}) AS n;
+  INSERT INTO observations (public_id, project_id, stream_id, stream_seq,
+    revision, value, value_salt, value_commitment, observed_at, recorded_at,
+    observer_type, observer_id, observer_kind, observer_identity,
+    observer_salt, observer_commitment, request_digest)
+  SELECT 'obs_plan' || n, project_id, stream_id, n + 1, 'r' || n / 100, value,
+         value_salt, value_commitment, observed_at, recorded_at, observer_type,
+         observer_id, observer_kind, observer_identity, observer_salt,
+         observer_commitment, request_digest
+    FROM observations, generate_series(1, ${ROWS}) AS n;
+  UPDATE observation_streams SET last_seq = last_seq + ${ROWS};
+  INSERT INTO observation_streams
+    (public_id, project_id, subject, name, observer_identity)
+  SELECT 'obs_str_plan' || n, other.id, 'copy:' || n, stream.name,
+         stream.observer_identity
+    FROM observation_streams stream
+    JOIN projects other ON other.id <> stream.project_id,
+         generate_series(1, ${ROWS}) AS n;`;
+
+describe('the plans of supervisions and observations', () => {
+  let adminToken: string;
+  let projectId: string;
+  let meterKey: string;
+  let supervision: { id: string };
+
+  const post = async (path: string, body: object, token = adminToken) => {
+    const { status, body: answer } = await authenticatedTestClient(token)
+      .post(`/api/v1${path}`)
+      .send({ project_id: projectId, ...body });
+    expect(status).toBe(201);
+    return answer;
+  };
+
+  const level = () => {
+    const reading = {
+      subject: SUBJECT,
+      name: 'stock.level',
+      value: { qty: 9 },
+      observed_at: new Date().toISOString(),
+    };
+    return post('/observations', reading, meterKey);
+  };
+
+  /** The plan of the one query `during` runs that says `naming`. */
+  const planOf = async (naming: string, during: () => Promise<unknown>) => {
+    const executed: string[] = [];
+    const { logging } = db.sequelize.options;
+    db.sequelize.options.logging = (sql: string) => {
+      executed.push(sql.replace(/^Executing \([^)]*\): /, ''));
+    };
+    try {
+      await during();
+    } finally {
+      db.sequelize.options.logging = logging;
+    }
+    const queries = executed.filter((sql) => {
+      return sql.includes(naming);
+    });
+    expect(queries).toHaveLength(1);
+    const [rows] = await db.sequelize.query(`EXPLAIN ${queries[0]}`);
+    return rows
+      .map((row) => {
+        return Object.values(row as Record<string, string>).join('');
+      })
+      .join('\n');
+  };
+
+  const list = (path: string, query: object = {}) => {
+    return async () => {
+      const { status } = await authenticatedTestClient(adminToken)
+        .get(`/api/v1${path}`)
+        .query({ project_id: projectId, ...query });
+      expect(status).toBe(200);
+    };
+  };
+
+  beforeAll(async () => {
+    ({ adminToken, projectId } = await setupProjectWithUsers({
+      prefix: 'supervisionplans',
+      policyActions: [],
+      createOtherProject: true,
+    }));
+    const service = 'meter';
+    ({ key: meterKey } = await createServiceKey({
+      adminToken,
+      projectId,
+      service,
+    }));
+    const admin = [
+      { type: 'user', id: String(decodeJwtClaims(adminToken).publicId) },
+    ];
+    await post('/supervision-kinds', { content: conformanceKind('restock') });
+    supervision = await post('/supervisions', {
+      kind: { key: 'restock', version: 1 },
+      config: {
+        subject: SUBJECT,
+        min: 5,
+        restock_level: 10,
+        target: 20,
+        lead_time: 3600,
+        max_silence: 600,
+        roles: {
+          meter: [{ type: 'service', id: service }],
+          buyer: [{ type: 'service', id: 'buyer' }],
+          reviewer: admin,
+          provisioner: admin,
+        },
+      },
+    });
+    await level();
+    await db.sequelize.transaction(async (transaction) => {
+      await db.sequelize.query(COPIES, { transaction });
+    });
+    await db.sequelize.query(
+      'ANALYZE supervisions, observations, observation_streams'
+    );
+  }, 60_000);
+
+  test('a decision goes straight to the last reading of a revision', async () => {
+    const plan = await planOf('WITH asked', () => {
+      return sendAsHost(supervision);
+    });
+    expect(plan).toContain(
+      'Index Cond: ((stream_id = stream.id) AND (revision = asked.revision))'
+    );
+    expect(plan).not.toContain('Seq Scan on observation');
+  });
+
+  test('a reading is ordered by the end of its stream', async () => {
+    const plan = await planOf('"streamSeq" DESC', level);
+    expect(plan).toContain('Anti Join');
+    expect(plan).not.toContain('Seq Scan on observations');
+  });
+
+  test('a page of supervisions reads no more than the page', async () => {
+    const plan = await planOf('FROM "supervisions"', list('/supervisions'));
+    expect(plan).toContain('supervisions_project_id_created_at_public_id_idx');
+    expect(plan).not.toContain('Sort');
+  });
+
+  test('the supervisions of a subject are found by it', async () => {
+    const query = { subject: SUBJECT };
+    const plan = await planOf(
+      'FROM "supervisions"',
+      list('/supervisions', query)
+    );
+    expect(plan).toContain('supervisions_project_id_subject_idx');
+  });
+
+  test('a filter of observations reads no stream of another project', async () => {
+    const query = { subject: SUBJECT };
+    const plan = await planOf(
+      'FROM "observations"',
+      list('/observations', query)
+    );
+    expect(plan).toMatch(
+      /observation_streams.*\n\s*Index Cond: \(\(project_id = \d+\) AND \(subject = /
+    );
+  });
+});

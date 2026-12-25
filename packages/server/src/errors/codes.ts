@@ -645,7 +645,7 @@ export const ERROR_CODES = {
   IDEMPOTENCY_KEY_REUSED: {
     httpStatus: 409,
     description:
-      'The idempotency key is already claimed by a run, generation, session message, observation, task transition or ledger transfer sent from a different request. A key names one request, so a caller that changed the body and kept the key has a bug; send the new request under a new key, or repeat the original body to replay what the key already names.',
+      'The idempotency key is already claimed by a run, generation, session message, observation, action stop, task transition or ledger transfer sent from a different request. A key names one request, so a caller that changed the body and kept the key has a bug; send the new request under a new key, or repeat the original body to replay what the key already names.',
   },
   ORCHESTRATION_RUN_NOT_RESUMABLE: {
     httpStatus: 409,
@@ -1218,12 +1218,12 @@ export const ERROR_CODES = {
   OBSERVATION_OUT_OF_ORDER: {
     httpStatus: 409,
     description:
-      'The same observer has already recorded a later reading of this `subject` and `name`. `meta.last_observation_id` names it and `meta.last_observed_at` says when it was measured. Nothing was recorded.',
+      'The same observer has already recorded a later reading of this `subject` and `name`, and has not withdrawn it. `meta.last_observation_id` names it and `meta.last_observed_at` says when it was measured. Nothing was recorded.',
   },
   OBSERVATION_WITHDRAW_INVALID: {
     httpStatus: 409,
     description:
-      'Only the last reading an observer made of a `subject` and `name` can be withdrawn, and `withdraws` names another observation, or none. Nothing was recorded.',
+      'Only the last reading of a `subject` and `name` that its observer has not withdrawn can be, and `withdraws` names another observation, or none. Nothing was recorded.',
   },
   OBSERVATION_WITHDRAW_FORBIDDEN: {
     httpStatus: 403,

@@ -38,6 +38,7 @@ import {
   resolveWriteProjectId,
   resolveWriteProjectPublicId,
 } from './helpers';
+import { idempotencyKeyOf } from './idempotencyKey';
 import { oneQueryValue } from './ledgers';
 import { resolveListScope } from './listScope';
 import { sendNdjson } from './ndjsonResponse';
@@ -289,8 +290,14 @@ supervisionsRouter.post('/action-stops', async (ctx: Context) => {
   });
   const { reason } = ctx.request.body as { reason: string };
   const sender = await senderOf(ctx.authUser);
-  ctx.body = await stopActions({ ...scope, reason, sender });
-  ctx.status = 201;
+  const { stop, created } = await stopActions({
+    ...scope,
+    reason,
+    sender,
+    idempotencyKey: idempotencyKeyOf(ctx),
+  });
+  ctx.status = created ? 201 : 200;
+  ctx.body = stop;
 });
 
 supervisionsRouter.get('/action-stops', async (ctx: Context) => {

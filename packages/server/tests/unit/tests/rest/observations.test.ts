@@ -668,6 +668,44 @@ describe('Observations', () => {
       );
     });
 
+    test('orders nothing: only a reading that stands does', async () => {
+      const subject = newSubject();
+      const first = await record({ subject, observed_at: ago(90) });
+      const wrong = await record({ subject, observed_at: ago(10) });
+      const early = await post({
+        subject,
+        withdraws: wrong.id,
+        observed_at: ago(11),
+      });
+      expect(early.body.error).toMatchObject({
+        code: 'OBSERVATION_OUT_OF_ORDER',
+        meta: { last_observation_id: wrong.id },
+      });
+      await record({ subject, withdraws: wrong.id });
+
+      const before = await post({ subject, observed_at: ago(91) });
+      expect(before.body.error).toMatchObject({
+        code: 'OBSERVATION_OUT_OF_ORDER',
+        meta: { last_observation_id: first.id },
+      });
+      const corrected = await record({ subject, observed_at: ago(60) });
+      expect(corrected.stream_seq).toBe(4);
+    });
+
+    test('takes back one reading after another, the last that stands first', async () => {
+      const subject = newSubject();
+      const first = await record({ subject, observed_at: ago(30) });
+      const second = await record({ subject, observed_at: ago(20) });
+      await record({ subject, withdraws: second.id });
+      await record({ subject, withdraws: first.id });
+      expect(await refusal({ subject, withdraws: first.id })).toEqual({
+        status: 409,
+        code: 'OBSERVATION_WITHDRAW_INVALID',
+      });
+      const { stream_seq } = await record({ subject, observed_at: ago(40) });
+      expect(stream_seq).toBe(5);
+    });
+
     test('403 for the reading of another observer', async () => {
       const subject = newSubject();
       const theirs = await record({ subject }, { token: otherUserToken });
