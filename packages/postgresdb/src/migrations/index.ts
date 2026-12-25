@@ -145,6 +145,7 @@ import { playbookLeaseIndexesDropped } from './2026-12-24-playbookLeaseIndexesDr
 import { sealedCredentialColumns } from './2026-12-24-sealedCredentialColumns';
 import { taskDeadlineIndexesDropped } from './2026-12-24-taskDeadlineIndexesDropped';
 import { webhookDeliveryLeaseDropped } from './2026-12-24-webhookDeliveryLeaseDropped';
+import { triggerFiringLeaseDropped } from './2026-12-25-triggerFiringLeaseDropped';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -311,4 +312,5 @@ export const MIGRATIONS: Migration[] = [
   webhookDeliveryLeaseDropped,
   playbookLeaseDropped,
   sealedCredentialColumns,
+  triggerFiringLeaseDropped,
 ];
