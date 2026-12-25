@@ -3,6 +3,7 @@ import {
   Column,
   DataType,
   ForeignKey,
+  HasOne,
   Model,
   Table,
 } from '@ttoss/postgresdb';
@@ -24,6 +25,10 @@ import { Project } from './Project';
       name: 'observations_public_id_unique',
       unique: true,
       fields: ['public_id'],
+    },
+    {
+      name: 'observations_project_id_recorded_at_public_id_idx',
+      fields: ['project_id', 'recorded_at', 'public_id'],
     },
     {
       name: 'observations_stream_id_stream_seq_unique',
@@ -135,6 +140,14 @@ export class Observation extends Model {
     { foreignKey: 'withdrawsId', onDelete: 'NO ACTION' }
   )
   declare withdraws: Observation | null;
+
+  @HasOne(
+    () => {
+      return Observation;
+    },
+    { foreignKey: 'withdrawsId', as: 'withdrawnBy', constraints: false }
+  )
+  declare withdrawnBy: Observation | null;
 
   /** The kind of credential, as a principal has it: `user`, `api_key`. */
   @Column({ type: DataType.TEXT, allowNull: false })

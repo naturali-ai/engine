@@ -1,4 +1,6 @@
+import type { AuthUser } from '../Context';
 import { type ActsFor, actsForColumns, actsForOf } from './actsFor';
+import type { BearerTokenType } from './signedTokens';
 import {
   type ActingPrincipal,
   storedAuthority,
@@ -58,6 +60,28 @@ export const principalFromAuthUser = (
     principalType: authUser.terms.principal.type,
     principalId: authUser.terms.principal.id,
     actsFor: actsForOf(authUser),
+  };
+};
+
+/** Total, so a new kind of token does not build until it says what it is. */
+export const principalKindOfToken: Record<
+  BearerTokenType,
+  AuthUser['principalKind']
+> = { login: 'human', oauth: 'agent', iam: 'agent' };
+
+/**
+ * The caller as a supervision reads it: the credential, and beside it who that
+ * is whichever credential they use, which is the owner of a key.
+ */
+export const identifiedPrincipal = (
+  authUser: Pick<AuthUser, 'principalKind' | 'publicId' | 'terms'>
+) => {
+  const { type, id } = authUser.terms.principal;
+  return {
+    type,
+    id,
+    kind: authUser.principalKind,
+    identity: authUser.publicId ?? id,
   };
 };
 

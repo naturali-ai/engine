@@ -16,6 +16,11 @@ export type AuthUser = {
   publicId?: string;
   username?: string;
   role?: 'admin' | 'user';
+  /**
+   * What is behind the credential: a `human` presents a login token, and every
+   * other credential, stored work included, is an `agent`.
+   */
+  principalKind: 'agent' | 'human';
   /** What the credential states; work the request starts stores it. */
   terms: CredentialTerms;
   isAllowed: ((args: {

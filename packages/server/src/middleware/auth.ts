@@ -11,6 +11,7 @@ import type { CallerContext } from '../lib/callerContext';
 import { attachedWork } from '../lib/inProcessAuthority';
 import { parseBound } from '../lib/principalBound';
 import { isPrincipalRevoked } from '../lib/principalRevocations';
+import { principalKindOfToken } from '../lib/principals';
 import {
   BEARER_TOKEN_TYPES,
   type BearerTokenType,
@@ -167,6 +168,7 @@ const resolveApiKey = async (args: {
       ...(carriedPolicyIds({ carrier: 'apiKey', policyIds: apiKeyPolicyIds })
         ? { apiKeyPolicyIds }
         : {}),
+      principalKind: 'agent',
       terms: {
         pinned: project ? (project.publicId as string) : null,
         grant: { holder: 'user', user: keyUser.publicId as string },
@@ -271,11 +273,10 @@ const resolveJwt = async (args: {
   db: Context['db'];
   token: string;
 }): Promise<Resolved | undefined> => {
-  const { db, token } = args;
-  const payload = verifyJwtClaims(token);
+  const payload = verifyJwtClaims(args.token);
   if (!payload) return;
 
-  const user = await db.User.findOne({
+  const user = await args.db.User.findOne({
     where: { publicId: payload.publicId },
     attributes: AUTH_USER_ATTRIBUTES,
   });
@@ -294,6 +295,7 @@ const resolveJwt = async (args: {
         : {}),
       ...(payload.typ === 'iam' ? { apiKeyPublicId: payload.key } : {}),
       ...boundIdentityFields(payload),
+      principalKind: principalKindOfToken[payload.typ],
       terms: jwtTerms({ payload }),
     },
     preloaded: {
@@ -389,6 +391,7 @@ const resolveWork = async (args: {
         : {}),
       work: { trigger: authority.trigger, work: authority.work },
       originSession: authority.originSession,
+      principalKind: 'agent',
       terms: workTerms(authority),
     },
   };

@@ -53,6 +53,7 @@
     "@aws-sdk/client-sqs": "^3.1197.0",
     "@aws-sdk/client-sts": "^3.1197.0",
     "@aws-sdk/credential-providers": "^3.1197.0",
+    "@naturali/control": "workspace:*",
     "@naturali/engine-postgresdb": "workspace:*",
     "@ttoss/audit": "^0.2.0",
     "@ttoss/auth-core": "^0.35.0",

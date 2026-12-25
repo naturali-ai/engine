@@ -645,7 +645,7 @@ export const ERROR_CODES = {
   IDEMPOTENCY_KEY_REUSED: {
     httpStatus: 409,
     description:
-      'The idempotency key is already claimed by a run, generation, session message, task transition or ledger transfer sent from a different request. A key names one request, so a caller that changed the body and kept the key has a bug; send the new request under a new key, or repeat the original body to replay what the key already names.',
+      'The idempotency key is already claimed by a run, generation, session message, observation, task transition or ledger transfer sent from a different request. A key names one request, so a caller that changed the body and kept the key has a bug; send the new request under a new key, or repeat the original body to replay what the key already names.',
   },
   ORCHESTRATION_RUN_NOT_RESUMABLE: {
     httpStatus: 409,
@@ -1144,6 +1144,26 @@ export const ERROR_CODES = {
     httpStatus: 400,
     description:
       'The playbook definition is invalid: a duplicate node or input, an input reading a missing node or field, an executor on a node that may not have one or missing from one that must, transformations on a non-final node, two transformations of one name on a node, a cycle, or an upstream that is declared twice, names no playbook of the project, reads the playbook back, or lacks the node or field pulled from it. `meta.problems` lists every one.',
+  },
+  OBSERVATION_FUTURE: {
+    httpStatus: 400,
+    description:
+      'The observation says it was measured more than 5 seconds after the clock of the server, which `meta.now` gives. Nothing was recorded.',
+  },
+  OBSERVATION_OUT_OF_ORDER: {
+    httpStatus: 409,
+    description:
+      'The same observer has already recorded a later reading of this `subject` and `name`. `meta.last_observation_id` names it and `meta.last_observed_at` says when it was measured. Nothing was recorded.',
+  },
+  OBSERVATION_WITHDRAW_INVALID: {
+    httpStatus: 409,
+    description:
+      'Only the last reading an observer made of a `subject` and `name` can be withdrawn, and `withdraws` names another observation, or none. Nothing was recorded.',
+  },
+  OBSERVATION_WITHDRAW_FORBIDDEN: {
+    httpStatus: 403,
+    description:
+      'An observation is withdrawn only by who made it, whichever of their credentials they use. Nothing was recorded.',
   },
   LEDGER_INSUFFICIENT_BALANCE: {
     httpStatus: 409,

@@ -22,6 +22,7 @@ export const EVENT_READ_ACTIONS: Readonly<
   generation: 'generations:GetGeneration',
   guardrail: 'guardrails:GetGuardrail',
   memory: 'memories:GetMemory',
+  observation: 'observations:GetObservation',
   oauth_connection: 'oauth-connections:GetOauthConnection',
   orchestration_run: 'orchestrations:GetRun',
   project: 'projects:GetProject',

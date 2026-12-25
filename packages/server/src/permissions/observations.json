@@ -1,0 +1,20 @@
+{
+  "module": "observations",
+  "operations": [
+    {
+      "operationId": "createObservation",
+      "action": "observations:CreateObservation",
+      "description": "Record an observation, or withdraw the last one its caller made"
+    },
+    {
+      "operationId": "listObservations",
+      "action": "observations:ListObservations",
+      "description": "List a project's observations, newest first"
+    },
+    {
+      "operationId": "getObservation",
+      "action": "observations:GetObservation",
+      "description": "Get an observation by ID"
+    }
+  ]
+}

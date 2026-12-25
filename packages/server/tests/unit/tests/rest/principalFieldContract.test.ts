@@ -21,6 +21,7 @@ const SHARED_REF = './principals.yaml#/components/schemas/PrincipalType';
 const NOT_A_PRINCIPAL: Record<string, string> = {
   group_by: 'the key a rollup buckets on',
   blocked_by: 'the playbook nodes a node waits on',
+  withdrawn_by: 'the observation that takes another back',
 };
 
 /**

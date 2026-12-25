@@ -175,7 +175,7 @@ The body is a **snake_case** JSON envelope, the same one an [`event` trigger](./
 
 `data` is the record the module's `GET` answers for `resource_type`/`resource_id`, from the same mapper, so `data.id` is `resource_id` and no follow-up `GET` is needed. A fact the event knows beyond the record rides beside the record's own keys, in snake_case (`tasks.transitioned` adds `transition` and `from_state`); each module's events section lists them. A deletion carries the record as it stood before the delete.
 
-Two resources read differently: a [conversation message](./conversations.md#conversation-message) has no `id` and is named by its `document_id`, with `conversation_id` beside it; a [document](./documents.md) is carried without its `content`. An orchestration [`emit_event`](./orchestrations.md#emitting-events) node's event carries whatever its template wrote.
+Three resources read differently: a [conversation message](./conversations.md#conversation-message) has no `id` and is named by its `document_id`, with `conversation_id` beside it; a [document](./documents.md) is carried without its `content`. An [observation](./observations.md#events) event carries only ids and digests. An orchestration [`emit_event`](./orchestrations.md#emitting-events) node's event carries whatever its template wrote.
 
 A subscriber can receive one event more than once: a retry after a lost answer, or a [redelivery](#redelivery). Deduplicate on `id` (or `X-Naturali-Engine-Event-Id`), never on `X-Naturali-Engine-Delivery`.
 

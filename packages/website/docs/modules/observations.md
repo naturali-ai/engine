@@ -1,0 +1,136 @@
+---
+description: "Record what somebody measured, in order, with who measured it and when, and never edit it."
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Observations
+
+An Observation is one reading of something outside naturali engine: the stock of a product, the status a deploy reports, the score of a test run. It says what was measured, when, and by whom, and is never edited or deleted.
+
+## Overview
+
+Use observations when a later decision must be able to show what was known at the time. Each names a `subject` (what was measured), a `name` (which of its properties) and a `value`. The observer is the caller's own credential, never a field of the request, so nobody records a reading in another's name.
+
+> See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
+
+## Data Model
+
+### Observation
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Public identifier prefixed with `obs_` |
+| `srn` | string | `srn:project/<project>/observation/<id>` |
+| `project_id` | string | The project it belongs to |
+| `stream_id` | string | The [stream](#streams) it is in, prefixed with `obs_str_` |
+| `stream_seq` | integer | Its place in the stream, from `1`, with no gaps |
+| `subject` | string | What was measured, by a name of your own, up to 512 characters |
+| `name` | string | Which property was measured: 1–128 of `a-z 0-9 . -`, starting with a letter |
+| `revision` | string \| null | Which version of the subject was measured, such as a commit |
+| `value` | any | What was measured; `null` is a [confirmed absence](#values) |
+| `observed_at` | string | When it was measured, by the observer's clock |
+| `recorded_at` | string | When it was recorded, by the database's clock |
+| `valid_until` | string \| null | From when it stops being evidence; `null` does not expire |
+| `causation` | string \| null | What made the subject change, as the subject reports it |
+| `withdraws` | string \| null | The reading this one [takes back](#withdrawing); `null` on a reading |
+| `withdrawn_by` | string \| null | The observation that took this one back |
+| `observer` | object | `{ type, id, kind, identity }`; see [Who observed](#who-observed) |
+| `value_commitment` | string | A salted SHA-256 of what the observation says and its place in the stream |
+
+## Key Concepts
+
+### Recording a reading
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine create-observation \
+  --project-id "$PROJECT_ID" \
+  --subject "sku:cafe-500g" \
+  --name "stock.on-hand" \
+  --value 42 \
+  --observed-at "2026-12-24T12:00:00Z"
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.observations.createObservation({
+  body: {
+    project_id: PROJECT_ID,
+    subject: 'sku:cafe-500g',
+    name: 'stock.on-hand',
+    value: 42,
+    observed_at: '2026-12-24T12:00:00Z',
+  },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/observations \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "project_id": "'"$PROJECT_ID"'",
+    "subject": "sku:cafe-500g",
+    "name": "stock.on-hand",
+    "value": 42,
+    "observed_at": "2026-12-24T12:00:00Z"
+  }'
+```
+
+</TabItem>
+</Tabs>
+
+### Streams
+
+The readings of one `subject` and `name` by one observer form a **stream**, ordered by `stream_seq`. They are recorded in the order they were measured: a reading with an `observed_at` before the last one's is `409 OBSERVATION_OUT_OF_ORDER`, and two of the same instant are both kept, in the order they arrived. Two observers never share a stream, so one never delays the other and their readings can be compared.
+
+`observed_at` may be at most 5 seconds after the server's clock (`400 OBSERVATION_FUTURE`). It is the time of measuring, not of sending: a reading that waited in a queue keeps its own.
+
+### Values
+
+`value` is any JSON of at most 16 KiB and 62 levels of nesting, and a list in it has at most 256 items. `null` records a confirmed absence: somebody looked, and there is nothing. Text holding a null character or half of a surrogate pair is `400 VALIDATION_FAILED`.
+
+### Who observed
+
+| Field | Description |
+| --- | --- |
+| `type`, `id` | The credential: `user` or `api_key`, or the resource whose own grant ran the work, such as a `trigger` |
+| `kind` | `human` for a person signed in with their password; `agent` for every other credential, whoever owns it |
+| `identity` | Who that is whichever credential they use: a key's is its owner's `user_…` |
+
+Streams follow `identity`, so a person's own key continues the stream they started signed in. An [IAM token](./iam.md) observes as the key that minted it, whatever principal it names.
+
+### Withdrawing
+
+A wrong reading is taken back by another observation with `withdraws` naming it. A withdrawal takes `subject`, `name` and `observed_at`, and no `value`, `revision`, `valid_until` or `causation`. Only the last reading of a stream can be withdrawn (`409 OBSERVATION_WITHDRAW_INVALID`), and only by who made it (`403 OBSERVATION_WITHDRAW_FORBIDDEN`). The withdrawn reading stays readable, with `withdrawn_by`. To correct a value, withdraw the reading and record another.
+
+### Retrying
+
+An `Idempotency-Key` header (or `idempotency_key` in the body) makes a retry safe: the same key and the same request, sent by the same credential, answer the observation already recorded (`200`), even after later readings. The key belongs to the observer's `identity`, so with another request, or through another of their credentials, it is `409 IDEMPOTENCY_KEY_REUSED`. The request is compared by its meaning, so one instant written in two UTC offsets is the same. See [Idempotency](../advanced/idempotency.md).
+
+### Listing
+
+[`GET /api/v1/observations`](/docs/api/observations/list-observations) returns the last recorded first. `subject`, `name`, `revision` and `observer` (an `identity`) match exactly, and `from` and `to` keep what was recorded between them, both included.
+
+### Events
+
+`observations.recorded` fires for every observation, a withdrawal included. Its `data` is a notice: `id`, `project_id`, `stream_id`, `stream_seq`, `withdraws`, `value_commitment` and `observer_commitment`, never the value, the subject or who observed. Read the observation for those.
+
+### Deleting
+
+There is no route that edits or deletes an observation. Deleting the project removes its observations only with `force=true`; while it is being deleted, recording one is `404 RESOURCE_NOT_FOUND`.
+
+## Access Rules
+
+- An observation is `srn:project/<project>/observation/<id>`.
+- Whoever may read an observation reads its value and its observer.

@@ -139,6 +139,7 @@ export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
   ingestion_rule: flat('ingestion-rules'),
   ledger: flat('ledgers'),
   metadata_schema: flat('metadata-schemas'),
+  observation: flat('observations'),
   model_route: flat('model-routes'),
   oauth_client: flat('oauth-clients'),
   oauth_connection: flat('oauth-connections'),

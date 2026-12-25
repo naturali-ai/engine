@@ -85,6 +85,7 @@ const sidebars: SidebarsConfig = {
             'modules/knowledge',
             'modules/memories',
             'modules/metadata-schemas',
+            'modules/observations',
           ],
         },
         {

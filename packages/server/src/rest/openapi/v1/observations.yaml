@@ -1,0 +1,442 @@
+openapi: 3.0.3
+info:
+  title: naturali engine Observations API
+  version: 1.0.0
+  description: >-
+    What somebody measured, as they said it: who observed it, when it was
+    measured and when it was recorded. An observation is never edited or
+    deleted; a correction is another observation.
+  contact:
+    name: naturali engine Team
+    url: https://github.com/naturali-ai/engine
+servers:
+  - url: '{baseUrl}'
+    description: Base URL of your naturali engine deployment (e.g. https://your-naturali-engine.com or http://localhost:5047)
+    variables:
+      baseUrl:
+        description: The base URL of your naturali engine deployment
+        default: http://localhost:5047
+tags:
+  - name: Observations
+    description: Record what was measured, and who measured it
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/observations:
+    post:
+      tags:
+        - Observations
+      summary: Record an observation
+      description: >-
+        Records one reading of `name` about `subject`: `201`. The observer is
+        the caller, never a field of the request. Readings of one `subject` and
+        `name` by one observer form a stream, and are recorded in the order they
+        were measured. The same idempotency key with the same request returns
+        what it recorded (`200`) and writes nothing. With `withdraws`, the
+        request takes back the last reading of the stream instead.
+      operationId: createObservation
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - IDEMPOTENCY_KEY_REUSED
+        - INTERNAL_ERROR
+        - OBSERVATION_FUTURE
+        - OBSERVATION_OUT_OF_ORDER
+        - OBSERVATION_WITHDRAW_FORBIDDEN
+        - OBSERVATION_WITHDRAW_INVALID
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: observations:CreateObservation
+      x-iam-resource-type: observation
+      parameters:
+        - $ref: './idempotency.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateObservationRequest'
+      responses:
+        '200':
+          description: The observation the key already recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Observation'
+        '201':
+          description: Observation recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Observation'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          description: The project is being deleted (`RESOURCE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            A later reading is already recorded (`OBSERVATION_OUT_OF_ORDER`),
+            `withdraws` is not the last reading of the stream
+            (`OBSERVATION_WITHDRAW_INVALID`), or the idempotency key names
+            another request (`IDEMPOTENCY_KEY_REUSED`). Nothing is written.
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    get:
+      tags:
+        - Observations
+      summary: List observations
+      description: Returns observations, the last recorded first. Every filter matches exactly.
+      operationId: listObservations
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: observations:ListObservations
+      x-iam-resource-type: observation
+      parameters:
+        - name: project_id
+          in: query
+          description: Project ID (required if not using project key auth)
+          schema:
+            type: string
+            example: proj_V1StGXR8Z5jdHi6B
+        - name: subject
+          in: query
+          required: false
+          description: Only observations of this subject.
+          schema:
+            type: string
+            example: sku:cafe-500g
+        - name: name
+          in: query
+          required: false
+          description: Only observations of this name.
+          schema:
+            type: string
+            example: stock.on-hand
+        - name: revision
+          in: query
+          required: false
+          description: Only observations of this revision of the subject.
+          schema:
+            type: string
+            example: 9f2c1e7
+        - name: observer
+          in: query
+          required: false
+          description: Only observations by this observer, as `observer.identity` names it.
+          schema:
+            type: string
+            example: user_V1StGXR8Z5jdHi6B
+        - name: from
+          in: query
+          required: false
+          description: Only observations recorded at or after this time.
+          schema:
+            type: string
+            format: date-time
+            example: '2026-12-24T12:00:00Z'
+        - name: to
+          in: query
+          required: false
+          description: Only observations recorded at or before this time.
+          schema:
+            type: string
+            format: date-time
+            example: '2026-12-25T12:00:00Z'
+        - $ref: './pagination.yaml#/components/parameters/Limit'
+        - $ref: './pagination.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The observations
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './pagination.yaml#/components/schemas/Page'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Observation'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/observations/{observation_id}:
+    get:
+      tags:
+        - Observations
+      summary: Get an observation
+      description: Returns an observation as it was recorded, and what withdrew it since.
+      operationId: getObservation
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: observations:GetObservation
+      x-iam-resource-type: observation
+      parameters:
+        - name: observation_id
+          in: path
+          required: true
+          description: Observation ID
+          schema:
+            type: string
+            example: obs_V1StGXR8Z5jdHi6B
+      responses:
+        '200':
+          description: The observation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Observation'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: JWT token or sk_ api key
+  schemas:
+    ObservationValue:
+      nullable: true
+      description: >-
+        Any JSON value of at most 16 KiB and 62 levels of nesting, its lists of
+        at most 256 items.
+        `null` records a confirmed absence: somebody looked, and there is
+        nothing.
+      example: 42
+    CreateObservationRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - subject
+        - name
+        - observed_at
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          description: Project ID (required if not using project key auth)
+          example: proj_V1StGXR8Z5jdHi6B
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: What was measured, by a name of your own.
+          example: sku:cafe-500g
+        name:
+          type: string
+          pattern: '^[a-z][a-z0-9.-]{0,127}$'
+          description: Which of its properties was measured.
+          example: stock.on-hand
+        revision:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 255
+          description: Which version of the subject was measured, such as a commit.
+          example: 9f2c1e7
+        value:
+          description: >-
+            What was measured. Required, except on a withdrawal, which takes
+            none.
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ObservationValue'
+        observed_at:
+          type: string
+          format: date-time
+          description: >-
+            When it was measured, by the clock of whatever measured it. At most
+            5 seconds after the clock of the server (`400 OBSERVATION_FUTURE`),
+            and never before the last reading of the stream
+            (`409 OBSERVATION_OUT_OF_ORDER`).
+          example: '2026-12-24T12:00:00Z'
+        valid_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: From when it stops being evidence. Absent, it does not expire.
+          example: '2026-12-25T12:00:00Z'
+        causation:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 512
+          description: What made the subject change, as the subject itself reports it.
+          example: supervision:sup_V1StGXR8Z5jdHi6B:7
+        withdraws:
+          x-naturali-engine-ref: observations
+          type: string
+          nullable: true
+          description: >-
+            The last reading of the stream, to take back. The request then has
+            no `value`, `revision`, `valid_until` or `causation`.
+          example: obs_V1StGXR8Z5jdHi6B
+        idempotency_key:
+          type: string
+          maxLength: 255
+          description: >-
+            The request's deduplication key, of this observer in this project:
+            the same key with the same request, by the same credential, returns
+            what it recorded (`200`); otherwise it is
+            `409 IDEMPOTENCY_KEY_REUSED`.
+          example: count-2026-12-24T12:00
+    Observer:
+      type: object
+      description: Who observed it, as their credential says.
+      required: [type, id, kind, identity]
+      properties:
+        type:
+          $ref: './principals.yaml#/components/schemas/ActingPrincipalType'
+        id:
+          type: string
+          description: The credential, such as the key (`key_…`) or the user.
+          example: key_V1StGXR8Z5jdHi6B
+        kind:
+          type: string
+          enum: [human, agent]
+          description: >-
+            What is behind the credential. `human` is a person signed in with
+            their password. A key, an OAuth token and stored work are an
+            `agent`, whoever owns them.
+          example: agent
+        identity:
+          type: string
+          description: >-
+            Who that is whichever credential they use: the owner of a key is the
+            same observer as when signed in.
+          example: user_V1StGXR8Z5jdHi6B
+    Observation:
+      type: object
+      required:
+        - id
+        - srn
+        - project_id
+        - stream_id
+        - stream_seq
+        - subject
+        - name
+        - revision
+        - value
+        - observed_at
+        - recorded_at
+        - valid_until
+        - causation
+        - withdraws
+        - withdrawn_by
+        - observer
+        - value_commitment
+      properties:
+        id:
+          type: string
+          example: obs_V1StGXR8Z5jdHi6B
+        srn:
+          $ref: './srn.yaml#/components/schemas/ResourceSrn'
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: proj_V1StGXR8Z5jdHi6B
+        stream_id:
+          type: string
+          description: The readings of one `subject` and `name` by one observer.
+          example: obs_str_V1StGXR8Z5jdHi6B
+        stream_seq:
+          type: integer
+          description: Its place in the stream, from 1, with no gaps.
+          example: 7
+        subject:
+          type: string
+          example: sku:cafe-500g
+        name:
+          type: string
+          example: stock.on-hand
+        revision:
+          type: string
+          nullable: true
+          example: 9f2c1e7
+        value:
+          $ref: '#/components/schemas/ObservationValue'
+        observed_at:
+          type: string
+          format: date-time
+          description: When it was measured, by the observer's clock.
+        recorded_at:
+          type: string
+          format: date-time
+          description: When it was recorded, by the database's clock.
+        valid_until:
+          type: string
+          format: date-time
+          nullable: true
+        causation:
+          type: string
+          nullable: true
+        withdraws:
+          x-naturali-engine-ref: observations
+          type: string
+          nullable: true
+          description: The reading this one takes back; null on a reading.
+          example: obs_V1StGXR8Z5jdHi6B
+        withdrawn_by:
+          x-naturali-engine-ref: observations
+          type: string
+          nullable: true
+          description: The observation that took this one back, if any.
+          example: obs_V1StGXR8Z5jdHi6B
+        observer:
+          $ref: '#/components/schemas/Observer'
+        value_commitment:
+          type: string
+          description: >-
+            A salted SHA-256 of what the observation says and its place in the
+            stream, which proves it was not changed.
+          example: sha256s:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae

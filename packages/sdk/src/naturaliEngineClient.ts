@@ -40,6 +40,7 @@ import {
   ModelRoutes as ModelRoutesSdk,
   OauthClients as OauthClientsSdk,
   OauthConnections as OauthConnectionsSdk,
+  Observations as ObservationsSdk,
   Orchestrations as OrchestrationsSdk,
   Organizations as OrganizationsSdk,
   Playbooks as PlaybooksSdk,
@@ -165,6 +166,7 @@ export class NaturaliEngineClient {
   readonly memoryStores: typeof MemoryStoresSdk;
   readonly metadataSchemas: typeof MetadataSchemasSdk;
   readonly modelRoutes: typeof ModelRoutesSdk;
+  readonly observations: typeof ObservationsSdk;
   readonly oauthClients: typeof OauthClientsSdk;
   readonly oauthConnections: typeof OauthConnectionsSdk;
   readonly orchestrations: typeof OrchestrationsSdk;
@@ -234,6 +236,7 @@ export class NaturaliEngineClient {
     this.memoryStores = bindResource(MemoryStoresSdk, httpClient);
     this.metadataSchemas = bindResource(MetadataSchemasSdk, httpClient);
     this.modelRoutes = bindResource(ModelRoutesSdk, httpClient);
+    this.observations = bindResource(ObservationsSdk, httpClient);
     this.oauthClients = bindResource(OauthClientsSdk, httpClient);
     this.oauthConnections = bindResource(OauthConnectionsSdk, httpClient);
     this.orchestrations = bindResource(OrchestrationsSdk, httpClient);

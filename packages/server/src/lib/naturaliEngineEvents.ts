@@ -115,6 +115,10 @@ export const NATURALI_ENGINE_EVENTS = {
     'memories.retracted':
       'A memory was retracted: the fact stopped holding with nothing replacing it, so it leaves knowledge search, dedup and the default listing. It stays readable by id, with its assertions.',
   },
+  observation: {
+    'observations.recorded':
+      'An observation was recorded, a withdrawal included. The payload carries only ids and digests: read the observation for its value.',
+  },
   oauth_connection: {
     'oauth_connections.connected':
       'An authorization completed and the connection is `connected`: a first connect and every re-authorization. A token refresh announces nothing. The payload never carries a token.',
