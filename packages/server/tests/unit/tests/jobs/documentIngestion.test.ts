@@ -571,19 +571,6 @@ describe('document ingestion queue', () => {
       expect(await chunksOf(id)).toEqual(['Early.']);
     });
 
-    test('a callback finishes a document whose ingest has no item', async () => {
-      const { id, token } = await deferred();
-      await db.QueueItem.destroy({ where: {}, truncate: true });
-      await db.Document.update(
-        { ingestionAttemptId: null },
-        { where: { publicId: id } }
-      );
-      const res = await callBack({ id, token, body: { text: 'Delivered.' } });
-      expect(res.status).toBe(204);
-      expect(await drainIngestionOnce()).toBe(1);
-      expect(await chunksOf(id)).toEqual(['Delivered.']);
-    });
-
     test('unrecognized output fails the document', async () => {
       const { id, token } = await deferred();
       const res = await callBack({ id, token, body: { status: 'pending' } });

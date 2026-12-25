@@ -14,6 +14,7 @@ import {
   type PendingCleanup,
   runPendingCleanups,
 } from './formationsApplyUpdate';
+import type { AssertUpdateAsked } from './formationsAuthorization';
 import {
   type DeployedResource,
   deployedResourceOf,
@@ -96,12 +97,14 @@ export const processResourceChange = async (args: {
   deployed: DeployedResource | undefined;
   /** The working template, whose resources a `ref_attr` names. */
   template: FormationTemplate;
+  assertUpdateAsked: AssertUpdateAsked;
 }): Promise<AppliedChange | null> => {
   const { logicalId, decl, existing, resolvedIds, events, projectId } = args;
   // Keyed the way `read()` reports them, for the diff and the snapshot.
   const resolvedProperties = await resolveDeclaredProperties({
     ...args,
     properties: decl.properties,
+    unresolved: 'fail',
   });
   log('processResourceChange: logicalId=%s type=%s', logicalId, decl.type);
 
@@ -144,6 +147,7 @@ export const processResourceChange = async (args: {
       events,
       pendingCleanups: args.pendingCleanups,
       deployed: args.deployed,
+      assertUpdateAsked: args.assertUpdateAsked,
     });
     return update ? { kind: 'update', resourceRow, update } : null;
   } catch (error) {
@@ -170,11 +174,13 @@ const runResourceChanges = async (args: {
   srnOf: FormationSrnOf;
   events: FormationEvent[];
   projectId: number;
+  projectPublicId: string;
   actor: FormationActor;
   formationId: number;
   formation: InstanceType<(typeof db)['Formation']>;
   operation: InstanceType<(typeof db)['FormationOperation']>;
   pendingCleanups: PendingCleanup[];
+  assertUpdateAsked: AssertUpdateAsked;
 }): Promise<boolean> => {
   const { sortedOrder, workingTemplate, existingMap, events } = args;
   const applied: AppliedChange[] = [];
@@ -197,10 +203,12 @@ const runResourceChanges = async (args: {
         formationId: args.formationId,
         pendingCleanups: args.pendingCleanups,
         template: workingTemplate,
+        assertUpdateAsked: args.assertUpdateAsked,
         deployed: deployedResourceOf({
           formation: args.formation,
           logicalId,
           physicalIds: deployedIds,
+          projectPublicId: args.projectPublicId,
         }),
       });
       if (change) applied.push(change);
@@ -318,6 +326,7 @@ export const applyFormationTemplate = async (args: {
   actor: FormationActor;
   operation: InstanceType<(typeof db)['FormationOperation']>;
   parameters?: Record<string, string>;
+  assertUpdateAsked: AssertUpdateAsked;
 }): Promise<void> => {
   const { formation, template, existingResources, operation, parameters } =
     args;
@@ -356,11 +365,13 @@ export const applyFormationTemplate = async (args: {
     srnOf,
     events,
     projectId: args.projectId,
+    projectPublicId,
     actor: args.actor,
     formationId,
     formation,
     operation,
     pendingCleanups,
+    assertUpdateAsked: args.assertUpdateAsked,
   });
   if (!ok) return;
 

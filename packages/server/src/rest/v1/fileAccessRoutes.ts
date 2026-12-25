@@ -16,6 +16,7 @@ import { canAccessFile } from '../../lib/fileAuthorization';
 import { verifyFileDownloadToken } from '../../lib/fileDownloadToken';
 import { type AuthenticatedContext, requireAuth } from './helpers';
 import { requestPathWrite } from './pathWriteAccess';
+import { parseStringQuery } from './queryParams';
 import { resourceRefusal } from './resourceAccess';
 import { registerTagRoutes, type TagAccess } from './tagRoutes';
 
@@ -130,7 +131,7 @@ const registerDeleteFileRoute = (args: { filesRouter: Router<Context> }) => {
 };
 
 const hasValidDownloadToken = (ctx: Context): boolean => {
-  const token = ctx.query.token as string | undefined;
+  const token = parseStringQuery({ ctx, name: 'token' });
   return (
     typeof token === 'string' &&
     verifyFileDownloadToken({ token, fileId: ctx.params.file_id })

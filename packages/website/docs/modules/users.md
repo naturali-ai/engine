@@ -59,7 +59,7 @@ With both set and no users, the server creates the admin before accepting reques
 
 ### Authentication
 
-[`POST /api/v1/users/login`](/docs/api/users/login-user) with username and password returns a signed JWT (public ID and role), passed as `Authorization: Bearer <token>`. See [IAM — Authentication](./iam.md#authentication) and [Chat with an LLM — Step 1 (Log in as admin)](/docs/tutorials/chat-with-llm#step-1--log-in-as-admin).
+[`POST /api/v1/users/login`](/docs/api/users/login-user) with username and password returns a signed JWT (public ID and role), passed as `Authorization: Bearer <token>`. Both routes take exactly `username` and `password`, each a non-empty string: a missing, non-string or extra field answers `400 VALIDATION_FAILED` naming it, and wrong credentials answer `401`, the same for a known and an unknown username. See [IAM — Authentication](./iam.md#authentication) and [Chat with an LLM — Step 1 (Log in as admin)](/docs/tutorials/chat-with-llm#step-1--log-in-as-admin).
 
 ### Policy Attachment
 

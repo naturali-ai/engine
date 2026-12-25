@@ -41,6 +41,7 @@ import {
 } from './memoryEntryAccess';
 import { memoryListActor } from './memoryPins';
 import { sendNdjson } from './ndjsonResponse';
+import { parseStringQuery } from './queryParams';
 import { servedCreateActor } from './servedActor';
 import {
   declareBodyTags,
@@ -81,9 +82,13 @@ const assertThresholdOrder = async (args: {
 memoriesRouter.get('/memories', async (ctx: Context) => {
   requireAuth(ctx);
 
+  const memoryStorePublicId = parseStringQuery({
+    ctx,
+    name: 'memory_store_id',
+  });
   const { memoryStoreRowId, policyWhere } = await resolveMemoryListing({
     ctx,
-    memoryStorePublicId: ctx.query.memory_store_id as string | undefined,
+    memoryStorePublicId,
     action: 'memories:ListMemories',
   });
 

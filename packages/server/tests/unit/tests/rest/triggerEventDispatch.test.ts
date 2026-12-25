@@ -23,7 +23,6 @@ type Firing = {
   result: Record<string, unknown> | null;
   error: Record<string, unknown> | null;
   idempotency_key: string | null;
-  attempts: number;
   acted_as: {
     principal_type: string;
     principal_id: string;
@@ -220,7 +219,7 @@ describe('Event trigger dispatch', () => {
       const [firing] = await waitForFirings({ triggerId, count: 1 });
       expect(firing.status).toBe('completed');
       expect(firing.source).toBe('event');
-      expect(firing.attempts).toBe(1);
+      expect(firing).not.toHaveProperty('attempts');
       // `<event id>:<trigger id>`: what a redelivery of the same event dedupes
       // against.
       expect(firing.idempotency_key).toMatch(

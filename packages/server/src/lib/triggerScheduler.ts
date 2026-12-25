@@ -7,7 +7,6 @@ import type { Transaction } from './dbTransaction';
 import { loggableError } from './loggableError';
 import { createScheduler, type Sweep } from './scheduler';
 import { createFiringRecord, recordRefusedFiring } from './triggerFirings';
-import { settleUnqueuedFirings } from './triggerUnqueuedFirings';
 import { computeNextFireAt } from './triggerValidation';
 
 const log = createDebug('naturali-engine:triggers');
@@ -163,7 +162,7 @@ const scheduler = createScheduler({
   defaultIntervalMs: 30000,
   envVar: 'NATURALI_ENGINE_TRIGGER_SCHEDULER_INTERVAL_MS',
   disabledEnvVar: 'NATURALI_ENGINE_TRIGGER_SCHEDULER_DISABLED',
-  sweeps: [fireDueTriggers, settleUnqueuedFirings],
+  sweeps: [fireDueTriggers],
 });
 
 /**

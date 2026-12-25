@@ -6,6 +6,8 @@ import {
   isRefAttr,
   parseRefAttr,
   resolveRefs,
+  resolveResourceExpressions,
+  type UnresolvedExpressions,
 } from './formationsHelpers';
 import { normalizeDeclaredProperties } from './formationsProperties';
 import { getFormationModule } from './formationsRegistry';
@@ -32,8 +34,8 @@ const readRefAttr = async (args: {
   // `resolvedIds` holds only the template's own logical ids, so a resolved id
   // always has a declaration.
   const resourceType = args.template.resources[logicalId].type;
-  // The write refuses this shape, so only a template stored before the rule can
-  // reach here — and it reaches here on every re-deploy of that formation.
+  // The write refuses this shape; a stored template can still hold it, and
+  // reaches here on every re-deploy of its formation.
   if (isSensitiveAttribute({ resourceType, attrName })) {
     return { reason: `'${attrName}' is a credential` };
   }
@@ -56,19 +58,21 @@ const readRefAttr = async (args: {
 
 /**
  * `value` with each `ref_attr` replaced by the attribute it names. Every named
- * resource is written first (`buildDependencyGraph`), so one that does not
- * resolve fails the write rather than reaching it as an expression.
+ * resource is written first (`buildDependencyGraph`), so for the apply one that
+ * does not resolve fails the write rather than reaching it as an expression.
  */
 const resolveRefAttrs = async (args: {
   value: unknown;
   template: FormationTemplate;
   resolvedIds: Map<string, string>;
   projectId: number;
+  unresolved: UnresolvedExpressions;
 }): Promise<unknown> => {
   const { value } = args;
   if (isRefAttr(value)) {
     const read = await readRefAttr({ ...args, refAttr: value.ref_attr });
     if ('value' in read) return read.value;
+    if (args.unresolved === 'declared') return value;
     throw new DomainError(
       'VALIDATION_FAILED',
       `ref_attr '${value.ref_attr}' did not resolve: ${read.reason}.`,
@@ -97,6 +101,7 @@ const resolveRefAttrs = async (args: {
  * A declaration's properties as the module writes them: `ref_attr`, then the
  * other expressions, resolved, and keyed the way its `read()` reports them, so
  * a camelCase template never compares its own keys against a snake_case read.
+ * The one resolution the plan and the apply share.
  */
 export const resolveDeclaredProperties = async (args: {
   properties: Record<string, unknown>;
@@ -104,13 +109,14 @@ export const resolveDeclaredProperties = async (args: {
   resolvedIds: Map<string, string>;
   srnOf: FormationSrnOf;
   projectId: number;
+  unresolved: UnresolvedExpressions;
 }): Promise<Record<string, unknown>> => {
   const withAttributes = await resolveRefAttrs({
     ...args,
     value: args.properties,
   });
   return normalizeDeclaredProperties(
-    resolveRefs(withAttributes, args.resolvedIds, args.srnOf) as Record<
+    resolveResourceExpressions({ ...args, value: withAttributes }) as Record<
       string,
       unknown
     >

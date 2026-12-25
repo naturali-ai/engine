@@ -11,6 +11,7 @@ import {
   requireFound,
 } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { makeItemRouteAuthorizer } from './resourceAccess';
 
 export const tracesRouter = new Router<Context>();
@@ -39,8 +40,8 @@ tracesRouter.get('/traces', async (ctx: Context) => {
 
   ctx.body = await listTraces({
     projectIds,
-    parentTraceId: ctx.query.parent_trace_id as string | undefined,
-    actorId: ctx.query.actor_id as string | undefined,
+    parentTraceId: parseStringQuery({ ctx, name: 'parent_trace_id' }),
+    actorId: parseStringQuery({ ctx, name: 'actor_id' }),
     ...parsePagination(ctx),
   });
 });

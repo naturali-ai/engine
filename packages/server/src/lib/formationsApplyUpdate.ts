@@ -14,16 +14,12 @@ import {
   isResourceAlreadyGone,
   sanitizeAppliedProperties,
 } from './formationsApplyHelpers';
+import type { AssertUpdateAsked } from './formationsAuthorization';
+import { changeSinceLastApplied } from './formationsChange';
 import {
   type DeployedResource,
-  propertyComparisonFor,
   writeOnlyAsDeployed,
 } from './formationsComparison';
-import { mergeWithPrevious } from './formationsProperties';
-import {
-  clearablePropertiesOf,
-  ownAppliedProperties,
-} from './formationsRegistry';
 import {
   applyDeleteResource,
   applyUpdateResource,
@@ -239,34 +235,18 @@ const recordAppliedUpdate = async (args: {
   });
 };
 
-// Shared with `plan-formation`, so the preview and the apply it previews
-// never disagree about whether a resource changed.
 const mergeWithLastApplied = (args: {
   existing: ResourceRow;
   resourceType: string;
   resolvedProperties: Record<string, unknown>;
   deployed: DeployedResource | undefined;
-}): ReturnType<typeof mergeWithPrevious> & {
-  lastApplied: Record<string, unknown>;
+}): ReturnType<typeof changeSinceLastApplied> & {
   /** The write-only properties `merged` sends, at the value the last deploy left. */
   previousWriteOnly: Record<string, unknown>;
 } => {
-  const lastApplied = ownAppliedProperties({
-    resourceType: args.resourceType,
-    lastApplied: args.existing.lastAppliedProperties,
-  });
-  const merge = mergeWithPrevious({
-    resolved: args.resolvedProperties,
-    lastApplied,
-    clearable: clearablePropertiesOf(args.resourceType),
-    uncleared: 'keep',
-    comparison: propertyComparisonFor({
-      declared: {
-        type: args.resourceType,
-        properties: args.resolvedProperties,
-      },
-      deployed: args.deployed,
-    }),
+  const merge = changeSinceLastApplied({
+    ...args,
+    lastAppliedProperties: args.existing.lastAppliedProperties,
   });
   const asDeployed = writeOnlyAsDeployed({
     resourceType: args.resourceType,
@@ -277,7 +257,23 @@ const mergeWithLastApplied = (args: {
       return name in merge.merged;
     })
   );
-  return { ...merge, lastApplied, previousWriteOnly };
+  return { ...merge, previousWriteOnly };
+};
+
+const recordNoOp = (args: {
+  events: FormationEvent[];
+  logicalId: string;
+  resourceType: string;
+  existing: { physicalResourceId: string };
+}): void => {
+  args.events.push({
+    timestamp: new Date().toISOString(),
+    logicalId: args.logicalId,
+    resourceType: args.resourceType,
+    action: 'no-op',
+    status: 'completed',
+    physicalResourceId: args.existing.physicalResourceId,
+  });
 };
 
 const deferDisposal = async (args: {
@@ -305,6 +301,7 @@ export const applyUpdateChange = async (args: {
   pendingCleanups: PendingCleanup[];
   /** This resource in the formation's last deploy. */
   deployed: DeployedResource | undefined;
+  assertUpdateAsked: AssertUpdateAsked;
 }): Promise<AppliedUpdate | null> => {
   const { resourceRow, existing, resourceType, logicalId } = args;
   const { resolvedProperties, projectId, actor, resolvedIds, events } = args;
@@ -322,6 +319,7 @@ export const applyUpdateChange = async (args: {
 
   resolvedIds.set(logicalId, previousPhysicalResourceId);
   if (merge.changed) {
+    await args.assertUpdateAsked(logicalId);
     const outcome = await applyUpdateResource({
       resourceType,
       physicalResourceId: previousPhysicalResourceId,
@@ -373,13 +371,6 @@ export const applyUpdateChange = async (args: {
         : {}),
     };
   }
-  events.push({
-    timestamp: new Date().toISOString(),
-    logicalId,
-    resourceType,
-    action: 'no-op',
-    status: 'completed',
-    physicalResourceId: previousPhysicalResourceId,
-  });
+  recordNoOp({ events, logicalId, resourceType, existing });
   return null;
 };

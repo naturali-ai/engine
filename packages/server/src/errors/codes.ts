@@ -460,7 +460,7 @@ export const ERROR_CODES = {
   IDENTITY_LAST: {
     httpStatus: 400,
     description:
-      "The identity is the actor's last; an actor keeps at least one.",
+      "The identity is the actor's last, and the unlink does not set `allow_last`.",
   },
   FORBIDDEN: {
     httpStatus: 403,
@@ -570,7 +570,12 @@ export const ERROR_CODES = {
   FORMATION_DEPLOY_IN_PROGRESS: {
     httpStatus: 409,
     description:
-      'An update or apply reached a formation whose deploy is still running: its status is `creating` or `updating`, which `meta.status` names. Nothing was deployed; the running deploy goes on unchanged.',
+      'An update or apply reached a formation whose deploy is still running: its status is `creating` or `updating`, which `meta.status` names, and the process running that deploy still renews its operation. Nothing was deployed; the running deploy goes on unchanged.',
+  },
+  FORMATION_DEPLOY_INTERRUPTED: {
+    httpStatus: 500,
+    description:
+      'The process running a deploy stopped renewing its operation (`FORMATION_DEPLOY_LEASE_TTL_MS`, two minutes by default) before the deploy settled. It is recorded on that operation, never answered: the next update or apply fails the operation with it and deploys over the formation.',
   },
   FORMATION_REPLACE_CLEANUP_FAILED: {
     httpStatus: 500,
@@ -1457,7 +1462,7 @@ export const ERROR_CODES = {
   TRIGGER_FIRING_ABANDONED: {
     httpStatus: 500,
     description:
-      "A firing was interrupted without reaching a result and is not attempted again: repeatedly before its target started, or once after a tool or workflow target did (`meta.target_started`), which may then have taken effect. `meta.attempts` is how many starts it had. It appears as a firing's recorded `error`, never as a response: by the time it is written there is nobody left to answer.",
+      "A firing was interrupted without reaching a result and is not attempted again: repeatedly before its target started, or once after a tool or workflow target did (`meta.target_started`), which may then have taken effect. It appears as a firing's recorded `error`, never as a response: by the time it is written there is nobody left to answer.",
   },
   VERSION_CONFLICT: {
     httpStatus: 409,

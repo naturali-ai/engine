@@ -1,6 +1,9 @@
 import { load } from 'js-yaml';
 
-import { PSEUDO_PARAMETER_NAMES } from './formationPseudoParameters';
+import {
+  PSEUDO_PARAMETER_NAMES,
+  reservedParameterErrors,
+} from './formationPseudoParameters';
 import { conditionErrors } from './formationsConditionsValidation';
 import { buildDependencyGraph, dependencyCycles } from './formationsHelpers';
 import { parameterDeclarationErrors } from './formationsParameters';
@@ -342,6 +345,9 @@ const resolveTemplateParams = (
 
   const params = tmpl.parameters as Record<string, unknown>;
   errors.push(...validateParametersSection(params));
+  errors.push(
+    ...reservedParameterErrors({ declaredNames: Object.keys(params) })
+  );
 
   for (const [name, decl] of Object.entries(params)) {
     paramNames.add(name);

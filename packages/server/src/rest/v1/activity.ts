@@ -11,6 +11,7 @@ import { streamActivityNdjson } from 'src/lib/activityExport';
 import { parseEnumQuery, parsePagination, requireAuth } from './helpers';
 import { resolveListScope } from './listScope';
 import { sendNdjson } from './ndjsonResponse';
+import { parseStringQuery } from './queryParams';
 
 const activityRouter = new Router<Context>();
 
@@ -25,9 +26,9 @@ const readActivityFilters = (
       name: 'severity',
       allowed: ACTIVITY_SEVERITIES,
     }),
-    agentId: ctx.query.agent_id as string | undefined,
-    generationId: ctx.query.generation_id as string | undefined,
-    orchestrationRunId: ctx.query.orchestration_run_id as string | undefined,
+    agentId: parseStringQuery({ ctx, name: 'agent_id' }),
+    generationId: parseStringQuery({ ctx, name: 'generation_id' }),
+    orchestrationRunId: parseStringQuery({ ctx, name: 'orchestration_run_id' }),
   };
 };
 

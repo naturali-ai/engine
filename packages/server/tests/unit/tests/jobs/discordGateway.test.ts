@@ -443,8 +443,11 @@ describe('a session interrupted', () => {
       });
       flow.discord.options.greets = true;
       await pollUntil({
-        read: () => {
-          jest.advanceTimersByTime(500);
+        // The clock outruns the database, so the worker may lose its lease; it
+        // sweeps as a running one does, and the clock stops at the second dial.
+        read: async () => {
+          if (opened.count === before + 1) jest.advanceTimersByTime(500);
+          await worker.sweep();
           return flow.discord.greetingsOf(discord.application).length;
         },
         done: (greetings) => {

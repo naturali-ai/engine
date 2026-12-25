@@ -22,6 +22,7 @@ import {
   resolveWriteProjectId,
 } from './helpers';
 import { resolveListScope } from './listScope';
+import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
 import { servedCreateActor, servedListActor } from './servedActor';
 import { readBodySystemTags } from './tagRoutes';
@@ -31,7 +32,7 @@ const conversationsRouter = new Router<Context>();
 conversationsRouter.get('/conversations', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const actorId = ctx.query.actor_id as string | undefined;
+  const actorId = parseStringQuery({ ctx, name: 'actor_id' });
   const tags = readTagQuery(ctx.query.tags);
   const { limit, cursor } = parsePagination(ctx);
 

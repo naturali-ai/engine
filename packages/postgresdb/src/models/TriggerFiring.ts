@@ -8,6 +8,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { sealedColumn } from '../utils/sealedColumn';
 import { Project } from './Project';
 import { Trigger } from './Trigger';
 
@@ -25,12 +26,6 @@ import { Trigger } from './Trigger';
       name: 'trigger_firings_idempotency_key_unique',
       unique: true,
       fields: ['idempotency_key'],
-    },
-    // Drives the sweep for open firings no queue item names, the one statement
-    // that runs on every scheduler tick for the lifetime of the process.
-    {
-      name: 'trigger_firings_status_lease_expires_at_idx',
-      fields: ['status', 'lease_expires_at'],
     },
   ],
   hooks: {
@@ -120,17 +115,6 @@ export class TriggerFiring extends Model {
   @Column({ type: DataType.JSON, allowNull: true })
   declare causationChain: string[] | null;
 
-  /** Starts made; the queue item's own count bounds them. */
-  @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 })
-  declare attempts: number;
-
-  /**
-   * Until when a process of the previous release holds this event firing. Null
-   * for a firing the queue runs, whose item holds the lease.
-   */
-  @Column({ type: DataType.DATE, allowNull: true })
-  declare leaseExpiresAt: Date | null;
-
   // The principal the firing acted as: the trigger itself, or the caller of a
   // manual fire.
   @Column({ type: DataType.STRING, allowNull: true })
@@ -141,7 +125,7 @@ export class TriggerFiring extends Model {
 
   // The authority the work runs under (`lib/workAuthority.ts`); null when it
   // has none, and such work is refused.
-  @Column({ type: DataType.JSON, allowNull: true })
+  @Column(sealedColumn({ attribute: 'authority', field: 'authority_sealed' }))
   declare authority: object | null;
 
   @Column({ type: DataType.DATE, allowNull: true })

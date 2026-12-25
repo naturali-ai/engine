@@ -450,7 +450,6 @@ export {
   addSessionMessage,
   generateSessionResponse,
   getSessionTags,
-  sendSessionMessage,
   startSessionResponse,
   submitSessionToolOutputs,
   updateSessionTags,
