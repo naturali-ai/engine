@@ -88,7 +88,7 @@ paths:
         '422':
           description: >-
             The content is no valid kind (`KIND_INVALID`); `meta.problems` lists
-            every reason.
+            up to 100 reasons, and solving them may show others.
           content:
             application/json:
               schema:
@@ -372,7 +372,8 @@ paths:
         - Supervisions
       summary: Get a supervision
       description: >-
-        Returns the supervision as its last decision left it.
+        Returns the supervision as its last decision left it, with the action
+        that may be done now.
       operationId: getSupervision
       x-raises:
         - FORBIDDEN
@@ -421,7 +422,8 @@ paths:
         answers the decision already recorded, with `replayed: true`. The `type`
         `close` ends the supervision, sent by a provisioner while no action is
         open. An event the data makes impossible to decide is recorded with the
-        status `CONTROL_INVALID` and changes nothing.
+        status `CONTROL_INVALID`, and leaves the state and the memory as they
+        were.
       operationId: submitSupervisionEvent
       x-raises:
         - FORBIDDEN
@@ -984,7 +986,9 @@ components:
           additionalProperties: true
           description: >-
             The kind, in the format `kind/1`, at most 256 KiB: its config, roles,
-            events, inputs, memory and state machine.
+            events, inputs, memory and state machine. The example is cut short: a
+            kind also has `evaluator` (`control/1`), `config`, `roles`, `events`,
+            `statuses`, `reasons`, `inputs`, `memory` and `machine`.
           example:
             format: kind/1
             key: restock
@@ -1142,7 +1146,7 @@ components:
           nullable: true
           description: >-
             The action to be done now, or null. It goes once the action is
-            confirmed or settled, its deadline passes, or a stop is made, and no
+            confirmed or settled, the state changes, its deadline passes, or a stop is made, and no
             release brings it back.
           required: [generation, action, until]
           properties:
@@ -1365,7 +1369,12 @@ components:
             reason:
               type: string
               description: >-
-                What does not hold. With `kind` nothing was checked: this version
+                What does not hold. `sequence` is a record out of order; `chain` a
+                digest, at `1` also of the kind or the config; `input` evidence
+                or an event other than the one committed to; `sender` somebody
+                without the role; `decision` and `memory` another answer of the
+                rule; `record` a malformed record; `head` a history that ends
+                elsewhere. With `kind` nothing was checked: this version
                 refuses the kind or its config, which alone does not mean that
                 anything was changed. With `supervision` every decision holds,
                 and what the supervision says of itself, such as its state or
@@ -1476,7 +1485,10 @@ components:
         event:
           type: object
           additionalProperties: true
-          description: Its `type`, and commitments to its id and input.
+          description: >-
+            Its `type`, commitments to its id and input, and `cause`: null for
+            what somebody sent; for the clock, any of `due` (a time), `streams`
+            (at most 16 ids) and `released` (`true`).
         request_digest:
           type: string
           example: sha256s:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae

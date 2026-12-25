@@ -52,7 +52,7 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `needs_person` | object \| null | Why it [waits for a person](#calling-a-person): `{ reason, since }` |
 | `memory` | object | What the kind remembers from one decision to the next |
 | `head` | string | The digest of the last record |
-| `next_wake_at` | string \| null | When its next deadline falls |
+| `next_wake_at` | string \| null | When time alone may next change what it decides; `null` for never |
 | `created_at` | string | When it was created |
 | `last_evaluated_at` | string | When it last decided |
 | `closed_at` | string \| null | When it was closed |
@@ -72,7 +72,9 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 
 ### Publishing a kind
 
-[`POST /api/v1/supervision-kinds`](/docs/api/supervisions/publish-supervision-kind) checks the whole kind before anyone uses it: a state nothing leaves, a rule that reads what it cannot, an action nobody confirms. `422 KIND_INVALID` lists every problem in `meta.problems`. Publishing the same content again answers the version already published (`200`); changing it takes the next `version` (`409 KIND_VERSION_EXISTS`).
+[`POST /api/v1/supervision-kinds`](/docs/api/supervisions/publish-supervision-kind) checks the whole kind before anyone uses it: a state where the clock may wait for ever, a rule that reads what it cannot, an action that no deadline and no person can end. `422 KIND_INVALID` lists up to 100 problems in `meta.problems`; solving them may show others, so publish until none is left. Publishing the same content again answers the version already published (`200`); changing it takes the next `version` (`409 KIND_VERSION_EXISTS`).
+
+A kind is long: start from a complete one in [`packages/control/conformance/kinds`](https://github.com/naturali-ai/engine/tree/main/packages/control/conformance/kinds). The examples below use `four-eyes.json`, published first. The rules of the format are in the [README of `packages/control`](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md).
 
 ### Creating a supervision
 
@@ -136,6 +138,8 @@ The config names the `subject` and binds each role of the kind to who has it, by
 ```
 
 Only a `provisioner` of the config creates it (`403 SUPERVISION_ROLE_FORBIDDEN`). One supervision of a kind is open per subject (`409 SUPERVISION_SUBJECT_TAKEN`), and at most 10,000 open ones read the same `subject` and `name` (`422 SUPERVISION_READERS_EXCEEDED`).
+
+It reads only what is recorded from its creation on. A reading its kind needs is recorded again after you create it: one from before is `missing`, with no error.
 
 ### Who is who
 
@@ -202,9 +206,10 @@ curl -X POST "https://api.example.com/api/v1/supervisions/$SUPERVISION_ID/events
 </TabItem>
 </Tabs>
 
-It answers the record: `record.record.decision` has the `status` and the `reason`, `record.event` what was sent, and `record.action` what to do when the decision is to act.
+It answers the record: `record.record.decision` has the `status` and the `reason`, `record.event` the `id` and the `input` sent and who sent them, and `record.action` what to do when the decision is to act.
 
 - **Retrying is safe.** The same `event.id` with the same request answers the decision already recorded, with `replayed: true`. With another request, or from another credential, it is `409 SUPERVISION_EVENT_REUSED`.
+- **A `200` is a decision, not a yes.** From the deadline of the state on, the deadline decides and your event does not count. Read the `status` and the `reason`. To ask again, after a `HELD` too, send an event with a new `id`.
 - **Nobody decides on what already changed.** `expected_generation` is the `generation` you read. If the state or the memory changed after it, the event is `409 SUPERVISION_STALE`; decisions that changed neither do not count.
 - **Nobody waits.** One event is decided at a time. While another is, or while a [stop](#stopping-every-action) is being made, yours is `409 SUPERVISION_BUSY`: send the same one after `meta.retry_after_ms`.
 - **What cannot be decided is recorded.** When the data makes the rule impossible to evaluate, the decision is `CONTROL_INVALID` with its `reason`, and the state and the memory stay as they were.
@@ -219,7 +224,7 @@ No refusal leaves a record.
 
 A kind with an event of class `clock` decides on its own. The server sends that event, and nobody else may, within seconds of any of these:
 
-| What happened | `record.event.cause` |
+| What happened | `record.event.cause` in [the records](/docs/api/supervisions/list-supervision-records) |
 | --- | --- |
 | `next_wake_at` came: it was just created, a deadline passed, or something recorded expired | `due`, the time it was for |
 | An observation was recorded, or withdrawn, under a subject and name the kind reads | `streams`, the first of those that moved |
@@ -265,13 +270,13 @@ curl "https://api.example.com/api/v1/supervisions?project_id=$PROJECT_ID&pending
 </TabItem>
 </Tabs>
 
-`pending_action` is there only while the action may still be done. It goes when the effect is confirmed, a person settles it, `until` passes, or a [stop](#stopping-every-action) is made after it was decided, and releasing the stop brings none back.
+`pending_action` is there only while the action may still be done. It goes when the effect is confirmed, a person settles it, the supervision changes state, `until` passes, or a [stop](#stopping-every-action) is made after it was decided, and releasing the stop brings none back.
 
 1. Read the supervision right before you write, and do only what `pending_action` says.
 2. Do each `(id, generation)` once, and let the target refuse a `generation` lower than the last it saw.
-3. Where the effect is observed, the observation carries `causation` `supervision:<id>:<generation>`, which is how the kind knows whose effect it is.
+3. Somebody else, bound to the observer role of the kind's input, records the effect under the `subject` and `name` it reads. Where the input asks for the cause, `causation` is `supervision:<id>:<generation>`, and the observer is a person or a [service's key](./api-keys.md#who-is-behind-a-key), not an ordinary key. A reading from anyone else is recorded and does not count.
 
-An action nobody confirms until its deadline calls a person.
+To settle is to send, as a person, the event the kind declares for it, with `input.outcome` `done` or `cancelled`. An action nobody confirms or settles ends at its deadline by the kind's `timeout`, which [calls a person](#calling-a-person) if its status is `REVIEW`.
 
 ### Calling a person
 
@@ -283,7 +288,7 @@ An action nobody confirms until its deadline calls a person.
 | The clock can decide nothing from the data (`CONTROL_INVALID`) | The first time in a row | The clock decides again |
 | A stop holds what the clock would do (`HELD`) | The first time in a row | The clock decides again, once the stop is released |
 
-A review is said before the other two. A kind that wants a person until they answer leads its `REVIEW` to a state that waits for them: from one that rests, the next tick ends the call. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer. A kind that calls people by another status than `REVIEW` is not listed here.
+When more than one holds, `needs_person` gives the review. To keep calling until a person answers, a kind leads its `REVIEW` to a state where the clock answers `WAIT`; another status there ends the call. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer. A kind that calls people by another status than `REVIEW` is not listed here.
 
 ### Closing
 
@@ -291,9 +296,9 @@ An event of `type` `close` ends a supervision, sent by a provisioner. It is a re
 
 ### Stopping every action
 
-[`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) stops every new action of the project. Once it answers, no decision acts: what would have is recorded as `HELD`, with the stop. Supervisions keep deciding, so deadlines still run out and people are still called. What an executor already started is not undone.
+[`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) stops every new action of the project. Once it answers, no decision acts: what would have is recorded as `HELD`, with the stop. Supervisions keep deciding, so deadlines still run out and people are still called. An action already decided leaves `pending_action` for good, and stays open until it is confirmed or settled, or its deadline passes. What an executor already started is not undone.
 
-Several stops may be active, and one is enough to hold. Anyone with the permission stops; only a person signed in as themselves [releases](/docs/api/supervisions/release-action-stop) one (`403 SUPERVISION_ROLE_FORBIDDEN`).
+Several stops may be active, and one is enough to hold. Anyone with the permission stops; only a principal of `kind` `human` [releases](/docs/api/supervisions/release-action-stop) one (`403 SUPERVISION_ROLE_FORBIDDEN`).
 
 An `Idempotency-Key` header (or `idempotency_key` in the body) makes a retry safe: the same key and the same `reason`, sent by the same credential, answer the stop already made (`200`), even one released since, and make no other. So look at `released_at`: to stop again, use a new key. The key belongs to the caller's `identity`, so two people may stop under the same one; with another `reason`, or through another of their credentials, it is `409 IDEMPOTENCY_KEY_REUSED`. See [Idempotency](../advanced/idempotency.md).
 

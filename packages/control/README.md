@@ -14,8 +14,8 @@ semantics. For an expression that `checkExpression` accepts and a scope that
 `reason`. It never coerces a value. The host makes both checks before calling:
 without them it refuses only the malformed parts it reaches.
 
-- An absent value reads as `null`. Comparing `null` (`==`, `!=`, an order, the
-  first argument of `in`) is an error; test it with `is_null`.
+- An absent value reads as `null`. Comparing `null` (`==`, `!=`, an order, or in
+  `in`, on either side) is an error; test it with `is_null`.
 - The set operators and `distinct_by` compare items by the canonical JSON of the
   item, or of the keys they name, so there two `null` are the same. An item
   without a named key is an error, and so is an empty list of keys, by which every
@@ -55,7 +55,8 @@ implementation to run.
 A kind is the rule of a supervision, as data: a state machine in the format `kind/1`.
 Each state declares how evidence leaves it (`confirm`), its deadline
 (`timeout`) and what every event decides (`on`, or `default`).
-`conformance/kinds` holds ten:
+`src/kind/format.ts` is the whole format, and `src/expr/operators.ts` and
+`src/expr/syntax.ts` have every operator. `conformance/kinds` holds ten:
 
 | Kind                 | What it decides                                                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -130,9 +131,9 @@ KiB, and binds every role of the kind to at least one `{ type, id }`.
 
 A deadline is a whole number of seconds, from 1 to 10^9. A constant one is
 checked with the kind, and one that reads the config, with the config. It
-reads nothing else, so it can always be counted. The seconds of a `time_add` are
-checked the same way where they read at most the config, except that those that
-read it and have no value pass: the rule may test for what is missing first.
+reads nothing else, so it can always be counted. The seconds of a `time_add`
+that read at most the config are checked the same way. Those that read a config value
+that is absent pass: the rule may test for it first.
 
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
 Only a provisioner sends `close`, and nobody sends a clock. The host takes
@@ -187,7 +188,8 @@ recorded. `latest` takes the last observed among the last of each stream, less
 those withdrawn. `all` gives
 `value` as the list, each with its own status, and is `ok` if one is. Only a
 reading that is `ok` has a `value`. One whose time is after `now` is kept in the
-record and counts from then. With `last_action` and `last_settle`, a reading
+record and counts from then. No reading recorded before
+the supervision was opened counts. With `last_action` and `last_settle`, a reading
 counts if it came after that decision, by its place in the stream and by its time;
 by its time alone, if `seen` lacked the stream.
 
@@ -207,7 +209,8 @@ when there is none.
 It says the same after a failure, where the times an action compares with `now` count
 too: before `wake_at`, only new evidence or an event mends it. The exceptions are an
 action that fails and reads `now` in another way, and a `now` that the memory refuses
-to keep: nobody knows when time would mend them. After the event of a person the host takes the earlier of this time and the
+to keep: nobody knows when time would mend them. After an event
+somebody sent, the host takes the earlier of this time and the
 one it had.
 
 **The record** commits to what somebody wrote or is, and holds the rest in the
@@ -245,7 +248,8 @@ An export is JSON Lines: the header, then one entry a record (`AuditHeader` and
 `conformance/supervisions/restock.jsonl` is one.
 
 ```
-naturali-control-audit supervision.jsonl
+pnpm --filter @naturali/control build
+node packages/control/dist/audit.mjs supervision.jsonl
 ```
 
 exits with 0 if verified, 1 on a divergence, 2 if the file is no export or this
