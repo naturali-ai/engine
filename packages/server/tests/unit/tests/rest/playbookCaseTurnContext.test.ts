@@ -523,13 +523,11 @@ describe('Playbook case context on an agent turn', () => {
 
   test('a case the session only read is worked on once its messages leave the context', async () => {
     const caseId = await newCase({ actorId: actorA });
-    const session = await asAdmin()
-      .post('/api/v1/sessions')
-      .send({
-        agent_id: caseAgentId,
-        actor_id: actorA,
-        max_context_messages: 1,
-      });
+    const session = await asAdmin().post('/api/v1/sessions').send({
+      agent_id: caseAgentId,
+      actor_id: actorA,
+      max_context_messages: 1,
+    });
     expect(session.status).toBe(201);
     await sessionTurn({
       sessionId: session.body.id,
