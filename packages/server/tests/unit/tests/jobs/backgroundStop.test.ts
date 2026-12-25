@@ -1,5 +1,6 @@
 import { db } from 'src/db';
-import { stopOnSignal } from 'src/lib/backgroundStop';
+import { auditor } from 'src/lib/auditor';
+import { stopGraceMs, stopOnSignal } from 'src/lib/backgroundStop';
 import { resetOrchestrationQueueDriver } from 'src/lib/orchestration-queue-drivers';
 import {
   drainQueueOnce,
@@ -7,6 +8,12 @@ import {
   startOrchestrationWorker,
   stopOrchestrationWorker,
 } from 'src/lib/orchestrationWorker';
+import {
+  drainQueue,
+  enqueue,
+  heldItemCount,
+  registerQueue,
+} from 'src/lib/queue';
 import { startQueueWorker, stopQueueWorker } from 'src/lib/queues';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
@@ -18,6 +25,43 @@ import { authenticatedTestClient } from '../../testClient';
  * The worker over a queue driver outside the internal queue, and the stop both
  * share. Runs start through the API; the SQS end is the local fake.
  */
+
+/** Stands for a session turn: an item that runs as long as `runTurn` takes. */
+const turns = {
+  name: 'test_background_stop_turns',
+  leaseTtlMs: () => {
+    return 60_000;
+  },
+  attempts: 'unlimited',
+  onInterrupted: 'repeat',
+} as const;
+let runTurn: () => Promise<void> = async () => {};
+registerQueue({
+  queue: turns,
+  handle: () => {
+    return runTurn();
+  },
+  retryDelayMs: () => {
+    return 1000;
+  },
+  worker: {
+    batch: () => {
+      return 1;
+    },
+    intervalMs: 60_000,
+    disabledEnv: 'TEST_BACKGROUND_STOP_TURNS_DISABLED',
+  },
+});
+
+const turnItem = () => {
+  return db.QueueItem.findOne({ where: { queue: turns.name } });
+};
+
+const sleep = (ms: number) => {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
 
 let token: string;
 let orchestrationId: string;
@@ -85,6 +129,7 @@ afterAll(async () => {
     'ORCHESTRATION_QUEUE_SQS_ENDPOINT',
     'ORCHESTRATION_WORKER_INTERVAL_MS',
     'ORCHESTRATION_WORKER_DISABLED',
+    'BACKGROUND_STOP_GRACE_MS',
   ]) {
     delete process.env[name];
   }
@@ -134,6 +179,116 @@ test('the orchestration worker ticks over SQS, which the queue worker leaves alo
   });
   stopOrchestrationWorker();
   await stopQueueWorker({ timeoutMs: 1000 });
+});
+
+test('a claim that returns after the stop began runs nothing and gives its items back', async () => {
+  const runs = jest.fn();
+  runTurn = async () => {
+    runs();
+  };
+  let read = (): void => {};
+  const claimRead = new Promise<void>((resolve) => {
+    read = resolve;
+  });
+  let goOn = (): void => {};
+  const resumed = new Promise<void>((resolve) => {
+    goOn = resolve;
+  });
+  const query = db.sequelize.query.bind(db.sequelize);
+  let held = false;
+  jest
+    .spyOn(db.sequelize, 'query')
+    .mockImplementation(async (...args: Parameters<typeof query>) => {
+      const result = await query(...args);
+      if (!held && String(args[0]).includes('SKIP LOCKED')) {
+        held = true;
+        read();
+        await resumed;
+      }
+      return result;
+    });
+  startQueueWorker();
+  await enqueue({ queue: turns, payload: {} });
+  const draining = drainQueue({ queue: turns });
+  await claimRead;
+  const stopping = stopQueueWorker({ timeoutMs: 1000 });
+  goOn();
+  expect(await draining).toBe(0);
+  await stopping;
+  expect(runs).not.toHaveBeenCalled();
+  expect((await turnItem())?.claimedAt).toBeNull();
+  await db.QueueItem.destroy({ where: { queue: turns.name } });
+});
+
+describe('the stop grace', () => {
+  test('is 20 seconds unless the deployment sets a positive integer', () => {
+    delete process.env.BACKGROUND_STOP_GRACE_MS;
+    expect(stopGraceMs()).toBe(20_000);
+    process.env.BACKGROUND_STOP_GRACE_MS = '60000';
+    expect(stopGraceMs()).toBe(60_000);
+    for (const value of ['', 'soon', '0', '-5', '1.5']) {
+      process.env.BACKGROUND_STOP_GRACE_MS = value;
+      expect(stopGraceMs()).toBe(20_000);
+    }
+  });
+
+  /** Starts a turn, then stops the process on `SIGTERM` while it runs. */
+  const signalDuringTurn = async (args: { turnMs: number }) => {
+    jest.spyOn(auditor, 'close').mockResolvedValue(undefined);
+    let exited = false;
+    jest.spyOn(process, 'exit').mockImplementation((): never => {
+      exited = true;
+      return undefined as never;
+    });
+    const runs = jest.fn();
+    runTurn = async () => {
+      runs();
+      await sleep(args.turnMs);
+    };
+    startQueueWorker();
+    await enqueue({ queue: turns, payload: {} });
+    const draining = drainQueue({ queue: turns });
+    await pollUntil({
+      read: () => {
+        return heldItemCount({ queue: turns });
+      },
+      done: (count) => {
+        return count === 1;
+      },
+    });
+    const signalledAt = Date.now();
+    stopOnSignal();
+    process.emit('SIGTERM');
+    await pollUntil({
+      read: () => {
+        return exited;
+      },
+      done: Boolean,
+    });
+    process.removeAllListeners('SIGINT');
+    return { runs, draining, exitedAfterMs: Date.now() - signalledAt };
+  };
+
+  test('a turn that ends within it completes once before the process exits', async () => {
+    process.env.BACKGROUND_STOP_GRACE_MS = '5000';
+    const { runs, draining, exitedAfterMs } = await signalDuringTurn({
+      turnMs: 1500,
+    });
+    await draining;
+    expect(runs).toHaveBeenCalledTimes(1);
+    expect(exitedAfterMs).toBeGreaterThanOrEqual(1000);
+    expect(await turnItem()).toBeNull();
+  });
+
+  test('a turn past it goes back to its queue, and the process does not wait for it', async () => {
+    process.env.BACKGROUND_STOP_GRACE_MS = '300';
+    const { draining, exitedAfterMs } = await signalDuringTurn({
+      turnMs: 4000,
+    });
+    expect(exitedAfterMs).toBeLessThan(3000);
+    expect((await turnItem())?.claimedAt).toBeNull();
+    await draining;
+  });
 });
 
 // Last: the stop closes the auditor, and with it every audited request.
