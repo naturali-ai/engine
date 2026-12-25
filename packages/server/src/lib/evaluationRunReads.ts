@@ -212,6 +212,7 @@ export const listEvalRuns = async (args: {
     },
     where: { evalId: evaluation.id as number, ...args.policyWhere },
     order: [['createdAt', 'DESC']],
+    model: db.EvalRun,
     query: ({ where: pageWhere, limit, order }) => {
       return db.EvalRun.findAll({
         where: pageWhere,
@@ -260,6 +261,7 @@ export const listEvalResults = async (args: {
     },
     where: { evalRunId: run.id as number },
     order: [['createdAt', 'ASC']],
+    model: db.EvalResult,
     query: ({ where: pageWhere, limit, order }) => {
       return db.EvalResult.findAll({
         where: pageWhere,

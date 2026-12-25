@@ -174,6 +174,7 @@ export const listDocuments = async (args: {
     where:
       Reflect.ownKeys(topLevelWhere).length > 0 ? topLevelWhere : undefined,
     order: [['createdAt', 'ASC']],
+    model: db.Document,
     query: ({ where, limit, order }) => {
       return db.Document.findAll({
         where,

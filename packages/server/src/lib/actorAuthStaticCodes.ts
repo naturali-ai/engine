@@ -107,6 +107,7 @@ export const listStaticCodes = (args: {
     filters: { projectIds: args.projectIds },
     where: projectScopeWhere({ projectIds: args.projectIds }),
     order: [['createdAt', 'DESC']],
+    model: db.ActorAuthStaticCode,
     query: ({ where, limit, order }) => {
       return db.ActorAuthStaticCode.findAll({
         where,

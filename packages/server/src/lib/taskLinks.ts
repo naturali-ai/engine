@@ -201,6 +201,7 @@ export const listTaskLinks = async (args: {
     order: [['createdAt', 'ASC']],
     // A link's identity is its triple; the internal id only orders the page.
     tiebreak: ['id'],
+    model: db.TaskLink,
     query: ({ where: pageWhere, limit, order }) => {
       return db.TaskLink.findAll({
         where: pageWhere,

@@ -187,7 +187,7 @@ curl 'https://your-naturali-engine-server.com/api/v1/agents?project_id=proj_abc&
 ```
 
 - `limit` — results per page. Default `50`, clamped to `100`. The [audit log](../modules/audit-log.md) defaults to `25` and caps at `200`. A `limit` that is not an integer of at least `1` (`abc`, `1.5`, `0`, `-1`) is `400 VALIDATION_FAILED`.
-- `cursor` — the previous page's `next_cursor`, opaque. Send it with the same filters as the request that returned it: a malformed cursor, or one sent with other filters, is `400 INVALID_CURSOR`. `limit` may change between pages.
+- `cursor` — the previous page's `next_cursor`, opaque. Send it with the same filters as the request that returned it: a malformed or altered cursor, or one sent with other filters, is `400 INVALID_CURSOR`. `limit` may change between pages.
 - Paging is by position, not by count: a row created or deleted between two calls neither repeats nor skips a row on the next page. Lists report no `total`; follow `next_cursor` until it is `null`.
 - Items are in `response.data`, never the top-level body.
 - Sort order is fixed per endpoint (see the module doc); rows that tie on it are broken by `id`, so a tie never reorders between pages. [`GET /api/v1/conversations/{conversation_id}/messages`](/docs/api/conversations/list-conversation-messages) also takes `order=asc|desc`.

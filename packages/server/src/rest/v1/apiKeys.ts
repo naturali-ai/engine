@@ -7,7 +7,6 @@ import {
   createApiKey,
   deleteApiKey,
   getApiKey,
-  heldKeyPolicyIds,
   type KeyVouch,
   listApiKeys,
   resolveKeyProjectId,
@@ -265,12 +264,10 @@ apiKeysRouter.post('/api-keys', async (ctx: Context) => {
   const boundedPolicyIds = await boundKeyPolicyIds({
     narrowed: ctx.authUser.narrowing === 'beyond_key',
     keyPolicyIds: ctx.authUser.apiKeyPolicyIds,
-    requestedPolicyIds: await heldKeyPolicyIds({
-      writer: ctx.authUser,
-      policyIds,
-      projectId: keyProjectId,
-      organizationId: group.id,
-    }),
+    writer: ctx.authUser,
+    policyIds,
+    projectId: keyProjectId,
+    organizationId: group.id,
     inheritWhenOmitted: true,
     onRefused: () => {
       recordAuthorizationDecision(ctx, {
@@ -378,12 +375,10 @@ apiKeysRouter.patch('/api-keys/:api_key_id', async (ctx: Context) => {
   const boundedPolicyIds = await boundKeyPolicyIds({
     narrowed: ctx.authUser.narrowing === 'beyond_key',
     keyPolicyIds: ctx.authUser.apiKeyPolicyIds,
-    requestedPolicyIds: await heldKeyPolicyIds({
-      writer: ctx.authUser,
-      policyIds,
-      projectId: await resolveKeyProjectId(existing.project_id),
-      organizationId: await keyOrganizationId(existing.organization_id),
-    }),
+    writer: ctx.authUser,
+    policyIds,
+    projectId: await resolveKeyProjectId(existing.project_id),
+    organizationId: await keyOrganizationId(existing.organization_id),
     inheritWhenOmitted: false,
     onRefused: () => {
       recordAuthorizationDecision(ctx, {

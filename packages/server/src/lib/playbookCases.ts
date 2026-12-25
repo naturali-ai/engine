@@ -321,6 +321,7 @@ export const listPlaybookCases = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.PlaybookCase,
     query: ({ where: pageWhere, limit, order }) => {
       return db.PlaybookCase.findAll({
         where: pageWhere,

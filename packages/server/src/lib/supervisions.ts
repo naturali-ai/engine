@@ -155,6 +155,7 @@ export const listSupervisions = async (args: {
       ],
     },
     order: [['createdAt', 'DESC']],
+    model: db.Supervision,
     query: ({ where, limit: rows, order }) => {
       return db.Supervision.findAll({
         attributes,

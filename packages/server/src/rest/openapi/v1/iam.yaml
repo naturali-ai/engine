@@ -286,6 +286,64 @@ paths:
           $ref: './errors.yaml#/components/responses/InternalError'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/iam/policy-coverage:
+    post:
+      tags:
+        - IAM
+      summary: Check whether policies cover others
+      description: >-
+        Answers whether a credential narrowed by `holder_policy_ids` may give
+        another one `policy_ids`, by the comparison a key write runs: every
+        grant of `policy_ids` is one the holder's policies hold, and a `Deny`
+        of the holder that meets one of those grants is in `policy_ids` too.
+        A deployment that keeps keys of its own asks it before writing one.
+        The caller must be allowed `policies:GetPolicy` on every policy named;
+        one it may not read is `404`. A gap is `200` with `covered: false`,
+        never `403`.
+      operationId: checkIamPolicyCoverage
+      x-raises:
+        - AGENT_NOT_FOUND
+        - AI_PROVIDER_NOT_FOUND
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - TOOL_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-naturali-engine-agent-exclude: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IamPolicyCoverageRequest'
+      responses:
+        '200':
+          description: Whether the holder's policies cover the others
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IamPolicyCoverage'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
   /api/v1/iam/policy-attachments:
     put:
       tags:
@@ -471,6 +529,72 @@ components:
         allowed:
           type: boolean
           description: Whether the caller's policies allow the action.
+    IamPolicyCoverageRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - holder_policy_ids
+        - policy_ids
+      properties:
+        holder_policy_ids:
+          type: array
+          minItems: 1
+          description: The policies narrowing the credential that gives.
+          items:
+            type: string
+          example: ['pol_V1StGXR8Z5jdHi6B']
+        policy_ids:
+          type: array
+          minItems: 1
+          description: The policies to be given.
+          items:
+            type: string
+          example: ['pol_7Zq2mXc9LkRt4bNw']
+        project_id:
+          type: string
+          description: >-
+            The project the given policies act in, so a grant on another one
+            counts for nothing. Omitted, they act in every project. It is not
+            looked up.
+          example: proj_V1StGXR8Z5jdHi6B
+    IamPolicyCoverage:
+      type: object
+      required:
+        - covered
+        - ungranted
+      properties:
+        covered:
+          type: boolean
+          description: Whether the holder's policies cover `policy_ids`.
+        ungranted:
+          type: array
+          description: Each grant of `policy_ids` the holder does not hold; empty when covered.
+          items:
+            $ref: '#/components/schemas/IamUngrantedGrant'
+    IamUngrantedGrant:
+      type: object
+      required:
+        - policy_id
+        - statement
+        - action
+        - resource
+      properties:
+        policy_id:
+          type: string
+          description: The policy granting it.
+          example: pol_7Zq2mXc9LkRt4bNw
+        statement:
+          type: integer
+          description: The index of its statement in the policy document.
+          example: 0
+        action:
+          type: string
+          description: The action, or action pattern, granted.
+          example: embeddings:CreateEmbeddings
+        resource:
+          type: string
+          description: The SRN pattern it is granted on.
+          example: srn:project/proj_V1StGXR8Z5jdHi6B
     IamTokenRequest:
       type: object
       additionalProperties: false

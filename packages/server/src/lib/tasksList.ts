@@ -277,6 +277,7 @@ export const listTasks = async (args: ListTasksArgs) => {
     filters: cursorFilters(args),
     where,
     order: [['createdAt', 'DESC']],
+    model: db.Task,
     query: ({ where: pageWhere, limit, order }) => {
       return read({ where: pageWhere, limit, order });
     },

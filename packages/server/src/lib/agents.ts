@@ -235,6 +235,7 @@ export const listAgents = async (args: {
     filters: { projectIds: args.projectIds },
     where: projectScopeWhere({ projectIds: args.projectIds }),
     order: [['createdAt', 'DESC']],
+    model: db.Agent,
     query: ({ where, limit, order }) => {
       return db.Agent.findAll({
         where,

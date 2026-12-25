@@ -110,6 +110,7 @@ export const listThresholds = async (args: {
     filters: { projectIds: args.projectIds },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.UsageThreshold,
     query: ({ where: pageWhere, limit, order }) => {
       return db.UsageThreshold.findAll({
         where: pageWhere,

@@ -165,12 +165,12 @@ export const authorizeGlobalPolicies = async (args: {
  */
 const authorizePolicyAccess = async (args: {
   ctx: Context;
+  policyId: string;
   action: string;
   onDenied: 'hide' | 'refuse';
 }): Promise<void> => {
-  const { ctx } = args;
+  const { ctx, policyId } = args;
   requireAuth(ctx);
-  const policyId = ctx.params.policy_id;
   if (ctx.authUser.unrestricted) {
     await requireAdmin(ctx, args.action, null);
     return;
@@ -207,14 +207,26 @@ const authorizePolicyAccess = async (args: {
   });
 };
 
+/** Authorizes reading a policy a request body names. */
+export const authorizeNamedPolicyRead = (args: {
+  ctx: Context;
+  policyId: string;
+}): Promise<void> => {
+  return authorizePolicyAccess({
+    ...args,
+    action: 'policies:GetPolicy',
+    onDenied: 'hide',
+  });
+};
+
 /** Authorizes the call, then holds the policy to its organization pin. */
 export const authorizePolicy = async (args: {
   ctx: Context;
   action: string;
   onDenied: 'hide' | 'refuse';
 }): Promise<void> => {
-  await authorizePolicyAccess(args);
   const policyId = args.ctx.params.policy_id;
+  await authorizePolicyAccess({ ...args, policyId });
   if (!policyPins.isPinned(args.ctx)) return;
   const found = await findPolicyScope({ policyId });
   policyPins.assertItem({

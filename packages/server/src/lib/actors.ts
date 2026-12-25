@@ -225,6 +225,7 @@ export const listActors = async (args: {
     },
     where: hasPolicyConstraints(where) ? where : undefined,
     order: [['createdAt', 'ASC']],
+    model: db.Actor,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Actor.findAll({
         where: pageWhere,

@@ -338,6 +338,23 @@ A resource that acts after the write that made it does no more than whoever writ
 
 For `policy_ids`, a conditioned `Deny` in the [organization](./organizations.md)'s attached policies withholds no grant: those policies cap every check the resource's work makes, which decides the condition then; an unconditioned one does. An `ACTION_NOT_HELD` refused by a `Deny` carrying a [`denial`](#denial-codes) answers that denial instead. A version restore or a release is an edit. A deployment's own resource deployed through a formation is checked by the runtime from its registration (`writer`, see [Formations](./formations.md#what-a-write-performs)); written through the deployment's own routes, the deployment asks the same of its writer with [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission), from the same declaration, and records the policies it carries.
 
+#### Keys a deployment keeps
+
+A deployment that narrows keys of its own by `policy_ids` asks, before a narrowed key writes another, whether its policies cover the ones given, with [`POST /api/v1/iam/policy-coverage`](/docs/api/iam/check-iam-policy-coverage), the comparison an [API key](./api-keys.md#a-narrowed-key-stays-inside-its-boundary) write runs:
+
+```json
+{
+  "holder_policy_ids": ["pol_V1StGXR8Z5jdHi6B"],
+  "policy_ids": ["pol_7Zq2mXc9LkRt4bNw"],
+  "project_id": "proj_V1StGXR8Z5jdHi6B"
+}
+```
+
+- The answer is `200 { "covered": true | false, "ungranted": [...] }`, never `403` for a gap; `ungranted` names each grant the holder lacks (`policy_id`, `statement`, `action`, `resource`).
+- A `Deny` of the holder that meets a grant leaves it ungranted unless `policy_ids` name that policy too.
+- `project_id` is where the given policies act; omitted, every project, where a project policy of the holder covers its own project only. It is not looked up.
+- The caller needs `policies:GetPolicy` on every policy named; one it may not read is `404`. An empty list is `400 VALIDATION_FAILED`.
+
 #### Policies a deployment's own resource carries
 
 A deployment that stores `policy_ids` on a resource of its own, of a [registered type](#deployment-registered-actions), records them with [`PUT /api/v1/iam/policy-attachments`](/docs/api/iam/attach-iam-policies), on the writer's credential, at every write of the resource:

@@ -19,6 +19,10 @@ const PERMISSIONLESS_OPERATIONS = new Map([
   ['get-current-user', 'self-scoped — reads the caller behind the token'],
   ['check-iam-permission', "self-scoped — evaluates the caller's own policies"],
   ['get-iam-caller', 'self-scoped — reads whom the caller acts for'],
+  [
+    'check-iam-policy-coverage',
+    'checks policies:GetPolicy on each policy its body names',
+  ],
   ['attach-iam-policies', 'checks the registered action its body names'],
   [
     'upload-file-with-token',

@@ -206,6 +206,39 @@ describe('list pagination', () => {
       expect(response.body.error.code).toBe('INVALID_CURSOR');
     });
 
+    describe('a cursor whose sort key has the wrong type', () => {
+      const decode = (cursor: string) => {
+        return JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+      };
+      const encode = (payload: unknown) => {
+        return Buffer.from(JSON.stringify(payload), 'utf8').toString(
+          'base64url'
+        );
+      };
+
+      test.each([
+        { key: 0, value: 'not-a-date' },
+        { key: 0, value: 5 },
+        { key: 0, value: true },
+        { key: 1, value: 5 },
+        { key: 1, value: false },
+      ])('refuses key $key as $value', async ({ key, value }) => {
+        await createActor('typed-a');
+        await createActor('typed-b');
+        const first = await get('/api/v1/actors', { limit: '1' });
+        const payload = decode(first.body.next_cursor);
+        payload.k[key] = value;
+
+        const response = await get('/api/v1/actors', {
+          limit: '1',
+          cursor: encode(payload),
+        });
+
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe('INVALID_CURSOR');
+      });
+    });
+
     test('accepts a cursor with the same filters and another limit', async () => {
       await createActor('limit-a');
       await createActor('limit-b');

@@ -332,6 +332,7 @@ export const listActorTokens = async (args: {
       expiresAt: { [Op.gt]: now },
     },
     order: [['createdAt', 'ASC']],
+    model: db.ActorToken,
     query: ({ where, limit, order }) => {
       return db.ActorToken.findAll({
         where,
