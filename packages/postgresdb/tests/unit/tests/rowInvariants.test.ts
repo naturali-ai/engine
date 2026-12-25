@@ -406,12 +406,11 @@ test('a stream still moves once a release without `moved_at` is back', async () 
 describe('a withdrawal', () => {
   const refused = 'observations.withdraws_id names no row';
 
-  test('names the reading right before it, and says nothing else', async () => {
+  test('names a reading, and says nothing else', async () => {
     const stream = await openStream();
     const first = await observe(stream, 1);
     const second = await observe(stream, 2);
 
-    await expect(withdraw(first, { streamSeq: 3 })).rejects.toThrow(refused);
     for (const said of [
       { value: 3 },
       { revision: 'a' },
@@ -423,7 +422,7 @@ describe('a withdrawal', () => {
     const withdrawal = await withdraw(second);
     await expect(withdraw(withdrawal)).rejects.toThrow(refused);
 
-    await observe(stream, 4);
+    await withdraw(first, { streamSeq: 4 });
     expect((await stream.reload()).lastSeq).toBe(4);
   });
 

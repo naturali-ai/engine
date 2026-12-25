@@ -167,12 +167,11 @@ const STREAM_MOVES = `
     BEFORE UPDATE ON observation_streams FOR EACH ROW
     EXECUTE FUNCTION observation_streams_move();`;
 
-/** A reader pairs the two by their order, and looks for no value in it. */
+/** Which reading may be withdrawn is for the writer to say, as is its time. */
 const IS_WITHDRAWAL_OF = {
-  sql: `stream_seq = NEW.stream_seq - 1 AND withdraws_id IS NULL
-    AND num_nonnulls(
+  sql: `withdraws_id IS NULL AND num_nonnulls(
       NEW.value, NEW.revision, NEW.valid_until, NEW.causation) = 0`,
-  says: 'it is not the reading right before, withdrawn with nothing else said',
+  says: 'it is no reading, or is withdrawn with something else said',
 };
 
 const STOP_FOLLOWS = `

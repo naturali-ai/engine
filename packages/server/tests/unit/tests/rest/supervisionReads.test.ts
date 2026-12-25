@@ -49,7 +49,7 @@ const codeOf = ({ status, body }: Answer) => {
   return { status, code: body.error?.code };
 };
 
-/** Of `supervisions`: what is not the row's to say, and the audit reads apart. */
+/** Of `supervisions`: what no record changes. */
 const NOT_FOLDED = [
   'id',
   'public_id',

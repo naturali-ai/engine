@@ -1169,7 +1169,8 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: When its next deadline falls, or null when it has none.
+          description: >-
+            When time alone may change what it decides, or null for never.
         created_at:
           type: string
           format: date-time
@@ -1344,9 +1345,9 @@ components:
             reason:
               type: string
               description: >-
-                What does not hold. With `supervision` no record is wrong, and
-                what the supervision says of itself, such as its state or
-                `next_wake_at`, was changed by something other than a record.
+                What does not hold. With `supervision` every decision holds,
+                and what the supervision says of itself, such as its state or
+                `next_wake_at`, was changed by something other than an event.
               enum:
                 - sequence
                 - chain
