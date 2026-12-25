@@ -1366,8 +1366,8 @@ components:
               type: string
               description: >-
                 What does not hold. With `kind` nothing was checked: this version
-                refuses the kind or its config, which is no sign of a change.
-                With `supervision` every decision holds,
+                refuses the kind or its config, which alone does not mean that
+                anything was changed. With `supervision` every decision holds,
                 and what the supervision says of itself, such as its state or
                 `next_wake_at`, was changed by something other than an event.
               enum:

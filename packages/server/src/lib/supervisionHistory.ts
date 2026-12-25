@@ -201,7 +201,7 @@ const isItsRecords = async (supervision: SupervisionRow): Promise<boolean> => {
 type Diverged = {
   at: number;
   /**
-   * `kind`: it cannot be audited by these rules, which says nothing of a change.
+   * `kind`: these rules cannot audit it, whether or not it was changed.
    * `supervision`: the records hold, and the row is not what they say.
    */
   reason:

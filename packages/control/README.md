@@ -248,8 +248,8 @@ An export is JSON Lines: the header, then one entry a record (`AuditHeader` and
 naturali-control-audit supervision.jsonl
 ```
 
-exits with 0 if verified, 1 on a divergence, 2 if the file is no export, and 3 if the
-chain holds but something was erased.
+exits with 0 if verified, 1 on a divergence, 2 if the file is no export or this
+version refuses its kind or config, and 3 if the chain holds but something was erased.
 
 ## Digests
 
