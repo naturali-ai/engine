@@ -4,7 +4,12 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { DomainError } from '../errors';
-import { type CursorValue, type KeyedModel, sortKeyChecks } from './cursorKeys';
+import {
+  type CursorValue,
+  cursorValueKind,
+  type KeyedModel,
+  sortKeyKinds,
+} from './cursorKeys';
 
 const log = createDebug('naturali-engine:pagination');
 
@@ -143,19 +148,19 @@ const decodeCursor = (args: {
 const decodeKeyset = (args: {
   cursor: string;
   filters: ListFilters;
-  checks: Array<(value: CursorValue) => boolean>;
+  kinds: Array<string | undefined>;
 }): CursorValue[] => {
   const values = decodeCursor({ ...args, key: 'k' });
   if (
     !Array.isArray(values) ||
-    values.length !== args.checks.length ||
+    values.length !== args.kinds.length ||
     !values.every(isCursorValue)
   ) {
     throw invalidCursor('is malformed');
   }
   if (
     !values.every((value, index) => {
-      return args.checks[index](value);
+      return cursorValueKind(value) === args.kinds[index];
     })
   ) {
     throw invalidCursor('holds a sort key of the wrong type');
@@ -286,14 +291,14 @@ export const paginatedList = async <M extends object, T>(args: {
 }): Promise<Page<T>> => {
   const limit = resolveLimit(args);
   const order = totalListOrder(args);
-  const checks = sortKeyChecks({
+  const kinds = sortKeyKinds({
     model: args.model,
     columns: order.map(([column]) => {
       return column;
     }),
   });
   const values = args.cursor
-    ? decodeKeyset({ cursor: args.cursor, filters: args.filters, checks })
+    ? decodeKeyset({ cursor: args.cursor, filters: args.filters, kinds })
     : null;
 
   log('paginatedList: limit=%d cursor=%s', limit, args.cursor ? 'yes' : 'no');
