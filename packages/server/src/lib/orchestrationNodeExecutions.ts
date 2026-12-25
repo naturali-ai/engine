@@ -58,6 +58,7 @@ export const listOrchestrationRunNodeExecutions = async (args: {
     // No public id on this model. Two records of one node attempt in a run come
     // from two dispatches, which never share a `createdAt`.
     tiebreak: ['nodeId', 'attempt'],
+    model: db.OrchestrationNodeExecution,
     query: ({ where, limit, order }) => {
       return db.OrchestrationNodeExecution.findAll({
         where,

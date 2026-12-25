@@ -232,6 +232,7 @@ export const listChannelRoutes = (args: {
       ...args.policyWhere,
     },
     order: [['createdAt', 'DESC']],
+    model: db.ChannelRoute,
     query: ({ where, limit, order }) => {
       return db.ChannelRoute.findAll({
         where,

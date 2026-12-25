@@ -240,6 +240,7 @@ export const listUsageEvents = async (args: {
     filters,
     where: Object.keys(where).length > 0 ? where : undefined,
     order: [['createdAt', 'DESC']],
+    model: db.UsageEvent,
     query: ({ where: pageWhere, limit, order }) => {
       return db.UsageEvent.findAll({
         where: pageWhere,

@@ -256,6 +256,7 @@ export const pageProgressRows = (
     },
     order: [['seq', 'ASC']],
     tiebreak: [],
+    model: db.GenerationProgressEvent,
     query: ({ where, limit, order }) => {
       return db.GenerationProgressEvent.findAll({ where, limit, order });
     },

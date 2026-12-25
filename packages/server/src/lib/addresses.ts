@@ -244,6 +244,7 @@ export const listAddresses = (args: {
       ...args.policyWhere,
     },
     order: [['createdAt', 'DESC']],
+    model: db.Address,
     query: ({ where, limit, order }) => {
       return db.Address.findAll({
         where,

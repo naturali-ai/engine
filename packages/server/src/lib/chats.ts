@@ -186,6 +186,7 @@ export const listChats = async (args: {
     filters: { projectIds: args.projectIds },
     where: projectScopeWhere({ projectIds: args.projectIds }),
     order: [['createdAt', 'DESC']],
+    model: db.Chat,
     query: ({ where, limit, order }) => {
       return db.Chat.findAll({
         where,

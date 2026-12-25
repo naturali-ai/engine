@@ -232,6 +232,7 @@ export const listPlaybooks = async (args: {
     filters: { projectIds: args.projectIds },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.Playbook,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Playbook.findAll({
         where: pageWhere,

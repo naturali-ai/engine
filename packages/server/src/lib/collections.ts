@@ -125,6 +125,7 @@ export const listCollections = async (args: {
     filters: { projectIds: args.projectIds },
     where,
     order: [['createdAt', 'ASC']],
+    model: db.Collection,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Collection.findAll({
         where: pageWhere,

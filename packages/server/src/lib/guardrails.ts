@@ -277,6 +277,7 @@ export const listGuardrails = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.Guardrail,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Guardrail.findAll({
         where: pageWhere,

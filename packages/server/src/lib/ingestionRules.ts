@@ -251,6 +251,7 @@ export const listIngestionRules = async (args: {
     filters: { projectIds: args.projectIds },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.IngestionRule,
     query: ({ where: pageWhere, limit, order }) => {
       return db.IngestionRule.findAll({
         where: pageWhere,

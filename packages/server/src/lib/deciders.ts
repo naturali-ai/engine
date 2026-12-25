@@ -213,6 +213,7 @@ export const listDeciders = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.Decider,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Decider.findAll({
         where: pageWhere,

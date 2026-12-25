@@ -183,6 +183,7 @@ export const listDocumentRelations = async (args: {
     filters: { documentId: args.documentId, projectIds: args.projectIds },
     where: { fromDocumentId: document.id as number },
     order: [['createdAt', 'ASC']],
+    model: db.DocumentRelation,
     query: ({ where, limit, order }) => {
       return db.DocumentRelation.findAll({
         where,

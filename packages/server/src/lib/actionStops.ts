@@ -67,6 +67,7 @@ export const listActionStops = async (args: {
     filters: { projectIds },
     where: projectScopeWhere({ projectIds }),
     order: [['createdAt', 'DESC']],
+    model: db.ActionStop,
     query: ({ where, limit: rows, order }) => {
       return db.ActionStop.findAll({
         where,

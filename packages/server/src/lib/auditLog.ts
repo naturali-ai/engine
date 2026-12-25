@@ -343,6 +343,7 @@ export const listAuditEntries = async (
     },
     where: buildListWhere(args),
     order: [['createdAt', 'DESC']],
+    model: db.AuditEntry,
     query: ({ where, limit, order }) => {
       return db.AuditEntry.findAll({
         where,
