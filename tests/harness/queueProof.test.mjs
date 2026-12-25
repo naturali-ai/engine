@@ -50,14 +50,14 @@ const runProof = ({ answers }) => {
   const bin = mkdtempSync(join(tmpdir(), 'queue-proof-'));
   const calls = join(bin, 'calls');
   writeFileSync(calls, '');
-  answers.forEach((answer, index) => {
+  for (const [index, answer] of answers.entries()) {
     writeFileSync(
       join(bin, `answer-${index}`),
       typeof answer === 'string'
         ? answer
         : JSON.stringify({ total_count: answer.length, workflow_runs: answer })
     );
-  });
+  }
   writeFileSync(
     join(bin, 'gh'),
     [
