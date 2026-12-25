@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
 /**
@@ -23,10 +23,14 @@ const jobsOf = ({ workflow }) => {
 };
 
 describe('job timeouts', () => {
-  for (const workflow of ['pr.yml', 'main.yml']) {
+  const workflows = globSync('*.{yml,yaml}', {
+    cwd: `${ROOT}.github/workflows`,
+  });
+
+  for (const workflow of workflows) {
     test(`every job of ${workflow} states its timeout`, () => {
       const jobs = jobsOf({ workflow });
-      assert.ok(jobs.length > 1);
+      assert.ok(jobs.length > 0);
 
       const missing = jobs
         .filter(({ block }) => {

@@ -28,8 +28,6 @@ paths:
    nothing is tagged or published. When it fails on a commit the queue did
    pass, re-run the job. A release commit merged past the queue has no proof:
    release it with a release PR that goes through the queue.
-   `warm-caches` saves the caches a merge-queue run reads; no job waits on it,
-   so its failure slows the queue and never holds a release.
 
 ### A release that tightens a formation-declarable schema
 
