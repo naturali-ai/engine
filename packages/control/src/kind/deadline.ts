@@ -67,7 +67,9 @@ export const deadlineProblems = (args: {
       return evaluate({ expression, scope });
     } catch (error) {
       if (!(error instanceof ExpressionError)) throw error;
-      return error.reason === 'not_finite' ? Infinity : undefined;
+      // What fails with nothing to read is no missing value: it always fails.
+      const isMissing = error.reason !== 'not_finite' && scope.config;
+      return isMissing ? undefined : Infinity;
     }
   };
   return [...timeoutsOf(kind), ...additionsOf(kind)].flatMap(

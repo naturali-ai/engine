@@ -98,7 +98,7 @@ read the event.
 It does not prove that a condition is ever true, nor that a `confirm` reads good
 evidence, nor that an expression answers. Whatever fails each time on a person's
 way to a settle leaves the action open: a config value that is absent, the
-memory, or a write its schema refuses. Let every event on that way, with its
+memory, a write its schema refuses, or an input no value fits. Let every event on that way, with its
 `confirm`, `refuse` and rows, read only what its own input requires. It knows a
 wait by the status `WAIT`, and by no other.
 
@@ -118,8 +118,9 @@ A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
 `additionalProperties` (a boolean), `items`, `minItems`, `maxItems`,
 `minLength`, `maxLength`, `minimum`, `maximum`, `exclusiveMinimum` and
-`exclusiveMaximum`. `enum` and `const` hold scalars, and a schema holds at
-most 512, with itself. So does the schema of the memory.
+`exclusiveMaximum`. `enum` and `const` hold scalars. A schema holds at most 512
+schemas, required names and `enum` values in all, and declares what it requires
+when it lets in nothing else. So does the schema of the memory.
 
 `validateConfig({ kind, config })` runs when a supervision is created. It answers the
 declared memory the supervision starts with, or the problems, where a schema names its
@@ -199,12 +200,13 @@ its stream.
 **Waking.** `wake_at` is when time alone may change the decision: a second after the
 state or the memory changes, or else the first of the deadline of the state, the
 deadlines of the inputs that are `ok`, the arrival of a reading of the future, and
-the times a clock compares with `now`. It is `null` when there is none.
+the times a clock compares with `now`. It is never under a second away, and `null`
+when there is none.
 
 It says the same after a failure, where the times an action compares with `now` count
-too: before `wake_at`, only new evidence or an event mends it. The exception is an
-action that fails and reads `now` in another way, since nobody knows when time would
-mend it. After the event of a person the host takes the earlier of this time and the
+too: before `wake_at`, only new evidence or an event mends it. The exceptions are an
+action that fails and reads `now` in another way, and a `now` that the memory refuses
+to keep: nobody knows when time would mend them. After the event of a person the host takes the earlier of this time and the
 one it had.
 
 **The record** commits to what somebody wrote or is, and holds the rest in the
