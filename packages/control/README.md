@@ -164,6 +164,9 @@ first of these that answers:
 5. the first row that is true. Under a `stop`, a row with an `action` gives `HELD`
    and changes nothing.
 
+`dueAt({ kind, config, memory })` answers when the state of the memory ends by
+itself, or `null`. After an action that is until when it may be done.
+
 **Inputs.** The core checks each candidate against the query and the role again.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
 `max_age`. The age counts from `observed_at`, however late the reading was

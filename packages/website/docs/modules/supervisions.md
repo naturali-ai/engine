@@ -1,0 +1,378 @@
+---
+description: 'Keep one subject under closed-loop control: decide by what was observed, act, confirm the effect, and record every decision.'
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Supervisions
+
+A Supervision keeps one subject under control: the stock of a product, a change waiting for approval, an invoice. Each event makes it decide, by a rule written as data, from what others [observed](./observations.md) and what it remembers. It never acts itself: it says what to do, and counts the action done only when somebody else observes the effect or a person settles it.
+
+## Overview
+
+Use a supervision when a wrong or repeated action costs, and when it must be possible to show later why each decision was taken. Use a [workflow](./workflows.md) when a task advances by what its executor returns.
+
+- A **kind** is the rule: a state machine, its events, its roles and the observations it reads. A published version never changes.
+- A **supervision** applies one version of a kind to one `subject`, with a `config` that says who has each role.
+- Every decision is a **record**, chained to the one before by its digest.
+
+> See the [Permissions Reference](../permissions.md) for the IAM action strings for this module.
+
+## Data Model
+
+### Supervision Kind
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | The published version, prefixed with `sup_kd_` |
+| `srn` | string | `srn:project/<project>/supervision_kind/<id>` |
+| `project_id` | string | The project it belongs to |
+| `key` | string | The name of the kind, the same in all its versions |
+| `version` | integer | From the content, chosen by its author |
+| `digest` | string | SHA-256 of the content, which every record names |
+| `content` | object | The kind, in the format `kind/1`; absent from lists |
+| `created_at` | string | When it was published |
+
+### Supervision
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Public identifier prefixed with `sup_` |
+| `srn` | string | `srn:project/<project>/supervision/<id>` |
+| `project_id` | string | The project it belongs to |
+| `kind` | object | `{ id, key, version, digest }` of the version it applies |
+| `subject` | string | What it supervises, as its config names it, up to 512 characters |
+| `config` | object | What the kind asks for, and who has each role; it never changes |
+| `generation` | integer | How many decisions it recorded |
+| `state` | string | Where it is in the state machine of its kind |
+| `status` | string \| null | What the last decision said; `null` before the first |
+| `open_action` | integer \| null | The generation that decided the action nobody has confirmed or settled |
+| `pending_action` | object \| null | The action [to be done now](#doing-the-action): `{ generation, action, until }` |
+| `needs_person` | object \| null | Why it [waits for a person](#calling-a-person): `{ reason, since }` |
+| `memory` | object | What the kind remembers from one decision to the next |
+| `head` | string | The digest of the last record |
+| `next_wake_at` | string \| null | When its next deadline falls |
+| `created_at` | string | When it was created |
+| `last_evaluated_at` | string | When it last decided |
+| `closed_at` | string \| null | When it was closed |
+
+### Action Stop
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Public identifier prefixed with `act_st_` |
+| `srn` | string | `srn:project/<project>/action_stop/<id>` |
+| `project_id` | string | The project whose actions it stops |
+| `reason` | string | Why, up to 1024 characters |
+| `created_by`, `created_at` | object, string | [Who](#who-is-who) stopped, and when |
+| `released_by`, `released_at` | object \| null, string \| null | The person who released it, and when |
+
+## Key Concepts
+
+### Publishing a kind
+
+[`POST /api/v1/supervision-kinds`](/docs/api/supervisions/publish-supervision-kind) checks the whole kind before anyone uses it: a state nothing leaves, a rule that reads what it cannot, an action nobody confirms. `422 KIND_INVALID` lists every problem in `meta.problems`. Publishing the same content again answers the version already published (`200`); changing it takes the next `version` (`409 KIND_VERSION_EXISTS`).
+
+### Creating a supervision
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine create-supervision \
+  --project-id "$PROJECT_ID" \
+  --kind '{"key":"four-eyes","version":1}' \
+  --config "$(cat config.json)"
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.supervisions.createSupervision({
+  body: {
+    project_id: PROJECT_ID,
+    kind: { key: 'four-eyes', version: 1 },
+    config,
+  },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST https://api.example.com/api/v1/supervisions \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "project_id": "'"$PROJECT_ID"'",
+    "kind": { "key": "four-eyes", "version": 1 },
+    "config": '"$(cat config.json)"'
+  }'
+```
+
+</TabItem>
+</Tabs>
+
+The config names the `subject` and binds each role of the kind to who has it, by the exact credential:
+
+```json
+{
+  "subject": "repo:storefront",
+  "n": 1,
+  "ttl": 86400,
+  "confirm_within": 3600,
+  "roles": {
+    "proposer": [{ "type": "user", "id": "user_ana" }],
+    "approver": [{ "type": "user", "id": "user_bia" }],
+    "executor": [{ "type": "service", "id": "merger" }],
+    "meter": [{ "type": "service", "id": "deploy-probe" }],
+    "provisioner": [{ "type": "user", "id": "user_ops" }]
+  }
+}
+```
+
+Only a `provisioner` of the config creates it (`403 SUPERVISION_ROLE_FORBIDDEN`). One supervision of a kind is open per subject (`409 SUPERVISION_SUBJECT_TAKEN`), and at most 10,000 open ones read the same `subject` and `name` (`422 SUPERVISION_READERS_EXCEEDED`).
+
+### Who is who
+
+The IAM permission says who may call the route; the role says who may send an event. A role is held by the exact `{ type, id }` of a credential, and may take only a `kind` of principal, so a role for people refuses an OAuth token of the same person. [Who observed](./observations.md#who-observed) describes `type`, `id`, `kind` and `identity`, and [Who is behind a key](./api-keys.md#who-is-behind-a-key) how a key becomes a service.
+
+In a kind that acts, whoever observes what it reads neither acts nor arranges, and whoever arranges neither executes nor proposes unattended. The roles are compared by who can act as each, so two keys of one person, or of one service, do not pass for two, and a service's key counts as its owner too: `422 SUPERVISION_ROLE_OVERLAP`, with the roles in `meta.roles`.
+
+The check knows the users, the keys and the services of the deployment, and nothing beyond them:
+
+- `{ "type": "service" }` is the service alone, not the owner of its key. An administrator who names the service vouches that somebody else runs it.
+- A principal only a [trusted issuer](./api-keys.md#who-is-behind-a-key) knows is taken by its `id`. Two ids of one person there are two, so the issuer must name each person by one.
+
+### Sending an event
+
+[`POST /api/v1/supervisions/{supervision_id}/events`](/docs/api/supervisions/submit-supervision-event) sends an event the kind declares:
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine submit-supervision-event \
+  --supervision-id "$SUPERVISION_ID" \
+  --expected-generation 0 \
+  --event '{"id":"change-42","type":"propose","input":{"change":"9f2c1e7"}}'
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } =
+  await naturaliEngine.supervisions.submitSupervisionEvent({
+    path: { supervision_id: SUPERVISION_ID },
+    body: {
+      expected_generation: 0,
+      event: {
+        id: 'change-42',
+        type: 'propose',
+        input: { change: '9f2c1e7' },
+      },
+    },
+  });
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST "https://api.example.com/api/v1/supervisions/$SUPERVISION_ID/events" \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "expected_generation": 0,
+    "event": {
+      "id": "change-42",
+      "type": "propose",
+      "input": { "change": "9f2c1e7" }
+    }
+  }'
+```
+
+</TabItem>
+</Tabs>
+
+It answers the record: `record.record.decision` has the `status` and the `reason`, `record.event` what was sent, and `record.action` what to do when the decision is to act.
+
+- **Retrying is safe.** The same `event.id` with the same request answers the decision already recorded, with `replayed: true`. With another request, or from another credential, it is `409 SUPERVISION_EVENT_REUSED`.
+- **Nobody decides on what already changed.** `expected_generation` is the `generation` you read. If the state or the memory changed after it, the event is `409 SUPERVISION_STALE`; decisions that changed neither do not count.
+- **Nobody waits.** One event is decided at a time. While another is, yours is `409 SUPERVISION_BUSY`: send the same one after `meta.retry_after_ms`.
+- **What cannot be decided is recorded.** When the data makes the rule impossible to evaluate, the decision is `CONTROL_INVALID` with its `reason`, and the state and the memory stay as they were.
+
+No refusal leaves a record.
+
+### Previewing an event
+
+[`POST /api/v1/supervisions/{supervision_id}/preview`](/docs/api/supervisions/preview-supervision-event) answers what an event of yours would decide now: the `decision`, the `action`, the `memory` it would leave and the observations it would read, by id and never by value. The event has no `id`, and nothing is recorded. It takes the role the event takes, and another permission. A preview is no promise: the event decides again, by what was observed until then.
+
+### Deciding without anybody asking
+
+A kind with an event of class `clock` decides on its own. The server sends that event, and nobody else may, within seconds of any of these:
+
+| What happened | `record.event.cause` |
+| --- | --- |
+| `next_wake_at` came: it was just created, a deadline passed, or something recorded expired | `due`, the time it was for |
+| An observation was recorded, or withdrawn, under a subject and name the kind reads | `streams`, the first of those that moved |
+| The last stop was released, and it had held what the clock would do | `released` |
+
+- **Nothing is lost.** Each is a state of the supervision and not a message, so it lasts until the clock decides. A server that stops, a wake that fails and an event of a person in between all leave it there, and several servers record one decision.
+- **It decides what is, not what was.** Between two decisions only the last reading of each stream counts. Record what must not be missed as the state it leads to.
+- **A subject the config does not fix wakes nothing.** Where the kind takes the subject from an event or from the memory, a reading counts at the next deadline or event.
+- **Readings of up to 2,048 streams wake one supervision**, the oldest ones. Others count when something else wakes it.
+
+[Configuration](#configuration) says how often the server looks, and what to alarm on.
+
+### Doing the action
+
+Who executes works from `pending_action`, never from a notice or from an old record. This lists what is to be done:
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine list-supervisions --project-id "$PROJECT_ID" --pending-action true
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.supervisions.listSupervisions({
+  query: { project_id: PROJECT_ID, pending_action: true },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl "https://api.example.com/api/v1/supervisions?project_id=$PROJECT_ID&pending_action=true" \
+  -H "Authorization: Bearer <token>"
+```
+
+</TabItem>
+</Tabs>
+
+`pending_action` is there only while the action may still be done. It goes when the effect is confirmed, a person settles it, `until` passes, or a [stop](#stopping-every-action) is made after it was decided, and releasing the stop brings none back.
+
+1. Read the supervision right before you write, and do only what `pending_action` says.
+2. Do each `(id, generation)` once, and let the target refuse a `generation` lower than the last it saw.
+3. Where the effect is observed, the observation carries `causation` `supervision:<id>:<generation>`, which is how the kind knows whose effect it is.
+
+An action nobody confirms until its deadline calls a person.
+
+### Calling a person
+
+`needs_person` says why a supervision waits for somebody, so that nobody depends on having seen a notice. `?needs_person=true` lists them.
+
+| Why | Since | Until |
+| --- | --- | --- |
+| A decision with the status `REVIEW` | That decision | It changes state or what is open, or decides anything but `WAIT`, `HELD` or `CONTROL_INVALID` |
+| The clock can decide nothing from the data (`CONTROL_INVALID`) | The first time in a row | The clock decides again |
+| A stop holds what the clock would do (`HELD`) | The first time in a row | The clock decides again, once the stop is released |
+
+A review is said before the other two. A kind that wants a person until they answer leads its `REVIEW` to a state that waits for them: from one that rests, the next tick ends the call. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer. A kind that calls people by another status than `REVIEW` is not listed here.
+
+### Closing
+
+An event of `type` `close` ends a supervision, sent by a provisioner. It is a record like any other. A supervision with an open action is not closed (`409 SUPERVISION_INTERVENTION_OPEN`): confirm or settle the action first. A closed one takes no other event, and its subject is free for another.
+
+### Stopping every action
+
+[`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) stops every new action of the project. Once it answers, no decision acts: what would have is recorded as `HELD`, with the stop. Supervisions keep deciding, so deadlines still run out and people are still called. What an executor already started is not undone.
+
+Several stops may be active, and one is enough to hold. Anyone with the permission stops; only a person signed in as themselves [releases](/docs/api/supervisions/release-action-stop) one (`403 SUPERVISION_ROLE_FORBIDDEN`).
+
+### Reading and proving the history
+
+[`GET /api/v1/supervisions/{supervision_id}/records`](/docs/api/supervisions/list-supervision-records) returns the records in the order they were decided. `after` skips up to a `generation`, so a reader goes on from the last one it has.
+
+[`GET /api/v1/supervisions/{supervision_id}/audit`](/docs/api/supervisions/audit-supervision) takes every decision again, from the recorded evidence and by the same rule. `verified` is `true` when all gave the same; `diverged` names the first record that does not hold. It proves that the rule gives these decisions for this evidence, not that the evidence is true. It reads the whole history in one request: export a long one.
+
+[`GET /api/v1/supervisions/{supervision_id}/export`](/docs/api/supervisions/export-supervision) streams all that an audit needs, as NDJSON: a header, then one record a line. Whoever keeps the file proves the decisions later without this server, with the audit in `packages/control` of the engine's repository.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine export-supervision --supervision-id "$SUPERVISION_ID" > supervision.ndjson
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.supervisions.exportSupervision({
+  path: { supervision_id: SUPERVISION_ID },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl "https://api.example.com/api/v1/supervisions/$SUPERVISION_ID/export" \
+  -H "Authorization: Bearer <token>" > supervision.ndjson
+```
+
+</TabItem>
+</Tabs>
+
+Then, in the repository:
+
+```bash
+pnpm install && pnpm --filter @naturali/control build
+node packages/control/dist/audit.mjs supervision.ndjson
+```
+
+With `after`, the export has the header of now and only the records that came later. Put them after the ones you kept, under the new header:
+
+```bash
+{ head -n 1 new.ndjson; tail -n +2 kept.ndjson; tail -n +2 new.ndjson; } > supervision.ndjson
+```
+
+### Events
+
+`supervisions.decided` fires for every record. Its `data` is a notice: `id`, `project_id`, `generation`, `digest` and `status`, never the input or the action. It may arrive late or twice, so it is never an order: [the action to be done](#doing-the-action) is in the supervision.
+
+### Deleting
+
+There is no route that deletes a supervision, a record, a kind or a stop. Deleting the project removes them only with `force=true`.
+
+## Configuration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `SUPERVISION_CLOCK_INTERVAL_MS` | `5000` | How often a process looks for supervisions to wake, at most 500 a time. A look that takes longer delays the next, by a minute at most |
+| `SUPERVISION_CLOCK_WORKERS` | Half of `DATABASE_POOL_MAX` | How many a process decides at once. At most 4 are of one project, and projects take turns. Keep it below `DATABASE_POOL_MAX`, or requests may find no connection |
+| `SUPERVISION_CLOCK_DISABLED` | unset | `true` keeps this process from looking. At least one API process must |
+
+Each process that looks prints one line a minute to standard output, or one a look if they are rarer:
+
+```json
+{"event":"supervision_clock","woken":12,"failed":0,"slowest_ms":9,"waiting":0,"most_late_ms":3100}
+```
+
+| Alarm on | It means |
+| --- | --- |
+| No such line for some minutes, or some looks if they are rarer | Nothing wakes, or the database does not answer. Raise it outside the server, so that it does not stop with it |
+| `failed` above 0 | Supervisions the clock could not decide; standard error names the first ten since the last line, with the reason |
+| `most_late_ms` or `waiting` that stays high | What is due is not decided: there is more than the processes decide, or the same ones fail each time. `most_late_ms` is of the 500 looked at |
+| `slowest_ms` above 500 | The search itself is slow |
+
+## Access Rules
+
+- A supervision, a kind and a stop are `srn:project/<project>/supervision/<id>`, `…/supervision_kind/<id>` and `…/action_stop/<id>`.
+- Whoever may read a supervision reads its config, its memory and its pending action.
+- Whoever may list its records reads what was sent, by whom, every action, and the memory after each. Whoever may export it reads, besides, its config and kind, every observation it had to choose from, even withdrawn, with the value and who made it, and the salts, with which a guessed value can be checked against a digest.

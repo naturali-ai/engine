@@ -295,6 +295,7 @@ export const listSessionForks = async (args: {
     filters: { agentId: args.agentId, sessionId: args.sessionId },
     where: { forkedFromSessionId: parent.id },
     order: [['createdAt', 'DESC']],
+    model: db.Session,
     query: ({ where, limit, order }) => {
       return db.Session.findAll({
         where,

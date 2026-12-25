@@ -102,6 +102,7 @@ export const listDatasets = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.Dataset,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Dataset.findAll({
         where: pageWhere,
@@ -417,6 +418,7 @@ export const listDatasetItems = async (args: {
     },
     where: { datasetId: dataset.id as number, ...args.policyWhere },
     order: DATASET_ITEM_ORDER,
+    model: db.DatasetItem,
     query: ({ where: pageWhere, limit, order }) => {
       return db.DatasetItem.findAll({
         where: pageWhere,

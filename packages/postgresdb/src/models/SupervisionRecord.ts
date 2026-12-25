@@ -91,4 +91,8 @@ export class SupervisionRecord extends Model {
   /** Whether a person ended the open action here. */
   @Column({ type: DataType.BOOLEAN, allowNull: false })
   declare settles: boolean;
+
+  /** Until when the action decided here may be done; `null` without one. */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare actionUntil: Date | null;
 }

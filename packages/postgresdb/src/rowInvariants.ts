@@ -120,8 +120,15 @@ const advancing = (args: {
     FOR EACH ROW EXECUTE FUNCTION ${table}_advance();`;
 };
 
+/** An observation counts. A sweep says that all who watch the stream have read. */
 const STREAM_FOLLOWS = `
   BEGIN
+    IF NEW.moved_at IS NULL THEN
+      OLD.moved_at := NULL;
+      IF NEW = OLD THEN
+        RETURN NEW;
+      END IF;
+    END IF;
     OLD.last_seq := OLD.last_seq + 1;
     IF (NEW = OLD AND EXISTS (
       SELECT FROM observations
@@ -132,6 +139,23 @@ const STREAM_FOLLOWS = `
     END IF;
     RETURN NEW;
   END`;
+
+/**
+ * Apart from what `follow` checks, so that it stays when a release that does
+ * not know `moved_at` is deployed again. It fires after it, by its name. No
+ * `WHEN`: Postgres refuses to alter a column that one names.
+ */
+const STREAM_MOVES = `
+  CREATE OR REPLACE FUNCTION observation_streams_move() RETURNS trigger AS $$
+  BEGIN
+    IF NEW.last_seq <> OLD.last_seq THEN
+      NEW.moved_at := COALESCE(OLD.moved_at, clock_timestamp());
+    END IF;
+    RETURN NEW;
+  END ${END_OF_FUNCTION}
+  CREATE OR REPLACE TRIGGER observation_streams_move
+    BEFORE UPDATE ON observation_streams FOR EACH ROW
+    EXECUTE FUNCTION observation_streams_move();`;
 
 const STOP_FOLLOWS = `
   BEGIN
@@ -149,11 +173,21 @@ const STOP_FOLLOWS = `
 const SUPERVISION_STARTS = `
     NEW.generation := 0;
     NEW.last_evaluated_at := NEW.created_at;
+    NEW.status := NULL;
+    NEW.changed_generation := 0;
     NEW.last_action_generation := NULL;
     NEW.last_settle_generation := NULL;
+    NEW.action_until := NULL;
+    NEW.review_generation := NULL;
+    NEW.stuck_generation := NULL;
     NEW.held := false;
-    NEW.next_wake_at := NEW.created_at;
+    NEW.next_wake_at := (
+      SELECT NEW.created_at
+        FROM supervision_kind_versions kind, json_each(kind.content->'events')
+       WHERE kind.id = NEW.kind_version_id AND value->>'class' = 'clock'
+    );
     NEW.seen_by_clock := '{}';
+    NEW.seen_count := 0;
     NEW.closed_at := NULL;
     NEW.wake_attempted_at := NULL;`;
 
@@ -167,6 +201,8 @@ const SUPERVISION_FOLLOWS = `
     content record;
     written jsonb;
     decision jsonb;
+    status text;
+    moved boolean;
     at timestamptz;
     wake timestamptz;
   BEGIN
@@ -191,19 +227,37 @@ const SUPERVISION_FOLLOWS = `
     END IF;
 
     decision := written->'decision';
+    status := decision->>'status';
     wake := decision->>'wake_at';
     OLD.generation := NEW.generation;
     OLD.head := written->>'digest';
+    OLD.status := status;
+    moved := EXISTS (
+      SELECT FROM unnest(ARRAY['state', 'entered_at', 'open_action']) AS key
+       WHERE OLD.memory->>key IS DISTINCT FROM content.memory->>key
+    );
+    IF OLD.memory::jsonb <> content.memory::jsonb THEN
+      OLD.changed_generation := NEW.generation;
+    END IF;
     OLD.memory := content.memory;
     OLD.last_evaluated_at := at;
     IF decision->>'action_commitment' IS NOT NULL THEN
       OLD.last_action_generation := NEW.generation;
+      OLD.action_until := content.action_until;
+    ELSIF moved THEN
+      OLD.action_until := NULL;
+    END IF;
+    IF status = 'REVIEW' THEN
+      OLD.review_generation := NEW.generation;
+    ELSIF moved OR status NOT IN ('WAIT', 'HELD', 'CONTROL_INVALID') THEN
+      OLD.review_generation := NULL;
     END IF;
     IF content.settles THEN
       OLD.last_settle_generation := NEW.generation;
     END IF;
     IF written->'event'->>'type' = 'close' THEN
       OLD.closed_at := at;
+      OLD.stuck_generation := NULL;
     END IF;
 
     IF written->'event'->>'id_commitment' IS NOT NULL THEN
@@ -211,8 +265,16 @@ const SUPERVISION_FOLLOWS = `
       RETURN OLD;
     END IF;
     OLD.seen_by_clock := written->'seen';
-    OLD.held := decision->>'status' = 'HELD';
-    IF decision->>'status' <> 'CONTROL_INVALID' THEN
+    OLD.seen_count := (
+      SELECT count(*) FROM jsonb_object_keys(OLD.seen_by_clock)
+    );
+    IF status NOT IN ('HELD', 'CONTROL_INVALID') THEN
+      OLD.stuck_generation := NULL;
+    ELSIF OLD.stuck_generation IS NULL OR OLD.held <> (status = 'HELD') THEN
+      OLD.stuck_generation := NEW.generation;
+    END IF;
+    OLD.held := status = 'HELD';
+    IF status <> 'CONTROL_INVALID' THEN
       OLD.next_wake_at := wake;
     ELSIF (OLD.next_wake_at > at) IS NOT TRUE THEN
       OLD.next_wake_at := at + interval '60 seconds';
@@ -227,7 +289,11 @@ const SUPERVISION_FOLLOWS = `
 export const ROW_INVARIANTS: Record<string, string> = {
   observation_streams:
     following({ table: 'observation_streams', follow: STREAM_FOLLOWS }) +
-    starting({ table: 'observation_streams', set: 'NEW.last_seq := 0;' }),
+    STREAM_MOVES +
+    starting({
+      table: 'observation_streams',
+      set: 'NEW.last_seq := 0; NEW.moved_at := NULL;',
+    }),
   observations:
     advancing({
       table: 'observations',

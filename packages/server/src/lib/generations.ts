@@ -453,6 +453,7 @@ export const listGenerations = async (args: {
     filters,
     where: Object.keys(where).length > 0 ? where : undefined,
     order: [['startedAt', 'DESC']],
+    model: db.Generation,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Generation.findAll({
         where: pageWhere,

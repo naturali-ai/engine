@@ -1,0 +1,262 @@
+import { randomBytes } from 'node:crypto';
+
+import {
+  authorize,
+  evaluate,
+  ExpressionError,
+  type JsonObject,
+  type JsonValue,
+  type Kind,
+  openSupervision,
+  type Sender,
+  validateConfig,
+} from '@naturali/control';
+import {
+  generatePublicId,
+  PUBLIC_ID_PREFIXES,
+} from '@naturali/engine-postgresdb';
+import createDebug from 'debug';
+
+import { db } from '../db';
+import { DomainError } from '../errors';
+import { databaseNow } from './databaseTime';
+import type { Transaction } from './dbTransaction';
+import { holdProject, type ProjectRef } from './projectHold';
+import { kindNotFound } from './supervisionKinds';
+import { assertSeparateRoles } from './supervisionRoles';
+import {
+  loadSupervision,
+  type MappedSupervision,
+  mapSupervision,
+} from './supervisions';
+import { isUniqueViolationOf } from './uniqueViolation';
+import { controlProblems, throwValidationProblems } from './validationProblems';
+
+const log = createDebug('naturali-engine:supervisions');
+
+type KindRow = InstanceType<(typeof db)['SupervisionKindVersion']>;
+type Watch = { subject: string; name: string };
+
+/** As long as an observation's, and as an index row holds. */
+const MAX_SUBJECT_LENGTH = 512;
+
+/** Each reading wakes everyone who reads its subject and name. */
+const MAX_READERS = 10_000;
+
+const SUBJECT_INDEX = 'supervisions_project_id_kind_key_subject_unique';
+
+const refuseConfig = (
+  problems: { code: string; at: string; message: string }[]
+): never => {
+  return throwValidationProblems({
+    code: 'SUPERVISION_CONFIG_INVALID',
+    subject: 'Config',
+    problems: controlProblems(problems),
+    warnings: null,
+  });
+};
+
+/** What the subject is by the config alone, or null if an event may say. */
+const fixedSubject = (args: {
+  expression: JsonValue;
+  config: JsonObject;
+}): string | null => {
+  const { expression, config } = args;
+  try {
+    const subject = evaluate({ expression, scope: { config } });
+    return typeof subject === 'string' && subject !== '' ? subject : null;
+  } catch (error) {
+    if (error instanceof ExpressionError) return null;
+    throw error;
+  }
+};
+
+/** The readings that wake the supervision. Any other waits for its deadline. */
+const watchesOf = (args: { kind: Kind; config: JsonObject }): Watch[] => {
+  const watches = new Map<string, Watch>();
+  for (const { observation } of args.kind.inputs) {
+    const subject = fixedSubject({
+      expression: observation.subject,
+      config: args.config,
+    });
+    const { name } = observation;
+    if (subject)
+      watches.set(JSON.stringify([subject, name]), { subject, name });
+  }
+  return [...watches.values()];
+};
+
+const assertSubjects = (subjects: string[]): void => {
+  const long = subjects.find((subject) => {
+    return subject.length > MAX_SUBJECT_LENGTH;
+  });
+  if (long === undefined) return;
+  refuseConfig([
+    {
+      code: 'too_long',
+      at: '/subject',
+      message: `a subject has at most ${MAX_SUBJECT_LENGTH} characters`,
+    },
+  ]);
+};
+
+/** Two at the limit may both pass: it bounds a cost, and no rule reads it. */
+const assertReaders = async (args: {
+  projectId: number;
+  watches: Watch[];
+  transaction: Transaction;
+}): Promise<void> => {
+  const { projectId, watches, transaction } = args;
+  const [rows] = await db.sequelize.query(
+    `SELECT asked.subject, asked.name
+       FROM json_to_recordset(:watches) AS asked(subject text, name text)
+      WHERE (
+        SELECT count(*) FROM supervision_watches watch
+          JOIN supervisions ON supervisions.id = watch.supervision_id
+         WHERE watch.project_id = :projectId AND watch.subject = asked.subject
+           AND watch.name = asked.name AND supervisions.closed_at IS NULL
+      ) >= :max LIMIT 1`,
+    {
+      replacements: {
+        projectId,
+        watches: JSON.stringify(watches),
+        max: MAX_READERS,
+      },
+      transaction,
+    }
+  );
+  const [full] = rows as Watch[];
+  if (!full) return;
+  throw new DomainError(
+    'SUPERVISION_READERS_EXCEEDED',
+    `${MAX_READERS} open supervisions already read this subject and name.`,
+    { subject: full.subject, name: full.name }
+  );
+};
+
+const findKind = async (args: {
+  projectId: number;
+  key: string;
+  version: number;
+}): Promise<KindRow> => {
+  const row = await db.SupervisionKindVersion.findOne({ where: args });
+  if (row) return row;
+  const { key, version } = args;
+  throw kindNotFound(`${key}@${version}`);
+};
+
+/** The declared memory it starts with, once its config is accepted. */
+const acceptConfig = async (args: {
+  kind: Kind;
+  config: JsonObject;
+  creator: Sender;
+}): Promise<JsonObject> => {
+  const { kind, config, creator } = args;
+  const { memory, problems } = validateConfig({ kind, config });
+  if (!memory) return refuseConfig(problems);
+  const verdict = authorize({
+    kind,
+    config,
+    type: 'close',
+    principal: creator,
+  });
+  if (verdict === 'forbidden') {
+    throw new DomainError(
+      'SUPERVISION_ROLE_FORBIDDEN',
+      'Only who the config makes a provisioner creates the supervision.'
+    );
+  }
+  await assertSeparateRoles({ kind, config });
+  return memory;
+};
+
+const insert = async (
+  args: ProjectRef & {
+    kindRow: KindRow;
+    config: JsonObject;
+    memory: JsonObject;
+    transaction: Transaction;
+  }
+): Promise<string> => {
+  const { projectId, kindRow, config, transaction } = args;
+  const kind = kindRow.content as Kind;
+  const watches = watchesOf({ kind, config });
+  const subject = String(config.subject);
+  assertSubjects([
+    subject,
+    ...watches.map((watch) => {
+      return watch.subject;
+    }),
+  ]);
+  await holdProject(args);
+  await assertReaders({ projectId, watches, transaction });
+  const publicId = generatePublicId(PUBLIC_ID_PREFIXES.supervision);
+  const createdAt = await databaseNow(transaction);
+  const configSalt = randomBytes(16);
+  const opened = openSupervision({
+    supervision_id: publicId,
+    kind,
+    kind_digest: kindRow.digest,
+    config,
+    config_salt: configSalt,
+    memory: args.memory,
+    created_at: createdAt.toISOString(),
+  });
+  const { id: supervisionId } = await db.Supervision.create(
+    {
+      publicId,
+      projectId,
+      kindVersionId: kindRow.id,
+      kindKey: kindRow.key,
+      subject,
+      config,
+      configSalt: configSalt.toString('hex'),
+      configDigest: opened.config_digest,
+      createdAt,
+      head: opened.head,
+      memory: opened.memory,
+    },
+    { transaction }
+  );
+  await db.SupervisionWatch.bulkCreate(
+    watches.map((watch) => {
+      return { ...watch, supervisionId, projectId };
+    }),
+    { transaction }
+  );
+  return publicId;
+};
+
+export const createSupervision = async (
+  args: ProjectRef & {
+    creator: Sender;
+    kind: { key: string; version: number };
+    config: JsonObject;
+  }
+): Promise<MappedSupervision> => {
+  const { projectId, projectPublicId, creator, config } = args;
+  const { key, version } = args.kind;
+  log('createSupervision: kind=%s version=%d', key, version);
+  const kindRow = await findKind({ projectId, key, version });
+  const kind = kindRow.content as Kind;
+  const memory = await acceptConfig({ kind, config, creator });
+  try {
+    const id = await db.sequelize.transaction((transaction) => {
+      return insert({
+        projectId,
+        projectPublicId,
+        kindRow,
+        config,
+        memory,
+        transaction,
+      });
+    });
+    return mapSupervision(await loadSupervision(id));
+  } catch (error) {
+    if (!isUniqueViolationOf({ error, index: SUBJECT_INDEX })) throw error;
+    throw new DomainError(
+      'SUPERVISION_SUBJECT_TAKEN',
+      `An open supervision of '${key}' already has this subject.`
+    );
+  }
+};

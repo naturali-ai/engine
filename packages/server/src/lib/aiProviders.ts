@@ -88,6 +88,7 @@ export const listAiProviders = async (args: {
     filters: { projectIds: args.projectIds },
     where: projectScopeWhere({ projectIds: args.projectIds }),
     order: [['createdAt', 'ASC']],
+    model: db.AiProvider,
     query: ({ where, limit, order }) => {
       return db.AiProvider.findAll({
         where,

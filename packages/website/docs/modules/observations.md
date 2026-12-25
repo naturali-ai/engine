@@ -104,11 +104,11 @@ The readings of one `subject` and `name` by one observer form a **stream**, orde
 
 | Field | Description |
 | --- | --- |
-| `type`, `id` | The credential: `user` or `api_key`, or the resource whose own grant ran the work, such as a `trigger` |
-| `kind` | `human` for a person signed in with their password; `agent` for every other credential, whoever owns it |
-| `identity` | Who that is whichever credential they use: a key's is its owner's `user_…` |
+| `type`, `id` | The credential: `user` or `api_key`, or the resource whose own grant ran the work, such as a `trigger`; `service` and its name for a [service's key](./api-keys.md#who-is-behind-a-key) |
+| `kind` | `human` for a person signed in with their password; `service` for a service's key; `agent` for every other credential, whoever owns it |
+| `identity` | Who that is whichever credential they use: a key's is its owner's `user_…`, or `service:<name>` |
 
-Streams follow `identity`, so a person's own key continues the stream they started signed in. An [IAM token](./iam.md) observes as the key that minted it, whatever principal it names.
+Streams follow `identity`, so a person's own key continues the stream they started signed in. An [IAM token](./iam.md) observes as the key that minted it, whatever principal it names, unless the key is a [trusted issuer](./api-keys.md#who-is-behind-a-key).
 
 ### Withdrawing
 

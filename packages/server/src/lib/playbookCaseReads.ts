@@ -248,6 +248,7 @@ export const listPlaybookCaseEntries = async (args: {
     order: [['revision', 'DESC']],
     // A revision names one entry within a case.
     tiebreak: [],
+    model: db.PlaybookEntry,
     query: ({ where: pageWhere, limit, order }) => {
       return db.PlaybookEntry.findAll({
         where: pageWhere,

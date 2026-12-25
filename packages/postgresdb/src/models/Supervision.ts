@@ -4,6 +4,7 @@ import {
   DataType,
   ForeignKey,
   Model,
+  Op,
   Table,
 } from '@ttoss/postgresdb';
 
@@ -38,6 +39,26 @@ import { SupervisionKindVersion } from './SupervisionKindVersion';
       name: 'supervisions_next_wake_at_idx',
       fields: ['next_wake_at'],
       where: { closed_at: null },
+    },
+    {
+      name: 'supervisions_project_id_held_idx',
+      fields: ['project_id'],
+      where: { held: true, closed_at: null },
+    },
+    {
+      name: 'supervisions_project_id_action_until_idx',
+      fields: ['project_id', 'action_until'],
+      where: { action_until: { [Op.ne]: null } },
+    },
+    {
+      name: 'supervisions_project_id_needs_person_idx',
+      fields: ['project_id'],
+      where: {
+        [Op.or]: [
+          { review_generation: { [Op.ne]: null } },
+          { stuck_generation: { [Op.ne]: null } },
+        ],
+      },
     },
   ],
   hooks: {
@@ -120,23 +141,47 @@ export class Supervision extends Model {
   })
   declare lastEvaluatedAt: Date;
 
+  /** What the last record decided; `null` before the first. */
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare status: string | null;
+
+  /** The last record that changed the memory, its state included. */
+  @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 })
+  declare changedGeneration: number;
+
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare lastActionGeneration: number | null;
 
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare lastSettleGeneration: number | null;
 
+  /** `null` once the state the last action led to is left. */
+  @Column({ type: DataType.DATE, allowNull: true })
+  declare actionUntil: Date | null;
+
+  /** The record that called a person, until another answers it. */
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare reviewGeneration: number | null;
+
+  /** The first of the clock records in a row that could decide nothing. */
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare stuckGeneration: number | null;
+
   /** The last clock record was held by a stop. */
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare held: boolean;
 
-  /** Starts as `createdAt`. */
+  /** Starts as `createdAt`, or as `null` for a kind without a clock. */
   @Column({ type: DataType.DATE, allowNull: true })
   declare nextWakeAt: Date | null;
 
   /** What the last clock record had seen, by stream. */
   @Column({ type: DataType.JSONB, allowNull: false, defaultValue: {} })
   declare seenByClock: Record<string, number>;
+
+  /** How many streams that is: counted once, not for each stream searched. */
+  @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 })
+  declare seenCount: number;
 
   @Column({ type: DataType.DATE, allowNull: true })
   declare closedAt: Date | null;

@@ -7,11 +7,12 @@ import {
   createApiKey,
   deleteApiKey,
   getApiKey,
-  heldKeyPolicyIds,
+  type KeyVouch,
   listApiKeys,
   resolveKeyProjectId,
   updateApiKey,
 } from 'src/lib/apiKeys';
+import { callerDenied } from 'src/lib/authorizationDenial';
 import {
   assertCredentialOrganizationScope,
   assertOrganizationKeyItemAction,
@@ -131,6 +132,28 @@ const resolveScopedProjectId = async (args: {
   return (project?.id as number | undefined) ?? undefined;
 };
 
+/**
+ * What the body says is behind the key. Only an unrestricted credential says
+ * so, clearing included: a supervision takes it as proof of who acts.
+ */
+const vouchOf = (ctx: Context, action: string): KeyVouch => {
+  requireAuth(ctx);
+  const body = ctx.request.body as {
+    service?: string | null;
+    trusted_issuer?: boolean;
+  };
+  const { service, trusted_issuer: trustedIssuer } = body;
+  const vouch = {
+    ...(service === undefined ? {} : { service }),
+    ...(trustedIssuer === undefined ? {} : { trustedIssuer }),
+  };
+  if (ctx.authUser.unrestricted || Object.keys(vouch).length === 0) {
+    return vouch;
+  }
+  recordAuthorizationDecision(ctx, { action, allowed: false });
+  throw callerDenied({ authUser: ctx.authUser, action, resource: null });
+};
+
 apiKeysRouter.get('/api-keys', async (ctx: Context) => {
   requireAuth(ctx);
   const pins = await readListPins(ctx);
@@ -233,18 +256,18 @@ apiKeysRouter.post('/api-keys', async (ctx: Context) => {
     action: 'api-keys:CreateApiKey',
   });
 
+  const vouch = vouchOf(ctx, 'api-keys:CreateApiKey');
+
   // project_id is optional: an omitted or null value creates an unscoped key.
   const keyProjectId = await resolveKeyProjectId(targetProjectId);
 
   const boundedPolicyIds = await boundKeyPolicyIds({
     narrowed: ctx.authUser.narrowing === 'beyond_key',
     keyPolicyIds: ctx.authUser.apiKeyPolicyIds,
-    requestedPolicyIds: await heldKeyPolicyIds({
-      writer: ctx.authUser,
-      policyIds,
-      projectId: keyProjectId,
-      organizationId: group.id,
-    }),
+    writer: ctx.authUser,
+    policyIds,
+    projectId: keyProjectId,
+    organizationId: group.id,
     inheritWhenOmitted: true,
     onRefused: () => {
       recordAuthorizationDecision(ctx, {
@@ -258,7 +281,6 @@ apiKeysRouter.post('/api-keys', async (ctx: Context) => {
   // so there is no allow/deny branch to record; this is the one point that
   // makes the mutation visible to the audit log at all.
   const caller = requireCallerUser(ctx, 'api-keys:CreateApiKey');
-  const userId = caller.id;
   apiKeyPins.assertWrite({
     ctx,
     values: { organization_id: group.publicId, user_id: caller.publicId },
@@ -277,11 +299,12 @@ apiKeysRouter.post('/api-keys', async (ctx: Context) => {
   await admitAuthorized(ctx, 'api-keys:CreateApiKey');
 
   const apiKey = await createApiKey({
-    userId,
+    userId: caller.id,
     name,
     projectId: keyProjectId,
     organizationId: group.id,
     policyIds: boundedPolicyIds,
+    vouch,
   });
 
   ctx.status = 201;
@@ -347,16 +370,15 @@ apiKeysRouter.patch('/api-keys/:api_key_id', async (ctx: Context) => {
     key: existing,
     action: 'organizations:UpdateApiKey',
   });
+  const vouch = vouchOf(ctx, 'api-keys:UpdateApiKey');
 
   const boundedPolicyIds = await boundKeyPolicyIds({
     narrowed: ctx.authUser.narrowing === 'beyond_key',
     keyPolicyIds: ctx.authUser.apiKeyPolicyIds,
-    requestedPolicyIds: await heldKeyPolicyIds({
-      writer: ctx.authUser,
-      policyIds,
-      projectId: await resolveKeyProjectId(existing.project_id),
-      organizationId: await keyOrganizationId(existing.organization_id),
-    }),
+    writer: ctx.authUser,
+    policyIds,
+    projectId: await resolveKeyProjectId(existing.project_id),
+    organizationId: await keyOrganizationId(existing.organization_id),
     inheritWhenOmitted: false,
     onRefused: () => {
       recordAuthorizationDecision(ctx, {
@@ -370,6 +392,7 @@ apiKeysRouter.patch('/api-keys/:api_key_id', async (ctx: Context) => {
     id: ctx.params.api_key_id,
     name,
     policyIds: boundedPolicyIds,
+    vouch,
   });
 });
 

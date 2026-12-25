@@ -355,6 +355,7 @@ export const listPlaybookCaseExports = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.PlaybookExport,
     query: ({ where: pageWhere, limit, order }) => {
       return db.PlaybookExport.findAll({
         where: pageWhere,

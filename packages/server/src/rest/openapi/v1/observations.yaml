@@ -330,31 +330,6 @@ components:
             what it recorded (`200`); otherwise it is
             `409 IDEMPOTENCY_KEY_REUSED`.
           example: count-2026-12-24T12:00
-    Observer:
-      type: object
-      description: Who observed it, as their credential says.
-      required: [type, id, kind, identity]
-      properties:
-        type:
-          $ref: './principals.yaml#/components/schemas/ActingPrincipalType'
-        id:
-          type: string
-          description: The credential, such as the key (`key_…`) or the user.
-          example: key_V1StGXR8Z5jdHi6B
-        kind:
-          type: string
-          enum: [human, agent]
-          description: >-
-            What is behind the credential. `human` is a person signed in with
-            their password. A key, an OAuth token and stored work are an
-            `agent`, whoever owns them.
-          example: agent
-        identity:
-          type: string
-          description: >-
-            Who that is whichever credential they use: the owner of a key is the
-            same observer as when signed in.
-          example: user_V1StGXR8Z5jdHi6B
     Observation:
       type: object
       required:
@@ -433,7 +408,7 @@ components:
           description: The observation that took this one back, if any.
           example: obs_V1StGXR8Z5jdHi6B
         observer:
-          $ref: '#/components/schemas/Observer'
+          $ref: './principals.yaml#/components/schemas/IdentifiedPrincipal'
         value_commitment:
           type: string
           description: >-

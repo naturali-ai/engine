@@ -32,6 +32,8 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `user_id`    | string         | Public ID of the owning user                                                                           |
 | `project_id` | string \| null | Optional — the single project this key is scoped to, or `null` for an unscoped key that spans projects |
 | `policy_ids` | string[]       | Optional — public IDs of policies that further restrict key permissions                                |
+| `service`    | string \| null | The [service that holds the key](#who-is-behind-a-key), or `null` for one that is its owner's          |
+| `trusted_issuer` | boolean    | Whether its IAM tokens [say who is acting](#who-is-behind-a-key)                                        |
 | `created_at` | string         | ISO 8601 creation timestamp                                                                            |
 | `updated_at` | string         | ISO 8601 last-updated timestamp                                                                        |
 
@@ -113,16 +115,17 @@ A request with that key for an action outside the set is `403 FORBIDDEN`, whatev
 
 ### A narrowed key stays inside its boundary
 
-Key management is self-service, so the boundary also guards the key being written. Under a key whose `policy_ids` are `[pol_A, pol_B]`:
+Key management is self-service, so the boundary also guards the key being written. A narrowed key writes a key with any policies its own cover, whatever their ids: every grant of theirs is one it holds where the written key acts. A `Deny` of its own that meets one of those grants must be carried too, by naming its policy. Under a key whose `policy_ids` are `[pol_A, pol_B]`, `pol_A` allowing `files:*` and `pol_B` denying `files:DeleteFile`:
 
-| Operation                                                                                                                                     | Behavior                                      |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| [`POST /api-keys`](/docs/api/api-keys/create-api-key) with no `policy_ids`                                                                    | Mints a key with `policy_ids: [pol_A, pol_B]` |
-| [`POST /api-keys`](/docs/api/api-keys/create-api-key) or [`PATCH /api-keys/{id}`](/docs/api/api-keys/update-api-key) with `policy_ids: [pol_A]` | Accepted                                      |
-| Either with `policy_ids: []`, or naming `pol_C`                                                                                               | `403 API_KEY_POLICY_BOUNDARY`                 |
-| [`PATCH /api-keys/{id}`](/docs/api/api-keys/update-api-key) with no `policy_ids`                                                                | Leaves the stored list unchanged              |
+| Operation                                                                                                                                                        | Behavior                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| [`POST /api-keys`](/docs/api/api-keys/create-api-key) with no `policy_ids`                                                                                       | Mints a key with `policy_ids: [pol_A, pol_B]` |
+| [`POST /api-keys`](/docs/api/api-keys/create-api-key) or [`PATCH /api-keys/{id}`](/docs/api/api-keys/update-api-key) naming a policy that allows `files:GetFile` | Accepted                                      |
+| Either with `policy_ids: []`, or naming a policy that allows `secrets:GetSecret`                                                                                 | `403 API_KEY_POLICY_BOUNDARY`                 |
+| Either with `policy_ids: [pol_A]`, which leaves out the `Deny`                                                                                                   | `403 API_KEY_POLICY_BOUNDARY`                 |
+| [`PATCH /api-keys/{id}`](/docs/api/api-keys/update-api-key) with no `policy_ids`                                                                                 | Leaves the stored list unchanged              |
 
-`meta` carries `key_policy_ids` and `requested_policy_ids`. Otherwise a narrowed key could mint a policy-less key for the same owner and act with the owner's full permissions. An `api_key` [formation](./formations.md) resource follows the same table.
+`meta` carries `key_policy_ids`, `requested_policy_ids` and `ungranted`, each grant outside the boundary. The policies are compared when the key is written: narrowing `pol_A` later does not narrow a key that names other policies. A deployment that keeps keys of its own asks the same comparison with [`POST /api/v1/iam/policy-coverage`](/docs/api/iam/check-iam-policy-coverage). Otherwise a narrowed key could mint a policy-less key for the same owner and act with the owner's full permissions. An `api_key` [formation](./formations.md) resource follows the same table.
 
 ### A project-scoped token writes no key
 
@@ -131,6 +134,15 @@ An OAuth access token, an [IAM token](./iam.md#iam-tokens), an `On-Behalf-Of` as
 ### Organization keys
 
 A key created with `organization_id` in place of `project_id` acts on its [group](./organizations.md#organization-keys)'s own resources and the projects in it, and manages only keys of the organization or of a project in it. Creating one needs `organizations:CreateApiKey`, reading one `organizations:GetApiKey`, updating one `organizations:UpdateApiKey`, deleting one `organizations:RevokeApiKey`, on the organization's SRN. An organization key lists keys only with `organizations:ListApiKeys` on `srn:organization/<organization_id>/api_key`.
+
+### Who is behind a key
+
+[Observations](./observations.md#who-observed) and [supervisions](./supervisions.md#who-is-who) tell a person, an agent and a service apart by the credential. A key is an `agent` that is its owner, unless an unrestricted credential says otherwise with [`POST`](/docs/api/api-keys/create-api-key) or [`PATCH /api/v1/api-keys`](/docs/api/api-keys/update-api-key); anyone else who sends either field, to clear it included, gets `403 FORBIDDEN`.
+
+- `service` names the service that holds the key: a `service` whose identity is `service:<name>`, the same for all its keys. Work the key starts, and the IAM tokens it issues, are still an `agent` of its owner.
+- `trusted_issuer` takes the `principal` of the [IAM tokens](./iam.md#iam-tokens) the key issues as who is acting, for a backend that signs its own users in: a `user` is a `human`, an `oauth_grant` or an `api_key` an `agent`, and a `service` a `service`. Any other `type` leaves the token its key's.
+
+Neither grants a permission.
 
 ### Pinning to an organization or user
 

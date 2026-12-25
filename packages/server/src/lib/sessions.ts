@@ -256,6 +256,7 @@ export const listSessions = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.Session,
     query: async ({ where: pageWhere, limit, order }) => {
       const rows = await db.Session.findAll({
         where: pageWhere,

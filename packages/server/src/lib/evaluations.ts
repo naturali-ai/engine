@@ -247,6 +247,7 @@ export const listEvals = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.Eval,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Eval.findAll({
         where: pageWhere,

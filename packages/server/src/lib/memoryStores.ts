@@ -101,6 +101,7 @@ export const listMemoryStores = async (args: {
     filters: { projectIds: args.projectIds, tags: args.tags },
     where,
     order: [['createdAt', 'ASC']],
+    model: db.MemoryStore,
     query: ({ where: pageWhere, limit, order }) => {
       return db.MemoryStore.findAll({
         where: pageWhere,

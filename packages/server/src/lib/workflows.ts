@@ -118,6 +118,7 @@ export const listWorkflows = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.Workflow,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Workflow.findAll({
         where: pageWhere,

@@ -4,6 +4,12 @@ import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { DomainError } from '../errors';
+import {
+  type CursorValue,
+  cursorValueKind,
+  type KeyedModel,
+  sortKeyKinds,
+} from './cursorKeys';
 
 const log = createDebug('naturali-engine:pagination');
 
@@ -83,9 +89,6 @@ const fingerprint = (filters: ListFilters): string => {
     .slice(0, 16);
 };
 
-/** A sort-key value as a cursor carries it. */
-type CursorValue = string | number | boolean | { d: string };
-
 type CursorPayload = { k: CursorValue[]; f: string } | { o: number; f: string };
 
 const invalidCursor = (reason: string): DomainError => {
@@ -98,6 +101,14 @@ const encodeCursor = (payload: CursorPayload): string => {
   return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
 };
 
+/**
+ * Postgres has no year 0 and the query layer writes no BC suffix, so a date
+ * before year 1 fails in the query; JavaScript's ceiling is below Postgres's.
+ */
+const isStorableDate = (date: Date): boolean => {
+  return !Number.isNaN(date.getTime()) && date.getUTCFullYear() >= 1;
+};
+
 const isCursorValue = (value: unknown): value is CursorValue => {
   if (['string', 'number', 'boolean'].includes(typeof value)) return true;
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -107,7 +118,7 @@ const isCursorValue = (value: unknown): value is CursorValue => {
   return (
     Object.keys(value).length === 1 &&
     typeof iso === 'string' &&
-    !Number.isNaN(Date.parse(iso))
+    isStorableDate(new Date(iso))
   );
 };
 
@@ -141,18 +152,26 @@ const decodeCursor = (args: {
   return Reflect.get(payload, args.key);
 };
 
+/** The sort keys `cursor` carries, each of its column's type. */
 const decodeKeyset = (args: {
   cursor: string;
   filters: ListFilters;
-  length: number;
+  kinds: Array<string | undefined>;
 }): CursorValue[] => {
   const values = decodeCursor({ ...args, key: 'k' });
   if (
     !Array.isArray(values) ||
-    values.length !== args.length ||
+    values.length !== args.kinds.length ||
     !values.every(isCursorValue)
   ) {
     throw invalidCursor('is malformed');
+  }
+  if (
+    !values.every((value, index) => {
+      return cursorValueKind(value) === args.kinds[index];
+    })
+  ) {
+    throw invalidCursor('holds a sort key of the wrong type');
   }
   return values;
 };
@@ -265,6 +284,8 @@ export const paginatedList = async <M extends object, T>(args: {
   cursor?: string;
   bounds?: PageBounds;
   filters: ListFilters;
+  /** The model `query` reads: a cursor's keys are checked against its columns. */
+  model: KeyedModel;
   where: ListWhere | undefined;
   order: ListOrder;
   /** Columns that make `order` total; `publicId` unless the model has none. */
@@ -278,12 +299,14 @@ export const paginatedList = async <M extends object, T>(args: {
 }): Promise<Page<T>> => {
   const limit = resolveLimit(args);
   const order = totalListOrder(args);
+  const kinds = sortKeyKinds({
+    model: args.model,
+    columns: order.map(([column]) => {
+      return column;
+    }),
+  });
   const values = args.cursor
-    ? decodeKeyset({
-        cursor: args.cursor,
-        filters: args.filters,
-        length: order.length,
-      })
+    ? decodeKeyset({ cursor: args.cursor, filters: args.filters, kinds })
     : null;
 
   log('paginatedList: limit=%d cursor=%s', limit, args.cursor ? 'yes' : 'no');

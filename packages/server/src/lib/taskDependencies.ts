@@ -328,6 +328,7 @@ export const listTaskDependencies = async (args: {
     order: [['createdAt', 'ASC']],
     // An edge's identity is its pair; the internal id only orders the page.
     tiebreak: ['id'],
+    model: db.TaskDependency,
     query: ({ where, limit, order }) => {
       return db.TaskDependency.findAll({
         where,

@@ -1,3 +1,4 @@
+import type { Observation, StoredObservation } from '@naturali/control';
 import createDebug from 'debug';
 
 import { db } from '../db';
@@ -82,6 +83,41 @@ export const getObservation = async (args: {
   return mapObservation(row);
 };
 
+/** Those of the ids, each with what its digests commit to. */
+export const observationsForAudit = async (args: {
+  ids: string[];
+}): Promise<Map<string, StoredObservation>> => {
+  const rows = await db.Observation.findAll({
+    where: { publicId: args.ids },
+    include: buildIncludes(),
+  });
+  return new Map(
+    rows.map((row) => {
+      const reading = mapObservation(row);
+      const { id: observation_id, stream_id, stream_seq, withdraws } = reading;
+      const { subject, name, revision, causation } = reading;
+      const body = {
+        observation_id,
+        stream_id,
+        stream_seq,
+        subject,
+        name,
+        revision,
+        value: row.value as Observation['value'],
+        observed_at: row.observedAt.toISOString(),
+        recorded_at: row.recordedAt.toISOString(),
+        valid_until: row.validUntil && row.validUntil.toISOString(),
+        causation,
+        withdraws,
+      };
+      const observer = reading.observer as Observation['observer'];
+      const { valueSalt: salt, observerSalt: observer_salt } = row;
+      const stored = { observation_id, body, salt, observer, observer_salt };
+      return [observation_id, stored];
+    })
+  );
+};
+
 export const listObservations = async (args: {
   projectIds: ProjectScope;
   subject?: string;
@@ -111,6 +147,7 @@ export const listObservations = async (args: {
       ...(recordedAt ? { recordedAt } : {}),
     },
     order: [['recordedAt', 'DESC']],
+    model: db.Observation,
     query: ({ where, limit, order }) => {
       return db.Observation.findAll({
         where,

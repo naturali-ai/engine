@@ -1,0 +1,80 @@
+{
+  "module": "supervisions",
+  "operations": [
+    {
+      "operationId": "publishSupervisionKind",
+      "action": "supervisions:PublishSupervisionKind",
+      "description": "Publish a version of a supervision kind"
+    },
+    {
+      "operationId": "listSupervisionKinds",
+      "action": "supervisions:ListSupervisionKinds",
+      "description": "List the published versions of supervision kinds"
+    },
+    {
+      "operationId": "getSupervisionKind",
+      "action": "supervisions:GetSupervisionKind",
+      "description": "Get a published version of a supervision kind, with its content"
+    },
+    {
+      "operationId": "createSupervision",
+      "action": "supervisions:CreateSupervision",
+      "description": "Create a supervision of a subject"
+    },
+    {
+      "operationId": "listSupervisions",
+      "action": "supervisions:ListSupervisions",
+      "description": "List supervisions"
+    },
+    {
+      "operationId": "getSupervision",
+      "action": "supervisions:GetSupervision",
+      "description": "Get a supervision by ID"
+    },
+    {
+      "operationId": "submitSupervisionEvent",
+      "action": "supervisions:SubmitSupervisionEvent",
+      "description": "Send an event to a supervision, or close it"
+    },
+    {
+      "operationId": "previewSupervisionEvent",
+      "action": "supervisions:PreviewSupervisionEvent",
+      "description": "See what a supervision would decide on an event, without recording it"
+    },
+    {
+      "operationId": "listSupervisionRecords",
+      "action": "supervisions:ListSupervisionRecords",
+      "description": "List the records of a supervision, with what was sent and decided"
+    },
+    {
+      "operationId": "auditSupervision",
+      "action": "supervisions:AuditSupervision",
+      "description": "Redo the history of a supervision and compare it with its records"
+    },
+    {
+      "operationId": "exportSupervision",
+      "action": "supervisions:ExportSupervision",
+      "description": "Export the records of a supervision, with the observations they read"
+    },
+    {
+      "operationId": "createActionStop",
+      "action": "supervisions:CreateActionStop",
+      "description": "Stop every new action of the project's supervisions"
+    },
+    {
+      "operationId": "listActionStops",
+      "action": "supervisions:ListActionStops",
+      "description": "List the stops of the project"
+    },
+    {
+      "operationId": "getActionStop",
+      "action": "supervisions:GetActionStop",
+      "description": "Get a stop by ID"
+    },
+    {
+      "operationId": "releaseActionStop",
+      "action": "supervisions:ReleaseActionStop",
+      "description": "Release a stop, which only a person may"
+    }
+  ]
+}

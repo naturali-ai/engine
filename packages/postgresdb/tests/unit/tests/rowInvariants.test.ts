@@ -70,6 +70,7 @@ type Row = Partial<{
   wakeAt: string | null;
   acts: boolean;
   settles: boolean;
+  actionUntil: string;
   projectId: number;
   supervisionId: string;
   memory: object;
@@ -84,8 +85,9 @@ type Supervision = Awaited<ReturnType<typeof openSupervision>>;
 const append = async (supervision: Supervision, row: Row = {}) => {
   await supervision.reload();
   const next = supervision.generation + 1;
-  const { eventId, ...said } = {
+  const { eventId, actionUntil, ...said } = {
     eventId: null,
+    actionUntil: null,
     generation: next,
     recordGeneration: next,
     prev: supervision.head,
@@ -127,6 +129,7 @@ const append = async (supervision: Supervision, row: Row = {}) => {
     memory: said.memory,
     salts: {},
     settles: said.settles,
+    actionUntil,
   });
   return supervision.reload();
 };
@@ -206,7 +209,7 @@ beforeEach(async () => {
     projectId,
     key: 'restock',
     version: 1,
-    content: {},
+    content: { events: { tick: { class: 'clock' } } },
     digest: 'kind',
     createdAt: START,
   });
@@ -329,6 +332,51 @@ describe('a stream', () => {
       'only by its next observation'
     );
   });
+
+  test('says since when it moved, until a sweep settles it', async () => {
+    const stream = await openStream({ movedAt: START });
+    expect((await stream.reload()).movedAt).toBeNull();
+    await expect(stream.update({ movedAt: START })).rejects.toThrow(
+      'only by its next observation'
+    );
+    await observe(await stream.reload(), 1);
+    const { movedAt } = await stream.reload();
+    expect(movedAt).toEqual(expect.any(Date));
+    await observe(stream, 2);
+    expect(await stream.reload()).toMatchObject({ lastSeq: 2, movedAt });
+
+    for (const change of [
+      { movedAt: START },
+      { movedAt: null, subject: 'other' },
+    ]) {
+      await expect(stream.update(change)).rejects.toThrow(
+        'only by its next observation'
+      );
+      await stream.reload();
+    }
+    await stream.update({ movedAt: null });
+    expect(await stream.reload()).toMatchObject({ lastSeq: 2, movedAt: null });
+    await observe(stream, 3);
+    expect((await stream.reload()).movedAt).toEqual(expect.any(Date));
+  });
+});
+
+test('a stream still moves once a release without `moved_at` is back', async () => {
+  const stream = await openStream();
+  const { sequelize } = stream;
+  const [[{ body }]] = (await sequelize.query(
+    `SELECT pg_get_functiondef('observation_streams_follow'::regproc) AS body`
+  )) as unknown as [[{ body: string }]];
+  // What that release installs: `follow` alone, blind to the column.
+  await sequelize.query(`
+    CREATE OR REPLACE FUNCTION observation_streams_follow() RETURNS trigger
+    LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$`);
+  try {
+    await observe(stream, 1);
+  } finally {
+    await sequelize.query(body);
+  }
+  expect((await stream.reload()).movedAt).toEqual(expect.any(Date));
 });
 
 describe('a stop', () => {
@@ -389,25 +437,37 @@ describe('a row starts', () => {
   test('at rest, whatever its creator says of a supervision', async () => {
     const supervision = await openSupervision({
       generation: 7,
+      status: 'OK',
+      changedGeneration: 7,
       lastEvaluatedAt: later(9),
       lastActionGeneration: 7,
       lastSettleGeneration: 7,
+      actionUntil: later(9),
+      reviewGeneration: 7,
+      stuckGeneration: 7,
       held: true,
       nextWakeAt: later(9),
       seenByClock: { stream: 7 },
+      seenCount: 7,
       closedAt: later(9),
       wakeAttemptedAt: later(9),
     });
 
     expect(await supervision.reload()).toMatchObject({
       generation: 0,
+      status: null,
+      changedGeneration: 0,
       lastEvaluatedAt: new Date(START),
       lastActionGeneration: null,
       lastSettleGeneration: null,
+      actionUntil: null,
+      reviewGeneration: null,
+      stuckGeneration: null,
       held: false,
       nextWakeAt: new Date(START),
       closedAt: null,
       wakeAttemptedAt: null,
+      seenCount: 0,
       head: 'genesis',
     });
     expect(supervision.seenByClock).toEqual({});
@@ -547,6 +607,19 @@ describe('a supervision follows its records', () => {
     });
   });
 
+  test('in what it decided last, and when its memory last changed', async () => {
+    const supervision = await openSupervision({
+      memory: { state: 'idle', count: 1 },
+    });
+    await append(supervision, { memory: { count: 1, state: 'idle' } });
+    expect(supervision).toMatchObject({ status: 'WAIT', changedGeneration: 0 });
+
+    const memory = { state: 'idle', count: 2 };
+    await append(supervision, { status: 'ACT', memory });
+    await append(supervision, { status: 'HELD', memory });
+    expect(supervision).toMatchObject({ status: 'HELD', changedGeneration: 2 });
+  });
+
   test.each<[string, Row]>([
     ['skips a generation', { generation: 3 }],
     ['repeats a generation', { generation: 1 }],
@@ -604,6 +677,9 @@ describe('a supervision follows its records', () => {
     { nextWakeAt: null },
     { closedAt: later(1) },
     { held: true },
+    { actionUntil: later(1) },
+    { reviewGeneration: 1 },
+    { stuckGeneration: 1 },
     { generation: 1 },
     { wakeAttemptedAt: later(1), head: 'other' },
   ])('and nobody else writes %j', async (change) => {
@@ -658,7 +734,25 @@ describe('what wakes a supervision', () => {
 
     await append(supervision, { wakeAt: later(100), seen: { stream: 1 } });
     expect(supervision.nextWakeAt).toEqual(new Date(later(100)));
-    expect(supervision.seenByClock).toEqual({ stream: 1 });
+    expect(supervision).toMatchObject({
+      seenByClock: { stream: 1 },
+      seenCount: 1,
+    });
+  });
+
+  test('nothing does where the kind has no clock', async () => {
+    const { id } = await models.SupervisionKindVersion.create({
+      projectId,
+      key: 'restock',
+      version: 2,
+      content: { events: { note: { class: 'actor' } } },
+      digest: 'kind',
+      createdAt: START,
+    });
+    const supervision = await openSupervision({ kindVersionId: id });
+    expect(supervision.nextWakeAt).toBeNull();
+    await append(supervision, { ...actor, wakeAt: null });
+    expect(supervision.nextWakeAt).toBeNull();
   });
 
   test('an actor brings it forward and never puts it off', async () => {
@@ -705,6 +799,89 @@ describe('what wakes a supervision', () => {
     expect(supervision.held).toBe(true);
     await append(supervision);
     expect(supervision.held).toBe(false);
+  });
+});
+
+describe('an action is to be done', () => {
+  const ordered = { state: 'ordered', entered_at: later(1), open_action: 1 };
+  const act = { acts: true, actionUntil: later(9), memory: ordered };
+
+  test('while the supervision stays where the action left it', async () => {
+    const supervision = await append(await openSupervision(), act);
+    expect(supervision.actionUntil).toEqual(new Date(later(9)));
+
+    await append(supervision, { memory: { ...ordered, tries: 2 } });
+    expect(supervision.actionUntil).toEqual(new Date(later(9)));
+  });
+
+  test.each([
+    { ...ordered, state: 'review' },
+    { ...ordered, entered_at: later(2) },
+    { ...ordered, open_action: 0 },
+  ])('and not once it is at %j', async (memory) => {
+    const supervision = await append(await openSupervision(), act);
+
+    expect((await append(supervision, { memory })).actionUntil).toBeNull();
+  });
+});
+
+describe('a person is needed', () => {
+  const FAILED = { status: 'CONTROL_INVALID' };
+  const actor = { eventId: 'actor' };
+  const inReview = { state: 'review', entered_at: later(1) };
+  const asked = { status: 'REVIEW', memory: inReview };
+
+  const review = async () => {
+    const supervision = await append(await openSupervision(), asked);
+    expect(supervision.reviewGeneration).toBe(1);
+    return supervision;
+  };
+
+  test('from a review on, whatever says only to wait', async () => {
+    const supervision = await review();
+    for (const status of ['WAIT', 'HELD', 'CONTROL_INVALID']) {
+      await append(supervision, { status, memory: inReview });
+      expect(supervision.reviewGeneration).toBe(1);
+    }
+    await append(supervision, asked);
+    expect(supervision.reviewGeneration).toBe(5);
+  });
+
+  test.each<[string, Row]>([
+    ['something else is decided', { status: 'OK', memory: inReview }],
+    ['it waits somewhere else', { memory: { state: 'judging' } }],
+    ['it is closed', { status: 'CLOSED', memory: inReview, type: 'close' }],
+  ])('until %s', async (_, row) => {
+    const supervision = await append(await review(), { ...actor, ...row });
+
+    expect(supervision.reviewGeneration).toBeNull();
+  });
+
+  test('while the clock cannot decide, since the first time', async () => {
+    const supervision = await append(await openSupervision());
+    await append(supervision, { ...actor, ...FAILED });
+    expect(supervision.stuckGeneration).toBeNull();
+
+    await append(supervision, FAILED);
+    await append(supervision, FAILED);
+    await append(supervision, { eventId: 'other' });
+    expect(supervision.stuckGeneration).toBe(3);
+
+    await append(supervision, { status: 'HELD' });
+    await append(supervision, { status: 'HELD' });
+    expect(supervision.stuckGeneration).toBe(6);
+
+    await append(supervision, FAILED);
+    expect(supervision.stuckGeneration).toBe(8);
+    await append(supervision);
+    expect(supervision.stuckGeneration).toBeNull();
+  });
+
+  test('and not once it is closed', async () => {
+    const supervision = await append(await openSupervision(), FAILED);
+    const end = { ...actor, type: 'close', status: 'CLOSED' };
+
+    expect((await append(supervision, end)).stuckGeneration).toBeNull();
   });
 });
 

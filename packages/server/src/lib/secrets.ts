@@ -97,6 +97,7 @@ export const listSecrets = async (args: {
     filters: { projectIds: args.projectIds },
     where: projectScopeWhere({ projectIds: args.projectIds }),
     order: [['createdAt', 'ASC']],
+    model: db.Secret,
     query: ({ where, limit, order }) => {
       return db.Secret.findAll({
         where,

@@ -21,6 +21,7 @@ import { startOrchestrationScheduler } from './lib/orchestrationScheduler';
 import { startOrchestrationWorker } from './lib/orchestrationWorker';
 import { startQueueWorker } from './lib/queues';
 import { applyServerTimeouts } from './lib/serverTimeouts';
+import { startSupervisionClock } from './lib/supervisionClock';
 import { startTasksScheduler } from './lib/tasksScheduler';
 import { startTriggerScheduler } from './lib/triggerScheduler';
 import { backfillUsageRenames } from './lib/usageRenameBackfill';
@@ -76,6 +77,8 @@ const startServer = async () => {
     // Settles decisions a restart left unsettled, and expires those past
     // `expires_at`, resuming the work an approval held.
     startDecisionsScheduler();
+    // Decides again each supervision whose time came or whose readings moved.
+    startSupervisionClock();
     // Fails generations whose process stopped renewing their lease.
     startGenerationSweepScheduler();
     // Start the audit-log retention sweep so entries older than

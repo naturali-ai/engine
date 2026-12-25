@@ -8,6 +8,7 @@ import { hashApiKey } from './apiKeyVerifier';
 import { carriedPolicyIds } from './attachedPolicies';
 import { credentialNarrowed } from './authorizationDenial';
 import { paginatedList } from './pagination';
+import { findGrantsOutsidePolicies } from './policyBoundary';
 import { generateSecretValue } from './secrets';
 import { bindingRoot, resourceSrn } from './srnNames';
 import { assertWriterHolds, type Writer } from './writerRule';
@@ -56,92 +57,55 @@ const mapApiKeyWithAssociations = (apiKey: ApiKeyWithAssociations) => {
     project_id: apiKey.project?.publicId ?? null,
     organization_id: apiKey.organization?.publicId ?? null,
     policy_ids: apiKey.policyIds,
+    service: apiKey.service,
+    trusted_issuer: apiKey.trustedIssuer === true,
   };
 };
 
-/**
- * Whether a key write may store `requestedPolicyIds` when the caller is itself
- * an API key narrowed by `keyPolicyIds`: only a non-empty subset of that
- * boundary, so a narrowed key never writes a key wider than itself. An omitted
- * list inherits the boundary when `inheritWhenOmitted` (create) and stays
- * unchanged otherwise (update).
- */
-const resolveKeyPolicyBoundary = (args: {
-  keyPolicyIds: string[] | undefined;
-  requestedPolicyIds: string[] | undefined;
-  inheritWhenOmitted: boolean;
-}): { allowed: boolean; policyIds: string[] | undefined } => {
-  const { keyPolicyIds, requestedPolicyIds } = args;
-  if (
-    !keyPolicyIds ||
-    carriedPolicyIds({ carrier: 'apiKey', policyIds: keyPolicyIds }) === null
-  ) {
-    return { allowed: true, policyIds: requestedPolicyIds };
-  }
-  if (requestedPolicyIds === undefined) {
-    return {
-      allowed: true,
-      policyIds: args.inheritWhenOmitted ? keyPolicyIds : undefined,
-    };
-  }
-  const allowed =
-    requestedPolicyIds.length > 0 &&
-    requestedPolicyIds.every((id) => {
-      return keyPolicyIds.includes(id);
-    });
-  log(
-    'resolveKeyPolicyBoundary: allowed=%s requested=%o',
-    allowed,
-    requestedPolicyIds
-  );
-  return { allowed, policyIds: requestedPolicyIds };
+const projectPublicIdOf = async (
+  projectId: number | null
+): Promise<string | null> => {
+  if (projectId === null) return null;
+  const project = await db.Project.findByPk(projectId, {
+    attributes: ['publicId'],
+    rejectOnEmpty: true,
+  });
+  return project.publicId as string;
 };
 
-/**
- * `policyIds` once the writer is shown to hold them; `undefined` when the
- * write omits them.
- */
-export const heldKeyPolicyIds = async (args: {
+type KeyPoliciesWrite = {
+  /** The request holds less than its key's own grant. */
+  narrowed: boolean;
+  /** The `policy_ids` of the key writing, when a key does. */
+  keyPolicyIds: string[] | undefined;
   policyIds: string[] | undefined;
   writer: Writer;
   projectId: number | null;
   /** An organization key's organization, whose own policies it may carry. */
   organizationId: number | null;
-}): Promise<string[] | undefined> => {
-  if (args.policyIds === undefined) return undefined;
-  await assertWriterHolds({
-    carrier: 'apiKeys',
-    writer: args.writer,
-    projectId: args.projectId,
-    organizationId: args.organizationId,
-    carried: { policyIds: args.policyIds },
-  });
-  return args.policyIds;
+  /** A create inherits the caller's boundary; an update leaves the list as is. */
+  inheritWhenOmitted: boolean;
+  /** Runs before a refusal: no `isAllowed` call precedes it for the audit log. */
+  onRefused: () => void;
 };
 
 /**
- * The one boundary check every key write runs — `POST`/`PATCH /api-keys` and the
- * `api_key` formation module. Returns the `policy_ids` to store. A request
- * narrowed beyond its key's own `policy_ids` is refused outright
- * (`CREDENTIAL_NARROWED`): a key cannot carry that narrowing, so it would
- * outlive it. `onRefused` runs first: the refusal precedes any `isAllowed`
- * call, so the audit wrapper would otherwise never see it.
+ * The `policy_ids` a write made by a key narrowed by `keyPolicyIds` stores:
+ * policies its own cover, so a narrowed key never writes a wider one.
  */
-export const boundKeyPolicyIds = (args: {
-  narrowed: boolean;
-  keyPolicyIds: string[] | undefined;
-  requestedPolicyIds: string[] | undefined;
-  inheritWhenOmitted: boolean;
-  onRefused: () => void;
-}): string[] | undefined => {
-  if (args.narrowed) {
-    args.onRefused();
-    throw credentialNarrowed({ writing: 'an API key' });
+const policiesWithinKey = async (
+  args: KeyPoliciesWrite & { keyPolicyIds: string[] }
+): Promise<string[] | undefined> => {
+  const { keyPolicyIds, policyIds } = args;
+  if (policyIds === undefined) {
+    return args.inheritWhenOmitted ? keyPolicyIds : undefined;
   }
-
-  const boundary = resolveKeyPolicyBoundary(args);
-  if (boundary.allowed) return boundary.policyIds;
-
+  const ungranted = await findGrantsOutsidePolicies({
+    holderPolicyIds: keyPolicyIds,
+    policyIds,
+    projectPublicId: await projectPublicIdOf(args.projectId),
+  });
+  if (policyIds.length > 0 && ungranted.length === 0) return policyIds;
   args.onRefused();
   // Meta keys are snake_case to match the external REST contract.
   throw new DomainError(
@@ -149,10 +113,45 @@ export const boundKeyPolicyIds = (args: {
     'This API key is narrowed by policy_ids and cannot write a key outside ' +
       'that boundary.',
     {
-      key_policy_ids: args.keyPolicyIds ?? [],
-      requested_policy_ids: args.requestedPolicyIds ?? [],
+      key_policy_ids: keyPolicyIds,
+      requested_policy_ids: policyIds,
+      ungranted,
     }
   );
+};
+
+/**
+ * The one boundary check every key write runs — `POST`/`PATCH /api-keys` and the
+ * `api_key` formation module. Returns the `policy_ids` to store. A request
+ * narrowed beyond its key's own `policy_ids` is refused outright
+ * (`CREDENTIAL_NARROWED`): a key cannot carry that narrowing, so it would
+ * outlive it.
+ */
+export const boundKeyPolicyIds = async (
+  args: KeyPoliciesWrite
+): Promise<string[] | undefined> => {
+  const { keyPolicyIds, policyIds } = args;
+  log('boundKeyPolicyIds: key=%o requested=%o', keyPolicyIds, policyIds);
+  if (policyIds !== undefined) {
+    await assertWriterHolds({
+      carrier: 'apiKeys',
+      writer: args.writer,
+      projectId: args.projectId,
+      organizationId: args.organizationId,
+      carried: { policyIds },
+    });
+  }
+  if (args.narrowed) {
+    args.onRefused();
+    throw credentialNarrowed({ writing: 'an API key' });
+  }
+  if (
+    !keyPolicyIds ||
+    carriedPolicyIds({ carrier: 'apiKey', policyIds: keyPolicyIds }) === null
+  ) {
+    return policyIds;
+  }
+  return policiesWithinKey({ ...args, keyPolicyIds });
 };
 
 /** The id of the project a key create names; `null` for an unscoped key. */
@@ -167,6 +166,9 @@ export const resolveKeyProjectId = async (
   return project.id as number;
 };
 
+/** Who the operator says is behind a key. Omitted, it stays as it is. */
+export type KeyVouch = { service?: string | null; trustedIssuer?: boolean };
+
 export const createApiKey = async (args: {
   userId: number;
   name: string;
@@ -175,6 +177,7 @@ export const createApiKey = async (args: {
   /** An organization key acts in its organization alone; it has no project. */
   organizationId?: number | null;
   policyIds?: string[];
+  vouch?: KeyVouch;
 }) => {
   const random = generateSecretValue();
   const key = `${API_KEY_RAW_PREFIX}${random}`;
@@ -186,6 +189,7 @@ export const createApiKey = async (args: {
     projectId: args.projectId ?? null,
     organizationId: args.organizationId ?? null,
     policyIds: args.policyIds ?? [],
+    ...args.vouch,
     keyPrefix,
     keyHashSha256: hashApiKey({ rawKey: key }),
   });
@@ -221,6 +225,7 @@ export const updateApiKey = async (args: {
   id: string;
   name?: string;
   policyIds?: string[];
+  vouch?: KeyVouch;
 }) => {
   const apiKey = await db.ApiKey.findOne({
     where: { publicId: args.id },
@@ -230,7 +235,7 @@ export const updateApiKey = async (args: {
     return null;
   }
 
-  const updates: Record<string, unknown> = {};
+  const updates: Record<string, unknown> = { ...args.vouch };
   if (args.name !== undefined) updates.name = args.name;
   if (args.policyIds !== undefined) updates.policyIds = args.policyIds;
 
@@ -312,6 +317,7 @@ export const listApiKeys = async (args: ListApiKeysArgs) => {
     },
     where: conditions.length > 0 ? { [Op.and]: conditions } : undefined,
     order: [['createdAt', 'DESC']],
+    model: db.ApiKey,
     query: ({ where: pageWhere, limit, order }) => {
       return db.ApiKey.findAll({
         where: pageWhere,

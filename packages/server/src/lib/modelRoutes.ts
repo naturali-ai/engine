@@ -241,6 +241,7 @@ export const listModelRoutes = async (args: {
     },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.ModelRoute,
     query: ({ where: pageWhere, limit, order }) => {
       return db.ModelRoute.findAll({
         where: pageWhere,

@@ -70,7 +70,7 @@ It answers `201 { "token", "jti", "expires_at" }`; `jti` is the id the audit log
 - Every request is checked against the key's grant **as it stands at that request** ∩ the bound: an `Allow` beyond the key grants nothing, and a permission removed from the key, or the key deleted, leaves every live token too.
 - Work the token starts keeps the bound after the token expires: a generation (its tool calls, approvals and `tool-outputs` continuations), a session turn, a task dispatch, an orchestration run, a playbook version and a manual trigger fire. `policy_ids` are re-read by id; an inline `policy` is kept as a snapshot.
 - Only an API key scoped to a project issues one, or an [organization key](./organizations.md#organization-keys) naming `project_id`, a project of its organization: the token acts in that one project. A user login, an unscoped key, a project-scoped token (OAuth or IAM) and a request carrying `On-Behalf-Of` get `403 IAM_TOKEN_ISSUER_NOT_ALLOWED`. A token never creates an API key (`403 CREDENTIAL_NARROWED`).
-- Records name the issuing key as the principal; `principal` is opaque, grants nothing, and is recorded with the token's `jti` under `detail.iam_token` on every [audit log](./audit-log.md) entry the token makes, and as [`acts_for`](./audit-log.md#acting-for-a-principal) on every record naming who acted that the token writes.
+- Records name the issuing key as the principal; `principal` is opaque, grants nothing, says who is acting only to [supervisions and observations](./api-keys.md#who-is-behind-a-key) and only from a trusted issuer, and is recorded with the token's `jti` under `detail.iam_token` on every [audit log](./audit-log.md) entry the token makes, and as [`acts_for`](./audit-log.md#acting-for-a-principal) on every record naming who acted that the token writes.
 - An `mcp` tool called on the token, or by work it starts, carries the bound and `principal` encrypted in its [assertion](./tools.md#tool-assertions), and, when the tool sets [`mcp.forward_principal`](./tools.md#tool-assertions), `principal` signed in the clear as its `acts_for` claim; a tool server calling back with that assertion in [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) is capped by them, and the records it writes serve `principal` as [`acts_for`](./audit-log.md#acting-for-a-principal).
 - A request on the token may itself carry [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call) of a call made in the token's project: it is held to the token's bound ∩ the assertion's authority, and so is work it starts.
 
@@ -337,6 +337,23 @@ A resource that acts after the write that made it does no more than whoever writ
 | sends a secret       | `secrets:UseSecret` on it                                                                                                                                                                         | `403 FORBIDDEN`             |
 
 For `policy_ids`, a conditioned `Deny` in the [organization](./organizations.md)'s attached policies withholds no grant: those policies cap every check the resource's work makes, which decides the condition then; an unconditioned one does. An `ACTION_NOT_HELD` refused by a `Deny` carrying a [`denial`](#denial-codes) answers that denial instead. A version restore or a release is an edit. A deployment's own resource deployed through a formation is checked by the runtime from its registration (`writer`, see [Formations](./formations.md#what-a-write-performs)); written through the deployment's own routes, the deployment asks the same of its writer with [`POST /api/v1/iam/check`](/docs/api/iam/check-iam-permission), from the same declaration, and records the policies it carries.
+
+#### Keys a deployment keeps
+
+A deployment that narrows keys of its own by `policy_ids` asks, before a narrowed key writes another, whether its policies cover the ones given, with [`POST /api/v1/iam/policy-coverage`](/docs/api/iam/check-iam-policy-coverage), the comparison an [API key](./api-keys.md#a-narrowed-key-stays-inside-its-boundary) write runs:
+
+```json
+{
+  "holder_policy_ids": ["pol_V1StGXR8Z5jdHi6B"],
+  "policy_ids": ["pol_7Zq2mXc9LkRt4bNw"],
+  "project_id": "proj_V1StGXR8Z5jdHi6B"
+}
+```
+
+- The answer is `200 { "covered": true | false, "ungranted": [...] }`, never `403` for a gap; `ungranted` names each grant the holder lacks (`policy_id`, `statement`, `action`, `resource`).
+- A `Deny` of the holder that meets a grant leaves it ungranted unless `policy_ids` name that policy too.
+- `project_id` is where the given policies act; omitted, every project, where a project policy of the holder covers its own project only. It is not looked up.
+- The caller needs `policies:GetPolicy` on every policy named; one it may not read is `404`. An empty list is `400 VALIDATION_FAILED`.
 
 #### Policies a deployment's own resource carries
 

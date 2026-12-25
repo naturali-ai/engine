@@ -1,0 +1,153 @@
+import createDebug from 'debug';
+
+import { db } from '../db';
+import { DomainError } from '../errors';
+import { loggableError } from './loggableError';
+import { createScheduler, createSweep, type Sweep } from './scheduler';
+import { claimDue, type Due, findDue, settleStreams } from './supervisionDue';
+import { wakeSupervision } from './supervisionEvents';
+import { loadSupervision } from './supervisions';
+import { createTurns } from './turns';
+
+/**
+ * Wakes what is due. It says only that somebody should look: what is due is
+ * asked again under the lock, so a wake lost, late or repeated decides nothing
+ * twice and leaves nothing behind.
+ */
+
+const log = createDebug('naturali-engine:supervisions');
+
+const BATCH_LIMIT = 500;
+const WAKES_PER_PROJECT = 4;
+const SIGNAL_EVERY_MS = 60_000;
+
+/** Failures printed between two lines. `failed` counts them all. */
+const PRINTED_FAILURES = 10;
+
+/** What needs nobody: the next round finds it if it is still due. */
+const PASSES = ['SUPERVISION_BUSY', 'RESOURCE_NOT_FOUND'];
+
+/** Half of the connections of the process, so requests keep the other half. */
+const wakeWorkers = (): number => {
+  const raw = Number(process.env.SUPERVISION_CLOCK_WORKERS);
+  if (Number.isInteger(raw) && raw > 0) return raw;
+  const { max = 0 } = db.sequelize.options.pool ?? {};
+  return Math.max(1, Math.floor(max / 2));
+};
+
+const turns = createTurns({ total: wakeWorkers, perKey: WAKES_PER_PROJECT });
+const inFlight = new Set<number>();
+
+let signalledAt = 0;
+let since = { woken: 0, failed: 0, slowest_ms: 0 };
+
+/**
+ * One line a minute, on standard output because `debug` is off in production.
+ * An alarm on its absence, outside the process, says that nothing wakes.
+ */
+const signal = (args: { due: Due[]; now: Date }): void => {
+  const at = args.now.getTime();
+  if (at - signalledAt < SIGNAL_EVERY_MS) return;
+  signalledAt = at;
+  const late = args.due.map(({ late_ms }) => {
+    return late_ms;
+  });
+  // eslint-disable-next-line no-console
+  console.log(
+    JSON.stringify({
+      event: 'supervision_clock',
+      ...since,
+      waiting: inFlight.size,
+      most_late_ms: Math.max(0, ...late),
+    })
+  );
+  since = { woken: 0, failed: 0, slowest_ms: 0 };
+};
+
+const reportFailed = (row: Due, error: unknown): void => {
+  since.failed += 1;
+  if (since.failed > PRINTED_FAILURES) return;
+
+  // eslint-disable-next-line no-console
+  console.error(
+    `supervision ${row.public_id} was not woken:`,
+    loggableError(error)
+  );
+};
+
+const wake = async (row: Due): Promise<void> => {
+  try {
+    const supervision = await loadSupervision(row.public_id);
+    if (await wakeSupervision({ supervision })) since.woken += 1;
+  } catch (error) {
+    if (error instanceof DomainError && PASSES.includes(error.code)) {
+      log('wake: id=%s left: %s', row.public_id, error.code);
+      return;
+    }
+    reportFailed(row, error);
+  }
+};
+
+/** One round. It signals only once the database answered all it asked. */
+export const wakeDueSupervisions = createSweep<Due>({
+  log,
+  name: 'wakeDueSupervisions',
+  inFlight,
+  batchLimit: BATCH_LIMIT,
+  findDue: async ({ now, limit }) => {
+    const started = performance.now();
+    await settleStreams();
+    const due = await findDue({ limit });
+    const took = Math.round(performance.now() - started);
+    since.slowest_ms = Math.max(since.slowest_ms, took);
+    signal({ due, now });
+    return due;
+  },
+  idOf: ({ id }) => {
+    return id;
+  },
+  // One that cannot be claimed leaves the rest of the round to go on.
+  claim: async ({ row }) => {
+    try {
+      return await claimDue(row);
+    } catch (error) {
+      reportFailed(row, error);
+      return false;
+    }
+  },
+  handle: ({ row }) => {
+    return turns.run(row.project_id, () => {
+      return wake(row);
+    });
+  },
+});
+
+/** By then its answer may never come: a connection can end in silence. */
+const GIVEN_UP_AFTER_MS = 60_000;
+
+let searchingSince = -Infinity;
+
+/** A search slower than the interval delays the next, until it is given up. */
+const oneAtATime: Sweep = async (args) => {
+  const at = performance.now();
+  if (at - searchingSince < GIVEN_UP_AFTER_MS) return 0;
+  searchingSince = at;
+  try {
+    return await wakeDueSupervisions(args);
+  } finally {
+    if (searchingSince === at) searchingSince = -Infinity;
+  }
+};
+
+const scheduler = createScheduler({
+  log,
+  defaultIntervalMs: 5000,
+  envVar: 'SUPERVISION_CLOCK_INTERVAL_MS',
+  disabledEnvVar: 'SUPERVISION_CLOCK_DISABLED',
+  sweeps: [oneAtATime],
+});
+
+/** Called once from `server.ts`. */
+export const startSupervisionClock = scheduler.start;
+
+export const stopSupervisionClock = scheduler.stop;

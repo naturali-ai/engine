@@ -286,6 +286,7 @@ export const listMemoryRules = async (args: {
     filters: { projectIds: args.projectIds, memoryStoreId: args.memoryStoreId },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.MemoryRule,
     query: ({ where: pageWhere, limit, order }) => {
       return db.MemoryRule.findAll({
         where: pageWhere,

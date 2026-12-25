@@ -201,6 +201,7 @@ export const listTools = async (args: {
     filters: { projectIds: args.projectIds, ids: args.ids },
     where,
     order: [['createdAt', 'DESC']],
+    model: db.Tool,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Tool.findAll({
         where: pageWhere,

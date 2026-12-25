@@ -56,6 +56,7 @@ export const getTaskHistory = async (args: {
     filters: { id: args.id },
     where: { taskId: task.id as number },
     order: [['createdAt', 'ASC']],
+    model: db.TaskTransition,
     query: ({ where, limit, order }) => {
       return db.TaskTransition.findAll({ where, limit, order });
     },

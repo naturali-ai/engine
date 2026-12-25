@@ -206,10 +206,10 @@ describe('MemoryStoreTags', () => {
       expect(patch.body).toEqual({ source: 'manual', role: 'agent' });
     });
 
-    test('PATCH rejects an array body', async () => {
+    test.each([[['a']], [[]]])('PATCH rejects the list %j', async (body) => {
       const response = await authenticatedTestClient(userToken)
         .patch(`/api/v1/memories/${entryId}/tags`)
-        .send(['a']);
+        .send(body);
 
       expect(response.status).toBe(400);
       expect(response.body.error.code).toBe('VALIDATION_FAILED');

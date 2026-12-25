@@ -12,9 +12,24 @@ export type ValidationProblem = {
   message: string;
 };
 
+/** What the control core found wrong, as `meta.problems` lists it. */
+export const controlProblems = (
+  problems: { code: string; at: string; message: string }[]
+): ValidationProblem[] => {
+  return problems.map(({ code, at, message }) => {
+    return {
+      code: code.toUpperCase() as Uppercase<string>,
+      path: at,
+      message,
+    };
+  });
+};
+
 type ValidationFailureCode =
+  | 'KIND_INVALID'
   | 'ORCHESTRATION_VALIDATION_FAILED'
   | 'PLAYBOOK_VALIDATION_FAILED'
+  | 'SUPERVISION_CONFIG_INVALID'
   | 'VALIDATION_FAILED'
   | 'WORKFLOW_VALIDATION_FAILED';
 

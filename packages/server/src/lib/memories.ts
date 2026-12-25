@@ -209,6 +209,7 @@ export const listMemories = async (args: {
     },
     where,
     order: [['createdAt', 'ASC']],
+    model: db.Memory,
     query: ({ where: pageWhere, limit, order }) => {
       return db.Memory.findAll({
         where: pageWhere,

@@ -47,9 +47,7 @@ describe('audit-log commands', () => {
 
     const printed = String(logSpy.mock.calls.at(-1)?.[0]);
     // Each line must survive as parseable JSON — the whole point of NDJSON.
-    const lines = printed.split('\n').filter((line) => {
-      return line.trim().length > 0;
-    });
+    const lines = printed.split('\n');
     expect(lines).toHaveLength(2);
     expect(JSON.parse(lines[0]).id).toBe('audit_1');
     expect(JSON.parse(lines[1]).action).toBe('secrets:DeleteSecret');

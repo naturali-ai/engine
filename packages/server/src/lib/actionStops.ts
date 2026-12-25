@@ -1,0 +1,178 @@
+import type { Sender } from '@naturali/control';
+import { Op } from '@ttoss/postgresdb';
+import createDebug from 'debug';
+
+import { db } from '../db';
+import { DomainError, notFound } from '../errors';
+import { lockForTransaction, tryShareForTransaction } from './advisoryLocks';
+import { databaseNow } from './databaseTime';
+import type { Transaction } from './dbTransaction';
+import { type Page, paginatedList } from './pagination';
+import { holdProject, type ProjectRef } from './projectHold';
+import { type ProjectScope, projectScopeWhere } from './projectScope';
+import { rowSrn } from './srnNames';
+
+/**
+ * The stops of a project. A decision reads the active one under the shared
+ * lock, and a stop takes the exclusive one, so none acts after it answers.
+ */
+
+const log = createDebug('naturali-engine:supervisions');
+
+type StopRow = InstanceType<(typeof db)['ActionStop']>;
+
+const include = () => {
+  return [{ model: db.Project, as: 'project' }];
+};
+
+const mapStop = (row: StopRow) => {
+  return {
+    id: row.publicId,
+    srn: rowSrn({ type: 'action_stop', row }),
+    project_id: row.project.publicId,
+    reason: row.reason,
+    created_by: row.createdBy as Sender,
+    created_at: row.createdAt,
+    released_by: row.releasedBy as Sender | null,
+    released_at: row.releasedAt,
+  };
+};
+
+export type MappedStop = ReturnType<typeof mapStop>;
+
+export const actionStopNotFound = (id: string) => {
+  return notFound({ noun: 'Action stop', id });
+};
+
+export const getActionStop = async (args: {
+  id: string;
+}): Promise<MappedStop> => {
+  const row = await db.ActionStop.findOne({
+    where: { publicId: args.id },
+    include: include(),
+  });
+  if (!row) throw actionStopNotFound(args.id);
+  return mapStop(row);
+};
+
+export const listActionStops = async (args: {
+  projectIds: ProjectScope;
+  limit?: number;
+  cursor?: string;
+}): Promise<Page<MappedStop>> => {
+  const { projectIds, limit, cursor } = args;
+  log('listActionStops: projects=%o', projectIds);
+  return paginatedList({
+    limit,
+    cursor,
+    filters: { projectIds },
+    where: projectScopeWhere({ projectIds }),
+    order: [['createdAt', 'DESC']],
+    model: db.ActionStop,
+    query: ({ where, limit: rows, order }) => {
+      return db.ActionStop.findAll({
+        where,
+        include: include(),
+        order,
+        limit: rows,
+      });
+    },
+    map: mapStop,
+  });
+};
+
+/**
+ * Never before what was decided, even where the clock went back: a stop ends
+ * every action decided until it, and a release brings none back.
+ */
+const stopTime = async (args: {
+  projectId: number;
+  transaction: Transaction;
+}): Promise<Date> => {
+  const { projectId, transaction } = args;
+  const now = await databaseNow(transaction);
+  const last = await db.Supervision.findOne({
+    where: { projectId, lastEvaluatedAt: { [Op.gt]: now } },
+    order: [['lastEvaluatedAt', 'DESC']],
+    transaction,
+  });
+  return last ? last.lastEvaluatedAt : now;
+};
+
+export const stopActions = async (
+  args: ProjectRef & { reason: string; sender: Sender }
+): Promise<MappedStop> => {
+  const { projectId, reason, sender } = args;
+  log('stopActions: projectId=%d', projectId);
+  const id = await db.sequelize.transaction(async (transaction) => {
+    await holdProject({ ...args, transaction });
+    await lockForTransaction({
+      sequelize: db.sequelize,
+      transaction,
+      namespace: 'actionStop',
+      id: projectId,
+    });
+    const createdAt = await stopTime({ projectId, transaction });
+    const { publicId } = await db.ActionStop.create(
+      { projectId, reason, createdBy: sender, createdAt },
+      { transaction }
+    );
+    return publicId;
+  });
+  return getActionStop({ id });
+};
+
+/** Once: a stop already released stays as its first release left it. */
+export const releaseStop = async (args: {
+  id: string;
+  sender: Sender;
+}): Promise<MappedStop> => {
+  const { id, sender } = args;
+  if (sender.kind !== 'human') {
+    throw new DomainError(
+      'SUPERVISION_ROLE_FORBIDDEN',
+      'Only a person signed in as themselves releases a stop.'
+    );
+  }
+  log('releaseStop: id=%s', id);
+  await db.sequelize.transaction(async (transaction) => {
+    await db.ActionStop.update(
+      { releasedBy: sender, releasedAt: await databaseNow(transaction) },
+      { where: { publicId: id, releasedAt: null }, transaction }
+    );
+  });
+  return getActionStop({ id });
+};
+
+/** The active stop the transaction sees, or null. */
+export const activeStop = async (args: {
+  projectId: number;
+  transaction: Transaction;
+}): Promise<{ id: string } | null> => {
+  const { projectId, transaction } = args;
+  const row = await db.ActionStop.findOne({
+    where: { projectId, releasedAt: null },
+    order: [['id', 'ASC']],
+    transaction,
+  });
+  return row && { id: row.publicId };
+};
+
+/**
+ * An active stop, or null, that no other can precede until the transaction
+ * ends. False at once while one is being made: who decides never waits.
+ */
+export const readStop = async (args: {
+  projectId: number;
+  transaction: Transaction;
+}): Promise<{ id: string } | null | false> => {
+  const { projectId, transaction } = args;
+  const held = await tryShareForTransaction({
+    sequelize: db.sequelize,
+    transaction,
+    namespace: 'actionStop',
+    id: projectId,
+  });
+  if (!held) return false;
+  return activeStop({ projectId, transaction });
+};

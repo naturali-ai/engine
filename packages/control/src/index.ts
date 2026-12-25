@@ -1,5 +1,5 @@
 export { audit, type AuditVerdict } from './audit/audit';
-export type { AuditEntry, AuditHeader } from './audit/entry';
+export type { AuditEntry, AuditHeader, StoredObservation } from './audit/entry';
 export { commit, digest, genesis, requestDigest } from './digest';
 export {
   checkExpression,
@@ -16,6 +16,7 @@ export {
   type JsonValue,
 } from './json';
 export { authorize, type Principal } from './kind/authorize';
+export { clockOf } from './kind/clock';
 export { type ConfigProblem, validateConfig } from './kind/config';
 export type { KindProblem } from './kind/problem';
 export type { Kind } from './kind/types';
@@ -25,6 +26,7 @@ export {
   digestObservation,
   type ObservationBody,
 } from './supervision/commitments';
+export { dueAt } from './supervision/decide';
 export { inputQueries, type InputQuery } from './supervision/inputs';
 export {
   recordDigest,

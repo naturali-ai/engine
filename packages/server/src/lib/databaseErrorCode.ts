@@ -10,3 +10,8 @@ export const errorCodeOf = (error: unknown): string | undefined => {
   }
   return undefined;
 };
+
+/** Postgres' `lock_not_available`: `NOWAIT`, or a `lock_timeout` that ended. */
+export const isLockNotAvailable = (error: unknown): boolean => {
+  return errorCodeOf(error) === '55P03';
+};
