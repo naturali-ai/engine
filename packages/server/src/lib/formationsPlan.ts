@@ -95,6 +95,7 @@ const planDeclaredChanges = (args: {
               formation: deployedFormation,
               logicalId,
               physicalIds: existingMap,
+              projectPublicId,
             })
           : undefined,
       });

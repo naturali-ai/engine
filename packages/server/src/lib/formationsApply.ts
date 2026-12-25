@@ -174,6 +174,7 @@ const runResourceChanges = async (args: {
   srnOf: FormationSrnOf;
   events: FormationEvent[];
   projectId: number;
+  projectPublicId: string;
   actor: FormationActor;
   formationId: number;
   formation: InstanceType<(typeof db)['Formation']>;
@@ -207,6 +208,7 @@ const runResourceChanges = async (args: {
           formation: args.formation,
           logicalId,
           physicalIds: deployedIds,
+          projectPublicId: args.projectPublicId,
         }),
       });
       if (change) applied.push(change);
@@ -363,6 +365,7 @@ export const applyFormationTemplate = async (args: {
     srnOf,
     events,
     projectId: args.projectId,
+    projectPublicId,
     actor: args.actor,
     formationId,
     formation,

@@ -163,6 +163,7 @@ export const findUnchangedResources = async (args: {
         formation,
         logicalId,
         physicalIds: resolvedIds,
+        projectPublicId,
       }),
     });
     if (!changed) unchanged.add(logicalId);
