@@ -206,7 +206,7 @@ beforeEach(async () => {
     projectId,
     key: 'restock',
     version: 1,
-    content: {},
+    content: { events: { tick: { class: 'clock' } } },
     digest: 'kind',
     createdAt: START,
   });
@@ -389,6 +389,8 @@ describe('a row starts', () => {
   test('at rest, whatever its creator says of a supervision', async () => {
     const supervision = await openSupervision({
       generation: 7,
+      status: 'OK',
+      changedGeneration: 7,
       lastEvaluatedAt: later(9),
       lastActionGeneration: 7,
       lastSettleGeneration: 7,
@@ -401,6 +403,8 @@ describe('a row starts', () => {
 
     expect(await supervision.reload()).toMatchObject({
       generation: 0,
+      status: null,
+      changedGeneration: 0,
       lastEvaluatedAt: new Date(START),
       lastActionGeneration: null,
       lastSettleGeneration: null,
@@ -547,6 +551,19 @@ describe('a supervision follows its records', () => {
     });
   });
 
+  test('in what it decided last, and when its memory last changed', async () => {
+    const supervision = await openSupervision({
+      memory: { state: 'idle', count: 1 },
+    });
+    await append(supervision, { memory: { count: 1, state: 'idle' } });
+    expect(supervision).toMatchObject({ status: 'WAIT', changedGeneration: 0 });
+
+    const memory = { state: 'idle', count: 2 };
+    await append(supervision, { status: 'ACT', memory });
+    await append(supervision, { status: 'HELD', memory });
+    expect(supervision).toMatchObject({ status: 'HELD', changedGeneration: 2 });
+  });
+
   test.each<[string, Row]>([
     ['skips a generation', { generation: 3 }],
     ['repeats a generation', { generation: 1 }],
@@ -659,6 +676,21 @@ describe('what wakes a supervision', () => {
     await append(supervision, { wakeAt: later(100), seen: { stream: 1 } });
     expect(supervision.nextWakeAt).toEqual(new Date(later(100)));
     expect(supervision.seenByClock).toEqual({ stream: 1 });
+  });
+
+  test('nothing does where the kind has no clock', async () => {
+    const { id } = await models.SupervisionKindVersion.create({
+      projectId,
+      key: 'restock',
+      version: 2,
+      content: { events: { note: { class: 'actor' } } },
+      digest: 'kind',
+      createdAt: START,
+    });
+    const supervision = await openSupervision({ kindVersionId: id });
+    expect(supervision.nextWakeAt).toBeNull();
+    await append(supervision, { ...actor, wakeAt: null });
+    expect(supervision.nextWakeAt).toBeNull();
   });
 
   test('an actor brings it forward and never puts it off', async () => {

@@ -1145,6 +1145,71 @@ export const ERROR_CODES = {
     description:
       'The playbook definition is invalid: a duplicate node or input, an input reading a missing node or field, an executor on a node that may not have one or missing from one that must, transformations on a non-final node, two transformations of one name on a node, a cycle, or an upstream that is declared twice, names no playbook of the project, reads the playbook back, or lacks the node or field pulled from it. `meta.problems` lists every one.',
   },
+  KIND_INVALID: {
+    httpStatus: 422,
+    description:
+      'The kind was not published: `meta.problems` lists every reason as `{ code, path, message }`, where `path` is a JSON Pointer in `content`.',
+  },
+  KIND_VERSION_EXISTS: {
+    httpStatus: 409,
+    description:
+      'The project already published this `version` of the kind `key` with another content. `meta.kind_id` names it. A version never changes.',
+  },
+  SUPERVISION_BUSY: {
+    httpStatus: 409,
+    description:
+      'Another event of the supervision, or a stop of the project, is being written. Nothing was recorded. `meta.retry_after_ms` says when to send the same event again.',
+  },
+  SUPERVISION_CLOCK_REGRESSED: {
+    httpStatus: 409,
+    description:
+      'The clock of the database is before the last decision of the supervision, which `meta.last_evaluated_at` gives. Nothing was recorded.',
+  },
+  SUPERVISION_CLOSED: {
+    httpStatus: 409,
+    description:
+      'The supervision is closed and takes no other event. Nothing was recorded.',
+  },
+  SUPERVISION_CONFIG_INVALID: {
+    httpStatus: 422,
+    description:
+      'The kind does not accept the config: `meta.problems` lists every reason as `{ code, path, message }`, where `path` is a JSON Pointer. Nothing was created.',
+  },
+  SUPERVISION_EVENT_REUSED: {
+    httpStatus: 409,
+    description:
+      'The supervision already recorded an event of this `id` from another request: another type, another input or another sender. Nothing was recorded.',
+  },
+  SUPERVISION_INTERVENTION_OPEN: {
+    httpStatus: 409,
+    description:
+      'The supervision has an open action, so it cannot be closed. Nothing was recorded.',
+  },
+  SUPERVISION_READERS_EXCEEDED: {
+    httpStatus: 422,
+    description:
+      'Too many open supervisions of the project already read one of the observations this one would, which `meta.subject` and `meta.name` give. Nothing was created.',
+  },
+  SUPERVISION_ROLE_FORBIDDEN: {
+    httpStatus: 403,
+    description:
+      'The caller has the permission but not the role: the config of the supervision does not bind it to one that sends this event or creates the supervision, or only a person may do it. Nothing was recorded.',
+  },
+  SUPERVISION_ROLE_OVERLAP: {
+    httpStatus: 422,
+    description:
+      'The config gives one identity two roles that must be of different ones, by two credentials too: who observes neither acts nor arranges, and who arranges neither executes nor proposes unattended. `meta.roles` names them. Nothing was created.',
+  },
+  SUPERVISION_STALE: {
+    httpStatus: 409,
+    description:
+      'The state or the memory of the supervision changed after `expected_generation`, or it has not reached it. `meta.generation` gives the current one. Nothing was recorded.',
+  },
+  SUPERVISION_SUBJECT_TAKEN: {
+    httpStatus: 409,
+    description:
+      'The project already has an open supervision of this kind and `subject`. Nothing was created.',
+  },
   OBSERVATION_FUTURE: {
     httpStatus: 400,
     description:

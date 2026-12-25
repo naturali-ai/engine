@@ -69,22 +69,6 @@ export const principalKindOfToken: Record<
   AuthUser['principalKind']
 > = { login: 'human', oauth: 'agent', iam: 'agent' };
 
-/**
- * The caller as a supervision reads it: the credential, and beside it who that
- * is whichever credential they use, which is the owner of a key.
- */
-export const identifiedPrincipal = (
-  authUser: Pick<AuthUser, 'principalKind' | 'publicId' | 'terms'>
-) => {
-  const { type, id } = authUser.terms.principal;
-  return {
-    type,
-    id,
-    kind: authUser.principalKind,
-    identity: authUser.publicId ?? id,
-  };
-};
-
 /** The principal stored work acts as, or null for work that holds none. */
 export const principalOfAuthority = (
   authority: WorkAuthority | null

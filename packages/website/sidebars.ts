@@ -119,6 +119,7 @@ const sidebars: SidebarsConfig = {
           items: [
             'modules/orchestrations',
             'modules/workflows',
+            'modules/supervisions',
             'modules/playbooks',
             'modules/triggers',
             'modules/webhooks',

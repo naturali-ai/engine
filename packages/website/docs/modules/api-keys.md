@@ -32,6 +32,8 @@ How authority is formed, stored and narrowed: [The Permission Model](../advanced
 | `user_id`    | string         | Public ID of the owning user                                                                           |
 | `project_id` | string \| null | Optional — the single project this key is scoped to, or `null` for an unscoped key that spans projects |
 | `policy_ids` | string[]       | Optional — public IDs of policies that further restrict key permissions                                |
+| `service`    | string \| null | The [service that holds the key](#who-is-behind-a-key), or `null` for one that is its owner's          |
+| `trusted_issuer` | boolean    | Whether its IAM tokens [say who is acting](#who-is-behind-a-key)                                        |
 | `created_at` | string         | ISO 8601 creation timestamp                                                                            |
 | `updated_at` | string         | ISO 8601 last-updated timestamp                                                                        |
 
@@ -131,6 +133,15 @@ An OAuth access token, an [IAM token](./iam.md#iam-tokens), an `On-Behalf-Of` as
 ### Organization keys
 
 A key created with `organization_id` in place of `project_id` acts on its [group](./organizations.md#organization-keys)'s own resources and the projects in it, and manages only keys of the organization or of a project in it. Creating one needs `organizations:CreateApiKey`, reading one `organizations:GetApiKey`, updating one `organizations:UpdateApiKey`, deleting one `organizations:RevokeApiKey`, on the organization's SRN. An organization key lists keys only with `organizations:ListApiKeys` on `srn:organization/<organization_id>/api_key`.
+
+### Who is behind a key
+
+[Observations](./observations.md#who-observed) and [supervisions](./supervisions.md#who-is-who) tell a person, an agent and a service apart by the credential. A key is an `agent` that is its owner, unless an unrestricted credential says otherwise with [`POST`](/docs/api/api-keys/create-api-key) or [`PATCH /api/v1/api-keys`](/docs/api/api-keys/update-api-key); anyone else who sends either field, to clear it included, gets `403 FORBIDDEN`.
+
+- `service` names the service that holds the key: a `service` whose identity is `service:<name>`, the same for all its keys. Work the key starts, and the IAM tokens it issues, are still an `agent` of its owner.
+- `trusted_issuer` takes the `principal` of the [IAM tokens](./iam.md#iam-tokens) the key issues as who is acting, for a backend that signs its own users in: a `user` is a `human`, an `oauth_grant` or an `api_key` an `agent`, and a `service` a `service`. Any other `type` leaves the token its key's.
+
+Neither grants a permission.
 
 ### Pinning to an organization or user
 

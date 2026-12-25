@@ -120,6 +120,14 @@ export class Supervision extends Model {
   })
   declare lastEvaluatedAt: Date;
 
+  /** What the last record decided; `null` before the first. */
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare status: string | null;
+
+  /** The last record that changed the memory, its state included. */
+  @Column({ type: DataType.INTEGER, allowNull: false, defaultValue: 0 })
+  declare changedGeneration: number;
+
   @Column({ type: DataType.INTEGER, allowNull: true })
   declare lastActionGeneration: number | null;
 
@@ -130,7 +138,7 @@ export class Supervision extends Model {
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare held: boolean;
 
-  /** Starts as `createdAt`. */
+  /** Starts as `createdAt`, or as `null` for a kind without a clock. */
   @Column({ type: DataType.DATE, allowNull: true })
   declare nextWakeAt: Date | null;
 

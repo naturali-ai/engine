@@ -149,10 +149,16 @@ const STOP_FOLLOWS = `
 const SUPERVISION_STARTS = `
     NEW.generation := 0;
     NEW.last_evaluated_at := NEW.created_at;
+    NEW.status := NULL;
+    NEW.changed_generation := 0;
     NEW.last_action_generation := NULL;
     NEW.last_settle_generation := NULL;
     NEW.held := false;
-    NEW.next_wake_at := NEW.created_at;
+    NEW.next_wake_at := (
+      SELECT NEW.created_at
+        FROM supervision_kind_versions kind, json_each(kind.content->'events')
+       WHERE kind.id = NEW.kind_version_id AND value->>'class' = 'clock'
+    );
     NEW.seen_by_clock := '{}';
     NEW.closed_at := NULL;
     NEW.wake_attempted_at := NULL;`;
@@ -194,6 +200,10 @@ const SUPERVISION_FOLLOWS = `
     wake := decision->>'wake_at';
     OLD.generation := NEW.generation;
     OLD.head := written->>'digest';
+    OLD.status := decision->>'status';
+    IF OLD.memory::jsonb <> content.memory::jsonb THEN
+      OLD.changed_generation := NEW.generation;
+    END IF;
     OLD.memory := content.memory;
     OLD.last_evaluated_at := at;
     IF decision->>'action_commitment' IS NOT NULL THEN

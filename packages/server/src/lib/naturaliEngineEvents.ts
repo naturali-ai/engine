@@ -119,6 +119,10 @@ export const NATURALI_ENGINE_EVENTS = {
     'observations.recorded':
       'An observation was recorded, a withdrawal included. The payload carries only ids and digests: read the observation for its value.',
   },
+  supervision: {
+    'supervisions.decided':
+      'A supervision recorded a decision. The payload carries only ids, the digest and the `status`: a notice, never an order. Read the supervision before acting on it.',
+  },
   oauth_connection: {
     'oauth_connections.connected':
       'An authorization completed and the connection is `connected`: a first connect and every re-authorization. A token refresh announces nothing. The payload never carries a token.',

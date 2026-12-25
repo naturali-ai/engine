@@ -7320,6 +7320,43 @@ if [ "$OBS_WITHDRAWN" != "[true]" ]; then
 fi
 echo "Observations: recorded once by key, older reading refused, withdrawal: OK"
 
+echo "=== Supervisions ==="
+SUP_KIND='{"format":"kind/1","key":"smoke-toggle","version":1,"evaluator":"control/1","config":{"type":"object","additionalProperties":false,"required":["subject","roles"],"properties":{"subject":{"type":"string"},"roles":{"type":"object"}}},"roles":{"owner":{"class":"actor","events":["note"],"principal_kind":["human"]},"provisioner":{"class":"provisioner"}},"events":{"note":{"class":"actor"}},"statuses":["OK"],"reasons":{"noted":"Somebody said so"},"inputs":[],"memory":{"schema":{"type":"object","additionalProperties":false,"required":["notes"],"properties":{"notes":{"type":"integer"}}},"initial":{"notes":0},"max_bytes":256},"machine":{"initial":"open","states":{"open":{"on":{"note":{"rows":[{"id":"noted","when":true,"status":"OK","reason":"noted","set":{"notes":{"+":[{"var":"memory.notes"},1]}}}]}}}}}}'
+$NATURALI_ENGINE_CLI publish-supervision-kind --project_id "$PROJECT_PUBLIC_ID" --content "$SUP_KIND" > /dev/null
+SUP_ROLE="[{\"type\":\"user\",\"id\":\"$ADMIN_USER_ID\"}]"
+SUP_ID=$($NATURALI_ENGINE_CLI create-supervision --project_id "$PROJECT_PUBLIC_ID" \
+  --kind '{"key":"smoke-toggle","version":1}' \
+  --config "{\"subject\":\"smoke\",\"roles\":{\"owner\":$SUP_ROLE,\"provisioner\":$SUP_ROLE}}" | jq -r '.id')
+
+for SUP_REPLAYED in false true; do
+  SUP_RESP=$($NATURALI_ENGINE_CLI submit-supervision-event --supervision_id "$SUP_ID" \
+    --expected_generation 0 --event '{"id":"smoke-note","type":"note"}')
+  if ! printf '%s\n' "$SUP_RESP" | jq -e --argjson replayed "$SUP_REPLAYED" \
+    '.replayed == $replayed and .record.generation == 1 and .record.memory.notes == 1' >/dev/null 2>&1; then
+    echo "ERROR: an event sent twice should be recorded once" >&2
+    printf '%s\n' "$SUP_RESP" >&2
+    exit 1
+  fi
+done
+
+expect_cli_error_status 409 submit-supervision-event --supervision_id "$SUP_ID" \
+  --expected_generation 0 --event '{"id":"smoke-stale","type":"note"}'
+
+STOP_ID=$($NATURALI_ENGINE_CLI create-action-stop --project_id "$PROJECT_PUBLIC_ID" --reason smoke | jq -r '.id')
+STOP_RELEASED=$($NATURALI_ENGINE_CLI release-action-stop --stop_id "$STOP_ID" | jq -r '.released_by.id')
+if [ "$STOP_RELEASED" != "$ADMIN_USER_ID" ]; then
+  echo "ERROR: the stop should name who released it, got '$STOP_RELEASED'" >&2
+  exit 1
+fi
+
+SUP_CLOSED=$($NATURALI_ENGINE_CLI submit-supervision-event --supervision_id "$SUP_ID" \
+  --expected_generation 1 --event '{"id":"smoke-close","type":"close"}' | jq -r '.record.record.decision.status')
+if [ "$SUP_CLOSED" != "CLOSED" ]; then
+  echo "ERROR: the supervision should close, got '$SUP_CLOSED'" >&2
+  exit 1
+fi
+echo "Supervisions: event recorded once, stale refused, stop released, closed: OK"
+
 echo "=== Actor spend bindings ==="
 $NATURALI_ENGINE_CLI put-ledger-account --ledger_id "$LDG_ID" --key revenue --min_balance null > /dev/null
 ASB_RESP=$($NATURALI_ENGINE_CLI create-actor-spend-binding --project_id "$PROJECT_PUBLIC_ID" \

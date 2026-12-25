@@ -56,6 +56,8 @@ const mapApiKeyWithAssociations = (apiKey: ApiKeyWithAssociations) => {
     project_id: apiKey.project?.publicId ?? null,
     organization_id: apiKey.organization?.publicId ?? null,
     policy_ids: apiKey.policyIds,
+    service: apiKey.service,
+    trusted_issuer: apiKey.trustedIssuer === true,
   };
 };
 
@@ -167,6 +169,9 @@ export const resolveKeyProjectId = async (
   return project.id as number;
 };
 
+/** Who the operator says is behind a key. Omitted, it stays as it is. */
+export type KeyVouch = { service?: string | null; trustedIssuer?: boolean };
+
 export const createApiKey = async (args: {
   userId: number;
   name: string;
@@ -175,6 +180,7 @@ export const createApiKey = async (args: {
   /** An organization key acts in its organization alone; it has no project. */
   organizationId?: number | null;
   policyIds?: string[];
+  vouch?: KeyVouch;
 }) => {
   const random = generateSecretValue();
   const key = `${API_KEY_RAW_PREFIX}${random}`;
@@ -186,6 +192,7 @@ export const createApiKey = async (args: {
     projectId: args.projectId ?? null,
     organizationId: args.organizationId ?? null,
     policyIds: args.policyIds ?? [],
+    ...args.vouch,
     keyPrefix,
     keyHashSha256: hashApiKey({ rawKey: key }),
   });
@@ -221,6 +228,7 @@ export const updateApiKey = async (args: {
   id: string;
   name?: string;
   policyIds?: string[];
+  vouch?: KeyVouch;
 }) => {
   const apiKey = await db.ApiKey.findOne({
     where: { publicId: args.id },
@@ -230,7 +238,7 @@ export const updateApiKey = async (args: {
     return null;
   }
 
-  const updates: Record<string, unknown> = {};
+  const updates: Record<string, unknown> = { ...args.vouch };
   if (args.name !== undefined) updates.name = args.name;
   if (args.policyIds !== undefined) updates.policyIds = args.policyIds;
 

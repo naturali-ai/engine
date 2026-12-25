@@ -1,5 +1,6 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
+import { identifiedPrincipal } from 'src/lib/identifiedPrincipal';
 import {
   type ObservationInput,
   readObservation,
@@ -10,7 +11,6 @@ import {
   observationNotFound,
 } from 'src/lib/observations';
 import { recordObservation } from 'src/lib/observationWrite';
-import { identifiedPrincipal } from 'src/lib/principals';
 
 import {
   parsePagination,
@@ -42,7 +42,7 @@ observationsRouter.post('/observations', async (ctx: Context) => {
   const { observation, created } = await recordObservation({
     projectId,
     projectPublicId,
-    observer: identifiedPrincipal(ctx.authUser),
+    observer: await identifiedPrincipal(ctx.authUser),
     content: readObservation(body),
     idempotencyKey: idempotencyKeyOf(ctx),
   });

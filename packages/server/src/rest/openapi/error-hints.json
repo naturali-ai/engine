@@ -788,6 +788,16 @@
       "hint": "Rename the `tool_context` keys in `meta.keys` so each maps to a header of its own.",
       "routes": []
     },
+    "KIND_INVALID": {
+      "http_status": 422,
+      "hint": "Fix every problem `meta.problems` lists and publish the kind again.",
+      "routes": []
+    },
+    "KIND_VERSION_EXISTS": {
+      "http_status": 409,
+      "hint": "Publish the changed content under the next `version`.",
+      "routes": []
+    },
     "LEDGER_ACCOUNT_FROZEN": {
       "http_status": 409,
       "hint": "Set the account back to `status: active` with PUT /api/v1/ledgers/{ledger_id}/accounts/{key} before debiting it.",
@@ -1623,6 +1633,81 @@
         {
           "method": "PATCH",
           "path": "/actor-auth/static-codes/{static_code_id}"
+        }
+      ]
+    },
+    "SUPERVISION_BUSY": {
+      "http_status": 409,
+      "hint": "Wait `meta.retry_after_ms`, then send the same event with the same `id`.",
+      "routes": []
+    },
+    "SUPERVISION_CLOCK_REGRESSED": {
+      "http_status": 409,
+      "hint": "Send the same event again once the clock of the database is past `meta.last_evaluated_at`.",
+      "routes": []
+    },
+    "SUPERVISION_CLOSED": {
+      "http_status": 409,
+      "hint": "Create another supervision of the subject with POST /api/v1/supervisions.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/supervisions"
+        }
+      ]
+    },
+    "SUPERVISION_CONFIG_INVALID": {
+      "http_status": 422,
+      "hint": "Fix every problem `meta.problems` lists and create the supervision again.",
+      "routes": []
+    },
+    "SUPERVISION_EVENT_REUSED": {
+      "http_status": 409,
+      "hint": "Send a new event under an `id` of its own.",
+      "routes": []
+    },
+    "SUPERVISION_INTERVENTION_OPEN": {
+      "http_status": 409,
+      "hint": "Wait for the action to be confirmed, or settle it, and close the supervision then.",
+      "routes": []
+    },
+    "SUPERVISION_READERS_EXCEEDED": {
+      "http_status": 422,
+      "hint": "Close supervisions that no longer matter, or observe a narrower `subject`.",
+      "routes": []
+    },
+    "SUPERVISION_ROLE_FORBIDDEN": {
+      "http_status": 403,
+      "hint": "Read the config with GET /api/v1/supervisions/{supervision_id} and ask whoever holds the role to send it. To release a stop, sign in as a person.",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/supervisions/{supervision_id}"
+        }
+      ]
+    },
+    "SUPERVISION_ROLE_OVERLAP": {
+      "http_status": 422,
+      "hint": "Bind each of the roles to a principal of another person, agent or service. Two keys of one user, or of one service, are the same one.",
+      "routes": []
+    },
+    "SUPERVISION_STALE": {
+      "http_status": 409,
+      "hint": "Read the supervision with GET /api/v1/supervisions/{supervision_id}, decide again, and send a new event with its `generation`.",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/supervisions/{supervision_id}"
+        }
+      ]
+    },
+    "SUPERVISION_SUBJECT_TAKEN": {
+      "http_status": 409,
+      "hint": "Find the open one with GET /api/v1/supervisions by `kind` and `subject`, and use it or close it first.",
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/supervisions"
         }
       ]
     },

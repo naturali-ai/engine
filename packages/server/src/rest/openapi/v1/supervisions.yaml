@@ -1,0 +1,1166 @@
+openapi: 3.0.3
+info:
+  title: naturali engine Supervisions API
+  version: 1.0.0
+  description: >-
+    Closed-loop control of one subject at a time. A kind is the rule, as data;
+    a supervision applies one version of it to a subject, decides on each event
+    by what was observed, and records every decision.
+  contact:
+    name: naturali engine Team
+    url: https://github.com/naturali-ai/engine
+servers:
+  - url: '{baseUrl}'
+    description: Base URL of your naturali engine deployment (e.g. https://your-naturali-engine.com or http://localhost:5047)
+    variables:
+      baseUrl:
+        description: The base URL of your naturali engine deployment
+        default: http://localhost:5047
+tags:
+  - name: Supervisions
+    description: Publish kinds, supervise subjects and stop their actions
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/supervision-kinds:
+    post:
+      tags:
+        - Supervisions
+      summary: Publish a kind
+      description: >-
+        Publishes one version of a kind: `201`. Its `content` gives the `key`
+        and the `version`, and a version never changes: the same content again
+        returns the one published (`200`), and another content is `409
+        KIND_VERSION_EXISTS`.
+      operationId: publishSupervisionKind
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - KIND_INVALID
+        - KIND_VERSION_EXISTS
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:PublishSupervisionKind
+      x-iam-resource-type: supervision_kind
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishSupervisionKindRequest'
+      responses:
+        '200':
+          description: The version already published with this content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupervisionKind'
+        '201':
+          description: Kind published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupervisionKind'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          description: >-
+            The project is being deleted (`RESOURCE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            The version is published with another content
+            (`KIND_VERSION_EXISTS`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '422':
+          description: >-
+            The content is no valid kind (`KIND_INVALID`); `meta.problems` lists
+            every reason.
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    get:
+      tags:
+        - Supervisions
+      summary: List kinds
+      description: >-
+        Returns the published versions without their `content`, the last
+        published first. Filter by `key` for the versions of one kind.
+      operationId: listSupervisionKinds
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:ListSupervisionKinds
+      x-iam-resource-type: supervision_kind
+      parameters:
+        - name: project_id
+          in: query
+          description: Project ID (required if not using project key auth)
+          schema:
+            type: string
+            example: proj_V1StGXR8Z5jdHi6B
+        - name: key
+          in: query
+          required: false
+          description: Only versions of this kind.
+          schema:
+            type: string
+            example: restock
+        - $ref: './pagination.yaml#/components/parameters/Limit'
+        - $ref: './pagination.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The published versions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './pagination.yaml#/components/schemas/Page'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/SupervisionKindSummary'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/supervision-kinds/{kind_id}:
+    get:
+      tags:
+        - Supervisions
+      summary: Get a kind
+      description: >-
+        Returns a published version, with its content.
+      operationId: getSupervisionKind
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: supervisions:GetSupervisionKind
+      x-iam-resource-type: supervision_kind
+      parameters:
+        - name: kind_id
+          in: path
+          required: true
+          description: Published version ID
+          schema:
+            type: string
+            example: sup_kd_V1StGXR8Z5jdHi6B
+      responses:
+        '200':
+          description: The version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupervisionKind'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/supervisions:
+    post:
+      tags:
+        - Supervisions
+      summary: Create a supervision
+      description: >-
+        Starts supervising the `subject` the config names, under one version of
+        a kind. The caller must be bound to a `provisioner` role of the config.
+        One supervision of a kind is open per subject.
+      operationId: createSupervision
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - SUPERVISION_CONFIG_INVALID
+        - SUPERVISION_READERS_EXCEEDED
+        - SUPERVISION_ROLE_FORBIDDEN
+        - SUPERVISION_ROLE_OVERLAP
+        - SUPERVISION_SUBJECT_TAKEN
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:CreateSupervision
+      x-iam-resource-type: supervision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSupervisionRequest'
+      responses:
+        '201':
+          description: Supervision created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Supervision'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The caller lacks the permission (`FORBIDDEN`), its key is of another
+            project (`API_KEY_PROJECT_SCOPE`), or the config does not make it a
+            provisioner (`SUPERVISION_ROLE_FORBIDDEN`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          description: >-
+            The project has no such version of the kind, or is being deleted
+            (`RESOURCE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            An open supervision of the kind has the subject
+            (`SUPERVISION_SUBJECT_TAKEN`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '422':
+          description: >-
+            The kind does not accept the config (`SUPERVISION_CONFIG_INVALID`),
+            one identity has two roles that must be apart
+            (`SUPERVISION_ROLE_OVERLAP`), or too many supervisions read the same
+            observation (`SUPERVISION_READERS_EXCEEDED`). Nothing is created.
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    get:
+      tags:
+        - Supervisions
+      summary: List supervisions
+      description: >-
+        Returns supervisions, closed ones included, the last created first.
+        Every filter matches exactly.
+      operationId: listSupervisions
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:ListSupervisions
+      x-iam-resource-type: supervision
+      parameters:
+        - name: project_id
+          in: query
+          description: Project ID (required if not using project key auth)
+          schema:
+            type: string
+            example: proj_V1StGXR8Z5jdHi6B
+        - name: kind
+          in: query
+          required: false
+          description: Only supervisions of this kind, by its `key`.
+          schema:
+            type: string
+            example: restock
+        - name: subject
+          in: query
+          required: false
+          description: Only supervisions of this subject.
+          schema:
+            type: string
+            example: sku:cafe-500g
+        - $ref: './pagination.yaml#/components/parameters/Limit'
+        - $ref: './pagination.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The supervisions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './pagination.yaml#/components/schemas/Page'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Supervision'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/supervisions/{supervision_id}:
+    get:
+      tags:
+        - Supervisions
+      summary: Get a supervision
+      description: >-
+        Returns the supervision as its last decision left it.
+      operationId: getSupervision
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: supervisions:GetSupervision
+      x-iam-resource-type: supervision
+      parameters:
+        - name: supervision_id
+          in: path
+          required: true
+          description: Supervision ID
+          schema:
+            type: string
+            example: sup_V1StGXR8Z5jdHi6B
+      responses:
+        '200':
+          description: The supervision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Supervision'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/supervisions/{supervision_id}/events:
+    post:
+      tags:
+        - Supervisions
+      summary: Send an event
+      description: >-
+        Sends one event and answers what the supervision decided. Whoever sends
+        it is the caller, never a field of the request, and needs a role of the
+        config that sends this `type`. The same `id` with the same request
+        answers the decision already recorded, with `replayed: true`. The `type`
+        `close` ends the supervision, sent by a provisioner while no action is
+        open. An event the data makes impossible to decide is recorded with the
+        status `CONTROL_INVALID` and changes nothing.
+      operationId: submitSupervisionEvent
+      x-raises:
+        - FORBIDDEN
+        - INTERNAL_ERROR
+        - RESOURCE_NOT_FOUND
+        - SUPERVISION_BUSY
+        - SUPERVISION_CLOCK_REGRESSED
+        - SUPERVISION_CLOSED
+        - SUPERVISION_EVENT_REUSED
+        - SUPERVISION_INTERVENTION_OPEN
+        - SUPERVISION_ROLE_FORBIDDEN
+        - SUPERVISION_STALE
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:SubmitSupervisionEvent
+      x-iam-resource-type: supervision
+      parameters:
+        - name: supervision_id
+          in: path
+          required: true
+          description: Supervision ID
+          schema:
+            type: string
+            example: sup_V1StGXR8Z5jdHi6B
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitSupervisionEventRequest'
+      responses:
+        '200':
+          description: The decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupervisionEventResult'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The caller lacks the permission (`FORBIDDEN`) or the role
+            (`SUPERVISION_ROLE_FORBIDDEN`). Nothing is recorded.
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '409':
+          description: >-
+            Another event is being decided (`SUPERVISION_BUSY`: send the same
+            one again), the supervision changed after `expected_generation`
+            (`SUPERVISION_STALE`), the `id` names another request
+            (`SUPERVISION_EVENT_REUSED`), the supervision is closed
+            (`SUPERVISION_CLOSED`) or cannot be while an action is open
+            (`SUPERVISION_INTERVENTION_OPEN`), or the clock went back
+            (`SUPERVISION_CLOCK_REGRESSED`). Nothing is recorded.
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/action-stops:
+    post:
+      tags:
+        - Supervisions
+      summary: Stop every action
+      description: >-
+        Stops every new action of the project's supervisions, from when it
+        answers. They go on deciding, and what would act is recorded as `HELD`.
+        Several stops may be active, each with its own release, and one is
+        enough to hold. What an executor already started is not undone.
+      operationId: createActionStop
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:CreateActionStop
+      x-iam-resource-type: action_stop
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateActionStopRequest'
+      responses:
+        '201':
+          description: Actions stopped
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionStop'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          description: >-
+            The project is being deleted (`RESOURCE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+    get:
+      tags:
+        - Supervisions
+      summary: List stops
+      description: >-
+        Returns the stops, released ones included, the last made first.
+      operationId: listActionStops
+      x-raises:
+        - API_KEY_PROJECT_SCOPE
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:ListActionStops
+      x-iam-resource-type: action_stop
+      parameters:
+        - name: project_id
+          in: query
+          description: Project ID (required if not using project key auth)
+          schema:
+            type: string
+            example: proj_V1StGXR8Z5jdHi6B
+        - $ref: './pagination.yaml#/components/parameters/Limit'
+        - $ref: './pagination.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The stops
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './pagination.yaml#/components/schemas/Page'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ActionStop'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/action-stops/{stop_id}:
+    get:
+      tags:
+        - Supervisions
+      summary: Get a stop
+      description: >-
+        Returns a stop, and who released it.
+      operationId: getActionStop
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: supervisions:GetActionStop
+      x-iam-resource-type: action_stop
+      parameters:
+        - name: stop_id
+          in: path
+          required: true
+          description: Stop ID
+          schema:
+            type: string
+            example: act_st_V1StGXR8Z5jdHi6B
+      responses:
+        '200':
+          description: The stop
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionStop'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/action-stops/{stop_id}/release:
+    post:
+      tags:
+        - Supervisions
+      summary: Release a stop
+      description: >-
+        Releases one stop; actions resume once none is active. Only a person
+        may. A stop already released is answered as its first release left it.
+      operationId: releaseActionStop
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - SUPERVISION_ROLE_FORBIDDEN
+        - UNAUTHORIZED
+      x-iam-action: supervisions:ReleaseActionStop
+      x-iam-resource-type: action_stop
+      parameters:
+        - name: stop_id
+          in: path
+          required: true
+          description: Stop ID
+          schema:
+            type: string
+            example: act_st_V1StGXR8Z5jdHi6B
+      responses:
+        '200':
+          description: The released stop
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionStop'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The caller lacks the permission (`FORBIDDEN`) or is no person
+            (`SUPERVISION_ROLE_FORBIDDEN`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: JWT token or sk_ api key
+  schemas:
+    PublishSupervisionKindRequest:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          description: Project ID (required if not using project key auth)
+          example: proj_V1StGXR8Z5jdHi6B
+        content:
+          type: object
+          additionalProperties: true
+          description: >-
+            The kind, in the format `kind/1`, at most 256 KiB: its config, roles,
+            events, inputs, memory and state machine.
+          example:
+            format: kind/1
+            key: restock
+            version: 1
+    SupervisionKindSummary:
+      type: object
+      required: [id, srn, project_id, key, version, digest, created_at]
+      properties:
+        id:
+          type: string
+          example: sup_kd_V1StGXR8Z5jdHi6B
+        srn:
+          $ref: './srn.yaml#/components/schemas/ResourceSrn'
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: proj_V1StGXR8Z5jdHi6B
+        key:
+          type: string
+          description: The name of the kind, the same in all its versions.
+          example: restock
+        version:
+          type: integer
+          example: 1
+        digest:
+          type: string
+          description: SHA-256 of the content, which every decision under it names.
+          example: sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+        created_at:
+          type: string
+          format: date-time
+    SupervisionKind:
+      allOf:
+        - $ref: '#/components/schemas/SupervisionKindSummary'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: object
+              additionalProperties: true
+              description: The kind as it was published.
+    CreateSupervisionRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, config]
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          description: Project ID (required if not using project key auth)
+          example: proj_V1StGXR8Z5jdHi6B
+        kind:
+          type: object
+          additionalProperties: false
+          description: The published version to apply, for as long as the supervision lives.
+          required: [key, version]
+          properties:
+            key:
+              type: string
+              example: restock
+            version:
+              type: integer
+              minimum: 1
+              example: 1
+        config:
+          type: object
+          additionalProperties: true
+          description: >-
+            What the kind asks for, at most 64 KiB, and always the `subject` it
+            supervises, of at most 512 characters, and `roles`, which binds each
+            role to a list of `{ type, id }`. It never changes.
+          example:
+            subject: sku:cafe-500g
+            roles:
+              provisioner:
+                - type: user
+                  id: user_V1StGXR8Z5jdHi6B
+    Supervision:
+      type: object
+      required:
+        - id
+        - srn
+        - project_id
+        - kind
+        - subject
+        - config
+        - generation
+        - state
+        - status
+        - open_action
+        - memory
+        - head
+        - next_wake_at
+        - created_at
+        - last_evaluated_at
+        - closed_at
+      properties:
+        id:
+          type: string
+          example: sup_V1StGXR8Z5jdHi6B
+        srn:
+          $ref: './srn.yaml#/components/schemas/ResourceSrn'
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: proj_V1StGXR8Z5jdHi6B
+        kind:
+          type: object
+          description: The published version it applies.
+          required: [id, key, version, digest]
+          properties:
+            id:
+              type: string
+              example: sup_kd_V1StGXR8Z5jdHi6B
+            key:
+              type: string
+              example: restock
+            version:
+              type: integer
+              example: 1
+            digest:
+              type: string
+              example: sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+        subject:
+          type: string
+          example: sku:cafe-500g
+        config:
+          type: object
+          additionalProperties: true
+          description: The config it was created with.
+        generation:
+          type: integer
+          description: How many decisions it recorded.
+          example: 7
+        state:
+          type: string
+          description: Where it is in the state machine of its kind.
+          example: watching
+        status:
+          type: string
+          nullable: true
+          description: What the last decision said; null before the first.
+          example: WAIT
+        open_action:
+          type: integer
+          nullable: true
+          description: >-
+            The `generation` that decided the action not yet confirmed or
+            settled, or null when there is none.
+          example: 6
+        memory:
+          type: object
+          additionalProperties: true
+          description: What the kind remembers from one decision to the next.
+        head:
+          type: string
+          description: The digest of the last record, which the next one follows.
+          example: sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+        next_wake_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When its next deadline falls, or null when it has none.
+        created_at:
+          type: string
+          format: date-time
+        last_evaluated_at:
+          type: string
+          format: date-time
+          description: When it last decided, by the database's clock.
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+    SubmitSupervisionEventRequest:
+      type: object
+      additionalProperties: false
+      required: [event, expected_generation]
+      properties:
+        event:
+          type: object
+          description: What happened, by the name the kind gives it.
+          additionalProperties: false
+          required: [id, type]
+          properties:
+            id:
+              type: string
+              minLength: 1
+              maxLength: 256
+              description: >-
+                A name of your own for this event, unique in the supervision.
+                Sent again with the same request, it answers what it recorded.
+              example: count-2026-12-24
+            type:
+              type: string
+              description: An event the kind declares for one of your roles, or `close`.
+              example: settle
+            input:
+              type: object
+              nullable: true
+              additionalProperties: true
+              description: >-
+                What the kind asks of this event, at most 16 KiB; omit it for an
+                event that takes none.
+              example:
+                outcome: done
+        expected_generation:
+          type: integer
+          minimum: 0
+          description: >-
+            The `generation` you decided on. Later decisions that changed
+            neither the state nor the memory do not make it stale.
+          example: 7
+    SupervisionSender:
+      description: Who sent it, and whom they acted for.
+      allOf:
+        - $ref: './principals.yaml#/components/schemas/IdentifiedPrincipal'
+        - type: object
+          required: [acts_for]
+          properties:
+            acts_for:
+              $ref: './principals.yaml#/components/schemas/ActsFor'
+    SupervisionDecision:
+      type: object
+      description: What was decided, and why.
+      required:
+        - status
+        - reason
+        - state_from
+        - state_to
+        - rule_id
+        - action_commitment
+        - wake_at
+      properties:
+        status:
+          type: string
+          description: >-
+            A status the kind declares, or `CLOSED`, `HELD` for an action a
+            stop held, or `CONTROL_INVALID` for what could not be decided.
+          example: ACT
+        reason:
+          type: string
+          example: proposed
+        state_from:
+          type: string
+          example: watching
+        state_to:
+          type: string
+          example: acting
+        rule_id:
+          type: string
+          nullable: true
+          description: The row of the kind that decided, if one did.
+          example: restock
+        action_commitment:
+          type: string
+          nullable: true
+          example: sha256s:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+        wake_at:
+          type: string
+          format: date-time
+          nullable: true
+    SupervisionRecord:
+      type: object
+      description: >-
+        The record of one decision. It holds its content by salted digests, so
+        it stays provable once the content is erased.
+      required:
+        - supervision_id
+        - generation
+        - event
+        - request_digest
+        - principal
+        - evaluated_at
+        - versions
+        - seen
+        - inputs
+        - decision
+        - stop
+        - memory_commitment
+        - prev
+        - digest
+      properties:
+        supervision_id:
+          x-naturali-engine-ref: supervisions
+          type: string
+          example: sup_V1StGXR8Z5jdHi6B
+        generation:
+          type: integer
+          example: 7
+        event:
+          type: object
+          additionalProperties: true
+          description: Its `type`, and commitments to its id and input.
+        request_digest:
+          type: string
+          example: sha256s:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+        principal:
+          type: object
+          additionalProperties: true
+          description: The kind of who sent it, and a commitment to who that is.
+        evaluated_at:
+          type: string
+          format: date-time
+        versions:
+          type: object
+          additionalProperties: true
+          description: The evaluator, the kind and the config it was decided by.
+        seen:
+          type: object
+          additionalProperties:
+            type: integer
+          description: The last `stream_seq` of each stream it reads, by `stream_id`.
+        inputs:
+          type: array
+          description: Each input of the kind, and every observation it had to choose from.
+          items:
+            type: object
+            additionalProperties: true
+        decision:
+          $ref: '#/components/schemas/SupervisionDecision'
+        stop:
+          type: object
+          nullable: true
+          description: The stop that was active, if any.
+          required: [id]
+          properties:
+            id:
+              type: string
+              example: act_st_V1StGXR8Z5jdHi6B
+        memory_commitment:
+          type: string
+          example: sha256s:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+        prev:
+          type: string
+          description: The digest of the record before, or of the creation.
+          example: sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+        digest:
+          type: string
+          example: sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+    RecordedEvent:
+      type: object
+      description: The event a record answers, as it was sent.
+      required: [id, input, principal]
+      properties:
+        id:
+          type: string
+          nullable: true
+          description: Null for what the clock decided.
+          example: count-2026-12-24
+        input:
+          type: object
+          nullable: true
+          additionalProperties: true
+        principal:
+          $ref: '#/components/schemas/SupervisionSender'
+    RecordedDecision:
+      type: object
+      description: A record, and the content it commits to.
+      required:
+        - generation
+        - event
+        - action
+        - memory
+        - record
+      properties:
+        generation:
+          type: integer
+          example: 7
+        event:
+          $ref: '#/components/schemas/RecordedEvent'
+        action:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: What to do, when the decision is to act.
+          example:
+            quantity: 12
+        memory:
+          type: object
+          additionalProperties: true
+          description: The memory after the decision.
+        record:
+          $ref: '#/components/schemas/SupervisionRecord'
+    SupervisionEventResult:
+      type: object
+      required: [record, replayed]
+      properties:
+        record:
+          $ref: '#/components/schemas/RecordedDecision'
+        replayed:
+          type: boolean
+          description: Whether the event had already been recorded, so nothing was written.
+          example: false
+    CreateActionStopRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          description: Project ID (required if not using project key auth)
+          example: proj_V1StGXR8Z5jdHi6B
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: Why, for whoever decides to release it.
+          example: The supplier feed is sending wrong prices
+    ActionStop:
+      type: object
+      required:
+        - id
+        - srn
+        - project_id
+        - reason
+        - created_by
+        - created_at
+        - released_by
+        - released_at
+      properties:
+        id:
+          type: string
+          example: act_st_V1StGXR8Z5jdHi6B
+        srn:
+          $ref: './srn.yaml#/components/schemas/ResourceSrn'
+        project_id:
+          x-naturali-engine-ref: projects
+          type: string
+          example: proj_V1StGXR8Z5jdHi6B
+        reason:
+          type: string
+          example: The supplier feed is sending wrong prices
+        created_by:
+          $ref: '#/components/schemas/SupervisionSender'
+        created_at:
+          type: string
+          format: date-time
+        released_by:
+          nullable: true
+          description: The person who released it, or null while it is active.
+          allOf:
+            - $ref: '#/components/schemas/SupervisionSender'
+        released_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When it was released, or null while it is active.

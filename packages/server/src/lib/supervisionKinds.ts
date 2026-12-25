@@ -1,0 +1,142 @@
+import { digest, type JsonObject, validateKind } from '@naturali/control';
+import createDebug from 'debug';
+
+import { db } from '../db';
+import { DomainError, notFound } from '../errors';
+import { databaseNow } from './databaseTime';
+import { type Page, paginatedList } from './pagination';
+import { holdProject, type ProjectRef } from './projectHold';
+import { type ProjectScope, projectScopeWhere } from './projectScope';
+import { rowSrn } from './srnNames';
+import { isUniqueViolationOf } from './uniqueViolation';
+import { controlProblems, throwValidationProblems } from './validationProblems';
+
+const log = createDebug('naturali-engine:supervisions');
+
+type KindRow = InstanceType<(typeof db)['SupervisionKindVersion']>;
+
+const VERSION_INDEX = 'supervision_kind_versions_project_id_key_version_unique';
+
+const include = () => {
+  return [{ model: db.Project, as: 'project' }];
+};
+
+/** A kind without its `content`, as a list shows it. */
+const summarizeKind = (row: KindRow) => {
+  return {
+    id: row.publicId,
+    srn: rowSrn({ type: 'supervision_kind', row }),
+    project_id: row.project.publicId,
+    key: row.key,
+    version: row.version,
+    digest: row.digest,
+    created_at: row.createdAt,
+  };
+};
+
+const mapKind = (row: KindRow) => {
+  return { ...summarizeKind(row), content: row.content };
+};
+
+type MappedKind = ReturnType<typeof mapKind>;
+
+export const kindNotFound = (id: string) => {
+  return notFound({ noun: 'Supervision kind', id });
+};
+
+export const getSupervisionKind = async (args: {
+  id: string;
+}): Promise<MappedKind> => {
+  log('getSupervisionKind: id=%s', args.id);
+  const row = await db.SupervisionKindVersion.findOne({
+    where: { publicId: args.id },
+    include: include(),
+  });
+  if (!row) throw kindNotFound(args.id);
+  return mapKind(row);
+};
+
+export const listSupervisionKinds = async (args: {
+  projectIds: ProjectScope;
+  key?: string;
+  limit?: number;
+  cursor?: string;
+}): Promise<Page<ReturnType<typeof summarizeKind>>> => {
+  const { projectIds, key, limit, cursor } = args;
+  log('listSupervisionKinds: projects=%o', projectIds);
+  return paginatedList({
+    limit,
+    cursor,
+    filters: { projectIds, key },
+    where: {
+      ...projectScopeWhere({ projectIds }),
+      ...(key === undefined ? {} : { key }),
+    },
+    order: [['createdAt', 'DESC']],
+    query: ({ where, limit: rows, order }) => {
+      return db.SupervisionKindVersion.findAll({
+        where,
+        attributes: { exclude: ['content'] },
+        include: include(),
+        order,
+        limit: rows,
+      });
+    },
+    map: summarizeKind,
+  });
+};
+
+const publishedAs = async (
+  args: ProjectRef & { key: string; version: number; digest: string }
+): Promise<MappedKind | null> => {
+  const { projectId, key, version } = args;
+  const row = await db.SupervisionKindVersion.findOne({
+    where: { projectId, key, version },
+    include: include(),
+  });
+  if (!row) return null;
+  if (row.digest === args.digest) return mapKind(row);
+  throw new DomainError(
+    'KIND_VERSION_EXISTS',
+    `Version ${version} of '${key}' is already published with another content.`,
+    { kind_id: row.publicId }
+  );
+};
+
+/** A version is published once. The same content again is the one published. */
+export const publishSupervisionKind = async (
+  args: ProjectRef & { content: JsonObject }
+): Promise<{ kind: MappedKind; created: boolean }> => {
+  const { projectId, projectPublicId, content } = args;
+  const { kind, problems } = validateKind(content);
+  if (!kind) {
+    return throwValidationProblems({
+      code: 'KIND_INVALID',
+      subject: 'Kind',
+      problems: controlProblems(problems),
+      warnings: null,
+    });
+  }
+  const { key, version } = kind;
+  const named = { projectId, projectPublicId, key, version };
+  const published = { ...named, digest: digest(content) };
+  const existing = await publishedAs(published);
+  if (existing) return { kind: existing, created: false };
+  log('publishSupervisionKind: key=%s version=%d', key, version);
+  try {
+    const id = await db.sequelize.transaction(async (transaction) => {
+      await holdProject({ projectId, projectPublicId, transaction });
+      const row = await db.SupervisionKindVersion.create(
+        { ...published, content, createdAt: await databaseNow(transaction) },
+        { transaction }
+      );
+      return row.publicId;
+    });
+    return { kind: await getSupervisionKind({ id }), created: true };
+  } catch (error) {
+    if (!isUniqueViolationOf({ error, index: VERSION_INDEX })) throw error;
+    const winner = await publishedAs(published);
+    if (!winner) throw error;
+    return { kind: winner, created: false };
+  }
+};

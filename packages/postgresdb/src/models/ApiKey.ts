@@ -103,6 +103,17 @@ export class ApiKey extends Model {
   })
   declare policyIds: string[];
 
+  /**
+   * The service whoever holds this key is, whichever of its keys they use.
+   * Written by an unrestricted credential only, like `trustedIssuer`.
+   */
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare service: string | null;
+
+  /** Whether the `principal` of the key's IAM tokens says who is acting. */
+  @Column({ type: DataType.BOOLEAN, allowNull: true })
+  declare trustedIssuer: boolean | null;
+
   @Column({
     type: DataType.STRING,
     allowNull: false,
