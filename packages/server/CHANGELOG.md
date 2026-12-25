@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.206.0](https://github.com/naturali-ai/engine/compare/v0.205.0...v0.206.0) (2026-12-25)
+
+### Bug Fixes
+
+* **server:** reply to the message a channel turn answered ([#2775](https://github.com/naturali-ai/engine/issues/2775)) ([92fe07d](https://github.com/naturali-ai/engine/commit/92fe07d4252a30807a4ef401356518d6d03fe07c))
+* **server:** store a tool_context and an authority encrypted at rest ([#2753](https://github.com/naturali-ai/engine/issues/2753)) ([956dcb7](https://github.com/naturali-ai/engine/commit/956dcb7e4cfbf142339ea797d6f210f385466752))
+
+### Features
+
+* **server:** unlink an actor's last identity with allow_last ([#2774](https://github.com/naturali-ai/engine/issues/2774)) ([60885e1](https://github.com/naturali-ai/engine/commit/60885e1308ffb07aee1d8645b9921533f1ed7b0e))
+
 # [0.205.0](https://github.com/naturali-ai/engine/compare/v0.204.0...v0.205.0) (2026-12-24)
 
 * feat(formations)!: reserve the ProjectId pseudo-parameter name (#2770) ([1d0bd2b](https://github.com/naturali-ai/engine/commit/1d0bd2bb1d84a52b57fa55574309dc699132f21d)), references [#2770](https://github.com/naturali-ai/engine/issues/2770)

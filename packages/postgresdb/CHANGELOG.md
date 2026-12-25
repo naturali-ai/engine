@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.206.0](https://github.com/naturali-ai/engine/compare/v0.205.0...v0.206.0) (2026-12-25)
+
+### Bug Fixes
+
+* **server:** store a tool_context and an authority encrypted at rest ([#2753](https://github.com/naturali-ai/engine/issues/2753)) ([956dcb7](https://github.com/naturali-ai/engine/commit/956dcb7e4cfbf142339ea797d6f210f385466752))
+
 # [0.205.0](https://github.com/naturali-ai/engine/compare/v0.204.0...v0.205.0) (2026-12-24)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
