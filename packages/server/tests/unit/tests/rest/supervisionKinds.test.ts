@@ -1,6 +1,8 @@
-import type { JsonObject } from '@naturali/control';
+import { digest, type JsonObject } from '@naturali/control';
+import { db } from 'src/db';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { pollFor } from '../../fixtures/poll';
 import { conformanceKind } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
 
@@ -35,6 +37,14 @@ describe('Supervision kinds', () => {
     const { status, body } = await request;
     expect({ status, error: body.error }).toEqual({ status: 201 });
     return body;
+  };
+
+  const lockWaiters = async () => {
+    const [rows] = await db.sequelize.query(
+      `SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`
+    );
+    return rows;
   };
 
   const codeOf = (response: Awaited<ReturnType<typeof post>>) => {
@@ -79,6 +89,44 @@ describe('Supervision kinds', () => {
     });
     expect(new Set(ids).size).toBe(1);
     expect(ids[0]).toMatch(/^sup_kd_/);
+  });
+
+  test.each([
+    ['is it with the same content', {}, 200],
+    ['is refused with another', { statuses: ['OK'] }, 409],
+  ])('a version published meanwhile %s', async (_, change, status) => {
+    const content = { ...RESTOCK, key: `restock-meanwhile-${status}` };
+    const { id } = await db.Project.findOne({
+      where: { publicId: projectId },
+      rejectOnEmpty: true,
+    });
+    let answer: Promise<Awaited<ReturnType<typeof post>>> | undefined;
+    const winner = await db.sequelize.transaction(async (transaction) => {
+      const row = await db.SupervisionKindVersion.create(
+        {
+          projectId: id,
+          key: content.key,
+          version: 1,
+          content: { ...content, ...change },
+          digest: digest({ ...content, ...change }),
+          createdAt: new Date(),
+        },
+        { transaction }
+      );
+      answer = Promise.resolve(
+        post('/supervision-kinds', { project_id: projectId, content })
+      );
+      await pollFor({
+        read: lockWaiters,
+        pick: (waiters) => {
+          return waiters.length > 0 || undefined;
+        },
+      });
+      return row;
+    });
+    const res = await answer;
+    expect(res?.status).toBe(status);
+    expect(res?.body.id ?? res?.body.error.meta.kind_id).toBe(winner.publicId);
   });
 
   test('422 with every reason a content is no kind', async () => {
