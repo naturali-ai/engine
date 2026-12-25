@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.206.2](https://github.com/naturali-ai/engine/compare/v0.206.1...v0.206.2) (2026-12-25)
+
+### Bug Fixes
+
+* **formations:** recover a formation whose deploy process died ([#2780](https://github.com/naturali-ai/engine/issues/2780)) ([dc030e8](https://github.com/naturali-ai/engine/commit/dc030e8e3f891ff2317c2d53de85b2aa3498eb8f))
+* **server:** a refused continuation names the message it continues ([#2783](https://github.com/naturali-ai/engine/issues/2783)) ([01f6917](https://github.com/naturali-ai/engine/commit/01f69174fdb5b8d3f8473a802392883456413518))
+* **server:** a stop gives running work a grace set per deployment, and runs nothing it claimed after ([#2784](https://github.com/naturali-ai/engine/issues/2784)) ([bfd282a](https://github.com/naturali-ai/engine/commit/bfd282ac8326f29b269d87cc154a708fab3eee42))
+
 ## [0.206.1](https://github.com/naturali-ai/engine/compare/v0.206.0...v0.206.1) (2026-12-25)
 
 ### Bug Fixes
