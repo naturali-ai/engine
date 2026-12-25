@@ -323,8 +323,40 @@ describe('a deploy that runs past the lease period', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     if (ttl === undefined) delete process.env.FORMATION_DEPLOY_LEASE_TTL_MS;
     else process.env.FORMATION_DEPLOY_LEASE_TTL_MS = ttl;
+  });
+
+  test('a renewal that fails does not stop the deploy', async () => {
+    const name = nextName();
+    expect((await apply({ name, kind: 'first' })).status).toBe(201);
+    const formationId = await formationIdByName(name);
+    handler.reset();
+
+    const { first: updated, second } = await whileInFlight({
+      first: put({ formationId, kind: 'second' }),
+      second: async () => {
+        // Installed once the claim is done, so the only update it meets is a renewal.
+        const renewal = jest
+          .spyOn(db.FormationOperation, 'update')
+          .mockRejectedValueOnce(new Error('database is down'));
+        await pollFor({
+          read: () => {
+            return renewal.mock.calls.length;
+          },
+          pick: (calls) => {
+            return calls > 0 ? calls : undefined;
+          },
+        });
+        return put({ formationId, kind: 'third' });
+      },
+    });
+
+    expectInFlight({ res: second, status: 'updating' });
+    expect(updated.status).toBe(200);
+    expect(updated.body.status).toBe('active');
+    expect(updated.body.template.resources.Chan.properties.kind).toBe('second');
   });
 
   test('renews its operation and stays protected by the 409', async () => {
