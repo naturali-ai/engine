@@ -6,7 +6,11 @@ import { emptyPage, type Page, paginatedList } from 'src/lib/pagination';
 import { DomainError, notFound } from '../errors';
 import { applyFormationTemplate } from './formationsApply';
 import { applyFormationConditions } from './formationsConditions';
-import { claimFormationUpdate } from './formationsDeployClaim';
+import {
+  claimFormationUpdate,
+  holdingFormationDeploy,
+  openFormationCreate,
+} from './formationsDeployClaim';
 import { findFormationResources } from './formationsResources';
 import {
   redactPlanChanges,
@@ -237,47 +241,38 @@ export const createFormation = async (args: {
 
   // The unique index is the one name check, so a create racing another for
   // the name answers the same 409 as a plain duplicate.
-  const formation = await db.Formation.create({
-    projectId: args.projectId,
-    name: args.name,
-    template: args.template,
-    outputs: null,
-    status: 'creating',
-    metadata: args.metadata ?? null,
+  const { formation, operation } = await openFormationCreate({
+    values: {
+      projectId: args.projectId,
+      name: args.name,
+      template: args.template,
+      outputs: null,
+      metadata: args.metadata ?? null,
+    },
   }).catch((error: unknown) => {
     throw rethrowAsConflict(error, nameConflictMessage(args.name));
   });
 
   log(
-    'createFormation: created formation formationId=%s status=%s',
+    'createFormation: created formationId=%s operationId=%s',
     formation.publicId,
-    formation.status
+    operation.publicId
   );
 
-  const operation = await db.FormationOperation.create({
-    formationId: formation.id as number,
-    operationType: 'create',
-    status: 'running',
-    events: null,
-    plan: null,
-    error: null,
-  });
-
-  log(
-    'createFormation: created operation operationId=%s status=%s',
-    operation.publicId,
-    operation.status
-  );
-
-  await applyFormationTemplate({
-    formation,
-    template: args.template,
-    existingResources: [],
-    projectId: args.projectId,
-    actor: args.actor,
+  await holdingFormationDeploy({
     operation,
-    parameters: args.parameters,
-    assertUpdateAsked,
+    deploy: () => {
+      return applyFormationTemplate({
+        formation,
+        template: args.template,
+        existingResources: [],
+        projectId: args.projectId,
+        actor: args.actor,
+        operation,
+        parameters: args.parameters,
+        assertUpdateAsked,
+      });
+    },
   });
 
   const refreshed = await formations.reload(formation);
@@ -368,16 +363,7 @@ export const updateFormation = async (args: {
     existingResources,
   });
 
-  await claimFormationUpdate({ formation });
-
-  const operation = await db.FormationOperation.create({
-    formationId: formation.id as number,
-    operationType: 'update',
-    status: 'running',
-    events: null,
-    plan: null,
-    error: null,
-  });
+  const operation = await claimFormationUpdate({ formation });
 
   log('updateFormation: created operation operationId=%s', operation.publicId);
 
@@ -385,15 +371,20 @@ export const updateFormation = async (args: {
     await formation.update({ metadata: args.metadata });
   }
 
-  await applyFormationTemplate({
-    formation,
-    template: args.template,
-    existingResources,
-    projectId: formation.projectId,
-    actor: args.actor,
+  await holdingFormationDeploy({
     operation,
-    parameters: args.parameters,
-    assertUpdateAsked,
+    deploy: () => {
+      return applyFormationTemplate({
+        formation,
+        template: args.template,
+        existingResources,
+        projectId: formation.projectId,
+        actor: args.actor,
+        operation,
+        parameters: args.parameters,
+        assertUpdateAsked,
+      });
+    },
   });
 
   const refreshed = await formations.reload(formation);

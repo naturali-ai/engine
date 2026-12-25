@@ -539,6 +539,11 @@
       "hint": "The request is well-formed but the resource is not in a state that allows it. Resolve the conflicting state named in the message, then retry.",
       "routes": []
     },
+    "FORMATION_DEPLOY_INTERRUPTED": {
+      "http_status": 500,
+      "hint": "Deploy the template again: the interrupted deploy left some of its changes applied, and the next deploy reconciles the formation to its template.",
+      "routes": []
+    },
     "FORMATION_DEPLOY_IN_PROGRESS": {
       "http_status": 409,
       "hint": "Wait for the running deploy to settle: read the formation with GET /api/v1/formations/{formation_id} until its `status` is no longer `creating` or `updating`, then send the update again.",

@@ -415,6 +415,7 @@ Change `EMBEDDING_MODEL` and `EMBEDDING_DIMENSIONS` together. Dimensions may not
 | Variable                          | Default   | Description                                                                                                                                                                                                                   |
 | --------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `FORMATION_RESOURCE_TYPES_CONFIG` | _(unset)_ | Path to a JSON file that registers [custom resource types](../modules/formations.md#custom-resource-types) and [disables built-in ones](../modules/formations.md#disabling-a-built-in-type). Unset serves every built-in type |
+| `FORMATION_DEPLOY_LEASE_TTL_MS`   | `120000`  | How long a running deploy holds its formation unrenewed; the deploying process renews it three times per period, and the next update or apply [takes over](../modules/formations.md#one-deploy-at-a-time) a deploy past it |
 
 Read once at boot; any problem in the file fails the boot. Shape and checks: [Formations configuration](../modules/formations.md#configuration).
 
