@@ -112,7 +112,7 @@ Streams follow `identity`, so a person's own key continues the stream they start
 
 ### Withdrawing
 
-A wrong reading is taken back by another observation with `withdraws` naming it. A withdrawal takes `subject`, `name` and `observed_at`, and no `value`, `revision`, `valid_until` or `causation`. Its `observed_at` is when the reading was found wrong, never before the reading. Only the last reading of a stream that stands can be withdrawn (`409 OBSERVATION_WITHDRAW_INVALID`), so several are taken back from the last to the first, and only by who made it (`403 OBSERVATION_WITHDRAW_FORBIDDEN`). The withdrawn reading stays readable, with `withdrawn_by`. To correct a value, withdraw the reading and record another, measured before or after the wrong one.
+A wrong reading is taken back by another observation with `withdraws` naming it. A withdrawal takes `subject`, `name` and `observed_at`, and no `value`, `revision`, `valid_until` or `causation`. Its `observed_at` is when the reading was found wrong, never before the reading. Only the last reading of a stream that stands can be withdrawn (`409 OBSERVATION_WITHDRAW_INVALID`), so several are taken back from the last to the first, and only by who made it (`403 OBSERVATION_WITHDRAW_FORBIDDEN`). The withdrawn reading stays readable, with `withdrawn_by`. A [supervision](./supervisions.md) takes no earlier reading in its place: it has none from that stream, or none of the `revision` it asks for, until another is recorded. To correct a value, withdraw the reading and record another, measured before or after the wrong one.
 
 ### Retrying
 

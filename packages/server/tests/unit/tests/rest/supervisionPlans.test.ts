@@ -37,6 +37,7 @@ const COPIES = `
          observer_id, observer_kind, observer_identity, observer_salt,
          observer_commitment, request_digest
     FROM observations, generate_series(1, ${ROWS}) AS n;
+  UPDATE observation_streams SET last_seq = last_seq + ${ROWS};
   INSERT INTO observation_streams
     (public_id, project_id, subject, name, observer_identity)
   SELECT 'obs_str_plan' || n, other.id, 'copy:' || n, stream.name,
@@ -48,6 +49,7 @@ const COPIES = `
 describe('the plans of supervisions and observations', () => {
   let adminToken: string;
   let projectId: string;
+  let meterKey: string;
   let supervision: { id: string };
 
   const post = async (path: string, body: object, token = adminToken) => {
@@ -56,6 +58,16 @@ describe('the plans of supervisions and observations', () => {
       .send({ project_id: projectId, ...body });
     expect(status).toBe(201);
     return answer;
+  };
+
+  const level = () => {
+    const reading = {
+      subject: SUBJECT,
+      name: 'stock.level',
+      value: { qty: 9 },
+      observed_at: new Date().toISOString(),
+    };
+    return post('/observations', reading, meterKey);
   };
 
   /** The plan of the one query `during` runs that says `naming`. */
@@ -98,7 +110,11 @@ describe('the plans of supervisions and observations', () => {
       createOtherProject: true,
     }));
     const service = 'meter';
-    const meter = await createServiceKey({ adminToken, projectId, service });
+    ({ key: meterKey } = await createServiceKey({
+      adminToken,
+      projectId,
+      service,
+    }));
     const admin = [
       { type: 'user', id: String(decodeJwtClaims(adminToken).publicId) },
     ];
@@ -120,13 +136,7 @@ describe('the plans of supervisions and observations', () => {
         },
       },
     });
-    const reading = {
-      subject: SUBJECT,
-      name: 'stock.level',
-      value: { qty: 9 },
-      observed_at: new Date().toISOString(),
-    };
-    await post('/observations', reading, meter.key);
+    await level();
     await db.sequelize.transaction(async (transaction) => {
       await db.sequelize.query(COPIES, { transaction });
     });
@@ -143,6 +153,12 @@ describe('the plans of supervisions and observations', () => {
       'Index Cond: ((stream_id = stream.id) AND (revision = asked.revision))'
     );
     expect(plan).not.toContain('Seq Scan on observation');
+  });
+
+  test('a reading is ordered by the end of its stream', async () => {
+    const plan = await planOf('"streamSeq" DESC', level);
+    expect(plan).toContain('Anti Join');
+    expect(plan).not.toContain('Seq Scan on observations');
   });
 
   test('a page of supervisions reads no more than the page', async () => {

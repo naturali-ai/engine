@@ -7,10 +7,9 @@ import { createDatabase, dropDatabase, selectRows } from './migrationFixtures';
 
 jest.setTimeout(120_000);
 
-const DATABASE = `naturali_engine_migration_supervision_list_${process.pid}`;
-const NAME = '2026-12-25-supervision-list-indexes';
-const REPLACED = 'supervisions_project_id_idx';
-const REPLACEMENT = 'supervisions_project_id_created_at_public_id_idx';
+const DATABASE = `naturali_engine_migration_supervision_index_${process.pid}`;
+const NAME = '2026-12-25-supervision-project-index-dropped';
+const INDEX = 'supervisions_project_id_idx';
 
 const run = async (args: { client: Sequelize; dryRun?: boolean }) => {
   const lines: string[] = [];
@@ -44,7 +43,7 @@ describe(NAME, () => {
     await client.query(`
       CREATE TABLE supervisions (project_id integer NOT NULL,
         created_at timestamptz NOT NULL, public_id varchar(32) NOT NULL);
-      CREATE INDEX ${REPLACED} ON supervisions (project_id);
+      CREATE INDEX ${INDEX} ON supervisions (project_id);
     `);
   });
 
@@ -55,14 +54,14 @@ describe(NAME, () => {
 
   test('a dry run changes nothing', async () => {
     const { log } = await run({ client, dryRun: true });
-    expect(log).toContain(`DROP INDEX CONCURRENTLY IF EXISTS "${REPLACED}"`);
-    expect(await indexes()).toEqual([REPLACED]);
+    expect(log).toContain(`DROP INDEX CONCURRENTLY IF EXISTS "${INDEX}"`);
+    expect(await indexes()).toEqual([INDEX]);
   });
 
-  test('replaces the index, and a second run does nothing', async () => {
+  test('drops the index and builds none, and a second run does nothing', async () => {
     const first = await run({ client });
     expect(first.result.applied).toEqual([NAME]);
-    expect(await indexes()).toEqual([REPLACEMENT]);
+    expect(await indexes()).toEqual([]);
 
     const second = await run({ client });
     expect(second.result.applied).toEqual([]);

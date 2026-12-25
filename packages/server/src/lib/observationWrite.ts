@@ -109,7 +109,8 @@ const streamOf = async (args: Within): Promise<StreamRow> => {
 
 /**
  * What orders the next observation: neither a reading taken back nor what took
- * it back. Read from the end, two rows for each correction since.
+ * it back. It reads from the end only by `withdraws_id`, the column that joins:
+ * by another one there is no anti-join, and the whole stream is read.
  */
 const lastStanding = async (args: {
   stream: StreamRow;
@@ -120,7 +121,7 @@ const lastStanding = async (args: {
     where: {
       streamId: stream.id,
       withdrawsId: null,
-      '$withdrawnBy.id$': null,
+      '$withdrawnBy.withdraws_id$': null,
     },
     include: [{ model: db.Observation, as: 'withdrawnBy', attributes: [] }],
     order: [['streamSeq', 'DESC']],

@@ -184,6 +184,84 @@ describe('supervisions of two projects', () => {
     expect(body.pending_action).toMatchObject({ generation: 2 });
   });
 
+  test.each([
+    '/supervision-kinds',
+    '/supervisions',
+    '/action-stops',
+    '/observations',
+  ])('GET %s lists only its project', async (path) => {
+    const subject = newSubject();
+    for (const side of [mine, neighbour]) {
+      await supervise(side, subject);
+      await level(side, subject, 15);
+      await release(await stop(side));
+    }
+    const { body } = await authenticatedTestClient(adminToken)
+      .get(`/api/v1${path}`)
+      .query({ project_id: mine.projectId, limit: 100 });
+    const projects = body.data.map((each: { project_id: string }) => {
+      return each.project_id;
+    });
+    expect([...new Set(projects)]).toEqual([mine.projectId]);
+  });
+
+  test('a stop is dated after the decisions of its project alone', async () => {
+    const { id } = await supervise(neighbour, newSubject());
+    const decided = new Date(Date.now() + 60_000);
+    await db.sequelize.transaction(async (transaction) => {
+      await db.sequelize.query(
+        `SET LOCAL session_replication_role = replica;
+         UPDATE supervisions SET last_evaluated_at = :decided
+          WHERE public_id = :id`,
+        { replacements: { id, decided }, transaction }
+      );
+    });
+    const made = async ({ projectId }: Side) => {
+      const body = { project_id: projectId, reason: 'wrong prices' };
+      const { id: made, created_at } = await done('/action-stops', body);
+      await release(made);
+      return Date.parse(created_at);
+    };
+    expect(await made(neighbour)).toBe(decided.getTime());
+    expect(await made(mine)).toBeLessThan(decided.getTime());
+  });
+
+  test('a key of one project records its own reading in another', async () => {
+    const reading = {
+      subject: newSubject(),
+      name: 'stock.level',
+      value: { qty: 1 },
+      observed_at: new Date().toISOString(),
+      idempotency_key: 'reading-1',
+    };
+    const recorded = async ({ projectId, meter }: Side) => {
+      const body = { project_id: projectId, ...reading };
+      const answer = await post('/observations', body, meter);
+      return [answer.status, answer.body.project_id];
+    };
+    expect(await recorded(mine)).toEqual([201, mine.projectId]);
+    expect(await recorded(neighbour)).toEqual([201, neighbour.projectId]);
+  });
+
+  test('a withdrawal does not say that another project has the reading', async () => {
+    const reading = {
+      subject: newSubject(),
+      name: 'stock.level',
+      observed_at: new Date().toISOString(),
+    };
+    const { id } = await done('/observations', {
+      ...reading,
+      project_id: neighbour.projectId,
+      value: { qty: 1 },
+    });
+    const withdraw = async ({ projectId, meter }: Side) => {
+      const body = { project_id: projectId, ...reading, withdraws: id };
+      return (await post('/observations', body, meter)).body.error.code;
+    };
+    expect(await withdraw(neighbour)).toBe('OBSERVATION_WITHDRAW_FORBIDDEN');
+    expect(await withdraw(mine)).toBe('OBSERVATION_WITHDRAW_INVALID');
+  });
+
   describe('how many read a subject and name', () => {
     /** As many readers as the limit, where no trigger opens them again. */
     const fill = async (args: {

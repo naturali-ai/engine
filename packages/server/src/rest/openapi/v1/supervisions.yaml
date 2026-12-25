@@ -477,10 +477,10 @@ paths:
           description: >-
             Another event is being decided or a stop is being made
             (`SUPERVISION_BUSY`: send the same one again), the supervision
-            changed after `expected_generation` (`SUPERVISION_STALE`), the `id` names another request
-            (`SUPERVISION_EVENT_REUSED`), the supervision is closed
-            (`SUPERVISION_CLOSED`) or cannot be while an action is open
-            (`SUPERVISION_INTERVENTION_OPEN`), or the clock went back
+            changed after `expected_generation` (`SUPERVISION_STALE`), the `id`
+            names another request (`SUPERVISION_EVENT_REUSED`), the supervision
+            is closed (`SUPERVISION_CLOSED`) or cannot be while an action is
+            open (`SUPERVISION_INTERVENTION_OPEN`), or the clock went back
             (`SUPERVISION_CLOCK_REGRESSED`). Nothing is recorded.
           content:
             application/json:
