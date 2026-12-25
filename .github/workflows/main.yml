@@ -17,6 +17,7 @@ jobs:
   release-test-gate:
     name: Release Test Gate
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: "startsWith(github.event.head_commit.message, 'chore(release):')"
     permissions:
       actions: read
@@ -40,6 +41,7 @@ jobs:
   build-and-test:
     name: Build and Test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: release-test-gate
     if: needs.release-test-gate.outputs.tested != 'true'
 
@@ -77,6 +79,7 @@ jobs:
   server-tests:
     name: Server Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     needs: release-test-gate
     if: needs.release-test-gate.outputs.tested != 'true'
 
@@ -138,6 +141,7 @@ jobs:
   server-coverage:
     name: Server Coverage
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [release-test-gate, server-tests]
     if: needs.release-test-gate.outputs.tested != 'true'
 
@@ -174,6 +178,7 @@ jobs:
   smoke-test:
     name: Smoke Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: release-test-gate
     if: needs.release-test-gate.outputs.tested != 'true'
 
@@ -215,6 +220,7 @@ jobs:
   push-release-tag:
     name: Push Release Tag
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [release-test-gate, build-and-test, server-tests, server-coverage, smoke-test, tutorials-test]
     # The test jobs are skipped when the gate proved the tree tested, and a
     # skipped need would skip this job too — so require the gate itself to
@@ -250,6 +256,7 @@ jobs:
     # skipped would skip this job too; the tag job has already judged them.
     if: "!cancelled() && needs.push-release-tag.result == 'success'"
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
 
@@ -302,6 +309,7 @@ jobs:
     # Stated on the build alone, for the same reason as `build-release`.
     if: "!cancelled() && needs.build-release.result == 'success'"
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read
@@ -414,6 +422,7 @@ jobs:
   tutorials-test:
     name: Tutorials Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: release-test-gate
     if: needs.release-test-gate.outputs.tested != 'true'
 

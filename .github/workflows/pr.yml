@@ -12,6 +12,7 @@ jobs:
   changes:
     name: Detect Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
@@ -20,9 +21,10 @@ jobs:
       # The queue's branch has no PR diff to filter: `code` is true there.
       code: ${{ github.event_name == 'merge_group' || steps.filter.outputs.code }}
       knowledge_docs: ${{ steps.filter.outputs.knowledge_docs }}
-      # A queue entry whose tree a green run of its PR already tested skips the
-      # heavy jobs (`scripts/queueTestGate.mjs`); the cheap ones always run.
-      tested: ${{ steps.gate.outputs.tested == 'true' }}
+      # The jobs a green run of the PR passed on this queue entry's exact tree
+      # (`scripts/queueTestGate.mjs`): a heavy job named here skips, any other
+      # follows its own condition. The cheap ones always run.
+      passed: ${{ steps.gate.outputs.passed || '[]' }}
       # Only a schema change can break the previous release, which runs its own
       # code (`scripts/schemaChanges.mjs`).
       schema: ${{ steps.schema.outputs.schema }}
@@ -55,7 +57,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Check whether a PR run already tested this tree
+      - name: Name the jobs a PR run already passed on this tree
         id: gate
         if: github.event_name == 'merge_group'
         run: node scripts/queueTestGate.mjs
@@ -87,6 +89,7 @@ jobs:
   docs-lint:
     name: Docs Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -110,6 +113,7 @@ jobs:
   build-and-test:
     name: Build and Test
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs: changes
     if: "needs.changes.outputs.code == 'true'"
 
@@ -146,8 +150,9 @@ jobs:
   server-tests:
     name: Server Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Tests')"
 
     strategy:
       # Every shard should report, so one failure does not hide the others.
@@ -218,8 +223,9 @@ jobs:
   server-test-heap:
     name: Server Test Heap
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Test Heap')"
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -243,8 +249,9 @@ jobs:
   server-coverage:
     name: Server Coverage
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [changes, server-tests]
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Coverage')"
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -282,10 +289,11 @@ jobs:
   knowledge-eval:
     name: Knowledge Retrieval Eval
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: changes
     # Also on a Markdown-only PR that edits the module docs: the corpus is
     # seeded from them, so those edits move the numbers this job gates on.
-    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.knowledge_docs == 'true') && needs.changes.outputs.tested != 'true'"
+    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.knowledge_docs == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Knowledge Retrieval Eval')"
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -315,8 +323,9 @@ jobs:
   smoke-test:
     name: Smoke Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Smoke Tests')"
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -357,8 +366,9 @@ jobs:
   previous-release-smoke:
     name: Previous Release Smoke Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true' && needs.changes.outputs.schema == 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Previous Release Smoke Tests') && needs.changes.outputs.schema == 'true'"
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -390,8 +400,9 @@ jobs:
   tutorials-test:
     name: Tutorials Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Tutorials Tests')"
 
     # Each shard brings its own server and Ollama: the tutorials already run in
     # parallel inside one container, where the shared Ollama is the bottleneck.
@@ -438,6 +449,7 @@ jobs:
   release-lockfile:
     name: Release Lockfile
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # `lerna version` rewrites the lockfile and `main.yml` installs frozen
     # before it tags anything. It runs on every PR.
 
@@ -457,6 +469,7 @@ jobs:
   all-checks:
     name: All Checks Passed
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs:
       - changes
       - docs-lint
