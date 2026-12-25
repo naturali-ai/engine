@@ -18,6 +18,7 @@ import {
 
 import { db } from '../db';
 import { DomainError } from '../errors';
+import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { readInputs } from './supervisionInputs';
 import type { SupervisionRow } from './supervisions';
@@ -105,6 +106,23 @@ export const assertAccepted = (
       'An action is still open: confirm or settle it before closing.'
     );
   }
+};
+
+/** Read after every lock, so a wait does not make it old. */
+export const timeOf = async (args: {
+  current: SupervisionRow;
+  transaction: Transaction;
+}): Promise<string> => {
+  const now = await databaseNow(args.transaction);
+  const { lastEvaluatedAt } = args.current;
+  if (now < lastEvaluatedAt) {
+    throw new DomainError(
+      'SUPERVISION_CLOCK_REGRESSED',
+      'The clock of the database is before the last decision.',
+      { last_evaluated_at: lastEvaluatedAt.toISOString() }
+    );
+  }
+  return now.toISOString();
 };
 
 /** The supervision as the core reads it. */

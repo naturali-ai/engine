@@ -23,18 +23,21 @@ const includes = (args: { withContent: boolean }) => {
   ];
 };
 
+const ENTERED_AT = `("Supervision"."memory"->>'entered_at')::timestamptz`;
+
 /**
- * The last action may still be done: nothing left the state it led to, whose
- * deadline did not pass, and no stop came after it. A release brings none back.
- * That state was entered when the action was decided. One time for the whole
- * statement, so the filter and the field agree.
+ * The last action may still be done. No action is decided under a stop, so one
+ * active or released since came after it, even where the clock went back.
+ * `IS NOT NULL` spares reading the stops for each supervision without an action.
  */
-const IS_PENDING = `("Supervision"."action_until" > statement_timestamp()
+const IS_PENDING = `("Supervision"."action_until" IS NOT NULL
+  AND "Supervision"."action_until" > statement_timestamp()
   AND NOT EXISTS (
     SELECT FROM action_stops stop
      WHERE stop.project_id = "Supervision"."project_id"
-       AND stop.created_at >=
-           ("Supervision"."memory"->>'entered_at')::timestamptz))`;
+       AND (stop.created_at >= ${ENTERED_AT}
+         OR stop.released_at IS NULL
+         OR stop.released_at > ${ENTERED_AT})))`;
 
 /** A review is said before what keeps the clock from deciding. */
 const CALLED_BY = `COALESCE("Supervision"."review_generation",

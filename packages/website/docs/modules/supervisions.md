@@ -260,11 +260,11 @@ An action nobody confirms until its deadline calls a person.
 
 | Why | Since | Until |
 | --- | --- | --- |
-| A decision with the status `REVIEW` | That decision | It changes state or what is open, or decides anything but to wait |
+| A decision with the status `REVIEW` | That decision | It changes state or what is open, or decides anything but `WAIT`, `HELD` or `CONTROL_INVALID` |
 | The clock can decide nothing from the data (`CONTROL_INVALID`) | The first time in a row | The clock decides again |
 | A stop holds what the clock would do (`HELD`) | The first time in a row | The clock decides again, once the stop is released |
 
-A review is said before the other two. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer. A kind that calls people by another status than `REVIEW` is not listed here.
+A review is said before the other two. A kind that wants a person until they answer leads its `REVIEW` to a state that waits for them: from one that rests, the next tick decides `OK` and the call ends. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer. A kind that calls people by another status than `REVIEW` is not listed here.
 
 ### Closing
 
@@ -315,6 +315,7 @@ curl "https://api.example.com/api/v1/supervisions/$SUPERVISION_ID/export" \
 Then, in the repository:
 
 ```bash
+pnpm install && pnpm --filter @naturali/control build
 node packages/control/dist/audit.mjs supervision.ndjson
 ```
 
@@ -336,4 +337,4 @@ There is no route that deletes a supervision, a record, a kind or a stop. Deleti
 
 - A supervision, a kind and a stop are `srn:project/<project>/supervision/<id>`, `…/supervision_kind/<id>` and `…/action_stop/<id>`.
 - Whoever may read a supervision reads its config, its memory and its pending action.
-- Whoever may list its records reads what was sent, by whom, and every action. Whoever may export it reads, besides, the value of each observation it was decided by.
+- Whoever may list its records reads what was sent, by whom, every action, and the memory after each. Whoever may export it reads, besides, its config and kind, every observation it had to choose from, even withdrawn, with the value and who made it, and the salts, with which a guessed value can be checked against a digest.

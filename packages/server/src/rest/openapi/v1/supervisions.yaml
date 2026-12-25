@@ -511,6 +511,7 @@ paths:
       x-raises:
         - FORBIDDEN
         - RESOURCE_NOT_FOUND
+        - SUPERVISION_CLOCK_REGRESSED
         - SUPERVISION_CLOSED
         - SUPERVISION_INTERVENTION_OPEN
         - SUPERVISION_ROLE_FORBIDDEN
@@ -557,7 +558,9 @@ paths:
         '409':
           description: >-
             The supervision is closed (`SUPERVISION_CLOSED`), or cannot be
-            while an action is open (`SUPERVISION_INTERVENTION_OPEN`).
+            while an action is open (`SUPERVISION_INTERVENTION_OPEN`), or the
+            clock of the database is before the last decision
+            (`SUPERVISION_CLOCK_REGRESSED`).
           content:
             application/json:
               schema:
@@ -1141,9 +1144,9 @@ components:
           type: object
           nullable: true
           description: >-
-            Why it waits for a person, or null: a review nobody answered, data
-            that keeps the clock from deciding, or a stop that holds what the clock
-            would do.
+            Why it waits for a person, or null: a review that no later decision
+            ended, data that keeps the clock from deciding, or a stop that holds
+            what the clock would do.
           required: [reason, since]
           properties:
             reason:
@@ -1346,11 +1349,11 @@ components:
             type: integer
         generation:
           type: integer
-          description: The last one audited.
+          description: The last one the supervision had, whatever the verdict.
           example: 7
         head:
           type: string
-          description: The digest of the last record audited.
+          description: The digest of that last record, as the supervision has it.
           example: sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
     SupervisionSender:
       description: Who sent it, and whom they acted for.
