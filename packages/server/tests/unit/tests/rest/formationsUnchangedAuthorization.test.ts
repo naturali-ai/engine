@@ -379,6 +379,24 @@ describe('a value read from a registered type', () => {
     expect(replacing.update.status).toBe(403);
   });
 
+  test('is refused when the attribute it reads cannot be resolved', async () => {
+    const description = { ref_attr: 'Chan.callback' };
+    callbackIs(() => {
+      return 'first';
+    });
+    const formationId = await deployed(reading('x', description));
+    handler.replies.read = { status: 200, body: { properties: {} } };
+
+    const { unauthorized, update } = await planAndUpdate({
+      token,
+      formationId,
+      resources: reading('x', description),
+    });
+
+    expect(unauthorized).toHaveLength(1);
+    expect(update.status).toBe(403);
+  });
+
   test('is asked by the apply when it changes after the check', async () => {
     const description = { ref_attr: 'Chan.callback' };
     callbackIs(() => {
