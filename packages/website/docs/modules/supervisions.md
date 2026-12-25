@@ -354,7 +354,7 @@ There is no route that deletes a supervision, a record, a kind or a stop. Deleti
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `SUPERVISION_CLOCK_INTERVAL_MS` | `5000` | How often a process looks for supervisions to wake, at most 500 a time. A look that takes longer delays the next |
+| `SUPERVISION_CLOCK_INTERVAL_MS` | `5000` | How often a process looks for supervisions to wake, at most 500 a time. A look that takes longer delays the next, by a minute at most |
 | `SUPERVISION_CLOCK_WORKERS` | Half of `DATABASE_POOL_MAX` | How many a process decides at once. At most 4 are of one project, and projects take turns. Keep it below `DATABASE_POOL_MAX`, or requests may find no connection |
 | `SUPERVISION_CLOCK_DISABLED` | unset | `true` keeps this process from looking. At least one API process must |
 
