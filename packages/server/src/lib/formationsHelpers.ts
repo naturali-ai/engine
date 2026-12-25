@@ -33,6 +33,7 @@ export const isSrnExpression = (value: unknown): value is SrnExpression => {
 export const collectRefs = (value: unknown): string[] => {
   if (isRef(value)) return [value.ref];
   if (isSrnExpression(value)) return [value.srn];
+  // Stryker disable next-line ConditionalExpression: Object.values below reads an array's items the same way.
   if (Array.isArray(value)) return value.flatMap(collectRefs);
   if (typeof value === 'object' && value !== null) {
     return Object.values(value as Record<string, unknown>).flatMap(collectRefs);
@@ -126,6 +127,7 @@ export const isRefAttr = (value: unknown): value is RefAttrExpression => {
 
 export const collectRefAttrs = (value: unknown): string[] => {
   if (isRefAttr(value)) return [value.ref_attr];
+  // Stryker disable next-line ConditionalExpression: Object.values below reads an array's items the same way.
   if (Array.isArray(value)) return value.flatMap(collectRefAttrs);
   if (typeof value === 'object' && value !== null) {
     return Object.values(value as Record<string, unknown>).flatMap(
@@ -177,18 +179,21 @@ const templateTokensOf = (sub: string): string[] => {
  */
 const collectSubTokens = (value: unknown): string[] => {
   if (isSub(value)) return templateTokensOf(value.sub);
+  // Stryker disable next-line ConditionalExpression: Object.values below reads an array's items the same way.
   if (Array.isArray(value)) return value.flatMap(collectSubTokens);
   if (typeof value === 'object' && value !== null) {
     return Object.values(value as Record<string, unknown>).flatMap(
       collectSubTokens
     );
   }
+  // Stryker disable next-line ArrayDeclaration: the caller keeps only declared logical ids, which a sentinel is not.
   return [];
 };
 
 export const collectParamRefs = (value: unknown): string[] => {
   if (isParam(value)) return [value.param];
   if (isSub(value)) return templateTokensOf(value.sub);
+  // Stryker disable next-line ConditionalExpression: Object.values below reads an array's items the same way.
   if (Array.isArray(value)) return value.flatMap(collectParamRefs);
   if (typeof value === 'object' && value !== null) {
     return Object.values(value as Record<string, unknown>).flatMap(
@@ -414,6 +419,7 @@ const dagOf = (graph: Map<string, Set<string>>): Dag => {
   return {
     keys: [...graph.keys()],
     sourcesOf: (key) => {
+      // Stryker disable next-line ArrayDeclaration: every key is the graph's own, so the fallback is never read.
       return [...(graph.get(key) ?? [])];
     },
   };
