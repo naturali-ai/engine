@@ -154,6 +154,17 @@
     }
   },
   {
+    "name": "a role that sends one event twice",
+    "kind": "restock",
+    "set": {
+      "/roles/reviewer/events": ["resolve", "settle", "resolve"]
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/roles/reviewer/events"
+    }
+  },
+  {
     "name": "the reserved event",
     "kind": "restock",
     "set": {
@@ -217,6 +228,17 @@
     "problem": {
       "code": "undeclared",
       "at": "/machine/states/normal/on/tick/rows/1/status"
+    }
+  },
+  {
+    "name": "a status declared twice",
+    "kind": "restock",
+    "set": {
+      "/statuses": ["OK", "ACT", "WAIT", "REVIEW", "OK"]
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/statuses"
     }
   },
   {
@@ -453,6 +475,20 @@
     }
   },
   {
+    "name": "a clock that takes an input",
+    "kind": "restock",
+    "set": {
+      "/events/tick/input": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/events/tick/input"
+    }
+  },
+  {
     "name": "an input with no clock",
     "kind": "restock",
     "set": {
@@ -547,6 +583,17 @@
     "problem": {
       "code": "needs_missing",
       "at": "/machine/states/blind/on/tick"
+    }
+  },
+  {
+    "name": "a need named twice",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/needs": ["level", "level"]
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/machine/states/normal/on/tick/needs"
     }
   },
   {
@@ -1702,6 +1749,184 @@
               "set_union": [[], []]
             }
           ]
+        ]
+      }
+    },
+    "problem": {
+      "code": "too_costly",
+      "at": "/config"
+    }
+  },
+  {
+    "name": "seconds in two states that compare too many lists together",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "and": [
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "/machine/states/ordered/confirm/tick/0/when": {
+        "and": [
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          },
+          {
+            "is_null": [
+              {
+                "time_add": [
+                  "2026-01-01T00:00:00.000Z",
+                  { "len": [{ "set_union": [[], []] }] }
+                ]
+              }
+            ]
+          }
         ]
       }
     },
@@ -7178,5 +7403,64 @@
       "code": "bad_deadline",
       "at": "/machine/states/normal/on/tick/rows/0/when/</1/time_add/1"
     }
+  },
+  {
+    "name": "seconds that always fail",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "<": [
+          { "var": "now" },
+          { "time_add": [{ "var": "memory.entered_at" }, { "+": ["a", 1] }] }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/machine/states/normal/on/tick/rows/0/when/</1/time_add/1"
+    }
+  },
+  {
+    "name": "a list whose items require what they do not let in",
+    "kind": "restock",
+    "set": {
+      "/memory/schema/properties/listed": {
+        "items": { "required": ["ghost"], "additionalProperties": false }
+      }
+    },
+    "problem": { "code": "undeclared", "at": "/memory/schema" }
+  },
+  {
+    "name": "seconds that are never there",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "<": [
+          { "var": "now" },
+          { "time_add": [{ "var": "memory.entered_at" }, null] }
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_deadline",
+      "at": "/machine/states/normal/on/tick/rows/0/when/</1/time_add/1"
+    }
+  },
+  {
+    "name": "a name every object inherits, required and not let in",
+    "kind": "restock",
+    "set": {
+      "/memory/schema/properties/listed": {
+        "required": ["constructor"],
+        "additionalProperties": false
+      }
+    },
+    "problem": { "code": "undeclared", "at": "/memory/schema" }
+  },
+  {
+    "name": "an input that requires what it does not let in",
+    "kind": "restock",
+    "set": { "/events/settle/input/required": ["outcome", "ghost"] },
+    "problem": { "code": "undeclared", "at": "/events/settle/input" }
   }
 ]

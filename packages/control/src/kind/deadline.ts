@@ -35,8 +35,11 @@ const timeoutsOf = (kind: Kind): Delay[] => {
   });
 };
 
-/** A rule may test for a missing value before it adds, so none is no problem. */
-const additionsOf = (kind: Kind): Delay[] => {
+/**
+ * A rule may test for what the config lacks before it adds, so there no value is
+ * no problem. A constant has nothing to lack.
+ */
+const additionsOf = (kind: Kind, isConstant: boolean): Delay[] => {
   return expressionsOf(kind)
     .flatMap(addedSeconds)
     .map((added) => {
@@ -44,7 +47,8 @@ const additionsOf = (kind: Kind): Delay[] => {
         ...added,
         message: `is ${DELAY}`,
         accepts: (value) => {
-          return value === undefined || value === null || isDelay(value);
+          const isAbsent = value === undefined || value === null;
+          return isAbsent ? !isConstant : isDelay(value);
         },
       };
     });
@@ -70,7 +74,7 @@ export const deadlineProblems = (args: {
       return error.reason === 'not_finite' ? Infinity : undefined;
     }
   };
-  return [...timeoutsOf(kind), ...additionsOf(kind)].flatMap(
+  return [...timeoutsOf(kind), ...additionsOf(kind, !scope.config)].flatMap(
     ({ at, expression, message, accepts }) => {
       const isKnown =
         checkExpression({ expression, roots }).problems.length === 0;

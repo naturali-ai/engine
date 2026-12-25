@@ -549,6 +549,27 @@
       ]
     },
     {
+      "name": "set_difference by no key",
+      "expression": {
+        "set_difference": [{ "var": "items" }, { "var": "only_x" }, []]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "set_intersection by no key",
+      "expression": {
+        "set_intersection": [{ "var": "items" }, { "var": "only_x" }, []]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "set_union by no key, of nothing",
+      "expression": {
+        "set_union": [[], [], []]
+      },
+      "error": "type_mismatch"
+    },
+    {
       "name": "set_difference needs the key",
       "expression": {
         "set_difference": [

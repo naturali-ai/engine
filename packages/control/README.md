@@ -18,7 +18,8 @@ without them it refuses only the malformed parts it reaches.
   first argument of `in`) is an error; test it with `is_null`.
 - The set operators and `distinct_by` compare items by the canonical JSON of the
   item, or of the keys they name, so there two `null` are the same. An item
-  without a named key is an error.
+  without a named key is an error, and so is an empty list of keys, by which every
+  item would be the same.
 - Order compares two numbers or two times written `YYYY-MM-DDTHH:MM:SS.sssZ`.
 - `if`, `and` and `or` stop at the answer and accept only booleans.
 - `in` searches a list, never a text.
@@ -33,9 +34,9 @@ most 2^20 characters, so work and memory follow the static cost.
 number that is not finite, text with a lone surrogate or U+0000, more than 64 levels or an output of
 more than 2^20 characters.
 
-`checkExpression({ expression, roots })` runs at publication. It answers the
-problems it finds, each with its place, and a bound on the nodes one evaluation
-can visit, where a set operator or `distinct_by` counts as 4096. It does not look inside a part it refuses. It refuses:
+`checkExpression({ expression, roots })` runs at publication. It answers the first
+problem it finds, with its place, or none and a bound on the nodes one evaluation
+can visit, where a set operator or `distinct_by` counts as 4096. It refuses:
 
 - a `var` that is not a literal, declared path of at most 1024 characters, made
   of names (`[A-Za-z_][A-Za-z0-9_-]*`) joined by dots, or that names a whole
@@ -70,8 +71,12 @@ Each state declares how evidence leaves it (`confirm`), its deadline
 | `publication`        | What a post requires to go out approved and on time, or that a person look at it                              |
 
 `validateKind(json)` runs at publication and answers `{ kind, problems }`: the
-kind and no problems, or `null` and each problem with its `code`, its place as a
-JSON Pointer and a message. Outside the format it stops at the first mismatch.
+kind and no problems, or `null` and at most 100 problems, each with its `code`, its
+place as a JSON Pointer and a message. It names only the first mismatch of the
+format, and the first problem of each expression. A handler, a `confirm`, the
+queries of the inputs and what `validateConfig` evaluates, counted with the seconds
+of every `time_add`, visit at most 2^16 nodes each.
+
 The flow of the machine and its constant deadlines are read once all the rest is
 accepted. The flow is followed without reading its conditions, so for any config and any
 evidence:
@@ -94,7 +99,7 @@ read the event.
 It does not prove that a condition is ever true, nor that a `confirm` reads good
 evidence, nor that an expression answers. Whatever fails each time on a person's
 way to a settle leaves the action open: a config value that is absent, the
-memory, or a write its schema refuses. Let every event on that way, with its
+memory, a write its schema refuses, or an input no value fits. Let every event on that way, with its
 `confirm`, `refuse` and rows, read only what its own input requires. It knows a
 wait by the status `WAIT`, and by no other.
 
@@ -114,8 +119,9 @@ A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
 `additionalProperties` (a boolean), `items`, `minItems`, `maxItems`,
 `minLength`, `maxLength`, `minimum`, `maximum`, `exclusiveMinimum` and
-`exclusiveMaximum`. `enum` and `const` hold scalars, and a schema holds at
-most 512, with itself. So does the schema of the memory.
+`exclusiveMaximum`. `enum` and `const` hold scalars. A schema holds at most 512
+schemas, required names and `enum` values in all, and declares what it requires
+when it lets in nothing else. So does the schema of the memory.
 
 `validateConfig({ kind, config })` runs when a supervision is created. It answers the
 declared memory the supervision starts with, or the problems, where a schema names its
@@ -125,12 +131,16 @@ KiB, and binds every role of the kind to at least one `{ type, id }`.
 A deadline is a whole number of seconds, from 1 to 10^9. A constant one is
 checked with the kind, and one that reads the config, with the config. It
 reads nothing else, so it can always be counted. The seconds of a `time_add` are
-checked the same way where they read at most the config, except that seconds
-with no value pass: the rule may test for what is missing first.
+checked the same way where they read at most the config, except that those that
+read it and have no value pass: the rule may test for what is missing first.
 
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
 Only a provisioner sends `close`, and nobody sends a clock. The host takes
 `principal` from the credential, never from the request.
+
+The `evaluator` of a kind, `control/1`, names the rules that admit it as well as
+those that decide, because an audit admits it again. Within a version they may
+accept more and never less: to refuse what they accepted takes a new version.
 
 `conformance/kind-refusals.json` holds invalid kinds, each as an edit of one of
 `restock` and `four-eyes` and the problem it has. The two refusals of the whole document,
@@ -139,7 +149,7 @@ Only a provisioner sends `close`, and nobody sends a clock. The host takes
 A clock compares `now` with a time (`<`, `<=`, `>`, `>=`), outside an iterator:
 that time is when to look again, so it reads no `event`, no `generation` and no
 `now`. A clock may also keep `now` itself in the memory, and an action may read it in
-any way.
+any way. The host sends a clock with no input, so it declares none.
 
 ## Supervisions
 
@@ -150,6 +160,9 @@ sender may send it, runs `inputQueries` and calls `step`.
 `inputQueries({ kind, supervision, event })` answers what to look for: the last reading
 of each stream that has the `subject`, the `name`, the `revision` and one of the
 `observers`, up to 65 streams an input. An input it leaves out has no candidate.
+
+`seen` is the last place of each stream the host watches, read together with the
+candidates. It may lack a stream.
 
 `step({ kind, supervision, event, candidates, seen, stop, now, salts })` answers
 `{ record, action, supervision }`, the last being the supervision for the next step. It reads no
@@ -175,21 +188,27 @@ those withdrawn. `all` gives
 `value` as the list, each with its own status, and is `ok` if one is. Only a
 reading that is `ok` has a `value`. One whose time is after `now` is kept in the
 record and counts from then. With `last_action` and `last_settle`, a reading
-counts if it came after that decision, by its place in the stream and by its time.
+counts if it came after that decision, by its place in the stream and by its time;
+by its time alone, if `seen` lacked the stream.
 
 **Failures.** What the data makes impossible is a record with `CONTROL_INVALID`,
 its `reason` and the rule, and the memory stays. An input with over 64 streams,
 or whose query fails, is `unreadable` and fails only the decision that reads it.
-`step` throws for a request the host should have refused, for a time in another form
-and for two readings of one stream in an input.
+`step` throws for a request the host should have refused, for a time in another form,
+for two readings of one stream in an input and for a reading past what `seen` says of
+its stream.
 
 **Waking.** `wake_at` is when time alone may change the decision: a second after the
 state or the memory changes, or else the first of the deadline of the state, the
 deadlines of the inputs that are `ok`, the arrival of a reading of the future, and
-the times a clock compares with `now`.
-It is `null` when there is none, and after a failure. After a failure the host keeps
-the one it had if it is still to come, or else tries again soon. After the event of
-a person it takes the earlier of the two.
+the times a clock compares with `now`. It is never under a second away, and `null`
+when there is none.
+
+It says the same after a failure, where the times an action compares with `now` count
+too: before `wake_at`, only new evidence or an event mends it. The exceptions are an
+action that fails and reads `now` in another way, and a `now` that the memory refuses
+to keep: nobody knows when time would mend them. After the event of a person the host takes the earlier of this time and the
+one it had.
 
 **The record** commits to what somebody wrote or is, and holds the rest in the
 clear. `digest` covers it all and `prev` is the digest before, or the genesis, so
@@ -204,7 +223,8 @@ commits to, calls `step` with the same evidence and compares the whole record. I
 answers `{ verified, diverged, unverifiable }`:
 
 - `diverged` is the first generation that does not hold, and why; the audit ends
-  there. `sequence`: out of place, of another supervision, or after the `close`. `chain`:
+  there. `sequence`: out of place, before the last record or the opening in time, of
+  another supervision, or after the `close`. `chain`:
   a digest. `input`: an evidence, an event or an action that is not the one
   committed to. `sender`: the config gives them no role to send it. `decision`,
   `memory`: the rule gives another. `record`: nothing the core writes, or observations other than those it names,

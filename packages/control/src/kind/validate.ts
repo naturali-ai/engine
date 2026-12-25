@@ -24,20 +24,23 @@ const sizeProblem = (value: JsonValue): KindProblem | undefined => {
   };
 };
 
+/** Enough to mend a kind by: a small one may have a problem in every byte. */
+const MAX_PROBLEMS = 100;
+
 /** Each place is reported once for each rule it breaks. */
-const distinct = (problems: KindProblem[]): KindProblem[] => {
-  return [
-    ...new Map(
-      problems.map((problem) => {
-        return [`${problem.code} ${problem.at} ${problem.message}`, problem];
-      })
-    ).values(),
-  ];
+const firstDistinct = (problems: KindProblem[]): KindProblem[] => {
+  const found = new Map<string, KindProblem>();
+  for (const problem of problems) {
+    if (found.size === MAX_PROBLEMS) break;
+    found.set(`${problem.code} ${problem.at} ${problem.message}`, problem);
+  }
+  return [...found.values()];
 };
 
 /**
- * What publication refuses. The machine is followed only once every name
- * resolves, so a kind may show new problems after the first are solved.
+ * What publication refuses, up to `MAX_PROBLEMS`. The machine is followed only
+ * once every name resolves, so a kind may show new problems after the first are
+ * solved.
  */
 export const validateKind = (
   value: JsonValue
@@ -51,7 +54,7 @@ export const validateKind = (
     ...structureProblems(kind),
     ...expressionProblems(kind),
   ];
-  const problems = distinct(
+  const problems = firstDistinct(
     parts.length > 0
       ? parts
       : [

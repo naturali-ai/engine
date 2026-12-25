@@ -136,10 +136,15 @@ const ROLE = {
   else: { properties: { events: false } },
 };
 
-const EVENT = record({
-  required: ['class'],
-  properties: { class: { enum: ['actor', 'clock'] }, input: OBJECT_SCHEMA },
-});
+/** The host sends a clock, and always with no input. */
+const EVENT = {
+  ...record({
+    required: ['class'],
+    properties: { class: { enum: ['actor', 'clock'] }, input: OBJECT_SCHEMA },
+  }),
+  if: { properties: { class: { const: 'clock' } } },
+  then: { properties: { input: false } },
+};
 
 const INPUT = record({
   required: ['name', 'observation', 'observer', 'after', 'pick'],

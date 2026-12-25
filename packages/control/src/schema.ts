@@ -66,13 +66,14 @@ export const propertiesOf = (schema: JsonObject): JsonObject | undefined => {
   return isJsonObject(schema.properties) ? schema.properties : undefined;
 };
 
-/** How many schemas one holds, with itself: what compiling it grows with. */
-export const countSchemas = (schema: JsonValue | undefined): number => {
+/** The schemas one holds, with itself, and the names and values they list. */
+export const costOfSchema = (schema: JsonValue | undefined): number => {
   if (!isJsonObject(schema)) return 0;
   const parts = [...Object.values(propertiesOf(schema) ?? {}), schema.items];
+  const listed = [schema.required ?? [], schema.enum ?? []].flat();
   return parts.reduce<number>((total, part) => {
-    return total + countSchemas(part);
-  }, 1);
+    return total + costOfSchema(part);
+  }, 1 + listed.length);
 };
 
 /** The paths a value of this schema has, for `checkExpression`. */
