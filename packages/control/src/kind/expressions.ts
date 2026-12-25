@@ -19,6 +19,8 @@ type Group = {
   at: string;
   roots: Roots;
   expressions: { at: string; expression: JsonValue }[];
+  /** Also evaluated with these roots, if they read nothing else. */
+  seconds?: JsonValue[];
 };
 
 const leaves = (names: string[]): PathShape => {
@@ -147,7 +149,8 @@ const groupsOf = (kind: Kind): Group[] => {
   ];
 };
 
-const groupProblems = ({ at, roots, expressions }: Group): KindProblem[] => {
+const groupProblems = (group: Group): KindProblem[] => {
+  const { at, roots, expressions, seconds = [] } = group;
   const problems: KindProblem[] = [];
   let total = 0;
   for (const { at: place, expression } of expressions) {
@@ -158,11 +161,15 @@ const groupProblems = ({ at, roots, expressions }: Group): KindProblem[] => {
       problems.push({ ...problem, at: `${place}${inside}` });
     }
   }
+  for (const expression of seconds) {
+    if (total > MAX_COST) break;
+    total += checkExpression({ expression, roots }).cost;
+  }
   if (total > MAX_COST) {
     problems.push({
       code: 'too_costly',
       at,
-      message: `may visit ${total} nodes, and the limit is ${MAX_COST}`,
+      message: `may visit more than ${MAX_COST} nodes`,
     });
   }
   return problems;
@@ -179,15 +186,10 @@ export const expressionsOf = (
 
 export const expressionProblems = (kind: Kind): KindProblem[] => {
   const [config, ...others] = groupsOf(kind);
-  // `validateConfig` also evaluates the seconds that read no more than it has.
   const seconds = expressionsOf(kind)
     .flatMap(addedSeconds)
-    .filter(({ expression }) => {
-      return (
-        checkExpression({ expression, roots: config.roots }).problems.length ===
-        0
-      );
+    .map(({ expression }) => {
+      return expression;
     });
-  const expressions = [...config.expressions, ...seconds];
-  return [{ ...config, expressions }, ...others].flatMap(groupProblems);
+  return [{ ...config, seconds }, ...others].flatMap(groupProblems);
 };

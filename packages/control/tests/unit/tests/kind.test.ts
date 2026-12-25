@@ -219,6 +219,74 @@ describe('validateKind', () => {
     expect(found(kind)).toEqual([{ code: 'too_costly', at }]);
   });
 
+  test('lets an open schema require what it does not declare', () => {
+    const listed = { type: 'object', required: ['elsewhere'] };
+    accepted(
+      change({
+        kind: 'restock',
+        set: { '/memory/schema/properties/listed': listed },
+      })
+    );
+  });
+
+  test('takes a schema of 512 schemas, names and values, and no more', () => {
+    const listing = (length: number) => {
+      const values = Array.from({ length: 250 }, () => {
+        return 1;
+      });
+      const properties = { a: { enum: values }, b: { enum: values } };
+      const rest = { enum: values.slice(0, length) };
+      const schema = { type: 'object', properties: { ...properties, rest } };
+      return change({
+        kind: 'restock',
+        set: { '/events/settle/input': schema },
+      });
+    };
+    // Four schemas, and the values they list.
+    const at = '/events/settle/input';
+    expect(found(listing(8))).not.toContainEqual({ code: 'too_costly', at });
+    expect(found(listing(9))).toContainEqual({ code: 'too_costly', at });
+  });
+
+  test('counts the names and the values a schema lists', () => {
+    const names = Array.from({ length: 200 }, (_, index) => {
+      return `n${index}`;
+    });
+    for (const keyword of ['required', 'enum']) {
+      const properties = Object.fromEntries(
+        names.slice(0, 6).map((name) => {
+          return [name, { [keyword]: names }];
+        })
+      );
+      const kind = change({
+        kind: 'restock',
+        set: { '/memory/schema/properties/listed': { properties } },
+      });
+      expect(found(kind)).toEqual([
+        { code: 'too_costly', at: '/memory/schema' },
+      ]);
+    }
+  });
+
+  test('counts what it reads again of seconds inside seconds', () => {
+    let seconds: JsonValue = [
+      ...Array.from({ length: 6000 }, () => {
+        return 1;
+      }),
+      { var: 'memory.entered_at' },
+    ];
+    for (let depth = 0; depth < 12; depth += 1) {
+      seconds = { time_add: ['x', seconds] };
+    }
+    const kind = change({
+      kind: 'restock',
+      set: {
+        '/machine/states/normal/on/tick/rows/0/when': { is_null: [seconds] },
+      },
+    });
+    expect(found(kind)).toEqual([{ code: 'too_costly', at: '/config' }]);
+  });
+
   test('reads the evidence of a handler once for each state, not for each row', () => {
     const kind = change({
       kind: 'four-eyes',
@@ -616,7 +684,10 @@ describe('validateConfig', () => {
     const kind = accepted(
       change({
         kind: 'restock',
-        set: { '/config/required/7': 'constructor' },
+        set: {
+          '/config/required/7': 'constructor',
+          '/config/properties/constructor': {},
+        },
       })
     );
     expect(

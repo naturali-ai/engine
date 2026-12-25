@@ -1,4 +1,5 @@
-import { countSchemas } from '../schema';
+import { isJsonObject, type JsonValue } from '../json';
+import { costOfSchema, propertiesOf } from '../schema';
 import { confirmsOf, handlerIn, handlersOf, own } from './machine';
 import type { KindProblem } from './problem';
 import type { Kind } from './types';
@@ -154,7 +155,21 @@ const coverProblems = (kind: Kind): KindProblem[] => {
 /**
  * What a supervision holds is small, and ajv compiles a schema by recursion.
  */
-const MAX_SCHEMAS = 512;
+const MAX_SCHEMA_COST = 512;
+
+const admitsRequired = (schema: JsonValue | undefined): boolean => {
+  if (!isJsonObject(schema)) return true;
+  const { required = [], additionalProperties, items } = schema;
+  const declared = propertiesOf(schema) ?? {};
+  const isAdmitted =
+    additionalProperties !== false ||
+    [required].flat().every((name) => {
+      return own(declared, String(name)) !== undefined;
+    });
+  return (
+    isAdmitted && [...Object.values(declared), items].every(admitsRequired)
+  );
+};
 
 const schemaProblems = (kind: Kind): KindProblem[] => {
   const places = [
@@ -164,17 +179,24 @@ const schemaProblems = (kind: Kind): KindProblem[] => {
       return { at: `/events/${event}/input`, schema: input };
     }),
   ];
-  return places
-    .filter(({ schema }) => {
-      return countSchemas(schema) > MAX_SCHEMAS;
-    })
-    .map(({ at }) => {
-      return {
-        code: 'too_costly' as const,
+  return places.flatMap(({ at, schema }) => {
+    const problems: KindProblem[] = [];
+    if (costOfSchema(schema) > MAX_SCHEMA_COST) {
+      problems.push({
+        code: 'too_costly',
         at,
-        message: `a schema holds at most ${MAX_SCHEMAS} schemas, with itself`,
-      };
-    });
+        message: `a schema holds at most ${MAX_SCHEMA_COST} schemas, required names and enum values`,
+      });
+    }
+    if (!admitsRequired(schema)) {
+      problems.push({
+        code: 'undeclared',
+        at,
+        message: 'a schema requires a property that it does not let in',
+      });
+    }
+    return problems;
+  });
 };
 
 /** What each part of a kind owes, whatever the machine does. */

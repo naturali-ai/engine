@@ -29,9 +29,9 @@ const timeOf = (expression: JsonValue, scope: JsonObject): string | null => {
 };
 
 /**
- * When time alone may change what the supervision decides, or `null` for never.
- * Each time it answers is still to come and does not move with `now`, so what
- * stays the same is asked a finite number of times.
+ * When time alone may change what the supervision decides, or `null` for never;
+ * at least a second from now. Where the memory stays, each is a time still to
+ * come that does not move with `now`, so the same is asked a finite number of times.
  */
 export const wakeAt = (args: {
   kind: Kind;
