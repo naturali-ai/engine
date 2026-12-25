@@ -89,6 +89,8 @@ export const ERROR_RESOLUTIONS: Record<string, string> = {
     'A retry of a batch that was stored answers this: drop the stored entries and send the rest. An `id` is stored once; give a new entry a new one.',
   FORMATION_DEPLOY_IN_PROGRESS:
     'Wait for the running deploy to settle: read the formation with {{GET /formations/{formation_id}}} until its `status` is no longer `creating` or `updating`, then send the update again.',
+  FORMATION_DEPLOY_INTERRUPTED:
+    'Deploy the template again: the interrupted deploy left some of its changes applied, and the next deploy reconciles the formation to its template.',
   FORMATION_HANDLER_FAILED:
     'A resource type this deployment registered delegates to an external handler, and that handler did not answer. The template is not at fault, so re-deploying it unchanged will fail identically — the deployment operator has to fix the handler (`meta.resource_type` names the type, `meta.request_type` the operation it failed on).',
   DECIDER_AGENT_NOT_TOOL_LESS:

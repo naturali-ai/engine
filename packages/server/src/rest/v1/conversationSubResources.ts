@@ -5,10 +5,8 @@ import {
   generateConversationMessage,
   resolveConversationAndAgent,
 } from 'src/lib/conversationGeneration';
-import {
-  addConversationMessage,
-  removeConversationMessage,
-} from 'src/lib/conversationMessages';
+import { removeConversationMessage } from 'src/lib/conversationMessageRemoval';
+import { addConversationMessage } from 'src/lib/conversationMessages';
 import {
   getConversation,
   getConversationTags,

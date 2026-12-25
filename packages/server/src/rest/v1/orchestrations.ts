@@ -57,6 +57,7 @@ import {
   validateCreateBody,
 } from './orchestrationsRequestBody';
 import { orchestrationVersionsRouter } from './orchestrationVersions';
+import { parseStringQuery } from './queryParams';
 import { compileReadPolicy, namedListParent } from './readPolicy';
 
 export const orchestrationsRouter = new Router<Context>();
@@ -325,7 +326,7 @@ orchestrationsRouter.post('/orchestration-runs', async (ctx: Context) => {
  */
 orchestrationsRouter.get('/orchestration-runs', async (ctx: Context) => {
   requireAuth(ctx);
-  const orchestrationId = ctx.query['orchestration_id'] as string | undefined;
+  const orchestrationId = parseStringQuery({ ctx, name: 'orchestration_id' });
   const { projectIds, projectPublicId } = await resolveListScope({
     ctx,
     action: 'orchestrations:ListRuns',
@@ -342,13 +343,15 @@ orchestrationsRouter.get('/orchestration-runs', async (ctx: Context) => {
     parent: namedListParent(orchestrationId),
   });
 
-  const parentRunId = ctx.query['parent_orchestration_run_id'] as
-    string | undefined;
+  const parentRunId = parseStringQuery({
+    ctx,
+    name: 'parent_orchestration_run_id',
+  });
 
   // Parsed rather than coerced: `nested=maybe` silently becoming `true` would
   // hand back a list the caller did not ask for, and an aggregate over it is
   // wrong by exactly the double-count this filter exists to prevent.
-  const nestedRaw = ctx.query['nested'] as string | undefined;
+  const nestedRaw = parseStringQuery({ ctx, name: 'nested' });
   if (
     nestedRaw !== undefined &&
     nestedRaw !== 'true' &&

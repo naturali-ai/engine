@@ -15,7 +15,13 @@ export const triggerToolContext = defineMigration({
     'triggers.tool_context stores the caller context a firing forwards, so a scheduled run can reach a tool that authorizes per call.',
   isApplied: async (context) => {
     if (!(await context.tableExists({ table: 'triggers' }))) return true;
-    return context.columnExists({ table: 'triggers', column: 'tool_context' });
+    // `2026-12-24-sealed-credential-columns` holds the bag sealed beside it.
+    for (const column of ['tool_context', 'tool_context_sealed']) {
+      if (await context.columnExists({ table: 'triggers', column })) {
+        return true;
+      }
+    }
+    return false;
   },
   up: async (context) => {
     context.say('adding triggers.tool_context');

@@ -25,3 +25,4 @@ export * from './utils/embedding';
 export * from './utils/lexicalIndex';
 export * from './utils/memoryContentHash';
 export * from './utils/publicId';
+export * from './utils/sealedColumn';

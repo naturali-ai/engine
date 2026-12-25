@@ -28,7 +28,7 @@ import { namesRequestTag } from 'src/lib/iamConditionKeys';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { projectPathSrn, projectSrn } from 'src/lib/srnNames';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
-import { readSystemTagBags } from 'src/lib/systemTaggedRecords';
+import { readStepTagBags } from 'src/lib/systemTaggedRecords';
 import { buildRequestTagContext } from 'src/lib/tags';
 import { admitAuthorized } from 'src/middleware/admission';
 import { recordAuthorizationDecision } from 'src/middleware/audit';
@@ -106,9 +106,9 @@ const formationAuthorizer = (args: {
           resources: alias ? [alias] : [],
           resourceType: target.type,
           context: buildRequestTagContext(request.requestTags ?? {}),
-          systemTagBags: await readSystemTagBags({
+          ...(await readStepTagBags({
             steps: [...(target.parent ? [target.parent] : []), target],
-          }),
+          })),
         }));
 
       recordAuthorizationDecision(args.ctx, {

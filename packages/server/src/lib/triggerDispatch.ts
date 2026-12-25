@@ -406,7 +406,6 @@ export const runFiring = async (args: RunFiringArgs): Promise<void> => {
   await firing.update({
     status: 'running',
     startedAt: new Date(),
-    attempts: firing.attempts + 1,
     actedAsPrincipalType: start.actedAs.principalType,
     actedAsPrincipalId: start.actedAs.principalId,
   });

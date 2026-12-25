@@ -311,6 +311,55 @@ describe('a mention in a server', () => {
     expect(flow.discord.requestsTo('GET', /\/roles$/)).toHaveLength(1);
   });
 
+  test('of the bot’s role in two messages at once asks Discord once', async () => {
+    const discord = await connectDiscord({ flow });
+    const guild = nextId();
+    const roles = () => {
+      return flow.discord.requestsTo('GET', /\/roles$/);
+    };
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    flow.discord.overrides.set(`GET /guilds/${guild}/roles`, async () => {
+      await released;
+      return {
+        status: 200,
+        body: [{ id: '603', tags: { bot_id: discord.botUserId } }],
+      };
+    });
+    for (const content of ['<@&603> um', '<@&603> dois']) {
+      discord.inServer({
+        guild_id: guild,
+        channel_id: nextId(),
+        content,
+        mention_roles: ['603'],
+      });
+    }
+
+    try {
+      await pollUntil({
+        read: roles,
+        done: (seen) => {
+          return seen.length > 0;
+        },
+      });
+      await holdsThroughout({
+        read: roles,
+        check: (seen) => {
+          expect(seen).toHaveLength(1);
+        },
+      });
+    } finally {
+      release();
+    }
+
+    expect(await discord.ends(2)).toEqual([
+      ['answered', null],
+      ['answered', null],
+    ]);
+  });
+
   test('says nothing outside a thread when nobody names the bot', async () => {
     const discord = await connectDiscord({ flow });
     discord.inServer({ content: 'bom dia a todos' });

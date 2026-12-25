@@ -521,6 +521,33 @@ describe('Playbook case context on an agent turn', () => {
     expect(systemText(request)).not.toContain('REGIME-INSTRUCTIONS');
   });
 
+  test('a case the session only read is worked on once its messages leave the context', async () => {
+    const caseId = await newCase({ actorId: actorA });
+    const session = await asAdmin().post('/api/v1/sessions').send({
+      agent_id: caseAgentId,
+      actor_id: actorA,
+      max_context_messages: 1,
+    });
+    expect(session.status).toBe(201);
+    await sessionTurn({
+      sessionId: session.body.id,
+      text: 'Hello.',
+      calls: [
+        {
+          name: `${caseToolName}_get-playbook-case-missing`,
+          arguments: { case_id: caseId },
+        },
+      ],
+    });
+
+    const request = await sessionTurn({
+      sessionId: session.body.id,
+      text: 'What next?',
+    });
+
+    expect(systemText(request)).toContain('REGIME-INSTRUCTIONS');
+  });
+
   test('a decision node awaiting its answer is on the frontier', async () => {
     seq += 1;
     const decisionPlaybook = await create('/api/v1/playbooks', {

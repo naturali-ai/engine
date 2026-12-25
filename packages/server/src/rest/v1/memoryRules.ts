@@ -25,6 +25,7 @@ import { setAuditResourceHint } from 'src/middleware/audit';
 import { parsePagination, requireAuth } from './helpers';
 import { resolveListScope } from './listScope';
 import { requireMemoryStore } from './memoryStoreAccess';
+import { parseStringQuery } from './queryParams';
 import { compileReadPolicy } from './readPolicy';
 import { resourceRefusal } from './resourceAccess';
 
@@ -163,7 +164,10 @@ const writeArgs = (body: RuleBody) => {
 memoryRulesRouter.get('/memory-rules', async (ctx: Context) => {
   requireAuth(ctx);
 
-  const memoryStorePublicId = ctx.query.memory_store_id as string | undefined;
+  const memoryStorePublicId = parseStringQuery({
+    ctx,
+    name: 'memory_store_id',
+  });
 
   // Each rule is narrowed by the compiled clause, as its by-id read decides
   // it. Scoped to one store reaching no rule, the store gate answers the

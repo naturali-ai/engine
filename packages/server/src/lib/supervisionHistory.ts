@@ -3,6 +3,8 @@ import {
   type AuditEntry,
   type AuditHeader,
   type AuditVerdict,
+  commit,
+  digest,
   type JsonObject,
   type JsonValue,
   type Kind,
@@ -16,7 +18,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { observationsForAudit } from './observations';
 import { type Page, paginatedList } from './pagination';
-import type { SupervisionRow } from './supervisions';
+import { supervisionNotFound, type SupervisionRow } from './supervisions';
 
 /**
  * The records of a supervision, read in the order of their generations. They
@@ -27,8 +29,10 @@ const log = createDebug('naturali-engine:supervisions');
 
 type RecordRow = InstanceType<(typeof db)['SupervisionRecord']>;
 
-/** Each may hold the memory, the action and the input at their largest. */
-const BATCH_SIZE = 100;
+/** Each may name hundreds of observations, and all of a batch are in memory. */
+const BATCH_SIZE = 10;
+
+const SALT_BYTES = 16;
 
 export const mapRecord = (row: RecordRow) => {
   return {
@@ -105,26 +109,43 @@ const entriesOf = async (rows: RecordRow[]): Promise<AuditEntry[]> => {
   });
 };
 
-/** Up to the head of the header: what is recorded meanwhile is of another. */
+/**
+ * Up to the head of the header: what is recorded meanwhile is of another. It
+ * fails if the project was deleted on the way, which would read as altered.
+ */
 const readEntries = async function* (args: {
   supervision: SupervisionRow;
   after: number;
 }): AsyncGenerator<AuditEntry> {
-  const { id: supervisionId, generation: last } = args.supervision;
+  const { id: supervisionId, publicId, generation: last } = args.supervision;
   for (let { after } = args; after < last;) {
     const rows = await db.SupervisionRecord.findAll({
       where: { supervisionId, generation: { [Op.gt]: after, [Op.lte]: last } },
       order: [['generation', 'ASC']],
       limit: BATCH_SIZE,
     });
-    if (rows.length === 0) return;
+    if (rows.length === 0) break;
     yield* await entriesOf(rows);
     after = rows[rows.length - 1].generation;
   }
+  const remains = await db.Supervision.count({ where: { id: supervisionId } });
+  if (remains === 0) throw supervisionNotFound(publicId);
+};
+
+/** The core refuses to audit from a kind or a config it cannot open. */
+const hasItsHeader = (supervision: SupervisionRow): boolean => {
+  const { kind, config, configSalt, configDigest } = supervision;
+  const salt = Buffer.from(configSalt, 'hex');
+  return (
+    salt.length === SALT_BYTES &&
+    salt.toString('hex') === configSalt &&
+    digest(kind.content as JsonValue) === kind.digest &&
+    commit({ value: config as JsonValue, salt }) === configDigest
+  );
 };
 
 /**
- * deferred: it redoes the whole history in the request, some thousand records a
+ * deferred: it redoes the whole history in the request, some hundred records a
  * second; past what a client waits for, an export is audited outside.
  */
 export const auditSupervision = async (args: {
@@ -133,6 +154,10 @@ export const auditSupervision = async (args: {
   const { supervision } = args;
   const { generation, head } = supervision;
   log('auditSupervision: id=%s', supervision.publicId);
+  if (!hasItsHeader(supervision)) {
+    const diverged = { at: 1, reason: 'chain' } as const;
+    return { verified: false, diverged, unverifiable: [], generation, head };
+  }
   const verdict = await audit({
     header: headerOf(supervision),
     entries: readEntries({ supervision, after: 0 }),

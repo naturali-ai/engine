@@ -9,6 +9,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { sealedColumn } from '../utils/sealedColumn';
 import { Orchestration } from './Orchestration';
 import { OrchestrationCheckpoint } from './OrchestrationCheckpoint';
 import { OrchestrationNodeExecution } from './OrchestrationNodeExecution';
@@ -151,7 +152,7 @@ export class OrchestrationRun extends Model {
 
   // The authority the work runs under (`lib/workAuthority.ts`); null when it
   // has none, and such work is refused.
-  @Column({ type: DataType.JSON, allowNull: true })
+  @Column(sealedColumn({ attribute: 'authority', field: 'authority_sealed' }))
   declare authority: object | null;
 
   // Set only while `sleeping`: the scheduler wakes runs whose `wakeAt` is due
@@ -197,12 +198,9 @@ export class OrchestrationRun extends Model {
   // plaintext, and a run is a record every principal who may read runs can
   // read. Echoing it would make reading a run the one way to read a secret the
   // secret store itself never returns.
-  @Column({
-    type: DataType.JSON,
-    allowNull: true,
-    defaultValue: null,
-    field: 'tool_context',
-  })
+  @Column(
+    sealedColumn({ attribute: 'toolContext', field: 'tool_context_sealed' })
+  )
   declare toolContext: Record<string, string> | null;
 
   // Caller-owned labels (tenant, batch, ticket), round-tripped verbatim and

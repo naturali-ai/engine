@@ -503,7 +503,7 @@ A change to `knowledge` is a change to `definition`, so it archives a new [versi
 
 ### What an agent working cases is given
 
-An agent with a [builtin tool](./tools.md#builtin) offering `get-playbook-case-missing` starts every turn knowing what the cases it works on need now, without calling anything. A case counts when it belongs to the turn's [actor](./actors.md), the turn's messages name its id or the turn's session wrote one of its [entries](#entry), and the turn's authority may read its missing inputs (`playbooks:GetPlaybookCaseMissing`). At most 10 cases count, the most recently changed first, whether or not they still need something.
+An agent with a [builtin tool](./tools.md#builtin) offering `get-playbook-case-missing` starts every turn knowing what the cases it works on need now, without calling anything. A case counts when it belongs to the turn's [actor](./actors.md), the turn's messages name its id, the turn's session wrote one of its [entries](#entry) or is [working on it](./sessions.md), and the turn's authority may read its missing inputs (`playbooks:GetPlaybookCaseMissing`). At most 10 cases count, the most recently changed first, whether or not they still need something.
 
 For each such case the turn is given its **frontier**: the first wave of [what each final node still needs](#what-a-node-still-needs), across bound [upstream cases](#upstream-cases), and its [decision nodes](#decision-nodes) whose decision waits on a person's answer. Nodes past the frontier add nothing until it moves to them. A case with no frontier is given by where it stands, after the cases that have one:
 

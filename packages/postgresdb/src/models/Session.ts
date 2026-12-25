@@ -9,9 +9,11 @@ import {
 
 import { fillAgentPublicId } from '../utils/agentPublicId';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { sealedColumn } from '../utils/sealedColumn';
 import { Actor } from './Actor';
 import { Agent } from './Agent';
 import { Conversation } from './Conversation';
+import { PlaybookCase } from './PlaybookCase';
 import { Project } from './Project';
 
 @Table({
@@ -149,6 +151,28 @@ export class Session extends Model {
   })
   declare forkedFromPosition: number | null;
 
+  /**
+   * The case the session is working on: the last one a tool call of its
+   * generations opened, read or wrote.
+   */
+  @ForeignKey(() => {
+    return PlaybookCase;
+  })
+  @Column({
+    type: DataType.INTEGER,
+    allowNull: true,
+    field: 'playbook_case_id',
+  })
+  declare playbookCaseId: number | null;
+
+  @BelongsTo(
+    () => {
+      return PlaybookCase;
+    },
+    { foreignKey: 'playbookCaseId', as: 'playbookCase', onDelete: 'SET NULL' }
+  )
+  declare playbookCase: PlaybookCase | null;
+
   @Column({ type: DataType.STRING, defaultValue: 'open' })
   declare status: string;
 
@@ -180,12 +204,9 @@ export class Session extends Model {
   })
   declare autoGenerate: boolean;
 
-  @Column({
-    type: DataType.JSON,
-    allowNull: true,
-    defaultValue: null,
-    field: 'tool_context',
-  })
+  @Column(
+    sealedColumn({ attribute: 'toolContext', field: 'tool_context_sealed' })
+  )
   declare toolContext: Record<string, string> | null;
 
   @Column({

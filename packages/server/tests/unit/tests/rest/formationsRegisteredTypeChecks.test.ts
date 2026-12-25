@@ -773,6 +773,31 @@ describe('POST /api/v1/formations/plan — a write-only property no read returns
     expect(requestsOfType('update')).toEqual([]);
   });
 
+  test('re-applying a value from an srn of a resource the formation holds sends no update', async () => {
+    const template = {
+      resources: {
+        ...channel({ mode: 'members' }).resources,
+        Second: {
+          type: 'test_channel',
+          properties: {
+            name: 'Support',
+            kind: 'whatsapp',
+            config: { resource: [{ srn: 'Chan' }] },
+          },
+        },
+      },
+    };
+    const formationId = await deployed({ template });
+    handler.recorded.length = 0;
+
+    const res = await authenticatedTestClient(userToken)
+      .put(`/api/v1/formations/${formationId}`)
+      .send({ template });
+
+    expect(res.status).toBe(200);
+    expect(requestsOfType('update')).toEqual([]);
+  });
+
   const nestedParameter = {
     parameters: { Email: { type: 'string' } },
     ...channel({

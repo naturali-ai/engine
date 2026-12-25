@@ -24,12 +24,12 @@ const includes = (args: { withContent: boolean }) => {
 };
 
 /**
- * The last action may still be done: nothing left the state it led to, whose
- * deadline did not pass, and no stop came after it. A release brings none back.
- * That state was entered when the action was decided. One time for the whole
- * statement, so the filter and the field agree.
+ * The last action may still be done: no stop is dated from its decision, when
+ * its state was entered, or later. `IS NOT NULL` spares reading the stops for
+ * each supervision without an action.
  */
-const IS_PENDING = `("Supervision"."action_until" > statement_timestamp()
+const IS_PENDING = `("Supervision"."action_until" IS NOT NULL
+  AND "Supervision"."action_until" > statement_timestamp()
   AND NOT EXISTS (
     SELECT FROM action_stops stop
      WHERE stop.project_id = "Supervision"."project_id"

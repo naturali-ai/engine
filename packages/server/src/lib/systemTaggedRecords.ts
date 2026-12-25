@@ -1,8 +1,11 @@
 import { db } from '../db';
+import { findSrnType } from './srnRegistry';
 import type { SystemTags } from './tags';
 
 export type SystemTaggedRow = {
   systemTags: SystemTags;
+  /** Declared by the types `srnRegistry.ts` marks `tagged`. */
+  tags?: Record<string, string> | null;
   update: (values: { systemTags: SystemTags }) => Promise<unknown>;
 };
 
@@ -74,22 +77,42 @@ export const findSystemTaggedRow = (args: {
   });
 };
 
+/** A check's bags: one pair per tagged node, root first. */
+export type StepTagBags = {
+  tagBags: Record<string, string>[];
+  systemTagBags: SystemTags[];
+};
+
+/** One tagged node's pair of bags: its `tags` only when its type is `tagged`. */
+const readNodeBags = async (args: {
+  type: SystemTaggedType;
+  id: string;
+}): Promise<{ tags: Record<string, string>; systemTags: SystemTags }> => {
+  const row = await findSystemTaggedRow({
+    type: args.type,
+    publicId: args.id,
+  });
+  const tagged = findSrnType(args.type)?.tagged === true;
+  return {
+    tags: (tagged && row?.tags) || {},
+    systemTags: row?.systemTags ?? {},
+  };
+};
+
 /**
- * The `systemTagBags` of a check on a name: one bag per step that names a
- * stored record of a system-tagged type, root first; a step naming no record
- * (a create, a collection) carries none.
+ * The bags of a check on a name: one pair per step that names a stored
+ * record of a system-tagged type, root first; a step naming no record (a
+ * create, a collection) carries none.
  */
-export const readSystemTagBags = async (args: {
+export const readStepTagBags = async (args: {
   steps: readonly { type: string; id?: string }[];
-}): Promise<SystemTags[]> => {
-  const bags: SystemTags[] = [];
+}): Promise<StepTagBags> => {
+  const bags: StepTagBags = { tagBags: [], systemTagBags: [] };
   for (const step of args.steps) {
     if (step.id === undefined || !isSystemTaggedType(step.type)) continue;
-    const row = await findSystemTaggedRow({
-      type: step.type,
-      publicId: step.id,
-    });
-    bags.push(row?.systemTags ?? {});
+    const node = await readNodeBags({ type: step.type, id: step.id });
+    bags.tagBags.push(node.tags);
+    bags.systemTagBags.push(node.systemTags);
   }
   return bags;
 };

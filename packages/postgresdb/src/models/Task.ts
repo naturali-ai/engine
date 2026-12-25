@@ -11,6 +11,7 @@ import {
 
 import { taskLexicalIndex } from '../utils/lexicalIndex';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { sealedColumn } from '../utils/sealedColumn';
 import { Project } from './Project';
 import { TaskEmbedding } from './TaskEmbedding';
 import { TaskTransition } from './TaskTransition';
@@ -145,12 +146,14 @@ export class Task extends Model {
   // multi-actor, so a readable field would park one principal's credential
   // where every other principal on the board can read it. Cleared on reaching
   // a terminal state.
-  @Column({ type: DataType.JSON, allowNull: true, defaultValue: null })
+  @Column(
+    sealedColumn({ attribute: 'toolContext', field: 'tool_context_sealed' })
+  )
   declare toolContext: Record<string, string> | null;
 
   // The authority the next dispatch runs under (`lib/workAuthority.ts`): the
   // last move's, write-only like `toolContext`. Null dispatches nothing.
-  @Column({ type: DataType.JSON, allowNull: true })
+  @Column(sealedColumn({ attribute: 'authority', field: 'authority_sealed' }))
   declare authority: object | null;
 
   // Caller-owned labels (tenant, ticket, import batch), supplied at creation.

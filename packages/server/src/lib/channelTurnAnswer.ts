@@ -10,6 +10,7 @@ import {
   settleWithAnswer,
   writeAnswer,
 } from './channelAnswers';
+import type { AnsweredMessage } from './channelDefinition';
 import { errorLine, neutralLine } from './channelLines';
 import { type ChannelRow, definitionOf } from './channelRecords';
 import { emitTurnRefused } from './channelTurnEvents';
@@ -20,6 +21,7 @@ import {
   turnOf,
 } from './channelTurnRecord';
 import { answerToMessage } from './channelTurnRun';
+import type { Transaction } from './dbTransaction';
 import type { StoringTurn } from './generatedTurnHook';
 import {
   INTERNAL_FAILURE,
@@ -29,12 +31,15 @@ import {
 
 const log = createDebug('naturali-engine:channel-flow');
 
-/** An answer to a conversation: where its latest message came from. */
+/**
+ * An answer in a conversation, replying to the message its turn answered: the
+ * conversation's latest may have arrived while the turn ran.
+ */
 const answerToConversation = (args: {
   key: string;
   channel: ChannelRow;
   conversation: ConversationRow;
-  authorId: string | null;
+  answers: AnsweredMessage | null;
   content: Answer['content'];
 }): Answer => {
   const { channel, conversation } = args;
@@ -50,10 +55,7 @@ const answerToConversation = (args: {
     channelConversationId: conversation.id as number,
     surface: surface.name,
     target: { place, thread: conversation.thread },
-    answers:
-      conversation.lastMessageId === null
-        ? null
-        : { messageId: conversation.lastMessageId, authorId: args.authorId },
+    answers: args.answers,
     content: args.content,
   };
 };
@@ -65,9 +67,10 @@ const CHAIN_LIMIT = 20;
  * The generation and those it continues, one after another, in the same
  * session: an approval's turn may ask for an approval of its own.
  */
-const continuedChain = async (
-  args: StoringTurn
-): Promise<{ ids: string[]; sessionId: number | null }> => {
+const continuedChain = async (args: {
+  generationId: string;
+  transaction?: Transaction;
+}): Promise<{ ids: string[]; sessionId: number | null }> => {
   const { generationId, transaction } = args;
   let current = await db.Generation.findOne({
     where: { publicId: generationId },
@@ -86,6 +89,37 @@ const continuedChain = async (
     ids.push(current.publicId);
   }
   return { ids, sessionId };
+};
+
+/** The latest provider message of `rows`, newest first, with its author. */
+const answeredMessageOf = (rows: InboundRow[]): AnsweredMessage | null => {
+  const row = rows.find(({ messageId }) => {
+    return messageId !== null;
+  });
+  if (!row?.messageId) return null;
+  const turn = turnOf(row);
+  return {
+    messageId: row.messageId,
+    authorId: turn?.type === 'message' ? turn.message.author.id : null,
+  };
+};
+
+/** The message the turn a continuation continues answered. */
+const continuedMessageOf = async (args: {
+  row: InboundRow;
+  initiatorGenerationId: string | null;
+}): Promise<AnsweredMessage | null> => {
+  const { initiatorGenerationId, row } = args;
+  if (!initiatorGenerationId) return null;
+  const { ids } = await continuedChain({ generationId: initiatorGenerationId });
+  const rows = (await db.ChannelInbound.findAll({
+    where: {
+      generationPublicId: ids,
+      channelConversationId: row.channelConversationId,
+    },
+    order: [['id', 'DESC']],
+  })) as InboundRow[];
+  return answeredMessageOf(rows);
 };
 
 /**
@@ -132,7 +166,7 @@ export const deliverStoredTurn = async (turn: StoringTurn): Promise<void> => {
   const [latest] = rows;
   const { channel, channelConversation: conversation } = latest;
   if (!conversation) return;
-  const answered = turnOf(latest);
+  const answers = answeredMessageOf(rows);
   const text = turn.content.trim();
   const outcome: InboundOutcome = text
     ? { status: 'answered' }
@@ -151,8 +185,7 @@ export const deliverStoredTurn = async (turn: StoringTurn): Promise<void> => {
       key: `generation:${generationId}`,
       channel,
       conversation,
-      authorId:
-        answered?.type === 'message' ? answered.message.author.id : null,
+      answers,
       content: { type: 'text', text, citations: turn.citations },
     }),
     transaction,
@@ -189,9 +222,28 @@ export const failureOf = (error: unknown): TurnFailure => {
   };
 };
 
+/** The message a turn answers; a continuation's is the turn it continues. */
+const answeredMessageOfTurn = async (
+  row: InboundRow
+): Promise<AnsweredMessage | null> => {
+  const turn = turnOf(row);
+  if (turn?.type === 'message') {
+    return {
+      messageId: turn.message.messageId,
+      authorId: turn.message.author.id,
+    };
+  }
+  if (turn?.type !== 'continuation') return null;
+  return continuedMessageOf({
+    row,
+    initiatorGenerationId: turn.initiatorGenerationId,
+  });
+};
+
 const failureLine = (args: {
   row: InboundRow;
   failure: TurnFailure;
+  answers: AnsweredMessage | null;
 }): Answer | null => {
   const { failure, row } = args;
   const turn = turnOf(row);
@@ -217,7 +269,7 @@ const failureLine = (args: {
     key: `inbound:${row.id}`,
     channel: row.channel,
     conversation: row.channelConversation,
-    authorId: null,
+    answers: args.answers,
     content,
   });
 };
@@ -249,13 +301,19 @@ export const failTurn = async (args: {
     }),
   ]);
   log('failTurn: inbound=%o code=%s', [...ids], failure.error.code);
+  const answers = await answeredMessageOfTurn(row);
   await settleWithAnswer({
     ids: [...ids],
     outcome: { status: 'failed', error: failure.error },
-    answer: failureLine(args),
+    answer: failureLine({ ...args, answers }),
     also: async (transaction) => {
       if (row.generationPublicId) return;
-      await emitTurnRefused({ row, error: failure.error, transaction });
+      await emitTurnRefused({
+        row,
+        messageId: answers?.messageId ?? null,
+        error: failure.error,
+        transaction,
+      });
     },
   });
 };

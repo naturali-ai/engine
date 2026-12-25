@@ -3,12 +3,12 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { activeStop } from './actionStops';
-import { databaseNow } from './databaseTime';
 import {
   assertAccepted,
   assertEvent,
   decide,
   type Submission,
+  timeOf,
 } from './supervisionDecision';
 import { supervisionNotFound } from './supervisions';
 
@@ -59,7 +59,7 @@ export const previewEvent = async (
       ...args,
       current,
       stop: await activeStop({ projectId, transaction }),
-      now: (await databaseNow(transaction)).toISOString(),
+      now: (await timeOf({ current, transaction })).toISOString(),
       transaction,
     });
     const { decision, inputs } = result.record;

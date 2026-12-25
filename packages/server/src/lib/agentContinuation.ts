@@ -2,7 +2,7 @@ import createDebug from 'debug';
 
 import { createGeneration, type CreateGenerationArgs } from './agentGeneration';
 import { agentReferences } from './resourceReferences';
-import { sendSessionMessage } from './sessionOperations';
+import { sendSessionNotice } from './sessionNotice';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:agent-continuation');
@@ -47,9 +47,10 @@ const isTaken = async (
  * Feeds `message` back to an agent whose generation left work pending (an
  * approval, a sub-agent it stopped waiting for), as a turn that continues it:
  *
- * - **Session-backed**: the message is appended to the session's thread via
- *   `sendSessionMessage`, so the turn sees the whole conversation; one a
- *   module takes over runs in that module's order.
+ * - **Session-backed**: the message is appended to the session's thread as
+ *   the engine's notice (`sendSessionNotice`), never a participant's words, so
+ *   the turn sees the whole conversation; one a module takes over runs in that
+ *   module's order.
  * - **Standalone**: a new generation over the message alone.
  *
  * Either way `initiatorGenerationId` declares the chain, so the turn joins the
@@ -72,13 +73,11 @@ export const fireAgentContinuation = async (
       sessionPublicId,
       args.initiatorGenerationId
     );
-    await sendSessionMessage({
+    await sendSessionNotice({
       agentId: agent.id as number,
       sessionId: sessionPublicId,
       message: args.message,
       authority: args.authority,
-      // No request drives a continuation: it runs under `authority`.
-      authUser: undefined,
       toolContext: args.toolContext,
       initiatorGenerationId: args.initiatorGenerationId,
       idempotencyKey: args.messageKey,

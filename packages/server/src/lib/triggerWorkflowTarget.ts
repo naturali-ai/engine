@@ -12,6 +12,7 @@ import { isPlainObject } from './plainObject';
 import { principalOfAuthority } from './principals';
 import { INTERNAL_FAILURE, toStoredError } from './storedError';
 import type { StructuredFilter } from './structuredFilter';
+import { readStepTagBags } from './systemTaggedRecords';
 import { TASK_TRANSITION_ACTION, transitionContext } from './taskChecks';
 import { transitionTask } from './tasks';
 import { taskListWhere } from './tasksList';
@@ -238,6 +239,12 @@ const moveTask = async (args: {
             resourceId: args.taskId,
           },
         }),
+        ...(await readStepTagBags({
+          steps: [
+            { type: 'workflow', id: args.firing.workflowId },
+            { type: 'task', id: args.taskId },
+          ],
+        })),
       },
     ],
   });

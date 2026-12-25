@@ -10,7 +10,7 @@ export const SIGN_IN_RESOLUTIONS: Record<string, string> = {
   IDENTITY_ALREADY_LINKED:
     'Sign in with the identity to reach the actor holding it, or unlink it there with {{DELETE /actors/{actor_id}/identities/{identity}}} first.',
   IDENTITY_LAST:
-    'Link another identity with {{POST /actors/{actor_id}/identities}} first, or delete the actor.',
+    'Link another identity with {{POST /actors/{actor_id}/identities}} first, or set `allow_last=true` to leave the actor with none.',
   OAUTH_SIGN_IN_IDENTITY_UNKNOWN:
     'Sign the person up another way first, or link the provider account to their actor with {{POST /oauth-connections}} and `link: true`; a sign-in with `create_actor: false` only finds an actor.',
   ACTOR_SIGN_IN_IDENTITY_UNKNOWN:

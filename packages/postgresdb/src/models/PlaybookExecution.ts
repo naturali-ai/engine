@@ -8,6 +8,7 @@ import {
 } from '@ttoss/postgresdb';
 
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { sealedColumn } from '../utils/sealedColumn';
 import { PlaybookCase } from './PlaybookCase';
 
 /**
@@ -123,7 +124,7 @@ export class PlaybookExecution extends Model {
 
   // The authority the work runs under (`lib/workAuthority.ts`); null when it
   // has none, and such work is refused.
-  @Column({ type: DataType.JSON, allowNull: true })
+  @Column(sealedColumn({ attribute: 'authority', field: 'authority_sealed' }))
   declare authority: object | null;
 
   /**

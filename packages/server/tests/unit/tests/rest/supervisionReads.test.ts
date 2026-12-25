@@ -5,7 +5,10 @@ import path from 'node:path';
 
 import type { Sender } from '@naturali/control';
 import { db } from 'src/db';
-import { exportSupervision } from 'src/lib/supervisionHistory';
+import {
+  auditSupervision,
+  exportSupervision,
+} from 'src/lib/supervisionHistory';
 import { previewEvent } from 'src/lib/supervisionPreview';
 import { loadSupervision } from 'src/lib/supervisions';
 import type { Response } from 'supertest';
@@ -39,7 +42,7 @@ const ACTIONS = [
 
 const AUDIT_CLI = path.join(__dirname, '../../../../../control/dist/audit.mjs');
 
-type Answer = Pick<Response, 'body' | 'status' | 'text'>;
+type Answer = Pick<Response, 'body' | 'status' | 'text' | 'headers'>;
 
 const codeOf = ({ status, body }: Answer) => {
   return { status, code: body.error?.code };
@@ -369,9 +372,15 @@ describe('Reading supervisions', () => {
       expect(body.inputs[0].candidates).toEqual([
         { observation_id: expect.stringMatching(/^obs_/), withdrawn_by: null },
       ]);
+      const [{ observation_id: withdraws }] = body.inputs[0].candidates;
+      expect(body.inputs[0]).toMatchObject({
+        name: 'level',
+        status: 'ok',
+        chosen: [withdraws],
+        deadline: expect.any(String),
+      });
       expect(JSON.stringify(body.inputs)).not.toContain('"qty"');
 
-      const [{ observation_id: withdraws }] = body.inputs[0].candidates;
       const { subject } = await read(id);
       const observed_at = new Date().toISOString();
       const withdrawal = await done(
@@ -387,9 +396,12 @@ describe('Reading supervisions', () => {
           meterKey
         )
       );
-      expect((await preview(id, settled)).body.inputs[0].candidates).toEqual([
-        { observation_id: withdraws, withdrawn_by: withdrawal.id },
-      ]);
+      expect((await preview(id, settled)).body.inputs[0]).toMatchObject({
+        chosen: [],
+        candidates: [
+          { observation_id: withdraws, withdrawn_by: withdrawal.id },
+        ],
+      });
     });
 
     test('says a stop would hold it, which calls nobody', async () => {
@@ -490,6 +502,68 @@ describe('Reading supervisions', () => {
     });
   });
 
+  test('a stop ends an action decided before the clock went back', async () => {
+    const { id, subject } = await lowStore();
+    await sendAsHost({ id });
+    const later = (at: string) => {
+      return `to_char(${at} AT TIME ZONE 'UTC' + interval '1 hour',
+                        'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+    };
+    await behindTheApplication(
+      `UPDATE supervisions
+            SET last_evaluated_at = last_evaluated_at + interval '1 hour',
+                action_until = action_until + interval '1 hour',
+                memory = jsonb_set(memory::jsonb, '{entered_at}', to_jsonb(
+                  ${later("(memory->>'entered_at')::timestamptz")}))
+          WHERE public_id = :id`,
+      id
+    );
+    expect((await read(id)).pending_action).not.toBeNull();
+    await release(await stop());
+    expect((await read(id)).pending_action).toBeNull();
+    expect((await listedAs(subject)).pending).toBe(false);
+  });
+
+  test('a preview is refused while the clock is before the last decision', async () => {
+    const { id } = await lowStore();
+    await sendAsHost({ id });
+    await behindTheApplication(
+      `UPDATE supervisions
+          SET last_evaluated_at = last_evaluated_at + interval '1 hour'
+        WHERE public_id = :id`,
+      id
+    );
+    const event = { type: 'settle', input: CANCELLED };
+    const sent = { event: { id: 'late', ...event }, expected_generation: 1 };
+    const refused = codeOf(
+      await post(`/supervisions/${id}/events`, sent, ana.token)
+    );
+    expect(refused.code).toBe('SUPERVISION_CLOCK_REGRESSED');
+    expect(
+      codeOf(await post(`/supervisions/${id}/preview`, { event }, ana.token))
+    ).toEqual(refused);
+  });
+
+  test.each([
+    ['/supervisions/none/preview', []],
+    ['/supervisions/none/events', []],
+    ['/projects/none/pause', ['a reason']],
+  ])('400 for a list as the body of %s', async (route, body) => {
+    expect(codeOf(await post(route, body))).toEqual({
+      status: 400,
+      code: 'VALIDATION_FAILED',
+    });
+  });
+
+  test('an empty list is an empty body where no field is required', async () => {
+    const { id } = await done(
+      post('/projects', { name: 'a project to pause' }, adminToken)
+    );
+    expect(
+      await done(post(`/projects/${id}/pause`, [], adminToken))
+    ).toMatchObject({ id });
+  });
+
   describe('the history', () => {
     /** Orders, waits twice and waits again: four records. */
     const lived = async () => {
@@ -498,8 +572,13 @@ describe('Reading supervisions', () => {
       return id;
     };
     const exported = async (id: string, query: object = {}) => {
-      const { status, text } = await get(`/supervisions/${id}/export`, query);
+      const { status, text, headers } = await get(
+        `/supervisions/${id}/export`,
+        query
+      );
       expect(status).toBe(200);
+      expect(headers['content-type']).toContain('application/x-ndjson');
+      expect(headers['content-disposition']).toContain(`${id}.ndjson`);
       return text.trimEnd().split('\n');
     };
     const generationsOf = (data: { generation: number }[]) => {
@@ -566,10 +645,40 @@ describe('Reading supervisions', () => {
             (SELECT id FROM supervisions WHERE public_id = :id)`,
         id
       );
-      const diverged = { at: 1, reason: 'input' };
+      const { generation, head } = await read(id);
+      expect(await done(get(`/supervisions/${id}/audit`))).toEqual({
+        verified: false,
+        diverged: { at: 1, reason: 'input' },
+        unverifiable: [],
+        generation,
+        head,
+      });
+    });
+
+    test('says so where no record can follow from its config', async () => {
+      const id = await lived();
+      await behindTheApplication(
+        `UPDATE supervisions SET config = '{}' WHERE public_id = :id`,
+        id
+      );
       expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
         verified: false,
-        diverged,
+        diverged: { at: 1, reason: 'chain' },
+      });
+    });
+
+    test('names what it cannot redo for want of a reading', async () => {
+      const id = await lived();
+      await behindTheApplication(
+        `DELETE FROM observations WHERE stream_id IN
+           (SELECT id FROM observation_streams WHERE subject =
+             (SELECT subject FROM supervisions WHERE public_id = :id))`,
+        id
+      );
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: false,
+        diverged: null,
+        unverifiable: [1, 2, 3, 4],
       });
     });
 
@@ -589,24 +698,34 @@ describe('Reading supervisions', () => {
       expect(await auditOutside(kept)).toBe('verified: 101 generations');
     });
 
-    test('ends where its project is deleted meanwhile', async () => {
+    test('fails where its project is deleted meanwhile', async () => {
       const id = await lived();
       const supervision = await loadSupervision(id);
-      await behindTheApplication(
-        `DELETE FROM supervision_records WHERE supervision_id =
-           (SELECT id FROM supervisions WHERE public_id = :id)`,
-        id
-      );
-      await behindTheApplication(
-        `DELETE FROM supervisions WHERE public_id = :id`,
-        id
-      );
+      const erase = async () => {
+        for (const table of ['supervision_records', 'supervisions']) {
+          const own = table === 'supervisions' ? 'id' : 'supervision_id';
+          await behindTheApplication(
+            `DELETE FROM ${table} WHERE ${own} =
+               (SELECT id FROM supervisions WHERE public_id = :id)`,
+            id
+          );
+        }
+      };
+      const find = db.Observation.findAll.bind(db.Observation);
+      const reading = jest.spyOn(db.Observation, 'findAll');
+      reading.mockImplementationOnce(async (options) => {
+        await erase();
+        return find(options);
+      });
 
-      const lines: string[] = [];
-      for await (const line of exportSupervision({ supervision })) {
-        lines.push(line);
-      }
-      expect(lines).toHaveLength(1);
+      const gone = { code: 'RESOURCE_NOT_FOUND' };
+      await expect(auditSupervision({ supervision })).rejects.toMatchObject(
+        gone
+      );
+      reading.mockRestore();
+      const lines = exportSupervision({ supervision });
+      await lines.next();
+      await expect(lines.next()).rejects.toMatchObject(gone);
       const principal: Sender = {
         type: 'user',
         id: ana.id,
@@ -617,7 +736,7 @@ describe('Reading supervisions', () => {
       const event = { id: null, type: 'settle', input: CANCELLED, principal };
       await expect(
         previewEvent({ supervision, event: { ...event, cause: null } })
-      ).rejects.toMatchObject({ code: 'RESOURCE_NOT_FOUND' });
+      ).rejects.toMatchObject(gone);
     });
 
     test('of a new one is empty, and holds', async () => {
@@ -663,6 +782,9 @@ describe('Reading supervisions', () => {
     }
     for (const { status } of await answers(noPermToken)) {
       expect(status).toBe(404);
+    }
+    for (const { status } of await answers('no-credential')) {
+      expect(status).toBe(401);
     }
   });
 });

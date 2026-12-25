@@ -8,6 +8,7 @@ import {
   replayedProvenanceColumns,
 } from './generationProvenance';
 import { projectSrn } from './srnNames';
+import { readStepTagBags } from './systemTaggedRecords';
 import {
   pinServerIdentityToolContext,
   type ServerToolContextIdentity,
@@ -253,6 +254,9 @@ export const requireCallerActor = async (args: {
           type: 'actor',
           id: actor.publicId,
         }),
+        ...(await readStepTagBags({
+          steps: [{ type: 'actor', id: actor.publicId }],
+        })),
       },
     ],
   });

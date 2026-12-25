@@ -14,7 +14,6 @@ import { db } from '../db';
 import { DomainError } from '../errors';
 import { readStop } from './actionStops';
 import { isLockNotAvailable } from './databaseErrorCode';
-import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
 import { holdProject } from './projectHold';
@@ -24,6 +23,7 @@ import {
   decide,
   SALTS,
   type Submission,
+  timeOf,
 } from './supervisionDecision';
 import { causeOf } from './supervisionDue';
 import { mapRecord } from './supervisionHistory';
@@ -109,23 +109,6 @@ const lockSupervision = async (args: {
   }
   const row = await db.Supervision.findByPk(supervision.id, { transaction });
   return row!;
-};
-
-/** Read after every lock, so a wait does not make it old. */
-const timeOf = async (args: {
-  current: SupervisionRow;
-  transaction: Transaction;
-}): Promise<Date> => {
-  const now = await databaseNow(args.transaction);
-  const { lastEvaluatedAt } = args.current;
-  if (now < lastEvaluatedAt) {
-    throw new DomainError(
-      'SUPERVISION_CLOCK_REGRESSED',
-      'The clock of the database is before the last decision.',
-      { last_evaluated_at: lastEvaluatedAt.toISOString() }
-    );
-  }
-  return now;
 };
 
 /** The active stop, that no other precedes until the end. */

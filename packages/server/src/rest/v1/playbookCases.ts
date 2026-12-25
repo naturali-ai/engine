@@ -30,6 +30,7 @@ import {
   runPlaybookNode,
 } from 'src/lib/playbookExecutions';
 import { searchPlaybookCaseKnowledge } from 'src/lib/playbookKnowledgeSearch';
+import { recordSessionCase } from 'src/lib/playbookSessionCase';
 
 import {
   parseEnumListQuery,
@@ -78,6 +79,10 @@ playbookCasesRouter.post(
       upstreams: body.upstreams,
       canReadCase: caseReadableBy(ctx),
       reuseExisting: body.reuse_existing,
+    });
+    await recordSessionCase({
+      generationId: ctx.authUser ? writingGenerationOf(ctx.authUser) : null,
+      casePublicId: playbookCase.id,
     });
     ctx.status = created ? 201 : 200;
     ctx.body = playbookCase;

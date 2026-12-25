@@ -33,6 +33,7 @@ export const isSrnExpression = (value: unknown): value is SrnExpression => {
 export const collectRefs = (value: unknown): string[] => {
   if (isRef(value)) return [value.ref];
   if (isSrnExpression(value)) return [value.srn];
+  // Stryker disable next-line ConditionalExpression: Object.values below reads an array's items the same way.
   if (Array.isArray(value)) return value.flatMap(collectRefs);
   if (typeof value === 'object' && value !== null) {
     return Object.values(value as Record<string, unknown>).flatMap(collectRefs);
@@ -68,34 +69,52 @@ export const formationSrnOf = (args: {
   };
 };
 
+/**
+ * What an expression naming a resource that has no id yet becomes: a failure
+ * (`fail`, the apply's), or the expression as declared (`declared`, the plan's).
+ */
+export type UnresolvedExpressions = 'fail' | 'declared';
+
 const resolved = (args: {
   kind: string;
   logicalId: string;
   value: string | undefined;
-}): string => {
-  if (args.value === undefined) {
-    throw new Error(`Unresolved ${args.kind}: ${args.logicalId}`);
-  }
-  return args.value;
+  expression: unknown;
+  unresolved: UnresolvedExpressions;
+}): unknown => {
+  if (args.value !== undefined) return args.value;
+  if (args.unresolved === 'declared') return args.expression;
+  throw new Error(`Unresolved ${args.kind}: ${args.logicalId}`);
 };
 
-/** Without `srnOf`, an `srn` expression is unresolved, like a missing `ref`. */
-export const resolveRefs = (
-  value: unknown,
-  resolvedIds: Map<string, string>,
-  srnOf?: FormationSrnOf
-): unknown => {
+/** `value` with each `ref`, `srn` and resource `sub` replaced by what it names. */
+export const resolveResourceExpressions = (args: {
+  value: unknown;
+  resolvedIds: ReadonlyMap<string, string>;
+  /** Without it, an `srn` expression is unresolved, like a missing `ref`. */
+  srnOf?: FormationSrnOf;
+  unresolved: UnresolvedExpressions;
+}): unknown => {
+  const { value, resolvedIds, srnOf, unresolved } = args;
   if (isRef(value)) {
     const logicalId = value.ref;
     return resolved({
       kind: 'ref',
       logicalId,
       value: resolvedIds.get(logicalId),
+      expression: value,
+      unresolved,
     });
   }
   if (isSrnExpression(value)) {
     const logicalId = value.srn;
-    return resolved({ kind: 'srn', logicalId, value: srnOf?.(logicalId) });
+    return resolved({
+      kind: 'srn',
+      logicalId,
+      value: srnOf?.(logicalId),
+      expression: value,
+      unresolved,
+    });
   }
   if (isSub(value)) {
     // A sub surviving param resolution only carries resource logical ids and
@@ -107,17 +126,31 @@ export const resolveRefs = (
   }
   if (Array.isArray(value)) {
     return value.map((item) => {
-      return resolveRefs(item, resolvedIds, srnOf);
+      return resolveResourceExpressions({ ...args, value: item });
     });
   }
   if (typeof value === 'object' && value !== null) {
     const result: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      result[k] = resolveRefs(v, resolvedIds, srnOf);
+      result[k] = resolveResourceExpressions({ ...args, value: v });
     }
     return result;
   }
   return value;
+};
+
+/** Without `srnOf`, an `srn` expression is unresolved, like a missing `ref`. */
+export const resolveRefs = (
+  value: unknown,
+  resolvedIds: ReadonlyMap<string, string>,
+  srnOf?: FormationSrnOf
+): unknown => {
+  return resolveResourceExpressions({
+    value,
+    resolvedIds,
+    srnOf,
+    unresolved: 'fail',
+  });
 };
 
 export const isRefAttr = (value: unknown): value is RefAttrExpression => {
@@ -126,6 +159,7 @@ export const isRefAttr = (value: unknown): value is RefAttrExpression => {
 
 export const collectRefAttrs = (value: unknown): string[] => {
   if (isRefAttr(value)) return [value.ref_attr];
+  // Stryker disable next-line ConditionalExpression: Object.values below reads an array's items the same way.
   if (Array.isArray(value)) return value.flatMap(collectRefAttrs);
   if (typeof value === 'object' && value !== null) {
     return Object.values(value as Record<string, unknown>).flatMap(
@@ -177,18 +211,21 @@ const templateTokensOf = (sub: string): string[] => {
  */
 const collectSubTokens = (value: unknown): string[] => {
   if (isSub(value)) return templateTokensOf(value.sub);
+  // Stryker disable next-line ConditionalExpression: Object.values below reads an array's items the same way.
   if (Array.isArray(value)) return value.flatMap(collectSubTokens);
   if (typeof value === 'object' && value !== null) {
     return Object.values(value as Record<string, unknown>).flatMap(
       collectSubTokens
     );
   }
+  // Stryker disable next-line ArrayDeclaration: the caller keeps only declared logical ids, which a sentinel is not.
   return [];
 };
 
 export const collectParamRefs = (value: unknown): string[] => {
   if (isParam(value)) return [value.param];
   if (isSub(value)) return templateTokensOf(value.sub);
+  // Stryker disable next-line ConditionalExpression: Object.values below reads an array's items the same way.
   if (Array.isArray(value)) return value.flatMap(collectParamRefs);
   if (typeof value === 'object' && value !== null) {
     return Object.values(value as Record<string, unknown>).flatMap(
@@ -336,10 +373,7 @@ export const getMissingParams = (
     ].filter((name) => {
       // A sub token naming a resource logical id is a resource ref, not a param.
       if (logicalIds.has(name)) return false;
-      return (
-        !PSEUDO_PARAMETER_NAMES.has(name) ||
-        template.parameters?.[name] !== undefined
-      );
+      return !PSEUDO_PARAMETER_NAMES.has(name);
     })
   );
 
@@ -375,6 +409,7 @@ const dependenciesOf = (args: {
   logicalId: string;
   decl: FormationTemplate['resources'][string];
   logicalIds: Set<string>;
+  dependsOn: boolean;
 }): Set<string> => {
   const { decl, logicalIds } = args;
   const named = [
@@ -387,7 +422,7 @@ const dependenciesOf = (args: {
     ...collectSubTokens(decl.properties).filter((token) => {
       return logicalIds.has(token);
     }),
-    ...(decl.depends_on ?? []),
+    ...(args.dependsOn ? (decl.depends_on ?? []) : []),
   ];
   return new Set(
     named.filter((dep) => {
@@ -396,13 +431,18 @@ const dependenciesOf = (args: {
   );
 };
 
+/** `dependsOn: false` keeps only the resources a declaration's properties read. */
 export const buildDependencyGraph = (
-  template: FormationTemplate
+  template: FormationTemplate,
+  { dependsOn }: { dependsOn: boolean } = { dependsOn: true }
 ): Map<string, Set<string>> => {
   const logicalIds = new Set(Object.keys(template.resources));
   return new Map(
     Object.entries(template.resources).map(([logicalId, decl]) => {
-      return [logicalId, dependenciesOf({ logicalId, decl, logicalIds })];
+      return [
+        logicalId,
+        dependenciesOf({ logicalId, decl, logicalIds, dependsOn }),
+      ];
     })
   );
 };
@@ -411,6 +451,7 @@ const dagOf = (graph: Map<string, Set<string>>): Dag => {
   return {
     keys: [...graph.keys()],
     sourcesOf: (key) => {
+      // Stryker disable next-line ArrayDeclaration: every key is the graph's own, so the fallback is never read.
       return [...(graph.get(key) ?? [])];
     },
   };

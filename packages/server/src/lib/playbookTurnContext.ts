@@ -81,7 +81,7 @@ const sessionDbIdOf = async (
   return (session?.id as number | undefined) ?? null;
 };
 
-/** The cases the turn's messages name and those the session wrote. */
+/** The cases the turn's messages name, those the session wrote and the one it works on. */
 const touchedCases = async (args: {
   messages: Array<{ role: string; content: unknown }>;
   sessionDbId: number | null;
@@ -98,13 +98,22 @@ const touchedCases = async (args: {
           attributes: ['caseId'],
           group: ['caseId'],
         });
-  const writtenIds = written.map((entry) => {
-    return entry.caseId;
-  });
-  if (named.length === 0 && writtenIds.length === 0) return [];
+  const session =
+    args.sessionDbId === null
+      ? null
+      : await db.Session.findByPk(args.sessionDbId, {
+          attributes: ['playbookCaseId'],
+        });
+  const sessionIds = [
+    ...written.map((entry) => {
+      return entry.caseId;
+    }),
+    ...(session?.playbookCaseId ? [session.playbookCaseId] : []),
+  ];
+  if (named.length === 0 && sessionIds.length === 0) return [];
   return (await db.PlaybookCase.findAll({
     where: {
-      [Op.or]: [{ publicId: named }, { id: writtenIds }],
+      [Op.or]: [{ publicId: named }, { id: sessionIds }],
     },
     include: [
       { model: db.Project, as: 'project' },
