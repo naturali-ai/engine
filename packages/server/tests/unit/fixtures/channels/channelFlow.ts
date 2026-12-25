@@ -60,6 +60,28 @@ export const outcomesOf = async (channelId: string) => {
   });
 };
 
+/** For each answer, oldest first, the position of the event it replies to. */
+export const repliedEvents = async (channelId: string) => {
+  const channel = await db.Channel.findOne({
+    where: { publicId: channelId },
+    rejectOnEmpty: true,
+  });
+  const where = { channelId: channel.id as number };
+  const events = await db.ChannelInbound.findAll({
+    where,
+    order: [['id', 'ASC']],
+  });
+  const answers = await db.ChannelDelivery.findAll({
+    where,
+    order: [['id', 'ASC']],
+  });
+  return answers.map(({ answersMessageId }) => {
+    return events.findIndex(({ messageId }) => {
+      return messageId !== null && messageId === answersMessageId;
+    });
+  });
+};
+
 /** Waits until every event of the channel is settled and every answer posted. */
 export const settledOutcomes = async (args: {
   channelId: string;
