@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.207.1](https://github.com/naturali-ai/engine/compare/v0.207.0...v0.207.1) (2026-12-25)
+
+### Bug Fixes
+
+* **formations:** a write-only srn property settles against its deployed declaration ([#2793](https://github.com/naturali-ai/engine/issues/2793)) ([e548037](https://github.com/naturali-ai/engine/commit/e5480371fc113119336e059f7f4bb888253fe57d))
+
 # [0.207.0](https://github.com/naturali-ai/engine/compare/v0.206.2...v0.207.0) (2026-12-25)
 
 ### Features
