@@ -67,9 +67,8 @@ const existingPairs = async (context: MigrationContext) => {
 };
 
 /**
- * Adds a sealed column beside each clear credential column. The server seals
- * the clear values (`lib/clearColumnSealing.ts`): the key is not the migrate
- * step's.
+ * Adds a sealed column beside each clear credential column. The release that
+ * ships it seals the clear values: the key is not the migrate step's.
  */
 export const sealedCredentialColumns = defineMigration({
   name: '2026-12-24-sealed-credential-columns',

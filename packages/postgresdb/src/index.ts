@@ -1,5 +1,4 @@
 export { MIGRATIONS } from './migrations';
-export { CLEAR_CREDENTIAL_COLUMNS } from './migrations/2026-12-24-sealedCredentialColumns';
 export { rewriteHumanInputGrants } from './migrations/humanInputGrantRewrite';
 export { rewritePlaybookConfirmGrants } from './migrations/playbookConfirmGrantRewrite';
 export * as models from './models';
