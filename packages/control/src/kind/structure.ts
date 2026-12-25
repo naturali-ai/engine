@@ -1,4 +1,4 @@
-import type { JsonObject } from '../json';
+import { isJsonObject, type JsonValue } from '../json';
 import { costOfSchema, propertiesOf } from '../schema';
 import { confirmsOf, handlerIn, handlersOf, own } from './machine';
 import type { KindProblem } from './problem';
@@ -157,14 +157,17 @@ const coverProblems = (kind: Kind): KindProblem[] => {
  */
 const MAX_SCHEMA_COST = 512;
 
-const admitsRequired = (schema: JsonObject): boolean => {
-  const { required = [], additionalProperties } = schema;
+const admitsRequired = (schema: JsonValue | undefined): boolean => {
+  if (!isJsonObject(schema)) return true;
+  const { required = [], additionalProperties, items } = schema;
   const declared = propertiesOf(schema) ?? {};
-  return (
+  const isAdmitted =
     additionalProperties !== false ||
     [required].flat().every((name) => {
       return own(declared, String(name)) !== undefined;
-    })
+    });
+  return (
+    isAdmitted && [...Object.values(declared), items].every(admitsRequired)
   );
 };
 
@@ -185,11 +188,11 @@ const schemaProblems = (kind: Kind): KindProblem[] => {
         message: `a schema holds at most ${MAX_SCHEMA_COST} schemas, required names and enum values`,
       });
     }
-    if (schema && !admitsRequired(schema)) {
+    if (!admitsRequired(schema)) {
       problems.push({
         code: 'undeclared',
-        at: `${at}/required`,
-        message: 'names a property the schema does not let in',
+        at,
+        message: 'a schema requires a property that it does not let in',
       });
     }
     return problems;

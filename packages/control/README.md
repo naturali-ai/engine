@@ -74,8 +74,9 @@ Each state declares how evidence leaves it (`confirm`), its deadline
 kind and no problems, or `null` and at most 100 problems, each with its `code`, its
 place as a JSON Pointer and a message. It names only the first mismatch of the
 format, and the first problem of each expression. A handler, a `confirm`, the
-queries of the inputs and what `validateConfig` evaluates visit at most 2^16 nodes
-each.
+queries of the inputs and what `validateConfig` evaluates, counted with the seconds
+of every `time_add`, visit at most 2^16 nodes each.
+
 The flow of the machine and its constant deadlines are read once all the rest is
 accepted. The flow is followed without reading its conditions, so for any config and any
 evidence:
@@ -130,8 +131,8 @@ KiB, and binds every role of the kind to at least one `{ type, id }`.
 A deadline is a whole number of seconds, from 1 to 10^9. A constant one is
 checked with the kind, and one that reads the config, with the config. It
 reads nothing else, so it can always be counted. The seconds of a `time_add` are
-checked the same way where they read at most the config, except that seconds
-with no value pass: the rule may test for what is missing first.
+checked the same way where they read at most the config, except that those that
+read it and have no value pass: the rule may test for what is missing first.
 
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
 Only a provisioner sends `close`, and nobody sends a clock. The host takes

@@ -219,6 +219,16 @@ describe('validateKind', () => {
     expect(found(kind)).toEqual([{ code: 'too_costly', at }]);
   });
 
+  test('lets an open schema require what it does not declare', () => {
+    const listed = { type: 'object', required: ['elsewhere'] };
+    accepted(
+      change({
+        kind: 'restock',
+        set: { '/memory/schema/properties/listed': listed },
+      })
+    );
+  });
+
   test('counts the names and the values a schema lists', () => {
     const names = Array.from({ length: 200 }, (_, index) => {
       return `n${index}`;

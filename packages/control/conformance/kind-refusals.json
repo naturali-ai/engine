@@ -7421,9 +7421,19 @@
     }
   },
   {
+    "name": "a list whose items require what they do not let in",
+    "kind": "restock",
+    "set": {
+      "/memory/schema/properties/listed": {
+        "items": { "required": ["ghost"], "additionalProperties": false }
+      }
+    },
+    "problem": { "code": "undeclared", "at": "/memory/schema" }
+  },
+  {
     "name": "an input that requires what it does not let in",
     "kind": "restock",
     "set": { "/events/settle/input/required": ["outcome", "ghost"] },
-    "problem": { "code": "undeclared", "at": "/events/settle/input/required" }
+    "problem": { "code": "undeclared", "at": "/events/settle/input" }
   }
 ]
