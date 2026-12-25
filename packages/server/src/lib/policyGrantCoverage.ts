@@ -240,34 +240,22 @@ const writerSetsOf = (labeled: LabeledPolicySets): WriterSet[] => {
   });
 };
 
-const assertCovered = async (args: {
-  getPolicies: GetWriterPolicies;
+const findUncovered = async (args: {
+  writerSets: WriterSet[];
   policies: GrantedPolicy[];
   projectPublicId: string;
-}): Promise<void> => {
-  const writerSets = writerSetsOf(await args.getPolicies(args.projectPublicId));
+}): Promise<UngrantedGrant[]> => {
   const members = await loadGroupMembers([
     ...args.policies.map(({ owner }) => {
       return owner;
     }),
-    ...writerSets.flatMap(({ policies }) => {
+    ...args.writerSets.flatMap(({ policies }) => {
       return policies.map(({ owner }) => {
         return owner;
       });
     }),
   ]);
-  const ungranted = findUncoveredGrants({ ...args, writerSets, members });
-  if (ungranted.length === 0) return;
-  log(
-    'assertCovered: refused project=%s ungranted=%o',
-    args.projectPublicId,
-    ungranted
-  );
-  throw new DomainError(
-    'POLICY_GRANT_NOT_HELD',
-    'The policy grants permissions the caller does not hold.',
-    { ungranted }
-  );
+  return findUncoveredGrants({ ...args, members });
 };
 
 /** A project policy reaches only its own project, wherever it is attached. */
@@ -280,14 +268,14 @@ const scopeOf = (args: { actsIn: string; policy: GrantedPolicy }): string => {
 };
 
 /**
- * Each scope's policies against the writer's sets for that scope; a writer
- * confined to one project holds nothing in `EVERY_PROJECT`.
+ * The grants of `policies` the writer's sets do not cover, each scope's
+ * against the sets for that scope.
  */
-const assertCoveredIn = async (args: {
-  getPolicies: GetWriterPolicies;
+export const findUncoveredGrantsIn = async (args: {
+  getWriterSets: (projectPublicId: string) => Promise<WriterSet[]>;
   actsIn: string[];
   policies: GrantedPolicy[];
-}): Promise<void> => {
+}): Promise<UngrantedGrant[]> => {
   const byScope = new Map<string, GrantedPolicy[]>();
   for (const actsIn of args.actsIn) {
     for (const policy of args.policies) {
@@ -295,20 +283,43 @@ const assertCoveredIn = async (args: {
       byScope.set(scope, [...(byScope.get(scope) ?? []), policy]);
     }
   }
+  const ungranted: UngrantedGrant[] = [];
   for (const [projectPublicId, policies] of byScope) {
-    await assertCovered({
-      getPolicies: args.getPolicies,
-      projectPublicId,
-      policies,
-    });
+    const writerSets = await args.getWriterSets(projectPublicId);
+    ungranted.push(
+      ...(await findUncovered({ writerSets, policies, projectPublicId }))
+    );
   }
+  return ungranted;
 };
 
-const loadGrantedPolicies = async (
-  policyIds: number[]
+/** A writer confined to one project holds nothing in `EVERY_PROJECT`. */
+const assertCoveredIn = async (args: {
+  getPolicies: GetWriterPolicies;
+  actsIn: string[];
+  policies: GrantedPolicy[];
+}): Promise<void> => {
+  const ungranted = await findUncoveredGrantsIn({
+    getWriterSets: async (projectPublicId) => {
+      return writerSetsOf(await args.getPolicies(projectPublicId));
+    },
+    actsIn: args.actsIn,
+    policies: args.policies,
+  });
+  if (ungranted.length === 0) return;
+  log('assertCoveredIn: refused ungranted=%o', ungranted);
+  throw new DomainError(
+    'POLICY_GRANT_NOT_HELD',
+    'The policy grants permissions the caller does not hold.',
+    { ungranted }
+  );
+};
+
+export const loadGrantedPolicies = async (
+  where: { id: number[] } | { publicId: string[] }
 ): Promise<GrantedPolicy[]> => {
   const rows = await db.Policy.findAll({
-    where: { id: policyIds },
+    where,
     include: [
       { model: db.Project, as: 'project', attributes: ['publicId'] },
       { model: db.Organization, as: 'organization', attributes: ['publicId'] },
@@ -347,7 +358,7 @@ export const assertWriterMayAttach = async (args: {
   await assertCoveredIn({
     getPolicies: args.getPolicies,
     actsIn: [args.actsIn],
-    policies: await loadGrantedPolicies(args.policyIds),
+    policies: await loadGrantedPolicies({ id: args.policyIds }),
   });
 };
 

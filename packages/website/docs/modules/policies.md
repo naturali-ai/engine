@@ -92,7 +92,7 @@ A policy created with `organization_id` belongs to that [organization](./organiz
 - An organization policy's reach is everything under `srn:organization/<organization_id>` and the projects in it, read when the policy is evaluated: `srn:project/*/agent/*` reaches the agents of its current projects, and a project leaving the organization leaves its reach. An `Allow` with no `resource` means that reach.
 - A check is capped by the organization of the project acting only. Whoever attaches or edits one holds its grants in the projects the organization holds when the policy is written (`403 POLICY_GRANT_NOT_HELD`).
 - [`GET /api/v1/policies?organization_id=<organization_id>`](/docs/api/policies/list-policies) lists them; a project listing holds none. A refusal is `404` or `403` as for every organization route ([Refusals](./organizations.md#refusals)).
-- Attaching and editing follow the carrier's grant check: a key narrowed by `policy_ids` cannot widen the policy narrowing it (`403 POLICY_GRANT_NOT_HELD`) nor write a key carrying a policy outside them (`403 API_KEY_POLICY_BOUNDARY`).
+- Attaching and editing follow the carrier's grant check: a key narrowed by `policy_ids` cannot widen the policy narrowing it (`403 POLICY_GRANT_NOT_HELD`) nor write a key whose policies they do not cover (`403 API_KEY_POLICY_BOUNDARY`).
 - An IAM token's `policy_ids` take none. Deleting the organization deletes its policies.
 
 ### Pinning a policy to its organization
