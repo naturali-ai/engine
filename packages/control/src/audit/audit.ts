@@ -58,6 +58,8 @@ class Divergence extends Error {
 type Course = {
   kind: Kind;
   supervision: Supervision;
+  /** When it was opened or last decided. */
+  since: string;
   knowsMemory: boolean;
   isClosed: boolean;
 };
@@ -84,13 +86,15 @@ const openCourse = (document: JsonValue): Course => {
     memory: start.memory,
     created_at: header.created_at,
   });
-  return { kind, supervision, knowsMemory: true, isClosed: false };
+  const { created_at: since } = header;
+  return { kind, supervision, since, knowsMemory: true, isClosed: false };
 };
 
 const checkChain = (course: Course, record: SupervisionRecord): void => {
-  const { supervision, isClosed } = course;
+  const { supervision, since, isClosed } = course;
   if (
     isClosed ||
+    record.evaluated_at < since ||
     record.supervision_id !== supervision.supervision_id ||
     record.generation !== supervision.generation + 1
   ) {
@@ -273,6 +277,7 @@ const advance = (
     course: {
       ...course,
       supervision,
+      since: record.evaluated_at,
       knowsMemory: isRedone || memory === 'same',
       isClosed: record.decision.status === 'CLOSED',
     },

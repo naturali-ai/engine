@@ -1,13 +1,13 @@
 import { evaluate } from '../expr/evaluate';
 import { comparedWithNow } from '../expr/reads';
 import { canonicalJson, type JsonObject, type JsonValue } from '../json';
-import { clockOf, clockReads } from '../kind/clock';
+import { clockActions, clockOf, clockReads } from '../kind/clock';
 import type { Kind } from '../kind/types';
 import { addSeconds, isCanonicalTime } from '../time';
-import { dueAt } from './decide';
-import { attempt, DataFailure } from './failure';
+import { type Decision, dueAt } from './decide';
+import { attempt, DataFailure, FAILED } from './failure';
 import { earliest, type ResolvedInput } from './inputs';
-import type { Memory } from './types';
+import type { Supervision } from './types';
 
 /**
  * `null` for what is no time, or fails: what would mend it wakes the
@@ -30,24 +30,32 @@ const timeOf = (expression: JsonValue, scope: JsonObject): string | null => {
 
 /**
  * When time alone may change what the supervision decides, or `null` for never.
+ * Each time it answers is still to come and does not move with `now`, so what
+ * stays the same is asked a finite number of times.
  */
 export const wakeAt = (args: {
   kind: Kind;
-  config: JsonObject;
-  before: Memory;
-  memory: Memory;
+  /** As it was before the decision. */
+  supervision: Supervision;
+  decision: Decision;
   inputs: ResolvedInput[];
   scope: JsonObject;
   now: string;
 }): string | null => {
-  const { kind, config, before, memory, inputs, scope, now } = args;
+  const { kind, supervision, decision, inputs, scope, now } = args;
+  const { config, memory: before } = supervision;
+  const { status, memory } = decision;
   const clock = clockOf(kind);
   if (clock === undefined) return null;
   const soon = addSeconds({ time: now, seconds: 1 }) ?? now;
   if (canonicalJson(before) !== canonicalJson(memory)) return soon;
   const { state } = memory;
-  const compared = clockReads({ kind, state, clock })
-    .flatMap(({ expression }) => {
+  const read = clockReads({ kind, state, clock }).map(({ expression }) => {
+    return expression;
+  });
+  const acted = status === FAILED ? clockActions({ kind, state, clock }) : [];
+  const compared = [...read, ...acted]
+    .flatMap((expression) => {
       return comparedWithNow(expression).times;
     })
     .map((expression) => {

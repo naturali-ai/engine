@@ -219,6 +219,103 @@ describe('validateKind', () => {
     expect(found(kind)).toEqual([{ code: 'too_costly', at }]);
   });
 
+  test('reads the evidence of a handler once for each state, not for each row', () => {
+    const kind = change({
+      kind: 'four-eyes',
+      remove: ['idle', 'proposed', 'executing', 'review'].map((state) => {
+        return `/machine/states/${state}/on/propose`;
+      }),
+    });
+    const row = { when: true, status: 'OK', reason: 'idle' };
+    const rows: JsonObject[] = Array.from({ length: 128 }, (_, index) => {
+      return { ...row, id: `r${index}`, when: index === 127 };
+    });
+    let reads = 0;
+    Object.defineProperty(rows[0], 'when', {
+      enumerable: true,
+      get: () => {
+        reads += 1;
+        return false;
+      },
+    });
+    const machine = kind.machine as { states: JsonObject; default: JsonObject };
+    machine.default.propose = { rows };
+    for (const event of ['approve', 'tick']) {
+      machine.default[event] = { needs: [], rows: [{ ...row, id: 'r' }] };
+    }
+    for (let index = 4; index < 64; index += 1) {
+      machine.states[`s${index}`] = { on: {} };
+    }
+    accepted(kind);
+    expect(reads).toBeLessThan(2 * 64);
+  });
+
+  test('names the first problem of an expression, and no other', () => {
+    const kind = change({
+      kind: 'restock',
+      set: { '/config_invariants': [[{}, { '<': [1] }], { some: [] }] },
+    });
+    expect(found(kind)).toEqual([
+      { code: 'unknown_operator', at: '/config_invariants/0/0' },
+      { code: 'unknown_operator', at: '/config_invariants/1' },
+    ]);
+  });
+
+  test.each<[string, Record<string, JsonValue>]>([
+    [
+      'names nobody declared',
+      {
+        '/memory/initial': Object.fromEntries(
+          Array.from({ length: 256 }, (_, index) => {
+            return [`n${index}`, 0];
+          })
+        ),
+      },
+    ],
+    [
+      'handlers that are missing',
+      {
+        '/events': Object.fromEntries(
+          Array.from({ length: 64 }, (_, index) => {
+            return [`e${index}`, { class: 'actor' }];
+          })
+        ),
+      },
+    ],
+    [
+      'expressions that are refused',
+      { '/config_invariants': Array(128).fill({}) },
+    ],
+    [
+      'times a clock cannot wait for',
+      {
+        '/machine/states/normal/on/tick/rows': Array.from(
+          { length: 128 },
+          (_, index) => {
+            const isLast = index === 127;
+            return {
+              id: `r${index}`,
+              when: isLast || { is_null: [{ var: 'now' }] },
+              status: 'OK',
+              reason: 'level_ok',
+            };
+          }
+        ),
+      },
+    ],
+    [
+      'times moved too far',
+      {
+        '/config_invariants': Array.from({ length: 128 }, () => {
+          return { is_null: [{ time_add: ['x', 1e12] }] };
+        }),
+      },
+    ],
+  ])('answers at most 100 problems: %s', (_name, set) => {
+    const { problems } = validateKind(change({ kind: 'restock', set }));
+    expect(problems).toHaveLength(100);
+  });
+
   test('refuses a kind over 256 KiB', () => {
     const kind = change({
       kind: 'restock',
