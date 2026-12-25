@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,7 +26,11 @@ const ROOT = new URL('../..', import.meta.url).pathname;
 const { load } = createRequire(join(ROOT, 'packages/server/package.json'))(
   'js-yaml'
 );
-const MAIN = load(readFileSync(`${ROOT}.github/workflows/main.yml`, 'utf-8'));
+const workflow = (file) => {
+  return load(readFileSync(`${ROOT}.github/workflows/${file}`, 'utf-8'));
+};
+const MAIN = workflow('main.yml');
+const PR = workflow('pr.yml');
 const SHA = 'a'.repeat(40);
 const CHECKOUT = 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803';
 
@@ -149,7 +159,9 @@ describe('the queue proof', () => {
 
       assert.notEqual(status, 0, `${conclusion}`);
     }
-    assert.notEqual(runProof({ answers: [[]] }).status, 0);
+    for (const runs of [[], [{ status: 'in_progress', conclusion: null }]]) {
+      assert.notEqual(runProof({ answers: [runs] }).status, 0);
+    }
   });
 
   test('asks the same question on every attempt', () => {
@@ -184,6 +196,7 @@ describe('main.yml wiring', () => {
       'build-release',
       'release',
       'publish-docker',
+      'warm-caches',
     ]);
   });
 
@@ -215,14 +228,15 @@ describe('main.yml wiring', () => {
 
   /**
    * A job runs when every job it needs succeeded. With no condition, no
-   * tolerated failure and no shell of its own, a job after the tag cannot run
-   * past a proof that failed or was skipped.
+   * tolerated failure and no shell of its own, no job runs past a proof that
+   * failed or was skipped. No job waits on `warm-caches`.
    */
-  test('each job after the tag waits on the one before it, unconditionally', () => {
+  test('each later job waits on the one before it, unconditionally', () => {
     for (const [job, upstream] of [
       ['build-release', 'push-release-tag'],
       ['release', 'build-release'],
       ['publish-docker', 'push-release-tag'],
+      ['warm-caches', 'queue-proof'],
     ]) {
       const { steps, ...keys } = MAIN.jobs[job];
 
@@ -241,6 +255,26 @@ describe('main.yml wiring', () => {
       }
     }
   });
+});
+
+describe('what main.yml ships', () => {
+  /** The proof is of `GITHUB_SHA`, which is what a bare checkout takes. */
+  test('every job works on the proven commit', () => {
+    for (const [job, { steps }] of Object.entries(MAIN.jobs)) {
+      for (const step of steps.filter(({ uses }) => {
+        return uses?.startsWith('actions/checkout@');
+      })) {
+        const { 'fetch-depth': ignored, ...inputs } = step.with ?? {};
+
+        assert.deepEqual(inputs, {}, job);
+      }
+    }
+
+    const build = MAIN.jobs['publish-docker'].steps.find(({ uses }) => {
+      return uses?.startsWith('docker/build-push-action@');
+    });
+    assert.equal(build.with.context, '.');
+  });
 
   /**
    * The arm64 leg builds under emulation and can hang after its last stage
@@ -249,5 +283,51 @@ describe('main.yml wiring', () => {
    */
   test('the Docker publish is bounded well below the runner default', () => {
     assert.ok(MAIN.jobs['publish-docker']['timeout-minutes'] <= 60);
+  });
+});
+
+/**
+ * A merge-queue run reads only the caches `main` saved: another ref's are out
+ * of its reach. `warm-caches` is what saves them there.
+ */
+describe('the caches the merge queue reads', () => {
+  const warm = MAIN.jobs['warm-caches']?.steps ?? [];
+  const shard = PR.jobs['server-tests'].steps;
+  const using = (steps, action) => {
+    return steps.find(({ uses }) => {
+      return uses?.startsWith(action);
+    });
+  };
+  const jestRun = (steps) => {
+    return steps.find(({ run: command }) => {
+      return command?.includes('exec jest');
+    }).run;
+  };
+
+  test('main saves the Jest cache the shards restore', () => {
+    const saved = using(warm, 'actions/cache/save@').with;
+    const restored = using(shard, 'actions/cache/restore@').with;
+
+    assert.deepEqual(saved, { path: restored.path, key: restored.key });
+    assert.ok(jestRun(warm).includes(`--cacheDirectory=${saved.path}`));
+    assert.ok(jestRun(shard).includes(`--cacheDirectory=${saved.path}`));
+  });
+
+  test('the test that fills the Jest cache exists', () => {
+    const [file] = jestRun(warm).match(/tests\/unit\/\S+\.test\.ts/);
+
+    assert.ok(existsSync(`${ROOT}packages/server/${file}`), file);
+  });
+
+  test('main saves the Ollama models the smoke stack pulls', () => {
+    const action = './.github/actions/setup-ollama';
+
+    assert.ok(using(warm, action));
+    assert.ok(using(PR.jobs['smoke-test'].steps, action));
+    assert.ok(
+      warm.some(({ run: command }) => {
+        return /docker-compose\.smoke\.yml up --wait ollama$/m.test(command);
+      })
+    );
   });
 });

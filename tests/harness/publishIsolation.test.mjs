@@ -58,7 +58,7 @@ const grantsIdentity = (permissions) => {
 };
 
 const namesSecret = (value) => {
-  return /\bsecrets\b/.test(JSON.stringify(value));
+  return /\bsecrets\b/i.test(JSON.stringify(value));
 };
 
 const publishing = jobs.filter(({ job }) => {
@@ -159,7 +159,7 @@ describe('publishing credentials', () => {
     );
 
     const pins = WORKFLOWS.flatMap(({ file }) => {
-      return read(file).match(/@[0-9a-f]{40}.*$/gm);
+      return read(file).match(/@[0-9a-f]{40}.*$/gm) ?? [];
     });
     assert.deepEqual(
       pins.filter((pin) => {
@@ -206,5 +206,41 @@ describe('publishing credentials', () => {
         );
       })
     );
+  });
+});
+
+describe('the build handed to release', () => {
+  /**
+   * `release` publishes what it downloads: a path missing from the upload is a
+   * package or a site published without its build.
+   */
+  test('release receives every build it publishes', () => {
+    const artifact = ({ job, action }) => {
+      return jobs
+        .find(({ name }) => {
+          return name === job;
+        })
+        .job.steps.find(({ uses }) => {
+          return uses?.startsWith(action);
+        }).with;
+    };
+    const uploaded = artifact({
+      job: 'build-release',
+      action: 'actions/upload-artifact@',
+    });
+    const downloaded = artifact({
+      job: 'release',
+      action: 'actions/download-artifact@',
+    });
+
+    assert.deepEqual(uploaded.path.trim().split('\n'), [
+      'packages/sdk/dist',
+      'packages/cli/dist',
+      'packages/website/build',
+    ]);
+    assert.equal(uploaded['if-no-files-found'], 'error');
+    assert.equal(uploaded['include-hidden-files'], true);
+    // An upload is rooted at the paths' common directory.
+    assert.deepEqual(downloaded, { name: uploaded.name, path: 'packages' });
   });
 });
