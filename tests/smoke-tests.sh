@@ -7342,6 +7342,17 @@ done
 expect_cli_error_status 409 submit-supervision-event --supervision_id "$SUP_ID" \
   --expected_generation 0 --event '{"id":"smoke-stale","type":"note"}'
 
+SUP_PREVIEW=$($NATURALI_ENGINE_CLI preview-supervision-event --supervision_id "$SUP_ID" \
+  --event '{"type":"note"}' | jq -r '.memory.notes')
+SUP_RECORDS=$($NATURALI_ENGINE_CLI list-supervision-records --supervision_id "$SUP_ID" | jq -r '.data | length')
+SUP_VERIFIED=$($NATURALI_ENGINE_CLI audit-supervision --supervision_id "$SUP_ID" | jq -r '.verified')
+SUP_LINES=$($NATURALI_ENGINE_CLI export-supervision --supervision_id "$SUP_ID" | wc -l | tr -d ' ')
+SUP_READ="$SUP_PREVIEW $SUP_RECORDS $SUP_VERIFIED $SUP_LINES"
+if [ "$SUP_READ" != "2 1 true 2" ]; then
+  echo "ERROR: preview, records, audit and export should be '2 1 true 2', got '$SUP_READ'" >&2
+  exit 1
+fi
+
 STOP_ID=$($NATURALI_ENGINE_CLI create-action-stop --project_id "$PROJECT_PUBLIC_ID" --reason smoke | jq -r '.id')
 STOP_RELEASED=$($NATURALI_ENGINE_CLI release-action-stop --stop_id "$STOP_ID" | jq -r '.released_by.id')
 if [ "$STOP_RELEASED" != "$ADMIN_USER_ID" ]; then
@@ -7355,7 +7366,7 @@ if [ "$SUP_CLOSED" != "CLOSED" ]; then
   echo "ERROR: the supervision should close, got '$SUP_CLOSED'" >&2
   exit 1
 fi
-echo "Supervisions: event recorded once, stale refused, stop released, closed: OK"
+echo "Supervisions: event recorded once, stale refused, previewed, audited, stop released, closed: OK"
 
 echo "=== Actor spend bindings ==="
 $NATURALI_ENGINE_CLI put-ledger-account --ledger_id "$LDG_ID" --key revenue --min_balance null > /dev/null

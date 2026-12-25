@@ -153,6 +153,9 @@ const SUPERVISION_STARTS = `
     NEW.changed_generation := 0;
     NEW.last_action_generation := NULL;
     NEW.last_settle_generation := NULL;
+    NEW.action_until := NULL;
+    NEW.review_generation := NULL;
+    NEW.stuck_generation := NULL;
     NEW.held := false;
     NEW.next_wake_at := (
       SELECT NEW.created_at
@@ -173,6 +176,8 @@ const SUPERVISION_FOLLOWS = `
     content record;
     written jsonb;
     decision jsonb;
+    status text;
+    moved boolean;
     at timestamptz;
     wake timestamptz;
   BEGIN
@@ -197,10 +202,15 @@ const SUPERVISION_FOLLOWS = `
     END IF;
 
     decision := written->'decision';
+    status := decision->>'status';
     wake := decision->>'wake_at';
     OLD.generation := NEW.generation;
     OLD.head := written->>'digest';
-    OLD.status := decision->>'status';
+    OLD.status := status;
+    moved := EXISTS (
+      SELECT FROM unnest(ARRAY['state', 'entered_at', 'open_action']) AS key
+       WHERE OLD.memory->>key IS DISTINCT FROM content.memory->>key
+    );
     IF OLD.memory::jsonb <> content.memory::jsonb THEN
       OLD.changed_generation := NEW.generation;
     END IF;
@@ -208,12 +218,21 @@ const SUPERVISION_FOLLOWS = `
     OLD.last_evaluated_at := at;
     IF decision->>'action_commitment' IS NOT NULL THEN
       OLD.last_action_generation := NEW.generation;
+      OLD.action_until := content.action_until;
+    ELSIF moved THEN
+      OLD.action_until := NULL;
+    END IF;
+    IF status = 'REVIEW' THEN
+      OLD.review_generation := NEW.generation;
+    ELSIF moved OR status NOT IN ('WAIT', 'HELD', 'CONTROL_INVALID') THEN
+      OLD.review_generation := NULL;
     END IF;
     IF content.settles THEN
       OLD.last_settle_generation := NEW.generation;
     END IF;
     IF written->'event'->>'type' = 'close' THEN
       OLD.closed_at := at;
+      OLD.stuck_generation := NULL;
     END IF;
 
     IF written->'event'->>'id_commitment' IS NOT NULL THEN
@@ -221,8 +240,13 @@ const SUPERVISION_FOLLOWS = `
       RETURN OLD;
     END IF;
     OLD.seen_by_clock := written->'seen';
-    OLD.held := decision->>'status' = 'HELD';
-    IF decision->>'status' <> 'CONTROL_INVALID' THEN
+    IF status NOT IN ('HELD', 'CONTROL_INVALID') THEN
+      OLD.stuck_generation := NULL;
+    ELSIF OLD.stuck_generation IS NULL OR OLD.held <> (status = 'HELD') THEN
+      OLD.stuck_generation := NEW.generation;
+    END IF;
+    OLD.held := status = 'HELD';
+    IF status <> 'CONTROL_INVALID' THEN
       OLD.next_wake_at := wake;
     ELSIF (OLD.next_wake_at > at) IS NOT TRUE THEN
       OLD.next_wake_at := at + interval '60 seconds';

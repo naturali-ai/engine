@@ -126,7 +126,10 @@ const templateToValidate = (ctx: Context): string | null => {
   if (isPublicOperation({ method: ctx.method, path: template })) {
     return template;
   }
-  if (!ctx.authUser || !isPlainObject(ctx.request?.body)) return null;
+  const body: unknown = ctx.request?.body;
+  if (!ctx.authUser || !(isPlainObject(body) || Array.isArray(body))) {
+    return null;
+  }
   if (STRICT_FIELDS_OPT_OUT.has(`${ctx.method} ${template}`)) {
     log('skip opt-out: %s %s', ctx.method, template);
     return null;

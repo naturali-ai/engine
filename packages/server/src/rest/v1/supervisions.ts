@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from '@naturali/control';
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
+import { DomainError } from 'src/errors';
 import {
   actionStopNotFound,
   getActionStop,
@@ -12,11 +13,17 @@ import { senderOf } from 'src/lib/identifiedPrincipal';
 import { createSupervision } from 'src/lib/supervisionCreate';
 import { submitEvent } from 'src/lib/supervisionEvents';
 import {
+  auditSupervision,
+  exportSupervision,
+  listRecords,
+} from 'src/lib/supervisionHistory';
+import {
   getSupervisionKind,
   kindNotFound,
   listSupervisionKinds,
   publishSupervisionKind,
 } from 'src/lib/supervisionKinds';
+import { previewEvent } from 'src/lib/supervisionPreview';
 import {
   listSupervisions,
   loadSupervision,
@@ -25,6 +32,7 @@ import {
 } from 'src/lib/supervisions';
 
 import {
+  parseEnumQuery,
   parsePagination,
   requireAuth,
   resolveWriteProjectId,
@@ -32,6 +40,7 @@ import {
 } from './helpers';
 import { oneQueryValue } from './ledgers';
 import { resolveListScope } from './listScope';
+import { sendNdjson } from './ndjsonResponse';
 import { requireAllowed } from './resourceAccess';
 
 const supervisionsRouter = new Router<Context>();
@@ -113,6 +122,11 @@ supervisionsRouter.post('/supervisions', async (ctx: Context) => {
   ctx.status = 201;
 });
 
+const booleanQuery = (ctx: Context, name: string): boolean | undefined => {
+  const value = parseEnumQuery({ ctx, name, allowed: ['true', 'false'] });
+  return value === undefined ? undefined : value === 'true';
+};
+
 supervisionsRouter.get('/supervisions', async (ctx: Context) => {
   const { projectIds } = await resolveListScope({
     ctx,
@@ -124,6 +138,8 @@ supervisionsRouter.get('/supervisions', async (ctx: Context) => {
     projectIds,
     kind: oneQueryValue(ctx, 'kind'),
     subject: oneQueryValue(ctx, 'subject'),
+    pendingAction: booleanQuery(ctx, 'pending_action'),
+    needsPerson: booleanQuery(ctx, 'needs_person'),
     ...parsePagination(ctx),
   });
 });
@@ -180,6 +196,86 @@ supervisionsRouter.post(
         principal: await senderOf(ctx.authUser),
       },
       expectedGeneration: body.expected_generation,
+    });
+  }
+);
+
+supervisionsRouter.post(
+  '/supervisions/:supervision_id/preview',
+  async (ctx: Context) => {
+    const { row } = await allowedSupervision({
+      ctx,
+      action: 'supervisions:PreviewSupervisionEvent',
+    });
+    requireAuth(ctx);
+    const { event } = ctx.request.body as {
+      event: { type: string; input?: JsonValue };
+    };
+    ctx.body = await previewEvent({
+      supervision: row,
+      event: {
+        id: null,
+        type: event.type,
+        input: event.input ?? null,
+        cause: null,
+        principal: await senderOf(ctx.authUser),
+      },
+    });
+  }
+);
+
+const MAX_GENERATION = 2 ** 31 - 1;
+
+/** The generation a reader already has. */
+const afterQuery = (ctx: Context): number | undefined => {
+  const value = oneQueryValue(ctx, 'after');
+  if (value === undefined) return undefined;
+  const after = /^\d+$/.test(value) ? Number(value) : Infinity;
+  if (after > MAX_GENERATION) {
+    throw new DomainError('VALIDATION_FAILED', 'after must be a generation.', {
+      field: 'after',
+    });
+  }
+  return after;
+};
+
+supervisionsRouter.get(
+  '/supervisions/:supervision_id/records',
+  async (ctx: Context) => {
+    const { row } = await allowedSupervision({
+      ctx,
+      action: 'supervisions:ListSupervisionRecords',
+    });
+    ctx.body = await listRecords({
+      supervision: row,
+      after: afterQuery(ctx),
+      ...parsePagination(ctx),
+    });
+  }
+);
+
+supervisionsRouter.get(
+  '/supervisions/:supervision_id/audit',
+  async (ctx: Context) => {
+    const { row } = await allowedSupervision({
+      ctx,
+      action: 'supervisions:AuditSupervision',
+    });
+    ctx.body = await auditSupervision({ supervision: row });
+  }
+);
+
+supervisionsRouter.get(
+  '/supervisions/:supervision_id/export',
+  async (ctx: Context) => {
+    const { row, supervision } = await allowedSupervision({
+      ctx,
+      action: 'supervisions:ExportSupervision',
+    });
+    sendNdjson({
+      ctx,
+      filename: `${supervision.id}.ndjson`,
+      lines: exportSupervision({ supervision: row, after: afterQuery(ctx) }),
     });
   }
 );

@@ -1,19 +1,9 @@
-import { randomBytes } from 'node:crypto';
-
 import {
-  authorize,
-  eventProblems,
-  inputQueries,
-  type JsonObject,
-  type JsonValue,
+  dueAt,
   type Kind,
-  type Memory,
   requestDigest,
   type Salts,
-  type Sender,
-  step,
   type StepResult,
-  type Supervision,
   type SupervisionRecord,
 } from '@naturali/control';
 import createDebug from 'debug';
@@ -21,13 +11,19 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { readStop } from './actionStops';
-import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
 import { holdProject } from './projectHold';
-import { readInputs } from './supervisionInputs';
+import {
+  assertAccepted,
+  assertEvent,
+  decide,
+  SALTS,
+  type Submission,
+  timeOf,
+} from './supervisionDecision';
+import { mapRecord } from './supervisionHistory';
 import { supervisionNotFound, type SupervisionRow } from './supervisions';
-import { throwValidationProblems } from './validationProblems';
 
 /**
  * The one writer of records. It holds the supervision from the first check to
@@ -36,22 +32,6 @@ import { throwValidationProblems } from './validationProblems';
 
 const log = createDebug('naturali-engine:supervisions');
 
-type RecordRow = InstanceType<(typeof db)['SupervisionRecord']>;
-
-type Submission = {
-  /** From `loadSupervision`: what may have changed since is read again. */
-  supervision: SupervisionRow;
-  event: {
-    /** `null` for the clock. */
-    id: string | null;
-    type: string;
-    input: JsonValue;
-    cause: JsonValue;
-    principal: Sender;
-  };
-  /** The generation the sender decided on; `null` when the host itself sends. */
-  expectedGeneration: number | null;
-};
 type Within = Submission & { transaction: Transaction };
 
 /** The host waits its turn for this long. Anyone else is told to come back. */
@@ -60,29 +40,6 @@ const RETRY_AFTER_MS = 50;
 
 /** Postgres' `lock_not_available`. */
 const LOCK_NOT_AVAILABLE = '55P03';
-
-const SALTS = [
-  'event_id',
-  'request',
-  'input',
-  'principal',
-  'action',
-  'memory',
-] as const satisfies (keyof Salts)[];
-
-export const mapRecord = (row: RecordRow) => {
-  return {
-    generation: row.generation,
-    event: {
-      id: row.eventId,
-      input: row.input as JsonValue,
-      principal: row.principal as Sender,
-    },
-    action: row.action as JsonObject | null,
-    memory: row.memory as Memory,
-    record: row.record as SupervisionRecord,
-  };
-};
 
 type Answer = { record: ReturnType<typeof mapRecord>; replayed: boolean };
 
@@ -153,132 +110,27 @@ const lockSupervision = async (args: Within): Promise<SupervisionRow> => {
   return row!;
 };
 
-const assertAccepted = (
-  args: Submission & { current: SupervisionRow }
-): void => {
-  const { supervision, event, expectedGeneration, current } = args;
-  if (current.closedAt) {
-    throw new DomainError('SUPERVISION_CLOSED', 'The supervision is closed.');
-  }
-  if (expectedGeneration === null) return;
-  const { type, principal } = event;
-  const kind = supervision.kind.content as Kind;
-  const config = current.config as JsonObject;
-  if (authorize({ kind, config, type, principal }) === 'forbidden') {
-    throw new DomainError(
-      'SUPERVISION_ROLE_FORBIDDEN',
-      `The config gives you no role that sends '${type}'.`
-    );
-  }
-  const { generation, changedGeneration } = current;
-  if (
-    expectedGeneration < changedGeneration ||
-    expectedGeneration > generation
-  ) {
-    throw new DomainError(
-      'SUPERVISION_STALE',
-      'The supervision changed after the generation you decided on.',
-      { generation }
-    );
-  }
-  if (type === 'close' && (current.memory as Memory).open_action !== 0) {
-    throw new DomainError(
-      'SUPERVISION_INTERVENTION_OPEN',
-      'An action is still open: confirm or settle it before closing.'
-    );
-  }
-};
-
-/** The supervision as the core reads it. */
-const stateOf = async (args: {
-  supervision: SupervisionRow;
+/** The active stop, that no other precedes until the end. */
+const stopOf = async (args: {
   current: SupervisionRow;
   transaction: Transaction;
-}): Promise<Supervision> => {
+}): Promise<{ id: string } | null> => {
   const { current, transaction } = args;
-  const { lastActionGeneration, lastSettleGeneration } = current;
-  const generations = [lastActionGeneration, lastSettleGeneration];
-  const rows = await db.SupervisionRecord.findAll({
-    where: {
-      supervisionId: current.id,
-      generation: generations.filter((generation) => {
-        return generation !== null;
-      }),
-    },
-    attributes: ['generation', 'record'],
-    transaction,
-  });
-  const [last_action, last_settle] = generations.map((generation) => {
-    const row = rows.find((each) => {
-      return each.generation === generation;
-    });
-    if (!row) return null;
-    const { evaluated_at, seen } = row.record as SupervisionRecord;
-    return { generation: row.generation, evaluated_at, seen };
-  });
-  return {
-    supervision_id: current.publicId,
-    created_at: current.createdAt.toISOString(),
-    kind_digest: args.supervision.kind.digest,
-    config: current.config as JsonObject,
-    config_digest: current.configDigest,
-    generation: current.generation,
-    head: current.head,
-    memory: current.memory as Memory,
-    last_action,
-    last_settle,
-  };
-};
-
-/** Read after every lock, so a wait does not make it old. */
-const timeOf = async (args: {
-  current: SupervisionRow;
-  transaction: Transaction;
-}): Promise<string> => {
-  const now = await databaseNow(args.transaction);
-  const { lastEvaluatedAt } = args.current;
-  if (now < lastEvaluatedAt) {
-    throw new DomainError(
-      'SUPERVISION_CLOCK_REGRESSED',
-      'The clock of the database is before the last decision.',
-      { last_evaluated_at: lastEvaluatedAt.toISOString() }
-    );
-  }
-  return now.toISOString();
-};
-
-const decide = async (
-  args: Within & { current: SupervisionRow }
-): Promise<{ result: StepResult; salts: Salts }> => {
-  const { event, current, transaction } = args;
-  const { id: supervisionId, projectId } = current;
+  const { projectId } = current;
   const stop = await readStop({ projectId, transaction });
   if (stop === false) throw busy();
+  return stop;
+};
+
+/** Until when the action may be done: the state it leads to has a deadline. */
+const actionUntil = (
+  args: Submission & { result: StepResult }
+): string | null => {
+  const { action, supervision } = args.result;
+  if (action === null) return null;
+  const { config, memory } = supervision;
   const kind = args.supervision.kind.content as Kind;
-  const supervision = await stateOf(args);
-  const now = await timeOf(args);
-  const { candidates, seen } = await readInputs({
-    supervisionId,
-    projectId,
-    queries: inputQueries({ kind, supervision, event }),
-    transaction,
-  });
-  const salts = Object.fromEntries(
-    SALTS.map((name) => {
-      return [name, randomBytes(16)];
-    })
-  ) as Record<keyof Salts, Buffer>;
-  const result = step({
-    kind,
-    supervision,
-    event,
-    candidates,
-    seen,
-    stop,
-    now,
-    salts,
-  });
-  return { result, salts };
+  return dueAt({ kind, config, memory });
 };
 
 const write = async (
@@ -308,6 +160,7 @@ const write = async (
         })
       ),
       settles: supervision.last_settle?.generation === generation,
+      actionUntil: actionUntil(args),
     },
     { transaction }
   );
@@ -331,24 +184,6 @@ const write = async (
   return { record: mapRecord(row), replayed: false };
 };
 
-const assertEvent = ({ supervision, event }: Submission): void => {
-  const kind = supervision.kind.content as Kind;
-  const problems = eventProblems({ kind, ...event });
-  if (problems.length === 0) return;
-  throwValidationProblems({
-    code: 'VALIDATION_FAILED',
-    subject: 'Event',
-    problems: problems.map(({ at, message }) => {
-      return {
-        code: 'BAD_VALUE',
-        path: `/event${at && `/input${at}`}`,
-        message,
-      };
-    }),
-    warnings: null,
-  });
-};
-
 /** One event, one record. The same event again answers what it recorded. */
 export const submitEvent = async (args: Submission): Promise<Answer> => {
   const { supervision, event } = args;
@@ -367,7 +202,9 @@ export const submitEvent = async (args: Submission): Promise<Answer> => {
     const recorded = await replayOf(within);
     if (recorded) return recorded;
     assertAccepted({ ...args, current });
-    const decided = await decide({ ...within, current });
+    const stop = await stopOf({ current, transaction });
+    const now = await timeOf({ current, transaction });
+    const decided = await decide({ ...within, current, stop, now });
     return write({ ...within, current, ...decided });
   });
 };

@@ -181,6 +181,17 @@ describe('system tags on formations, ingestion rules, policies, workflows and ta
       expect(res.body.error.meta.keys).toEqual(['team']);
     });
 
+    test('refuses a list, an empty one too', async () => {
+      const path = await RESOURCES[TYPES[0]]();
+
+      for (const body of [['a'], []]) {
+        const res = await admin().put(`${path}/system-tags`).send(body);
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('VALIDATION_FAILED');
+      }
+    });
+
     test.each(TYPES)('%s: returns 401 without credentials', async (type) => {
       const path = await RESOURCES[type]();
 

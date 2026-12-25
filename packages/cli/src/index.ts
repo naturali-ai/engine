@@ -37,7 +37,8 @@ import { inspectDeliverySignature } from './webhookSignature.js';
  * `jq`, which needs the quotes to parse it.
  */
 const formatResultData = async (data: unknown): Promise<string> => {
-  if (data instanceof Blob) return data.text();
+  // `console.log` ends the last line itself: a blank one is no NDJSON.
+  if (data instanceof Blob) return (await data.text()).replace(/\n$/, '');
   return JSON.stringify(data, null, 2);
 };
 

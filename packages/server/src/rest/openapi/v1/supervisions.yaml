@@ -327,6 +327,18 @@ paths:
           schema:
             type: string
             example: sku:cafe-500g
+        - name: pending_action
+          in: query
+          description: Only those with an action to be done now, or with none
+          schema:
+            type: boolean
+            example: true
+        - name: needs_person
+          in: query
+          description: Only those that wait for a person, or that do not
+          schema:
+            type: boolean
+            example: true
         - $ref: './pagination.yaml#/components/parameters/Limit'
         - $ref: './pagination.yaml#/components/parameters/Cursor'
       responses:
@@ -484,6 +496,245 @@ paths:
           $ref: './errors.yaml#/components/responses/AdmissionRefused'
         '502':
           $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/supervisions/{supervision_id}/preview:
+    post:
+      tags:
+        - Supervisions
+      summary: Preview an event
+      description: >-
+        Answers what an event of yours would decide now, and records nothing.
+        It takes the role the event takes. The observations it would read are
+        named without their values.
+      operationId: previewSupervisionEvent
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - SUPERVISION_CLOCK_REGRESSED
+        - SUPERVISION_CLOSED
+        - SUPERVISION_INTERVENTION_OPEN
+        - SUPERVISION_ROLE_FORBIDDEN
+        - SUPERVISION_STALE
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:PreviewSupervisionEvent
+      x-iam-resource-type: supervision
+      parameters:
+        - name: supervision_id
+          in: path
+          required: true
+          description: Supervision ID
+          schema:
+            type: string
+            example: sup_V1StGXR8Z5jdHi6B
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewSupervisionEventRequest'
+      responses:
+        '200':
+          description: What it would decide
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupervisionPreview'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          description: >-
+            The caller lacks the permission (`FORBIDDEN`), or no role of theirs
+            sends the event (`SUPERVISION_ROLE_FORBIDDEN`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '409':
+          description: >-
+            The supervision is closed (`SUPERVISION_CLOSED`), or cannot be
+            while an action is open (`SUPERVISION_INTERVENTION_OPEN`), or the
+            clock of the database is before the last decision
+            (`SUPERVISION_CLOCK_REGRESSED`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '413':
+          $ref: './errors.yaml#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '4XX':
+          $ref: './errors.yaml#/components/responses/AdmissionRefused'
+        '502':
+          $ref: './errors.yaml#/components/responses/AdmissionUnavailable'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/supervisions/{supervision_id}/records:
+    get:
+      tags:
+        - Supervisions
+      summary: List the records of a supervision
+      description: >-
+        Returns every decision with what was sent, in the order they were
+        taken. A record never changes.
+      operationId: listSupervisionRecords
+      x-raises:
+        - FORBIDDEN
+        - INVALID_CURSOR
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:ListSupervisionRecords
+      x-iam-resource-type: supervision
+      parameters:
+        - name: supervision_id
+          in: path
+          required: true
+          description: Supervision ID
+          schema:
+            type: string
+            example: sup_V1StGXR8Z5jdHi6B
+        - name: after
+          in: query
+          description: Only the records after this `generation`, for a reader that goes on from its last one
+          schema:
+            type: integer
+            minimum: 0
+            example: 7
+        - $ref: './pagination.yaml#/components/parameters/Limit'
+        - $ref: './pagination.yaml#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The records
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './pagination.yaml#/components/schemas/Page'
+                  - properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/RecordedDecision'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/supervisions/{supervision_id}/audit:
+    get:
+      tags:
+        - Supervisions
+      summary: Audit a supervision
+      description: >-
+        Takes every decision again, from the recorded evidence and by the same
+        rule, and compares it with its record. It reads the whole history: for
+        a long one, export it and audit the file.
+      operationId: auditSupervision
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+      x-iam-action: supervisions:AuditSupervision
+      x-iam-resource-type: supervision
+      parameters:
+        - name: supervision_id
+          in: path
+          required: true
+          description: Supervision ID
+          schema:
+            type: string
+            example: sup_V1StGXR8Z5jdHi6B
+      responses:
+        '200':
+          description: The verdict, whether or not it is good
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupervisionAudit'
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
+        '503':
+          $ref: './errors.yaml#/components/responses/AuditUnavailable'
+  /api/v1/supervisions/{supervision_id}/export:
+    get:
+      tags:
+        - Supervisions
+      summary: Export a supervision
+      description: >-
+        Streams what an audit needs, one JSON object a line: a header, then
+        each record with its content, its salts and every observation it had to
+        choose from, withdrawn ones too, with its value. The file is audited with no access to this server.
+      operationId: exportSupervision
+      x-raises:
+        - FORBIDDEN
+        - RESOURCE_NOT_FOUND
+        - UNAUTHORIZED
+        - VALIDATION_FAILED
+      x-iam-action: supervisions:ExportSupervision
+      x-iam-resource-type: supervision
+      parameters:
+        - name: supervision_id
+          in: path
+          required: true
+          description: Supervision ID
+          schema:
+            type: string
+            example: sup_V1StGXR8Z5jdHi6B
+        - name: after
+          in: query
+          description: Only the records after this `generation`, for a reader that goes on from its last one
+          schema:
+            type: integer
+            minimum: 0
+            example: 7
+      responses:
+        '200':
+          description: >-
+            A newline-delimited stream: the header, then a record a line.
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        '400':
+          $ref: './errors.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './errors.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './errors.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './errors.yaml#/components/responses/NotFound'
+        '429':
+          $ref: './errors.yaml#/components/responses/TooManyRequests'
+        '500':
+          $ref: './errors.yaml#/components/responses/InternalError'
         '503':
           $ref: './errors.yaml#/components/responses/AuditUnavailable'
   /api/v1/action-stops:
@@ -805,6 +1056,8 @@ components:
         - state
         - status
         - open_action
+        - pending_action
+        - needs_person
         - memory
         - head
         - next_wake_at
@@ -865,6 +1118,44 @@ components:
             The `generation` that decided the action not yet confirmed or
             settled, or null when there is none.
           example: 6
+        pending_action:
+          type: object
+          nullable: true
+          description: >-
+            The action to be done now, or null. It goes once the action is
+            confirmed or settled, its deadline passes, or a stop is made, and no
+            release brings it back.
+          required: [generation, action, until]
+          properties:
+            generation:
+              type: integer
+              description: The one that decided it, and its name for who does it once.
+              example: 6
+            action:
+              type: object
+              additionalProperties: true
+              example:
+                quantity: 12
+            until:
+              type: string
+              format: date-time
+              description: After this it is not to be started.
+        needs_person:
+          type: object
+          nullable: true
+          description: >-
+            Why it waits for a person, or null: a review that no later decision
+            ended, data that keeps the clock from deciding, or a stop that holds
+            what the clock would do.
+          required: [reason, since]
+          properties:
+            reason:
+              type: string
+              description: The reason of the decision that called.
+              example: stopped
+            since:
+              type: string
+              format: date-time
         memory:
           type: object
           additionalProperties: true
@@ -928,6 +1219,142 @@ components:
             The `generation` you decided on. Later decisions that changed
             neither the state nor the memory do not make it stale.
           example: 7
+    PreviewSupervisionEventRequest:
+      type: object
+      additionalProperties: false
+      required: [event]
+      properties:
+        event:
+          type: object
+          description: What would happen, by the name the kind gives it.
+          additionalProperties: false
+          required: [type]
+          properties:
+            type:
+              type: string
+              description: An event the kind declares for one of your roles, or `close`.
+              example: settle
+            input:
+              type: object
+              nullable: true
+              additionalProperties: true
+              description: What the kind asks of this event, at most 16 KiB.
+              example:
+                outcome: done
+    SupervisionPreview:
+      type: object
+      required: [decision, action, memory, inputs]
+      properties:
+        decision:
+          type: object
+          description: What would be decided, and why.
+          required: [status, reason, state_from, state_to, rule_id, wake_at]
+          properties:
+            status:
+              type: string
+              example: ACT
+            reason:
+              type: string
+              example: proposed
+            state_from:
+              type: string
+              example: watching
+            state_to:
+              type: string
+              example: acting
+            rule_id:
+              type: string
+              nullable: true
+              description: The row of the kind that would decide, if one does.
+              example: restock
+            wake_at:
+              type: string
+              format: date-time
+              nullable: true
+        action:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: What to do, if it would act.
+        memory:
+          type: object
+          additionalProperties: true
+          description: The memory it would leave.
+        inputs:
+          type: array
+          description: Each input of the kind, and the observations it would choose from.
+          items:
+            type: object
+            required: [name, status, chosen, deadline, candidates]
+            properties:
+              name:
+                type: string
+                example: level
+              status:
+                type: string
+                enum: [expired, missing, ok, redacted, unreadable, withdrawn]
+                example: ok
+              chosen:
+                type: array
+                description: The ids of the observations it reads.
+                items:
+                  type: string
+              deadline:
+                type: string
+                format: date-time
+                nullable: true
+                description: When the reading stops being good, if it does.
+              candidates:
+                type: array
+                items:
+                  type: object
+                  required: [observation_id, withdrawn_by]
+                  properties:
+                    observation_id:
+                      x-naturali-engine-ref: observations
+                      type: string
+                      example: obs_V1StGXR8Z5jdHi6B
+                    withdrawn_by:
+                      type: string
+                      nullable: true
+                      description: The observation that withdrew it.
+    SupervisionAudit:
+      type: object
+      required: [verified, diverged, unverifiable, generation, head]
+      properties:
+        verified:
+          type: boolean
+          description: Whether every decision was taken again and gave the same.
+          example: true
+        diverged:
+          type: object
+          nullable: true
+          description: The first record that does not hold, where the audit ends.
+          required: [at, reason]
+          properties:
+            at:
+              type: integer
+              description: Its generation.
+              example: 7
+            reason:
+              type: string
+              enum:
+                [sequence, chain, input, sender, decision, memory, record, head]
+        unverifiable:
+          type: array
+          description: >-
+            The generations whose content was erased: their digests hold, and
+            their decisions cannot be taken again.
+          items:
+            type: integer
+        generation:
+          type: integer
+          description: The last one the supervision had, whatever the verdict.
+          example: 7
+        head:
+          type: string
+          description: The digest of that last record, as the supervision has it.
+          example: sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
     SupervisionSender:
       description: Who sent it, and whom they acted for.
       allOf:
