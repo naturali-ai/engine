@@ -98,6 +98,7 @@ const handlerSteps = (args: {
   if (!placed) return [];
   const { at, handler } = placed;
   const isClock = kind.events[event].class === 'clock';
+  const assured = human.has(event) && !readsEvidence({ kind, state, event });
   const step = (
     place: string,
     outcome: Pick<Outcome, 'status' | 'to'>,
@@ -109,7 +110,7 @@ const handlerSteps = (args: {
       from: state,
       to: outcome.to ?? state,
       effect,
-      assured: human.has(event) && !readsEvidence({ kind, state, event }),
+      assured,
       waits: isClock && outcome.status === 'WAIT',
     };
   };

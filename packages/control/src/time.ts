@@ -7,7 +7,7 @@ export const isCanonicalTime = (value: unknown): value is string => {
   return !Number.isNaN(date.getTime()) && date.toISOString() === value;
 };
 
-/** Some thirty years: a time plus any delay can still be written. */
+/** Some thirty years. Past the year 9999 no time can be written. */
 export const MAX_SECONDS = 10 ** 9;
 
 export const DELAY = `whole seconds, at most ${MAX_SECONDS} either way`;

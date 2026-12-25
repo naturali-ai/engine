@@ -127,16 +127,15 @@ const readVisit = (visit: Visit): Refusal | Visit[] => {
 };
 
 /**
- * What publication refuses, and the most nodes one evaluation can visit, where
- * an operator that compares whole items counts as many. Work and memory stay in
- * proportion to that cost: an operator reads lists of at most
- * `MAX_LIST_ITEMS`, and no iterator reads another's answer.
+ * The first problem publication refuses, or none and the most nodes one
+ * evaluation can visit, where an operator that compares whole items counts as
+ * many. Work and memory stay in proportion to that cost: an operator reads lists
+ * of at most `MAX_LIST_ITEMS`, and no iterator reads another's answer.
  */
 export const checkExpression = (args: {
   expression: JsonValue;
   roots: Roots;
 }): { problems: ExpressionProblem[]; cost: number } => {
-  const problems: ExpressionProblem[] = [];
   const pending: Visit[] = [
     { ...args, at: '', depth: 1, inIterator: false, times: 1 },
   ];
@@ -144,11 +143,10 @@ export const checkExpression = (args: {
   for (let visit = pending.pop(); visit; visit = pending.pop()) {
     cost += visit.times * weightOf(visit.expression);
     const read = readVisit(visit);
-    if (Array.isArray(read)) {
-      for (const child of read.reverse()) pending.push(child);
-    } else {
-      problems.push({ ...read, at: visit.at || '/' });
+    if (!Array.isArray(read)) {
+      return { problems: [{ ...read, at: visit.at || '/' }], cost };
     }
+    for (const child of read.reverse()) pending.push(child);
   }
-  return { problems, cost };
+  return { problems: [], cost };
 };
