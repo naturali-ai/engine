@@ -127,7 +127,7 @@ const GIVEN_UP_AFTER_MS = 60_000;
 
 let searchingSince = -Infinity;
 
-/** A search slower than the interval delays the next, never runs beside it. */
+/** A search slower than the interval delays the next, until it is given up. */
 const oneAtATime: Sweep = async (args) => {
   const at = performance.now();
   if (at - searchingSince < GIVEN_UP_AFTER_MS) return 0;

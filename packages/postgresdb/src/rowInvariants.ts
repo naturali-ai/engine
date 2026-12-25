@@ -143,7 +143,7 @@ const STREAM_FOLLOWS = `
 /**
  * Apart from what `follow` checks, so that it stays when a release that does
  * not know `moved_at` is deployed again. It fires after it, by its name. No
- * `WHEN`: a sync could not alter a column that one names.
+ * `WHEN`: Postgres refuses to alter a column that one names.
  */
 const STREAM_MOVES = `
   CREATE OR REPLACE FUNCTION observation_streams_move() RETURNS trigger AS $$
