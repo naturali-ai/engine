@@ -9,12 +9,13 @@ import type {
   DeployedResource,
   propertyComparisonFor,
 } from './formationsComparison';
-import { resolveParamExpressions, resolveRefs } from './formationsHelpers';
 import {
-  driftedFrom,
-  normalizeDeclaredProperties,
-} from './formationsProperties';
+  type FormationSrnOf,
+  resolveParamExpressions,
+} from './formationsHelpers';
+import { driftedFrom } from './formationsProperties';
 import { getFormationModule } from './formationsRegistry';
+import { resolveDeclaredProperties } from './formationsResolve';
 import {
   maskNoEchoProperties,
   noEchoPropertiesOf,
@@ -29,33 +30,26 @@ import type {
   ResourceDeclaration,
 } from './formationsTypes';
 
-// A ref to a not-yet-created resource is left unresolved rather than thrown, so
-// the raw expression surfaces in the plan's `desired` payload instead of
-// failing the whole call.
-const resolveParamExpressionsForDiff = (args: {
+// An expression naming a resource not yet created stays as declared, so it
+// surfaces in the plan's `desired` payload instead of failing the call.
+const resolveForDiff = (args: {
   decl: ResourceDeclaration;
+  template: FormationTemplate;
   resolvedParams: Map<string, unknown>;
   templateResourceKeys: Set<string>;
-  existingMap: Map<string, string>;
-}): Record<string, unknown> => {
-  const { decl, resolvedParams, templateResourceKeys, existingMap } = args;
-  const resolvedProperties = normalizeDeclaredProperties(
-    resolveParamExpressions(
-      decl.properties ?? {},
-      resolvedParams,
-      templateResourceKeys
-    ) as Record<string, unknown>
-  );
-  try {
-    return resolveRefs(resolvedProperties, existingMap) as Record<
-      string,
-      unknown
-    >;
-  } catch {
-    // A ref to a not-yet-created resource stays unresolved — surfacing the
-    // raw expression in the diff is more informative than failing the plan.
-    return resolvedProperties;
-  }
+  resolvedIds: Map<string, string>;
+  srnOf: FormationSrnOf;
+  projectId: number;
+}): Promise<Record<string, unknown>> => {
+  return resolveDeclaredProperties({
+    ...args,
+    properties: resolveParamExpressions(
+      args.decl.properties ?? {},
+      args.resolvedParams,
+      args.templateResourceKeys
+    ) as Record<string, unknown>,
+    unresolved: 'declared',
+  });
 };
 
 // What a plan reads of an existing resource: its live properties, `gone` when
@@ -166,14 +160,16 @@ export const planResourceChange = async (args: {
   physicalResourceId: string | undefined;
   projectId: number;
   resolvedParams: Map<string, unknown>;
-  existingMap: Map<string, string>;
+  /** The physical ids and SRNs the apply starts from (`seedResolvedNames`). */
+  resolvedIds: Map<string, string>;
+  srnOf: FormationSrnOf;
   templateResourceKeys: Set<string>;
   lastAppliedProperties?: Record<string, unknown> | null;
   /** This resource in the formation's last deploy. */
   deployed: DeployedResource | undefined;
 }): Promise<PlanChange> => {
   const { logicalId, decl, physicalResourceId, lastAppliedProperties } = args;
-  const resolvedProperties = resolveParamExpressionsForDiff(args);
+  const resolvedProperties = await resolveForDiff(args);
   const noEcho = noEchoOf(args);
 
   if (!physicalResourceId) {

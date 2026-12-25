@@ -104,6 +104,7 @@ export const processResourceChange = async (args: {
   const resolvedProperties = await resolveDeclaredProperties({
     ...args,
     properties: decl.properties,
+    unresolved: 'fail',
   });
   log('processResourceChange: logicalId=%s type=%s', logicalId, decl.type);
 
