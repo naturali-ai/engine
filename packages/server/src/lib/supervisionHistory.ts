@@ -13,6 +13,7 @@ import {
   type Sender,
   type SupervisionRecord,
   validateConfig,
+  validateKind,
 } from '@naturali/control';
 import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
@@ -147,6 +148,14 @@ const hasItsHeader = (supervision: SupervisionRow): boolean => {
   );
 };
 
+/** By the rules of this version, which may be stricter than those it began by. */
+const isAdmitted = (supervision: SupervisionRow): boolean => {
+  const { kind } = validateKind(supervision.kind.content as JsonValue);
+  if (!kind) return false;
+  const config = supervision.config as JsonValue;
+  return validateConfig({ kind, config }).memory !== null;
+};
+
 /** What the row began with, which it keeps unless a record changes it. */
 const givenOf = (supervision: SupervisionRow): JsonObject => {
   const kind = supervision.kind.content as Kind;
@@ -191,8 +200,12 @@ const isItsRecords = async (supervision: SupervisionRow): Promise<boolean> => {
 
 type Diverged = {
   at: number;
-  /** `supervision`: the records hold, and the row is not what they say. */
-  reason: NonNullable<AuditVerdict['diverged']>['reason'] | 'supervision';
+  /**
+   * `kind`: it cannot be audited by these rules, which says nothing of a change.
+   * `supervision`: the records hold, and the row is not what they say.
+   */
+  reason:
+    NonNullable<AuditVerdict['diverged']>['reason'] | 'kind' | 'supervision';
 };
 
 type SupervisionVerdict = Omit<AuditVerdict, 'diverged'> & {
@@ -211,8 +224,9 @@ export const auditSupervision = async (args: {
   const { supervision } = args;
   const { generation, head } = supervision;
   log('auditSupervision: id=%s', supervision.publicId);
-  if (!hasItsHeader(supervision)) {
-    const diverged = { at: 1, reason: 'chain' } as const;
+  const isKept = hasItsHeader(supervision);
+  if (!isKept || !isAdmitted(supervision)) {
+    const diverged = { at: 1, reason: isKept ? 'kind' : 'chain' } as const;
     return { verified: false, diverged, unverifiable: [], generation, head };
   }
   const verdict = await audit({

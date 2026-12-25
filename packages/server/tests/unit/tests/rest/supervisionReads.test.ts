@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import type { Sender } from '@naturali/control';
+import { digest, type JsonObject, type Sender } from '@naturali/control';
 import { db } from 'src/db';
 import {
   auditSupervision,
@@ -687,6 +687,35 @@ describe('Reading supervisions', () => {
         unverifiable: [],
         generation,
         head,
+      });
+    });
+
+    test('says so where the rules of today refuse its kind', async () => {
+      const id = await lived();
+      const restock = conformanceKind('restock');
+      const tick = { class: 'clock', input: { type: 'object' } };
+      const events = { ...(restock.events as JsonObject), tick };
+      const content = { ...restock, events };
+      const project = await db.Project.findOne({
+        where: { publicId: projectId },
+      });
+      const { id: kindId } = await db.SupervisionKindVersion.create({
+        projectId: project!.id,
+        key: 'restock',
+        version: 99,
+        content,
+        digest: digest(content),
+        createdAt: new Date(),
+      });
+      await behindTheApplication(
+        `UPDATE supervisions SET kind_version_id = ${kindId}
+           WHERE public_id = :id`,
+        id
+      );
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: false,
+        diverged: { at: 1, reason: 'kind' },
+        unverifiable: [],
       });
     });
 
