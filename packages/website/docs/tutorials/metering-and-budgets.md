@@ -482,6 +482,7 @@ uses the standard signed envelope with this `data`:
 ```json
 {
   "id": "uthr_V1StGXR8Z5jdHi6B",
+  "srn": "srn:project/proj_V1StGXR8Z5jdHi6B/usage_threshold/uthr_V1StGXR8Z5jdHi6B",
   "project_id": "proj_V1StGXR8Z5jdHi6B",
   "metric": "tokens",
   "window": "rolling_24h",
