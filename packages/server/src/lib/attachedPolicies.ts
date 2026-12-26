@@ -7,7 +7,7 @@ import {
   type PolicyOwner,
   type PolicySets,
 } from './iam';
-import { ownedPolicies } from './organizationPolicies';
+import { ownedPolicies, type StoredPolicy } from './organizationPolicies';
 import {
   type CapCarrier,
   type GrantCarrier,
@@ -25,13 +25,37 @@ const DENY_ALL: OwnedPolicy = {
   document: { statement: [{ effect: 'Deny', action: ['*'] }] },
 };
 
-const loadPolicies = async (publicIds: string[]) => {
-  return db.Policy.findAll({
+const publicIdAt = (row: Record<string, unknown>, column: string) => {
+  const value = row[column];
+  return typeof value === 'string' ? { publicId: value } : null;
+};
+
+/**
+ * Plain rows, not instances: evaluation reads three columns of each, and
+ * hydrating instances is most of a read's cost.
+ */
+const loadPolicies = async (publicIds: string[]): Promise<StoredPolicy[]> => {
+  const rows: unknown[] = await db.Policy.findAll({
     where: { publicId: publicIds },
+    attributes: ['document'],
     include: [
       { model: db.Project, as: 'project', attributes: ['publicId'] },
       { model: db.Organization, as: 'organization', attributes: ['publicId'] },
     ],
+    raw: true,
+  });
+  return rows.flatMap((row) => {
+    if (typeof row !== 'object' || row === null) return [];
+    const columns = row as Record<string, unknown>;
+    const { document } = columns;
+    if (typeof document !== 'object' || document === null) return [];
+    return [
+      {
+        document,
+        project: publicIdAt(columns, 'project.publicId'),
+        organization: publicIdAt(columns, 'organization.publicId'),
+      },
+    ];
   });
 };
 

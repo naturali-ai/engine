@@ -9,6 +9,7 @@ import { buildConsentPolicyFromScopeClaim } from '../lib/oauthConsent';
 import {
   loadOrganizationConfinement,
   loadOwnedOrganizationsGrant,
+  ownedOrganizationsGrant,
 } from '../lib/organizationAuthority';
 import type { CapCarrier, GrantCarrier } from '../lib/policyCarrierRoles';
 import type { PrincipalBound } from '../lib/principalBound';
@@ -53,6 +54,8 @@ export const userBound = (args: {
   role: 'admin' | 'user';
   userPublicId: string;
   policyIds: string[];
+  /** The organizations it owns, when read with the user. */
+  ownedOrganizations?: readonly string[];
 }): Bound => {
   if (args.role === 'admin') return EVERYTHING;
   // Read once per request: owning an organization is not revoked mid-request.
@@ -60,9 +63,13 @@ export const userBound = (args: {
   return {
     allows: 'policies',
     load: async () => {
-      ownedOrganizations ??= loadOwnedOrganizationsGrant({
-        userPublicId: args.userPublicId,
-      });
+      ownedOrganizations ??= args.ownedOrganizations
+        ? Promise.resolve(
+            ownedOrganizationsGrant({
+              organizationPublicIds: args.ownedOrganizations,
+            })
+          )
+        : loadOwnedOrganizationsGrant({ userPublicId: args.userPublicId });
       const [own, owned] = await Promise.all([
         resolveCarriedPolicies({
           carrier: 'user',
@@ -81,6 +88,7 @@ export const userGrant = (args: {
   role: 'admin' | 'user';
   userPublicId: string;
   policyIds: string[];
+  ownedOrganizations?: readonly string[];
 }): Grant => {
   return { principal: args.principal, holder: 'user', bound: userBound(args) };
 };
