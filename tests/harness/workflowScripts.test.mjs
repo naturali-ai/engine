@@ -1,64 +1,82 @@
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 
 /**
- * A script a workflow runs decides that workflow's verdict. Under `.github/` it
- * needs a code owner's approval (CODEOWNERS); elsewhere it needs none, so each
- * script run from outside `.github/` is named here and reviewed as such.
+ * A script or config file a workflow names decides that workflow's verdict.
+ * Under `.github/` it needs a code owner's approval (CODEOWNERS); elsewhere it
+ * needs none, so each one is listed here.
  */
 
 const ROOT = new URL('../..', import.meta.url).pathname;
+const { load } = createRequire(join(ROOT, 'packages/server/package.json'))(
+  'js-yaml'
+);
 
-const OUTSIDE_GITHUB = ['scripts/mergeCoverage.mjs', 'tests/compose-test.sh'];
+const OUTSIDE_GITHUB = [
+  'packages/cli/tests/unit/jest.config.ts',
+  'scripts/mergeCoverage.mjs',
+  'tests/compose-test.sh',
+  'tests/unit/tests/rest/actorTokens.test.ts',
+];
 
-const SCRIPT_RUN =
-  /(?<![^\s;&|])(?:(?:node|bash|sh|tsx|python3?)\s+(?:--?[\w-]+(?:=\S+)?\s+)*(?<invoked>[\w./-]+\.(?:mjs|cjs|js|ts|sh|py))|\.\/(?<executed>[\w./-]+))/g;
+/** Any path to a script, however the command runs it. */
+const SCRIPT = /[\w./-]+\.(?:[cm]?[jt]sx?|sh|py)\b/g;
 
-export const scriptsRunBy = ({ text }) => {
-  const code = text
-    .split('\n')
-    .filter((line) => {
-      return !/^\s*#/.test(line);
+const scriptsOutsideGithub = ({ run = '', 'working-directory': cwd = '' }) => {
+  return (run.match(SCRIPT) ?? [])
+    .map((script) => {
+      return join(cwd, script);
     })
-    .join('\n');
-  return [...code.matchAll(SCRIPT_RUN)].map((match) => {
-    return (match.groups.invoked ?? match.groups.executed).replace(/^\.\//, '');
-  });
+    .filter((script) => {
+      return !script.startsWith('.github/');
+    });
 };
 
+/** Every step of every workflow and local action. */
+const steps = globSync('.github/{workflows/*,actions/*/action}.{yml,yaml}', {
+  cwd: ROOT,
+}).flatMap((file) => {
+  const { jobs, runs } = load(readFileSync(join(ROOT, file), 'utf-8'));
+  return Object.values(jobs ?? { runs }).flatMap((job) => {
+    return job.steps;
+  });
+});
+
 describe('scripts a workflow runs', () => {
-  test('reads interpreter and direct invocations, not inline code or comments', () => {
+  test('the list names each one outside .github/, and nothing else', () => {
+    const named = new Set(steps.flatMap(scriptsOutsideGithub));
+    assert.deepEqual([...named].sort(), OUTSIDE_GITHUB);
+  });
+
+  for (const run of [
+    'node scripts/a.mjs --flag',
+    'node --env-file .env scripts/a.mjs',
+    'node "scripts/a.mjs"',
+    'echo "$(node scripts/a.mjs)"',
+    'node "$GITHUB_WORKSPACE/scripts/a.mjs"',
+    'node .github/../scripts/a.mjs',
+    './scripts/a.mjs',
+  ]) {
+    test(`\`${run}\` names a script`, () => {
+      const [script] = scriptsOutsideGithub({ run });
+      assert.match(script, /\bscripts\/a\.mjs$/);
+    });
+  }
+
+  test('a path is read from the directory of its step', () => {
     assert.deepEqual(
-      scriptsRunBy({
-        text: [
-          '        run: node scripts/a.mjs --flag',
-          '        run: bash tests/b.sh',
-          '        run: ./tools/c',
-          '        run: node --test ./d.test.mjs',
-          '        run: echo "$(node -e "require(\'./e.json\')")"',
-          '        run: pnpm publish --no-git-checks',
-          '      # node scripts/commented.mjs',
-        ].join('\n'),
-      }),
-      ['scripts/a.mjs', 'tests/b.sh', 'tools/c', 'd.test.mjs']
+      scriptsOutsideGithub({ run: 'node a.mjs', 'working-directory': 'tools' }),
+      ['tools/a.mjs']
     );
   });
 
-  const workflows = globSync('*.{yml,yaml}', {
-    cwd: `${ROOT}.github/workflows`,
+  test('a script under .github/ needs no entry', () => {
+    assert.deepEqual(
+      scriptsOutsideGithub({ run: 'node .github/scripts/a.mjs' }),
+      []
+    );
   });
-
-  for (const workflow of workflows) {
-    test(`${workflow} runs no script outside .github/ the list does not name`, () => {
-      const unlisted = scriptsRunBy({
-        text: readFileSync(`${ROOT}.github/workflows/${workflow}`, 'utf-8'),
-      }).filter((script) => {
-        return (
-          !script.startsWith('.github/') && !OUTSIDE_GITHUB.includes(script)
-        );
-      });
-      assert.deepEqual(unlisted, []);
-    });
-  }
 });

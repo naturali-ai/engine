@@ -166,7 +166,7 @@ jobs:
         run: >
           pnpm exec jest --config tests/unit/jest.config.ts --ci --coverage
           --roots='<rootDir>' --roots='<rootDir>/../../src'
-          --collectCoverageFrom='../../src/**/*.ts'
+          --collectCoverageFrom='../../src/**/*.?([cm])[jt]s?(x)'
           --coveragePathIgnorePatterns=/node_modules/
           --coverageThreshold='{"global":{"statements":76,"branches":70,"functions":75,"lines":76}}'
 
