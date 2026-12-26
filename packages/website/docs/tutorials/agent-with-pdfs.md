@@ -478,7 +478,8 @@ naturali-engine search-knowledge \
   --query "How many sheets does the paper tray hold?" \
   --document-paths '["/manuals/"]' \
   --limit 3 \
-  | jq '[.results[] | {document_id, chunk_id, page, similarity_score, content}]'
+  | jq -e '[.results[] | {document_id, chunk_id, page, similarity_score, content}]
+    | select(.[0].page == 1 and (.[0].content | test("paper tray holds 250 sheets")))'
 ```
 
 The top hit is the printer chunk:

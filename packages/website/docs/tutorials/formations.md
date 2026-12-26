@@ -1172,15 +1172,16 @@ curl -s "$NATURALI_ENGINE_URL/api/v1/documents/$POEM_DOC_ID" \
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine get-trace-tree --trace-id "$TRACE_ID" | jq '{id, step_count, children_count: (.children | length)}'
+naturali-engine get-trace-tree --trace-id "$TRACE_ID" | jq -e '{id, step_count, children_count: (.children | length)}
+  | select(.step_count == 6 and .children_count == 4)'
 ```
 
-Expected output — the orchestrator at the root with 4 stanza workers as children:
+Expected output — the orchestrator at the root, with five tool calls and the final answer as steps and 4 stanza workers as children:
 
 ```json
 {
   "id": "trace_xxxxxxxxxxxx",
-  "step_count": 5,
+  "step_count": 6,
   "children_count": 4
 }
 ```

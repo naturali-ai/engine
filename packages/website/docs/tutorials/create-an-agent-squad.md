@@ -621,6 +621,9 @@ RUN=$(naturali-engine start-orchestration-run \
 RUN_ID=$(printf '%s' "$RUN" | jq -r '.id')
 DECISION_ID=$(printf '%s' "$RUN" | jq -r '.required_action.decision_id')
 printf '%s\n' "$RUN" | jq '{status, required_action}'
+
+printf '%s' "$RUN" \
+  | jq -e '.status == "awaiting_input" and .required_action.node_id == "approve"'
 ```
 
 Expected output — the run pauses at `approve`:
@@ -686,6 +689,10 @@ naturali-engine answer-decision --decision-id "$DECISION_ID" \
 
 naturali-engine get-orchestration-run \
   --orchestration-run-id "$RUN_ID" | jq '{status, state}'
+
+naturali-engine get-orchestration-run \
+  --orchestration-run-id "$RUN_ID" \
+  | jq -e '.status == "completed" and .state.approved == true'
 ```
 
 Expected output:
