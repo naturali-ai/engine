@@ -1,4 +1,5 @@
 import { db } from 'src/db';
+import { lockForTransaction } from 'src/lib/advisoryLocks';
 import { findDue } from 'src/lib/supervisionDue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
@@ -203,6 +204,47 @@ describe('supervisions of two projects', () => {
       return each.project_id;
     });
     expect([...new Set(projects)]).toEqual([mine.projectId]);
+  });
+
+  test('a deletion of the project under way refuses every write, and none of another', async () => {
+    const subject = newSubject();
+    const [own, other] = [
+      await supervise(mine, subject),
+      await supervise(neighbour, subject),
+    ];
+    const { projectId } = await db.Supervision.findOne({
+      where: { publicId: own.id },
+      rejectOnEmpty: true,
+    });
+    const close = async ({ id }: Supervised) => {
+      const event = { id: 'close-1', type: 'close' };
+      const body = { event, expected_generation: 0 };
+      const answer = await post(`/supervisions/${id}/events`, body);
+      return [answer.status, answer.body.error?.message];
+    };
+    const refusal = `Project '${mine.projectId}' not found.`;
+    await db.sequelize.transaction(async (transaction) => {
+      await lockForTransaction({
+        sequelize: db.sequelize,
+        transaction,
+        namespace: 'projectDeletion',
+        id: projectId,
+      });
+      expect(await close(own)).toEqual([404, refusal]);
+      await expect(sendAsHost(own)).rejects.toThrow(refusal);
+      expect(await close(other)).toEqual([200, undefined]);
+      const scope = { project_id: mine.projectId };
+      const content = conformanceKind('four-eyes');
+      const writes = await Promise.all([
+        create(mine, newSubject()),
+        post('/action-stops', { ...scope, reason: 'wrong prices' }),
+        post('/supervision-kinds', { ...scope, content }),
+      ]);
+      for (const { status, body } of writes) {
+        expect([status, body.error?.message]).toEqual([404, refusal]);
+      }
+    });
+    expect(await close(own)).toEqual([200, undefined]);
   });
 
   test('a stop is dated after the decisions of its project alone', async () => {
