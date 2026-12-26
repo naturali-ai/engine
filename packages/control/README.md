@@ -117,6 +117,13 @@ hold to it every kind that the table has after `four-eyes`, each with defects pl
 rules, but `timed-ticket`: the explorer refuses a rule that reads `observed_at`,
 as its rows do, so that one answers the 216 cases of a truth table.
 
+`conformance/paths` holds, for `restock` and `evolution-line`, a path to each decision
+that the worlds of its tests reach, but to `stopped`, with the kind and the config it holds
+for. A host that repeats each step and finds the same `reason`, `state` and `pending` action
+decides as the core does. The model counts seconds: a host may make each last longer, if it
+stretches the times of the kind and of the config alike. After a change that is meant,
+`UPDATE_PATHS=1 pnpm test` writes them again.
+
 Neither `validateKind` nor an exploration proves that an action is safe to do late: its
 writer sees to that. Let the action say the state to reach, and not the change to make,
 whenever the target can compare. `restock` asks to order up to a level, and whoever orders

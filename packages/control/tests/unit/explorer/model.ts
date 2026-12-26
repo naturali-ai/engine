@@ -107,10 +107,34 @@ export type State<World> = {
   world: World;
 };
 
+/** What a host sees of one thing that happens, as any host can repeat it. */
+export type Step = {
+  observes?: Omit<Partial<Observation>, 'observed_at'> & {
+    /** The whole seconds since it was measured. */
+    ago: number;
+  };
+  /** The last observation of the stream is taken back. */
+  withdraws?: Move<never>['withdraws'];
+  sends?: { type: string; input: JsonValue; by: string };
+  /** The executor finds this action, and takes it. */
+  takes?: JsonObject;
+  stops?: boolean;
+  /** The clock decides. */
+  clock?: true;
+  /** So many seconds pass. */
+  wait?: number;
+  /** What was decided, the state it leads to, and the action then asked for. */
+  reason?: string;
+  state?: string;
+  pending?: JsonObject | null;
+};
+
 export type Verdict = {
   states: number;
   /** The reasons some decision gave: a rule never reached is not proved. */
   reasons: string[];
+  /** Each decision, as `from > reason > to`, and a shortest way there. */
+  paths: Record<string, Step[]>;
   /** The first thing that went wrong, and the shortest way there. */
   broken: { what: string; path: string[] } | null;
 };

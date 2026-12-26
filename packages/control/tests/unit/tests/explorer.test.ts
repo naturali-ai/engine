@@ -9,6 +9,7 @@ import {
   NOW,
   type World,
 } from '../explorer/model';
+import { expectPublished } from '../explorer/published';
 import {
   edited,
   fourEyes,
@@ -38,8 +39,9 @@ describe('a kind and its world hold', () => {
   test('a shelf is restocked, and no order is doubled', () => {
     const exploring = { ...restock(), stops: true };
     requirePublished(exploring.kind);
-    const { broken, reasons } = explore(exploring);
+    const { broken, reasons, paths } = explore(exploring);
     expect(broken).toBeNull();
+    expectPublished([{ exploring, paths }]);
     // Whoever looks at this shelf answers only what was asked.
     const spare = ['nothing_to_resolve', 'nothing_to_settle'];
     expect(unreached(exploring.kind, reasons).sort()).toEqual(spare);
