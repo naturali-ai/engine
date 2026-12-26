@@ -25,6 +25,11 @@ const WEATHER = tool({
   properties: { cityName: { type: 'string' } },
   required: ['cityName'],
 });
+const refused = async (res, status, pattern) => {
+  assert.equal(res.status, status);
+  assert.match((await res.json()).error.message, pattern);
+};
+
 describe('modelStub — embeddings', () => {
   const embed = async (input, extra = {}) => {
     const res = await post('/v1/embeddings', {
@@ -78,11 +83,6 @@ describe('modelStub — embeddings', () => {
 });
 
 describe('modelStub — fails closed', () => {
-  const refused = async (res, status, pattern) => {
-    assert.equal(res.status, status);
-    assert.match((await res.json()).error.message, pattern);
-  };
-
   test('health answers, an unknown path is a 404 naming it', async () => {
     assert.equal((await get('/health')).status, 200);
     await refused(await get('/api/tags'), 404, /\/api\/tags/);
@@ -155,5 +155,34 @@ describe('modelStub — fails closed', () => {
       /POST \/v1\/chat\/completions .*tool_choice=get_weather .*rule=forced-tool .*get_weather/
     );
     assert.match(logged[1], /GET \/nope .*404/);
+  });
+});
+
+describe('modelStub — refuses a malformed chat request', () => {
+  test('a tool whose parameters are not an object schema is a 400', async () => {
+    const messages = [user('hi')];
+    const withParameters = (parameters) => {
+      return [{ type: 'function', function: { name: 'f', parameters } }];
+    };
+    for (const parameters of ['{}', [], null, { type: 'string' }]) {
+      await refused(
+        await chat({ messages, tools: withParameters(parameters) }),
+        400,
+        /"f".*parameters/
+      );
+    }
+  });
+
+  test('a message role Ollama does not know is a 400 naming it', async () => {
+    await refused(
+      await chat({ messages: [{ role: 'robot', content: 'hi' }] }),
+      400,
+      /"robot"/
+    );
+    await refused(
+      await chat({ messages: [user('hi'), { content: 'no role' }] }),
+      400,
+      /role/
+    );
   });
 });
