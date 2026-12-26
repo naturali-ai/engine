@@ -46,6 +46,28 @@ const COPIES = `
     JOIN projects other ON other.id <> stream.project_id,
          generate_series(1, ${ROWS}) AS n;`;
 
+/** One subject and name alone, observed by many, a hundred times each. */
+const CROWD = `
+  SET LOCAL session_replication_role = replica;
+  DELETE FROM observation_streams WHERE subject <> '${SUBJECT}';
+  INSERT INTO observation_streams
+    (public_id, project_id, subject, name, observer_identity, last_seq)
+  SELECT 'obs_str_crowd' || n, project_id, subject, name, 'crowd:' || n, 100
+    FROM observation_streams, generate_series(1, 50) AS n
+   WHERE subject = '${SUBJECT}';
+  INSERT INTO observations (public_id, project_id, stream_id, stream_seq,
+    revision, value, value_salt, value_commitment, observed_at, recorded_at,
+    observer_type, observer_id, observer_kind, observer_identity,
+    observer_salt, observer_commitment, request_digest)
+  SELECT 'obs_crowd' || crowd.id || '_' || n, one.project_id, crowd.id, n,
+         one.revision, value, value_salt, value_commitment, observed_at,
+         recorded_at, observer_type, observer_id, observer_kind,
+         crowd.observer_identity, observer_salt, observer_commitment,
+         request_digest
+    FROM observations one JOIN observation_streams crowd
+      ON crowd.observer_identity LIKE 'crowd:%', generate_series(1, 100) AS n
+   WHERE one.stream_seq = 1;`;
+
 describe('the plans of supervisions and observations', () => {
   let adminToken: string;
   let projectId: string;
@@ -185,5 +207,16 @@ describe('the plans of supervisions and observations', () => {
     expect(plan).toMatch(
       /observation_streams.*\n\s*Index Cond: \(\(project_id = \d+\) AND \(subject = /
     );
+  });
+
+  test('a decision among many observers is not worth compiling', async () => {
+    await db.sequelize.transaction(async (transaction) => {
+      await db.sequelize.query(CROWD, { transaction });
+    });
+    await db.sequelize.query('ANALYZE observations, observation_streams');
+    const plan = await planOf('WITH asked', () => {
+      return sendAsHost(supervision);
+    });
+    expect(plan).not.toContain('JIT:');
   });
 });

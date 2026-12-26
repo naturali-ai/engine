@@ -36,14 +36,15 @@ export const MAX_SEEN = 2048;
  * A stream follows the person, and a role the exact credential: what another
  * one of theirs says after does not hide the reading of who observes.
  *
- * deferred: it walks back over each later reading by who does not observe, some
- * 50 ms for 100,000 of them. Past that, index a stream by its observer.
+ * deferred: it walks back over each later reading by who does not observe, tens
+ * of milliseconds for 100,000 of them. Past that, index a stream by its observer.
  */
 const lastWhere = (revision: string): string => {
   return `(SELECT * FROM observations
             WHERE stream_id = stream.id AND withdraws_id IS NULL
               AND ${revision}
-              AND ROW(observer_type, observer_id) = ANY(asked.observers)
+              AND asked.observers ->> (observer_type || ' ' || observer_id)
+                  IS NOT NULL
               AND (asked.kinds IS NULL OR observer_kind = ANY(asked.kinds))
             ORDER BY stream_seq DESC LIMIT 1)`;
 };
@@ -117,10 +118,13 @@ export const readInputs = async (
     const kinds = query.principal_kind;
     return { input, subject, name, revision, causation, observers, kinds };
   });
+  // Who observes is looked up by key: a list would be walked for each reading,
+  // and is dear enough to have every decision's plan compiled.
   const [found] = await db.sequelize.query(
     `WITH asked AS (
-       SELECT input, subject, name, revision, causation, kinds, ARRAY(
-                SELECT ROW(type, id) FROM json_to_recordset(asked.observers)
+       SELECT input, subject, name, revision, causation, kinds, (
+                SELECT json_object_agg(concat(type, ' ', id), true)::jsonb
+                  FROM json_to_recordset(asked.observers)
                     AS bound(type text, id text)
               ) AS observers
          FROM json_to_recordset(:asked) AS asked(input text, subject text,

@@ -265,9 +265,47 @@ const serverDir = path.join(packagesDir, 'server/src');
 const SUPERVISION =
   /^(?:lib|rest\/v1)\/(?:supervision|observation|actionStop)\w*$/;
 
-/** What works, and what asks a model: a supervision only decides. */
-const WORK =
-  /^(?:lib|rest\/v1)\/(?:task|workflow|agent|orchestration|generation|aiProvider|model|embedding)|^(?:ai|@ai-sdk\/.+)$/;
+/**
+ * What they may take besides each other: a supervision only decides, so a module
+ * that starts work or asks a model is never added here.
+ */
+const PLUMBING = new Set([
+  '@naturali/control',
+  '@naturali/engine-postgresdb',
+  '@ttoss/http-server',
+  '@ttoss/postgresdb',
+  'Context',
+  'db',
+  'debug',
+  'errors',
+  'lib/advisoryLocks',
+  'lib/databaseErrorCode',
+  'lib/databaseTime',
+  'lib/dbTransaction',
+  'lib/eventBus',
+  'lib/idempotencyClaim',
+  'lib/identifiedPrincipal',
+  'lib/jsonLogicTime',
+  'lib/loggableError',
+  'lib/pagination',
+  'lib/projectHold',
+  'lib/projectScope',
+  'lib/scheduler',
+  'lib/srnNames',
+  'lib/timeRange',
+  'lib/turns',
+  'lib/uniqueViolation',
+  'lib/validationProblems',
+  'node:crypto',
+  'node:util',
+  'rest/v1/helpers',
+  'rest/v1/idempotencyKey',
+  'rest/v1/ledgers',
+  'rest/v1/listScope',
+  'rest/v1/ndjsonResponse',
+  'rest/v1/queryParams',
+  'rest/v1/resourceAccess',
+]);
 
 /** Who serves the routes, and who starts and stops the clock. */
 const SUPERVISION_USERS = ['lib/backgroundStop', 'rest/v1/index', 'server'];
@@ -285,6 +323,12 @@ const serverModules = ({ entry, source }) => {
 const among = ({ names, pattern }) => {
   return names.filter((name) => {
     return pattern.test(name);
+  });
+};
+
+const beyond = (names) => {
+  return names.filter((name) => {
+    return !SUPERVISION.test(name) && !PLUMBING.has(name);
   });
 };
 
@@ -316,7 +360,8 @@ describe('supervisions in the server', () => {
       'lib/observationWrite',
       'lib/actionStops',
     ]);
-    assert.deepEqual(among({ names, pattern: WORK }), [
+    assert.deepEqual(beyond(names), [
+      'lib/citations',
       'lib/tasks',
       'lib/workflowsFireOn',
       'rest/v1/agents',
@@ -343,8 +388,7 @@ describe('supervisions in the server', () => {
     });
     assert.ok(own.length > 0);
     for (const { entry, names } of own) {
-      const work = among({ names, pattern: WORK });
-      assert.deepEqual(work, [], entry);
+      assert.deepEqual(beyond(names), [], entry);
     }
   });
 });
