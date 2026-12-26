@@ -26,6 +26,17 @@ const testFiles = () => {
 
 const durations = JSON.parse(fs.readFileSync(DURATIONS_FILE, 'utf8'));
 
+/** The shard count of the `server-tests` matrix in `pr.yml`. */
+const serverShardCount = () => {
+  const workflow = fs.readFileSync(
+    path.resolve(import.meta.dirname, '../../.github/workflows/pr.yml'),
+    'utf8'
+  );
+  const job = workflow.slice(workflow.indexOf('\n  server-tests:\n'));
+  const [, shards] = job.match(/\n {8}shard: \[([\d, ]+)\]\n/);
+  return shards.split(',').length;
+};
+
 describe('partition', () => {
   test('puts every file in exactly one shard', () => {
     const keys = [...testFiles(), 'tests/unit/tests/rest/unrecorded.test.ts'];
@@ -48,8 +59,16 @@ describe('partition', () => {
     assert.deepEqual(first, second);
   });
 
-  test('keeps the recorded shards within 10% of their mean', () => {
-    const shards = partition({ keys: testFiles(), durations, shardCount: 4 });
+  test('pr.yml runs the server suite on 6 shards', () => {
+    assert.equal(serverShardCount(), 6);
+  });
+
+  test("keeps pr.yml's shards within 5% of their mean", () => {
+    const shards = partition({
+      keys: testFiles(),
+      durations,
+      shardCount: serverShardCount(),
+    });
     const totals = shards.map((shard) => {
       return shard.total;
     });
@@ -58,7 +77,7 @@ describe('partition', () => {
         return sum + total;
       }, 0) / totals.length;
     for (const total of totals) {
-      assert.ok(Math.abs(total - mean) / mean < 0.1, `${total} vs ${mean}`);
+      assert.ok(Math.abs(total - mean) / mean < 0.05, `${total} vs ${mean}`);
     }
   });
 

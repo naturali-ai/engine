@@ -195,7 +195,7 @@ jobs:
       # Every shard should report, so one failure does not hide the others.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -351,7 +351,7 @@ jobs:
         run: pnpm turbo run build --filter='@naturali/engine-server^...'
 
       # Its own job rather than a step inside the `server-tests` matrix: those
-      # shards run with `--shard=N/4`, and the eval scores one whole corpus in
+      # shards run with `--shard=N/6`, and the eval scores one whole corpus in
       # one run by definition. It gates on `baseline.json` and exits non-zero on
       # any recall@10 drop.
       - name: Run the retrieval eval
