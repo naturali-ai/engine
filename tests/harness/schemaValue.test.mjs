@@ -85,6 +85,16 @@ describe('schemaValue', () => {
     );
   });
 
+  test("a number the prompt's JSON template offers options for takes the first", () => {
+    const verdict = object({
+      score: { type: 'number', minimum: 0, maximum: 1 },
+      reasoning: { type: 'string' },
+    });
+    const text =
+      'Reply with only JSON: {"score": <1, 0.5 or 0>, "reasoning": "<one sentence>"}. Draft: sorry, a refund is on its way.';
+    assert.equal(valueOf(verdict, text).score, 1);
+  });
+
   test('an enum outranks a pattern it contradicts', () => {
     assert.equal(valueOf({ enum: ['ok'], pattern: '^zzz$' }), 'ok');
   });

@@ -6,12 +6,13 @@
  * tool-less, and the only thing sent is the rendered judge prompt, so a judged
  * output cannot trigger side effects.
  *
- * Split from `evaluationScorers.ts` so that module stays pure, which is what
+ * Apart from `evaluationScorers.ts` so that module stays pure, which is what
  * lets the deterministic scorer space be driven directly in a `lib/` test. The
  * two pure halves of judging live here, exported so they can be tested without
  * a provider.
  */
-import { generateText } from 'ai';
+import type { Output } from 'ai';
+import { generateText, NoOutputGeneratedError } from 'ai';
 import createDebug from 'debug';
 
 import { DomainError } from '../errors';
@@ -36,6 +37,51 @@ export type JudgeVerdict = {
   /** 0–1. */
   score: number;
   reasoning?: string;
+};
+
+/**
+ * Sent as structured output so the provider constrains the reply: left to the
+ * prompt, a small model answers with invalid JSON. The parse still checks it.
+ */
+const JUDGE_VERDICT_OUTPUT: Output.Output<string, string, never> = {
+  name: 'judge_verdict',
+  responseFormat: Promise.resolve({
+    type: 'json',
+    name: 'judge_verdict',
+    schema: {
+      type: 'object',
+      properties: {
+        score: { type: 'number', minimum: 0, maximum: 1 },
+        reasoning: { type: 'string' },
+      },
+      required: ['score', 'reasoning'],
+      additionalProperties: false,
+    },
+  }),
+  parseCompleteOutput: ({ text }) => {
+    return Promise.resolve(text);
+  },
+  // Only streamText calls these two; the judge uses generateText.
+  parsePartialOutput: /* istanbul ignore next */ ({ text }) => {
+    return Promise.resolve({ partial: text });
+  },
+  createElementStreamTransform: /* istanbul ignore next */ () => {
+    return undefined;
+  },
+};
+
+/**
+ * The reply the verdict is parsed from: the provider's structured answer, else
+ * whatever text came back, so an empty or cut-off reply errors the item the
+ * same way prose does.
+ */
+const replyText = (result: { output: string; text: string }): string => {
+  try {
+    return result.output;
+  } catch (error) {
+    if (NoOutputGeneratedError.isInstance(error)) return result.text;
+    throw error;
+  }
 };
 
 // ── Prompt rendering ───────────────────────────────────────────────────────
@@ -189,9 +235,10 @@ export const runJudgeCompletion = async (args: {
     prompt.length
   );
 
-  const { text, usage } = await generateText({
+  const result = await generateText({
     model,
     prompt,
+    output: JUDGE_VERDICT_OUTPUT,
     temperature: 0,
     abortSignal: args.abortSignal,
     maxRetries: routedMaxRetries(model) ?? 1,
@@ -205,8 +252,8 @@ export const runJudgeCompletion = async (args: {
     source: JUDGE_USAGE_SOURCE,
     projectId: args.projectId,
     pinnedModel: modelName,
-    usage,
+    usage: result.usage,
   });
 
-  return parseJudgeVerdict(text);
+  return parseJudgeVerdict(replyText(result));
 };
