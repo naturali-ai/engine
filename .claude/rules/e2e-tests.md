@@ -125,10 +125,9 @@ else verbatim. A forced allowlisted tool absent from `tools` is answered `400`.
 
 - List every tool a step forces, unless its assertion is about the arguments
   the model chooses.
-- An agent with `tool_bindings` pins `tool_choice` (agent-level or in
-  `step_rules`) or is named in `FREE_TOOL_CHOICE` with its reason
-  (`tests/harness/agentToolChoicePinned.test.mjs`): Ollama writes a call to
-  any tool it is offered as text, which fails the nightly run.
+- An agent offered a tool, as `tests/harness/agentToolChoicePinned.test.mjs`
+  detects it, pins `tool_choice` (agent-level or in `step_rules`) or is in its
+  `FREE_TOOL_CHOICE` with a reason: Ollama writes a call it is offered as text.
 - A provider pinning `base_url` bypasses `OLLAMA_BASE_URL`; `smoke-tests.sh`
   routes providers through `$OLLAMA_URL`.
 - On nondeterminism, implement the missing capability at the provider boundary;
