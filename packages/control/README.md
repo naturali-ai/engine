@@ -52,8 +52,8 @@ implementation to run.
 
 ## Kinds
 
-A kind is the rule of a supervision, as data: a state machine in the format `kind/1`.
-Each state declares how evidence leaves it (`confirm`), its deadline
+A kind is the rule of a supervision, as data: a state machine in the format
+`kind/1`. Each state declares how evidence leaves it (`confirm`), its deadline
 (`timeout`) and what every event decides (`on`, or `default`).
 `src/kind/format.ts` is the whole format, and `src/expr/operators.ts` and
 `src/expr/syntax.ts` have every operator. `conformance/kinds` holds ten:
@@ -130,10 +130,10 @@ first mismatch only. A config has at most 64
 KiB, and binds every role of the kind to at least one `{ type, id }`.
 
 A deadline is a whole number of seconds, from 1 to 10^9. A constant one is
-checked with the kind, and one that reads the config, with the config. It
-reads nothing else, so it can always be counted. The seconds of a `time_add`
-that read at most the config are checked the same way. Those that read a config value
-that is absent pass: the rule may test for it first.
+checked with the kind, and one that reads the config, with the config. It reads
+nothing else, so it can always be counted. The seconds of a `time_add` that read
+at most the config are checked the same way. Those that read a config value that
+is absent pass: the rule may test for it first.
 
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
 Only a provisioner sends `close`, and nobody sends a clock. The host takes
@@ -185,13 +185,12 @@ itself, or `null`. After an action that is until when it may be done.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
 `max_age`. The age counts from `observed_at`, however late the reading was
 recorded. `latest` takes the last observed among the last of each stream, less
-those withdrawn. `all` gives
-`value` as the list, each with its own status, and is `ok` if one is. Only a
-reading that is `ok` has a `value`. One whose time is after `now` is kept in the
-record and counts from then. No reading recorded before
-the supervision was opened counts. With `last_action` and `last_settle`, a reading
-counts if it came after that decision, by its place in the stream and by its time;
-by its time alone, if `seen` lacked the stream.
+those withdrawn. `all` gives `value` as the list, each with its own status, and
+is `ok` if one is. Only a reading that is `ok` has a `value`. One whose time is
+after `now` is kept in the record and counts from then. No reading recorded
+before the supervision was opened counts. With `last_action` and `last_settle`,
+a reading counts if it came after that decision, by its place in the stream and
+by its time; by its time alone, if `seen` lacked the stream.
 
 **Failures.** What the data makes impossible is a record with `CONTROL_INVALID`,
 its `reason` and the rule, and the memory stays. An input with over 64 streams,
@@ -206,12 +205,12 @@ deadlines of the inputs that are `ok`, the arrival of a reading of the future, a
 the times a clock compares with `now`. It is never under a second away, and `null`
 when there is none.
 
-It says the same after a failure, where the times an action compares with `now` count
-too: before `wake_at`, only new evidence or an event mends it. The exceptions are an
-action that fails and reads `now` in another way, and a `now` that the memory refuses
-to keep: nobody knows when time would mend them. After an event
-somebody sent, the host takes the earlier of this time and the
-one it had.
+It says the same after a failure, where the times an action compares with `now`
+count too: before `wake_at`, only new evidence or an event mends it. The
+exceptions are an action that fails and reads `now` in another way, and a `now`
+that the memory refuses to keep: nobody knows when time would mend them. After
+an event somebody sent, the host takes the earlier of this time and the one it
+had.
 
 **The record** commits to what somebody wrote or is, and holds the rest in the
 clear. `digest` covers it all and `prev` is the digest before, or the genesis, so

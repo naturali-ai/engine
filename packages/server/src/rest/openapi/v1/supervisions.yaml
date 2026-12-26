@@ -1146,8 +1146,8 @@ components:
           nullable: true
           description: >-
             The action to be done now, or null. It goes once the action is
-            confirmed or settled, the state changes, its deadline passes, or a stop is made, and no
-            release brings it back.
+            confirmed or settled, the state changes, its deadline passes, or a
+            stop is made, and no release brings it back.
           required: [generation, action, until]
           properties:
             generation:
