@@ -1,4 +1,5 @@
 import {
+  inputQueries,
   type JsonValue,
   type Observation,
   step,
@@ -39,6 +40,20 @@ describe('inputs', () => {
       },
     })
   );
+
+  test.each([
+    ['of the kinds the role names', {}, ['service']],
+    ['of any kind', { remove: ['/roles/meter/principal_kind'] }, null],
+  ])('asks for observers %s', (_, edit, principal_kind) => {
+    const kind = accepted(change({ kind: 'restock', ...edit }));
+    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    expect(inputQueries({ kind, supervision, event: tick })).toEqual({
+      level: expect.objectContaining({
+        observers: RESTOCK_CONFIG.roles.meter,
+        principal_kind,
+      }),
+    });
+  });
 
   test('the validity table: only fresh evidence of this revision acts', () => {
     const supervision = start({

@@ -1,6 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import type { Sender } from '@naturali/control';
+import {
+  canonicalJson,
+  CanonicalJsonError,
+  type Sender,
+} from '@naturali/control';
 import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
@@ -108,6 +112,17 @@ type Stop = ProjectRef & {
   idempotencyKey: string | undefined;
 };
 
+/** Stored altered, a retry would not find its own reason. */
+const assertReason = (reason: string): void => {
+  try {
+    canonicalJson(reason);
+  } catch (error) {
+    if (!(error instanceof CanonicalJsonError)) throw error;
+    const message = `The stop is refused: ${error.message}.`;
+    throw new DomainError('VALIDATION_FAILED', message, { field: 'reason' });
+  }
+};
+
 /** The id of the stop the key already made, or null. */
 const replayOf = async (
   args: Stop & { transaction: Transaction }
@@ -133,6 +148,7 @@ export const stopActions = async (
   args: Stop
 ): Promise<{ stop: MappedStop; created: boolean }> => {
   const { projectId, reason, sender, idempotencyKey } = args;
+  assertReason(reason);
   log('stopActions: projectId=%d', projectId);
   const { id, created } = await writeInProject({
     ...args,
