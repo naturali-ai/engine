@@ -751,6 +751,20 @@ describe('Reading supervisions', () => {
       }
     );
 
+    test('judges a supervision too altered to be shown', async () => {
+      const id = await lived();
+      const kept = await exported(id);
+      await behindTheApplication(
+        `UPDATE supervisions SET memory = 'null' WHERE public_id = :id`,
+        id
+      );
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: false,
+        diverged: { at: 4, reason: 'supervision' },
+      });
+      expect(await exported(id)).toEqual(kept);
+    });
+
     test('compares every column that a record may change', async () => {
       const columns = await db.sequelize
         .getQueryInterface()
