@@ -8,10 +8,14 @@
 #   NATURALI_ENGINE_BASE_URL   Server base URL (required)
 #   VERBOSE         Set to 1 for verbose output
 #
-# Command annotations in the tutorial markdown — `# → 403` / `# → expect-fail`
-# (non-zero exit required), `# → ignore`, `# → retry N` — are specified in
-# .claude/rules/e2e-tests.md (semantics, placement, budgeting) and pinned by
-# tests/harness/tutorialsRetryAnnotation.test.mjs.
+# Every call a step makes goes through the `naturali-engine` and `curl` functions
+# below, which record each error it answers, so a pipe, a `$(…)` or a `200`
+# cannot hide one: a step with a recorded error fails unless annotated.
+#
+# Command annotations in the tutorial markdown — `# → 403`, `# → expect-fail`,
+# `# → ignore`, `# → retry N` — are specified in .claude/rules/e2e-tests.md and
+# pinned by tests/harness/tutorialsRetryAnnotation.test.mjs and
+# tests/harness/tutorialsStepErrors.test.mjs.
 #
 # Non-interactive profile handling: "naturali-engine login-user" output is captured and its
 # token written to a profile file directly, so a later "naturali-engine configure" line is
@@ -40,10 +44,11 @@ echo "=========================================="
 echo ""
 
 CMDS_FILE=$(mktemp)
+ERRORS_FILE=$(mktemp)
 
 cleanup() {
   jobs -pr | xargs -r kill 2>/dev/null || true
-  rm -f "$CMDS_FILE"
+  rm -f "$CMDS_FILE" "$ERRORS_FILE"
 }
 
 trap cleanup EXIT
@@ -84,6 +89,13 @@ PENDING_CONFIGURE=""    # profile name waiting to be saved after login
 HEREDOC_DELIM=""
 HEREDOC_PATTERN="<<-?[[:space:]]*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?$"
 
+# A misspelled annotation would otherwise run its command as if it had none.
+_check_annotation() {
+  [[ "$1" =~ ^(retry[[:space:]]+[0-9]+|[45][0-9][0-9]|expect-fail|ignore)$ ]] && return
+  echo "❌ ERROR: Unknown annotation \"# → $1\" (see .claude/rules/e2e-tests.md)"
+  exit 1
+}
+
 _flush_cmd() {
   local cmd="$1"
   local ann="$2"
@@ -113,7 +125,8 @@ while IFS= read -r line; do
 
   # Extract inline annotation from standalone comment lines like "# → 403"
   if [[ "$line" =~ ^[[:space:]]*#[[:space:]]*→[[:space:]]*(.*) ]]; then
-    hint="${BASH_REMATCH[1]}"
+    hint=$(echo "${BASH_REMATCH[1]}" | sed 's/[[:space:]]*$//')
+    _check_annotation "$hint"
     if [[ -n "$CURRENT_CMD" ]]; then
       # Annotation applies to the command currently being built
       CURRENT_ANNOTATION="$hint"
@@ -197,6 +210,77 @@ if [[ -n "$CURRENT_CMD" ]]; then
   _flush_cmd "$CURRENT_CMD" "$CURRENT_ANNOTATION"
 fi
 
+if [[ -n "$NEXT_ANNOTATION" ]]; then
+  echo "❌ ERROR: Annotation \"# → $NEXT_ANNOTATION\" has no command after it"
+  exit 1
+fi
+
+# ---------------------------------------------------------------------------
+# Error recording — one "<HTTP status or ->\t<what failed>" line per error.
+# ---------------------------------------------------------------------------
+# An error a body carries: an API error a tool call or a stored result holds,
+# whole or quoted in a text, a tool result marked as an error, a resource whose
+# status is `failed`, or a run that counts errored items.
+ERRORS_IN_BODY='
+  def text: if type == "string" then . else tojson end | gsub("\\s+"; " ") | .[0:300];
+  [.. |
+    if type == "object" then
+      if (.status | type) == "number" and .status >= 400 and has("error") then
+        "\(.status)\t\(.error | text)"
+      elif .type == "tool-result" and ((.output | objects | .type | strings | startswith("error")) // false) then
+        "-\ttool result: \(.output | text)"
+      elif .status == "failed" then
+        "-\t\(.id // "resource") failed: \(.error | text)"
+      elif (.errored_count | type) == "number" and .errored_count > 0 then
+        "-\t\(.id // "run") has \(.errored_count) errored items"
+      else empty end
+    elif type == "string" then
+      (capture("\"status\": ?(?<status>[45][0-9]{2}), ?\"error\": ?(?<error>.*)"; "s")? |
+        "\(.status)\t\(.error | text)")
+    else empty end
+  ] | unique | .[]'
+
+# Prints what the call wrote and records its errors, then exits as it did.
+# Args: exit code, stdout file, stderr file, HTTP status when the caller has it.
+_settle_call() {
+  local code="$1" out="$2" err="$3" http_status="${4:-}" recorded
+  cat "$out"
+  cat "$err" >&2
+  recorded=$(
+    for body in "$out" "$err"; do
+      jq -r "$ERRORS_IN_BODY" "$body" 2>/dev/null || true
+    done
+  )
+  if [[ -n "$http_status" && "$http_status" -ge 400 ]]; then
+    recorded="$http_status"$'\t'"$(head -c 300 "$out" | tr '\n' ' ')"
+    code=22
+  elif [[ -z "$recorded" && "$code" -ne 0 ]]; then
+    recorded="-"$'\t'"exit $code: $(head -c 300 "$err" | tr '\n' ' ')"
+  fi
+  [[ -z "$recorded" ]] || printf '%s\n' "$recorded" >> "$ERRORS_FILE"
+  rm -rf "$(dirname "$out")"
+  return "$code"
+}
+
+naturali-engine() {
+  # `listen` runs in the background until it is killed, so it replaces the shell.
+  if [[ "$1" == "listen" ]]; then
+    exec naturali-engine "$@"
+  fi
+  local dir code=0
+  dir=$(mktemp -d)
+  command naturali-engine "$@" >"$dir/out" 2>"$dir/err" || code=$?
+  _settle_call "$code" "$dir/out" "$dir/err"
+}
+
+curl() {
+  local dir http_status code=0
+  dir=$(mktemp -d)
+  command curl -D "$dir/headers" "$@" >"$dir/out" 2>"$dir/err" || code=$?
+  http_status=$(awk '/^HTTP\// { s = $2 } END { print s }' "$dir/headers" 2>/dev/null || true)
+  _settle_call "$code" "$dir/out" "$dir/err" "$http_status"
+}
+
 # ---------------------------------------------------------------------------
 # Profile helper — writes ~/.naturali-engine/config.json without interactive prompts.
 # ---------------------------------------------------------------------------
@@ -241,11 +325,15 @@ for entry in "${COMMANDS[@]}"; do
 
   # Determine expect-fail from annotation
   expect_fail=0
+  expect_status=""
   ignore_exit=0
   max_attempts=1
   if [[ "$annotation" =~ ^retry[[:space:]]+([0-9]+)$ ]]; then
     max_attempts="${BASH_REMATCH[1]}"
-  elif [[ "$annotation" =~ ^[0-9]+$ ]] || [[ "$annotation" == "expect-fail" ]]; then
+  elif [[ "$annotation" =~ ^[0-9]+$ ]]; then
+    expect_fail=1
+    expect_status="$annotation"
+  elif [[ "$annotation" == "expect-fail" ]]; then
     expect_fail=1
   elif [[ "$annotation" == "ignore" ]]; then
     ignore_exit=1
@@ -292,7 +380,7 @@ for entry in "${COMMANDS[@]}"; do
       echo "[Step $STEP] $cmd"
     fi
     set +e
-    login_output=$(eval "$cmd" 2>&1)
+    login_output=$(set -o pipefail; eval "$cmd" 2>&1)
     login_exit=$?
     set -e
     if [[ $login_exit -ne 0 ]]; then
@@ -323,10 +411,16 @@ for entry in "${COMMANDS[@]}"; do
   attempt=1
   retry_started_at=$SECONDS
   while true; do
+    : > "$ERRORS_FILE"
     set +e
+    set -o pipefail
     eval "$cmd"
     exit_code=$?
+    set +o pipefail
     set -e
+    if [[ $exit_code -eq 0 && -s "$ERRORS_FILE" ]]; then
+      exit_code=1
+    fi
 
     if [[ $exit_code -eq 0 || $attempt -ge $max_attempts ]]; then
       break
@@ -343,6 +437,7 @@ for entry in "${COMMANDS[@]}"; do
     # look identical.
     echo ""
     echo "❌ ERROR: Command failed after $max_attempts attempts ($((SECONDS - retry_started_at))s elapsed) at step $STEP"
+    cat "$ERRORS_FILE"
     echo "   Command: $cmd"
     exit 1
   fi
@@ -356,11 +451,20 @@ for entry in "${COMMANDS[@]}"; do
       echo "   Command: $cmd"
       exit 1
     fi
+    if [[ -n "$expect_status" ]] &&
+      ! awk -F '\t' -v s="$expect_status" '$1 != s { bad = 1 } END { exit bad || NR == 0 }' "$ERRORS_FILE"; then
+      echo ""
+      echo "❌ ERROR: Expected $expect_status at step $STEP, got:"
+      cat "$ERRORS_FILE"
+      echo "   Command: $cmd"
+      exit 1
+    fi
     echo "(expected failure — ok)"
   else
     if [[ $exit_code -ne 0 ]]; then
       echo ""
       echo "❌ ERROR: Command failed (exit $exit_code) at step $STEP"
+      cat "$ERRORS_FILE"
       echo "   Command: $cmd"
       exit 1
     fi

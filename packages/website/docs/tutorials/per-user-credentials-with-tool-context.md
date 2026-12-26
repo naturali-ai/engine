@@ -700,7 +700,7 @@ With no `userToken` to resolve, the call fails with `MISSING_TOOL_CONTEXT_KEY` (
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-# → expect-fail
+# → 400
 naturali-engine call-tool --tool-id "$ORDER_TOOL_ID" --input '{"note":"direct call"}'
 ```
 

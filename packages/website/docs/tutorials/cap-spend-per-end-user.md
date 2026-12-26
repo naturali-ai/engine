@@ -497,7 +497,7 @@ A metric that cannot be aggregated by the scope is rejected — `actor` + `reque
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-# → expect-fail
+# → 400
 naturali-engine create-quota --project-id "$PROJECT_ID" --scope actor --metric requests --window rolling_1h --limit 10
 ```
 
@@ -556,7 +556,7 @@ naturali-engine add-session-message --session-id "$ADA_SESSION_ID" --message "An
 ```
 
 ```bash
-# → expect-fail
+# → 429
 naturali-engine generate-session-response --wait true --session-id "$ADA_SESSION_ID"
 ```
 
@@ -670,7 +670,7 @@ The check runs before a generation starts, never mid-stream, so a budget can ove
 
 ## Step 9 — Raise the cap
 
-`limit` and `mode` are the only mutable fields on a [quota](/docs/modules/quotas#data-model). The check reads the meter live, so Ada resumes immediately.
+Only `limit` and `mode` can change on a `tokens` [quota](/docs/modules/quotas#data-model). The check reads the meter live, so Ada resumes immediately.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -724,9 +724,9 @@ For a per-user allowance, set `scope_ref` to the actor id. It does not override 
 
 ---
 
-## Step 10 — A cost cap with no prices protects nothing
+## Step 10 — A cost cap needs prices
 
-An event with no [price-book](/docs/modules/usage#pricing) row contributes `0` to a `cost_usd` quota, so on an unpriced project the cap fails open. A cost check that finds unpriced AI usage files a `quota_unpriced` [exception](/docs/modules/exceptions#severity) naming the rows to price, deduped on the quota; a partially priced project files the same item.
+An event with no [price-book](/docs/modules/usage#pricing) row contributes `0` to a `cost_usd` quota, so on an unpriced project the cap could never fire. Once the window holds three metered events and none is priced, an `enforce` quota refuses new generations with `409 QUOTA_UNENFORCEABLE`, unless its [`on_unpriced`](/docs/modules/quotas#unpriced-usage) is `allow`. Either way a `quota_unpriced` [exception](/docs/modules/exceptions#severity) names the rows to price, deduped on the quota; a partially priced project files the same item.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -736,16 +736,17 @@ COST_QUOTA_ID=$(naturali-engine create-quota --project-id "$PROJECT_ID" \
   --scope project --metric cost_usd --window calendar_month --limit 5 | jq -r '.id')
 
 naturali-engine add-session-message --session-id "$BLAKE_SESSION_ID" --message "Another use?"
-naturali-engine generate-session-response --wait true --session-id "$BLAKE_SESSION_ID" | jq '{status}'
+
+# → 409
+naturali-engine generate-session-response --wait true --session-id "$BLAKE_SESSION_ID"
 
 naturali-engine list-exceptions --project-id "$PROJECT_ID" --kind quota_unpriced \
   | jq '.data[0] | {kind, severity, status, title, occurrence_count, detail}'
 ```
 
-The generation is not blocked; the dead cap is filed for triage:
+The turn is refused, and the cap that cannot be enforced is filed for triage:
 
 ```json
-{ "status": "completed" }
 {
   "kind": "quota_unpriced",
   "severity": "warning",
@@ -759,8 +760,8 @@ The generation is not blocked; the dead cap is filed for triage:
     "metric": "cost_usd",
     "window": "calendar_month",
     "limit": 5,
-    "metered_event_count": 2,
-    "unpriced_event_count": 2,
+    "metered_event_count": 3,
+    "unpriced_event_count": 3,
     "unpriced_rows": [
       { "provider": "ollama", "model": "qwen2.5:0.5b", "component": "input_tokens" },
       { "provider": "ollama", "model": "qwen2.5:0.5b", "component": "output_tokens" }
@@ -769,7 +770,19 @@ The generation is not blocked; the dead cap is filed for triage:
 }
 ```
 
-Fix: configure the [price book](/docs/modules/usage#pricing) ([Meter and Budget Your Project's Spend](/docs/tutorials/metering-and-budgets)). A `tokens` quota has no such dependency; when in doubt, cap tokens.
+Accept the unmeasured spend on this quota, and Blake's turn runs:
+
+```bash
+naturali-engine update-quota --quota-id "$COST_QUOTA_ID" --on-unpriced allow | jq '{mode, on_unpriced}'
+naturali-engine generate-session-response --wait true --session-id "$BLAKE_SESSION_ID" | jq '{status}'
+```
+
+```json
+{ "mode": "enforce", "on_unpriced": "allow" }
+{ "status": "completed" }
+```
+
+To enforce the cap instead, configure the [price book](/docs/modules/usage#pricing) ([Meter and Budget Your Project's Spend](/docs/tutorials/metering-and-budgets)). A `tokens` quota has no such dependency; when in doubt, cap tokens.
 
 </TabItem>
 <TabItem value="sdk" label="SDK">
@@ -789,16 +802,30 @@ await adminNaturaliEngine.sessions.addSessionMessage({
   path: { session_id: blakeSession.id },
   body: { message: 'Another use?' },
 });
-await adminNaturaliEngine.sessions.generateSessionResponse({
-  path: { session_id: blakeSession.id },
-  query: { wait: true },
-  body: {},
-});
+const { error: unenforceable } =
+  await adminNaturaliEngine.sessions.generateSessionResponse({
+    path: { session_id: blakeSession.id },
+    query: { wait: true },
+    body: {},
+  });
+console.log(unenforceable.error.code); // QUOTA_UNENFORCEABLE
 
 const { data: filed } = await adminNaturaliEngine.exceptions.listExceptions({
   params: { query: { project_id: PROJECT_ID, kind: 'quota_unpriced' } },
 });
 console.log(filed.data[0].detail.unpriced_event_count);
+
+await adminNaturaliEngine.quotas.updateQuota({
+  path: { quota_id: costQuota.id },
+  body: { on_unpriced: 'allow' },
+});
+const { data: allowedTurn } =
+  await adminNaturaliEngine.sessions.generateSessionResponse({
+    path: { session_id: blakeSession.id },
+    query: { wait: true },
+    body: {},
+  });
+console.log(allowedTurn.status); // completed
 ```
 
 </TabItem>
@@ -816,10 +843,18 @@ curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$BLAKE_SESSION_ID/mes
 
 curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$BLAKE_SESSION_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -d '{}' | jq '{status}'
+  -d '{}' | jq '{error}'
 
 curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/exceptions?project_id=$PROJECT_ID&kind=quota_unpriced" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '.data[0] | {kind, severity, title, detail}'
+
+curl -s -X PATCH "$NATURALI_ENGINE_BASE_URL/api/v1/quotas/$COST_QUOTA_ID" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"on_unpriced":"allow"}' | jq '{mode, on_unpriced}'
+
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$BLAKE_SESSION_ID/generate?wait=true" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{}' | jq '{status}'
 ```
 
 </TabItem>

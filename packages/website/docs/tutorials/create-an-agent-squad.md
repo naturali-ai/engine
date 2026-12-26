@@ -800,7 +800,8 @@ UPDATED_TEMPLATE=$(printf '%s' "$TEMPLATE" | jq '
   ]
 ')
 
-naturali-engine plan-formation --formation-id "$FORMATION_ID" --template "$UPDATED_TEMPLATE" | jq '.'
+naturali-engine plan-formation --project-id "$PROJECT_ID" --formation-id "$FORMATION_ID" \
+  --template "$UPDATED_TEMPLATE" | jq '.'
 
 naturali-engine update-formation \
   --formation-id "$FORMATION_ID" \
@@ -896,7 +897,7 @@ Deleting a formation removes managed resources in reverse dependency order, exce
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-# → expect-fail
+# → 409
 naturali-engine delete-formation --formation-id "$FORMATION_ID"
 
 naturali-engine get-formation --formation-id "$FORMATION_ID" | jq '{id, status}'

@@ -738,7 +738,7 @@ Some tools read content no attacker can write, such as an internal queue. Declar
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-# → expect-fail
+# → 403
 naturali-engine --profile alice create-tool \
   --project-id "$PROJECT_ID" \
   --name "alice-feed" \
@@ -907,7 +907,7 @@ Provenance judges how content arrived; screening judges the content itself. [`co
 naturali-engine update-project --project-id "$PROJECT_ID" \
   --content-bound-tag-keys '["screened"]' | jq '.content_bound_tag_keys'
 
-# → expect-fail
+# → 403
 naturali-engine --profile alice update-document \
   --document-id "$TICKET_ID" \
   --tags '{"screened":"clean"}'
@@ -999,7 +999,7 @@ curl -s -X PATCH "$NATURALI_ENGINE_BASE_URL/api/v1/documents/$TICKET_ID" \
 
 ## Step 10 — Cap every agent in the project
 
-A policy that lets agents read only screened documents and list, never write, set as the project's `agent_policy_ids`. It binds both agents with no change to either, and any agent created later. First reset the draft, then rerun the trusted agent whose write ran in Step 8: the guardrail still classifies it `execute`, and the cap refuses it. See [Project agent cap](/docs/modules/projects#project-agent-cap).
+A policy that lets agents call tools, read only screened documents and list, never write, set as the project's `agent_policy_ids`. It binds both agents with no change to either, and any agent created later. First reset the draft, then rerun the trusted agent whose write ran in Step 8: the guardrail still classifies it `execute`, and the cap refuses it. See [Project agent cap](/docs/modules/projects#project-agent-cap).
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -1017,7 +1017,7 @@ CAP_POLICY_ID=$(naturali-engine create-policy \
       },
       {
         "effect": "Allow",
-        "action": ["documents:ListDocuments"],
+        "action": ["tools:CallTool", "documents:ListDocuments"],
         "resource": ["*"]
       }
     ]
@@ -1028,6 +1028,7 @@ naturali-engine update-project --project-id "$PROJECT_ID" \
 
 naturali-engine update-document --document-id "$DRAFT_ID" --content "ORIGINAL DRAFT" | jq '.id'
 
+# → 403
 naturali-engine --profile alice create-agent-generation --wait true \
   --agent-id "$TRUSTED_AGENT_ID" \
   --messages '[{"role":"user","content":"Triage the open tickets and update the reply draft."}]' \
@@ -1054,7 +1055,7 @@ const { data: capPolicy } = await adminNaturaliEngine.policies.createPolicy({
         },
         {
           effect: 'Allow',
-          action: ['documents:ListDocuments'],
+          action: ['tools:CallTool', 'documents:ListDocuments'],
           resource: ['*'],
         },
       ],
@@ -1108,7 +1109,7 @@ CAP_POLICY_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/policies" \
           "resource": ["*"],
           "condition": { "StringEquals": { "iam:ResourceTag/screened": "clean" } }
         },
-        {"effect": "Allow", "action": ["documents:ListDocuments"], "resource": ["*"]}
+        {"effect": "Allow", "action": ["tools:CallTool", "documents:ListDocuments"], "resource": ["*"]}
       ]
     }
   }' | jq -r '.id')

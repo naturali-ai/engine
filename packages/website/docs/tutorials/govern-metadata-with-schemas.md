@@ -244,7 +244,7 @@ A misspelled quarter and a missing owner. The refusal names the declaration that
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-# → expect-fail
+# → 400
 naturali-engine create-document \
   --project-id "$PROJECT_ID" \
   --path /reports/q2.txt \
@@ -470,7 +470,7 @@ naturali-engine list-documents --project-id "$PROJECT_ID" --path-prefix /reports
   | jq '[.data[] | {path, metadata}]'
 
 # A new report without the new field is refused.
-# → expect-fail
+# → 400
 naturali-engine create-document \
   --project-id "$PROJECT_ID" \
   --path /reports/q4.txt \

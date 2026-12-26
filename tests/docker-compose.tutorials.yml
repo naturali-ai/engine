@@ -108,12 +108,12 @@ services:
       # packages/server/src/lib/toolEgress.ts), so these sibling containers are
       # exactly the case an operator has to declare: `server` for naturali-engine self-call
       # tools, `tutorials:8788` for the echo listener, `tutorials:8789` for the
-      # eval scorer service, `tutorials:8787` for the
-      # webhook listener a delivery is sent to, and `mock-providers` for the
+      # eval scorer service, `tutorials:8787` and `tutorials:8790` for the
+      # webhook listeners a delivery is sent to, and `mock-providers` for the
       # speech-to-text tool an ingestion converter drives (a converter invokes a
       # tool, so it is egress-checked like any other tool call) and for the
       # `base_url` the vision provider is created with.
-      TOOL_EGRESS_ALLOWED_HOSTS: server:5047,tutorials:8787,tutorials:8788,tutorials:8789,mock-providers:8090
+      TOOL_EGRESS_ALLOWED_HOSTS: server:5047,tutorials:8787,tutorials:8788,tutorials:8789,tutorials:8790,mock-providers:8090
       SECRETS_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       JWT_SECRET: tutorials-test-jwt-secret
       FILES_STORAGE_DIR: /data/files
@@ -159,11 +159,13 @@ services:
       # Tutorials run in parallel inside this one container, so a listener port
       # can only belong to one of them. 8787 is the webhook listener
       # (chat-with-llm); 8788 is the tool-context tutorial's header-echo
-      # endpoint; 8789 is the structured-output tutorial's scorer service. A
+      # endpoint; 8789 is the structured-output tutorial's scorer service; 8790 is
+      # the canary-gate tutorial's webhook listener. A
       # tutorial that needs its own listener takes the next port and its own
       # variable rather than sharing one of these.
       NATURALI_ENGINE_TOOL_ECHO_BASE_URL: 'http://tutorials:8788'
       NATURALI_ENGINE_SCORER_BASE_URL: 'http://tutorials:8789'
+      NATURALI_ENGINE_EVAL_WEBHOOK_BASE_URL: 'http://tutorials:8790'
       TUTORIAL_ID: '${TUTORIAL_ID:-}'
       TUTORIAL_SHARD: '${TUTORIAL_SHARD:-}'
       VERBOSE: '0'

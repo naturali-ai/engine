@@ -257,7 +257,7 @@ echo "Private doc: $PRIVATE_DOC_ID"
 
 ## Step 5 — Create user alice with a restricted policy
 
-Alice may run agent generations and access documents under `/notes/public/*` only. See [Users](/docs/modules/users#examples), [Policies](/docs/modules/policies#examples) and [IAM — SRNs](/docs/modules/iam#naturali-engine-resource-names-srns).
+Alice may run agent generations, call tools, and access documents under `/notes/public/*` only. See [Users](/docs/modules/users#examples), [Policies](/docs/modules/policies#examples) and [IAM — SRNs](/docs/modules/iam#naturali-engine-resource-names-srns).
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -272,7 +272,7 @@ POLICY_ID=$(naturali-engine create-policy \
     "statement": [
       {
         "effect": "Allow",
-        "action": ["agents:CreateAgentGeneration"]
+        "action": ["agents:CreateAgentGeneration", "tools:CallTool"]
       },
       {
         "effect": "Allow",
@@ -305,7 +305,10 @@ const { data: policy } = await adminNaturaliEngine.policies.createPolicy({
     name: 'alice-agent-builtin-tools-notes-policy',
     document: {
       statement: [
-        { effect: 'Allow', action: ['agents:CreateAgentGeneration'] },
+        {
+          effect: 'Allow',
+          action: ['agents:CreateAgentGeneration', 'tools:CallTool'],
+        },
         { effect: 'Allow', action: ['documents:ListDocuments'] },
         {
           effect: 'Allow',
@@ -340,7 +343,7 @@ POLICY_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/policies" \
     \"name\": \"alice-agent-builtin-tools-notes-policy\",
     \"policy\": {
       \"statement\": [
-        {\"effect\": \"Allow\", \"action\": [\"agents:CreateAgentGeneration\"]},
+        {\"effect\": \"Allow\", \"action\": [\"agents:CreateAgentGeneration\", \"tools:CallTool\"]},
         {\"effect\": \"Allow\", \"action\": [\"documents:ListDocuments\"]},
         {
           \"effect\": \"Allow\",
@@ -490,7 +493,7 @@ Tool names the model sees:
 
 ## Step 7 — Create the agent
 
-Create the [agent](/docs/modules/agents#examples) with all three tools attached.
+Create the [agent](/docs/modules/agents#examples) with all three tools attached. [`step_rules`](/docs/modules/agents#step-rules) make each turn write first and then answer, so the update does not depend on `qwen2.5:0.5b` volunteering the call.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -501,7 +504,8 @@ AGENT_ID=$(naturali-engine create-agent \
   --ai-provider-id "$PROVIDER_ID" \
   --name "Notes Agent" \
   --instructions "You are a note-taking assistant. Use your tools to list, read, and update documents." \
-  --tool-bindings "[{\"tool_id\":\"$LIST_TOOL_ID\"},{\"tool_id\":\"$READ_TOOL_ID\"},{\"tool_id\":\"$WRITE_TOOL_ID\"}]" | jq -r '.id')
+  --tool-bindings "[{\"tool_id\":\"$LIST_TOOL_ID\"},{\"tool_id\":\"$READ_TOOL_ID\"},{\"tool_id\":\"$WRITE_TOOL_ID\"}]" \
+  --step-rules '[{"step":1,"tool_choice":{"type":"tool","tool_name":"docs_update-document"}},{"step":2,"tool_choice":"none"}]' | jq -r '.id')
 echo "Agent: $AGENT_ID"
 ```
 
@@ -517,6 +521,13 @@ const { data: agent } = await adminNaturaliEngine.agents.createAgent({
     instructions:
       'You are a note-taking assistant. Use your tools to list, read, and update documents.',
     tool_bindings: [{ tool_id: listToolId }, { tool_id: readToolId }, { tool_id: writeToolId }],
+    step_rules: [
+      {
+        step: 1,
+        tool_choice: { type: 'tool', tool_name: 'docs_update-document' },
+      },
+      { step: 2, tool_choice: 'none' },
+    ],
   },
 });
 const agentId = agent!.id;
@@ -534,7 +545,11 @@ AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
     \"ai_provider_id\": \"$PROVIDER_ID\",
     \"name\": \"Notes Agent\",
     \"instructions\": \"You are a note-taking assistant. Use your tools to list, read, and update documents.\",
-    \"tool_bindings\": [{ \"tool_id\": \"$LIST_TOOL_ID\" }, { \"tool_id\": \"$READ_TOOL_ID\" }, { \"tool_id\": \"$WRITE_TOOL_ID\" }]
+    \"tool_bindings\": [{ \"tool_id\": \"$LIST_TOOL_ID\" }, { \"tool_id\": \"$READ_TOOL_ID\" }, { \"tool_id\": \"$WRITE_TOOL_ID\" }],
+    \"step_rules\": [
+      { \"step\": 1, \"tool_choice\": { \"type\": \"tool\", \"tool_name\": \"docs_update-document\" } },
+      { \"step\": 2, \"tool_choice\": \"none\" }
+    ]
   }" | jq -r '.id')
 echo "Agent: $AGENT_ID"
 ```
@@ -723,8 +738,9 @@ Confirm the public [document](/docs/modules/documents#examples) was updated and 
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine get-document --document-id "$PUBLIC_DOC_ID" | jq '.content'
-# Expected: "Updated by the agent."
+# This exits non-zero if the agent did not write the note.
+naturali-engine get-document --document-id "$PUBLIC_DOC_ID" \
+  | jq -e '.content == "Updated by the agent."'
 ```
 
 </TabItem>
@@ -756,9 +772,9 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/documents/$PUBLIC_DOC_ID" \
 <TabItem value="cli" label="CLI" default>
 
 ```bash
+# → 403
 NATURALI_ENGINE_TOKEN="$ALICE_TOKEN" \
   naturali-engine get-document --document-id "$PRIVATE_DOC_ID" | jq '.'
-# Expected: 403 Forbidden
 ```
 
 </TabItem>
@@ -844,6 +860,5 @@ curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tools/$LIST_TOOL_ID/call" \
 ## Next steps
 
 - Add more actions (e.g. `search-knowledge`) to the tools.
-- [Step rules](/docs/modules/agents#step-rules) — force a specific tool call first.
 - [Agent policies](/docs/modules/agents#execution-identity) — cap actions per agent, independent of the caller.
 - [Agents reference](/docs/modules/agents#examples) — all naturali-engine actions and options.

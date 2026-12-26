@@ -541,7 +541,7 @@ Ending a rollout that is not running is a conflict:
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-# → expect-fail
+# → 409
 naturali-engine abort-agent-release --agent-id "$AGENT_ID"
 ```
 

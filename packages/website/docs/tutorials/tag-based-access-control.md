@@ -579,7 +579,7 @@ NATURALI_ENGINE_TOKEN="$DANA_TOKEN" naturali-engine list-memories --memory-store
 And the finance memory store is unreachable outright, so nothing inside it can be listed:
 
 ```bash
-# → expect-fail
+# → 403
 NATURALI_ENGINE_TOKEN="$DANA_TOKEN" naturali-engine list-memories --memory-store-id "$FINANCE_MEM_ID"
 ```
 
@@ -741,7 +741,7 @@ curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/knowledge/search" \
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-# → expect-fail
+# → 400
 naturali-engine create-policy \
   --name "typo-condition-key" \
   --description "Rejected: ResourceTags is not a condition key" \

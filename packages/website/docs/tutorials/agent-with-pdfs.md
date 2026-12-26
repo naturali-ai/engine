@@ -302,7 +302,7 @@ PRINTER_DOC_ID=$(naturali-engine ingest-document \
   --wait true | jq -r '.id')
 naturali-engine get-document-status --document-id "$PRINTER_DOC_ID" \
   | jq '{id: .id, status: .status, chunk_count: .chunk_count}'
-# → { "id": "doc_...", "status": "ready", "chunk_count": 1 }
+# { "id": "doc_...", "status": "ready", "chunk_count": 1 }
 
 ROUTER_DOC_ID=$(naturali-engine ingest-document \
   --project-id "$PROJECT_ID" \
@@ -311,7 +311,7 @@ ROUTER_DOC_ID=$(naturali-engine ingest-document \
   --wait true | jq -r '.id')
 naturali-engine get-document-status --document-id "$ROUTER_DOC_ID" \
   | jq '{id: .id, status: .status, chunk_count: .chunk_count}'
-# → { "id": "doc_...", "status": "ready", "chunk_count": 1 }
+# { "id": "doc_...", "status": "ready", "chunk_count": 1 }
 ```
 
 </TabItem>
@@ -403,7 +403,7 @@ SIZED_DOC_ID=$(naturali-engine ingest-document \
   --wait true | jq -r '.id')
 naturali-engine get-document-status --document-id "$SIZED_DOC_ID" \
   | jq '{id: .id, status: .status, chunk_count: .chunk_count}'
-# → { "id": "doc_...", "status": "ready", "chunk_count": 3 }   # multiple windows from one page
+# { "id": "doc_...", "status": "ready", "chunk_count": 3 }   # multiple windows from one page
 ```
 
 </TabItem>
@@ -666,7 +666,7 @@ naturali-engine search-knowledge \
   --document-paths '["/manuals/"]' \
   --limit 1 \
   | jq '.results[0] | {document_id, page, content}'
-# → the X1000 chunk: "...The paper tray holds 250 sheets..."
+# the X1000 chunk: "...The paper tray holds 250 sheets..."
 ```
 
 </TabItem>

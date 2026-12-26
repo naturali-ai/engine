@@ -388,9 +388,10 @@ program
     }
 
     // Never send a request with an unresolved `{param}` placeholder still in
-    // the URL — fail fast with a clear, actionable message instead.
+    // the URL — fail fast with a clear, actionable message instead. A `null`
+    // leaves the placeholder too.
     const missingPathParams = route.pathParams.filter((p) => {
-      return !(p in pathArgs);
+      return pathArgs[p] === undefined || pathArgs[p] === null;
     });
     if (missingPathParams.length > 0) {
       console.error(
