@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
@@ -9,7 +10,8 @@ import {
   partition,
 } from '../../packages/server/tests/unit/durationSequencer.mjs';
 
-const SERVER = path.resolve(import.meta.dirname, '../../packages/server');
+const ROOT = path.resolve(import.meta.dirname, '../..');
+const SERVER = path.join(ROOT, 'packages/server');
 
 const testFiles = () => {
   return fs
@@ -223,5 +225,91 @@ describe('durationsFromReports, over what a run adds to a file', () => {
       }),
       { a: 1, b: 2, c: 4 }
     );
+  });
+});
+
+// From two up: "one shard" names a slice, not how many there are.
+const COUNT = String.raw`(?<![\w./-])(?:[2-9]|1\d|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
+const NAMED_COUNTS = [
+  String.raw`--shard[= ](?:\d+|[a-z])/\d+`,
+  String.raw`${COUNT}[- ](?:(?:server|test|jest|ci)[- ])*shards?\b`,
+  String.raw`${COUNT}[- ]ways?[- ](?:\w+[- ]){0,2}?(?:shard|matrix|split)`,
+  String.raw`\bshard\w*[- ](?:\w+[- ]){0,2}?${COUNT}[- ]ways?\b`,
+].map((source) => {
+  return new RegExp(source, 'i');
+});
+
+/** Markdown is all prose; in code and YAML only the comments are. */
+const proseOf = ({ file, text }) => {
+  const prose = /\.mdx?$/.test(file)
+    ? text.split('\n')
+    : text.split('\n').map((line) => {
+        return line.match(
+          /(?:^\s*(?:\/\*+|\*|\/\/|#)|\s(?:\/\/|#)\s)(.*)/
+        )?.[1];
+      });
+  return prose.join(' ').replace(/\s+/g, ' ');
+};
+
+const namedShardCount = ({ file, text }) => {
+  const prose = proseOf({ file, text });
+  return NAMED_COUNTS.map((pattern) => {
+    return prose.match(pattern)?.[0];
+  }).find(Boolean);
+};
+
+// pr.yml owns the count, this file checks it, a changelog records it.
+const MAY_NAME_THE_COUNT = [
+  '.github/workflows/pr.yml',
+  'tests/harness/durationSequencer.test.mjs',
+];
+
+describe('the server shard count', () => {
+  test('is recognised however a text words it', () => {
+    for (const [file, text] of [
+      ['a.md', 'CI runs the full suite as a 4-way shard matrix'],
+      ['a.md', 'runs on six\nshards'],
+      ['a.md', 'a 6-shard matrix'],
+      ['a.md', 'the suite is sharded six ways'],
+      ['a.ts', ' * `pr.yml` runs the config on 4\n * server shards.'],
+      ['a.ts', 'run(); // shards run with `--shard=N/6`'],
+      ['a.yml', '  # split across 6 test shards'],
+    ]) {
+      assert.ok(namedShardCount({ file, text }), text);
+    }
+  });
+
+  test('is not read into other numbers', () => {
+    for (const [file, text] of [
+      ['a.md', 'Fixing a violation is a two-way decision'],
+      ['a.md', 'each shard is scaled; 3 or more runs; one shard'],
+      ['a.md', 'pgvector 0.8 shards'],
+      ['a.ts', 'assert.match(stdout, /2 shards: 2 files/);'],
+      ['a.yml', '  shard: [1, 2]'],
+    ]) {
+      assert.equal(namedShardCount({ file, text }), undefined, text);
+    }
+  });
+
+  test('is named by no tracked text outside pr.yml', () => {
+    const files = execFileSync('git', ['ls-files', '-z'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    })
+      .split('\0')
+      .filter((file) => {
+        return (
+          /(\.(mdx?|[cm]?[jt]sx?|ya?ml|sh)|Dockerfile)$/.test(file) &&
+          !file.endsWith('CHANGELOG.md') &&
+          !MAY_NAME_THE_COUNT.includes(file) &&
+          fs.existsSync(path.join(ROOT, file))
+        );
+      });
+    const named = files.flatMap((file) => {
+      const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+      const found = namedShardCount({ file, text });
+      return found ? [`${file}: ${found}`] : [];
+    });
+    assert.deepEqual(named, []);
   });
 });
