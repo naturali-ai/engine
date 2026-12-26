@@ -195,6 +195,19 @@ describe('main.yml wiring', () => {
     ]);
   });
 
+  /**
+   * Every push to `main` joins the one group. A group keeps a single waiting
+   * run unless `queue` is `max`: the next push would cancel a release that
+   * waits its turn.
+   */
+  test('a run that waits for its turn is never cancelled', () => {
+    assert.deepEqual(MAIN.concurrency, {
+      group: '${{ github.workflow }}-${{ github.ref }}',
+      'cancel-in-progress': false,
+      queue: 'max',
+    });
+  });
+
   test('the proof job is the proof step, on a release commit', () => {
     const { run: script, ...step } = PROOF_STEP;
 
