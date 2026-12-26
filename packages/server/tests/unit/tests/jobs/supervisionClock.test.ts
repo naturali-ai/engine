@@ -340,6 +340,45 @@ describe('the clock of supervisions', () => {
     });
   });
 
+  test('does not repeat what failed, and decides by the next reading', async () => {
+    const { id, subject } = await atRest();
+    await level(subject, 0, { value: 'not a count' });
+    await quiet();
+    const [failed] = (await recordsOf(id)).slice(-1);
+    expect(failed.decision.status).toBe('CONTROL_INVALID');
+    expect((await read(id)).next_wake_at).toBe(failed.decision.wake_at);
+    expect(await dueOf(id)).toBeUndefined();
+
+    await level(subject, 1);
+    await quiet();
+    expect(await read(id)).toMatchObject({ state: 'ordered' });
+    expect(await get(`/supervisions/${id}/audit`)).toMatchObject({
+      verified: true,
+    });
+  });
+
+  test('keeps the deadline of an action when a reading fails', async () => {
+    const { id, subject } = await atRest({ lead_time: 3 });
+    await level(subject, 1);
+    await quiet();
+    await level(subject, 0, { value: 'not a count' });
+    await quiet();
+    expect(await read(id)).toMatchObject({
+      state: 'ordered',
+      status: 'CONTROL_INVALID',
+      next_wake_at: expect.any(String),
+    });
+    await pollFor({
+      read: async () => {
+        await wakeDueSupervisions();
+        return read(id);
+      },
+      pick: ({ state }) => {
+        return state === 'review_overdue' || undefined;
+      },
+    });
+  });
+
   describe('only the clock covers what is due', () => {
     test('an actor who read what is new does not', async () => {
       const { id, subject } = await atRest();

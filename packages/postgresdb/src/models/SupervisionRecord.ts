@@ -13,7 +13,8 @@ import { Supervision } from './Supervision';
 
 /**
  * One decision. `record` is the document the core wrote, which commits to the
- * content beside it; an audit reads both and trusts no other column.
+ * content beside it. `settles` and `action_until` follow from the two and are
+ * committed to by neither: an audit compares them only with the supervision.
  */
 @Table({
   tableName: 'supervision_records',

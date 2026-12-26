@@ -56,7 +56,7 @@ const modelsFingerprint = (sequelize: Sequelize): string => {
   return digest([SCHEMA_SYNC_OPTIONS, tables, ROW_INVARIANTS]);
 };
 
-/** Every column, index, constraint, trigger and enum value of the models' tables. */
+/** Every column, index, constraint, trigger, function and enum value of the schema. */
 const DATABASE_SCHEMA_SQL = `
   WITH tables AS (
     SELECT c.oid, c.relname
@@ -81,11 +81,14 @@ const DATABASE_SCHEMA_SQL = `
                        pg_get_constraintdef(k.oid))
         FROM tables t JOIN pg_constraint k ON k.conrelid = t.oid
       UNION ALL
-      SELECT concat_ws(' ', 'trigger', g.tgenabled, pg_get_triggerdef(g.oid),
-                       md5(pg_get_functiondef(p.oid)))
+      SELECT concat_ws(' ', 'trigger', g.tgenabled, pg_get_triggerdef(g.oid))
         FROM tables t
         JOIN pg_trigger g ON g.tgrelid = t.oid AND NOT g.tgisinternal
-        JOIN pg_proc p ON p.oid = g.tgfoid
+      UNION ALL
+      SELECT concat_ws(' ', 'function', md5(pg_get_functiondef(p.oid)))
+        FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
+       WHERE p.pronamespace = current_schema()::regnamespace
+         AND l.lanname = 'plpgsql'
       UNION ALL
       SELECT concat_ws(' ', 'enum', y.typname, e.enumsortorder, e.enumlabel)
         FROM pg_type y JOIN pg_enum e ON e.enumtypid = y.oid
