@@ -92,6 +92,7 @@ A per-project alert rule: when `metric` over `window` crosses `threshold`, a `us
 | Field              | Type           | Description                                                                            |
 | ------------------ | -------------- | -------------------------------------------------------------------------------------- |
 | `id`               | string         | Public identifier for the threshold (`uthr_` prefix)                                   |
+| `srn`              | string         | `srn:project/<project_id>/usage_threshold/<threshold_id>`                              |
 | `project_id`       | string         | Project the threshold applies to                                                       |
 | `metric`           | string         | `cost_usd` (across all meter types) or `tokens` (input + output + cached)              |
 | `window`           | string         | `calendar_month` (current UTC month) or `rolling_24h` (trailing 24 hours)              |
@@ -503,6 +504,7 @@ The webhook payload (`data`) is the [`UsageThreshold`](#usagethreshold) record a
 ```json
 {
   "id": "uthr_V1StGXR8Z5jdHi6B",
+  "srn": "srn:project/proj_V1StGXR8Z5jdHi6B/usage_threshold/uthr_V1StGXR8Z5jdHi6B",
   "project_id": "proj_V1StGXR8Z5jdHi6B",
   "metric": "cost_usd",
   "window": "calendar_month",
@@ -518,9 +520,10 @@ The webhook payload (`data`) is the [`UsageThreshold`](#usagethreshold) record a
 
 ### Who may act on a usage threshold
 
-A threshold is this module's only addressable resource, and deleting one is
-authorized against **that threshold's** SRN,
-`srn:project/<project_id>/usage/<threshold_id>`, not against the project:
+A threshold is this module's only addressable resource. Its `srn` is
+`srn:project/<project_id>/usage_threshold/<threshold_id>`, but deleting one is
+authorized against `srn:project/<project_id>/usage/<threshold_id>`, which
+names that threshold, not the project:
 
 ```json
 {
