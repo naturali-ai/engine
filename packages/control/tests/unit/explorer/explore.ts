@@ -207,23 +207,30 @@ const faultOfWhole = <W>(
   return restless >= 0 ? { what: 'never rests', at: restless } : null;
 };
 
-/** Each next state reduced, and what is wrong with the world there. */
-const reachedFrom = <W>(
+/** Where a state is once reduced, and what is wrong with the world there. */
+type Reached = { to: number; broken?: string | null };
+
+/** Each state is a long text, and all of them together fill the heap. */
+const REMEMBERED = 40_000;
+
+/** Many ways lead to one same state, mostly soon after one another. */
+const reachOf = <W>(
   exploring: Exploring<W>,
-  canonical: (state: State<W>) => State<W>,
-  from: State<W>
-): Next<W>[] => {
-  // Most of what is asked is refused, and leaves one same state.
-  const siblings = new Map<string, State<W>>();
-  return nextOf(exploring, from).map((next) => {
-    const raw = JSON.stringify(next.state);
-    const state = siblings.get(raw) ?? canonical(next.state);
-    siblings.set(raw, state);
+  { canonical, place }: ReturnType<typeof mapOf<W>>
+) => {
+  const known = new Map<string, Reached>();
+  return ({ state: raw, label }: Next<W>, from: number): Reached => {
+    const key = JSON.stringify(raw);
+    const found = known.get(key);
+    if (found) return found;
+    const state = canonical(raw);
     const pending = pendingOf(exploring, state);
-    const { world } = state;
-    const what = next.what ?? exploring.world.broken?.({ world, pending });
-    return { ...next, state, what };
-  });
+    const broken = exploring.world.broken?.({ world: state.world, pending });
+    const reached = { to: place(state, from, label), broken };
+    if (known.size >= REMEMBERED) known.clear();
+    known.set(key, reached);
+    return reached;
+  };
 };
 
 /**
@@ -233,7 +240,9 @@ const reachedFrom = <W>(
  */
 export const explore = <W>(exploring: Exploring<W>): Verdict => {
   const { limit = 200_000 } = exploring;
-  const { states, canonical, place, pathTo } = mapOf(exploring);
+  const map = mapOf(exploring);
+  const { states, pathTo } = map;
+  const reach = reachOf(exploring, map);
   const edges: Edge[] = [];
   const reasons = new Set<string>();
   const answer = (broken: Verdict['broken']): Verdict => {
@@ -241,12 +250,15 @@ export const explore = <W>(exploring: Exploring<W>): Verdict => {
   };
   // The list grows while it is read.
   for (const [from, state] of states.entries()) {
-    for (const next of reachedFrom(exploring, canonical, state)) {
-      const { label, isStill, reason, what } = next;
+    const ways = nextOf(exploring, state).map((next) => {
+      return { ...next, ...reach(next, from) };
+    });
+    for (const { label, isStill, isChange, reason, ...way } of ways) {
+      const { to, broken } = way;
+      const what = way.what ?? broken;
       if (what) return answer({ what, path: [...pathTo(from), label] });
       if (reason) reasons.add(reason);
-      const to = place(next.state, from, label);
-      edges.push({ from, to, isStill, isChange: next.isChange });
+      edges.push({ from, to, isStill, isChange });
     }
     if (states.length > limit) {
       return answer({ what: `has more than ${limit} states`, path: [] });

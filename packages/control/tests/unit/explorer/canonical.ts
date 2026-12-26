@@ -19,8 +19,17 @@ import { requireModelled } from './modelled';
 import { reachOf } from './times';
 import { refuse } from './uses';
 
+/** A few times are asked for at every state. */
+const EARLIER = new Map<number, Map<string, string>>();
+
 export const before = (time: string, seconds: number): string => {
-  return new Date(Date.parse(time) - seconds * 1000).toISOString();
+  const known = EARLIER.get(seconds) ?? new Map<string, string>();
+  EARLIER.set(seconds, known);
+  const earlier =
+    known.get(time) ??
+    new Date(Date.parse(time) - seconds * 1000).toISOString();
+  known.set(time, earlier);
+  return earlier;
 };
 
 const LONG_AGO = '2000-01-01T00:00:00.000Z';
@@ -344,14 +353,10 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
   };
 };
 
-const EARLIER = new Map<string, string>();
-
 /** The state a second later. */
 export const age = <W>(state: State<W>): State<W> => {
   return mapLeaves(state, (leaf) => {
     if (typeof leaf !== 'string' || !isTime(leaf)) return leaf;
-    const earlier = EARLIER.get(leaf) ?? before(leaf, 1);
-    EARLIER.set(leaf, earlier);
-    return earlier;
+    return before(leaf, 1);
   });
 };
