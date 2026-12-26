@@ -302,6 +302,8 @@ Several stops may be active, and one is enough to hold. Anyone with the permissi
 
 An `Idempotency-Key` header (or `idempotency_key` in the body) makes a retry safe: the same key and the same `reason`, sent by the same credential, answer the stop already made (`200`), even one released since, and make no other. So look at `released_at`: to stop again, use a new key. The key belongs to the caller's `identity`, so two people may stop under the same one; with another `reason`, or through another of their credentials, it is `409 IDEMPOTENCY_KEY_REUSED`. See [Idempotency](../advanced/idempotency.md).
 
+An `Idempotency-Key` header (or `idempotency_key` in the body) makes a retry safe: the same key and the same `reason`, sent by the same credential, answer the stop already made (`200`), even one released since, and make no other. So look at `released_at`: to stop again, use a new key. The key belongs to the caller's `identity`, so two people may stop under the same one; with another `reason`, or through another of their credentials, it is `409 IDEMPOTENCY_KEY_REUSED`. See [Idempotency](../advanced/idempotency.md).
+
 ### Reading and proving the history
 
 [`GET /api/v1/supervisions/{supervision_id}/records`](/docs/api/supervisions/list-supervision-records) returns the records in the order they were decided. `after` skips up to a `generation`, so a reader goes on from the last one it has.
