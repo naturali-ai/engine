@@ -21,6 +21,7 @@ jobs:
       # The queue's branch has no PR diff to filter: `code` is true there.
       code: ${{ github.event_name == 'merge_group' || steps.filter.outputs.code }}
       knowledge_docs: ${{ steps.filter.outputs.knowledge_docs }}
+      server_tests: ${{ steps.filter.outputs.server_tests }}
       # The jobs a green run of the PR passed on this queue entry's exact tree
       # (`.github/scripts/queueTestGate.mjs`): a heavy job named here skips, any other
       # follows its own condition. The cheap ones always run.
@@ -68,23 +69,16 @@ jobs:
         id: filter
         if: github.event_name == 'pull_request'
         with:
-          # `code` is true when the PR touches any file other than Markdown.
-          # When only `*.md` files change, `code` is false and the build,
-          # smoke, and tutorial jobs are skipped (docs-lint still runs).
-          #
-          # `knowledge_docs` is the one exception to that skip. The retrieval
-          # eval seeds part of its corpus from these pages at run time, so a
-          # Markdown-only edit to one of them moves the recall numbers; without
-          # this the drift lands silently and fails the next unrelated code PR.
-          # The whole directory rather than the files `golden.json` names: a
-          # hand-kept list is exactly the skip list that drifts, and
-          # `knowledgeEvalTriggers.test.mjs` fails if a fixture is ever seeded
-          # from outside it.
+          # `code`: any file other than Markdown. The others are the Markdown a
+          # job reads as input; `knowledgeEvalTriggers.test.mjs` and
+          # `serverTestsTriggers.test.mjs` fail on an input outside them.
           filters: |
             code:
               - '!**/*.md'
             knowledge_docs:
               - 'packages/website/docs/modules/**'
+            server_tests:
+              - 'packages/website/docs/modules/guardrails.md'
 
   docs-lint:
     name: Docs Lint
@@ -199,7 +193,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Tests')"
+    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.server_tests == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Server Tests')"
 
     strategy:
       # Every shard should report, so one failure does not hide the others.
@@ -300,7 +294,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [changes, server-tests]
-    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Coverage')"
+    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.server_tests == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Server Coverage')"
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

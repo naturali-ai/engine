@@ -22,6 +22,8 @@ Shards are balanced by `tests/unit/testDurations.json`
 (`tests/unit/durationSequencer.mjs`); when they drift apart, refresh it from the
 `coverage-shard-*` artifacts of three or more green runs with
 `packages/server/scripts/updateTestDurations.mjs`.
+A pull request starts the shards on any Markdown a test reads
+(`tests/harness/serverTestsTriggers.test.mjs`); other Markdown does not.
 
 ```bash
 pnpm --filter @naturali/engine-server test --testPathPatterns=users.test.ts
