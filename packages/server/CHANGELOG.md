@@ -3,6 +3,27 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.209.0](https://github.com/naturali-ai/engine/compare/v0.208.0...v0.209.0) (2026-12-26)
+
+* ci!: one proof per commit — the queue reuses the PR run per job and main.yml releases on the queue run (#2801) ([2229331](https://github.com/naturali-ai/engine/commit/222933128390d7901c1a89c64014d77272fca81f)), references [#2801](https://github.com/naturali-ai/engine/issues/2801)
+
+### Bug Fixes
+
+* **server:** a corrected reading is recorded, a retried stop is one, and reads use indexes ([#2802](https://github.com/naturali-ai/engine/issues/2802)) ([249cc6f](https://github.com/naturali-ai/engine/commit/249cc6f26c57c3f246091332d323929e68dd5ad5))
+* **server:** a cursor date before year 1 is INVALID_CURSOR ([#2798](https://github.com/naturali-ai/engine/issues/2798)) ([8ece369](https://github.com/naturali-ai/engine/commit/8ece369f4f709004246762b22d1040899079d60c))
+* **server:** an audit answers for a supervision too altered to be shown ([#2805](https://github.com/naturali-ai/engine/issues/2805)) ([03f22d3](https://github.com/naturali-ai/engine/commit/03f22d31a3328ebcf8d76b6af117d048efd5b00e))
+* **server:** an audit compares the supervision with its records, and a failed reading keeps the deadline ([#2803](https://github.com/naturali-ai/engine/issues/2803)) ([717f8c1](https://github.com/naturali-ai/engine/commit/717f8c1bd9b3345110c7e6e4616751aa9a7e4112))
+* **server:** an opt-out route still refuses a body that is a list ([#2799](https://github.com/naturali-ai/engine/issues/2799)) ([a4903b2](https://github.com/naturali-ai/engine/commit/a4903b269b0c39bcb0cf604d618a33242d651bd7))
+
+### Features
+
+* **server:** supervisions decide on their own when they are due ([#2773](https://github.com/naturali-ai/engine/issues/2773)) ([e01de06](https://github.com/naturali-ai/engine/commit/e01de06333a8e43bfe864a2250eaeeb3cabbd724))
+
+### BREAKING CHANGES
+
+* a release commit on `main` with no successful merge-queue
+  run of `pr.yml` is not released; the suite no longer runs as a fallback.
+
 # [0.208.0](https://github.com/naturali-ai/engine/compare/v0.207.1...v0.208.0) (2026-12-25)
 
 ### Bug Fixes
