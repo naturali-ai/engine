@@ -36,37 +36,68 @@ const found = (kind: JsonValue) => {
   });
 };
 
+const PUBLISHED = fs
+  .readdirSync(path.join(__dirname, '../../../conformance/kinds'))
+  .map((file) => {
+    return path.basename(file, '.json');
+  });
+
 describe('the published kinds', () => {
-  // Another status than `WAIT` where a review leads ends the call to a person or
-  // starts it over. A review that leads to the initial state is left out: there
-  // the next event may end its call.
-  test.each(fs.readdirSync(path.join(__dirname, '../../../conformance/kinds')))(
-    '%s calls a person until the review ends',
-    (file) => {
-      const { machine } = accepted(readJson(`kinds/${file}`));
-      const outcomes = Object.entries(machine.states).flatMap(
-        ([from, { on, confirm, timeout }]) => {
-          const handlers = Object.values({ ...machine.default, ...on });
-          return [
-            ...Object.values(confirm ?? {}).flat(),
-            ...(timeout ? [timeout] : []),
-            ...handlers.flatMap(({ on_missing, rows }) => {
-              return on_missing ? [on_missing, ...rows] : rows;
-            }),
-          ].map(({ status, reason, to = from }) => {
-            return { from, to, status, reason };
-          });
-        }
+  // Another status than `WAIT` in a review ends the call to a person or starts
+  // it over, and another than `REVIEW` leads there without one. A review that
+  // leads to the initial state is left out: there the next event may end its call.
+  test.each(PUBLISHED)('%s calls a person until the review ends', (name) => {
+    const { machine } = accepted(kindJson(name));
+    const outcomes = Object.entries(machine.states).flatMap(
+      ([from, { on, confirm, timeout }]) => {
+        const handlers = Object.values({ ...machine.default, ...on });
+        const others = [
+          ...Object.values(confirm ?? {}).flat(),
+          ...handlers.flatMap(({ on_missing, rows }) => {
+            return on_missing ? [on_missing, ...rows] : rows;
+          }),
+        ];
+        return [...(timeout ? [timeout] : []), ...others].map((outcome) => {
+          const { status, reason, to = from } = outcome;
+          return { from, to, status, reason, isDeadline: outcome === timeout };
+        });
+      }
+    );
+    const reviews = outcomes.flatMap(({ status, to, isDeadline }) => {
+      const isReview = status === 'REVIEW' || isDeadline;
+      return isReview && to !== machine.initial ? [to] : [];
+    });
+    const uncalled = outcomes.filter(({ from, to, status }) => {
+      return (
+        reviews.includes(to) && status !== (from === to ? 'WAIT' : 'REVIEW')
       );
-      const reviews = outcomes.flatMap(({ status, to }) => {
-        return status === 'REVIEW' && to !== machine.initial ? [to] : [];
-      });
-      const ended = outcomes.filter(({ from, to, status }) => {
-        return from === to && reviews.includes(from) && status !== 'WAIT';
-      });
-      expect(ended).toEqual([]);
-    }
-  );
+    });
+    expect(uncalled).toEqual([]);
+  });
+
+  // `four-eyes` is left out: its review confirms nothing.
+  test.each(PUBLISHED)('%s takes late what it takes in time', (name) => {
+    const { states } = accepted(kindJson(name)).machine;
+    const lost = Object.values(states).flatMap(({ confirm, timeout }) => {
+      const late = states[timeout?.to ?? '']?.confirm;
+      const isOpen = states[timeout?.to ?? '']?.on?.settle;
+      if (!late || !isOpen) return [];
+      return Object.values(confirm ?? {})
+        .flat()
+        .filter((row) => {
+          return !Object.values(late)
+            .flat()
+            .some(({ when, ...other }) => {
+              return (
+                canonicalJson({ ...other, when: row.when }) ===
+                  canonicalJson(row) &&
+                canonicalJson(when).includes(canonicalJson(row.when))
+              );
+            });
+        });
+    });
+    expect(lost).toEqual([]);
+  });
 });
 
 describe('validateKind', () => {

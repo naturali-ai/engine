@@ -264,6 +264,20 @@ describe('a failure that the data causes', () => {
     });
   });
 
+  test('of an action and a memory that both fail, the action', () => {
+    const set = {
+      [`${row}/action`]: { t: { var: 'inputs.level.value.t' } },
+      '/memory/schema/properties/last': {},
+      '/memory/initial/last': 1,
+      [`${row}/set`]: { last: { '+': [{ var: 'inputs.level.value.t' }, 1] } },
+    };
+    const value = { qty: 2, t: 'a'.repeat(16 * 1024) };
+    expect(invalid({ set, readings: [{ ...level(9, 2), value }] })).toEqual({
+      reason: 'action_too_large',
+      rule_id: 'below-min',
+    });
+  });
+
   test('a memory outside its schema or its size', () => {
     const remember = (schema: JsonValue) => {
       return {
