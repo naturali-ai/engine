@@ -1,7 +1,7 @@
 name: PR
 
 on:
-  pull_request:
+  pull_request: { types: [opened, synchronize, reopened, auto_merge_enabled] }
   merge_group:
 
 concurrency:
@@ -11,6 +11,9 @@ concurrency:
 jobs:
   changes:
     name: Detect Changes
+    # Every job waits on this one, so a push to a pull request whose merge nobody
+    # requested runs nothing. A re-run tests it without requesting the merge.
+    if: github.event_name == 'merge_group' || github.event.pull_request.auto_merge || github.run_attempt > 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -86,6 +89,7 @@ jobs:
 
   docs-lint:
     name: Docs Lint
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -472,10 +476,11 @@ jobs:
 
   release-lockfile:
     name: Release Lockfile
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # `lerna version` rewrites the lockfile and `main.yml` builds the release
-    # with a frozen install. It runs on every PR.
+    # with a frozen install. It runs whatever files changed.
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -491,7 +496,9 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
 
   all-checks:
-    name: All Checks Passed
+    # GitHub counts a skipped job as passing: a run that tested nothing reports
+    # another name, and the required check stays pending.
+    name: ${{ needs.changes.result == 'skipped' && 'Not tested (request the merge or re-run)' || 'All Checks Passed' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs:
