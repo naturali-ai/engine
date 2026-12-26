@@ -665,8 +665,7 @@ naturali-engine search-knowledge \
   --query "printer paper tray capacity sheets" \
   --document-paths '["/manuals/"]' \
   --limit 1 \
-  | jq '.results[0] | {document_id, page, content}'
-# the X1000 chunk: "...The paper tray holds 250 sheets..."
+  | jq -e '.results[0] | {document_id, page, content} | select(.content | test("holds 250 sheets"))'
 ```
 
 </TabItem>

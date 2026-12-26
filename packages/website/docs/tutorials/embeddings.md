@@ -279,7 +279,7 @@ const { data } = await Embeddings.createEmbeddings({
 const [vecA, vecB] = data.embeddings;
 
 console.log('similarity:', cosineSimilarity(vecA, vecB).toFixed(4));
-// → ~0.93  (highly similar)
+// → ~0.80  (similar)
 ```
 
 </TabItem>
@@ -336,13 +336,13 @@ items
 EOF
 ```
 
-Expected output (the skillet is closest to stovetop cooking):
+Expected output with `qwen3-embedding:0.6b` (the skillet is closest to stovetop cooking):
 
 ```
-0.8412  Cast iron skillet
-0.7931  Silicone spatula set
-0.7204  Stainless steel mixing bowls
-0.6981  Wooden cutting board
+0.6421  Cast iron skillet
+0.5914  Stainless steel mixing bowls
+0.5434  Silicone spatula set
+0.5161  Wooden cutting board
 ```
 
 </TabItem>
@@ -378,10 +378,10 @@ const ranked = items
   .sort((a, b) => b.score - a.score);
 
 ranked.forEach((r) => console.log(r.score.toFixed(4), r.name));
-// 0.8412  Cast iron skillet        ← most similar to "cook on the stove"
-// 0.7931  Silicone spatula set
-// 0.7204  Stainless steel mixing bowls
-// 0.6981  Wooden cutting board
+// 0.6421  Cast iron skillet        ← most similar to "cook on the stove"
+// 0.5914  Stainless steel mixing bowls
+// 0.5434  Silicone spatula set
+// 0.5161  Wooden cutting board
 ```
 
 </TabItem>

@@ -269,8 +269,8 @@ No similar memory exists, so it is stored.
 ```bash
 naturali-engine create-memory \
   --memory-store-id "$MEMORY_STORE_ID" \
-  --content "Alice prefers email over phone calls for all support communication"
-# { "action": "created", ... }
+  --content "Alice prefers email over phone calls for all support communication" \
+  | jq -e '.action == "created"'
 ```
 
 </TabItem>
@@ -304,7 +304,7 @@ curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memories" \
 
 ### 5b — Near-duplicate (action: skipped)
 
-Near-identical to 5a; ignored.
+One word short of 5a; the fact is already known, so nothing is stored.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -312,8 +312,8 @@ Near-identical to 5a; ignored.
 ```bash
 naturali-engine create-memory \
   --memory-store-id "$MEMORY_STORE_ID" \
-  --content "Alice prefers email over phone calls"
-# { "action": "skipped", ... }
+  --content "Alice prefers email over phone calls for support communication" \
+  | jq -e '.action == "skipped"'
 ```
 
 </TabItem>
@@ -324,7 +324,7 @@ const { data: e2 } = await Memories.createMemory({
   client: authClient,
   body: {
     memory_store_id: MEMORY_STORE_ID,
-    content: 'Alice prefers email over phone calls',
+    content: 'Alice prefers email over phone calls for support communication',
   },
 });
 console.log(e2.action); // "skipped"
@@ -337,7 +337,7 @@ console.log(e2.action); // "skipped"
 curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memories" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"memory_store_id":"'"$MEMORY_STORE_ID"'","content":"Alice prefers email over phone calls"}' | jq .
+  -d '{"memory_store_id":"'"$MEMORY_STORE_ID"'","content":"Alice prefers email over phone calls for support communication"}' | jq .
 # { "action": "skipped", ... }
 ```
 
@@ -355,8 +355,8 @@ richer statement is stored as its own atomic memory.
 ```bash
 naturali-engine create-memory \
   --memory-store-id "$MEMORY_STORE_ID" \
-  --content "Alice prefers email, especially for billing inquiries; she checks it twice a day"
-# { "action": "created", ... }
+  --content "Alice prefers email, especially for billing inquiries; she checks it twice a day" \
+  | jq -e '.action == "created"'
 ```
 
 </TabItem>
@@ -398,8 +398,8 @@ Unrelated; stored as a new memory.
 ```bash
 naturali-engine create-memory \
   --memory-store-id "$MEMORY_STORE_ID" \
-  --content "The Alice Corp fiscal year ends in March; she starts renewal discussions in January"
-# { "action": "created", ... }
+  --content "The Alice Corp fiscal year ends in March; she starts renewal discussions in January" \
+  | jq -e '.action == "created"'
 ```
 
 </TabItem>
@@ -442,6 +442,9 @@ which produced no memory at all. Newest first:
 ```bash
 naturali-engine list-memory-store-assertions --memory-store-id "$MEMORY_STORE_ID" \
   | jq '[.data[] | {outcome, mechanism, principal_type, content}]'
+
+naturali-engine list-memory-store-assertions --memory-store-id "$MEMORY_STORE_ID" \
+  | jq -e '[.data[].outcome] == ["created", "created", "skipped", "created"]'
 ```
 
 </TabItem>
@@ -489,6 +492,8 @@ naturali-engine list-memories --memory-store-id "$MEMORY_STORE_ID" | jq '[.data[
 #   "Alice prefers email, especially for billing inquiries; she checks it twice a day",
 #   "The Alice Corp fiscal year ends in March; she starts renewal discussions in January"
 # ]
+
+naturali-engine list-memories --memory-store-id "$MEMORY_STORE_ID" | jq -e '.data | length == 3'
 ```
 
 </TabItem>
@@ -970,14 +975,22 @@ naturali-engine search-knowledge \
   --memory-store-ids '["'"$MEMORY_STORE_ID"'"]' \
   --document-paths '["/alice/"]' \
   | jq '.results[] | {score, similarity_score, source_type, content}'
+
+naturali-engine search-knowledge \
+  --project-id "$PROJECT_ID" \
+  --query "P1 outage response and how to reach Alice" \
+  --memory-store-ids '["'"$MEMORY_STORE_ID"'"]' \
+  --document-paths '["/alice/"]' \
+  | jq -e '[.results[].source_type] | unique == ["document", "memory"]'
 ```
 
 Expected output (two `source_type` values):
 
 ```json
-{ "score": 0.69, "similarity_score": 0.69, "source_type": "document", "content": "Alice Corp Support Policy: All priority-1 incidents must receive an initial response within 2 hours ..." }
-{ "score": 0.62, "similarity_score": 0.62, "source_type": "memory", "content": "Alice prefers email, especially for billing inquiries; she checks it twice a day" }
-{ "score": 0.0328, "similarity_score": 0.50, "source_type": "memory", "content": "The Alice Corp fiscal year ends in March; she starts renewal discussions in January" }
+{ "score": 0.0164, "similarity_score": 0.69, "source_type": "document", "content": "Alice Corp Support Policy: All priority-1 incidents must receive an initial response within 2 hours ..." }
+{ "score": 0.0161, "similarity_score": 0.67, "source_type": "memory", "content": "Alice prefers email over phone calls for all support communication" }
+{ "score": 0.0159, "similarity_score": 0.58, "source_type": "memory", "content": "Alice prefers email, especially for billing inquiries; she checks it twice a day" }
+{ "score": 0.0156, "similarity_score": 0.50, "source_type": "memory", "content": "The Alice Corp fiscal year ends in March; she starts renewal discussions in January" }
 ```
 
 Two scores, two contracts ([Relevance scoring](/docs/modules/knowledge#relevance-scoring)):
