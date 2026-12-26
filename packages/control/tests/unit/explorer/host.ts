@@ -138,8 +138,10 @@ export const take = <W>(args: {
   // A time the reduction may change is no news for the world.
   const memory = { ...supervision.memory, entered_at: NOW };
   const told = { ...result, supervision: { ...result.supervision, memory } };
+  const { follow } = exploring.world;
+  const { readings } = state;
   const world =
-    exploring.world.follow?.({ world: from, event, result: told }) ?? from;
+    follow?.({ world: from, event, result: told, readings }) ?? from;
   requireModelledTimes(exploring.kind, from, world);
   return {
     ...state,

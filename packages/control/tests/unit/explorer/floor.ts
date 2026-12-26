@@ -1,7 +1,8 @@
-import type { JsonObject, Memory } from 'src/index';
+import type { JsonObject, Memory, StepResult } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
-import { sent } from '../fixtures/supervision';
+import { sent, tick } from '../fixtures/supervision';
+import { budgetAfter } from './budget';
 import { areTwoAlive, byExecutor, type Flying, grounded } from './flight';
 import { JUST_BEFORE, type Move, type World } from './model';
 import { type Edit, edited } from './samples';
@@ -19,22 +20,20 @@ type Main = Flying & {
   wrong: string | null;
 };
 
-const BEST = 2;
+/** Two apart, so that no floor but the one measured passes for it. */
+const [POOR, GOOD] = [1, 3];
 
 const land = (main: Main, { cause }: JsonObject): Main => {
   const landed = [...main.landed, String(cause)].slice(-1);
-  return { ...main, landed, score: Math.min(main.score + 1, BEST) };
+  return { ...main, landed, score: GOOD };
 };
 
 const onMain = (main: Main): Move<Main>[] => {
   const { score } = main;
   return [
-    ...(score > 1
-      ? [{ label: 'the score falls', world: { ...main, score: score - 1 } }]
-      : []),
-    ...(score < BEST
-      ? [{ label: 'the score rises', world: { ...main, score: score + 1 } }]
-      : []),
+    score === GOOD
+      ? { label: 'the score falls', world: { ...main, score: POOR } }
+      : { label: 'the score rises', world: { ...main, score: GOOD } },
   ];
 };
 
@@ -80,6 +79,9 @@ const byOwner = (main: Main, { state }: Memory): Move<Main>[] => {
   ];
 };
 
+/** The floor of the config, which holds until a measure raises it. */
+const FIRST = 1;
+
 const LIMIT = 1;
 
 const faultOf = (args: {
@@ -96,10 +98,45 @@ const faultOf = (args: {
   return asked > LIMIT ? 'asks for one correction too many' : null;
 };
 
+/** The clock leaves the correction open, though it was measured. */
+const isIdle = ({ record }: StepResult): boolean => {
+  const { state_from, state_to } = record.decision;
+  const isMeasured = record.inputs.some(({ name, status }) => {
+    return name === 'remeasured' && status === 'ok';
+  });
+  const isOpen = [state_from, state_to].every((state) => {
+    return ['fixing', 'review_fix'].includes(state);
+  });
+  return isMeasured && isOpen;
+};
+
+/** What is wrong with what the supervision makes of the last measure. */
+const misjudgedIn = (
+  { action, record, supervision }: StepResult,
+  score: number
+): string | null => {
+  const { reason } = record.decision;
+  const floor = Number(supervision.memory.floor);
+  const held = floor || FIRST;
+  if (reason === 'raised' && floor !== score) {
+    return 'the floor is not what was measured';
+  }
+  const isBelow = [
+    'attempts_exhausted',
+    'below_floor',
+    'insufficient',
+  ].includes(reason);
+  if ((isBelow || reason === 'fixed') && isBelow !== score < held) {
+    return 'misjudges what was measured';
+  }
+  const isTold = !action || (action.floor === held && action.score === score);
+  return isTold ? null : 'asks for another correction';
+};
+
 const floorWorld: World<Main> = {
   initial: {
     flying: [],
-    score: 2,
+    score: GOOD,
     landed: [],
     taken: null,
     floor: 0,
@@ -116,24 +153,29 @@ const floorWorld: World<Main> = {
       ...byOwner(world, memory),
     ];
   },
-  follow: ({ world, result }) => {
+  follow: ({ world, event, result, readings }) => {
     const { reason } = result.record.decision;
     const floor = Number(result.supervision.memory.floor);
     const isLowered = reason === 'lowered';
-    const told = result.action;
-    const isMistold =
-      told &&
-      (told.floor !== Math.max(floor, 1) || !(Number(told.score) < told.floor));
-    const isWell = ['at_floor', 'lowered', 'raised', 'resolved'];
-    const before = isWell.includes(reason) ? 0 : world.asked;
-    const asked = before + (result.action ? 1 : 0);
+    const [measure] = readings;
+    const { spent: asked, miscounted } = budgetAfter({
+      spent: world.asked,
+      event,
+      result,
+      spends: ['below_floor'],
+      restores: ['at_floor', 'lowered', 'raised', 'resolved'],
+    });
+    const score = Number(Object(measure?.value).score);
+    const misjudged =
+      event === tick && isIdle(result)
+        ? 'waits for what was measured'
+        : misjudgedIn(result, score);
+    const fault = faultOf({ world, floor, asked, isLowered });
     return {
       ...world,
       floor,
       asked,
-      wrong:
-        faultOf({ world, floor, asked, isLowered }) ??
-        (isMistold ? 'asks for another correction' : null),
+      wrong: fault ?? misjudged ?? miscounted,
     };
   },
   whenOverdue: grounded,
@@ -148,7 +190,7 @@ export const floorOnBranch = ({ set, remove }: Edit = {}) => {
     kind: edited('floor-on-branch', { set: { ...ages, ...set }, remove }),
     config: {
       subject: 'repo:1',
-      floor: 1,
+      floor: FIRST,
       limit: LIMIT,
       fix_within: 1,
       max_silence: 1,

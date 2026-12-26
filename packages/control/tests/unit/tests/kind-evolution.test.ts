@@ -166,6 +166,7 @@ describe('a line of changes evolves', () => {
                   status: 'OK',
                   reason: 'resolved',
                   to: 'idle',
+                  set: { attempts: 0 },
                 },
               ],
             },
