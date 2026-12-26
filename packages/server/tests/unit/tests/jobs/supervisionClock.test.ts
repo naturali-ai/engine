@@ -113,7 +113,7 @@ describe('the clock of supervisions', () => {
         '/supervisions',
         {
           project_id: owner.projectId,
-          kind: { key: 'restock', version: 1 },
+          kind: { key: 'restock', version: 2 },
           config: {
             subject: `clock:${seq}`,
             min: 5,
@@ -965,7 +965,7 @@ describe('the clock of supervisions', () => {
       [
         'supervision_kind_versions',
         () => {
-          const content = { ...conformanceKind('restock'), version: 2 };
+          const content = { ...conformanceKind('restock'), version: 3 };
           return done(
             post('/supervision-kinds', { project_id: projectId, content })
           );
@@ -1027,7 +1027,7 @@ describe('the clock of supervisions', () => {
     });
     expect(undisturbed).toMatchObject({
       state: 'review_overdue',
-      actions: [{ order_qty: 19 }, { order_qty: 18 }],
+      actions: [{ order_up_to: 20 }, { order_up_to: 20 }],
     });
 
     const claimedOnly: Disturb = async (id) => {

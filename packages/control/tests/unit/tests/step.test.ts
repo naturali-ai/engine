@@ -581,7 +581,7 @@ describe('the record', () => {
     });
     expect(record.versions).toEqual({
       control: 'control/1',
-      kind: { key: 'restock', version: 1, digest: supervision.kind_digest },
+      kind: { key: 'restock', version: 2, digest: supervision.kind_digest },
       config_digest: supervision.config_digest,
     });
     expect(record.memory_commitment).toBe(

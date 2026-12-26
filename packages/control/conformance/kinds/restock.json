@@ -1,7 +1,7 @@
 {
   "format": "kind/1",
   "key": "restock",
-  "version": 1,
+  "version": 2,
   "evaluator": "control/1",
   "config": {
     "type": "object",
@@ -189,16 +189,7 @@
                 "reason": "below_min",
                 "to": "ordered",
                 "action": {
-                  "order_qty": {
-                    "-": [
-                      {
-                        "var": "config.target"
-                      },
-                      {
-                        "var": "inputs.level.value.qty"
-                      }
-                    ]
-                  }
+                  "order_up_to": { "var": "config.target" }
                 }
               },
               {
@@ -267,16 +258,7 @@
                 "reason": "below_min",
                 "to": "ordered",
                 "action": {
-                  "order_qty": {
-                    "-": [
-                      {
-                        "var": "config.target"
-                      },
-                      {
-                        "var": "inputs.level.value.qty"
-                      }
-                    ]
-                  }
+                  "order_up_to": { "var": "config.target" }
                 }
               }
             ]
@@ -453,16 +435,7 @@
                 "reason": "below_min",
                 "to": "ordered",
                 "action": {
-                  "order_qty": {
-                    "-": [
-                      {
-                        "var": "config.target"
-                      },
-                      {
-                        "var": "inputs.level.value.qty"
-                      }
-                    ]
-                  }
+                  "order_up_to": { "var": "config.target" }
                 }
               }
             ]

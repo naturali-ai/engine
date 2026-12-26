@@ -6,6 +6,7 @@ import {
   type Edit,
   edited,
   fourEyes,
+  hastyRestock,
   restock,
   SHELF,
 } from '../explorer/samples';
@@ -148,6 +149,20 @@ const ACTS_ON_OLD: Edit = {
   ],
 };
 
+/** Asks for what was missing when it was decided, and not for a level. */
+const ORDERS_A_QUANTITY: Edit = {
+  set: Object.fromEntries(
+    ['normal', 'blind', 'review_silent'].map((state) => {
+      const missing = [
+        { var: 'config.target' },
+        { var: 'inputs.level.value.qty' },
+      ];
+      const at = `${STATES}/${state}/on/tick/rows/0/action`;
+      return [at, { order_qty: { '-': missing } }];
+    })
+  ),
+};
+
 const NEVER_ORDERS: Edit = {
   set: {
     [`${STATES}/normal/on/tick/rows/0/when`]: false,
@@ -221,14 +236,24 @@ const inRules: Plant[] = [
     ['acts with an action open', 8, 'clock: below_min'],
   ],
   [
+    'orders a quantity, and what was sold came back',
+    find(hastyRestock({ edit: ORDERS_A_QUANTITY })),
+    ['orders past the target', 7, 'the action lands'],
+  ],
+  [
+    'orders a quantity, and the last order was still on its way',
+    find(hastyRestock({ edit: ORDERS_A_QUANTITY, returns: 0 })),
+    ['orders past the target', 15, 'the action lands'],
+  ],
+  [
     'an order waits with no deadline',
     find(restock({ remove: [`${STATES}/ordered/timeout`] })),
-    ['has no way back', 8, '3 are lost'],
+    ['has no way back', 8, 'the action is lost'],
   ],
   [
     'a review of an order has no way out',
     find(restock(NO_WAY_OUT)),
-    ['has no way back', 8, '3 are lost'],
+    ['has no way back', 8, 'the action is lost'],
   ],
   [
     'a review of a change has no way out',
@@ -343,7 +368,7 @@ const inTheRest: Plant[] = [
   [
     'the executor ignores a stop',
     find({ ...restock(), stops: true, defect: 'the_executor_ignores_a_stop' }),
-    ['acts during a stop', 8, 'orders 3'],
+    ['acts during a stop', 8, 'the action starts'],
   ],
   [
     'a count from before the settle passes for a new one',
@@ -351,7 +376,7 @@ const inTheRest: Plant[] = [
       ...restock(),
       world: stockWorld({ ...SHELF, isStampedLate: true }),
     }),
-    ['more stock than the target', 18, '3 arrive'],
+    ['two orders alive', 27, 'clock: below_min -> ordered'],
   ],
 ];
 

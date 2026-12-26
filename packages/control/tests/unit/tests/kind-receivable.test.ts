@@ -204,8 +204,8 @@ describe('a debt is paid, resolved or held', () => {
       { standing: { promise: 'ACTIVE', promised_at: at(1) } },
       'promised',
     ],
-    ['contact-holds', { last_at: at(-1) }, 'contacted'],
-    ['overdue', { last_at: at(-2) }, 'overdue'],
+    ['contact-holds', { last_at: at(-2) }, 'contacted'],
+    ['overdue', { last_at: at(-3) }, 'overdue'],
     ['overdue', { standing: { promise: 'INACTIVE' } }, 'overdue'],
     ['else', { terms: { due_at: at(1) } }, 'not_due'],
   ])('answers the row %s of the draft: %j', (_, said, reason) => {

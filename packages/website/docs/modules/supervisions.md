@@ -209,7 +209,7 @@ curl -X POST "https://api.example.com/api/v1/supervisions/$SUPERVISION_ID/events
 It answers the record: `record.record.decision` has the `status` and the `reason`, `record.event` the `id` and the `input` sent and who sent them, and `record.action` what to do when the decision is to act.
 
 - **Retrying is safe.** The same `event.id` with the same request answers the decision already recorded, with `replayed: true`. With another request, or from another credential, it is `409 SUPERVISION_EVENT_REUSED`.
-- **A `200` is a decision, not a yes.** From the deadline of the state on, the deadline decides, unless evidence confirms first, and your event does not count; only `close` still does. Read the `status` and the `reason`. To ask again, after a `HELD` too, send an event with a new `id`.
+- **A `200` is a decision, not a yes.** From the deadline of the state on, the deadline decides, unless evidence confirms first, and your event does not count; only `close` still does. Read the `status` and the `reason`. Nothing is queued: to ask again, after a `HELD` or a kind that is busy with something else, send an event with a new `id`.
 - **Nobody decides on what already changed.** `expected_generation` is the `generation` you read. If the state or the memory changed after it, the event is `409 SUPERVISION_STALE`; decisions that changed neither do not count.
 - **Nobody waits.** One event is decided at a time. While another is, or while a [stop](#stopping-every-action) is being made, yours is `409 SUPERVISION_BUSY`: send the same one after `meta.retry_after_ms`.
 - **What cannot be decided is recorded.** When the data makes the rule impossible to evaluate, the decision is `CONTROL_INVALID` with its `reason`, and the state and the memory stay as they were.
@@ -273,10 +273,11 @@ curl "https://api.example.com/api/v1/supervisions?project_id=$PROJECT_ID&pending
 `pending_action` is there only while the action may still be done. It goes when the effect is confirmed, a person settles it, the supervision changes state, `until` passes, or a [stop](#stopping-every-action) is made after it was decided, and releasing the stop brings none back.
 
 1. Read the supervision right before you write, and do only what `pending_action` says.
-2. Do each `(id, generation)` once, and let the target refuse a `generation` lower than the last it saw.
-3. Somebody else, bound to the observer role of the kind's input, records the effect under the `subject` and `name` it reads. Where the input asks for the cause, `causation` is `supervision:<id>:<generation>`, and the observer is a person or a [service's key](./api-keys.md#who-is-behind-a-key), not an ordinary key. A reading from anyone else is recorded and does not count, nor hides the observer's, even from another credential of the same person.
+2. Start only what you end before `until`: give the write a time limit, and leave a margin for the difference between your clock and the server's. After `until` a person may settle it, and another action may follow.
+3. Do each `(id, generation)` once, and let the target refuse a `generation` lower than the last it saw.
+4. Somebody else, bound to the observer role of the kind's input, records the effect under the `subject` and `name` it reads. Where the input asks for the cause, `causation` is `supervision:<id>:<generation>`, and the observer is a person or a [service's key](./api-keys.md#who-is-behind-a-key), not an ordinary key. A reading from anyone else is recorded and does not count, nor hides the observer's, even from another credential of the same person.
 
-To settle is to send, as a person, the event the kind declares for it, with `input.outcome` `done` or `cancelled`. The deadline ends no action: the kind's `timeout` decides then, and [calls a person](#calling-a-person) if its status is `REVIEW`, but the action stays open until it is confirmed or settled. A kind may take the settle only from there on, as `four-eyes` does.
+To settle is to send, as a person, the event the kind declares for it, with `input.outcome` `done` or `cancelled`. The deadline ends no action: the kind's `timeout` decides then, and [calls a person](#calling-a-person) if its status is `REVIEW`, but the action stays open until it is confirmed or settled. A kind may take the settle only from there on, as `four-eyes` does. Whoever settles sooner, or resolves what stopped an action before its `until`, first makes sure that nothing is still being written.
 
 ### Calling a person
 
