@@ -70,6 +70,9 @@ through `tests/tutorials-tests.sh`, which runs its `<TabItem value="cli">` bash
 blocks in one shell (`eval`; trusted files only). An annotation change needs a
 test in `tests/harness/` first.
 
+A pull request starts the job on any file the run reads, the pages included
+(`tests/harness/tutorialsTriggers.test.mjs`); other Markdown does not.
+
 A step fails on every error its calls answer, whatever a pipe, a `$(…)` or a
 `jq` filter drops: an HTTP error, and in a `2xx` body a tool result that is an
 error, a resource with `status: failed` or a run with `errored_count` above `0`.

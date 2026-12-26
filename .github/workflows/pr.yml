@@ -21,6 +21,7 @@ jobs:
       # The queue's branch has no PR diff to filter: `code` is true there.
       code: ${{ github.event_name == 'merge_group' || steps.filter.outputs.code }}
       knowledge_docs: ${{ steps.filter.outputs.knowledge_docs }}
+      tutorials: ${{ steps.filter.outputs.tutorials }}
       # The jobs a green run of the PR passed on this queue entry's exact tree
       # (`.github/scripts/queueTestGate.mjs`): a heavy job named here skips, any other
       # follows its own condition. The cheap ones always run.
@@ -68,23 +69,16 @@ jobs:
         id: filter
         if: github.event_name == 'pull_request'
         with:
-          # `code` is true when the PR touches any file other than Markdown.
-          # When only `*.md` files change, `code` is false and the build,
-          # smoke, and tutorial jobs are skipped (docs-lint still runs).
-          #
-          # `knowledge_docs` is the one exception to that skip. The retrieval
-          # eval seeds part of its corpus from these pages at run time, so a
-          # Markdown-only edit to one of them moves the recall numbers; without
-          # this the drift lands silently and fails the next unrelated code PR.
-          # The whole directory rather than the files `golden.json` names: a
-          # hand-kept list is exactly the skip list that drifts, and
-          # `knowledgeEvalTriggers.test.mjs` fails if a fixture is ever seeded
-          # from outside it.
+          # `code`: any file other than Markdown. The others are the Markdown a
+          # job reads as input; `knowledgeEvalTriggers.test.mjs` and
+          # `tutorialsTriggers.test.mjs` fail on an input outside them.
           filters: |
             code:
               - '!**/*.md'
             knowledge_docs:
               - 'packages/website/docs/modules/**'
+            tutorials:
+              - 'packages/website/docs/tutorials/**'
 
   docs-lint:
     name: Docs Lint
@@ -448,7 +442,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Tutorials Tests')"
+    # The run replays the tutorial pages, so a Markdown-only edit to one starts it.
+    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.tutorials == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Tutorials Tests')"
 
     # Each shard brings its own server; `run-tutorials.sh` picks the slice from
     # TUTORIAL_SHARD.
