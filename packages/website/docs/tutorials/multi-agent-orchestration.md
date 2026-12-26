@@ -777,6 +777,7 @@ RESULT=$(naturali-engine create-agent-generation --wait true \
   --messages '[{"role":"user","content":"Write a sonnet about the theme: artificial intelligence"}]')
 
 printf '%s\n' "$RESULT" | jq '{status, trace_id}'
+printf '%s\n' "$RESULT" | jq -e '.status == "completed" and (.trace_id | startswith("trace_"))'
 TRACE_ID=$(printf '%s\n' "$RESULT" | jq -r '.trace_id')
 
 echo "\nFinal poem returned by the orchestrator:\n"
@@ -794,6 +795,8 @@ Expected status output:
 ```
 
 Example `.output.content`:
+
+{/* model-written: the stanza workers and the orchestrator write the poem */}
 
 ```
 AI is born of human thought,
@@ -876,6 +879,8 @@ naturali-engine get-document --document-id "$POEM_DOC_ID" | jq -r '.content'
 
 Example output (the start of the poem):
 
+{/* model-written: the stanza workers write the poem */}
+
 ```
 AI is born of human thought,
 Enlightened by our cunning hand,
@@ -920,6 +925,8 @@ The [trace](/docs/modules/traces#examples) endpoint returns **metadata only**; e
 ```bash
 TRACE=$(naturali-engine get-trace --trace-id "$TRACE_ID")
 printf '%s\n' "$TRACE" | jq '.'
+printf '%s\n' "$TRACE" | jq -e --arg t "$TRACE_ID" --arg p "$PROJECT_ID" --arg a "$ORCHESTRATOR_ID" \
+  '.id == $t and .project_id == $p and .agent_id == $a and .step_count == 6 and .parent_trace_id == null and .root_trace_id == null'
 FILE_ID=$(naturali-engine list-files --project-id "$PROJECT_ID" \
   --path-prefix "/.system/traces/$TRACE_ID/" | jq -r '.data[0].id')
 echo "FILE_ID: $FILE_ID"
@@ -1055,7 +1062,11 @@ List the project's [traces](/docs/modules/traces#examples): the orchestrator and
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine list-traces --project-id "$PROJECT_ID" | jq '.data[] | {id, agent_id, step_count, parent_trace_id}'
+TRACES=$(naturali-engine list-traces --project-id "$PROJECT_ID")
+printf '%s\n' "$TRACES" | jq '.data[] | {id, agent_id, step_count, parent_trace_id}'
+printf '%s\n' "$TRACES" | jq -e --arg t "$TRACE_ID" \
+  'any(.data[]; .id == $t and .step_count == 6 and .parent_trace_id == null)
+   and ([.data[] | select(.parent_trace_id == $t) | .step_count] == [2, 2, 2, 2])'
 ```
 
 Expected output (one entry per agent that ran):

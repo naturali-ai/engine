@@ -365,7 +365,8 @@ A `json_logic` expression is evaluated over `input`, `output`, `object`, `expect
 BASELINE_RUN_ID=$(naturali-engine start-eval-run --eval-id "$EVAL_ID" --wait true | jq -r '.id')
 
 naturali-engine get-eval-run --eval-id "$EVAL_ID" --eval-run-id "$BASELINE_RUN_ID" \
-  | jq '{status, verdict, agent_version, item_count, completed_count, errored_count, aggregate_scores}'
+  | jq '{status, verdict, agent_version, item_count, completed_count, errored_count, aggregate_scores}' \
+  | jq -e 'select(.status == "completed" and .agent_version == 1 and .item_count == 3 and .completed_count == 3 and .errored_count == 0 and .aggregate_scores.scored_item_count == 3)'
 ```
 
 </TabItem>
@@ -398,6 +399,8 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/evals/$EVAL_ID/runs/$BASELINE_RUN_ID" 
 </Tabs>
 
 Expected shape (`contains` fails every item; the prompt never asks for a hand-off):
+
+{/* model-written: scores and verdict follow the agent's answers; the step asserts the counts */}
 
 ```json
 {
@@ -514,7 +517,8 @@ CANDIDATE_RUN_ID=$(naturali-engine start-eval-run --eval-id "$EVAL_ID" --wait tr
   --baseline-run-id "$BASELINE_RUN_ID" | jq -r '.id')
 
 naturali-engine get-eval-run --eval-id "$EVAL_ID" --eval-run-id "$CANDIDATE_RUN_ID" \
-  | jq '{verdict, agent_version, pass_rate: .aggregate_scores.pass_rate, baseline: .aggregate_scores.baseline}'
+  | jq '{verdict, agent_version, pass_rate: .aggregate_scores.pass_rate, baseline: .aggregate_scores.baseline}' \
+  | jq -e --arg base "$BASELINE_RUN_ID" 'select(.agent_version == 2 and (.baseline | {run_id, compared_item_count, added_item_count, removed_item_count}) == {"run_id": $base, "compared_item_count": 3, "added_item_count": 0, "removed_item_count": 0})'
 ```
 
 </TabItem>
@@ -546,6 +550,8 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/evals/$EVAL_ID/runs/$CANDIDATE_RUN_ID"
 </Tabs>
 
 Expected shape (positive `pass_rate_delta` = improvement over the baseline):
+
+{/* model-written: deltas and verdict follow the agent's answers; the step asserts the comparison's counts */}
 
 ```json
 {

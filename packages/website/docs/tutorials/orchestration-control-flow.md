@@ -365,9 +365,11 @@ Start a [run](/docs/modules/orchestrations#examples) with a list of items; the `
 ```bash
 RUN=$(naturali-engine start-orchestration-run \
   --orchestration-id "$ORCHESTRATION_ID" \
-  --input '{"items":["alpha","beta","gamma"]}')
+  --input '{"items":["alpha","beta","gamma"]}' \
+  --wait true)
 
 printf '%s\n' "$RUN" | jq '{status, output}'
+printf '%s' "$RUN" | jq -e '.status == "completed" and .output["summary-processed"] == {"result": "Items were processed."}'
 RUN_ID=$(printf '%s\n' "$RUN" | jq -r '.id')
 echo "RUN_ID: $RUN_ID"
 ```
@@ -393,6 +395,7 @@ const { data: run } = await adminNaturaliEngine.orchestrations.startOrchestratio
   body: {
     orchestration_id: ORCHESTRATION_ID,
     input: { items: ['alpha', 'beta', 'gamma'] },
+    wait: true,
   },
 });
 
@@ -408,7 +411,7 @@ const RUN_ID = run.id;
 RUN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{\"items\":[\"alpha\",\"beta\",\"gamma\"]}}")
+  -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{\"items\":[\"alpha\",\"beta\",\"gamma\"]},\"wait\":true}")
 
 printf '%s\n' "$RUN" | jq '{status, output}'
 RUN_ID=$(printf '%s\n' "$RUN" | jq -r '.id')

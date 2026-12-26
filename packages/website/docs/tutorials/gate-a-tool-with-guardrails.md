@@ -248,7 +248,9 @@ Validated on write: every `var` must resolve to the `args.*`, `context.*`, or `r
 
 ```bash
 naturali-engine evaluate-guardrail --guardrail-id "$GUARDRAIL_ID" --tool-id "$BUDGET_TOOL_ID" \
-  --args '{"amount": 150}' | jq '{class, outcome, guard_result, context_snapshot}'
+  --args '{"amount": 150}' | jq -e '{class, outcome, guard_result, context_snapshot}
+  | select(.class == "guard" and .outcome == "execute" and .guard_result == true
+    and .context_snapshot == {"args.amount": 150})'
 ```
 
 Expected output (under both thresholds):
@@ -268,12 +270,14 @@ The other two amounts:
 
 ```bash
 naturali-engine evaluate-guardrail --guardrail-id "$GUARDRAIL_ID" --tool-id "$BUDGET_TOOL_ID" \
-  --args '{"amount": 900}' | jq '{class, outcome, guard_result}'
+  --args '{"amount": 900}' | jq -e '{class, outcome, guard_result}
+  | select(.class == "require_decision" and .outcome == "require_decision" and .guard_result == null)'
 ```
 
 ```bash
 naturali-engine evaluate-guardrail --guardrail-id "$GUARDRAIL_ID" --tool-id "$BUDGET_TOOL_ID" \
-  --args '{"amount": 450}' | jq '{class, outcome, guard_result}'
+  --args '{"amount": 450}' | jq -e '{class, outcome, guard_result}
+  | select(.class == "guard" and .outcome == "trip" and .guard_result == false)'
 ```
 
 `900` classifies `require_decision` (`outcome: "require_decision"`, `guard_result: null`: the guard is consulted only for `guard`). `450` classifies `guard` but fails the `< 200` guard: `outcome: "trip"`.
@@ -453,8 +457,9 @@ A [run](/docs/modules/orchestrations#examples) with `amount: 150` classifies `gu
 RUN1=$(naturali-engine start-orchestration-run --orchestration-id "$ORCHESTRATION_ID" \
   --input '{"amount":150}' --wait true)
 RUN1_ID=$(printf '%s\n' "$RUN1" | jq -r '.id')
-printf '%s\n' "$RUN1" | jq '{status, required_action}'
-naturali-engine get-orchestration-run --orchestration-run-id "$RUN1_ID" | jq '{outcome: .state.outcome}'
+printf '%s\n' "$RUN1" | jq -e '{status, required_action} | select(.status == "completed" and .required_action == null)'
+naturali-engine get-orchestration-run --orchestration-run-id "$RUN1_ID" \
+  | jq -e '{outcome: .state.outcome} | select(.outcome == "Budget updated.")'
 ```
 
 Expected output:
@@ -508,7 +513,8 @@ RUN2=$(naturali-engine start-orchestration-run --orchestration-id "$ORCHESTRATIO
   --input '{"amount":900}' --wait true)
 RUN2_ID=$(printf '%s\n' "$RUN2" | jq -r '.id')
 DECISION_ID=$(printf '%s\n' "$RUN2" | jq -r '.required_action.decision_id')
-printf '%s\n' "$RUN2" | jq '{status, required_action}'
+printf '%s\n' "$RUN2" | jq -e '{status, required_action}
+  | select(.status == "awaiting_input" and .required_action.type == "decision" and .required_action.node_id == "apply")'
 ```
 
 Expected output:
@@ -529,7 +535,11 @@ The decision records which guardrail and which version sent the call:
 
 ```bash
 naturali-engine get-decision --decision-id "$DECISION_ID" \
-  | jq '{status, source, proposed_action, policy_version}'
+  | jq -e --arg run "$RUN2_ID" --arg tool "$BUDGET_TOOL_ID" --arg g "$GUARDRAIL_ID" \
+    '{status, source, proposed_action, policy_version}
+    | select(.status == "pending" and .source.type == "orchestration_run" and .source.id == $run
+      and .source.node == "apply" and .proposed_action.tool_id == $tool
+      and .proposed_action.arguments == {"amount": 900} and .policy_version == "\($g)@1")'
 ```
 
 ```json
@@ -546,7 +556,9 @@ Approve, and the node re-dispatches the tool with the frozen arguments:
 ```bash
 naturali-engine answer-decision --decision-id "$DECISION_ID" \
   --answers '[{"name":"approval","approved":true}]' | jq '{status, answered_by}'
-naturali-engine get-orchestration-run --orchestration-run-id "$RUN2_ID" | jq '{status, outcome: .state.outcome}'
+# → retry 30
+naturali-engine get-orchestration-run --orchestration-run-id "$RUN2_ID" \
+  | jq -e '{status, outcome: .state.outcome} | select(.status == "completed" and .outcome == "Budget updated.")'
 ```
 
 ```json
@@ -625,7 +637,10 @@ RUN3=$(naturali-engine start-orchestration-run --orchestration-id "$ORCHESTRATIO
   --input '{"amount":450}' --wait true)
 RUN3_ID=$(printf '%s\n' "$RUN3" | jq -r '.id')
 naturali-engine get-orchestration-run --orchestration-run-id "$RUN3_ID" \
-  | jq '{status, outcome: .state.outcome, refusal: .artifacts.apply}'
+  | jq -e '{status, outcome: .state.outcome, refusal: .artifacts.apply}
+  | select(.status == "completed" and .outcome == "Stopped by a guardrail."
+    and .refusal.status == "tripwire"
+    and .refusal.reason == "A guardrail tripwire fired: the call'"'"'s guard failed and the action was aborted.")'
 ```
 
 Expected output (the run succeeds down the `tripwire` edge):
@@ -644,8 +659,11 @@ Expected output (the run succeeds down the `tripwire` edge):
 A tripwire also files an [exception](/docs/modules/exceptions#severity):
 
 ```bash
+# → retry 30
 naturali-engine list-exceptions --project-id "$PROJECT_ID" --kind guardrail_tripwire \
-  | jq '.data[0] | {kind, severity, status, title, occurrence_count}'
+  | jq -e '.data[0] | {kind, severity, status, title, occurrence_count}
+  | select(.kind == "guardrail_tripwire" and .severity == "warning" and .status == "open"
+    and .title == "Guardrail tripwire aborted update-budget" and .occurrence_count == 1)'
 ```
 
 ```json
@@ -718,7 +736,10 @@ Every evaluation writes a `guardrail_evaluation` record. Those that changed the 
 
 ```bash
 naturali-engine list-audit-entries --project-id "$PROJECT_ID" --action "guardrails:Evaluate" \
-  | jq '[.data[] | {resource_srn, class: .detail.class, outcome: .detail.outcome, decision_id: .detail.decision_id}]'
+  | jq -e --arg dec "$DECISION_ID" '[.data[] | {resource_srn, class: .detail.class, outcome: .detail.outcome, decision_id: .detail.decision_id}]
+  | select(([.[].outcome] | unique) == ["require_decision", "trip"]
+    and any(.[]; .outcome == "require_decision" and .class == "require_decision" and .decision_id == $dec)
+    and any(.[]; .outcome == "trip" and .class == "guard" and .decision_id == null))'
 ```
 
 Expected output (the `require_decision` and the `trip`; the `execute` from Step 8 stays only in the guardrail's own evaluation records):
@@ -786,9 +807,10 @@ naturali-engine update-project --project-id "$PROJECT_ID" \
 
 RUN4=$(naturali-engine start-orchestration-run --orchestration-id "$ORCHESTRATION_ID" \
   --input '{"amount":150}' --wait true)
-printf '%s\n' "$RUN4" | jq '{status, node_id: .required_action.node_id}'
+printf '%s\n' "$RUN4" | jq -e '{status, node_id: .required_action.node_id}
+  | select(.status == "awaiting_input" and .node_id == "apply")'
 naturali-engine get-decision --decision-id "$(printf '%s\n' "$RUN4" | jq -r '.required_action.decision_id')" \
-  | jq '{policy_version}'
+  | jq -e --arg g "$BASELINE_ID" '{policy_version} | select(.policy_version == "\($g)@1")'
 ```
 
 Expected output (`policy_version` names the baseline as the governing guardrail):
@@ -866,10 +888,11 @@ naturali-engine update-guardrail --guardrail-id "$GUARDRAIL_ID" --document '{
 "default_class": "require_decision",
 "class": { "if": [{ "<": [{ "var": "args.amount" }, 500] }, "guard", "require_decision"] },
 "guard": { "<": [{ "var": "args.amount" }, 100] }
-}' | jq '{version}'
+}' | jq -e '{version} | select(.version == 2)'
 
 naturali-engine get-guardrail-version --guardrail-id "$GUARDRAIL_ID" --version 1 \
-  | jq '{version, guard: .config.document.guard}'
+  | jq -e '{version, guard: .config.document.guard}
+  | select(.version == 1 and .guard == {"<": [{"var": "args.amount"}, 200]})'
 ```
 
 Expected output (`version: 2` live; version 1's `< 200` guard still retrievable):

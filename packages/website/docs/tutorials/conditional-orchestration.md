@@ -249,9 +249,11 @@ ALERT_RUN=$(naturali-engine start-orchestration-run \
 ALERT_RUN_ID=$(echo "$ALERT_RUN" | jq -r '.id')
 
 echo "$ALERT_RUN" | jq '{status, result: .output}'
+printf '%s' "$ALERT_RUN" | jq -e '.status == "completed" and .output.send_alert == {"result": "ALERT: Server is down"}'
 
 naturali-engine list-orchestration-run-node-executions \
-  --orchestration-run-id "$ALERT_RUN_ID" | jq '.data | map({node_id, status})'
+  --orchestration-run-id "$ALERT_RUN_ID" | jq '.data | map({node_id, status})' \
+  | jq -e 'select((map({key: .node_id, value: .status}) | from_entries) == {"route": "completed", "send_alert": "completed", "queue_task": "skipped"})'
 ```
 
 Expected output:
@@ -259,7 +261,7 @@ Expected output:
 ```json
 {
   "status": "completed",
-  "result": null
+  "result": { "send_alert": { "result": "ALERT: Server is down" } }
 }
 [
   { "node_id": "route",      "status": "completed" },
@@ -327,7 +329,8 @@ QUEUE_RUN=$(naturali-engine start-orchestration-run \
 QUEUE_RUN_ID=$(echo "$QUEUE_RUN" | jq -r '.id')
 
 naturali-engine list-orchestration-run-node-executions \
-  --orchestration-run-id "$QUEUE_RUN_ID" | jq '.data | map({node_id, status})'
+  --orchestration-run-id "$QUEUE_RUN_ID" | jq '.data | map({node_id, status})' \
+  | jq -e 'select((map({key: .node_id, value: .status}) | from_entries) == {"route": "completed", "send_alert": "skipped", "queue_task": "completed"})'
 ```
 
 Expected output:
