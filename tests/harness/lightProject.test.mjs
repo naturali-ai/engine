@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import jestConfig from '../../packages/server/tests/unit/jest.config.ts';
-import {
-  createDatabasePath,
-  listTestFiles,
-} from '../../packages/server/tests/unit/lightProject.mjs';
+import jestConfig, {
+  database,
+} from '../../packages/server/tests/unit/jest.config.ts';
+import { createDatabasePath } from '../../packages/server/tests/unit/lightProject.mjs';
 import * as lightResolver from '../../packages/server/tests/unit/lightResolver.mjs';
 import transformer from '../../packages/server/tests/unit/transformer.mjs';
 
@@ -30,21 +30,47 @@ const project = (name) => {
   return found;
 };
 
-const filesOf = (name) => {
-  return project(name).testMatch.map((pattern) => {
+const lightFiles = () => {
+  return project('light').testMatch.map((pattern) => {
     return pattern.replace('<rootDir>', UNIT);
   });
 };
 
+/** Jest's own naming rule, read from the disk and from nothing in the config. */
+const testFilesOnDisk = () => {
+  return fs
+    .readdirSync(UNIT, { recursive: true })
+    .filter((file) => {
+      return /\.(?:test|spec)\.[jt]sx?$/.test(file);
+    })
+    .map((file) => {
+      return path.join(UNIT, file);
+    })
+    .sort();
+};
+
+/** What Jest itself would run, one path per line. */
+const listedByJest = () => {
+  return execFileSync(
+    'pnpm',
+    ['exec', 'jest', '--config', 'tests/unit/jest.config.ts', '--listTests'],
+    { cwd: SERVER, encoding: 'utf8' }
+  )
+    .split('\n')
+    .filter((line) => {
+      return line.startsWith(UNIT);
+    })
+    .sort();
+};
+
 describe('the projects of the server Jest config', () => {
-  test('run every test file once', () => {
-    const files = [...filesOf('light'), ...filesOf('database')];
-    assert.deepEqual(files.sort(), listTestFiles());
+  test('run every test file on the disk once', () => {
+    assert.deepEqual(listedByJest(), testFilesOnDisk());
   });
 
   test('a light file never reaches the app, the database or a model', () => {
     const databasePath = createDatabasePath();
-    const reaching = filesOf('light').flatMap((file) => {
+    const reaching = lightFiles().flatMap((file) => {
       return databasePath({ file })?.join(' → ') ?? [];
     });
     assert.deepEqual(reaching, []);
@@ -52,10 +78,16 @@ describe('the projects of the server Jest config', () => {
 
   test('a file that reaches none of them is light', () => {
     const databasePath = createDatabasePath();
-    const leftBehind = filesOf('database').filter((file) => {
-      return !databasePath({ file });
+    const light = new Set(lightFiles());
+    const leftBehind = testFilesOnDisk().filter((file) => {
+      return !light.has(file) && !databasePath({ file });
     });
     assert.deepEqual(leftBehind, []);
+  });
+
+  test('the setup the mutation run borrows chooses no files', () => {
+    assert.equal(database.testMatch, undefined);
+    assert.equal(database.testPathIgnorePatterns, undefined);
   });
 
   test('only the database project sets a database up', () => {

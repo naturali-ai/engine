@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 
-import { partitionTestFiles } from '../../packages/server/tests/unit/lightProject.mjs';
+import { lightTestFiles } from '../../packages/server/tests/unit/lightProject.mjs';
 
 /**
  * A merge-queue run reads only the caches `main` saved: another ref's are out
@@ -80,10 +80,10 @@ describe('the caches the merge queue reads', () => {
           return join(ROOT, 'packages/server', file);
         })
     );
-    const { database, light } = partitionTestFiles();
+    const light = new Set(lightTestFiles());
 
-    assert.ok(!files.isDisjointFrom(new Set(database)), 'database');
-    assert.ok(!files.isDisjointFrom(new Set(light)), 'light');
+    assert.ok(!files.isSubsetOf(light), 'database');
+    assert.ok(!files.isDisjointFrom(light), 'light');
   });
 
   test('main saves the Ollama models the smoke stack pulls', () => {

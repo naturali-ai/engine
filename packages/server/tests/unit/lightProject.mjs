@@ -98,23 +98,23 @@ export const createDatabasePath = () => {
   };
 };
 
+/** Jest's naming rule, over the tree its `roots` covers. */
 export const listTestFiles = () => {
-  const root = path.join(UNIT, 'tests');
   return fs
-    .readdirSync(root, { recursive: true })
+    .readdirSync(UNIT, { recursive: true })
     .filter((file) => {
-      return file.endsWith('.test.ts');
+      return /\.(?:test|spec)\.[jt]sx?$/.test(file);
     })
     .map((file) => {
-      return path.join(root, file);
+      return path.join(UNIT, file);
     })
     .sort();
 };
 
-/** Every test file, in the project it runs in. */
-export const partitionTestFiles = () => {
+/** The test files that need no database. Jest finds every other one itself. */
+export const lightTestFiles = () => {
   const databasePath = createDatabasePath();
-  return Object.groupBy(listTestFiles(), (file) => {
-    return databasePath({ file }) ? 'database' : 'light';
+  return listTestFiles().filter((file) => {
+    return !databasePath({ file });
   });
 };

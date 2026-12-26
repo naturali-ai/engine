@@ -1,4 +1,1 @@
-export declare const partitionTestFiles: () => {
-  light?: string[];
-  database?: string[];
-};
+export declare const lightTestFiles: () => string[];

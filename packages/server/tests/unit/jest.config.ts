@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { jestUnitConfig } from '@ttoss/config';
 
-import { partitionTestFiles } from './lightProject.mjs';
+import { lightTestFiles } from './lightProject.mjs';
 
 const base = jestUnitConfig({
   // pdf.ts uses unpdf (ESM-only dynamic imports) that can't run in Jest's CJS VM context.
@@ -55,19 +55,14 @@ const shared = {
   transformIgnorePatterns: base.transformIgnorePatterns,
 };
 
-const testFiles = partitionTestFiles();
+const lightFiles = lightTestFiles().map((file) => {
+  return path.relative(import.meta.dirname, file);
+});
 
-const testMatch = (args: { files: string[] | undefined }) => {
-  return (args.files ?? []).map((file) => {
-    return `<rootDir>/${path.relative(import.meta.dirname, file)}`;
-  });
-};
-
-/** Also what `stryker.config.mjs` runs its lib tests in. */
+/** The database setup, with no choice of files: `stryker.config.mjs` makes its own. */
 export const database = {
   ...shared,
   displayName: 'database',
-  testMatch: testMatch({ files: testFiles.database }),
   // One PostgreSQL for the whole run, with a pre-built schema every test file
   // clones. See `testDatabase.ts`.
   globalSetup: '<rootDir>/globalSetup.ts',
@@ -78,12 +73,25 @@ export const database = {
   ],
 };
 
+/** Jest finds these files itself, so one the light list misses still runs. */
+const databaseProject = {
+  ...database,
+  testPathIgnorePatterns: [
+    '/node_modules/',
+    ...lightFiles.map((file) => {
+      return `<rootDir>/${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`;
+    }),
+  ],
+};
+
 const light = {
   ...shared,
   displayName: 'light',
-  testMatch: testMatch({ files: testFiles.light }),
+  testMatch: lightFiles.map((file) => {
+    return `<rootDir>/${file}`;
+  }),
   resolver: '<rootDir>/lightResolver.mjs',
   setupFilesAfterEnv: ['<rootDir>/setupEachFile.ts'],
 };
 
-export default { ...base, projects: [database, light] };
+export default { ...base, projects: [databaseProject, light] };
