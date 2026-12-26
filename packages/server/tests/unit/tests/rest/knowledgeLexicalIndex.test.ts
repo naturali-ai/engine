@@ -1,5 +1,6 @@
 import { db } from 'src/db';
 
+import { copyDocument } from '../../fixtures/documentCopies';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 /**
@@ -9,6 +10,8 @@ import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
  * same rows, by re-tokenizing every chunk of every project, so only the plan
  * shows it: this captures the SQL a search runs and explains it with
  * sequential scans priced out, the state a large corpus puts the planner in.
+ * The project holds many other chunks, so reading them all by document and
+ * tokenizing each is not the cheaper way.
  */
 const TOKEN = 'QWRT-5512';
 
@@ -47,6 +50,14 @@ describe('POST /api/v1/knowledge/search — lexical index', () => {
         path: '/lexical/part.txt',
       });
     expect(document.status).toBe(201);
+
+    const other = await asAdmin().post('/api/v1/documents').send({
+      project_id: projectId,
+      content: 'Another part ships from the inland warehouse.',
+      path: '/lexical/other.txt',
+    });
+    expect(other.status).toBe(201);
+    await copyDocument({ path: '/lexical/other.txt', copies: 1000 });
   });
 
   test('the lexical chunk query is one the GIN index answers', async () => {
