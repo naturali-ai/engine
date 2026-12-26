@@ -21,6 +21,11 @@ import { Document } from './Document';
       fields: ['public_id'],
     },
     {
+      // A search reaches chunks through the documents it selects.
+      name: 'document_chunks_document_id_idx',
+      fields: ['document_id'],
+    },
+    {
       // Without it a semantic search scans every vector in scope: the read
       // pattern is only ever `ORDER BY embedding <=> $query LIMIT n`.
       // Cosine, because that is the operator both search paths order on.
