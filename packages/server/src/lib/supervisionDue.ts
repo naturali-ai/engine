@@ -79,13 +79,16 @@ export const findDue = async (args: { limit: number }): Promise<Due[]> => {
        SELECT id, next_wake_at AS since FROM supervisions
         WHERE closed_at IS NULL AND next_wake_at <= statement_timestamp()
        UNION ALL
-       SELECT supervision.id, stop.last_release
-         FROM supervisions supervision CROSS JOIN LATERAL (
-           SELECT max(released_at) AS last_release,
-                  bool_and(released_at IS NOT NULL) AS over
-             FROM action_stops WHERE project_id = supervision.project_id
-         ) stop
-        WHERE supervision.closed_at IS NULL AND supervision.held AND stop.over
+       SELECT supervision.id, stopped.last_release
+         FROM (
+           SELECT project_id, max(released_at) AS last_release
+             FROM action_stops WHERE project_id IN (
+               SELECT project_id FROM supervisions
+                WHERE closed_at IS NULL AND held
+             )
+            GROUP BY project_id HAVING bool_and(released_at IS NOT NULL)
+         ) stopped JOIN supervisions supervision USING (project_id)
+        WHERE supervision.closed_at IS NULL AND supervision.held
        UNION ALL
        SELECT behind.id, GREATEST(stream.moved_at, behind.last_evaluated_at)
          FROM observation_streams stream CROSS JOIN LATERAL (
