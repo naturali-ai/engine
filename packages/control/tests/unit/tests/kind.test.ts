@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import {
   authorize,
   canonicalJson,
@@ -32,6 +35,32 @@ const found = (kind: JsonValue) => {
     return { code, at };
   });
 };
+
+describe('the published kinds', () => {
+  // Any status but `WAIT` in the state of a review ends the call to a person.
+  test.each(fs.readdirSync(path.join(__dirname, '../../../conformance/kinds')))(
+    '%s calls a person until the review ends',
+    (file) => {
+      const { machine } = accepted(readJson(`kinds/${file}`));
+      const ended = Object.entries(machine.states).flatMap(([name, { on }]) => {
+        const staying = Object.values({ ...machine.default, ...on })
+          .flatMap(({ on_missing, rows }) => {
+            return on_missing ? [on_missing, ...rows] : rows;
+          })
+          .filter(({ to = name }) => {
+            return to === name;
+          });
+        const isReview = staying.some(({ reason }) => {
+          return reason === 'in_review';
+        });
+        return staying.filter(({ status }) => {
+          return isReview && status !== 'WAIT';
+        });
+      });
+      expect(ended).toEqual([]);
+    }
+  );
+});
 
 describe('validateKind', () => {
   test.each(['restock', 'four-eyes'])('accepts %s', (name) => {
