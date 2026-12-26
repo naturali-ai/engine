@@ -22,6 +22,11 @@ Fix the class, not the instance:
 4. When the structural fix is out of the change's scope, land the patch and
    file the structural fix as its own task, linked to it.
 
+## Refactoring
+
+A refactor follows the same rule: change every site that has the pattern, or
+file a task naming the sites left.
+
 ## Definition of done
 
 From the package root (`packages/server`, etc.), all must pass:
