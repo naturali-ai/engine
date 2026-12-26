@@ -1158,7 +1158,7 @@ export const ERROR_CODES = {
   SUPERVISION_BUSY: {
     httpStatus: 409,
     description:
-      'Another event of the supervision, or a stop of the project, is being written. Nothing was recorded. `meta.retry_after_ms` says when to send the same event again.',
+      'Another event of the supervision, or a stop or a pause of the project, is being written. Nothing was recorded. `meta.retry_after_ms` says when to send the same event again.',
   },
   SUPERVISION_CLOCK_REGRESSED: {
     httpStatus: 409,

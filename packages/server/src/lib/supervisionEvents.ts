@@ -60,7 +60,7 @@ const HOST: Sender = {
 const busy = (): DomainError => {
   return new DomainError(
     'SUPERVISION_BUSY',
-    'Another event of the supervision is being decided, or a stop is being made.',
+    'Another event of the supervision is being decided, or a stop or a pause is being made.',
     { retry_after_ms: RETRY_AFTER_MS }
   );
 };

@@ -94,7 +94,7 @@ curl -X POST https://api.example.com/api/v1/observations \
 
 The readings of one `subject` and `name` by one observer form a **stream**, ordered by `stream_seq`. They are recorded in the order they were measured: an `observed_at` before the one of the last reading that stands is `409 OBSERVATION_OUT_OF_ORDER`, and two of the same instant are both kept, in the order they arrived. A [withdrawn](#withdrawing) reading does not stand, and orders nothing. Two observers never share a stream, so one never delays the other and their readings can be compared.
 
-`observed_at` may be at most 5 seconds after the server's clock (`400 OBSERVATION_FUTURE`). It is the time of measuring, not of sending: a reading that waited in a queue keeps its own.
+`observed_at` may be at most 5 seconds after the server's clock (`400 OBSERVATION_FUTURE`). It is the time of measuring, not of sending: a reading that waited in a queue keeps its own, and one from a clock ahead takes the time it was recorded.
 
 ### Values
 

@@ -12,6 +12,7 @@ import {
 } from './orchestrationRunActions';
 import { clearRunPause, PAUSABLE_RUN_STATUSES } from './orchestrationRunPause';
 import { kickPlaybookWorker } from './playbookWorker';
+import { lockActions, writeInProject } from './projectHold';
 import { readPauseReason } from './projectPause';
 import { getProjectOrThrow, mapProject } from './projects';
 import { pauseTask, resumeTask } from './tasksPauseActions';
@@ -139,7 +140,8 @@ export const pauseProject = async (args: {
   const project = await getProjectOrThrow(args.id);
   const projectId = project.id as number;
 
-  const claimed = await db.sequelize.transaction(async (transaction) => {
+  const write = async (transaction: Transaction) => {
+    await lockActions({ projectId, transaction });
     const [updated] = await db.Project.update(
       { pausedAt: new Date(), pauseReason: reason },
       { where: { id: projectId, pausedAt: null }, transaction }
@@ -154,6 +156,11 @@ export const pauseProject = async (args: {
       });
     }
     return updated > 0;
+  };
+  const claimed = await writeInProject({
+    projectId,
+    projectPublicId: args.id,
+    write,
   });
   if (!claimed) {
     log('pauseProject: id=%s already paused', args.id);

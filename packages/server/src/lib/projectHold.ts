@@ -1,6 +1,6 @@
 import { db } from '../db';
 import { notFound } from '../errors';
-import { tryShareForTransaction } from './advisoryLocks';
+import { lockForTransaction, tryShareForTransaction } from './advisoryLocks';
 import type { Transaction } from './dbTransaction';
 
 export type ProjectRef = { projectId: number; projectPublicId: string };
@@ -45,5 +45,22 @@ export const writeInProject = async <T>(
     });
     if (!held) throw notFound({ noun: 'Project', id: projectPublicId });
     return write(transaction);
+  });
+};
+
+/**
+ * For whoever stops or pauses a project: waits for each decision of a
+ * supervision under way, and lets none begin until the transaction ends.
+ */
+export const lockActions = async (args: {
+  projectId: number;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { projectId, transaction } = args;
+  await lockForTransaction({
+    sequelize: db.sequelize,
+    transaction,
+    namespace: 'actionStop',
+    id: projectId,
   });
 };

@@ -19,6 +19,31 @@ export const conformanceKind = (name: string): JsonObject => {
   return JSON.parse(fs.readFileSync(path.join(KINDS, `${name}.json`), 'utf-8'));
 };
 
+type Named = { type: string; id: string };
+
+/** A shelf that restocks below 5, by what `meters` say. */
+export const restockConfig = (args: {
+  subject: string;
+  meters?: Named[];
+  person: Named;
+}): JsonObject => {
+  const { subject, meters, person } = args;
+  return {
+    subject,
+    min: 5,
+    restock_level: 10,
+    target: 20,
+    lead_time: 3600,
+    max_silence: 600,
+    roles: {
+      meter: meters ?? [{ type: 'service', id: 'meter' }],
+      buyer: [{ type: 'service', id: 'buyer' }],
+      reviewer: [person],
+      provisioner: [person],
+    },
+  };
+};
+
 /** One thing that happens on a path, and what is then decided. */
 export type Step = {
   observes?: { stream_id: string; ago: number; value: JsonObject };

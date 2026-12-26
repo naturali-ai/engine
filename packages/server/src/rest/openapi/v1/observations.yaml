@@ -392,7 +392,9 @@ components:
         observed_at:
           type: string
           format: date-time
-          description: When it was measured, by the observer's clock.
+          description: >-
+            When it was measured, by the observer's clock, or when it was
+            recorded if that clock is ahead.
         recorded_at:
           type: string
           format: date-time

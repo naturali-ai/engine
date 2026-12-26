@@ -211,7 +211,7 @@ It answers the record: `record.record.decision` has the `status` and the `reason
 - **Retrying is safe.** The same `event.id` with the same request answers the decision already recorded, with `replayed: true`. With another request, or from another credential, it is `409 SUPERVISION_EVENT_REUSED`.
 - **A `200` is a decision, not a yes.** From the deadline of the state on, the deadline decides, unless evidence confirms first, and your event does not count; only `close` still does. Read the `status` and the `reason`. Nothing is queued: to ask again, after a `HELD` or a kind that is busy with something else, send an event with a new `id`.
 - **Nobody decides on what already changed.** `expected_generation` is the `generation` you read. If the state or the memory changed after it, the event is `409 SUPERVISION_STALE`; decisions that changed neither do not count.
-- **Nobody waits.** One event is decided at a time. While another is, or while a [stop](#stopping-every-action) is being made, yours is `409 SUPERVISION_BUSY`: send the same one after `meta.retry_after_ms`.
+- **Nobody waits.** One event is decided at a time. While another is, or while a [stop](#stopping-every-action) or a pause is being made, yours is `409 SUPERVISION_BUSY`: send the same one after `meta.retry_after_ms`.
 - **What cannot be decided is recorded.** When the data makes the rule impossible to evaluate, the decision is `CONTROL_INVALID` with its `reason`, and the state and the memory stay as they were.
 
 No refusal leaves a record.
@@ -228,7 +228,7 @@ A kind with an event of class `clock` decides on its own. The server sends that 
 | --- | --- |
 | `next_wake_at` came: it was just created, a deadline passed, or something recorded expired | `due`, the time it was for |
 | An observation was recorded, or withdrawn, under a subject and name the kind reads | `streams`, the first of those that moved |
-| The last stop was released, and it had held what the clock would do | `released` |
+| The last stop was released, or the project resumed, and it had held what the clock would do | `released` |
 
 - **Nothing is lost.** Each is a state of the supervision and not a message, so it lasts until the clock decides. A server that stops, a wake that fails and an event of a person in between all leave it there, and several servers record one decision.
 - **It does not repeat what failed.** After a `CONTROL_INVALID` it decides again when one of these happens, not before.
@@ -270,7 +270,7 @@ curl "https://api.example.com/api/v1/supervisions?project_id=$PROJECT_ID&pending
 </TabItem>
 </Tabs>
 
-`pending_action` is there only while the action may still be done. It goes when the effect is confirmed, a person settles it, the supervision changes state, `until` passes, or a [stop](#stopping-every-action) is made after it was decided, and releasing the stop brings none back.
+`pending_action` is there only while the action may still be done. It goes when the effect is confirmed, a person settles it, the supervision changes state, `until` passes, or a [stop](#stopping-every-action) is made after it was decided, and releasing the stop brings none back. A [pause of the project](./projects.md#pausing-a-project) hides it, and the resume shows it again if it may still be done.
 
 1. Read the supervision right before you write, and do only what `pending_action` says.
 2. Start only what you end before `until`: give the write a time limit, and leave a margin for the difference between your clock and the server's. After `until` a person may settle it, and another action may follow.
@@ -287,7 +287,7 @@ To settle is to send, as a person, the event the kind declares for it, with `inp
 | --- | --- | --- |
 | A decision with the status `REVIEW` | That decision | It changes state or what is open, or decides anything but `WAIT`, `HELD` or `CONTROL_INVALID` |
 | The clock can decide nothing from the data (`CONTROL_INVALID`) | The first time in a row | The clock decides again |
-| A stop holds what the clock would do (`HELD`) | The first time in a row | The clock decides again, once the stop is released |
+| A stop, or a pause of the project, holds what the clock would do (`HELD`) | The first time in a row | The clock decides again, once the stop is released or the project resumes |
 
 When more than one holds, `needs_person` gives the review. To keep calling until a person answers, a kind leads its `REVIEW` to a state where the clock answers `WAIT`; another status there ends the call. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer. A kind that calls people by another status than `REVIEW` is not listed here.
 
@@ -298,6 +298,8 @@ An event of `type` `close` ends a supervision, sent by a provisioner. It is a re
 ### Stopping every action
 
 [`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) stops every new action of the project. Once it answers, no decision acts: what would have is recorded as `HELD`, with the stop. Supervisions keep deciding, so deadlines still run out and people are still called. An action already decided leaves `pending_action` for good, and stays open until it is confirmed or settled, even past its deadline. What an executor already started is not undone.
+
+[Pausing the project](./projects.md#pausing-a-project) holds every new action the same way, and the record names the project as its `stop`. Use the pause for work that is to go on later, and the stop when an action already decided must not be done.
 
 Several stops may be active, and one is enough to hold. Anyone with the permission stops; only a principal of `kind` `human` [releases](/docs/api/supervisions/release-action-stop) one (`403 SUPERVISION_ROLE_FORBIDDEN`).
 
@@ -366,19 +368,19 @@ There is no route that deletes a supervision, a record, a kind or a stop. Deleti
 | --- | --- | --- |
 | `SUPERVISION_CLOCK_INTERVAL_MS` | `5000` | How often a process looks for supervisions to wake, at most 500 a time. A look that takes longer delays the next, by a minute at most |
 | `SUPERVISION_CLOCK_WORKERS` | Half of `DATABASE_POOL_MAX` | How many a process decides at once. At most 4 are of one project, and projects take turns. Keep it below `DATABASE_POOL_MAX`, or requests may find no connection |
-| `SUPERVISION_CLOCK_DISABLED` | unset | `true` keeps this process from looking. At least one API process must |
+| `SUPERVISION_CLOCK_DISABLED` | unset | `true` keeps this process from looking, and it says so once, with `"disabled":true`. At least one API process must look |
 
 Each process that looks prints one line a minute to standard output, or one a look if they are rarer:
 
 ```json
-{"event":"supervision_clock","woken":12,"failed":0,"slowest_ms":9,"waiting":0,"most_late_ms":3100}
+{"event":"supervision_clock","woken":12,"failed":0,"slowest_ms":9,"waiting":0,"due":12,"most_late_ms":3100}
 ```
 
 | Alarm on | It means |
 | --- | --- |
 | No such line for some minutes, or some looks if they are rarer | Nothing wakes, or the database does not answer. Raise it outside the server, so that it does not stop with it |
-| `failed` above 0 | Supervisions the clock could not decide, or gave up after a minute without an answer from the database; standard error names the first ten since the last line, with the reason |
-| `most_late_ms` or `waiting` that stays high | What is due is not decided: there is more than the processes decide, or the same ones fail each time. `most_late_ms` is of the 500 looked at |
+| `failed` above 0 | Searches that failed, and supervisions the clock could not decide, or gave up after a minute without an answer from the database; standard error has the first ten since the last line, with the reason |
+| `due`, `most_late_ms` or `waiting` that stays high | What is due is not decided: there is more than the processes decide, or the same ones fail each time. What a pause held counts as late from its last decision |
 | `slowest_ms` above 500 | The search itself is slow |
 
 ## Access Rules

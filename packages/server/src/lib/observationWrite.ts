@@ -129,21 +129,23 @@ const lastStanding = async (args: {
   });
 };
 
-const assertInTime = (args: {
+/** When it was measured: never after it arrived, however the clocks differ. */
+const measuredAt = (args: {
   content: ObservationContent;
   last: ObservationRow | null;
   now: Date;
-}): void => {
+}): Date => {
   const { last, now } = args;
-  const observedAt = Date.parse(args.content.observed_at);
-  if (observedAt > now.getTime() + CLOCK_TOLERANCE_MS) {
+  const said = Date.parse(args.content.observed_at);
+  if (said > now.getTime() + CLOCK_TOLERANCE_MS) {
     throw new DomainError(
       'OBSERVATION_FUTURE',
       'observed_at is after the time it reached the server.',
       { now: now.toISOString() }
     );
   }
-  if (last && observedAt < last.observedAt.getTime()) {
+  const observedAt = new Date(Math.min(said, now.getTime()));
+  if (last && observedAt < last.observedAt) {
     throw new DomainError(
       'OBSERVATION_OUT_OF_ORDER',
       'A later reading of this subject and name is recorded, and not withdrawn.',
@@ -153,6 +155,7 @@ const assertInTime = (args: {
       }
     );
   }
+  return observedAt;
 };
 
 /** The id of the reading a withdrawal names: the last that stands. */
@@ -180,9 +183,15 @@ const withdrawnId = async (
 };
 
 const insert = async (
-  args: Within & { stream: StreamRow; withdrawsId: string | null; now: Date }
+  args: Within & {
+    stream: StreamRow;
+    withdrawsId: string | null;
+    observedAt: Date;
+    now: Date;
+  }
 ): Promise<ObservationRow> => {
-  const { stream, content, observer, withdrawsId, now, transaction } = args;
+  const { stream, content, observer, withdrawsId, transaction } = args;
+  const { observedAt, now } = args;
   const publicId = generatePublicId(PUBLIC_ID_PREFIXES.observation);
   const streamSeq = stream.lastSeq + 1;
   const valueSalt = randomBytes(16);
@@ -202,11 +211,12 @@ const insert = async (
           observation_id: publicId,
           stream_id: stream.publicId,
           stream_seq: streamSeq,
+          observed_at: observedAt.toISOString(),
           recorded_at: now.toISOString(),
         },
         salt: valueSalt,
       }),
-      observedAt: new Date(content.observed_at),
+      observedAt,
       recordedAt: now,
       validUntil: content.valid_until && new Date(content.valid_until),
       causation: content.causation,
@@ -268,9 +278,15 @@ const attempt = (args: Write): Promise<Recorded> => {
     const stream = await streamOf(within);
     const last = await lastStanding({ stream, transaction });
     const now = await databaseNow(transaction);
-    assertInTime({ content: args.content, last, now });
+    const observedAt = measuredAt({ content: args.content, last, now });
     const withdrawsId = await withdrawnId({ ...within, last });
-    const row = await insert({ ...within, stream, withdrawsId, now });
+    const row = await insert({
+      ...within,
+      stream,
+      withdrawsId,
+      observedAt,
+      now,
+    });
     await announce({ row, transaction });
     log(
       'recordObservation: recorded id=%s seq=%d',
