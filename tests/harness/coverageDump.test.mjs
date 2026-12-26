@@ -5,11 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
-import jestConfig from '../../packages/server/tests/unit/jest.config.ts';
 import {
   readCoverageDumps,
   writeCoverageDump,
-} from '../../scripts/coverageDump.mjs';
+} from '../../.github/scripts/coverageDump.mjs';
+import jestConfig from '../../packages/server/tests/unit/jest.config.ts';
 
 /**
  * Each server test file writes its coverage counters to disk, and no coverage
@@ -45,7 +45,6 @@ const runSample = ({ name, env }) => {
     rootDir: path.join(SERVER, 'tests/unit'),
     coverageDirectory: out,
     coverageReporters: ['json'],
-    coverageThreshold: undefined,
     projects: undefined,
     globalSetup: undefined,
     globalTeardown: undefined,

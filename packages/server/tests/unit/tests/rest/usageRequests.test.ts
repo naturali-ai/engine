@@ -5,8 +5,11 @@ import {
   resetRequestCounters,
   resolveInstanceId,
 } from 'src/lib/usageRequests';
+import { startUsageRequestScheduler } from 'src/lib/usageRequestScheduler';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { pollUntil } from '../../fixtures/poll';
+import { sweepAtStart } from '../../fixtures/schedulerStart';
 import {
   authenticatedTestClient,
   testClient,
@@ -95,6 +98,21 @@ describe('Usage — API-request metering', () => {
     // Exactly the three requests that arrived before the flush; the read-back
     // request below lands in the next (unflushed) window.
     expect(Number(comp!.quantity)).toBe(3);
+  });
+
+  test('the scheduler flushes the open window when it starts', async () => {
+    resetRequestCounters();
+    const before = await apiRequestMeters();
+
+    sweepAtStart({ start: startUsageRequestScheduler, now: new Date() });
+
+    const after = await pollUntil({
+      read: apiRequestMeters,
+      done: (events) => {
+        return events.length > before.length;
+      },
+    });
+    expect(after).toHaveLength(before.length + 1);
   });
 
   // `debug` is off in production, so a lost write is reported where an operator

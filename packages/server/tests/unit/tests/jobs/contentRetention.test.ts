@@ -3,7 +3,10 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { sweepExpiredTraceContent } from 'src/lib/contentRetention';
+import { startContentRetentionScheduler } from 'src/lib/contentRetentionScheduler';
 
+import { pollUntil } from '../../fixtures/poll';
+import { sweepAtStart } from '../../fixtures/schedulerStart';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -191,6 +194,25 @@ describe('Trace content retention sweep', () => {
       // The objects, not just a pointer: a purge that leaves them is a fake
       // erasure.
       expect(await stepObjectCount(traceId)).toBe(0);
+    });
+
+    test('purges it when the scheduler starts', async () => {
+      const { traceId } = await turn({ agentId: await createProject(30) });
+
+      sweepAtStart({
+        start: startContentRetentionScheduler,
+        now: daysAhead(31),
+      });
+
+      const trace = await pollUntil({
+        read: () => {
+          return getTrace(traceId);
+        },
+        done: (read) => {
+          return read.content_redacted_at !== null;
+        },
+      });
+      expect(trace.content_redacted_by_principal_id).toBe('retention_sweep');
     });
 
     test('clears generation content but keeps the billing skeleton', async () => {

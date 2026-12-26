@@ -235,17 +235,14 @@ jobs:
           restore-keys: |
             jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-
 
-      # `--coverageThreshold={}` disables the gate *per shard*: no shard sees
-      # more than its slice of the source, so every one of them would fail it.
-      # The thresholds are enforced once over the merged coverage, in
-      # `server-coverage`.
+      # No shard sees more than its slice of the source, so the bar is judged
+      # once, over what they all covered, in `server-coverage`.
       - name: Run tests
         run: >
           pnpm --filter @naturali/engine-server exec jest --config tests/unit/jest.config.ts
           --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           --cacheDirectory=${{ runner.temp }}/jest-cache
           --coverageReporters=none
-          --coverageThreshold={}
           --json --outputFile=tests/unit/coverage/test-report.json
         env:
           COVERAGE_DUMP_DIR: ${{ github.workspace }}/packages/server/tests/unit/coverage/dumps
@@ -322,17 +319,8 @@ jobs:
           pattern: coverage-shard-*
           path: coverage-shards
 
-      # The thresholds come from jest.config.ts, never a copy of it.
-      - name: Resolve Jest config
-        working-directory: packages/server
-        run: pnpm exec jest --config tests/unit/jest.config.ts --showConfig > "$RUNNER_TEMP/jest-config.json"
-
-      - name: Enforce coverage thresholds
-        run: >
-          node scripts/mergeCoverage.mjs
-          --config "$RUNNER_TEMP/jest-config.json"
-          --cwd packages/server
-          coverage-shards/*/dumps
+      - name: Enforce the coverage bar
+        run: node .github/scripts/mergeCoverage.mjs coverage-shards/*/dumps
 
   knowledge-eval:
     name: Knowledge Retrieval Eval

@@ -2,7 +2,7 @@
 // `COVERAGE_DUMP_DIR` when the variable is set, in place of handing Jest the map.
 import { TestEnvironment } from 'jest-environment-node';
 
-import { writeCoverageDump } from '../../../../scripts/coverageDump.mjs';
+import { writeCoverageDump } from '../../../../.github/scripts/coverageDump.mjs';
 
 export default class CoverageEnvironment extends TestEnvironment {
   // After every `afterAll` and before Jest copies the map to its parent.
