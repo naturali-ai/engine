@@ -1,3 +1,5 @@
+import type { JsonObject } from 'src/index';
+
 import {
   APART,
   composedAdmission,
@@ -138,38 +140,55 @@ describe('every port admits an action', () => {
     ],
   });
 
+  /** A round that asks to read and write, and what each port answers in it. */
+  const roundOf = (answers: Record<string, JsonObject>) => {
+    const { kind, config } = composedAdmission();
+    const input = { target: 't', allow: ['read', 'write'] };
+    const event = sent('open', input, 'a');
+    const opened = start({ kind, config });
+    const asked = run({ kind, supervision: opened, event, now: at(1) });
+    const readings = ['tests', 'manual', 'operation'].map((port) => {
+      return reading({
+        recorded_at: at(2),
+        stream_id: port,
+        subject: 'plan:1',
+        name: `port.${port}`,
+        value: { status: 'OK', allow: input.allow, ...answers[port] },
+        causation: `supervision:sup_1:${asked.supervision.memory.open_action}`,
+      });
+    });
+    const { supervision } = run({
+      kind,
+      supervision: asked.supervision,
+      readings,
+      now: at(2),
+    });
+    return run({ kind, supervision, readings, now: at(2) });
+  };
+
   test.each(['tests', 'manual', 'operation'])(
     'allows no more than %s does',
     (strict) => {
-      const { kind, config } = composedAdmission();
-      const allow = ['read', 'write'];
-      const event = sent('open', { target: 't', allow }, 'a');
-      const supervision = start({ kind, config });
-      const { supervision: asked } = run({
-        kind,
-        supervision,
-        event,
-        now: at(1),
-      });
-      const readings = ['tests', 'manual', 'operation'].map((port) => {
-        return reading({
-          recorded_at: at(2),
-          stream_id: port,
-          subject: 'plan:1',
-          name: `port.${port}`,
-          value: { status: 'OK', allow: port === strict ? ['read'] : allow },
-          causation: `supervision:sup_1:${asked.memory.open_action}`,
-        });
-      });
-      const answers = run({ kind, supervision: asked, readings, now: at(2) });
-      const ended = run({
-        kind,
-        supervision: answers.supervision,
-        readings,
-        now: at(2),
-      });
+      const ended = roundOf({ [strict]: { allow: ['read'] } });
       expect(decided(ended).reason).toBe('eligible');
       expect(ended.supervision.memory.allowed).toEqual(['read']);
     }
   );
+
+  test.each([
+    ['port_review', { tests: { status: 'REVIEW' } }],
+    ['port_blocked', { tests: { status: 'BLOCKED' } }],
+    ['port_unknown', { tests: { status: 'odd' } }],
+    ['port_review', { tests: { allow: ['read', 'delete'] } }],
+    [
+      'nothing_in_common',
+      { tests: { allow: ['read'] }, manual: { allow: ['write'] } },
+    ],
+    ['eligible', {}],
+  ])('the round ends by %s to %j', (reason, answers) => {
+    expect(decided(roundOf(answers))).toMatchObject({
+      reason,
+      state_to: 'idle',
+    });
+  });
 });
