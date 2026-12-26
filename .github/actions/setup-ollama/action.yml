@@ -1,5 +1,5 @@
 name: Setup Ollama
-description: Cache Ollama models and ensure the Ollama Docker image is available.
+description: Cache the models of the Ollama version the compose stacks run.
 
 # No buildx builder here: the compose stacks build with the daemon's own
 # `docker` driver, which writes images straight into the image store. A
@@ -9,15 +9,17 @@ description: Cache Ollama models and ensure the Ollama Docker image is available
 runs:
   using: composite
   steps:
+    # `docker-compose.ollama.yml` holds the version; compose pulls the image.
+    - name: Read the Ollama version
+      id: ollama
+      shell: bash
+      run: |
+        version=$(sed -n 's/^ *image: ollama\/ollama://p' tests/docker-compose.ollama.yml)
+        test -n "$version"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
     - name: Cache Ollama models
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
         path: ~/.ollama/models
-        key: ollama-models
-
-    - name: Ensure Ollama Docker image is available
-      shell: bash
-      run: |
-        if ! docker image inspect ollama/ollama:0.20.6 &>/dev/null; then
-          docker pull ollama/ollama:0.20.6
-        fi
+        key: ollama-models-${{ steps.ollama.outputs.version }}
