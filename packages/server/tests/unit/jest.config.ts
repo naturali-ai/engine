@@ -32,6 +32,8 @@ export default jestUnitConfig({
   // clones. See `testDatabase.ts`.
   globalSetup: '<rootDir>/globalSetup.ts',
   globalTeardown: '<rootDir>/globalTeardown.ts',
+  // Writes coverage to disk where CI asks for it (`COVERAGE_DUMP_DIR`).
+  testEnvironment: '<rootDir>/coverageEnvironment.mjs',
   // CI's `--shard` split, balanced by recorded file duration.
   testSequencer: '<rootDir>/durationSequencer.mjs',
   setupFiles: ['<rootDir>/setupTests.ts'],

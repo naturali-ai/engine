@@ -199,9 +199,11 @@ jobs:
           pnpm --filter @naturali/engine-server exec jest --projects tests/unit
           --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           --cacheDirectory=${{ runner.temp }}/jest-cache
-          --coverageReporters=json
+          --coverageReporters=none
           --coverageThreshold={}
           --json --outputFile=tests/unit/coverage/test-report.json
+        env:
+          COVERAGE_DUMP_DIR: ${{ github.workspace }}/packages/server/tests/unit/coverage/dumps
 
       # One shard saves, so a run writes one cache entry.
       - name: Save Jest transform cache
@@ -217,7 +219,7 @@ jobs:
         with:
           name: coverage-shard-${{ matrix.shard }}
           path: |
-            packages/server/tests/unit/coverage/coverage-final.json
+            packages/server/tests/unit/coverage/dumps
             packages/server/tests/unit/coverage/test-report.json
           retention-days: 1
 
@@ -268,8 +270,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # No `merge-multiple`: every shard's file is named `coverage-final.json`,
-      # so they need one directory each.
+      # No `merge-multiple`: the merge counts a directory per shard.
       - name: Download shard coverage
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -286,7 +287,7 @@ jobs:
           node scripts/mergeCoverage.mjs
           --config "$RUNNER_TEMP/jest-config.json"
           --cwd packages/server
-          coverage-shards/*/coverage-final.json
+          coverage-shards/*/dumps
 
   knowledge-eval:
     name: Knowledge Retrieval Eval
