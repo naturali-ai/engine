@@ -8,13 +8,13 @@ import { loadSupervision } from 'src/lib/supervisions';
 
 import { authenticatedTestClient } from '../testClient';
 
-/** A kind of the conformance kit, which any host decides the same way. */
 const KINDS = path.join(__dirname, '../../../../control/conformance/kinds');
 
 export const CONFORMANCE_KINDS = fs.readdirSync(KINDS).map((file) => {
   return path.basename(file, '.json');
 });
 
+/** A kind of the conformance kit, which any host decides the same way. */
 export const conformanceKind = (name: string): JsonObject => {
   return JSON.parse(fs.readFileSync(path.join(KINDS, `${name}.json`), 'utf-8'));
 };
