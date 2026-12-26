@@ -5,8 +5,16 @@ import type { Transaction } from './dbTransaction';
 
 export type ProjectRef = { projectId: number; projectPublicId: string };
 
-/** Longer than any pause between two statements of a client that is there. */
-const SILENCE_LIMIT = '30s';
+/**
+ * The first is longer than any pause of a client that is there. A statement cut
+ * in half by the network is no pause: there the database asks for the other end.
+ */
+const SILENCE = {
+  idle_in_transaction_session_timeout: '30s',
+  tcp_keepalives_idle: '30',
+  tcp_keepalives_interval: '10',
+  tcp_keepalives_count: '3',
+};
 
 /**
  * A write that holds off its project's deletion, or is refused by one under way:
@@ -27,7 +35,7 @@ export const writeInProject = async <T>(
       namespace: 'projectDeletion',
       id: projectId,
       settings: {
-        idle_in_transaction_session_timeout: SILENCE_LIMIT,
+        ...SILENCE,
         ...(lockWait && { lock_timeout: lockWait }),
       },
     });

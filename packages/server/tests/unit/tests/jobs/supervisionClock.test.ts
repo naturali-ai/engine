@@ -1,6 +1,8 @@
 import type { JsonObject, SupervisionRecord } from '@naturali/control';
 import { Client } from 'pg';
 import { db } from 'src/db';
+import type { Transaction } from 'src/lib/dbTransaction';
+import { writeInProject } from 'src/lib/projectHold';
 import {
   startSupervisionClock,
   stopSupervisionClock,
@@ -859,6 +861,19 @@ describe('the clock of supervisions', () => {
       await quiet();
       expect(await read(id)).toMatchObject({ state: 'ordered' });
     });
+  });
+
+  test('during a write the database asks whether its client is there', async () => {
+    const asks = async (transaction?: Transaction): Promise<string> => {
+      const [rows] = await db.sequelize.query(
+        `SELECT current_setting('tcp_keepalives_idle') AS idle`,
+        { transaction }
+      );
+      return (rows as { idle: string }[])[0].idle;
+    };
+    const project = { projectId: 1, projectPublicId: projectId };
+    expect(await writeInProject({ ...project, write: asks })).toBe('30');
+    expect(await asks()).not.toBe('30');
   });
 
   describe('a connection that ends in silence', () => {

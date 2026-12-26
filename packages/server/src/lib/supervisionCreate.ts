@@ -171,19 +171,13 @@ const insert = async (
     kindRow: KindRow;
     config: JsonObject;
     memory: JsonObject;
+    watches: Watch[];
     transaction: Transaction;
   }
 ): Promise<string> => {
-  const { projectId, kindRow, config, transaction } = args;
+  const { projectId, kindRow, config, watches, transaction } = args;
   const kind = kindRow.content as Kind;
-  const watches = watchesOf({ kind, config });
   const subject = String(config.subject);
-  assertSubjects([
-    subject,
-    ...watches.map((watch) => {
-      return watch.subject;
-    }),
-  ]);
   await assertReaders({ projectId, watches, transaction });
   const publicId = generatePublicId(PUBLIC_ID_PREFIXES.supervision);
   const createdAt = await databaseNow(transaction);
@@ -235,12 +229,20 @@ export const createSupervision = async (
   const kindRow = await findKind({ projectId, key, version });
   const kind = kindRow.content as Kind;
   const memory = await acceptConfig({ kind, config, creator });
+  const watches = watchesOf({ kind, config });
+  assertSubjects([
+    String(config.subject),
+    ...watches.map((watch) => {
+      return watch.subject;
+    }),
+  ]);
   try {
     const id = await writeInProject({
       projectId,
       projectPublicId,
       write: (transaction) => {
-        return insert({ projectId, kindRow, config, memory, transaction });
+        const accepted = { projectId, kindRow, config, memory, watches };
+        return insert({ ...accepted, transaction });
       },
     });
     return await getSupervision(id);
