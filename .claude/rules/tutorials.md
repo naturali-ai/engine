@@ -27,8 +27,9 @@ Validate every tutorial end-to-end against a live dev server via the CLI
   the next step reads.
 - Every step links at least one doc (`/docs/modules/<module>`, a subsection
   anchor, or a third-party doc). Link a concept once, where it is introduced.
-- The Ollama chat model is `qwen2.5:0.5b`, the only one CI pulls. A step
-  creating a local Ollama provider points to
+- The Ollama chat model is `qwen2.5:0.5b`, the only one the model
+  backends of `e2e-tests.md` serve. A step creating a local Ollama provider
+  points to
   [Connect Third-Party LLMs](/docs/tutorials/connect-third-party-llms).
 
 ## Read the spec first
