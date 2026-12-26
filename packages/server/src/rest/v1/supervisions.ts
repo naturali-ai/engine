@@ -10,6 +10,7 @@ import {
   stopActions,
 } from 'src/lib/actionStops';
 import { senderOf } from 'src/lib/identifiedPrincipal';
+import { rowSrn } from 'src/lib/srnNames';
 import { createSupervision } from 'src/lib/supervisionCreate';
 import { submitEvent } from 'src/lib/supervisionEvents';
 import {
@@ -25,9 +26,9 @@ import {
 } from 'src/lib/supervisionKinds';
 import { previewEvent } from 'src/lib/supervisionPreview';
 import {
+  getSupervision,
   listSupervisions,
   loadSupervision,
-  mapSupervision,
   supervisionNotFound,
 } from 'src/lib/supervisions';
 
@@ -151,34 +152,33 @@ const allowedSupervision = async (args: { ctx: Context; action: string }) => {
   requireAuth(ctx);
   const id = ctx.params.supervision_id;
   const row = await loadSupervision(id);
-  const supervision = mapSupervision(row);
   await requireAllowed({
     ctx,
     check: {
-      projectPublicId: supervision.project_id,
+      projectPublicId: row.project.publicId,
       action,
-      resource: supervision.srn,
+      resource: rowSrn({ type: 'supervision', row }),
     },
     notFound: supervisionNotFound(id),
   });
-  return { row, supervision };
+  return row;
 };
 
 supervisionsRouter.get(
   '/supervisions/:supervision_id',
   async (ctx: Context) => {
-    const { supervision } = await allowedSupervision({
+    const supervision = await allowedSupervision({
       ctx,
       action: 'supervisions:GetSupervision',
     });
-    ctx.body = supervision;
+    ctx.body = await getSupervision(supervision.publicId);
   }
 );
 
 supervisionsRouter.post(
   '/supervisions/:supervision_id/events',
   async (ctx: Context) => {
-    const { row } = await allowedSupervision({
+    const supervision = await allowedSupervision({
       ctx,
       action: 'supervisions:SubmitSupervisionEvent',
     });
@@ -188,7 +188,7 @@ supervisionsRouter.post(
       expected_generation: number;
     };
     ctx.body = await submitEvent({
-      supervision: row,
+      supervision,
       event: {
         id: body.event.id,
         type: body.event.type,
@@ -204,7 +204,7 @@ supervisionsRouter.post(
 supervisionsRouter.post(
   '/supervisions/:supervision_id/preview',
   async (ctx: Context) => {
-    const { row } = await allowedSupervision({
+    const supervision = await allowedSupervision({
       ctx,
       action: 'supervisions:PreviewSupervisionEvent',
     });
@@ -213,7 +213,7 @@ supervisionsRouter.post(
       event: { type: string; input?: JsonValue };
     };
     ctx.body = await previewEvent({
-      supervision: row,
+      supervision,
       event: {
         id: null,
         type: event.type,
@@ -243,12 +243,12 @@ const afterQuery = (ctx: Context): number | undefined => {
 supervisionsRouter.get(
   '/supervisions/:supervision_id/records',
   async (ctx: Context) => {
-    const { row } = await allowedSupervision({
+    const supervision = await allowedSupervision({
       ctx,
       action: 'supervisions:ListSupervisionRecords',
     });
     ctx.body = await listRecords({
-      supervision: row,
+      supervision,
       after: afterQuery(ctx),
       ...parsePagination(ctx),
     });
@@ -258,25 +258,25 @@ supervisionsRouter.get(
 supervisionsRouter.get(
   '/supervisions/:supervision_id/audit',
   async (ctx: Context) => {
-    const { row } = await allowedSupervision({
+    const supervision = await allowedSupervision({
       ctx,
       action: 'supervisions:AuditSupervision',
     });
-    ctx.body = await auditSupervision({ supervision: row });
+    ctx.body = await auditSupervision({ supervision });
   }
 );
 
 supervisionsRouter.get(
   '/supervisions/:supervision_id/export',
   async (ctx: Context) => {
-    const { row, supervision } = await allowedSupervision({
+    const supervision = await allowedSupervision({
       ctx,
       action: 'supervisions:ExportSupervision',
     });
     sendNdjson({
       ctx,
-      filename: `${supervision.id}.ndjson`,
-      lines: exportSupervision({ supervision: row, after: afterQuery(ctx) }),
+      filename: `${supervision.publicId}.ndjson`,
+      lines: exportSupervision({ supervision, after: afterQuery(ctx) }),
     });
   }
 );
