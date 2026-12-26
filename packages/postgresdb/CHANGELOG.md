@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.209.0](https://github.com/naturali-ai/engine/compare/v0.208.0...v0.209.0) (2026-12-26)
+
+### Bug Fixes
+
+* **server:** a corrected reading is recorded, a retried stop is one, and reads use indexes ([#2802](https://github.com/naturali-ai/engine/issues/2802)) ([249cc6f](https://github.com/naturali-ai/engine/commit/249cc6f26c57c3f246091332d323929e68dd5ad5))
+* **server:** an audit compares the supervision with its records, and a failed reading keeps the deadline ([#2803](https://github.com/naturali-ai/engine/issues/2803)) ([717f8c1](https://github.com/naturali-ai/engine/commit/717f8c1bd9b3345110c7e6e4616751aa9a7e4112))
+
+### Features
+
+* **server:** supervisions decide on their own when they are due ([#2773](https://github.com/naturali-ai/engine/issues/2773)) ([e01de06](https://github.com/naturali-ai/engine/commit/e01de06333a8e43bfe864a2250eaeeb3cabbd724))
+
 # [0.208.0](https://github.com/naturali-ai/engine/compare/v0.207.1...v0.208.0) (2026-12-25)
 
 ### Features
