@@ -1,0 +1,50 @@
+name: Turbo Cache
+
+# A PR cannot read the caches of a merge-queue run, only its own and `main`'s.
+# The queue run of a commit already executed its turbo tasks, so this saves
+# that run's cache on `main` without running them again.
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  turbo-cache:
+    name: Turbo Cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+
+    steps:
+      # A commit pushed past the queue has no such run, and saves nothing.
+      - name: Find the merge-queue run of this commit
+        id: queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/pr.yml/runs"
+          id=$(gh api "$runs?head_sha=$GITHUB_SHA&event=merge_group" --jq '.workflow_runs[0].id // empty')
+          if [ -z "$id" ]; then
+            echo "::warning::No merge-queue run of pr.yml for $GITHUB_SHA."
+          fi
+          echo "run-id=$id" >> "$GITHUB_OUTPUT"
+
+      - name: Download its turbo cache
+        if: steps.queue.outputs.run-id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: turbo-cache
+          run-id: ${{ steps.queue.outputs.run-id }}
+          github-token: ${{ github.token }}
+
+      - name: Unpack it
+        if: steps.queue.outputs.run-id != ''
+        run: tar -xf turbo-cache.tar
+
+      - name: Save it on main
+        if: steps.queue.outputs.run-id != ''
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-main-${{ github.sha }}
