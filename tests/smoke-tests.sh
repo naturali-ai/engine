@@ -4,10 +4,11 @@ set -e
 SERVER_URL="${SERVER_URL:-http://localhost:50477}"
 BASE_URL="$SERVER_URL"
 
-# In the compose stack this is the tool_choice shim, not Ollama directly. A
-# provider pinning `base_url` overrides the server's OLLAMA_BASE_URL, so it must
-# be routed here too or the client-tool step depends on what the model decides.
-OLLAMA_URL="${OLLAMA_URL:-http://ollama:11434}"
+# A provider pinning `base_url` overrides the server's OLLAMA_BASE_URL, so the
+# providers created here name the stack's model backend themselves.
+OLLAMA_URL="${OLLAMA_URL:-http://model-backend:11434}"
+# `stub` answers by rule, `ollama` is a real model (compose-test.sh).
+MODEL_BACKEND="${MODEL_BACKEND:-stub}"
 
 # ── CLI setup ─────────────────────────────────────────────────────────────────
 # Set env vars consumed by the CLI (no profile / config file needed)
@@ -3115,14 +3116,15 @@ if ! printf '%s\n' "$GEN_RESP" | jq -e '(.output.citations | type) == "array" an
   exit 1
 fi
 
-# 22. Verify the agent output contains the project name
-GEN_CONTENT=$(printf '%s\n' "$GEN_RESP" | jq -r '.output.content')
+# 22. Verify the agent answered in text: `tool_choice none` runs no tool, so the
+# answer cannot name a project.
+GEN_CONTENT=$(printf '%s\n' "$GEN_RESP" | jq -r '.output.content // empty')
 echo "Agent output: $GEN_CONTENT"
-if echo "$GEN_CONTENT" | grep -qi "smoke-test-project"; then
-  echo "Agent output contains project name: OK"
-else
-  echo "WARNING: Agent output may not contain the exact project name (LLM response varies), but generation completed successfully."
+if [ -z "$GEN_CONTENT" ]; then
+  echo "ERROR: the generation completed with an empty output" >&2
+  exit 1
 fi
+echo "Agent output is not empty: OK"
 
 # 22a2. Writable generation metadata: attach caller metadata after the
 # generation ran, then confirm it round-trips on get-generation.
@@ -3312,9 +3314,12 @@ fi
 
 if printf '%s\n' "$TOOL_OUTPUT_GEN_CONTENT" | grep -Fq 'smoke-test-project'; then
   echo "tool_output message content surfaced selected project name: OK"
+elif [ "$MODEL_BACKEND" = "ollama" ]; then
+  # A real model may paraphrase what it is told to repeat.
+  echo "tool_output message content reached the model: OK"
 else
-  echo "WARNING: tool_output generation output did not include exact project name (LLM response varies), but generation completed with non-empty output." >&2
-  echo "tool_output output: $TOOL_OUTPUT_GEN_CONTENT" >&2
+  echo "ERROR: the tool_output generation did not repeat the selected project name: $TOOL_OUTPUT_GEN_CONTENT" >&2
+  exit 1
 fi
 
 # 22f. Cleanup — delete project-detail tool
@@ -3367,42 +3372,45 @@ if [ "$GATED_ATTACHED" != "$GATED_GUARDRAIL_ID" ]; then
 fi
 echo "guardrail attach: OK"
 
-# Force the gated tool call; tool_choice=required makes the model call it, so the
-# require_decision guardrail opens a pending decision and the turn completes normally
-# (return-pending).
+# `tool_choice required` forces the gated call, so the require_decision guardrail
+# opens a pending decision and the turn completes normally (return-pending).
 echo "--- Running generation against the guardrail-gated tool ---"
-set +e
-$NATURALI_ENGINE_CLI create-agent-generation --wait true --agent-id "$GATED_AGENT_ID" \
-  --messages '[{"role":"user","content":"fetch the project"}]' >/dev/null 2>&1
-set -e
+GATED_GEN_RESP=$($NATURALI_ENGINE_CLI create-agent-generation --wait true --agent-id "$GATED_AGENT_ID" \
+  --messages '[{"role":"user","content":"fetch the project"}]' | sanitize_json)
+if [ "$(printf '%s\n' "$GATED_GEN_RESP" | jq -r '.status')" != "completed" ]; then
+  echo "ERROR: the guardrail-gated generation did not complete" >&2
+  printf '%s\n' "$GATED_GEN_RESP" >&2
+  exit 1
+fi
 
 echo "--- Listing pending tool-call approvals ---"
 GATED_APPROVAL_ID=$($NATURALI_ENGINE_CLI list-decisions \
   --project-id "$PROJECT_PUBLIC_ID" --status pending --source-type generation \
   | sanitize_json | jq -r '[.data[] | select(.proposed_action.tool_id == "'"$GATED_TOOL_ID"'")][0].id // empty')
 
-if [ -n "$GATED_APPROVAL_ID" ]; then
-  echo "Opened tool-call approval decision id: $GATED_APPROVAL_ID"
-  APPROVE_RESP=$($NATURALI_ENGINE_CLI answer-decision --decision-id "$GATED_APPROVAL_ID" \
-    --answers '[{"name":"approval","approved":true}]' | sanitize_json)
-  APPROVE_STATUS=$(printf '%s\n' "$APPROVE_RESP" | jq -r '.status')
-  APPROVE_ANSWER=$(printf '%s\n' "$APPROVE_RESP" | jq -r '.answers_by_name.approval.approved')
-  if [ "$APPROVE_STATUS" != "completed" ] || [ "$APPROVE_ANSWER" != "true" ]; then
-    echo "ERROR: Expected a completed, approved decision, got '$APPROVE_STATUS' / '$APPROVE_ANSWER'" >&2
-    exit 1
-  fi
-  APPROVE_SOURCE=$(printf '%s\n' "$APPROVE_RESP" | jq -r '.source.type')
-  if [ "$APPROVE_SOURCE" != "generation" ]; then
-    echo "ERROR: Expected decision source type 'generation', got '$APPROVE_SOURCE'" >&2
-    exit 1
-  fi
-  echo "Tool-call approval approved: OK"
-else
-  echo "WARNING: model did not call the gated tool (LLM response varies); skipping approve step." >&2
+if [ -z "$GATED_APPROVAL_ID" ]; then
+  echo "ERROR: the forced gated call opened no approval decision" >&2
+  printf '%s\n' "$GATED_GEN_RESP" >&2
+  exit 1
 fi
+echo "Opened tool-call approval decision id: $GATED_APPROVAL_ID"
+APPROVE_RESP=$($NATURALI_ENGINE_CLI answer-decision --decision-id "$GATED_APPROVAL_ID" \
+  --answers '[{"name":"approval","approved":true}]' | sanitize_json)
+APPROVE_STATUS=$(printf '%s\n' "$APPROVE_RESP" | jq -r '.status')
+APPROVE_ANSWER=$(printf '%s\n' "$APPROVE_RESP" | jq -r '.answers_by_name.approval.approved')
+if [ "$APPROVE_STATUS" != "completed" ] || [ "$APPROVE_ANSWER" != "true" ]; then
+  echo "ERROR: Expected a completed, approved decision, got '$APPROVE_STATUS' / '$APPROVE_ANSWER'" >&2
+  exit 1
+fi
+APPROVE_SOURCE=$(printf '%s\n' "$APPROVE_RESP" | jq -r '.source.type')
+if [ "$APPROVE_SOURCE" != "generation" ]; then
+  echo "ERROR: Expected decision source type 'generation', got '$APPROVE_SOURCE'" >&2
+  exit 1
+fi
+echo "Tool-call approval approved: OK"
 
-# Recurrences are a read-only rollup over the decisions' dedup_key chains. Whether a recurring group exists depends on the nondeterministic LLM
-# flow above, so assert the endpoint's envelope shape rather than a group count.
+# Recurrences are a read-only rollup over the decisions' dedup_key chains. One
+# decision forms no recurring group, so assert the envelope's shape.
 echo "--- Decision recurrences (read-only rollup) ---"
 RECURRENCES_RESP=$($NATURALI_ENGINE_CLI list-decision-recurrences \
   --project-id "$PROJECT_PUBLIC_ID" --min-count 2 | sanitize_json)
@@ -3516,9 +3524,8 @@ $NATURALI_ENGINE_CLI create-agent-generation --wait true --agent-id "$ACT_AGENT_
   --guardrail_context '{"action_rate_ceiling":1000000}' >/dev/null 2>&1
 set -e
 
-# The emit is fire-and-forget, so poll. The tool_choice shim forces the call
-# (`TOOL_CHOICE_TOOLS` in docker-compose.smoke.yml), so a missing entry is a
-# dispatch or recording failure, not a model decision.
+# The emit is fire-and-forget, so poll. The model backend honors the forced
+# call, so a missing entry is a dispatch or recording failure.
 echo "--- Activity: the executed agent tool call is on the feed ---"
 ACT_EXEC_ENTRY=""
 i=0
@@ -3584,6 +3591,8 @@ MCP_AGENT_RESP=$($NATURALI_ENGINE_CLI create-agent \
   --name mcp-agent-lister \
   --instructions "You are a helpful assistant with access to naturali engine tools via MCP. When asked to list agents, call the list-agents MCP tool exactly once and return a concise summary. Always use the tool." \
   --tool_bindings "[{\"tool_id\":\"$MCP_TOOL_ID\"}]" \
+  --step_rules '[{"step":1,"tool_choice":{"type":"tool","tool_name":"list-agents"}}]' \
+  --stop_conditions '[{"type":"has_tool_call","tool_name":"list-agents"}]' \
   --max_steps 2)
 MCP_AGENT_ID=$(printf '%s\n' "$MCP_AGENT_RESP" | jq -r '.id')
 echo "MCP Agent id: $MCP_AGENT_ID"
@@ -3716,52 +3725,31 @@ if ! printf '%s\n' "$MCP_ROOT_RESP" | jq -e '.result.tools' >/dev/null 2>&1; the
 fi
 echo "MCP root alias: OK"
 
-# 28. Ask the agent to list agents via MCP (LLM-driven, best effort)
+# 28. The agent lists agents via MCP: step 1 forces the call and the stop
+# condition ends the turn on it, so no model has to read the whole list.
 echo "--- Running MCP agent generation ---"
-# Bound this call to keep smoke runs deterministic when model/tool orchestration stalls.
-set +e
-MCP_GEN_RAW=$(timeout -k 5s 30s $NATURALI_ENGINE_CLI create-agent-generation --wait true --agent-id "$MCP_AGENT_ID" \
-  --messages '[{"role":"user","content":"List all agents. Use the list-agents tool exactly once."}]' 2>&1)
-MCP_GEN_EXIT=$?
-set -e
-if [ "$MCP_GEN_EXIT" -ne 0 ]; then
-  if [ "$MCP_GEN_EXIT" -eq 124 ]; then
-    echo "WARNING: MCP generation timed out after 30s — skipping MCP output checks" >&2
-    MCP_GEN_RESP=""
-  else
-    echo "WARNING: MCP generation command failed with exit code $MCP_GEN_EXIT — skipping MCP output checks" >&2
-    echo "$MCP_GEN_RAW" >&2
-    MCP_GEN_RESP=""
-  fi
+if ! MCP_GEN_RESP=$($NATURALI_ENGINE_CLI create-agent-generation --wait true --agent-id "$MCP_AGENT_ID" \
+  --messages '[{"role":"user","content":"List all agents. Use the list-agents tool exactly once."}]'); then
+  echo "ERROR: MCP generation failed" >&2
+  printf '%s\n' "$MCP_GEN_RESP" >&2
+  exit 1
 fi
-if [ -n "$MCP_GEN_RESP" ] || [ "$MCP_GEN_EXIT" -eq 0 ]; then
-  MCP_GEN_RESP=$(printf '%s\n' "$MCP_GEN_RAW" | sanitize_json)
-  if ! printf '%s\n' "$MCP_GEN_RESP" | jq -e '.' >/dev/null 2>&1; then
-    echo "WARNING: MCP generation returned non-JSON output — skipping MCP output checks" >&2
-    MCP_GEN_RESP=""
-  fi
+MCP_GEN_RESP=$(printf '%s\n' "$MCP_GEN_RESP" | sanitize_json)
+echo "MCP Generation response:"
+printf '%s\n' "$MCP_GEN_RESP" | jq .
+
+if ! printf '%s\n' "$MCP_GEN_RESP" | jq -e '.status == "completed"' >/dev/null; then
+  echo "ERROR: MCP generation did not complete" >&2
+  exit 1
 fi
 
-if [ -n "$MCP_GEN_RESP" ]; then
-  echo "MCP Generation response:"
-  printf '%s\n' "$MCP_GEN_RESP" | jq .
-
-  MCP_GEN_STATUS=$(printf '%s\n' "$MCP_GEN_RESP" | jq -r '.status')
-  if [ "$MCP_GEN_STATUS" != "completed" ]; then
-    echo "WARNING: MCP generation status is '$MCP_GEN_STATUS' (expected 'completed') — continuing" >&2
-  else
-    echo "MCP generation completed."
-
-    # 29. Verify the agent output mentions agent data (the mcp-agent-lister we just created)
-    MCP_GEN_CONTENT=$(printf '%s\n' "$MCP_GEN_RESP" | jq -r '.output.content // empty')
-    echo "MCP Agent output: $MCP_GEN_CONTENT"
-    if echo "$MCP_GEN_CONTENT" | grep -qi "mcp-agent-lister\|agent"; then
-      echo "MCP Agent output mentions agents: OK"
-    else
-      echo "WARNING: MCP Agent output may not contain exact agent names (LLM response varies), but generation completed successfully."
-    fi
-  fi
+# 29. The tool result proves the call reached the server.
+if ! printf '%s\n' "$MCP_GEN_RESP" | jq -e --arg id "$MCP_AGENT_ID" \
+  '[.output.response_messages[]? | select(.role == "tool") | .content[]?.output | tostring | contains($id)] | any' >/dev/null; then
+  echo "ERROR: the MCP tool result does not list agent $MCP_AGENT_ID" >&2
+  exit 1
 fi
+echo "MCP agent tool call: OK"
 
 # 30. MCP-generated agent is also delete-blocked by dependent generations/traces
 echo "--- Verifying MCP agent delete-block after generation ---"
@@ -3811,12 +3799,9 @@ fi
 echo "Client Agent id: $CLIENT_AGENT_ID"
 
 # 33. Start a generation — expect requires_action with a tool call. A step rule
-# forces `tool_choice` on step 1, which the compose stack's shim implements, so
-# the pause is deterministic: a failure here is a real regression in the
-# client-tool pause path rather than a model coin flip. The force is on the step
-# rather than the agent because step numbering spans the pause: an agent-level
-# force would apply to the resumed step too and pause again instead of
-# answering.
+# forces `tool_choice` on step 1, so a failure here is a regression in the
+# client-tool pause path. The force is on the step, not the agent: step numbering
+# spans the pause, and an agent-level force would pause the resumed step again.
 echo "--- Starting client-tool generation ---"
 CLIENT_GEN_RESP=$($NATURALI_ENGINE_CLI create-agent-generation --wait true --agent-id "$CLIENT_AGENT_ID" \
   --messages '[{"role":"user","content":"Call get_weather with cityName Paris and wait for tool output. Do not answer directly."}]' | sanitize_json)
@@ -4839,10 +4824,9 @@ if [ -z "$NATURALI_ENGINE_AGENT_ID" ] || [ "$NATURALI_ENGINE_AGENT_ID" = "null" 
 fi
 echo "naturali engine Agent id: $NATURALI_ENGINE_AGENT_ID"
 
-# 39. Run generation with the naturali engine-backed agent. Step 1 forces the call, which
-# the compose stack's shim synthesizes with no arguments (list-projects requires
-# none), and the stop condition ends the turn on it: the model never picks an
-# argument value, so a validation error below can only be the runtime's own.
+# 39. Run generation with the naturali engine-backed agent. Step 1 forces the call
+# with no arguments (list-projects requires none) and the stop condition ends the
+# turn on it, so a validation error below can only be the runtime's own.
 echo "--- Running naturali engine agent generation ---"
 NATURALI_ENGINE_GEN_RESP=$($NATURALI_ENGINE_CLI create-agent-generation --wait true --agent-id "$NATURALI_ENGINE_AGENT_ID" \
   --messages '[{"role":"user","content":"List all projects. Use the naturali-engine-platform tool."}]' | sanitize_json)
@@ -4855,15 +4839,6 @@ if [ "$NATURALI_ENGINE_GEN_STATUS" != "completed" ]; then
   exit 1
 fi
 echo "naturali engine generation completed."
-
-# 40. Verify the naturali engine agent output references project data
-NATURALI_ENGINE_GEN_CONTENT=$(printf '%s\n' "$NATURALI_ENGINE_GEN_RESP" | jq -r '.output.content')
-echo "naturali engine Agent output: $NATURALI_ENGINE_GEN_CONTENT"
-if echo "$NATURALI_ENGINE_GEN_CONTENT" | grep -qi "smoke-test-project\|project"; then
-  echo "naturali engine Agent output mentions projects: OK"
-else
-  echo "WARNING: naturali engine Agent output may not contain exact project names (LLM response varies), but generation completed successfully."
-fi
 
 # A mid-turn naturali-engine-type tool call must not answer "Unknown field(s):
 # parent_trace_id, root_trace_id, max_call_depth": injecting those fields into
@@ -4878,6 +4853,14 @@ if echo "$NATURALI_ENGINE_TOOL_RESULTS" | grep -qi "VALIDATION_FAILED\|Unknown f
   exit 1
 fi
 echo "naturali engine agent mid-turn tool call did not leak a validation error: OK"
+
+# 40. The turn ends on the call, so its result is what lists the projects.
+if ! echo "$NATURALI_ENGINE_TOOL_RESULTS" | grep -q "smoke-test-project"; then
+  echo "ERROR: the naturali engine tool result does not list the smoke project" >&2
+  echo "$NATURALI_ENGINE_TOOL_RESULTS" >&2
+  exit 1
+fi
+echo "naturali engine agent tool call listed the projects: OK"
 
 # 42. Cleanup — delete naturali engine agent tool
 echo "--- Deleting naturali engine agent tool ---"

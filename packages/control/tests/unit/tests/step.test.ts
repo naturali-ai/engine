@@ -458,6 +458,23 @@ describe('the stop', () => {
       stop,
     });
     expect(decided(closes).reason).toBe('restocked');
+    const settles = run({
+      kind: restock,
+      supervision: overdue(),
+      now: at(3700),
+      event: sent('settle', { outcome: 'done', note: 'x' }, 'r'),
+      stop,
+    });
+    expect(decided(settles).reason).toBe('settled');
+    expect(settles.supervision.memory.open_action).toBe(0);
+    const waits = run({
+      kind: restock,
+      supervision: ordered(),
+      now: at(20),
+      readings: [level(15, 2, 2)],
+      stop,
+    });
+    expect(decided(waits).reason).toBe('awaiting_delivery');
   });
 });
 

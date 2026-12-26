@@ -975,7 +975,7 @@
                     }
                   ]
                 },
-                "status": "OK",
+                "status": "WAIT",
                 "reason": "already_merged"
               },
               {

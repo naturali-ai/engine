@@ -19,67 +19,18 @@ services:
       timeout: 5s
       retries: 10
 
-  ollama:
-    image: ollama/ollama:0.20.6
-    stop_grace_period: 2s
-    volumes:
-      - ${HOME}/.ollama:/root/.ollama
-    entrypoint:
-      - /bin/sh
-      - -c
-      - 'ollama serve & sleep 5 && (ollama list | grep -q qwen3-embedding:0.6b || ollama pull qwen3-embedding:0.6b) && (ollama list | grep -q qwen2.5:0.5b || ollama pull qwen2.5:0.5b) && wait'
-    healthcheck:
-      test:
-        [
-          'CMD-SHELL',
-          'ollama list | grep qwen3-embedding && ollama list | grep qwen2.5:0.5b',
-        ]
-      interval: 10s
-      timeout: 30s
-      retries: 60
-      start_period: 60s
-
-  # Ollama's OpenAI-compatible endpoint silently drops `tool_choice`, so a forced
-  # tool call is not actually forced and the run pauses only when the 0.5b model
-  # volunteers one. This shim implements that field deterministically and forwards
-  # everything else (embeddings included) to the real Ollama.
-  # See tests/mocks/ollamaToolChoiceProxy.mjs.
-  ollama-tool-choice:
+  # The model backend: a deterministic stub, or real Ollama behind the
+  # `tool_choice` shim under `MODEL_BACKEND=ollama` (docker-compose.ollama.yml).
+  # The mounts keep the repository's layout, which the stub's imports follow.
+  model-backend:
     image: node:26.13.0-alpine
-    stop_grace_period: 2s
-    depends_on:
-      ollama:
-        condition: service_healthy
     volumes:
-      - ./mocks/ollamaToolChoiceProxy.mjs:/ollamaToolChoiceProxy.mjs:ro
-    command: ['node', '/ollamaToolChoiceProxy.mjs']
+      - ./mocks:/repo/tests/mocks:ro
+      - ../packages/server/tests/eval/knowledge/featureHashEmbedding.ts:/repo/packages/server/tests/eval/knowledge/featureHashEmbedding.ts:ro
+    command: ['node', '/repo/tests/mocks/modelStub.mjs']
+    stop_grace_period: 2s
     environment:
       PORT: '11434'
-      OLLAMA_UPSTREAM_URL: 'http://ollama:11434'
-      # Only these tools have their forcing honored deterministically:
-      # get_order_status (client-tools), record_order (tool-context),
-      # docs_update-document (boundary-policy, prompt-injection defense) and read_local_file
-      # (build-an-agent-harness). Every other forced tool goes to the real model.
-      #
-      # The last two qualify on the allowlist's own criterion — their assertions are
-      # about dispatch, not argument quality: boundary_policy refuses the action
-      # before it runs, and the client-tool tutorial synthesizes the output itself.
-      # Left off the list, both would pass *vacuously* whenever qwen2.5:0.5b declines
-      # to call the tool — green CI proving nothing.
-      #
-      # The sonnet-workshop tools (multi-agent-orchestration, formations) were
-      # deliberately left off while an unhonored `tool_choice` merely went
-      # unforced. `ai` 7.0.99 enforces it, so the same request now fails the
-      # generation outright — the status quo that judgment preferred is gone.
-      # Their presets pin every required parameter and the shim fills only
-      # required ones, so a synthesized call carries no arguments; poem-write's
-      # `content` is optional and no tutorial asserts the poem it writes.
-      TOOL_CHOICE_TOOLS: 'get_order_status,record_order,docs_update-document,feed_list-documents,trusted-feed_list-documents,read_local_file,call-stanza-1_create-agent-generation,call-stanza-2_create-agent-generation,call-stanza-3_create-agent-generation,call-stanza-4_create-agent-generation,read-final-poem_get-document,poem-read_get-document,poem-write_update-document'
-      # Nothing bounds how many tokens qwen2.5:0.5b emits (agents have no max_tokens
-      # field) and no tutorial asserts generated content, so uncapped output is what
-      # makes a multi-generation tutorial's wall-clock swing by minutes and push its
-      # poll loops past their budget. Same value and rationale as the smoke stack.
-      MAX_COMPLETION_TOKENS: '256'
     healthcheck:
       test:
         - CMD
@@ -92,6 +43,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 10s
+      start_interval: 500ms
 
   # Deterministic stand-ins for the provider APIs the converter tutorial calls:
   # the OpenAI Responses API for the image agent converter and an xAI-shaped
@@ -142,9 +95,7 @@ services:
     depends_on:
       database:
         condition: service_healthy
-      ollama:
-        condition: service_healthy
-      ollama-tool-choice:
+      model-backend:
         condition: service_healthy
     environment:
       PORT: 5047
@@ -170,7 +121,7 @@ services:
       EMBEDDING_MODEL: qwen3-embedding:0.6b
       EMBEDDING_INPUT_1M_TOKEN_PRICE_USD: '0.02'
       EMBEDDING_DIMENSIONS: '1024'
-      OLLAMA_BASE_URL: http://ollama-tool-choice:11434
+      OLLAMA_BASE_URL: http://model-backend:11434
       NODE_OPTIONS: '--max-old-space-size=768'
       DEBUG: 'naturali-engine:*'
     healthcheck:

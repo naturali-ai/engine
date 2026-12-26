@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 import {
   authorize,
   canonicalJson,
@@ -32,6 +35,39 @@ const found = (kind: JsonValue) => {
     return { code, at };
   });
 };
+
+describe('the published kinds', () => {
+  // Another status than `WAIT` where a review leads ends the call to a person or
+  // starts it over. A review that leads to the initial state is left out: there
+  // the next event may end its call.
+  test.each(fs.readdirSync(path.join(__dirname, '../../../conformance/kinds')))(
+    '%s calls a person until the review ends',
+    (file) => {
+      const { machine } = accepted(readJson(`kinds/${file}`));
+      const outcomes = Object.entries(machine.states).flatMap(
+        ([from, { on, confirm, timeout }]) => {
+          const handlers = Object.values({ ...machine.default, ...on });
+          return [
+            ...Object.values(confirm ?? {}).flat(),
+            ...(timeout ? [timeout] : []),
+            ...handlers.flatMap(({ on_missing, rows }) => {
+              return on_missing ? [on_missing, ...rows] : rows;
+            }),
+          ].map(({ status, reason, to = from }) => {
+            return { from, to, status, reason };
+          });
+        }
+      );
+      const reviews = outcomes.flatMap(({ status, to }) => {
+        return status === 'REVIEW' && to !== machine.initial ? [to] : [];
+      });
+      const ended = outcomes.filter(({ from, to, status }) => {
+        return from === to && reviews.includes(from) && status !== 'WAIT';
+      });
+      expect(ended).toEqual([]);
+    }
+  );
+});
 
 describe('validateKind', () => {
   test.each(['restock', 'four-eyes'])('accepts %s', (name) => {

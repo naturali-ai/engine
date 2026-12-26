@@ -1,9 +1,8 @@
 // Deterministic `tool_choice` shim in front of Ollama.
 //
 // Ollama's OpenAI-compatible endpoint does not implement `tool_choice` and drops
-// it silently, so a forcing agent gets no forcing at all in CI — whether a run
-// pauses on a client tool depends on whether `qwen2.5:0.5b` volunteers one —
-// a coin flip that can fail a release pipeline.
+// it silently, so a forcing agent gets no forcing at all — whether a run pauses
+// on a client tool depends on whether `qwen2.5:0.5b` volunteers one.
 //
 // This implements exactly that missing field, for the tools in
 // `TOOL_CHOICE_TOOLS`, and nothing else:
@@ -16,162 +15,27 @@
 //   * everything else is forwarded to Ollama verbatim.
 //
 // Every request asking for forcing logs its outcome, so a downstream failure can
-// be attributed without guessing. The allowlist keeps the blast radius at one
-// step per suite: other flows force tools whose arguments only the model can
-// fill, and those keep running against the real model.
+// be attributed without guessing. A forced tool whose arguments only the model
+// can fill stays off the allowlist and runs against the real model.
 //
-// Used as OLLAMA_BASE_URL by the smoke and tutorials compose stacks.
+// The model backend of the smoke and tutorials stacks under
+// `MODEL_BACKEND=ollama` (tests/docker-compose.ollama.yml).
 import { createServer } from 'node:http';
 
+import {
+  readBody,
+  sendChatCompletion,
+  sendJson,
+} from './chatCompletionWire.mjs';
+import {
+  buildToolArguments,
+  forcedToolName,
+  isUnforced,
+  lastUserText,
+  toolCall,
+} from './toolCalls.mjs';
+
 const CHAT_COMPLETIONS_PATH = /\/chat\/completions$/;
-
-const readBody = (req) => {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    req.on('data', (chunk) => {
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
-      resolve(Buffer.concat(chunks));
-    });
-    req.on('error', reject);
-  });
-};
-
-/** The text of the last user message, whatever content shape it uses. */
-const lastUserText = (messages) => {
-  const userMessages = (Array.isArray(messages) ? messages : []).filter(
-    (message) => {
-      return message?.role === 'user';
-    }
-  );
-  const content = userMessages.at(-1)?.content;
-  if (typeof content === 'string') {
-    return content;
-  }
-  if (Array.isArray(content)) {
-    return content
-      .map((part) => {
-        return typeof part === 'string' ? part : (part?.text ?? '');
-      })
-      .join(' ');
-  }
-  return '';
-};
-
-const stripTrailingPunctuation = (value) => {
-  return value.replace(/[.,!?;:]+$/, '');
-};
-
-/**
- * Picks a plausible value for one schema property from the prompt.
- *
- * The tests assert only structure and key casing, so the value is cosmetic —
- * but a value lifted from the prompt keeps the output printed in a tutorial
- * honest (`ord_1042`, not a placeholder).
- */
-const inferStringArgument = (args) => {
-  const { name, description, text } = args;
-
-  const named = text.match(
-    new RegExp(`${name}\\s*(?:is|=|:)?\\s*"?([\\w.\\-/]+)"?`, 'i')
-  );
-  if (named?.[1]) {
-    return stripTrailingPunctuation(named[1]);
-  }
-
-  const example = String(description ?? '').match(/e\.g\.\s*"?([\w.\-/]+)"?/i);
-  if (example?.[1]) {
-    return stripTrailingPunctuation(example[1]);
-  }
-
-  const idLike = text.match(/\b[a-z][a-z0-9]*_[A-Za-z0-9-]+\b/);
-  if (idLike?.[0]) {
-    return idLike[0];
-  }
-
-  const quoted = text.match(/"([^"]+)"|'([^']+)'/);
-  if (quoted) {
-    return quoted[1] ?? quoted[2];
-  }
-
-  return 'unknown';
-};
-
-/** A placeholder per non-string JSON Schema type, built fresh for each call. */
-const PLACEHOLDER_BY_TYPE = {
-  number: () => {
-    return 1;
-  },
-  integer: () => {
-    return 1;
-  },
-  boolean: () => {
-    return true;
-  },
-  array: () => {
-    return [];
-  },
-  object: () => {
-    return {};
-  },
-};
-
-const inferArgument = (args) => {
-  const { schema, name, text } = args;
-  if (Array.isArray(schema?.enum) && schema.enum.length > 0) {
-    return schema.enum[0];
-  }
-  const type = schema?.type;
-  if (typeof type === 'string' && Object.hasOwn(PLACEHOLDER_BY_TYPE, type)) {
-    return PLACEHOLDER_BY_TYPE[type]();
-  }
-  return inferStringArgument({
-    name,
-    description: schema?.description,
-    text,
-  });
-};
-
-/**
- * Builds arguments for the required properties of the forced tool only: a
- * placeholder in an optional one (`metadata`, `path_prefix`) fails the call.
- */
-const buildToolArguments = (args) => {
-  const { parameters, text } = args;
-  const properties = parameters?.properties ?? {};
-  const required = Array.isArray(parameters?.required)
-    ? parameters.required
-    : [];
-
-  return Object.fromEntries(
-    required
-      .filter((name) => {
-        return name in properties;
-      })
-      .map((name) => {
-        return [name, inferArgument({ schema: properties[name], name, text })];
-      })
-  );
-};
-
-/** The tool name a `tool_choice` object names, whichever spelling it uses. */
-const forcedToolName = (toolChoice) => {
-  if (!toolChoice || typeof toolChoice !== 'object') {
-    return undefined;
-  }
-  // OpenAI wire shape is {type:'function', function:{name}}; accept the
-  // naturali engine-facing {type:'tool', tool_name} spelling too so the shim keeps
-  // working if the provider layer changes how it serializes the field.
-  return (
-    toolChoice.function?.name ?? toolChoice.tool_name ?? toolChoice.toolName
-  );
-};
-
-/** A `tool_choice` that asks for no particular call. */
-const isUnforced = (toolChoice) => {
-  return !toolChoice || toolChoice === 'auto' || toolChoice === 'none';
-};
 
 const offeredNames = (tools) => {
   return tools.map((tool) => {
@@ -211,15 +75,10 @@ const decideNamed = (args) => {
  *   {kind:'forward'}          — send it upstream unchanged
  *   {kind:'reject',  message} — 400; the request is misconfigured
  *
- * `toolNames` is an allowlist, and it is deliberately narrow. Other CI flows
- * force tools whose arguments carry meaning only the model can supply — the
- * guardrail-gated tool in the smoke suite — and synthesizing those would be
- * worse than leaving them to the real model.
- *
- * That trade only holds where an unhonored `tool_choice` costs nothing. Since
- * `ai` 7.0.99 enforces it, an unlisted forced tool the model declines fails the
- * generation, so a flow that must reach its next step belongs on the list even
- * when an argument is the model's (see the tutorials stack's sonnet tools).
+ * `toolNames` is an allowlist. The AI SDK enforces `tool_choice`, so an unlisted
+ * forced tool the model declines fails the generation: a flow that must reach
+ * its next step belongs on the list even when an argument is the model's (the
+ * tutorials' sonnet tools).
  * A tool whose parameters are all pinned by `preset_parameters` is free either
  * way: the model sees an empty schema, so the synthesized call carries the same
  * empty arguments a real one would.
@@ -298,81 +157,22 @@ const logDecision = (args) => {
   );
 };
 
-const randomId = (prefix) => {
-  return `${prefix}${Math.random().toString(36).slice(2, 12)}`;
-};
-
-const sendJson = (res, status, payload) => {
-  const body = JSON.stringify(payload);
-  res.writeHead(status, {
-    'content-type': 'application/json',
-    'content-length': Buffer.byteLength(body),
-  });
-  res.end(body);
-};
-
 const sendForcedToolCall = (args) => {
   const { res, body, forcedTool } = args;
-  const toolCall = {
-    id: randomId('call_'),
-    type: 'function',
-    function: {
-      name: forcedTool.name,
-      arguments: JSON.stringify(
-        buildToolArguments({
-          parameters: forcedTool.parameters,
-          text: lastUserText(body.messages),
-        })
-      ),
-    },
-  };
-  const created = Math.floor(Date.now() / 1000);
-  const id = randomId('chatcmpl-');
-  const model = body.model ?? 'tool-choice-proxy';
-  const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
-
-  if (!body.stream) {
-    sendJson(res, 200, {
-      id,
-      object: 'chat.completion',
-      created,
-      model,
-      choices: [
-        {
-          index: 0,
-          message: { role: 'assistant', content: null, tool_calls: [toolCall] },
-          finish_reason: 'tool_calls',
-        },
-      ],
-      usage,
-    });
-    return;
-  }
-
-  res.writeHead(200, {
-    'content-type': 'text/event-stream',
-    'cache-control': 'no-cache',
-    connection: 'keep-alive',
+  const call = toolCall({
+    name: forcedTool.name,
+    input: buildToolArguments({
+      parameters: forcedTool.parameters,
+      text: lastUserText(body.messages),
+    }),
   });
-  const chunk = (delta, finishReason) => {
-    res.write(
-      `data: ${JSON.stringify({
-        id,
-        object: 'chat.completion.chunk',
-        created,
-        model,
-        choices: [{ index: 0, delta, finish_reason: finishReason ?? null }],
-      })}\n\n`
-    );
-  };
-  chunk({ role: 'assistant' });
-  chunk({ tool_calls: [{ index: 0, ...toolCall }] });
-  chunk({}, 'tool_calls');
-  res.write(
-    `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [], usage })}\n\n`
-  );
-  res.write('data: [DONE]\n\n');
-  res.end();
+  sendChatCompletion({
+    res,
+    body,
+    message: { tool_calls: [call] },
+    finishReason: 'tool_calls',
+    usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+  });
 };
 
 const forward = async (args) => {

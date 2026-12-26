@@ -93,12 +93,13 @@ evidence:
   Deadlines and people alone always lead to such a row, and in that state nothing the
   event evaluates reads an input.
 
-A `confirm` cannot read `event`: what the sender says is no evidence. It can read
-the memory, where a row may have kept what a sender said, and an input whose query
-read the event.
+A row of a `confirm` has no `set`, and cannot read `event`: what the sender says is
+no evidence. It can read the memory, where a row may have kept what a sender said,
+and an input whose query read the event.
 
 It does not prove that a condition is ever true, nor that a `confirm` reads good
-evidence, nor that an expression answers. Whatever fails each time on a person's
+evidence, nor that an expression answers, nor that a clock ever rests: one that
+changes the memory each time is due again a second later. Whatever fails each time on a person's
 way to a settle leaves the action open: a config value that is absent, the
 memory, a write its schema refuses, or an input no value fits. Let every event on that way, with its
 `confirm`, `refuse` and rows, read only what its own input requires. It knows a
@@ -177,7 +178,8 @@ first of these that answers:
 3. `on_missing`, if an input the handler needs is not `ok`;
 4. a `refuse` that is true, as `WAIT`;
 5. the first row that is true. Under a `stop`, a row with an `action` gives `HELD`
-   and changes nothing.
+   and changes nothing. The entries of its `action`, and then of its `set`, are
+   evaluated in the order of the canonical JSON: the first to fail is the reason.
 
 `dueAt({ kind, config, memory })` answers when the state of the memory ends by
 itself, or `null`. After an action that is until when it may be done.
@@ -185,13 +187,29 @@ itself, or `null`. After an action that is until when it may be done.
 **Inputs.** The core checks each candidate against the query and the role again.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
 `max_age`. The age counts from `observed_at`, however late the reading was
-recorded. `latest` takes the last observed among the last of each stream, less
+recorded. `max_age` is a constant, and cannot read the config. `latest` takes the last observed among the last of each stream, less
 those withdrawn. `all` gives `value` as the list, each with its own status, and
 is `ok` if one is. Only a reading that is `ok` has a `value`. One whose time is
 after `now` is kept in the record and counts from then. No reading recorded
 before the supervision was opened counts. With `last_action` and `last_settle`,
 a reading counts if it came after that decision, by its place in the stream and
-by its time; by its time alone, if `seen` lacked the stream.
+by its time; by its time alone, if `seen` lacked the stream. Four things follow
+that a kind has to allow for:
+
+- before the first action, an input `after` the `last_action` is `missing`, so the
+  evidence for that action cannot ask for it. Before the first settle, `last_settle`
+  counts from the opening;
+- the time compared after an action is `recorded_at`, so what was measured before it
+  and recorded late counts. An input that confirms asks for the `causation`, or
+  compares what only the action could have made;
+- with `causation`, the last reading of a stream answers or nothing does: a later one
+  without the cause takes the place of one that had it. Whoever measures all the time
+  keeps saying the cause, or somebody else confirms;
+- a `confirm` is no settle. Without `causation`, a reading that counts from the
+  opening or from the `last_settle` still counts after the action it led to is
+  confirmed, and may lead to another one, unless the confirming reading takes its
+  place. Where the two are different observations, a row keeps in the memory the
+  `observation_id` it acted on, and the rule compares it.
 
 **Failures.** What the data makes impossible is a record with `CONTROL_INVALID`,
 its `reason` and the rule, and the memory stays. An input with over 64 streams,
@@ -245,7 +263,8 @@ it with a head kept elsewhere. It throws for a header that is no supervision.
 
 An export is JSON Lines: the header, then one entry a record (`AuditHeader` and
 `AuditEntry`). An absent content was erased; `null` is a content.
-`conformance/supervisions/restock.jsonl` is one.
+`conformance/supervisions/restock.jsonl` is one. The audit reads what a line means and
+not how it is written: of a key written twice in an object, only the last counts.
 
 ```
 pnpm --filter @naturali/control build

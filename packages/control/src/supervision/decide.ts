@@ -1,6 +1,11 @@
 import { evaluate } from '../expr/evaluate';
 import { asBoolean } from '../expr/operators';
-import { type JsonObject, type JsonValue, measureJson } from '../json';
+import {
+  canonicalKeys,
+  type JsonObject,
+  type JsonValue,
+  measureJson,
+} from '../json';
 import { handlerIn, own } from '../kind/machine';
 import type { Confirm, Kind, Outcome, Row, State } from '../kind/types';
 import { compileSchema } from '../schema';
@@ -61,13 +66,11 @@ const firstTrue = <T extends { id: string; when: JsonValue }>(
   });
 };
 
-const evaluateMap = (
-  map: Record<string, JsonValue> | undefined,
-  scope: JsonObject
-): JsonObject => {
+/** The first to fail is the reason, so two spellings of a kind fail the same. */
+const evaluateMap = (map: JsonObject, scope: JsonObject): JsonObject => {
   return Object.fromEntries(
-    Object.entries(map ?? {}).map(([key, expression]) => {
-      return [key, evaluate({ expression, scope })];
+    canonicalKeys(map).map((key) => {
+      return [key, evaluate({ expression: map[key], scope })];
     })
   );
 };
