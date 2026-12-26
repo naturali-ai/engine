@@ -118,14 +118,15 @@ export const readInputs = async (
     const kinds = query.principal_kind;
     return { input, subject, name, revision, causation, observers, kinds };
   });
-  // Who observes is looked up by key: a list would be walked for each reading,
-  // and is dear enough to have every decision's plan compiled.
+  // Who observes is looked up by key: a list, walked for each reading, has the
+  // plan compiled. No type has a space, so a key names one principal.
   const [found] = await db.sequelize.query(
     `WITH asked AS (
        SELECT input, subject, name, revision, causation, kinds, (
                 SELECT json_object_agg(concat(type, ' ', id), true)::jsonb
                   FROM json_to_recordset(asked.observers)
                     AS bound(type text, id text)
+                 WHERE type NOT LIKE '% %'
               ) AS observers
          FROM json_to_recordset(:asked) AS asked(input text, subject text,
            name text, revision text, causation text, kinds text[],

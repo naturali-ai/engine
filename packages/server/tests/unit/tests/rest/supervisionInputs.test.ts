@@ -277,6 +277,26 @@ describe('what an input reads', () => {
     });
   });
 
+  test('who is bound by a type and an id is nobody whose name only reads the same', async () => {
+    const name = unique('issuer');
+    const issuer = { name, project_id: projectId, trusted_issuer: true };
+    const { key } = await post('/api-keys', issuer);
+    const tokenOf = async (principal: Named): Promise<string> => {
+      return (await post('/iam/tokens', { principal }, key)).token;
+    };
+    const user = { type: 'user', id: 'store 7' };
+    const { id, level } = await restock(ANY, [
+      user,
+      { type: 'oauth_grant store', id: '7' },
+    ]);
+    const last = await level(await tokenOf(user), 9);
+    await level(await tokenOf({ type: 'oauth_grant', id: 'store 7' }), 1);
+    expect(await decisionOf(id)).toEqual({
+      reason: 'level_ok',
+      chosen: [last],
+    });
+  });
+
   test('a withdrawal by another key of the observer ends the reading', async () => {
     const { id, level } = await restock(ANY, [bound.principal]);
     const withdraws = await level(bound.key, 9);
