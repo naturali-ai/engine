@@ -9,9 +9,12 @@ import {
   runStorageSnapshot,
   snapshotProjectStorage,
 } from 'src/lib/usageStorage';
+import { startUsageStorageScheduler } from 'src/lib/usageStorageScheduler';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { seedMemory } from '../../fixtures/memoryWrites';
+import { pollUntil } from '../../fixtures/poll';
+import { sweepAtStart } from '../../fixtures/schedulerStart';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
 // No HTTP entry point — the daily snapshot runs from the scheduler tick, so the
@@ -156,6 +159,23 @@ describe('Usage — storage metering', () => {
     // A new day is a distinct idempotency key → exactly one more event for this
     // project (the run also meters other suites' projects, invisible to this user).
     expect((await storageMeters()).length).toBe(before + 1);
+  });
+
+  test('the scheduler snapshots the day it starts on', async () => {
+    const before = await storageMeters();
+
+    sweepAtStart({
+      start: startUsageStorageScheduler,
+      now: new Date('2026-08-05T00:00:00.000Z'),
+    });
+
+    const after = await pollUntil({
+      read: storageMeters,
+      done: (meters) => {
+        return meters.length > before.length;
+      },
+    });
+    expect(after).toHaveLength(before.length + 1);
   });
 
   // `debug` is off in production, so a lost snapshot is reported where an

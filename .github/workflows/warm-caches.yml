@@ -43,7 +43,6 @@ jobs:
         run: >
           pnpm --filter @naturali/engine-server exec jest --config tests/unit/jest.config.ts
           --cacheDirectory=${{ runner.temp }}/jest-cache
-          --coverageThreshold={}
           tests/unit/tests/rest/actorTokens.test.ts
           tests/unit/tests/lib/naturaliEngineToolsIamActionContract.test.ts
 

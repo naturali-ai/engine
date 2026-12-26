@@ -1,8 +1,10 @@
 import { db } from 'src/db';
+import { startTasksScheduler } from 'src/lib/tasksScheduler';
 import { resumeWorkflowMigrations } from 'src/lib/workflowMigrations';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { pollUntil } from '../../fixtures/poll';
+import { sweepAtStart } from '../../fixtures/schedulerStart';
 import { authenticatedTestClient } from '../../testClient';
 
 /**
@@ -151,5 +153,26 @@ describe('resumeWorkflowMigrations', () => {
     expect((await readRun({ workflowId, id: run.publicId })).status).toBe(
       'running'
     );
+  });
+
+  test('runs when the tasks scheduler starts', async () => {
+    const { workflowId, tasks } = await workflowWithTwoTasks();
+    const run = await recordStoppedRun({
+      workflowId,
+      taskIds: [tasks[0].id],
+      leaseExpiresAt: new Date(Date.now() - 1000),
+    });
+
+    sweepAtStart({ start: startTasksScheduler, now: new Date() });
+
+    const settled = await pollUntil({
+      read: () => {
+        return readRun({ workflowId, id: run.publicId });
+      },
+      done: (body) => {
+        return body.status === 'completed';
+      },
+    });
+    expect(settled.migrated_count).toBe(1);
   });
 });

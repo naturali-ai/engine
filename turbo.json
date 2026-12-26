@@ -74,7 +74,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "../website/docs/modules/guardrails.md",
-        "$TURBO_ROOT$/scripts/coverageDump.mjs",
+        "$TURBO_ROOT$/.github/scripts/coverageDump.mjs",
         "$TURBO_ROOT$/tests/harness/sourceText.mjs",
         "$TURBO_ROOT$/tests/harness/typescript.mjs",
         "$TURBO_ROOT$/tests/mocks/**"

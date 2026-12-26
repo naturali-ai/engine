@@ -34,10 +34,5 @@ const scheduler = createScheduler({
   sweeps: [runContentRetentionSweep],
 });
 
-/**
- * Starts the daily trace-content retention sweep. Called once from `server.ts`;
- * unit tests never import the server entrypoint, so the timer is not created
- * during tests (they call {@link sweepExpiredTraceContent} directly with an
- * injected `now`).
- */
+/** Starts the daily trace-content retention sweep. Called once from `server.ts`. */
 export const startContentRetentionScheduler = scheduler.start;

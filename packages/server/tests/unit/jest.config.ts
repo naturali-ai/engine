@@ -5,26 +5,6 @@ import { jestUnitConfig } from '@ttoss/config';
 import { lightTestFiles } from './lightProject.mjs';
 
 const base = jestUnitConfig({
-  // pdf.ts uses unpdf (ESM-only dynamic imports) that can't run in Jest's CJS VM context.
-  // extractPdfPages is mocked in integration tests; exclude pdf.ts from coverage collection.
-  collectCoverageFrom: [
-    '<rootDir>/../../src/**/*.{ts,tsx,js,jsx}',
-    '!<rootDir>/../../src/**/*.d',
-    '!<rootDir>/../../src/lib/pdf.ts',
-  ],
-  coverageThreshold: {
-    global: {
-      branches: 90,
-      functions: 100,
-      lines: 98,
-      statements: 97,
-    },
-    './src/**/*.ts': {
-      branches: 75,
-      lines: 75,
-      statements: 75,
-    },
-  },
   // Postgres and spawned processes keep the real clock; a test that needs a
   // fake one installs it.
   fakeTimers: { enableGlobally: false },

@@ -19,10 +19,8 @@ const scheduler = createScheduler({
 });
 
 /**
- * Starts the periodic API-request counter flush. Called once from `server.ts`;
- * unit tests never import the server entrypoint, so the timer is not created
- * during tests (they call {@link flushRequestCounters} directly). The last,
- * still-open window is lost on an unclean shutdown — a bounded undercount
- * accepted for v1, symmetric across projects.
+ * Starts the periodic API-request counter flush. Called once from `server.ts`.
+ * An unclean shutdown loses the last, still-open window: a bounded undercount,
+ * symmetric across projects.
  */
 export const startUsageRequestScheduler = scheduler.start;
