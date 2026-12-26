@@ -2402,6 +2402,9 @@ describe('Usage', () => {
           });
         expect(create.status).toBe(201);
         expect(create.body.id).toMatch(/^uthr_/);
+        expect(create.body.srn).toBe(
+          `srn:project/${projectId}/usage_threshold/${create.body.id}`
+        );
         expect(create.body.project_id).toBe(projectId);
         expect(create.body.metric).toBe('cost_usd');
         expect(create.body.window).toBe('calendar_month');
@@ -2566,6 +2569,9 @@ describe('Usage', () => {
         );
         expect(Number(observedValue)).toBeGreaterThanOrEqual(5);
         expect(record.id).toBe(thresholdId);
+        expect(record.srn).toBe(
+          `srn:project/${projectId}/usage_threshold/${thresholdId}`
+        );
         expect(record.project_id).toBe(projectId);
         expect(record.metric).toBe('tokens');
         expect(record.window).toBe('calendar_month');
