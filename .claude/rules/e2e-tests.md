@@ -29,9 +29,32 @@ Server unit tests: `tests.md`.
   synthetic result to `tool-outputs` then asserts `completed`.
 - The job is not sharded. To speed it up, in order: cut CLI invocations, cut
   fixed overhead, bound or reduce generations.
-- Compare smoke or tutorials timings only between runs on the same Ollama
-  backend (logged: `libggml-cpu-icelake`, `libggml-cpu-haswell`; Haswell runs
-  LLM steps slower).
+- A step whose result the model decides forces the call (`tool_choice`,
+  `step_rules`) and fails hard; never downgrade it to a warning. A check on what
+  a real model would write is conditional on `$MODEL_BACKEND`.
+
+## Model backend
+
+The stacks differ only in the service `model-backend`
+(`OLLAMA_BASE_URL: http://model-backend:11434`):
+
+| `MODEL_BACKEND` | Runs | Used by |
+|---|---|---|
+| `stub` (default) | `tests/mocks/modelStub.mjs`, deterministic | pull requests, merge queue |
+| `ollama` | real Ollama behind `tests/mocks/ollamaToolChoiceProxy.mjs`, layered by `tests/docker-compose.ollama.yml` | `nightly.yml` |
+
+```bash
+pnpm run smoke-tests                          # on the stub
+MODEL_BACKEND=ollama pnpm run smoke-tests     # on real Ollama
+MODEL_BACKEND=ollama TUTORIAL_ID=client-tools pnpm run tutorials-tests
+```
+
+- Every step passes on both backends: a tutorial documents the product with a
+  real model, and never names the stub.
+- `.github/workflows/nightly.yml` runs the same suites and shards as `pr.yml`
+  (`tests/harness/modelBackend.test.mjs`). Change both together.
+- Compare timings on Ollama only between runs on the same CPU backend (logged:
+  `libggml-cpu-icelake`, `libggml-cpu-haswell`; Haswell is slower).
 
 ## Tutorials tests
 
@@ -61,25 +84,45 @@ after is silently wrong):
 - Never use it to paper over a model's choice: make the step deterministic or
   add the tutorial to `.tutorialsignore` with a reason.
 
-### Deterministic model behavior
+### The stub
 
-Smoke and tutorials route Ollama through `tests/mocks/ollamaToolChoiceProxy.mjs`
-(`OLLAMA_BASE_URL: http://ollama-tool-choice:11434`), which implements
-`tool_choice` (Ollama drops it) for tools in `TOOL_CHOICE_TOOLS`
-(each compose file lists its own) and forwards
-everything else verbatim. A forced allowlisted tool absent from `tools` is
-answered `400`.
+`tests/mocks/modelStubRules.mjs` answers by the first rule that matches, and
+logs it with every request (`docker compose -f <stack> logs model-backend`):
 
-- Add a tool only when the assertion is about pause/dispatch wiring, not
-  argument quality.
+| Rule | When | Answer |
+|---|---|---|
+| `forced-tool` | `tool_choice` names a tool, or is `required` | that call; `400` when the tool is not offered |
+| `asked-tool` | the user names an offered tool, its action or the action's verb, or the instructions name it, and no tool result follows the user turn | that call; a question never calls a writing tool only the instructions name |
+| `schema` | `response_format` asks for JSON | a value of the schema, read from the prompt |
+| `facts` | "JSON array of strings" | the statements of the transcript's `user:` lines |
+| `json-template` | "JSON … `{"key": …}`" | the template, filled |
+| `tool-result` | the last message is a tool result | the result, quoted |
+| `exact-reply` | "Reply with exactly: X", "Repeat the user's last message exactly" | X |
+| `echo` | anything else | the user's message, quoted |
+
+- Never key a rule on a tutorial, an agent or a fixture: put what the step needs
+  in its prompt, or add a general rule with its test in `tests/harness/`.
+- It fails closed: an unknown path, model, field or schema keyword is a `4xx` or
+  `501` naming it. Implement the capability; never answer a made-up `200`.
+- Embeddings are `featureHashEmbedding.ts` of the retrieval eval: similarity is
+  shared words, so no step may assert a paraphrase match.
+
+### Real Ollama
+
+The shim implements `tool_choice` (Ollama drops it) for the tools in
+`TOOL_CHOICE_TOOLS` of `tests/docker-compose.ollama.yml` and forwards everything
+else verbatim. A forced allowlisted tool absent from `tools` is answered `400`.
+
+- List every tool a step forces, unless its assertion is about the arguments
+  the model chooses.
 - An agent with `tool_bindings` pins `tool_choice` (agent-level or in
   `step_rules`) or is named in `FREE_TOOL_CHOICE` with its reason
   (`tests/harness/agentToolChoicePinned.test.mjs`): Ollama writes a call to
-  any tool it is offered as text.
-- A provider pinning `base_url` bypasses the shim; `smoke-tests.sh` routes
-  providers through `$OLLAMA_URL`.
-- On CI-only nondeterminism, implement the missing capability at the provider
-  boundary; never weaken an assertion or retry.
+  any tool it is offered as text, which fails the nightly run.
+- A provider pinning `base_url` bypasses `OLLAMA_BASE_URL`; `smoke-tests.sh`
+  routes providers through `$OLLAMA_URL`.
+- On nondeterminism, implement the missing capability at the provider boundary;
+  never weaken an assertion or retry.
 - Keep Ollama at one slot per model: `OLLAMA_NUM_PARALLEL` does not raise
   throughput on CPU runners, and with four slots a queued request outlasts
   undici's 300 s headers timeout (`fetch failed`).

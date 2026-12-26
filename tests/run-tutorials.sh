@@ -59,8 +59,8 @@ fi
 
 # ---------------------------------------------------------------------------
 # TUTORIAL_SHARD=i/n keeps every n-th tutorial of the sorted list, starting at
-# the i-th: each CI shard gets its own server and Ollama, which is the
-# bottleneck the tutorials share inside one container.
+# the i-th: each CI shard gets its own server and model backend, which the
+# tutorials of one container share.
 # ---------------------------------------------------------------------------
 if [[ -n "$TUTORIAL_SHARD" ]]; then
   if [[ ! "$TUTORIAL_SHARD" =~ ^([0-9]+)/([0-9]+)$ ]] ||
