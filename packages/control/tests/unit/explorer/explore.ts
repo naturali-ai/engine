@@ -80,7 +80,12 @@ const isAsleep = <W>(exploring: Exploring<W>, state: State<W>): boolean => {
 const waiting = <W>(exploring: Exploring<W>, state: State<W>): Next<W>[] => {
   const isLate = isDue(exploring, state);
   if (isLate && state.waited >= exploring.slack) return [];
-  const aged = age(state);
+  const { whenOverdue } = exploring.world;
+  const older = age(state);
+  const aged =
+    whenOverdue && isOverdue(exploring, older)
+      ? { ...older, world: whenOverdue(older.world) }
+      : older;
   const waited = isLate ? state.waited + 1 : 0;
   const isLost = isAsleep(exploring, state) && isAsleep(exploring, aged);
   return [

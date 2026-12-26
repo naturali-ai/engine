@@ -1,6 +1,7 @@
 /**
  * Makes every root-relative link in the built Markdown absolute under the
- * site: `](/docs/x)` → `](https://naturali.ai/engine/docs/x)`.
+ * site: `](/docs/x)` → `](https://naturali.ai/engine/docs/x)`, and pins those to a
+ * package's files to the release (`pinToRelease`).
  *
  * The site is served under `BASE_URL`. Docusaurus prefixes the base onto the
  * links it renders as HTML, but the Markdown twins, `404.md`, the standalone
@@ -18,6 +19,7 @@ import * as path from 'node:path';
 import * as url from 'node:url';
 
 import { BASE_URL, SITE_ORIGIN } from '../src/data/site';
+import { pinToRelease } from './releasedLinks';
 
 const __filename = url.fileURLToPath(import.meta.url);
 
@@ -73,7 +75,7 @@ export const absoluteMarkdownLinksInBuild = (args: {
   for (const relativePath of markdownSurfacesIn({ outDir: args.outDir })) {
     const absolute = path.join(args.outDir, relativePath);
     const markdown = fs.readFileSync(absolute, 'utf-8');
-    const next = absoluteMarkdownLinks({ markdown });
+    const next = pinToRelease(absoluteMarkdownLinks({ markdown }));
     if (next === markdown) continue;
 
     fs.writeFileSync(absolute, next, 'utf-8');
@@ -102,6 +104,6 @@ if (
   const { rewritten } = absoluteMarkdownLinksInBuild({ outDir });
 
   process.stdout.write(
-    `[markdown-links] made root-relative links absolute in ${rewritten} Markdown files\n`
+    `[markdown-links] rewrote the links of ${rewritten} Markdown files\n`
   );
 }

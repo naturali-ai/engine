@@ -3,7 +3,7 @@ import type { JsonObject, Memory } from 'src/index';
 import { bind } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';
 import { before } from './canonical';
-import { areTwoAlive, byExecutor, type Flying } from './flight';
+import { areTwoAlive, byExecutor, type Flying, grounded } from './flight';
 import { type Move, NOW, type World } from './model';
 import { type Edit, edited } from './samples';
 
@@ -37,7 +37,8 @@ type Owed = Flying & {
 
 const LIMIT = 1;
 
-const COOLDOWN = 2;
+/** Longer than a contact may wait for its settle, or one forgotten is not seen. */
+const COOLDOWN = 3;
 
 const OPEN: Debt = {
   status: 'OPEN',
@@ -207,7 +208,6 @@ const byOwner = (owed: Owed, { state, response }: Memory): Move<Owed>[] => {
       label: `settles as ${outcome}`,
       world: {
         ...owed,
-        flying: [],
         landed: { ...landed, crm: '', ledger: '' },
       },
       sends: sent('settle', { outcome, note }, 'r'),
@@ -279,6 +279,7 @@ const receivableWorld = (turns: Turn[], due: number): World<Owed> => {
       const isSpent = action?.response === 'settle';
       return { ...world, allowed: isSpent ? 0 : world.allowed, wrong };
     },
+    whenOverdue: grounded,
     broken: ({ world, pending }) => {
       return areTwoAlive(world, pending) ? 'two actions alive' : world.wrong;
     },

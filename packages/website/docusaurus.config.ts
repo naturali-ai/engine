@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import type * as Preset from '@docusaurus/preset-classic';
 import type { Config } from '@docusaurus/types';
 
+import { pinToRelease } from './scripts/releasedLinks';
 import { sectionRedirects } from './scripts/sectionRedirects';
 import { gitLastmod, withLastmod } from './scripts/sitemapLastmod';
 import { buildLlmsRootContent } from './src/data/agentInstructions';
@@ -94,6 +95,9 @@ const config: Config = {
   // Render ```mermaid fenced blocks as diagrams (@docusaurus/theme-mermaid).
   markdown: {
     mermaid: true,
+    preprocessor: ({ fileContent }) => {
+      return pinToRelease(fileContent);
+    },
   },
 
   // The brand typefaces ship in the bundle (src/fonts.ts).

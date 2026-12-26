@@ -370,8 +370,8 @@ describe('inputs', () => {
         set: {
           '/inputs/0/pick': 'all',
           '/machine/states/normal/on/tick/rows/0/when': quorum,
-          '/machine/states/normal/on/tick/rows/0/action': { order_qty: 1 },
-          '/machine/states/blind/on/tick/rows/0/action': { order_qty: 1 },
+          '/machine/states/normal/on/tick/rows/0/action': { order_up_to: 1 },
+          '/machine/states/blind/on/tick/rows/0/action': { order_up_to: 1 },
           '/machine/states/ordered/confirm/tick/0/when': quorum,
           '/machine/states/review_overdue/confirm/tick/0/when': quorum,
           '/machine/states/review_silent/confirm/tick/0/when': quorum,

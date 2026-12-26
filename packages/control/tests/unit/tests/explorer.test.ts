@@ -9,7 +9,13 @@ import {
   NOW,
   type World,
 } from '../explorer/model';
-import { edited, fourEyes, restock, shelf } from '../explorer/samples';
+import {
+  edited,
+  fourEyes,
+  hastyRestock,
+  restock,
+  shelf,
+} from '../explorer/samples';
 import { anyCount } from '../explorer/stock';
 import { accepted } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';
@@ -38,6 +44,12 @@ describe('a kind and its world hold', () => {
     const spare = ['nothing_to_resolve', 'nothing_to_settle'];
     expect(unreached(exploring.kind, reasons).sort()).toEqual(spare);
     expect(reasons).toContain('stopped');
+  }, 120_000);
+
+  test('no order goes past the target, whoever errs', () => {
+    const { broken, reasons } = explore(hastyRestock());
+    expect(broken).toBeNull();
+    expect(reasons).toEqual(expect.arrayContaining(['restocked', 'settled']));
   }, 120_000);
 
   test('no change is made without two approvals', () => {
@@ -259,7 +271,7 @@ describe('the explorer', () => {
     const exploring = restock();
     const config = { ...exploring.config, target: 3_000_000 };
     const broken = ({ pending }: { pending: JsonObject | null }) => {
-      return Number(pending?.order_qty) > 2_500_000 ? 'orders 3000000' : null;
+      return Number(pending?.order_up_to) > 2_500_000 ? 'orders 3000000' : null;
     };
     const world = { ...anyCount([0]), broken };
     const verdict = explore({ ...exploring, config, world });

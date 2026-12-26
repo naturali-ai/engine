@@ -60,6 +60,8 @@ export type World<State> = {
     world: State;
     pending: JsonObject | null;
   }) => string | null;
+  /** The world as the deadline of the state passes. */
+  whenOverdue?: (world: State) => State;
   /** Whether there is nothing left to correct. */
   isGood?: (world: State) => boolean;
 };

@@ -2,7 +2,7 @@ import type { JsonObject, Memory, Observation, StepResult } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';
-import { areTwoAlive, byExecutor, type Flying } from './flight';
+import { areTwoAlive, byExecutor, type Flying, grounded } from './flight';
 import type { Move, World } from './model';
 import { type Edit, edited } from './samples';
 
@@ -125,7 +125,6 @@ const byPeople = (
             label: `settles as ${outcome}`,
             world: {
               ...facts,
-              flying: [],
               catalog: String(outcome === 'done' ? candidate : published),
             },
             sends: sent('settle', { outcome, note }, 'r'),
@@ -210,6 +209,7 @@ const quorumWorld = (ids: string[]): World<Facts> => {
         wrong: faultOf({ ...world, rejected }, result),
       };
     },
+    whenOverdue: grounded,
     broken: ({ world, pending }) => {
       return areTwoAlive(world, pending)
         ? 'two publications alive'

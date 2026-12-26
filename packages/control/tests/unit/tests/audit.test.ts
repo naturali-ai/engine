@@ -257,7 +257,7 @@ describe('audit', () => {
     [
       'another kind',
       (_, h) => {
-        h.kind = { ...restock, version: 2 };
+        h.kind = { ...restock, version: 3 };
       },
       1,
       'chain',
@@ -325,7 +325,7 @@ describe('audit', () => {
     [
       'an action the supervision did not take',
       (e) => {
-        e[2].content.action = { order_qty: 1 };
+        e[2].content.action = { order_up_to: 1 };
       },
       3,
       'input',
@@ -333,7 +333,7 @@ describe('audit', () => {
     [
       'an action of another size',
       (e) => {
-        e[3].content.action = { order_qty: 1 };
+        e[3].content.action = { order_up_to: 1 };
       },
       4,
       'input',
@@ -963,9 +963,10 @@ describe('the CLI', () => {
       __dirname,
       '../../../conformance/supervisions/restock.jsonl'
     );
-    expect(fs.readFileSync(file, 'utf-8')).toBe(
-      `${linesOf(restocked()).join('\n')}\n`
-    );
+    const published = fs.readFileSync(file, 'utf-8');
+    // It holds its own kind: a later version of the kind does not change it.
+    const kind = accepted(JSON.parse(published.split('\n')[0]).kind);
+    expect(published).toBe(`${linesOf(restocked(kind)).join('\n')}\n`);
     expect((await auditFile(file)).code).toBe(0);
   });
 

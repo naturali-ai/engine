@@ -152,9 +152,9 @@ export const historyOf = (args: {
 };
 
 /** Orders, sees it arrive, orders again, runs late and a person settles. */
-export const restocked = () => {
+export const restocked = (kind = restock) => {
   return historyOf({
-    kind: restock,
+    kind,
     config: RESTOCK_CONFIG,
     moves: [
       { now: at(10), readings: [level(9, 2)] },

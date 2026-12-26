@@ -3,7 +3,7 @@ import type { JsonObject, Memory } from 'src/index';
 import { bind } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';
 import { before } from './canonical';
-import { areTwoAlive, byExecutor, type Flying } from './flight';
+import { areTwoAlive, byExecutor, type Flying, grounded } from './flight';
 import { type Move, NOW, type World } from './model';
 import { type Edit, edited } from './samples';
 
@@ -115,7 +115,7 @@ const byOwner = (post: Post, { state }: Memory): Move<Post>[] => {
   return [
     {
       label: `settles as ${outcome}`,
-      world: { ...post, flying: [], landed: { desk: '', channel: '' } },
+      world: { ...post, landed: { desk: '', channel: '' } },
       sends: sent('settle', { outcome, note }, 'r'),
     },
   ];
@@ -174,6 +174,7 @@ const publicationWorld = (args: {
     follow: ({ world, result: { action } }) => {
       return { ...world, wrong: action && misdoneIn(world, action) };
     },
+    whenOverdue: grounded,
     broken: ({ world, pending }) => {
       if (world.posts > 1) return 'publishes twice';
       return areTwoAlive(world, pending) ? 'two actions alive' : world.wrong;
