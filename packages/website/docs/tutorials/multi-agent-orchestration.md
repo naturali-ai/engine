@@ -932,7 +932,7 @@ Expected metadata output:
   "id": "trace_ypo8g0yO3563AfuC",
   "project_id": "proj_abc123",
   "agent_id": "agent_nCjF0owWdtPt3Osq",
-  "step_count": 2,
+  "step_count": 6,
   "parent_trace_id": null,
   "root_trace_id": null,
   "created_at": "2026-05-07T23:35:32.226Z"
@@ -993,22 +993,25 @@ curl -s "$NATURALI_ENGINE_URL/api/v1/files/$FILE_ID/download" \
 
 ```bash
 naturali-engine get-trace-tree --trace-id "$TRACE_ID" | jq '.'
+
+naturali-engine get-trace-tree --trace-id "$TRACE_ID" \
+  | jq -e '.step_count == 6 and ([.children[].step_count] == [2, 2, 2, 2])'
 ```
 
-Expected output structure:
+Expected output structure, with the first of the four stanza workers:
 
 ```json
 {
   "id": "trace_ypo8g0yO3563AfuC",
   "agent_id": "agent_nCjF0owWdtPt3Osq",
-  "step_count": 2,
+  "step_count": 6,
   "parent_trace_id": null,
   "root_trace_id": null,
   "children": [
     {
       "id": "trace_ZBfVXbQaDkC0nOu",
       "agent_id": "agent_LhYajzCuJSY0SFqI",
-      "step_count": 4,
+      "step_count": 2,
       "parent_trace_id": "trace_ypo8g0yO3563AfuC",
       "root_trace_id": "trace_ypo8g0yO3563AfuC",
       "children": []
@@ -1058,11 +1061,11 @@ naturali-engine list-traces --project-id "$PROJECT_ID" | jq '.data[] | {id, agen
 Expected output (one entry per agent that ran):
 
 ```json
-{ "id": "trace_ypo8g0yO3563AfuC", "agent_id": "agent_nCjF0owWdtPt3Osq", "step_count": 2, "parent_trace_id": null }
-{ "id": "trace_ZBfVXbQaDkC0nOu",  "agent_id": "agent_LhYajzCuJSY0SFqI", "step_count": 4, "parent_trace_id": "trace_ypo8g0yO3563AfuC" }
+{ "id": "trace_ypo8g0yO3563AfuC", "agent_id": "agent_nCjF0owWdtPt3Osq", "step_count": 6, "parent_trace_id": null }
+{ "id": "trace_ZBfVXbQaDkC0nOu",  "agent_id": "agent_LhYajzCuJSY0SFqI", "step_count": 2, "parent_trace_id": "trace_ypo8g0yO3563AfuC" }
 ```
 
-First entry: the orchestrator (`parent_trace_id: null`); second: the stanza-1 worker (4 steps: LLM decision, poem-read, LLM decision, poem-write).
+First entry: the orchestrator (`parent_trace_id: null`); second: the stanza-1 worker (2 steps: poem-read, then poem-write).
 
 </TabItem>
 <TabItem value="sdk" label="SDK">

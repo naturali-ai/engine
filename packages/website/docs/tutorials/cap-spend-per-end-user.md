@@ -272,7 +272,8 @@ ADA_SESSION_ID=$(naturali-engine create-session --agent-id "$AGENT_ID" \
 
 naturali-engine add-session-message --session-id "$ADA_SESSION_ID" \
   --message "Name one use for a paperclip."
-naturali-engine generate-session-response --wait true --session-id "$ADA_SESSION_ID" | jq '{status}'
+naturali-engine generate-session-response --wait true --session-id "$ADA_SESSION_ID" \
+  | jq -e '{status} | select(.status == "completed")'
 ```
 
 Expected output (wording varies; the status matters):
@@ -586,7 +587,8 @@ BLAKE_SESSION_ID=$(naturali-engine create-session --agent-id "$AGENT_ID" \
   --actor-id "$BLAKE_ID" --name "Blake session" | jq -r '.id')
 naturali-engine add-session-message --session-id "$BLAKE_SESSION_ID" \
   --message "Name one use for a rubber band."
-naturali-engine generate-session-response --wait true --session-id "$BLAKE_SESSION_ID" | jq '{status}'
+naturali-engine generate-session-response --wait true --session-id "$BLAKE_SESSION_ID" \
+  | jq -e '{status} | select(.status == "completed")'
 naturali-engine get-usage-aggregate --project-id "$PROJECT_ID" --group-by actor | jq '.groups.data'
 ```
 
@@ -677,7 +679,8 @@ Only `limit` and `mode` can change on a `tokens` [quota](/docs/modules/quotas#da
 
 ```bash
 naturali-engine update-quota --quota-id "$QUOTA_ID" --limit 100000 | jq '{limit, mode}'
-naturali-engine generate-session-response --wait true --session-id "$ADA_SESSION_ID" | jq '{status}'
+naturali-engine generate-session-response --wait true --session-id "$ADA_SESSION_ID" \
+  | jq -e '{status} | select(.status == "completed")'
 ```
 
 Expected output:
@@ -774,7 +777,8 @@ Accept the unmeasured spend on this quota, and Blake's turn runs:
 
 ```bash
 naturali-engine update-quota --quota-id "$COST_QUOTA_ID" --on-unpriced allow | jq '{mode, on_unpriced}'
-naturali-engine generate-session-response --wait true --session-id "$BLAKE_SESSION_ID" | jq '{status}'
+naturali-engine generate-session-response --wait true --session-id "$BLAKE_SESSION_ID" \
+  | jq -e '{status} | select(.status == "completed")'
 ```
 
 ```json
@@ -873,7 +877,8 @@ curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$BLAKE_SESSION_ID/gen
 naturali-engine update-quota --quota-id "$QUOTA_ID" --limit 1 --mode monitor | jq '{limit, mode}'
 
 naturali-engine add-session-message --session-id "$ADA_SESSION_ID" --message "One more use?"
-naturali-engine generate-session-response --wait true --session-id "$ADA_SESSION_ID" | jq '{status}'
+naturali-engine generate-session-response --wait true --session-id "$ADA_SESSION_ID" \
+  | jq -e '{status} | select(.status == "completed")'
 ```
 
 A 1-token cap is exceeded and the turn still completes:
