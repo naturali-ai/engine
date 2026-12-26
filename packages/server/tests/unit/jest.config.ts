@@ -47,6 +47,8 @@ const shared = {
   moduleNameMapper: base.moduleNameMapper,
   roots: base.roots,
   setupFiles: ['<rootDir>/setupTests.ts'],
+  // Writes coverage to disk where CI asks for it (`COVERAGE_DUMP_DIR`).
+  testEnvironment: '<rootDir>/coverageEnvironment.mjs',
   transform: Object.fromEntries(
     Object.keys(base.transform).map((pattern) => {
       return [pattern, '<rootDir>/transformer.mjs'];

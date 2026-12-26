@@ -14,6 +14,10 @@ paths:
 Run only the files you touch; CI runs the full suite as a shard matrix
 (`server-tests` in `pr.yml`, thresholds merged by `scripts/mergeCoverage.mjs`
 from `tests/unit/jest.config.ts`; pinned by `tests/harness/mergeCoverage.test.mjs`).
+With `COVERAGE_DUMP_DIR` set, as in a shard, each test file writes its coverage
+counters there (`tests/unit/coverageEnvironment.mjs`, `scripts/coverageDump.mjs`)
+and Jest reports none; without it, Jest reports coverage itself. Never hand a
+shard's coverage to Jest's parent (`tests/harness/coverageDump.test.mjs`).
 Shards are balanced by `tests/unit/testDurations.json`
 (`tests/unit/durationSequencer.mjs`); when they drift apart, refresh it from the
 `coverage-shard-*` artifacts of three or more green runs with

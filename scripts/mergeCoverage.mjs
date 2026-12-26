@@ -5,8 +5,8 @@
  * Sharding splits the server suite across parallel CI jobs, and no shard sees
  * more than its own slice of the source — so no shard can be allowed to check
  * thresholds itself (every one of them would fail). The shards run with
- * thresholds disabled and emit raw coverage; this script re-assembles it and
- * applies the gate once, over the whole picture.
+ * thresholds disabled and dump raw coverage (`coverageDump.mjs`); this script
+ * re-assembles it and applies the gate once, over the whole picture.
  *
  * The thresholds are read from `jest --showConfig` rather than restated here,
  * so `jest.config.ts` stays the single source of truth. The evaluation below
@@ -20,7 +20,7 @@
  *
  * Usage:
  *   node scripts/mergeCoverage.mjs --config <showConfig.json> \
- *     --cwd <package dir> <shard-coverage.json...>
+ *     --cwd <package dir> <shard-dump-dir...>
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,6 +28,8 @@ import { fileURLToPath } from 'node:url';
 
 // CommonJS module — its named exports are not statically analysable from ESM.
 import istanbulCoverage from 'istanbul-lib-coverage';
+
+import { readCoverageDumps } from './coverageDump.mjs';
 
 const { createCoverageMap } = istanbulCoverage;
 
@@ -189,7 +191,7 @@ export const evaluateThresholds = (args) => {
 };
 
 const parseArgs = (argv) => {
-  const options = { config: undefined, cwd: process.cwd(), files: [] };
+  const options = { config: undefined, cwd: process.cwd(), dirs: [] };
 
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === '--config') {
@@ -199,7 +201,7 @@ const parseArgs = (argv) => {
       index += 1;
       options.cwd = path.resolve(argv[index]);
     } else {
-      options.files.push(argv[index]);
+      options.dirs.push(argv[index]);
     }
   }
 
@@ -213,10 +215,10 @@ const readJson = (file) => {
 const main = () => {
   const options = parseArgs(process.argv.slice(2));
 
-  if (!options.config || options.files.length === 0) {
+  if (!options.config || options.dirs.length === 0) {
     throw new Error(
       'usage: node scripts/mergeCoverage.mjs --config <showConfig.json> ' +
-        '--cwd <dir> <shard-coverage.json...>'
+        '--cwd <dir> <shard-dump-dir...>'
     );
   }
 
@@ -230,10 +232,12 @@ const main = () => {
   }
 
   const coverageMap = mergeCoverage({
-    coverages: options.files.map(readJson),
+    coverages: options.dirs.map((dir) => {
+      return readCoverageDumps({ dir });
+    }),
   });
   console.log(
-    `Merged coverage from ${options.files.length} shard(s): ${coverageMap.files().length} files.`
+    `Merged coverage from ${options.dirs.length} shard(s): ${coverageMap.files().length} files.`
   );
 
   const errors = evaluateThresholds({
