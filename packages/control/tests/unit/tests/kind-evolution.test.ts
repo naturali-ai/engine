@@ -26,11 +26,18 @@ const worldOf = (...revisions: string[]) => {
 
 const { rows } = evolutionLine([]).kind.machine.states.judging.on.tick;
 
-const DUE = JSON.stringify(
-  rows.find(({ id }) => {
-    return id === 'reduce';
-  })?.when
-);
+/** The condition of the row, with one text in the place of another. */
+const conditionOf = (id: string, from: string, to: string) => {
+  const row = rows.find((other) => {
+    return other.id === id;
+  });
+  return JSON.parse(JSON.stringify(row?.when).replace(from, to));
+};
+
+const FAILED = '{"var":"inputs.report.value.failed"}';
+
+const OWED =
+  '{"set_union":[{"var":"config.checks"},{"var":"memory.obligations"}]}';
 
 const IMPORTS = { var: 'inputs.imports.value.forbidden' };
 
@@ -40,6 +47,7 @@ describe('a line of changes evolves', () => {
     worlds: {
       'one after another': worldOf('plain', 'again'),
       'a check it owes': worldOf('fails', 'silent'),
+      'a check nobody asks for': worldOf('spoils'),
       'a new import': worldOf('reduces', 'imports'),
       'an import that comes back': worldOf('reduces', 'plain'),
       'a debt that stays, once reduced': worldOf('reduces', 'keeps'),
@@ -98,6 +106,18 @@ describe('a line of changes evolves', () => {
         'a change enters without a check it owes',
       ],
       [
+        'a failure in a check nobody asks for passes',
+        'a check nobody asks for',
+        judging('repair', {
+          when: conditionOf(
+            'repair',
+            FAILED,
+            `{"set_intersection":[${OWED},${FAILED}]}`
+          ),
+        }),
+        'a change enters with a failed check',
+      ],
+      [
         'the debt may wait for ever',
         'one after another',
         judging('reduce'),
@@ -107,7 +127,7 @@ describe('a line of changes evolves', () => {
         'the debt that is left may wait for ever',
         'a debt that stays, once reduced',
         judging('reduce', {
-          when: JSON.parse(DUE.replace('"memory.debt"', '"config.debt"')),
+          when: conditionOf('reduce', '"memory.debt"', '"config.debt"'),
         }),
         'the debt is not reduced in time',
       ],
@@ -218,6 +238,7 @@ describe('a line of changes evolves', () => {
   test.each([
     ['repair', { passed: ['test'], failed: ['owed'] }],
     ['repair', { passed: ['owed'], failed: ['test'] }],
+    ['repair', { passed: ['owed', 'test'], failed: ['extra'] }],
     ['inconclusive', { passed: ['test'], failed: [] }],
     ['inconclusive', { passed: ['owed'], failed: [] }],
     ['authorized', { passed: ['owed', 'test'], failed: [] }],

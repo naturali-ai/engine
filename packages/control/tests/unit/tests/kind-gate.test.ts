@@ -7,6 +7,7 @@ import {
   inState,
   reading,
   run,
+  sent,
   start,
 } from '../fixtures/supervision';
 
@@ -155,6 +156,19 @@ describe('a change enters by the gate', () => {
         'has no way back',
       ],
     ],
+  });
+
+  test('to break the glass for the base leaves the review to a person', () => {
+    const { kind, config } = changeGate([]);
+    const supervision = inState(start({ kind, config }), 'review');
+    const input = { revision: 'main', note: 'n' };
+    const event = sent('break_glass', input, 'r');
+    expect(decided(run({ kind, supervision, event, now: at(0) }))).toEqual({
+      status: 'WAIT',
+      reason: 'already_merged',
+      state_to: 'review',
+      rule_id: 'already',
+    });
   });
 
   test('a change below the best score waits, though its base is lower', () => {
