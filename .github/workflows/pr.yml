@@ -26,15 +26,13 @@ jobs:
       # follows its own condition. The cheap ones always run.
       passed: ${{ steps.gate.outputs.passed || '[]' }}
       # Only a schema change can break the previous release, which runs its own
-      # code (`scripts/schemaChanges.mjs`).
+      # code (`.github/scripts/schemaChanges.mjs`).
       schema: ${{ steps.schema.outputs.schema }}
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          sparse-checkout: |
-            .github/scripts
-            scripts
+          sparse-checkout: .github/scripts
 
       - name: Read the tree under test
         id: tree
@@ -55,7 +53,7 @@ jobs:
 
       - name: Check whether the change can alter the schema
         id: schema
-        run: node scripts/schemaChanges.mjs
+        run: node .github/scripts/schemaChanges.mjs
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -147,7 +145,19 @@ jobs:
       - name: Build and test
         run: |
           pnpm turbo run build typecheck lint
-          pnpm turbo run test --filter='!@naturali/engine-server'
+          pnpm turbo run test --filter='!@naturali/engine-server' --filter='!@naturali/engine-cli'
+
+      # The CLI's bar and what it counts are flags here, so a change outside
+      # .github/ cannot lower them or exclude a file; `src` in `roots` counts a
+      # file no test loads.
+      - name: CLI tests with coverage
+        working-directory: packages/cli
+        run: >
+          pnpm exec jest --config tests/unit/jest.config.ts --ci --coverage
+          --roots='<rootDir>' --roots='<rootDir>/../../src'
+          --collectCoverageFrom='../../src/**/*.ts'
+          --coveragePathIgnorePatterns=/node_modules/
+          --coverageThreshold='{"global":{"statements":76,"branches":70,"functions":75,"lines":76}}'
 
   server-tests:
     name: Server Tests (${{ matrix.shard }}/${{ strategy.job-total }})

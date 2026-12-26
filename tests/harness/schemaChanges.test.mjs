@@ -4,7 +4,10 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { changedFiles, touchesSchema } from '../../scripts/schemaChanges.mjs';
+import {
+  changedFiles,
+  touchesSchema,
+} from '../../.github/scripts/schemaChanges.mjs';
 import { stripComments } from './sourceText.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -130,6 +133,6 @@ describe('schema chokepoint', () => {
       /\n {2}previous-release-smoke:\n([\s\S]*?)(?=\n {2}[a-z-]+:\n)/
     )[1];
     assert.match(block, /needs\.changes\.outputs\.schema == 'true'/);
-    assert.match(PR_WORKFLOW, /node scripts\/schemaChanges\.mjs/);
+    assert.match(PR_WORKFLOW, /node \.github\/scripts\/schemaChanges\.mjs/);
   });
 });
