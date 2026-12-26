@@ -44,7 +44,7 @@ describe('SDK formation intrinsics export', () => {
     const generate = read('packages/sdk/scripts/generate.ts');
     assert.match(
       generate,
-      /SERVER_MODULES = \[[^\]]*'formationIntrinsics\.ts'[^\]]*\]/
+      /SERVER_MODULES = \[[^\]]*'\.\.\/\.\.\/server\/src\/lib\/formationIntrinsics\.ts'[^\]]*\]/
     );
   });
 

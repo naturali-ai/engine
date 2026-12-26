@@ -57,8 +57,28 @@
       "dependsOn": ["^build", "build"],
       "outputs": []
     },
+    "@naturali/engine-server#typecheck": {
+      "dependsOn": ["^build", "build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/harness/sourceText.d.mts"
+      ],
+      "outputs": []
+    },
     "test": {
       "dependsOn": ["^build", "build"],
+      "outputs": []
+    },
+    "@naturali/engine-server#test": {
+      "dependsOn": ["^build", "build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../website/docs/modules/guardrails.md",
+        "$TURBO_ROOT$/scripts/coverageDump.mjs",
+        "$TURBO_ROOT$/tests/harness/sourceText.mjs",
+        "$TURBO_ROOT$/tests/harness/typescript.mjs",
+        "$TURBO_ROOT$/tests/mocks/**"
+      ],
       "outputs": []
     }
   }
