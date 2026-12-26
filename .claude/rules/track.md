@@ -14,6 +14,9 @@ root `CLAUDE.md` § Track; add that repository to read it.
   serves (`packages/server` or anything else the API serves): then on `api`,
   observable once the naturali bump that ships it deploys, so it depends on the
   open naturali-engine release task.
+- A defect or test gap found outside the scope of the change in hand is filed
+  as a task (`create-task`) at handoff, without asking; the report names its
+  id. Only a choice between options waits for a person (`open-decision`).
 - A change that leaves anything to remove later (a shim, fallback or dual read,
   deprecated route or field, column or table kept a release, feature flag,
   migration-only path, workaround awaiting an upstream fix) files one removal
