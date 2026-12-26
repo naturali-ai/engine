@@ -1,0 +1,9 @@
+{
+  "axis": "`.github/workflows` × release-proof",
+  "rule": "a commit is released on the queue's green run of that same commit, and nothing re-tests it.",
+  "chosen": "1, se conseguir identificar a raiz do problema e encontrar uma solução dominante eu prefiro",
+  "status": "decided",
+  "decided": "2026-12-25T21:02:55.320Z",
+  "id": "G-002",
+  "question": "What proves a release commit is tested?"
+}

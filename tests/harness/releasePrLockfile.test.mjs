@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 
 /**
- * `main.yml` needs a lockfile a frozen install accepts before tagging, so a
- * job of its own checks it on every PR, and `All Checks Passed` waits on it.
+ * `main.yml` builds the release with a frozen install, after the tag is
+ * pushed, so a job checks the lockfile on every PR, and `All Checks Passed`
+ * waits on it.
  * `lerna version` rewrites the lockfile, which is how one can arrive broken.
  */
 

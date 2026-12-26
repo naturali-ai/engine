@@ -12,6 +12,7 @@ jobs:
   changes:
     name: Detect Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
@@ -20,17 +21,20 @@ jobs:
       # The queue's branch has no PR diff to filter: `code` is true there.
       code: ${{ github.event_name == 'merge_group' || steps.filter.outputs.code }}
       knowledge_docs: ${{ steps.filter.outputs.knowledge_docs }}
-      # A queue entry whose tree a green run of its PR already tested skips the
-      # heavy jobs (`scripts/queueTestGate.mjs`); the cheap ones always run.
-      tested: ${{ steps.gate.outputs.tested == 'true' }}
+      # The jobs a green run of the PR passed on this queue entry's exact tree
+      # (`.github/scripts/queueTestGate.mjs`): a heavy job named here skips, any other
+      # follows its own condition. The cheap ones always run.
+      passed: ${{ steps.gate.outputs.passed || '[]' }}
       # Only a schema change can break the previous release, which runs its own
       # code (`scripts/schemaChanges.mjs`).
       schema: ${{ steps.schema.outputs.schema }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          sparse-checkout: scripts
+          sparse-checkout: |
+            .github/scripts
+            scripts
 
       - name: Read the tree under test
         id: tree
@@ -41,7 +45,7 @@ jobs:
       # What the queue gate reads: the artifact's name is the record.
       - name: Record the tree this run tests
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: tested-tree-${{ steps.tree.outputs.tree }}
           path: ${{ runner.temp }}/tested-tree
@@ -55,14 +59,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Check whether a PR run already tested this tree
+      - name: Name the jobs a PR run already passed on this tree
         id: gate
         if: github.event_name == 'merge_group'
-        run: node scripts/queueTestGate.mjs
+        run: node .github/scripts/queueTestGate.mjs
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
         id: filter
         if: github.event_name == 'pull_request'
         with:
@@ -87,13 +91,14 @@ jobs:
   docs-lint:
     name: Docs Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -110,21 +115,22 @@ jobs:
   build-and-test:
     name: Build and Test
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs: changes
     if: "needs.changes.outputs.code == 'true'"
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
 
       - name: Cache Turbo
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-${{ github.sha }}
@@ -146,8 +152,9 @@ jobs:
   server-tests:
     name: Server Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Tests')"
 
     strategy:
       # Every shard should report, so one failure does not hide the others.
@@ -156,11 +163,11 @@ jobs:
         shard: [1, 2, 3, 4]
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -176,7 +183,7 @@ jobs:
       # Every worker otherwise transforms (and instruments) the whole of `src`
       # before its first file runs.
       - name: Restore Jest transform cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ runner.temp }}/jest-cache
           key: jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-${{ github.run_id }}
@@ -199,14 +206,14 @@ jobs:
       # One shard saves, so a run writes one cache entry.
       - name: Save Jest transform cache
         if: matrix.shard == 1
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ runner.temp }}/jest-cache
           key: jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-${{ github.run_id }}
 
       # `test-report.json` is what `scripts/updateTestDurations.mjs` reads.
       - name: Upload shard coverage
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage-shard-${{ matrix.shard }}
           path: |
@@ -218,15 +225,16 @@ jobs:
   server-test-heap:
     name: Server Test Heap
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Test Heap')"
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -243,15 +251,16 @@ jobs:
   server-coverage:
     name: Server Coverage
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: [changes, server-tests]
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Coverage')"
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -262,7 +271,7 @@ jobs:
       # No `merge-multiple`: every shard's file is named `coverage-final.json`,
       # so they need one directory each.
       - name: Download shard coverage
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: coverage-shard-*
           path: coverage-shards
@@ -282,17 +291,18 @@ jobs:
   knowledge-eval:
     name: Knowledge Retrieval Eval
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: changes
     # Also on a Markdown-only PR that edits the module docs: the corpus is
     # seeded from them, so those edits move the numbers this job gates on.
-    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.knowledge_docs == 'true') && needs.changes.outputs.tested != 'true'"
+    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.knowledge_docs == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Knowledge Retrieval Eval')"
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -315,24 +325,25 @@ jobs:
   smoke-test:
     name: Smoke Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Smoke Tests')"
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Free disk space
         uses: ./.github/actions/free-disk-space
         with:
           phase: start
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
       # No `cache: 'pnpm'` and no install step: `pnpm run smoke-tests` is a
       # `docker compose up`, and every dependency it needs is installed inside
       # the images. Installing the workspace here cost ~24s plus a ~11s store
       # save on teardown, for a `node_modules` nothing read.
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
 
@@ -357,20 +368,21 @@ jobs:
   previous-release-smoke:
     name: Previous Release Smoke Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true' && needs.changes.outputs.schema == 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Previous Release Smoke Tests') && needs.changes.outputs.schema == 'true'"
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Free disk space
         uses: ./.github/actions/free-disk-space
         with:
           phase: start
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
 
@@ -390,8 +402,9 @@ jobs:
   tutorials-test:
     name: Tutorials Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && needs.changes.outputs.tested != 'true'"
+    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Tutorials Tests')"
 
     # Each shard brings its own server and Ollama: the tutorials already run in
     # parallel inside one container, where the shared Ollama is the bottleneck.
@@ -402,7 +415,7 @@ jobs:
         shard: [1, 2]
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Free disk space
         uses: ./.github/actions/free-disk-space
@@ -438,15 +451,16 @@ jobs:
   release-lockfile:
     name: Release Lockfile
     runs-on: ubuntu-latest
-    # `lerna version` rewrites the lockfile and `main.yml` installs frozen
-    # before it tags anything. It runs on every PR.
+    timeout-minutes: 10
+    # `lerna version` rewrites the lockfile and `main.yml` builds the release
+    # with a frozen install. It runs on every PR.
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -457,7 +471,9 @@ jobs:
   all-checks:
     name: All Checks Passed
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs:
+      - changes
       - docs-lint
       - build-and-test
       - server-tests
@@ -474,6 +490,7 @@ jobs:
       - name: Check all jobs passed
         run: |
           for result in \
+            "${{ needs.changes.result }}" \
             "${{ needs.docs-lint.result }}" \
             "${{ needs.build-and-test.result }}" \
             "${{ needs.server-tests.result }}" \

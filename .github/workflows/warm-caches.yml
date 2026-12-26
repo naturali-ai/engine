@@ -1,0 +1,60 @@
+name: Warm Caches
+
+# A merge-queue run reads only the caches `main` saved, so without this
+# workflow every one of them starts cold. It runs when a file of the Jest
+# cache's key changes, apart from `main.yml`, whose runs hold one another.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - pnpm-lock.yaml
+      - packages/server/tests/unit/babel.config.cjs
+      - packages/server/tests/unit/jest.config.ts
+      - .github/workflows/warm-caches.yml
+
+jobs:
+  warm-caches:
+    name: Warm Caches
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.13.0'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace dependencies
+        run: pnpm turbo run build --filter='@naturali/engine-server^...'
+
+      # One test is enough: it loads the server with its dependencies, which is
+      # nearly all a shard transforms.
+      - name: Fill the Jest transform cache
+        run: >
+          pnpm --filter @naturali/engine-server exec jest --projects tests/unit
+          --cacheDirectory=${{ runner.temp }}/jest-cache
+          --coverageThreshold={}
+          tests/unit/tests/rest/actorTokens.test.ts
+
+      - name: Save Jest transform cache
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/jest-cache
+          key: jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-${{ github.run_id }}
+
+      # Restores the models, and saves them when they were missing.
+      - name: Setup Ollama
+        uses: ./.github/actions/setup-ollama
+
+      - name: Pull the missing Ollama models
+        run: docker compose -f tests/docker-compose.smoke.yml up --wait ollama

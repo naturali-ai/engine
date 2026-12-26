@@ -11,20 +11,23 @@ paths:
 
 1. Open a release PR (`release/vX.Y.Z` → `main`) titled `chore(release): …`.
    `pr.yml` runs the same jobs on it as on any PR, including `Release
-   Lockfile` (frozen install); `main.yml` refuses to tag on a lockfile a
-   frozen install rejects.
+   Lockfile` (frozen install), which refuses a lockfile the release build
+   could not install.
 2. **Squash-merge.** `main.yml`'s first job, which every other needs, gates on
    `startsWith(head_commit.message, 'chore(release):')`; a merge commit
    (`Merge pull request …`) silently skips the release. Confirm the `main.yml`
    run ran, then that the artifacts exist:
    `https://hub.docker.com/v2/repositories/naturali/engine/tags/<version>` and
    `https://registry.npmjs.org/@naturali/engine-sdk/latest`.
-3. `main.yml`: `release-test-gate` → build/smoke/tutorials → `push-release-tag`
-   → `release` (npm publish via OIDC trusted publishing + website deploy) and
-   `publish-docker`, in parallel. The gate skips the test jobs only when the
-   release commit is version bumps and changelogs on a tree whose PR run passed
-   every job; anything else (lockfile change, `package.json` edit beyond `version`,
-   last PR merged while behind `main`) runs them.
+3. `main.yml`: `queue-proof` → `push-release-tag` → `build-release` →
+   `release` (npm publish via OIDC trusted publishing + website deploy) and
+   `publish-docker`, in parallel. `release` holds the publishing credentials,
+   so it runs no dependency script and only ships what `build-release` built.
+   `main.yml` runs no check: `queue-proof` requires the merge queue's
+   successful run of `pr.yml` on the release commit itself, and without it
+   nothing is tagged or published. When it fails on a commit the queue did
+   pass, re-run the job. A release commit merged past the queue has no proof:
+   release it with a release PR that goes through the queue.
 
 ### A release that tightens a formation-declarable schema
 
