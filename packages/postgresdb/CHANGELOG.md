@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.209.1](https://github.com/naturali-ai/engine/compare/v0.209.0...v0.209.1) (2026-12-26)
+
+### Performance Improvements
+
+* **postgresdb:** a search reads only its own documents' chunks ([#2826](https://github.com/naturali-ai/engine/issues/2826)) ([a1c20fb](https://github.com/naturali-ai/engine/commit/a1c20fbd02e0ab8c27710cba70da76dd30585bc9))
+
 # [0.209.0](https://github.com/naturali-ai/engine/compare/v0.208.0...v0.209.0) (2026-12-26)
 
 ### Bug Fixes
