@@ -25,6 +25,12 @@ Shards are balanced by `tests/unit/testDurations.json`
 `coverage-shard-*` artifacts of three or more green runs with
 `packages/server/scripts/updateTestDurations.mjs`.
 
+A pull request runs the suite once its merge is requested (auto-merge), then on
+each push; a push before that runs nothing, and `All Checks Passed` stays
+pending. Request the merge when the work is done, and do not wait for green
+first. To test without requesting it, re-run all jobs of the `PR` run
+(`gh api -X POST repos/naturali-ai/engine/actions/runs/<run_id>/rerun`).
+
 ```bash
 pnpm --filter @naturali/engine-server test --testPathPatterns=users.test.ts
 pnpm --filter @naturali/engine-server test --testPathPatterns="projects.test.ts|agents.test.ts"
