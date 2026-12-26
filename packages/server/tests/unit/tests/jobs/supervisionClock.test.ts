@@ -863,17 +863,24 @@ describe('the clock of supervisions', () => {
     });
   });
 
-  test('during a write the database asks whether its client is there', async () => {
-    const asks = async (transaction?: Transaction): Promise<string> => {
+  test('during a write the database gives up a client that is gone', async () => {
+    const limits = async (transaction?: Transaction) => {
       const [rows] = await db.sequelize.query(
-        `SELECT current_setting('tcp_keepalives_idle') AS idle`,
+        `SELECT current_setting('tcp_keepalives_idle')::int AS idle,
+                current_setting('tcp_keepalives_interval')::int AS interval,
+                current_setting('tcp_user_timeout') AS given_up`,
         { transaction }
       );
-      return (rows as { idle: string }[])[0].idle;
+      return rows[0];
     };
     const project = { projectId: 1, projectPublicId: projectId };
-    expect(await writeInProject({ ...project, write: asks })).toBe('30');
-    expect(await asks()).not.toBe('30');
+    const asDefault = await limits();
+    expect(await writeInProject({ ...project, write: limits })).toEqual({
+      idle: 30,
+      interval: 10,
+      given_up: '60000',
+    });
+    expect(await limits()).toEqual(asDefault);
   });
 
   describe('a connection that ends in silence', () => {

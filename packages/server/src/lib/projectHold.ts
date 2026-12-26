@@ -6,14 +6,14 @@ import type { Transaction } from './dbTransaction';
 export type ProjectRef = { projectId: number; projectPublicId: string };
 
 /**
- * The first is longer than any pause of a client that is there. A statement cut
- * in half by the network is no pause: there the database asks for the other end.
+ * The first is longer than any pause of a client that is there. A statement or
+ * an answer cut in half by the network is no pause: the others end those.
  */
 const SILENCE = {
   idle_in_transaction_session_timeout: '30s',
   tcp_keepalives_idle: '30',
   tcp_keepalives_interval: '10',
-  tcp_keepalives_count: '3',
+  tcp_user_timeout: '60s',
 };
 
 /**
