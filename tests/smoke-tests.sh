@@ -7369,6 +7369,9 @@ if [ "$CLOCK_STATUS" != "OK" ]; then
 fi
 echo "Supervisions: event recorded once, stale refused, previewed, audited, stop released, closed, woken by the clock: OK"
 
+echo "--- The loop of a store in Git, and of a shop, closes outside the server ---"
+SERVER_URL="$SERVER_URL" node /app/tests/supervision-rehearsal/main.mjs
+
 echo "=== Actor spend bindings ==="
 $NATURALI_ENGINE_CLI put-ledger-account --ledger_id "$LDG_ID" --key revenue --min_balance null > /dev/null
 ASB_RESP=$($NATURALI_ENGINE_CLI create-actor-spend-binding --project_id "$PROJECT_PUBLIC_ID" \

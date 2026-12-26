@@ -47,7 +47,7 @@ FROM node:26.13.0-slim AS smoke-test
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl jq \
+RUN apt-get update && apt-get install -y --no-install-recommends curl git jq \
 	&& rm -rf /var/lib/apt/lists/*
 
 RUN npm install -g pnpm@12.31.0
@@ -56,20 +56,24 @@ RUN npm install -g pnpm@12.31.0
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/cli/package.json ./packages/cli/
 COPY packages/sdk/package.json ./packages/sdk/
+COPY packages/control/package.json ./packages/control/
 
-# Install CLI and SDK production dependencies (hoisted)
+# Install CLI, SDK and control production dependencies (hoisted)
 RUN echo "node-linker=hoisted" > .npmrc \
-	&& pnpm install --frozen-lockfile --filter "@naturali/engine-cli..." --prod --ignore-scripts
+	&& pnpm install --frozen-lockfile --filter "@naturali/engine-cli..." --filter "@naturali/control" --prod --ignore-scripts
 
 # Copy built dist from builder stage
 COPY --from=builder /app/packages/cli/dist ./packages/cli/dist/
 COPY --from=builder /app/packages/sdk/dist ./packages/sdk/dist/
+COPY --from=builder /app/packages/control/dist ./packages/control/dist/
 
 # Copy the CLI bin wrapper and make it globally accessible
 COPY packages/cli/bin ./packages/cli/bin/
 RUN chmod +x ./packages/cli/bin/naturali-engine \
     && ln -s /app/packages/cli/bin/naturali-engine /usr/local/bin/naturali-engine
 
+COPY packages/control/conformance/kinds ./packages/control/conformance/kinds/
+COPY tests/supervision-rehearsal ./tests/supervision-rehearsal/
 COPY tests/smoke-tests.sh /smoke-tests.sh
 
 CMD ["sh", "/smoke-tests.sh"]
