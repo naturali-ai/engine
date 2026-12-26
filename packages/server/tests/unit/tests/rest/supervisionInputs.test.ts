@@ -1,4 +1,5 @@
 import type { JsonObject } from '@naturali/control';
+import { db } from 'src/db';
 import { signToken } from 'src/lib/signedTokens';
 
 import {
@@ -69,6 +70,9 @@ const CAUSED = kindOf({
   key: 'four-eyes-people',
   takes: ['human'],
 });
+
+/** One stream more than an input holds. */
+const CROWD = 65;
 
 let seq = 0;
 const unique = (prefix: string) => {
@@ -153,6 +157,36 @@ describe('what an input reads', () => {
       return measure(token, { ...reading, ...changes });
     };
     return { id, level };
+  };
+
+  /** The reading again in as many streams of its observer, without a cause. */
+  const crowd = async (reading: string, recordedAt: string) => {
+    await db.sequelize.transaction(async (transaction) => {
+      await db.sequelize.query(
+        `SET LOCAL session_replication_role = replica;
+         WITH one AS (SELECT * FROM observations WHERE public_id = :reading),
+         streams AS (
+           INSERT INTO observation_streams
+             (public_id, project_id, subject, name, observer_identity, last_seq)
+           SELECT 'crowd_' || n || one.public_id, stream.project_id, subject,
+                  name, 'crowd:' || n, 1
+             FROM one JOIN observation_streams stream ON stream.id = stream_id,
+                  generate_series(1, ${CROWD}) AS n
+           RETURNING id
+         )
+         INSERT INTO observations (public_id, project_id, stream_id, stream_seq,
+           value, value_salt, value_commitment, observed_at, recorded_at,
+           observer_type, observer_id, observer_kind, observer_identity,
+           observer_salt, observer_commitment, request_digest)
+         SELECT 'crowd_' || streams.id, project_id, streams.id, 1, value,
+                value_salt, value_commitment, observed_at,
+                :recordedAt::timestamptz, observer_type, observer_id,
+                observer_kind, observer_identity, observer_salt,
+                observer_commitment, request_digest
+           FROM one, streams`,
+        { replacements: { reading, recordedAt }, transaction }
+      );
+    });
   };
 
   const decisionOf = async (id: string) => {
@@ -297,6 +331,25 @@ describe('what an input reads', () => {
     });
   });
 
+  test('more streams than an input holds are no reading, and are said to be', async () => {
+    const { id, level } = await restock(ANY, [bound.principal]);
+    await crowd(await level(bound.key, 1), new Date().toISOString());
+    expect(await decisionOf(id)).toEqual({
+      reason: 'candidates_exceeded',
+      chosen: [],
+    });
+  });
+
+  test('what was recorded before the opening crowds out nothing after it', async () => {
+    const { id, level } = await restock(ANY, [bound.principal]);
+    const last = await level(bound.key, 9);
+    await crowd(last, '2020-01-01T00:00:00.000Z');
+    expect(await decisionOf(id)).toEqual({
+      reason: 'level_ok',
+      chosen: [last],
+    });
+  });
+
   test('a withdrawal by another key of the observer ends the reading', async () => {
     const { id, level } = await restock(ANY, [bound.principal]);
     const withdraws = await level(bound.key, 9);
@@ -304,7 +357,7 @@ describe('what an input reads', () => {
     expect(await decisionOf(id)).toEqual({ reason: 'no_reading', chosen: [] });
   });
 
-  test('the confirmation of an effect outlives a reading by a key of who confirmed it', async () => {
+  test('the confirmation of an effect outlives any reading without the cause', async () => {
     const { id, subject } = await supervise(String(CAUSED.key), {
       subject: unique('repo'),
       n: 1,
@@ -331,6 +384,7 @@ describe('what an input reads', () => {
     const causation = `supervision:${id}:2`;
     const seen = await measure(meter.token, { ...effect, causation });
     await measure(unbound.key, effect);
+    await crowd(seen, new Date().toISOString());
     expect(await decisionOf(id)).toEqual({
       reason: 'executed',
       chosen: [seen],

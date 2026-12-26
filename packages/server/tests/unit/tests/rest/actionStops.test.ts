@@ -86,6 +86,18 @@ describe('POST /api/v1/action-stops with an Idempotency-Key', () => {
     expect(await activeIds()).toEqual([]);
   });
 
+  test('a release has the time of the database, to the millisecond', async () => {
+    const { body } = await stop({});
+    await release(body.id);
+    const [rows] = await db.sequelize.query(
+      `SELECT released_at >= created_at AS after,
+              released_at = date_trunc('milliseconds', released_at) AS exact
+         FROM action_stops WHERE public_id = :id`,
+      { replacements: { id: body.id } }
+    );
+    expect(rows).toEqual([{ after: true, exact: true }]);
+  });
+
   test('twelve at once make one', async () => {
     const answers = await Promise.all(
       Array.from({ length: 12 }, () => {

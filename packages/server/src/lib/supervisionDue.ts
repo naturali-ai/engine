@@ -72,23 +72,32 @@ export type Due = {
   wake_attempted_at: string | null;
 };
 
-/** Projects take turns, and in each the one tried longest ago goes first. */
+/**
+ * Projects take turns, and in each the one tried longest ago goes first.
+ *
+ * What was held goes project by project, and `OFFSET 0` keeps the planner to it:
+ * it counts the held too late, and would try each of them against each project.
+ */
 export const findDue = async (args: { limit: number }): Promise<Due[]> => {
   const [rows] = await db.sequelize.query(
     `WITH due AS (
        SELECT id, next_wake_at AS since FROM supervisions
         WHERE closed_at IS NULL AND next_wake_at <= statement_timestamp()
        UNION ALL
-       SELECT supervision.id, stopped.last_release
+       SELECT supervision.id, stop.last_release
          FROM (
-           SELECT project_id, max(released_at) AS last_release
-             FROM action_stops WHERE project_id IN (
-               SELECT project_id FROM supervisions
-                WHERE closed_at IS NULL AND held
-             )
-            GROUP BY project_id HAVING bool_and(released_at IS NOT NULL)
-         ) stopped JOIN supervisions supervision USING (project_id)
-        WHERE supervision.closed_at IS NULL AND supervision.held
+           SELECT DISTINCT project_id FROM supervisions
+            WHERE closed_at IS NULL AND held
+         ) project CROSS JOIN LATERAL (
+           SELECT max(released_at) AS last_release,
+                  bool_and(released_at IS NOT NULL) AS over
+             FROM action_stops WHERE project_id = project.project_id
+         ) stop CROSS JOIN LATERAL (
+           SELECT id FROM supervisions
+            WHERE project_id = project.project_id AND closed_at IS NULL AND held
+           OFFSET 0
+         ) supervision
+        WHERE stop.over
        UNION ALL
        SELECT behind.id, GREATEST(stream.moved_at, behind.last_evaluated_at)
          FROM observation_streams stream CROSS JOIN LATERAL (

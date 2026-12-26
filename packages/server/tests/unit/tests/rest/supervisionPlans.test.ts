@@ -47,15 +47,34 @@ const COPIES = `
     JOIN projects other ON other.id <> stream.project_id,
          generate_series(1, ${ROWS}) AS n;`;
 
-const HELD = `
+/** Every copy held, in `projects` projects, by stops that are over. */
+const heldIn = (projects: number) => {
+  return `
   SET LOCAL session_replication_role = replica;
-  UPDATE supervisions SET held = true;
+  UPDATE supervisions SET held = true, project_id = -1 - id % ${projects};
   INSERT INTO action_stops (public_id, project_id, reason, created_by,
     created_at, released_by, released_at)
-  SELECT 'stop_plan' || n, project_id, 'x', '{}', created_at, '{}', now()
-    FROM (SELECT project_id, min(created_at) AS created_at
-            FROM supervisions GROUP BY project_id) held,
-         generate_series(1, 50) AS n;`;
+  SELECT 'stop_plan' || n, -1 - n % ${projects}, 'x', '{}', now(), '{}', now()
+    FROM generate_series(1, ${ROWS}) AS n;
+  ANALYZE action_stops;`;
+};
+
+type PlanNode = { [key: string]: unknown; Plans?: PlanNode[] };
+
+/** The rows every node of the plan went through, those it left out included. */
+const workOf = (node: PlanNode): number => {
+  const rows = Object.entries(node).flatMap(([key, value]) => {
+    return /^(Actual Rows|Rows Removed by .*)$/.test(key)
+      ? [Number(value)]
+      : [];
+  });
+  const own = rows.reduce((sum, each) => {
+    return sum + each * Number(node['Actual Loops']);
+  }, 0);
+  return (node.Plans ?? []).reduce((sum, each) => {
+    return sum + workOf(each);
+  }, own);
+};
 
 /** One subject and name alone, observed by many, a hundred times each. */
 const CROWD = `
@@ -199,31 +218,29 @@ describe('the plans of supervisions and observations', () => {
     expect(plan).not.toContain('Seq Scan on observations');
   });
 
-  test('a search reads the stops of a project once, whatever they hold', async () => {
-    const query = await queryOf('action_stops', () => {
-      return findDue({ limit: 500 });
-    });
-    const transaction = await db.sequelize.transaction();
-    try {
-      // One stop holds them all at once, before the planner counts them again.
-      await db.sequelize.query(HELD, { transaction });
-      const [rows] = await db.sequelize.query(
-        `EXPLAIN (ANALYZE, FORMAT JSON) ${query}`,
-        { transaction }
-      );
-      const plan = JSON.stringify(rows);
-      const loops = [
-        ...plan.matchAll(
-          /"Relation Name":"action_stops"[^{}]*?"Actual Loops":(\d+)/g
-        ),
-      ].map(([, count]) => {
-        return Number(count);
+  test.each([1, 10, ROWS])(
+    'a search goes through what %i projects hold, not that times their stops',
+    async (projects) => {
+      const query = await queryOf('action_stops', () => {
+        return findDue({ limit: 500 });
       });
-      expect(loops).toEqual([1]);
-    } finally {
-      await transaction.rollback();
+      const transaction = await db.sequelize.transaction();
+      try {
+        // The few stops are counted again long before the supervisions are.
+        await db.sequelize.query(heldIn(projects), { transaction });
+        const [rows] = await db.sequelize.query(
+          `EXPLAIN (ANALYZE, FORMAT JSON) ${query}`,
+          { transaction }
+        );
+        const [{ 'QUERY PLAN': plans }] = rows as [
+          { 'QUERY PLAN': { Plan: PlanNode }[] },
+        ];
+        expect(workOf(plans[0].Plan)).toBeLessThan(50 * ROWS);
+      } finally {
+        await transaction.rollback();
+      }
     }
-  });
+  );
 
   test('a page of supervisions reads no more than the page', async () => {
     const plan = await planOf('FROM "supervisions"', list('/supervisions'));
