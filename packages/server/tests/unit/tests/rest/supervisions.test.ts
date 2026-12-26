@@ -314,7 +314,7 @@ describe('Supervisions', () => {
 
     test('a subject has as many characters as an index holds', async () => {
       const subject = (length: number) => {
-        return `${unique('é')}`.padEnd(length, 'é');
+        return '🧾'.repeat(length);
       };
       await created(
         create('restock', { ...restockConfig(), subject: subject(512) })
