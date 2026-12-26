@@ -27,7 +27,7 @@ import {
   type MappedObservation,
   type ObservationRow,
 } from './observations';
-import { holdProject } from './projectHold';
+import { writeInProject } from './projectHold';
 import { isUniqueViolationOf } from './uniqueViolation';
 
 /**
@@ -258,9 +258,8 @@ const announce = async (args: {
 type Recorded = { observation: MappedObservation; created: boolean };
 
 const attempt = (args: Write): Promise<Recorded> => {
-  return db.sequelize.transaction(async (transaction) => {
+  const write = async (transaction: Transaction): Promise<Recorded> => {
     const within = { ...args, transaction };
-    await holdProject(within);
     await lockStream(within);
     const replayed = await replayOf(within);
     if (replayed) {
@@ -279,7 +278,8 @@ const attempt = (args: Write): Promise<Recorded> => {
       row.streamSeq
     );
     return { observation: mapObservation(row), created: true };
-  });
+  };
+  return writeInProject({ ...args, write });
 };
 
 export const recordObservation = async (args: Write): Promise<Recorded> => {

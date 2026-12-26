@@ -1,4 +1,5 @@
 import { db } from 'src/db';
+import { findDue } from 'src/lib/supervisionDue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
@@ -46,6 +47,16 @@ const COPIES = `
     JOIN projects other ON other.id <> stream.project_id,
          generate_series(1, ${ROWS}) AS n;`;
 
+const HELD = `
+  SET LOCAL session_replication_role = replica;
+  UPDATE supervisions SET held = true;
+  INSERT INTO action_stops (public_id, project_id, reason, created_by,
+    created_at, released_by, released_at)
+  SELECT 'stop_plan' || n, project_id, 'x', '{}', created_at, '{}', now()
+    FROM (SELECT project_id, min(created_at) AS created_at
+            FROM supervisions GROUP BY project_id) held,
+         generate_series(1, 50) AS n;`;
+
 /** One subject and name alone, observed by many, a hundred times each. */
 const CROWD = `
   SET LOCAL session_replication_role = replica;
@@ -92,8 +103,8 @@ describe('the plans of supervisions and observations', () => {
     return post('/observations', reading, meterKey);
   };
 
-  /** The plan of the one query `during` runs that says `naming`. */
-  const planOf = async (naming: string, during: () => Promise<unknown>) => {
+  /** The one query `during` runs that says `naming`. */
+  const queryOf = async (naming: string, during: () => Promise<unknown>) => {
     const executed: string[] = [];
     const { logging } = db.sequelize.options;
     db.sequelize.options.logging = (sql: string) => {
@@ -108,7 +119,12 @@ describe('the plans of supervisions and observations', () => {
       return sql.includes(naming);
     });
     expect(queries).toHaveLength(1);
-    const [rows] = await db.sequelize.query(`EXPLAIN ${queries[0]}`);
+    return queries[0];
+  };
+
+  const planOf = async (naming: string, during: () => Promise<unknown>) => {
+    const query = await queryOf(naming, during);
+    const [rows] = await db.sequelize.query(`EXPLAIN ${query}`);
     return rows
       .map((row) => {
         return Object.values(row as Record<string, string>).join('');
@@ -181,6 +197,32 @@ describe('the plans of supervisions and observations', () => {
     const plan = await planOf('"streamSeq" DESC', level);
     expect(plan).toContain('Anti Join');
     expect(plan).not.toContain('Seq Scan on observations');
+  });
+
+  test('a search reads the stops of a project once, whatever they hold', async () => {
+    const query = await queryOf('action_stops', () => {
+      return findDue({ limit: 500 });
+    });
+    const transaction = await db.sequelize.transaction();
+    try {
+      // One stop holds them all at once, before the planner counts them again.
+      await db.sequelize.query(HELD, { transaction });
+      const [rows] = await db.sequelize.query(
+        `EXPLAIN (ANALYZE, FORMAT JSON) ${query}`,
+        { transaction }
+      );
+      const plan = JSON.stringify(rows);
+      const loops = [
+        ...plan.matchAll(
+          /"Relation Name":"action_stops"[^{}]*?"Actual Loops":(\d+)/g
+        ),
+      ].map(([, count]) => {
+        return Number(count);
+      });
+      expect(loops).toEqual([1]);
+    } finally {
+      await transaction.rollback();
+    }
   });
 
   test('a page of supervisions reads no more than the page', async () => {

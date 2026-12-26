@@ -1,3 +1,5 @@
+import net from 'node:net';
+
 import { models } from '@naturali/engine-postgresdb';
 import type { App } from '@ttoss/http-server';
 import type { Sequelize } from '@ttoss/postgresdb';
@@ -101,6 +103,17 @@ const getPoolMax = (): number => {
   return Number.isInteger(raw) && raw > 0 ? raw : DEFAULT_POOL_MAX;
 };
 
+/** The system waits two hours by itself to ask whether the other end is there. */
+const KEEPALIVE_DELAY_MS = 30_000;
+
+/** Of the two, sequelize hands the driver `keepAlive` and drops the delay. */
+const openSocket = (): net.Socket => {
+  return new net.Socket({
+    keepAlive: true,
+    keepAliveInitialDelay: KEEPALIVE_DELAY_MS,
+  });
+};
+
 /**
  * Build the options passed to `@ttoss/postgresdb`'s `initialize`.
  *
@@ -119,6 +132,7 @@ export const buildDatabaseConfig = () => {
     createVectorExtension: true,
     keepDefaultTimezone: true,
     pool: { max: getPoolMax() },
+    dialectOptions: { stream: openSocket },
     host: process.env.DATABASE_HOST,
     port: Number(process.env.DATABASE_PORT),
     database: process.env.DATABASE_NAME,

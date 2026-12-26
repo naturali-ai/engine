@@ -296,6 +296,7 @@ const PLUMBING = new Set([
   'lib/turns',
   'lib/uniqueViolation',
   'lib/validationProblems',
+  'lib/withTimeout',
   'node:crypto',
   'node:util',
   'rest/v1/helpers',

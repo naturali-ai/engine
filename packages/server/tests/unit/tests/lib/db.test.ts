@@ -1,3 +1,6 @@
+import net from 'node:net';
+
+import { Sequelize } from '@ttoss/postgresdb';
 import {
   buildDatabaseConfig,
   CONNECTIONS_PER_HYBRID_SEARCH,
@@ -11,6 +14,7 @@ import {
 
 import { pollUntil } from '../../fixtures/poll';
 import { sequelize } from '../../setupTestsAfterEnv';
+import { readTestDatabaseConnection } from '../../testDatabase';
 
 describe('buildDatabaseConfig', () => {
   const savedEnv = {
@@ -68,6 +72,31 @@ describe('buildDatabaseConfig', () => {
     for (const invalid of ['0', '-3', 'many', '2.5']) {
       process.env.DATABASE_POOL_MAX = invalid;
       expect(buildDatabaseConfig().pool?.max).toBe(DEFAULT_POOL_MAX);
+    }
+  });
+
+  test('opens each connection on a socket that notices a dead peer', async () => {
+    const opened = jest.spyOn(net, 'Socket');
+    const own = new Sequelize({
+      ...buildDatabaseConfig(),
+      ...readTestDatabaseConnection(),
+      dialect: 'postgres',
+      database: 'postgres',
+      logging: false,
+      models: [],
+    });
+    try {
+      await own.query('SELECT 1');
+      expect(opened).toHaveBeenCalled();
+      for (const [options] of opened.mock.calls) {
+        expect(options).toEqual({
+          keepAlive: true,
+          keepAliveInitialDelay: 30_000,
+        });
+      }
+    } finally {
+      opened.mockRestore();
+      await own.close();
     }
   });
 

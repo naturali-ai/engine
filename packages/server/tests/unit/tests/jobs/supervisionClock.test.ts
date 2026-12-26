@@ -1,6 +1,8 @@
 import type { JsonObject, SupervisionRecord } from '@naturali/control';
 import { Client } from 'pg';
 import { db } from 'src/db';
+import type { Transaction } from 'src/lib/dbTransaction';
+import { writeInProject } from 'src/lib/projectHold';
 import {
   startSupervisionClock,
   stopSupervisionClock,
@@ -19,6 +21,7 @@ import {
   pollFor,
   SETTLE_WINDOW_MS,
 } from '../../fixtures/poll';
+import { silentConnections } from '../../fixtures/silentConnections';
 import {
   conformanceKind,
   createServiceKey,
@@ -857,6 +860,132 @@ describe('the clock of supervisions', () => {
       await level(subject, 1);
       await quiet();
       expect(await read(id)).toMatchObject({ state: 'ordered' });
+    });
+  });
+
+  test('during a write the database gives up a client that is gone', async () => {
+    const limits = async (transaction?: Transaction) => {
+      const [rows] = await db.sequelize.query(
+        `SELECT current_setting('tcp_keepalives_idle')::int AS idle,
+                current_setting('tcp_keepalives_interval')::int AS interval,
+                current_setting('tcp_user_timeout') AS given_up
+           FROM pg_sleep(0.1)`,
+        { transaction }
+      );
+      return rows[0];
+    };
+    const project = { projectId: 1, projectPublicId: projectId };
+    /** Each on a connection of its own, for none has ended yet. */
+    const ofThePool = () => {
+      const { max = 5 } = db.sequelize.options.pool ?? {};
+      return Promise.all(
+        Array.from({ length: max }, () => {
+          return limits();
+        })
+      );
+    };
+    const asDefault = await ofThePool();
+    expect(await writeInProject({ ...project, write: limits })).toEqual({
+      idle: 30,
+      interval: 10,
+      given_up: '60000',
+    });
+    expect(await ofThePool()).toEqual(asDefault);
+  });
+
+  describe('a connection that ends in silence', () => {
+    let connections: Awaited<ReturnType<typeof silentConnections>>;
+    /** Who writes on it hears nothing until it closes. */
+    let unanswered: Promise<unknown> | undefined;
+
+    /** Of other connections, whatever they do. */
+    const transactions = async (): Promise<number> => {
+      const [rows] = await db.sequelize.query(
+        `SELECT pid FROM pg_stat_activity WHERE datname = current_database()
+            AND backend_type = 'client backend' AND pid <> pg_backend_pid()
+            AND xact_start IS NOT NULL`
+      );
+      return rows.length;
+    };
+
+    /** How a decision begins. */
+    const LOCK = 'SELECT id FROM supervisions WHERE id =';
+
+    beforeEach(async () => {
+      connections = await silentConnections();
+    });
+
+    afterEach(async () => {
+      await connections.close();
+      await unanswered;
+    });
+
+    test('is given up, and what was due is decided', async () => {
+      const all = [await atRest(), await atRest()];
+      for (const { subject } of all) await level(subject, 1);
+      const err = jest.spyOn(console, 'error').mockReturnValue();
+      jest.useFakeTimers({ advanceTimers: true });
+      try {
+        const silent = connections.silenceNext(LOCK);
+        await wakeDueSupervisions();
+        await silent;
+        jest.advanceTimersByTime(60_000);
+        await quiet();
+        expect(err).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(err.mock.calls[0])).toContain(
+          'timed out after 60000ms'
+        );
+      } finally {
+        jest.useRealTimers();
+        err.mockRestore();
+      }
+      for (const { id } of all) {
+        expect(await read(id)).toMatchObject({ state: 'ordered' });
+      }
+    });
+
+    const stop = () => {
+      return post('/action-stops', { project_id: projectId, reason: 'x' });
+    };
+
+    test.each<[string, () => Promise<unknown>]>([
+      [
+        'supervision_records',
+        async () => {
+          return note((await atRest()).id);
+        },
+      ],
+      [
+        'observations',
+        () => {
+          return level('clock:silent', 1);
+        },
+      ],
+      ['supervisions', restock],
+      [
+        'supervision_kind_versions',
+        () => {
+          const content = { ...conformanceKind('restock'), version: 2 };
+          return done(
+            post('/supervision-kinds', { project_id: projectId, content })
+          );
+        },
+      ],
+      ['action_stops', stop],
+    ])('holds no lock after it wrote %s', async (table, write) => {
+      const silent = connections.silenceNext(`INSERT INTO "${table}"`);
+      unanswered = write().catch(() => {
+        return null;
+      });
+      await silent;
+      await pollFor({
+        read: transactions,
+        pick: (count) => {
+          return count === 0 || undefined;
+        },
+      });
+      const { id } = await done(stop());
+      await done(post(`/action-stops/${id}/release`, {}));
     });
   });
 

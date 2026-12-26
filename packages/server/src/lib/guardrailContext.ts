@@ -13,6 +13,7 @@ import {
 import { loggableError } from './loggableError';
 import { isPlainObject } from './plainObject';
 import { callTool } from './tools';
+import { withTimeout } from './withTimeout';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:guardrails');
@@ -227,20 +228,6 @@ export const proposedCall = (args: {
   };
 };
 
-const withTimeout = async <T>(promise: Promise<T>, ms: number): Promise<T> => {
-  let timer: NodeJS.Timeout;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error('context tool timed out'));
-    }, ms);
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer!);
-  }
-};
-
 /**
  * Calls a guardrail's `context_tool_id` at evaluation time under the calling
  * agent's credentials (the resolver's `authority`), returning its output object
@@ -259,8 +246,8 @@ const fetchContextTool = async (args: {
   authority: WorkAuthority | null;
 }): Promise<Record<string, unknown> | null> => {
   try {
-    const raw = await withTimeout(
-      callTool({
+    const raw = await withTimeout({
+      promise: callTool({
         // A guardrail's own context fetch: gating it would run the guardrails
         // that decide this call in order to decide this call.
         guardrails: 'already-adjudicated',
@@ -274,8 +261,9 @@ const fetchContextTool = async (args: {
         toolContext: undefined,
         attribution: {},
       }),
-      contextToolTimeoutMs()
-    );
+      ms: contextToolTimeoutMs(),
+      label: 'context tool',
+    });
     return isPlainObject(raw) ? raw : null;
   } catch (error) {
     log(
