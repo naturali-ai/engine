@@ -65,7 +65,8 @@ type Row = Partial<{
   prev: string;
   at: string;
   type: string;
-  eventId: string;
+  eventId: string | null;
+  idCommitment: string | null;
   status: string;
   wakeAt: string | null;
   acts: boolean;
@@ -101,6 +102,7 @@ const append = async (supervision: Supervision, row: Row = {}) => {
     supervisionId: supervision.publicId,
     memory: { state: 'idle' },
     seen: {},
+    idCommitment: row.eventId ? 'commitment' : null,
     ...row,
   };
   await models.SupervisionRecord.create({
@@ -111,10 +113,7 @@ const append = async (supervision: Supervision, row: Row = {}) => {
     record: {
       supervision_id: said.supervisionId,
       generation: said.recordGeneration,
-      event: {
-        type: said.type,
-        ...(eventId && { id_commitment: 'commitment' }),
-      },
+      event: { type: said.type, id_commitment: said.idCommitment },
       evaluated_at: said.at,
       seen: said.seen,
       decision: {
@@ -164,6 +163,19 @@ const observe = async (stream: Stream, streamSeq: number, row: object = {}) => {
     observerSalt: 'salt',
     observerCommitment: 'commitment',
     requestDigest: 'digest',
+    ...row,
+  });
+};
+
+type Observation = Awaited<ReturnType<typeof observe>>;
+
+const withdraw = async (reading: Observation, row: object = {}) => {
+  const stream = await models.ObservationStream.findByPk(reading.streamId, {
+    rejectOnEmpty: true,
+  });
+  return observe(stream, reading.streamSeq + 1, {
+    value: null,
+    withdrawsId: reading.id,
     ...row,
   });
 };
@@ -244,6 +256,18 @@ describe('the triggers in the database', () => {
 
   test('are the ones declared', async () => {
     expect(await inDatabase()).toEqual(declared);
+  });
+
+  test('fold a supervision in the snapshot of who asks', async () => {
+    const rows = await run(
+      `SELECT proname, provolatile FROM pg_proc
+        WHERE proargtypes[0] = 'supervisions'::regtype ORDER BY 1`
+    );
+    expect(rows).toEqual([
+      { proname: 'supervisions_at_rest', provolatile: 's' },
+      { proname: 'supervisions_holds', provolatile: 's' },
+      { proname: 'supervisions_next', provolatile: 's' },
+    ]);
   });
 
   test('come back with the next sync', async () => {
@@ -377,6 +401,61 @@ test('a stream still moves once a release without `moved_at` is back', async () 
     await sequelize.query(body);
   }
   expect((await stream.reload()).movedAt).toEqual(expect.any(Date));
+});
+
+describe('a withdrawal', () => {
+  const refused = 'observations.withdraws_id names no row';
+
+  test('names a reading, and says nothing else', async () => {
+    const stream = await openStream();
+    const first = await observe(stream, 1);
+    const second = await observe(stream, 2);
+
+    for (const said of [
+      { value: 3 },
+      { revision: 'a' },
+      { validUntil: later(9) },
+      { causation: 'x' },
+    ]) {
+      await expect(withdraw(second, said)).rejects.toThrow(refused);
+    }
+    const withdrawal = await withdraw(second);
+    await expect(withdraw(withdrawal)).rejects.toThrow(refused);
+
+    await withdraw(first, { streamSeq: 4 });
+    expect((await stream.reload()).lastSeq).toBe(4);
+  });
+
+  test('is the only one of its reading, by an index too', async () => {
+    const reading = await observe(await openStream(), 1);
+    await withdraw(reading);
+
+    await expect(
+      sequelize.transaction(async (transaction) => {
+        await sequelize.query('SET LOCAL session_replication_role = replica', {
+          transaction,
+        });
+        await sequelize.query(
+          `INSERT INTO observations
+           SELECT (jsonb_populate_record(o, jsonb_build_object(
+                    'id', nextval('observations_id_seq'),
+                    'public_id', 'again', 'stream_seq', 3))).*
+             FROM observations o WHERE withdraws_id = ${reading.id}`,
+          { transaction }
+        );
+      })
+    ).rejects.toMatchObject({
+      parent: { constraint: 'observations_withdraws_id_unique' },
+    });
+  });
+});
+
+test('one stream holds what an observer reads of one thing', async () => {
+  const { subject } = await openStream();
+
+  await expect(openStream({ subject })).rejects.toMatchObject({
+    parent: { constraint: 'observation_streams_reading_unique' },
+  });
 });
 
 describe('a stop', () => {
@@ -551,7 +630,7 @@ test('streams and observations number past 32 bits', async () => {
   await run(`SELECT setval('observations_id_seq', 2147483647)`);
   const reading = await observe(stream, 1);
 
-  const withdrawal = await observe(stream, 2, { withdrawsId: reading.id });
+  const withdrawal = await withdraw(reading);
 
   expect(stream.id).toBe('2147483648');
   expect((await reading.reload()).streamId).toBe(stream.id);
@@ -629,6 +708,8 @@ describe('a supervision follows its records', () => {
     ['has no time', { at: '' }],
     ['is of another supervision', { supervisionId: 'sup_other' }],
     ['repeats an event', { eventId: 'one' }],
+    ['is an actor to the replay alone', { eventId: 'x', idCommitment: null }],
+    ['is an actor to the clock alone', { eventId: null, idCommitment: 'x' }],
   ])('and refuses one that %s', async (_, row) => {
     const supervision = await append(await openSupervision(), {
       eventId: 'one',
@@ -774,16 +855,17 @@ describe('what wakes a supervision', () => {
     expect(supervision.nextWakeAt).toBeNull();
   });
 
-  test('a clock that failed keeps what is ahead, or tries in a minute', async () => {
-    const supervision = await append(await openSupervision(), FAILED);
-    expect(supervision.nextWakeAt).toEqual(new Date(later(61)));
+  test('a clock that failed wakes when its record says, as any other', async () => {
+    const supervision = await append(await openSupervision(), {
+      wakeAt: later(100),
+    });
 
+    await append(supervision, { ...FAILED, wakeAt: later(50) });
+    expect(supervision.nextWakeAt).toEqual(new Date(later(50)));
+    await append(supervision, { ...FAILED, wakeAt: later(200) });
+    expect(supervision.nextWakeAt).toEqual(new Date(later(200)));
     await append(supervision, FAILED);
-    expect(supervision.nextWakeAt).toEqual(new Date(later(61)));
-
-    await append(supervision, { wakeAt: null });
-    await append(supervision, FAILED);
-    expect(supervision.nextWakeAt).toEqual(new Date(later(64)));
+    expect(supervision.nextWakeAt).toBeNull();
   });
 
   test('a stop holds the supervision until a clock decides otherwise', async () => {

@@ -9,8 +9,11 @@ import {
   type JsonValue,
   type Kind,
   type Memory,
+  openSupervision,
   type Sender,
   type SupervisionRecord,
+  validateConfig,
+  validateKind,
 } from '@naturali/control';
 import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
@@ -145,25 +148,96 @@ const hasItsHeader = (supervision: SupervisionRow): boolean => {
   );
 };
 
+/** By the rules of this version, which may be stricter than those it began by. */
+const isAdmitted = (supervision: SupervisionRow): boolean => {
+  const { kind } = validateKind(supervision.kind.content as JsonValue);
+  if (!kind) return false;
+  const config = supervision.config as JsonValue;
+  return validateConfig({ kind, config }).memory !== null;
+};
+
+/** What the row began with, which it keeps unless a record changes it. */
+const givenOf = (supervision: SupervisionRow): JsonObject => {
+  const kind = supervision.kind.content as Kind;
+  const config = supervision.config as JsonObject;
+  const { memory } = validateConfig({ kind, config });
+  const opened = openSupervision({
+    supervision_id: supervision.publicId,
+    kind,
+    kind_digest: supervision.kind.digest,
+    config,
+    config_salt: Buffer.from(supervision.configSalt, 'hex'),
+    memory: memory!,
+    created_at: supervision.createdAt.toISOString(),
+  });
+  return {
+    kind_key: kind.key,
+    subject: config.subject,
+    head: opened.head,
+    memory: opened.memory,
+  };
+};
+
+/**
+ * Whether the row, as it is now, is what its records add up to by the function
+ * that writes it. One statement, so an event decided meanwhile is in both.
+ */
+const isItsRecords = async (supervision: SupervisionRow): Promise<boolean> => {
+  const [rows] = await db.sequelize.query(
+    `SELECT supervisions_holds(it, :given) AS holds
+       FROM supervisions it WHERE id = :id`,
+    {
+      replacements: {
+        id: supervision.id,
+        given: JSON.stringify(givenOf(supervision)),
+      },
+    }
+  );
+  const [row] = rows as { holds: boolean }[];
+  if (!row) throw supervisionNotFound(supervision.publicId);
+  return row.holds;
+};
+
+type Diverged = {
+  at: number;
+  /**
+   * `kind`: these rules cannot audit it, whether or not it was changed.
+   * `supervision`: the records hold, and the row is not what they say.
+   */
+  reason:
+    NonNullable<AuditVerdict['diverged']>['reason'] | 'kind' | 'supervision';
+};
+
+type SupervisionVerdict = Omit<AuditVerdict, 'diverged'> & {
+  diverged: Diverged | null;
+  generation: number;
+  head: string;
+};
+
 /**
  * deferred: it redoes the whole history in the request, some hundred records a
  * second; past what a client waits for, an export is audited outside.
  */
 export const auditSupervision = async (args: {
   supervision: SupervisionRow;
-}): Promise<AuditVerdict & { generation: number; head: string }> => {
+}): Promise<SupervisionVerdict> => {
   const { supervision } = args;
   const { generation, head } = supervision;
   log('auditSupervision: id=%s', supervision.publicId);
-  if (!hasItsHeader(supervision)) {
-    const diverged = { at: 1, reason: 'chain' } as const;
+  const isKept = hasItsHeader(supervision);
+  if (!isKept || !isAdmitted(supervision)) {
+    const diverged = { at: 1, reason: isKept ? 'kind' : 'chain' } as const;
     return { verified: false, diverged, unverifiable: [], generation, head };
   }
   const verdict = await audit({
     header: headerOf(supervision),
     entries: readEntries({ supervision, after: 0 }),
   });
-  return { ...verdict, generation, head };
+  if (verdict.diverged || (await isItsRecords(supervision))) {
+    return { ...verdict, generation, head };
+  }
+  const diverged = { at: generation, reason: 'supervision' } as const;
+  return { ...verdict, verified: false, diverged, generation, head };
 };
 
 /** What `naturali-control-audit` reads: the header, then a record a line. */

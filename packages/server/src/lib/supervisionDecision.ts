@@ -76,9 +76,9 @@ export const assertEvent = (
 
 /** Whether the supervision takes the event from who sends it. */
 export const assertAccepted = (
-  args: Submission & { current: SupervisionRow }
+  args: Pick<Submission, 'supervision' | 'event'> & { current: SupervisionRow }
 ): void => {
-  const { supervision, event, expectedGeneration, current } = args;
+  const { supervision, event, current } = args;
   if (current.closedAt) {
     throw new DomainError('SUPERVISION_CLOSED', 'The supervision is closed.');
   }
@@ -89,17 +89,6 @@ export const assertAccepted = (
     throw new DomainError(
       'SUPERVISION_ROLE_FORBIDDEN',
       `The config gives you no role that sends '${type}'.`
-    );
-  }
-  const { generation, changedGeneration } = current;
-  if (
-    expectedGeneration < changedGeneration ||
-    expectedGeneration > generation
-  ) {
-    throw new DomainError(
-      'SUPERVISION_STALE',
-      'The supervision changed after the generation you decided on.',
-      { generation }
     );
   }
   if (type === 'close' && (current.memory as Memory).open_action !== 0) {

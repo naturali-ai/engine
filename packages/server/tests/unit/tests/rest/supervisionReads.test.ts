@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import type { Sender } from '@naturali/control';
+import { digest, type JsonObject, type Sender } from '@naturali/control';
 import { db } from 'src/db';
 import {
   auditSupervision,
@@ -42,10 +42,46 @@ const ACTIONS = [
 
 const AUDIT_CLI = path.join(__dirname, '../../../../../control/dist/audit.mjs');
 
+type Answered = Pick<Awaited<ReturnType<typeof sendAsHost>>, 'record'>;
 type Answer = Pick<Response, 'body' | 'status' | 'text' | 'headers'>;
 
 const codeOf = ({ status, body }: Answer) => {
   return { status, code: body.error?.code };
+};
+
+/** Of `supervisions`: what no record changes. */
+const NOT_FOLDED = [
+  'id',
+  'public_id',
+  'project_id',
+  'kind_version_id',
+  'config',
+  'config_salt',
+  'config_digest',
+  'created_at',
+  'head',
+  'wake_attempted_at',
+];
+
+/** Every other column, and what it is not in a supervision that ordered. */
+const FOLDED = {
+  kind_key: `'other'`,
+  subject: `'other'`,
+  generation: 'generation + 1',
+  memory: `jsonb_set(memory::jsonb, '{state}', '"normal"')`,
+  last_evaluated_at: `last_evaluated_at + interval '1 second'`,
+  status: `'OK'`,
+  changed_generation: '0',
+  last_action_generation: '2',
+  last_settle_generation: '1',
+  action_until: `action_until + interval '1 second'`,
+  review_generation: '1',
+  stuck_generation: '1',
+  held: 'true',
+  next_wake_at: `next_wake_at + interval '100 years'`,
+  seen_by_clock: `'{}'`,
+  seen_count: '9',
+  closed_at: 'last_evaluated_at',
 };
 
 const CANCELLED = { outcome: 'cancelled', note: 'the supplier closed' };
@@ -132,6 +168,18 @@ describe('Reading supervisions', () => {
     }
   }, 60_000);
 
+  const measure = async (subject: string, value: unknown) => {
+    const body = {
+      project_id: projectId,
+      subject,
+      name: 'stock.level',
+      value,
+      observed_at: new Date().toISOString(),
+      valid_until: '2100-01-01T00:00:00.000Z',
+    };
+    await done(post('/observations', body, meterKey));
+  };
+
   /** A store with one item left, so the next tick orders 19 of them. */
   const lowStore = async (config: object = {}) => {
     seq += 1;
@@ -157,20 +205,7 @@ describe('Reading supervisions', () => {
         },
       })
     );
-    await done(
-      post(
-        '/observations',
-        {
-          project_id: projectId,
-          subject,
-          name: 'stock.level',
-          value: { qty: 1 },
-          observed_at: new Date().toISOString(),
-          valid_until: '2100-01-01T00:00:00.000Z',
-        },
-        meterKey
-      )
-    );
+    await measure(subject, { qty: 1 });
     return { id: id as string, subject };
   };
 
@@ -655,6 +690,35 @@ describe('Reading supervisions', () => {
       });
     });
 
+    test('says so where the rules of today refuse its kind', async () => {
+      const id = await lived();
+      const restock = conformanceKind('restock');
+      const tick = { class: 'clock', input: { type: 'object' } };
+      const events = { ...(restock.events as JsonObject), tick };
+      const content = { ...restock, events };
+      const project = await db.Project.findOne({
+        where: { publicId: projectId },
+      });
+      const { id: kindId } = await db.SupervisionKindVersion.create({
+        projectId: project!.id,
+        key: 'restock',
+        version: 99,
+        content,
+        digest: digest(content),
+        createdAt: new Date(),
+      });
+      await behindTheApplication(
+        `UPDATE supervisions SET kind_version_id = ${kindId}
+           WHERE public_id = :id`,
+        id
+      );
+      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+        verified: false,
+        diverged: { at: 1, reason: 'kind' },
+        unverifiable: [],
+      });
+    });
+
     test('says so where no record can follow from its config', async () => {
       const id = await lived();
       await behindTheApplication(
@@ -665,6 +729,75 @@ describe('Reading supervisions', () => {
         verified: false,
         diverged: { at: 1, reason: 'chain' },
       });
+    });
+
+    test.each(Object.entries(FOLDED))(
+      'says that its %s is not what the records add up to',
+      async (column, value) => {
+        const id = await lived();
+        const { head } = await read(id);
+        await behindTheApplication(
+          `UPDATE supervisions SET ${column} = ${value} WHERE public_id = :id`,
+          id
+        );
+        const generation = column === 'generation' ? 5 : 4;
+        expect(await done(get(`/supervisions/${id}/audit`))).toEqual({
+          verified: false,
+          diverged: { at: generation, reason: 'supervision' },
+          unverifiable: [],
+          generation,
+          head,
+        });
+      }
+    );
+
+    test('compares every column that a record may change', async () => {
+      const columns = await db.sequelize
+        .getQueryInterface()
+        .describeTable('supervisions');
+      expect(Object.keys(columns).sort()).toEqual(
+        [...NOT_FOLDED, ...Object.keys(FOLDED)].sort()
+      );
+    });
+
+    test('is verified after each thing a supervision lives through', async () => {
+      const { id, subject } = await lowStore({ lead_time: 1 });
+      const statuses: string[] = [];
+      const holds = async ({ record }: Answered) => {
+        statuses.push(record.record.decision.status);
+        expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
+          verified: true,
+          generation: statuses.length,
+        });
+      };
+      const stopId = await stop();
+      await holds(await sendAsHost({ id }));
+      await release(stopId);
+      await holds(await sendAsHost({ id }));
+      await pollFor({
+        read: () => {
+          return read(id);
+        },
+        pick: ({ next_wake_at }) => {
+          return Date.parse(next_wake_at) <= Date.now() || undefined;
+        },
+      });
+      await holds(await sendAsHost({ id }));
+      await holds(await settle(id, 3));
+      await measure(subject, 'not a count');
+      await holds(await sendAsHost({ id }));
+      const event = { id: 'end', type: 'close' };
+      const sent = { event, expected_generation: 5 };
+      await holds(await done(post(`/supervisions/${id}/events`, sent)));
+      expect(statuses).toEqual([
+        'HELD',
+        'ACT',
+        'REVIEW',
+        'OK',
+        'CONTROL_INVALID',
+        'CLOSED',
+      ]);
+      expect(await read(id)).toMatchObject({ closed_at: expect.any(String) });
     });
 
     test('names what it cannot redo for want of a reading', async () => {
@@ -698,23 +831,40 @@ describe('Reading supervisions', () => {
       expect(await auditOutside(kept)).toBe('verified: 101 generations');
     });
 
+    const erase = async (id: string) => {
+      for (const table of ['supervision_records', 'supervisions']) {
+        const own = table === 'supervisions' ? 'id' : 'supervision_id';
+        await behindTheApplication(
+          `DELETE FROM ${table} WHERE ${own} =
+             (SELECT id FROM supervisions WHERE public_id = :id)`,
+          id
+        );
+      }
+    };
+
+    test('fails where its project is deleted once its records are read', async () => {
+      const { id } = await lowStore();
+      const supervision = await loadSupervision(id);
+      const count = db.Supervision.count.bind(db.Supervision);
+      const counting = jest.spyOn(db.Supervision, 'count');
+      counting.mockImplementationOnce(async () => {
+        const remains = await count({ where: { publicId: id } });
+        await erase(id);
+        return remains;
+      });
+      await expect(auditSupervision({ supervision })).rejects.toMatchObject({
+        code: 'RESOURCE_NOT_FOUND',
+      });
+      counting.mockRestore();
+    });
+
     test('fails where its project is deleted meanwhile', async () => {
       const id = await lived();
       const supervision = await loadSupervision(id);
-      const erase = async () => {
-        for (const table of ['supervision_records', 'supervisions']) {
-          const own = table === 'supervisions' ? 'id' : 'supervision_id';
-          await behindTheApplication(
-            `DELETE FROM ${table} WHERE ${own} =
-               (SELECT id FROM supervisions WHERE public_id = :id)`,
-            id
-          );
-        }
-      };
       const find = db.Observation.findAll.bind(db.Observation);
       const reading = jest.spyOn(db.Observation, 'findAll');
       reading.mockImplementationOnce(async (options) => {
-        await erase();
+        await erase(id);
         return find(options);
       });
 

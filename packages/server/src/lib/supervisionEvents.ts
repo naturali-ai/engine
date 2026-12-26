@@ -57,7 +57,7 @@ const HOST: Sender = {
 const busy = (): DomainError => {
   return new DomainError(
     'SUPERVISION_BUSY',
-    'Another event of the supervision is being decided.',
+    'Another event of the supervision is being decided, or a stop is being made.',
     { retry_after_ms: RETRY_AFTER_MS }
   );
 };
@@ -121,6 +121,24 @@ const stopOf = async (args: {
   const stop = await readStop({ projectId, transaction });
   if (stop === false) throw busy();
   return stop;
+};
+
+/** Whether what the sender decided on is still so. */
+const assertCurrent = (
+  args: Pick<Submission, 'expectedGeneration'> & { current: SupervisionRow }
+): void => {
+  const { expectedGeneration, current } = args;
+  const { generation, changedGeneration } = current;
+  if (
+    expectedGeneration < changedGeneration ||
+    expectedGeneration > generation
+  ) {
+    throw new DomainError(
+      'SUPERVISION_STALE',
+      'The supervision changed after the generation you decided on.',
+      { generation }
+    );
+  }
 };
 
 /** Until when the action may be done: the state it leads to has a deadline. */
@@ -214,6 +232,7 @@ export const submitEvent = async (args: Submission): Promise<Answer> => {
     const recorded = await replayOf(within);
     if (recorded) return recorded;
     assertAccepted({ ...args, current });
+    assertCurrent({ ...args, current });
     const stop = await stopOf({ current, transaction });
     const now = (await timeOf({ current, transaction })).toISOString();
     const decided = await decide({ ...within, current, stop, now });

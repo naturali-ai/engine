@@ -8,10 +8,15 @@ import { loadSupervision } from 'src/lib/supervisions';
 
 import { authenticatedTestClient } from '../testClient';
 
+const KINDS = path.join(__dirname, '../../../../control/conformance/kinds');
+
+export const CONFORMANCE_KINDS = fs.readdirSync(KINDS).map((file) => {
+  return path.basename(file, '.json');
+});
+
 /** A kind of the conformance kit, which any host decides the same way. */
 export const conformanceKind = (name: string): JsonObject => {
-  const file = `../../../../control/conformance/kinds/${name}.json`;
-  return JSON.parse(fs.readFileSync(path.join(__dirname, file), 'utf-8'));
+  return JSON.parse(fs.readFileSync(path.join(KINDS, `${name}.json`), 'utf-8'));
 };
 
 /** Wakes it as the clock does if it is due, or answers null. */

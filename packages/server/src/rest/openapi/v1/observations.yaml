@@ -31,9 +31,10 @@ paths:
         Records one reading of `name` about `subject`: `201`. The observer is
         the caller, never a field of the request. Readings of one `subject` and
         `name` by one observer form a stream, and are recorded in the order they
-        were measured. The same idempotency key with the same request returns
-        what it recorded (`200`) and writes nothing. With `withdraws`, the
-        request takes back the last reading of the stream instead.
+        were measured; a withdrawn one orders nothing. The same idempotency key
+        with the same request returns what it recorded (`200`) and writes
+        nothing. With `withdraws`, the request takes back the last reading of
+        the stream that stands instead.
       operationId: createObservation
       x-raises:
         - API_KEY_PROJECT_SCOPE
@@ -75,7 +76,14 @@ paths:
         '401':
           $ref: './errors.yaml#/components/responses/Unauthorized'
         '403':
-          $ref: './errors.yaml#/components/responses/Forbidden'
+          description: >-
+            You may not record observations here (`FORBIDDEN`), or `withdraws`
+            names an observation somebody else made
+            (`OBSERVATION_WITHDRAW_FORBIDDEN`). Nothing is written.
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '404':
           description: The project is being deleted (`RESOURCE_NOT_FOUND`).
           content:
@@ -84,8 +92,8 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
           description: >-
-            A later reading is already recorded (`OBSERVATION_OUT_OF_ORDER`),
-            `withdraws` is not the last reading of the stream
+            A later reading of the stream stands (`OBSERVATION_OUT_OF_ORDER`),
+            `withdraws` is not the last reading of the stream that stands
             (`OBSERVATION_WITHDRAW_INVALID`), or the idempotency key names
             another request (`IDEMPOTENCY_KEY_REUSED`). Nothing is written.
           content:
@@ -297,7 +305,7 @@ components:
           description: >-
             When it was measured, by the clock of whatever measured it. At most
             5 seconds after the clock of the server (`400 OBSERVATION_FUTURE`),
-            and never before the last reading of the stream
+            and never before the last reading of the stream that stands
             (`409 OBSERVATION_OUT_OF_ORDER`).
           example: '2026-12-24T12:00:00Z'
         valid_until:
@@ -318,8 +326,9 @@ components:
           type: string
           nullable: true
           description: >-
-            The last reading of the stream, to take back. The request then has
-            no `value`, `revision`, `valid_until` or `causation`.
+            The last reading of the stream that stands, to take back. The
+            request then has no `value`, `revision`, `valid_until` or
+            `causation`.
           example: obs_V1StGXR8Z5jdHi6B
         idempotency_key:
           type: string

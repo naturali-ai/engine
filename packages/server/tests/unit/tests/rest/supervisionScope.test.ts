@@ -1,0 +1,320 @@
+import { db } from 'src/db';
+import { findDue } from 'src/lib/supervisionDue';
+
+import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { decodeJwtClaims } from '../../fixtures/jwtClaims';
+import {
+  conformanceKind,
+  createServiceKey,
+  sendAsHost,
+  wake,
+} from '../../fixtures/supervisions';
+import { authenticatedTestClient } from '../../testClient';
+
+/**
+ * Two projects with the same subject, name and services. Whatever one of them
+ * holds, reads or counts must not reach the other.
+ */
+
+type Side = { projectId: string; meter: string };
+type Supervised = { id: string; subject: string };
+
+const MAX_READERS = 10_000;
+
+let seq = 0;
+const newSubject = () => {
+  seq += 1;
+  return `scope:${seq}`;
+};
+
+describe('supervisions of two projects', () => {
+  let adminToken: string;
+  let mine: Side;
+  let neighbour: Side;
+
+  const post = async (path: string, body: object, token = adminToken) => {
+    const { status, body: answer } = await authenticatedTestClient(token)
+      .post(`/api/v1${path}`)
+      .send(body);
+    return { status, body: answer };
+  };
+
+  const done = async (...args: Parameters<typeof post>) => {
+    const { status, body } = await post(...args);
+    expect({ status, error: body.error }).toEqual({
+      status: expect.any(Number),
+    });
+    return body;
+  };
+
+  const create = ({ projectId }: Side, subject: string) => {
+    const admin = [
+      { type: 'user', id: String(decodeJwtClaims(adminToken).publicId) },
+    ];
+    return post('/supervisions', {
+      project_id: projectId,
+      kind: { key: 'restock', version: 1 },
+      config: {
+        subject,
+        min: 5,
+        restock_level: 10,
+        target: 20,
+        lead_time: 3600,
+        max_silence: 600,
+        roles: {
+          meter: [{ type: 'service', id: 'meter' }],
+          buyer: [{ type: 'service', id: 'buyer' }],
+          reviewer: admin,
+          provisioner: admin,
+        },
+      },
+    });
+  };
+
+  const supervise = async (
+    side: Side,
+    subject: string
+  ): Promise<Supervised> => {
+    const { status, body } = await create(side, subject);
+    expect(status).toBe(201);
+    return body;
+  };
+
+  const level = ({ projectId, meter }: Side, subject: string, qty: number) => {
+    const reading = {
+      project_id: projectId,
+      subject,
+      name: 'stock.level',
+      value: { qty },
+      observed_at: new Date().toISOString(),
+    };
+    return done('/observations', reading, meter);
+  };
+
+  const stop = async ({ projectId }: Side): Promise<string> => {
+    const body = { project_id: projectId, reason: 'wrong prices' };
+    return (await done('/action-stops', body)).id;
+  };
+
+  const release = (id: string) => {
+    return done(`/action-stops/${id}/release`, {});
+  };
+
+  beforeAll(async () => {
+    const setup = await setupProjectWithUsers({
+      prefix: 'supervisionscope',
+      policyActions: [],
+      createOtherProject: true,
+    });
+    ({ adminToken } = setup);
+    const enter = async (projectId: string): Promise<Side> => {
+      const content = conformanceKind('restock');
+      await done('/supervision-kinds', { project_id: projectId, content });
+      const service = 'meter';
+      const key = await createServiceKey({ adminToken, projectId, service });
+      return { projectId, meter: key.key };
+    };
+    mine = await enter(setup.projectId);
+    neighbour = await enter(setup.otherProjectId as string);
+  }, 60_000);
+
+  test('a decision reads only the readings of its project', async () => {
+    const { id, subject } = await supervise(mine, newSubject());
+    const reading = await level(mine, subject, 15);
+    await level(neighbour, subject, 1);
+    const { record } = (await sendAsHost({ id })).record;
+    expect(record.decision.reason).toBe('level_ok');
+    expect(
+      record.inputs.flatMap(({ candidates }) => {
+        return candidates.map(({ observation_id }) => {
+          return observation_id;
+        });
+      })
+    ).toEqual([reading.id]);
+  });
+
+  test('it says it saw only the streams of its project', async () => {
+    const { id, subject } = await supervise(mine, newSubject());
+    const { stream_id } = await level(mine, subject, 15);
+    await level(neighbour, subject, 15);
+    const { record } = (await sendAsHost({ id })).record;
+    expect(record.seen).toEqual({ [stream_id]: 1 });
+  });
+
+  test('a reading wakes only who watches it in its project', async () => {
+    const subject = newSubject();
+    const own = await supervise(mine, subject);
+    const other = await supervise(neighbour, subject);
+    await level(mine, subject, 15);
+    await level(neighbour, subject, 15);
+    expect(await wake(own.id)).not.toBeNull();
+    expect(await wake(other.id)).not.toBeNull();
+
+    await level(neighbour, subject, 14);
+    expect(await wake(own.id)).toBeNull();
+    expect(await wake(other.id)).not.toBeNull();
+  });
+
+  test('a stop holds only its project, and so does its release', async () => {
+    const subject = newSubject();
+    const { id } = await supervise(mine, subject);
+    await level(mine, subject, 1);
+    const [own, other] = [await stop(mine), await stop(neighbour)];
+    const held = (await sendAsHost({ id })).record;
+    expect(held.record.stop).toEqual({ id: own });
+
+    await release(own);
+    const due = await findDue({ limit: 100 });
+    expect(
+      due.map(({ public_id }) => {
+        return public_id;
+      })
+    ).toContain(id);
+    const { record } = (await wake(id))!;
+    expect(record.record).toMatchObject({
+      decision: { status: 'ACT' },
+      stop: null,
+    });
+
+    await release(other);
+    await release(await stop(neighbour));
+    const { body } = await authenticatedTestClient(adminToken).get(
+      `/api/v1/supervisions/${id}`
+    );
+    expect(body.pending_action).toMatchObject({ generation: 2 });
+  });
+
+  test.each([
+    '/supervision-kinds',
+    '/supervisions',
+    '/action-stops',
+    '/observations',
+  ])('GET %s lists only its project', async (path) => {
+    const subject = newSubject();
+    for (const side of [mine, neighbour]) {
+      await supervise(side, subject);
+      await level(side, subject, 15);
+      await release(await stop(side));
+    }
+    const { body } = await authenticatedTestClient(adminToken)
+      .get(`/api/v1${path}`)
+      .query({ project_id: mine.projectId, limit: 100 });
+    const projects = body.data.map((each: { project_id: string }) => {
+      return each.project_id;
+    });
+    expect([...new Set(projects)]).toEqual([mine.projectId]);
+  });
+
+  test('a stop is dated after the decisions of its project alone', async () => {
+    const { id } = await supervise(neighbour, newSubject());
+    const decided = new Date(Date.now() + 60_000);
+    await db.sequelize.transaction(async (transaction) => {
+      await db.sequelize.query(
+        `SET LOCAL session_replication_role = replica;
+         UPDATE supervisions SET last_evaluated_at = :decided
+          WHERE public_id = :id`,
+        { replacements: { id, decided }, transaction }
+      );
+    });
+    const made = async ({ projectId }: Side) => {
+      const body = { project_id: projectId, reason: 'wrong prices' };
+      const { id: made, created_at } = await done('/action-stops', body);
+      await release(made);
+      return Date.parse(created_at);
+    };
+    expect(await made(neighbour)).toBe(decided.getTime());
+    expect(await made(mine)).toBeLessThan(decided.getTime());
+  });
+
+  test('a key of one project records its own reading in another', async () => {
+    const reading = {
+      subject: newSubject(),
+      name: 'stock.level',
+      value: { qty: 1 },
+      observed_at: new Date().toISOString(),
+      idempotency_key: 'reading-1',
+    };
+    const recorded = async ({ projectId, meter }: Side) => {
+      const body = { project_id: projectId, ...reading };
+      const answer = await post('/observations', body, meter);
+      return [answer.status, answer.body.project_id];
+    };
+    expect(await recorded(mine)).toEqual([201, mine.projectId]);
+    expect(await recorded(neighbour)).toEqual([201, neighbour.projectId]);
+  });
+
+  test('a withdrawal does not say that another project has the reading', async () => {
+    const reading = {
+      subject: newSubject(),
+      name: 'stock.level',
+      observed_at: new Date().toISOString(),
+    };
+    const { id } = await done('/observations', {
+      ...reading,
+      project_id: neighbour.projectId,
+      value: { qty: 1 },
+    });
+    const withdraw = async ({ projectId, meter }: Side) => {
+      const body = { project_id: projectId, ...reading, withdraws: id };
+      return (await post('/observations', body, meter)).body.error.code;
+    };
+    expect(await withdraw(neighbour)).toBe('OBSERVATION_WITHDRAW_FORBIDDEN');
+    expect(await withdraw(mine)).toBe('OBSERVATION_WITHDRAW_INVALID');
+  });
+
+  describe('how many read a subject and name', () => {
+    /** As many readers as the limit, where no trigger opens them again. */
+    const fill = async (args: {
+      side: Side;
+      subject: string;
+      closedAt: Date | null;
+    }) => {
+      const { side, subject, closedAt } = args;
+      const kind = await db.SupervisionKindVersion.findOne({
+        include: [
+          {
+            model: db.Project,
+            as: 'project',
+            where: { publicId: side.projectId },
+          },
+        ],
+        rejectOnEmpty: true,
+      });
+      await db.sequelize.transaction(async (transaction) => {
+        await db.sequelize.query(
+          `SET LOCAL session_replication_role = replica;
+           WITH opened AS (
+             INSERT INTO supervisions (public_id, project_id, kind_version_id,
+               kind_key, subject, config, config_salt, config_digest,
+               created_at, head, memory, last_evaluated_at, closed_at)
+             SELECT 'sup_' || :project || '_' || n, :project, :kind, 'restock',
+                    'reader:' || n, '{}', 's', 'd', now(), 'h', '{}', now(),
+                    :closedAt::timestamptz
+               FROM generate_series(1, :max) AS n RETURNING id, project_id)
+           INSERT INTO supervision_watches
+             (supervision_id, project_id, subject, name)
+           SELECT id, project_id, :subject, 'stock.level' FROM opened`,
+          {
+            replacements: {
+              project: kind.projectId,
+              kind: kind.id,
+              max: MAX_READERS,
+              subject,
+              closedAt,
+            },
+            transaction,
+          }
+        );
+      });
+    };
+
+    test('counts the open ones of the project', async () => {
+      const subject = newSubject();
+      await fill({ side: mine, subject, closedAt: new Date() });
+      await fill({ side: neighbour, subject, closedAt: null });
+      expect((await create(mine, subject)).status).toBe(201);
+      const refused = await create(neighbour, subject);
+      expect(refused.body.error.code).toBe('SUPERVISION_READERS_EXCEEDED');
+    });
+  });
+});

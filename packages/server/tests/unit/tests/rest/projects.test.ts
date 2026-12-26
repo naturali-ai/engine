@@ -1073,6 +1073,7 @@ describe('Projects', () => {
       await db.Observation.create({
         ...observation,
         streamSeq: 2,
+        value: null,
         withdrawsId,
       });
       const kind = await db.SupervisionKindVersion.create({

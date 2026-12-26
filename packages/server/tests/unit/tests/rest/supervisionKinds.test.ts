@@ -3,7 +3,10 @@ import { db } from 'src/db';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { pollFor } from '../../fixtures/poll';
-import { conformanceKind } from '../../fixtures/supervisions';
+import {
+  CONFORMANCE_KINDS,
+  conformanceKind,
+} from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
 
 const RESTOCK = conformanceKind('restock');
@@ -76,6 +79,20 @@ describe('Supervision kinds', () => {
     });
     expect(other.body.error.meta).toEqual({ kind_id: kind.id });
   });
+
+  test.each(CONFORMANCE_KINDS)(
+    'the kind %s is published as it was sent',
+    async (name) => {
+      const content = conformanceKind(name);
+      const { id } = await created(
+        post('/supervision-kinds', { project_id: projectId, content })
+      );
+      const { status, body } = await get(`/supervision-kinds/${id}`);
+      expect(status).toBe(200);
+      expect(body.digest).toBe(digest(content));
+      expect(body.content).toEqual(content);
+    }
+  );
 
   test('concurrent publications of one content publish it once', async () => {
     const content = { ...RESTOCK, key: 'restock-raced' };

@@ -88,7 +88,7 @@ paths:
         '422':
           description: >-
             The content is no valid kind (`KIND_INVALID`); `meta.problems` lists
-            every reason.
+            up to 100 reasons, and solving them may show others.
           content:
             application/json:
               schema:
@@ -372,7 +372,8 @@ paths:
         - Supervisions
       summary: Get a supervision
       description: >-
-        Returns the supervision as its last decision left it.
+        Returns the supervision as its last decision left it, with the action
+        that may be done now.
       operationId: getSupervision
       x-raises:
         - FORBIDDEN
@@ -421,7 +422,8 @@ paths:
         answers the decision already recorded, with `replayed: true`. The `type`
         `close` ends the supervision, sent by a provisioner while no action is
         open. An event the data makes impossible to decide is recorded with the
-        status `CONTROL_INVALID` and changes nothing.
+        status `CONTROL_INVALID`, and leaves the state and the memory as they
+        were.
       operationId: submitSupervisionEvent
       x-raises:
         - FORBIDDEN
@@ -475,12 +477,12 @@ paths:
           $ref: './errors.yaml#/components/responses/NotFound'
         '409':
           description: >-
-            Another event is being decided (`SUPERVISION_BUSY`: send the same
-            one again), the supervision changed after `expected_generation`
-            (`SUPERVISION_STALE`), the `id` names another request
-            (`SUPERVISION_EVENT_REUSED`), the supervision is closed
-            (`SUPERVISION_CLOSED`) or cannot be while an action is open
-            (`SUPERVISION_INTERVENTION_OPEN`), or the clock went back
+            Another event is being decided or a stop is being made
+            (`SUPERVISION_BUSY`: send the same one again), the supervision
+            changed after `expected_generation` (`SUPERVISION_STALE`), the `id`
+            names another request (`SUPERVISION_EVENT_REUSED`), the supervision
+            is closed (`SUPERVISION_CLOSED`) or cannot be while an action is
+            open (`SUPERVISION_INTERVENTION_OPEN`), or the clock went back
             (`SUPERVISION_CLOCK_REGRESSED`). Nothing is recorded.
           content:
             application/json:
@@ -515,7 +517,6 @@ paths:
         - SUPERVISION_CLOSED
         - SUPERVISION_INTERVENTION_OPEN
         - SUPERVISION_ROLE_FORBIDDEN
-        - SUPERVISION_STALE
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: supervisions:PreviewSupervisionEvent
@@ -645,8 +646,9 @@ paths:
       summary: Audit a supervision
       description: >-
         Takes every decision again, from the recorded evidence and by the same
-        rule, and compares it with its record. It reads the whole history: for
-        a long one, export it and audit the file.
+        rule, and compares it with its record. Then it compares the supervision
+        with what its records add up to. It reads the whole history: for a long
+        one, export it and audit the file, which has only the records.
       operationId: auditSupervision
       x-raises:
         - FORBIDDEN
@@ -746,16 +748,21 @@ paths:
         Stops every new action of the project's supervisions, from when it
         answers. They go on deciding, and what would act is recorded as `HELD`.
         Several stops may be active, each with its own release, and one is
-        enough to hold. What an executor already started is not undone.
+        enough to hold. What an executor already started is not undone. The
+        same idempotency key with the same request answers the stop it already
+        made (`200`), as it is now, and makes no other.
       operationId: createActionStop
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - IDEMPOTENCY_KEY_REUSED
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: supervisions:CreateActionStop
       x-iam-resource-type: action_stop
+      parameters:
+        - $ref: './idempotency.yaml#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -763,6 +770,12 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateActionStopRequest'
       responses:
+        '200':
+          description: The stop the key already made, released or not
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionStop'
         '201':
           description: Actions stopped
           content:
@@ -778,6 +791,14 @@ paths:
         '404':
           description: >-
             The project is being deleted (`RESOURCE_NOT_FOUND`).
+          content:
+            application/json:
+              schema:
+                $ref: './errors.yaml#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            The idempotency key names another request
+            (`IDEMPOTENCY_KEY_REUSED`). Nothing is stopped.
           content:
             application/json:
               schema:
@@ -965,7 +986,9 @@ components:
           additionalProperties: true
           description: >-
             The kind, in the format `kind/1`, at most 256 KiB: its config, roles,
-            events, inputs, memory and state machine.
+            events, inputs, memory and state machine. The example is cut short: a
+            kind also has `evaluator` (`control/1`), `config`, `roles`, `events`,
+            `statuses`, `reasons`, `inputs`, `memory` and `machine`.
           example:
             format: kind/1
             key: restock
@@ -1123,8 +1146,8 @@ components:
           nullable: true
           description: >-
             The action to be done now, or null. It goes once the action is
-            confirmed or settled, its deadline passes, or a stop is made, and no
-            release brings it back.
+            confirmed or settled, the state changes, its deadline passes, or a
+            stop is made, and no release brings it back.
           required: [generation, action, until]
           properties:
             generation:
@@ -1168,7 +1191,8 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: When its next deadline falls, or null when it has none.
+          description: >-
+            When time alone may change what it decides, or null for never.
         created_at:
           type: string
           format: date-time
@@ -1324,22 +1348,49 @@ components:
       properties:
         verified:
           type: boolean
-          description: Whether every decision was taken again and gave the same.
+          description: >-
+            Whether every decision was taken again and gave the same, and the
+            supervision is what its records add up to.
           example: true
         diverged:
           type: object
           nullable: true
-          description: The first record that does not hold, where the audit ends.
+          description: >-
+            The first record that does not hold, where the audit ends, or the
+            supervision itself.
           required: [at, reason]
           properties:
             at:
               type: integer
-              description: Its generation.
+              description: >-
+                Its generation, `1` for `kind`, or the last one for
+                `supervision`.
               example: 7
             reason:
               type: string
+              description: >-
+                What does not hold. `sequence` is a record out of order; `chain` a
+                digest, at `1` also of the kind or the config; `input` evidence,
+                an event or an action other than the one committed to; `sender`
+                somebody without the role; `decision` another answer of the
+                rule; `memory` another memory than the rule gives, or than the
+                one committed to; `record` a malformed record; `head` a history
+                that ends elsewhere. With `kind` nothing was checked: this version
+                refuses the kind or its config, which alone does not mean that
+                anything was changed. With `supervision` every decision holds,
+                and what the supervision says of itself, such as its state or
+                `next_wake_at`, was changed by something other than an event.
               enum:
-                [sequence, chain, input, sender, decision, memory, record, head]
+                - sequence
+                - chain
+                - input
+                - sender
+                - decision
+                - memory
+                - record
+                - head
+                - kind
+                - supervision
         unverifiable:
           type: array
           description: >-
@@ -1435,7 +1486,10 @@ components:
         event:
           type: object
           additionalProperties: true
-          description: Its `type`, and commitments to its id and input.
+          description: >-
+            Its `type`, commitments to its id and input, and `cause`: null for
+            what somebody sent; for the clock, any of `due` (a time), `streams`
+            (at most 16 ids) and `released` (`true`).
         request_digest:
           type: string
           example: sha256s:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
@@ -1552,6 +1606,15 @@ components:
           maxLength: 1024
           description: Why, for whoever decides to release it.
           example: The supplier feed is sending wrong prices
+        idempotency_key:
+          type: string
+          maxLength: 255
+          description: >-
+            The request's deduplication key, of whoever sends it in this
+            project: the same key with the same request, by the same
+            credential, answers the stop it made (`200`); otherwise it is
+            `409 IDEMPOTENCY_KEY_REUSED`.
+          example: wrong-prices-2026-12-24
     ActionStop:
       type: object
       required:

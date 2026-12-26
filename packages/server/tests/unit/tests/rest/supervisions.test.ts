@@ -207,7 +207,7 @@ describe('Supervisions', () => {
   };
 
   const measure = async (body: JsonObject) => {
-    await created(
+    return created(
       post(
         '/observations',
         {
@@ -220,8 +220,9 @@ describe('Supervisions', () => {
     );
   };
 
-  const level = (subject: string, qty: number) => {
-    return measure({ subject, name: 'stock.level', value: { qty } });
+  const level = (subject: string, qty: number, changes: JsonObject = {}) => {
+    const reading = { subject, name: 'stock.level', value: { qty } };
+    return measure({ ...reading, ...changes });
   };
 
   const rowOf = async (id: string) => {
@@ -721,6 +722,16 @@ describe('Supervisions', () => {
         state: 'normal',
         status: 'CONTROL_INVALID',
       });
+    });
+
+    test('decides by a correction measured before what it corrects', async () => {
+      const { id, subject } = await restock();
+      const { id: withdraws } = await level(subject, 1);
+      await measure({ subject, name: 'stock.level', withdraws });
+      const observed_at = new Date(Date.now() - 60_000).toISOString();
+      const corrected = await level(subject, 9, { observed_at });
+      const { record } = (await sendAsHost({ id })).record;
+      expect(record.inputs[0].chosen).toEqual([corrected.id]);
     });
 
     test('who may not observe never crowds out who may', async () => {
