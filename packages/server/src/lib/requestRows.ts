@@ -128,9 +128,6 @@ export const findRequestProject = (
   log('findRequestProject: reading project=%s', publicId);
   const read = readProject(publicId);
   rows.projects.set(publicId, read);
-  read.catch(() => {
-    rows.projects.delete(publicId);
-  });
   return read;
 };
 
