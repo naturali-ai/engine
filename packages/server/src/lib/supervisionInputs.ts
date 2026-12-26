@@ -1,4 +1,4 @@
-import type { InputQuery, Kind, Observation, Seen } from '@naturali/control';
+import type { InputQuery, Observation, Seen } from '@naturali/control';
 
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
@@ -6,7 +6,6 @@ import type { Transaction } from './dbTransaction';
 type Asked = {
   supervisionId: number;
   projectId: number;
-  kind: Kind;
   /** What the core asks, by the name of the input. */
   queries: Record<string, InputQuery>;
   transaction: Transaction;
@@ -112,13 +111,10 @@ const readingOf = (row: Row): Observation => {
 export const readInputs = async (
   args: Asked
 ): Promise<{ candidates: Record<string, Observation[]>; seen: Seen }> => {
-  const { supervisionId, projectId, kind, queries, transaction } = args;
+  const { supervisionId, projectId, queries, transaction } = args;
   const asked = Object.entries(queries).map(([input, query]) => {
     const { subject, name, revision, causation, observers } = query;
-    const { observer } = kind.inputs.find((each) => {
-      return each.name === input;
-    })!;
-    const kinds = kind.roles[observer].principal_kind;
+    const kinds = query.principal_kind;
     return { input, subject, name, revision, causation, observers, kinds };
   });
   const [found] = await db.sequelize.query(
