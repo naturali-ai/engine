@@ -26,6 +26,17 @@ const testFiles = () => {
 
 const durations = JSON.parse(fs.readFileSync(DURATIONS_FILE, 'utf8'));
 
+/** The shard count of the `server-tests` matrix in `pr.yml`. */
+const serverShardCount = () => {
+  const workflow = fs.readFileSync(
+    path.resolve(import.meta.dirname, '../../.github/workflows/pr.yml'),
+    'utf8'
+  );
+  const job = workflow.slice(workflow.indexOf('\n  server-tests:\n'));
+  const [, shards] = job.match(/\n {8}shard: \[([\d, ]+)\]\n/);
+  return shards.split(',').length;
+};
+
 describe('partition', () => {
   test('puts every file in exactly one shard', () => {
     const keys = [...testFiles(), 'tests/unit/tests/rest/unrecorded.test.ts'];
@@ -48,8 +59,16 @@ describe('partition', () => {
     assert.deepEqual(first, second);
   });
 
-  test('keeps the recorded shards within 10% of their mean', () => {
-    const shards = partition({ keys: testFiles(), durations, shardCount: 4 });
+  test('pr.yml runs the server suite on 6 shards', () => {
+    assert.equal(serverShardCount(), 6);
+  });
+
+  test("keeps pr.yml's shards within 5% of their mean", () => {
+    const shards = partition({
+      keys: testFiles(),
+      durations,
+      shardCount: serverShardCount(),
+    });
     const totals = shards.map((shard) => {
       return shard.total;
     });
@@ -58,7 +77,7 @@ describe('partition', () => {
         return sum + total;
       }, 0) / totals.length;
     for (const total of totals) {
-      assert.ok(Math.abs(total - mean) / mean < 0.1, `${total} vs ${mean}`);
+      assert.ok(Math.abs(total - mean) / mean < 0.05, `${total} vs ${mean}`);
     }
   });
 
@@ -122,6 +141,63 @@ describe('durationsFromReports', () => {
         ],
       }),
       { 'tests/unit/tests/rest/agents.test.ts': 2 }
+    );
+  });
+});
+
+describe('durationsFromReports, over what a run adds to a file', () => {
+  // A worker's first file also loads every module the later ones reuse.
+  test('does not record the start of a worker as its first file', () => {
+    const file = ({ name, start, end, tests }) => {
+      return {
+        name: `/x/packages/server/${name}`,
+        startTime: start * 1000,
+        endTime: end * 1000,
+        assertionResults: [{ duration: tests * 1000 }],
+      };
+    };
+    assert.deepEqual(
+      durationsFromReports({
+        reports: [
+          {
+            testResults: [
+              file({ name: 'first', start: 0, end: 100, tests: 20 }),
+              file({ name: 'b', start: 100, end: 110, tests: 6 }),
+              file({ name: 'c', start: 110, end: 120, tests: 6 }),
+            ],
+          },
+        ],
+      }),
+      { first: 24, b: 10, c: 10 }
+    );
+  });
+
+  test('records the median of several runs, whatever runner each drew', () => {
+    const report = (seconds) => {
+      let clock = 0;
+      return {
+        testResults: Object.entries(seconds).map(([name, duration]) => {
+          const startTime = clock;
+          clock += duration * 1000;
+          return {
+            name: `/x/packages/server/${name}`,
+            startTime,
+            endTime: clock,
+            assertionResults: [{ duration: duration * 1000 }],
+          };
+        }),
+      };
+    };
+    assert.deepEqual(
+      durationsFromReports({
+        reports: [
+          report({ a: 1, b: 2, c: 4 }),
+          report({ a: 1, b: 2, c: 4 }),
+          // A runner half as fast, where `c` also stalled.
+          report({ a: 2, b: 4, c: 40 }),
+        ],
+      }),
+      { a: 1, b: 2, c: 4 }
     );
   });
 });

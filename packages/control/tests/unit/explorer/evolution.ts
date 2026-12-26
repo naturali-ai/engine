@@ -31,6 +31,7 @@ const CHANGES: Record<string, Change> = {
   keeps: { ...PLAIN, imports: ['a'] },
   imports: { ...PLAIN, imports: ['a', 'b', 'c'] },
   fails: { ...PLAIN, passed: ['owed'], failed: ['test'], promote: ['owed'] },
+  spoils: { ...PLAIN, failed: ['extra'] },
   silent: { ...PLAIN, passed: ['test', 'other'], promote: ['other'] },
   clean: { ...PLAIN, imports: [] },
   bare: { ...PLAIN, imports: [] },
@@ -63,11 +64,12 @@ const isDueIn = (
 
 const faultOf = (reference: Reference, change: Change): string | null => {
   const { owed, debt } = reference;
-  const { passed, imports } = change;
+  const { passed, failed, imports } = change;
   const isMissing = ['test', ...owed].some((check) => {
     return !passed.includes(check);
   });
   if (isMissing) return 'a change enters without a check it owes';
+  if (failed.length > 0) return 'a change enters with a failed check';
   const isNew = imports.some((module) => {
     return !debt.includes(module);
   });

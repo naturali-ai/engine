@@ -22,6 +22,11 @@ const MAX_DEPTH = 64;
 /** Far above any observation or memory, and far below what a string can hold. */
 export const MAX_CANONICAL_LENGTH = 2 ** 20;
 
+/** In the order of the canonical form: by UTF-16 code units. */
+export const canonicalKeys = (value: JsonObject): string[] => {
+  return Object.keys(value).sort();
+};
+
 type Writer = { text: string };
 
 const reserve = (args: { writer: Writer; length: number }): void => {
@@ -82,7 +87,7 @@ const write = (args: {
     return;
   }
   append({ writer, text: '{' });
-  for (const [index, key] of Object.keys(value).sort().entries()) {
+  for (const [index, key] of canonicalKeys(value).entries()) {
     if (index > 0) append({ writer, text: ',' });
     writeScalar({ writer, value: key });
     append({ writer, text: ':' });
