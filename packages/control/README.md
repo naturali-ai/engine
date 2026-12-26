@@ -189,7 +189,9 @@ A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
 `max_age`. The age counts from `observed_at`, however late the reading was
 recorded. `max_age` is a constant, and cannot read the config. `latest` takes the last observed among the last of each stream, less
 those withdrawn. `all` gives `value` as the list, each with its own status, and
-is `ok` if one is. Only a reading that is `ok` has a `value`. One whose time is
+is `ok` if one is. A rule reads the `status` of an input and, of the reading taken
+or of each in the list, `status`, `value`, `revision`, `observed_at`, `recorded_at`,
+`deadline`, `observation_id` and `observer`. Only a reading that is `ok` has a `value`. One whose time is
 after `now` is kept in the record and counts from then. No reading recorded
 before the supervision was opened counts. With `last_action` and `last_settle`,
 a reading counts if it came after that decision, by its place in the stream and
@@ -209,7 +211,8 @@ that a kind has to allow for:
   opening or from the `last_settle` still counts after the action it led to is
   confirmed, and may lead to another one, unless the confirming reading takes its
   place. Where the two are different observations, a row keeps in the memory the
-  `observation_id` it acted on, and the rule compares it.
+  `observation_id` it acted on, and the rule compares it. The explorer refuses a
+  kind that reads `observation_id`.
 
 **Failures.** What the data makes impossible is a record with `CONTROL_INVALID`,
 its `reason` and the rule, and the memory stays. An input with over 64 streams,

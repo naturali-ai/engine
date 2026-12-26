@@ -171,6 +171,19 @@ describe('a change enters by the gate', () => {
     });
   });
 
+  test.each(['idle', 'review'])(
+    'to break the glass in %s keeps no score of another change',
+    (state) => {
+      const { kind, config } = changeGate([]);
+      const supervision = inState(start({ kind, config }), state, { score: 5 });
+      const input = { revision: 'new', note: 'n' };
+      const event = sent('break_glass', input, 'r');
+      const result = run({ kind, supervision, event, now: at(0) });
+      expect(decided(result).reason).toBe('glass_broken');
+      expect(result.supervision.memory.score).toBe(0);
+    }
+  );
+
   test('a change below the best score waits, though its base is lower', () => {
     const { kind, config } = changeGate([]);
     const supervision = inState(start({ kind, config }), 'judging', {

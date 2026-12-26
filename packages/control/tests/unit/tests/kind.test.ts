@@ -36,37 +36,71 @@ const found = (kind: JsonValue) => {
   });
 };
 
+const PUBLISHED = fs
+  .readdirSync(path.join(__dirname, '../../../conformance/kinds'))
+  .map((file) => {
+    return path.basename(file, '.json');
+  });
+
 describe('the published kinds', () => {
-  // Another status than `WAIT` where a review leads ends the call to a person or
-  // starts it over. A review that leads to the initial state is left out: there
-  // the next event may end its call.
-  test.each(fs.readdirSync(path.join(__dirname, '../../../conformance/kinds')))(
-    '%s calls a person until the review ends',
-    (file) => {
-      const { machine } = accepted(readJson(`kinds/${file}`));
-      const outcomes = Object.entries(machine.states).flatMap(
-        ([from, { on, confirm, timeout }]) => {
-          const handlers = Object.values({ ...machine.default, ...on });
-          return [
-            ...Object.values(confirm ?? {}).flat(),
-            ...(timeout ? [timeout] : []),
-            ...handlers.flatMap(({ on_missing, rows }) => {
-              return on_missing ? [on_missing, ...rows] : rows;
-            }),
-          ].map(({ status, reason, to = from }) => {
-            return { from, to, status, reason };
-          });
-        }
+  // Outside the initial state, only a person ends a wait with no deadline. They
+  // are called by the `REVIEW` that leads there, and another status than `WAIT`
+  // while it lasts ends the call or starts it over.
+  test.each(PUBLISHED)('%s calls a person until the review ends', (name) => {
+    const { machine } = accepted(kindJson(name));
+    const { states, initial, default: defaults } = machine;
+    const outcomes = Object.entries(states).flatMap(
+      ([from, { on, confirm, timeout }]) => {
+        const handlers = Object.values({ ...defaults, ...on });
+        return [
+          ...Object.values(confirm ?? {}).flat(),
+          ...(timeout ? [timeout] : []),
+          ...handlers.flatMap(({ on_missing, rows }) => {
+            return on_missing ? [on_missing, ...rows] : rows;
+          }),
+        ].map(({ status, reason, to = from }) => {
+          return { from, to, status, reason };
+        });
+      }
+    );
+    const reviews = Object.entries(states).flatMap(([from, state]) => {
+      const { on_missing, rows = [] } = state.on?.tick ?? {};
+      const isWait = [on_missing, ...rows].some((outcome) => {
+        return outcome && [undefined, from].includes(outcome.to);
+      });
+      return isWait && !state.timeout && from !== initial ? [from] : [];
+    });
+    const uncalled = outcomes.filter(({ from, to, status }) => {
+      return (
+        reviews.includes(to) && status !== (from === to ? 'WAIT' : 'REVIEW')
       );
-      const reviews = outcomes.flatMap(({ status, to }) => {
-        return status === 'REVIEW' && to !== machine.initial ? [to] : [];
-      });
-      const ended = outcomes.filter(({ from, to, status }) => {
-        return from === to && reviews.includes(from) && status !== 'WAIT';
-      });
-      expect(ended).toEqual([]);
-    }
-  );
+    });
+    expect(uncalled).toEqual([]);
+  });
+
+  // A review with no `confirm` is one that only a person ends, as in `four-eyes`.
+  test.each(PUBLISHED)('%s takes late what it takes in time', (name) => {
+    const { states } = accepted(kindJson(name)).machine;
+    const lost = Object.values(states).flatMap(({ confirm, timeout }) => {
+      const late = states[timeout?.to ?? '']?.confirm;
+      const isOpen = states[timeout?.to ?? '']?.on?.settle;
+      if (!late || !isOpen) return [];
+      return Object.values(confirm ?? {})
+        .flat()
+        .filter((row) => {
+          return !Object.values(late)
+            .flat()
+            .some(({ when, ...other }) => {
+              return (
+                canonicalJson({ ...other, when: row.when }) ===
+                  canonicalJson(row) &&
+                canonicalJson(when).includes(canonicalJson(row.when))
+              );
+            });
+        });
+    });
+    expect(lost).toEqual([]);
+  });
 });
 
 describe('validateKind', () => {

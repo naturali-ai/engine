@@ -236,13 +236,14 @@ describe('a line of changes evolves', () => {
   });
 
   test.each([
-    ['repair', { passed: ['test'], failed: ['owed'] }],
-    ['repair', { passed: ['owed'], failed: ['test'] }],
-    ['repair', { passed: ['owed', 'test'], failed: ['extra'] }],
-    ['inconclusive', { passed: ['test'], failed: [] }],
-    ['inconclusive', { passed: ['owed'], failed: [] }],
-    ['authorized', { passed: ['owed', 'test'], failed: [] }],
-  ])('answers %s to a report of %j', (reason, report) => {
+    ['REPAIR', 'repair', { passed: ['test'], failed: ['owed'] }],
+    ['REPAIR', 'repair', { passed: ['owed'], failed: ['test'] }],
+    ['REPAIR', 'repair', { passed: ['owed', 'test'], failed: ['extra'] }],
+    ['REVIEW', 'inconclusive', { passed: ['test'], failed: [] }],
+    ['REVIEW', 'inconclusive', { passed: ['owed'], failed: [] }],
+    ['REVIEW', 'inconclusive', { passed: ['owed'], failed: ['extra'] }],
+    ['READY', 'authorized', { passed: ['owed', 'test'], failed: [] }],
+  ])('answers %s, %s to a report of %j', (status, reason, report) => {
     const { kind, config } = evolutionLine([]);
     const supervision = inState(start({ kind, config }), 'judging', {
       candidate: 'new',
@@ -264,15 +265,37 @@ describe('a line of changes evolves', () => {
       told('git.ref', null, { revision: 'main' }),
     ];
     const result = run({ kind, supervision, readings, now: at(0) });
-    expect(decided(result).reason).toBe(reason);
+    expect(decided(result)).toMatchObject({ status, reason });
   });
 
-  test('a debt that fell stays so when a person adopts a revision', () => {
+  test('a report seen too late teaches, and the person reads why they are called', () => {
     const { kind, config } = evolutionLine([]);
-    const supervision = inState(start({ kind, config }), 'review', {
-      base: 'main',
-      debt: ['a'],
+    const supervision = inState(start({ kind, config }), 'late', {
+      candidate: 'new',
     });
+    const report = reading({
+      recorded_at: at(0),
+      subject: 'repo:1',
+      name: 'ci.report',
+      revision: 'new',
+      value: { passed: [], failed: [], promote: ['owed'] },
+    });
+    const result = run({ kind, supervision, readings: [report], now: at(0) });
+    expect(decided(result)).toEqual({
+      status: 'REVIEW',
+      reason: 'no_evidence',
+      state_to: 'review',
+      rule_id: 'taught',
+    });
+    expect(result.supervision.memory.obligations).toEqual(['owed']);
+  });
+
+  test.each([
+    ['of the config', {}, ['a', 'b']],
+    ['that fell', { base: 'main', debt: ['a'] }, ['a']],
+  ])('a person who adopts keeps the debt %s', (_, known, debt) => {
+    const { kind, config } = evolutionLine([]);
+    const supervision = inState(start({ kind, config }), 'review', known);
     const event = sent('resolve', { adopt: 'outside', note: '' }, 'r');
     const { memory } = run({
       kind,
@@ -280,6 +303,6 @@ describe('a line of changes evolves', () => {
       event,
       now: at(0),
     }).supervision;
-    expect(memory).toMatchObject({ base: 'outside', debt: ['a'] });
+    expect(memory).toMatchObject({ base: 'outside', debt });
   });
 });
