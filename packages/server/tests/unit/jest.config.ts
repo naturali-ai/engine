@@ -29,9 +29,9 @@ const base = jestUnitConfig({
   // fake one installs it.
   fakeTimers: { enableGlobally: false },
   maxWorkers: 4,
-  // V8 collects a worker's heap lazily and coverage counters accumulate in it;
-  // past this it restarts, so four workers never starve the CI runner.
-  workerIdleMemoryLimit: '1GB',
+  // A restarted worker loads the whole server again. A warm one settles near
+  // 2GB, so four fit the 16GB runner; one past this holds a leak and restarts.
+  workerIdleMemoryLimit: '2GB',
   // CI's `--shard` split, balanced by recorded file duration.
   testSequencer: '<rootDir>/durationSequencer.mjs',
   // Every dependency is transformed: several ship ES modules only.
