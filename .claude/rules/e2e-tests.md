@@ -79,6 +79,10 @@ error, a resource with `status: failed` or a run with `errored_count` above `0`.
 A page that shows an error annotates the step; fix the page or the server
 otherwise (`tests/harness/tutorialsStepErrors.test.mjs`).
 
+- A stated output is asserted in its step, or marked
+  `{/* model-written: <reason> */}` above its fence
+  (`tests/harness/tutorialStatedOutputs.test.mjs`).
+
 Put annotations on their own line immediately **before** the command (inline or
 after is wrong; an unknown annotation or one with no command fails the run):
 
