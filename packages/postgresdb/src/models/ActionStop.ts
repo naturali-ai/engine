@@ -4,6 +4,8 @@ import {
   DataType,
   ForeignKey,
   Model,
+  Op,
+  Sequelize,
   Table,
 } from '@ttoss/postgresdb';
 
@@ -25,6 +27,16 @@ import { Project } from './Project';
       fields: ['public_id'],
     },
     { name: 'action_stops_project_id_idx', fields: ['project_id'] },
+    {
+      name: 'action_stops_project_id_idempotency_key_identity_unique',
+      unique: true,
+      fields: [
+        'project_id',
+        'idempotency_key',
+        Sequelize.literal("((created_by ->> 'identity'::text))"),
+      ],
+      where: { idempotency_key: { [Op.ne]: null } },
+    },
   ],
   hooks: {
     beforeValidate: (instance: ActionStop) => {
@@ -69,4 +81,8 @@ export class ActionStop extends Model {
 
   @Column({ type: DataType.DATE, allowNull: true })
   declare releasedAt: Date | null;
+
+  /** Of the `identity` in `createdBy`, so nobody's key refuses another's stop. */
+  @Column({ type: DataType.STRING, allowNull: true })
+  declare idempotencyKey: string | null;
 }
