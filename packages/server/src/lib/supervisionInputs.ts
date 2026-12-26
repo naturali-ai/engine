@@ -1,4 +1,4 @@
-import type { InputQuery, Observation, Seen } from '@naturali/control';
+import type { InputQuery, Kind, Observation, Seen } from '@naturali/control';
 
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
@@ -6,6 +6,7 @@ import type { Transaction } from './dbTransaction';
 type Asked = {
   supervisionId: number;
   projectId: number;
+  kind: Kind;
   /** What the core asks, by the name of the input. */
   queries: Record<string, InputQuery>;
   transaction: Transaction;
@@ -32,10 +33,19 @@ const MAX_STREAMS = 65;
  */
 export const MAX_SEEN = 2048;
 
+/**
+ * A stream follows the person, and a role the exact credential: what another
+ * one of theirs says after does not hide the reading of who observes.
+ *
+ * deferred: it walks back over each later reading by who does not observe, some
+ * 50 ms for 100,000 of them. Past that, index a stream by its observer.
+ */
 const lastWhere = (revision: string): string => {
   return `(SELECT * FROM observations
             WHERE stream_id = stream.id AND withdraws_id IS NULL
               AND ${revision}
+              AND ROW(observer_type, observer_id) = ANY(asked.observers)
+              AND (asked.kinds IS NULL OR observer_kind = ANY(asked.kinds))
             ORDER BY stream_seq DESC LIMIT 1)`;
 };
 
@@ -47,9 +57,9 @@ const LAST = `${lastWhere('asked.revision IS NULL')}
   UNION ALL ${lastWhere('revision = asked.revision')}`;
 
 /**
- * Of each input, the last reading of each stream whose last one is by who may
- * observe it: the core filters again, but nobody else may crowd them out.
- * Whatever counts from a time is among the last recorded.
+ * Of each input, the last reading of each stream by who may observe it: the
+ * core filters again, but nobody else may hide it or crowd it out. Whatever
+ * counts from a time is among the last recorded.
  */
 const READINGS = `
   SELECT asked.input, stream.public_id AS stream_id, stream.subject, stream.name,
@@ -67,12 +77,6 @@ const READINGS = `
        WHERE stream.project_id = :projectId
          AND stream.subject = asked.subject AND stream.name = asked.name
          AND (asked.causation IS NULL OR last.causation = asked.causation)
-         AND EXISTS (
-           SELECT FROM json_to_recordset(asked.observers)
-             AS bound(type text, id text)
-            WHERE bound.type = last.observer_type
-              AND bound.id = last.observer_id
-         )
        ORDER BY last.recorded_at DESC, last.id DESC LIMIT ${MAX_STREAMS}
     ) stream
     JOIN observations reading ON reading.id = stream.last_id
@@ -108,15 +112,24 @@ const readingOf = (row: Row): Observation => {
 export const readInputs = async (
   args: Asked
 ): Promise<{ candidates: Record<string, Observation[]>; seen: Seen }> => {
-  const { supervisionId, projectId, queries, transaction } = args;
+  const { supervisionId, projectId, kind, queries, transaction } = args;
   const asked = Object.entries(queries).map(([input, query]) => {
     const { subject, name, revision, causation, observers } = query;
-    return { input, subject, name, revision, causation, observers };
+    const { observer } = kind.inputs.find((each) => {
+      return each.name === input;
+    })!;
+    const kinds = kind.roles[observer].principal_kind;
+    return { input, subject, name, revision, causation, observers, kinds };
   });
   const [found] = await db.sequelize.query(
     `WITH asked AS (
-       SELECT * FROM json_to_recordset(:asked) AS asked(input text,
-         subject text, name text, revision text, causation text, observers json)
+       SELECT input, subject, name, revision, causation, kinds, ARRAY(
+                SELECT ROW(type, id) FROM json_to_recordset(asked.observers)
+                    AS bound(type text, id text)
+              ) AS observers
+         FROM json_to_recordset(:asked) AS asked(input text, subject text,
+           name text, revision text, causation text, kinds text[],
+           observers json)
      )
      SELECT * FROM (${SEEN}) seen LEFT JOIN (${READINGS}) reading ON true`,
     {

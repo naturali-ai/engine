@@ -172,6 +172,7 @@ export const decide = async (args: {
   const { candidates, seen } = await readInputs({
     supervisionId,
     projectId,
+    kind,
     queries: inputQueries({ kind, supervision, event }),
     transaction,
   });

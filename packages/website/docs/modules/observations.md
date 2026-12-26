@@ -108,7 +108,7 @@ The readings of one `subject` and `name` by one observer form a **stream**, orde
 | `kind` | `human` for a person signed in with their password; `service` for a service's key; `agent` for every other credential, whoever owns it. A [trusted issuer](./api-keys.md#who-is-behind-a-key) says the kind of who it names |
 | `identity` | Who that is whichever credential they use: a key's is its owner's `user_…`, or `service:<name>` |
 
-Streams follow `identity`, so a person's own key continues the stream they started signed in. An [IAM token](./iam.md) observes as the key that minted it, whatever principal it names, unless the key is a [trusted issuer](./api-keys.md#who-is-behind-a-key).
+Streams follow `identity`, so a person's own key continues the stream they started signed in, and may [withdraw](#withdrawing) its last reading. A [supervision](./supervisions.md#who-is-who) that names one of these credentials takes the last reading made by that one. An [IAM token](./iam.md) observes as the key that minted it, whatever principal it names, unless the key is a [trusted issuer](./api-keys.md#who-is-behind-a-key).
 
 ### Withdrawing
 
