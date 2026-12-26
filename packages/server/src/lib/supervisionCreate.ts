@@ -24,11 +24,7 @@ import type { Transaction } from './dbTransaction';
 import { holdProject, type ProjectRef } from './projectHold';
 import { kindNotFound } from './supervisionKinds';
 import { assertSeparateRoles } from './supervisionRoles';
-import {
-  loadSupervision,
-  type MappedSupervision,
-  mapSupervision,
-} from './supervisions';
+import { getSupervision, type MappedSupervision } from './supervisions';
 import { isUniqueViolationOf } from './uniqueViolation';
 import { controlProblems, throwValidationProblems } from './validationProblems';
 
@@ -251,7 +247,7 @@ export const createSupervision = async (
         transaction,
       });
     });
-    return mapSupervision(await loadSupervision(id));
+    return await getSupervision(id);
   } catch (error) {
     if (!isUniqueViolationOf({ error, index: SUBJECT_INDEX })) throw error;
     throw new DomainError(

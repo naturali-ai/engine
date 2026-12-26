@@ -26,9 +26,9 @@ import {
 } from 'src/lib/supervisionKinds';
 import { previewEvent } from 'src/lib/supervisionPreview';
 import {
+  getSupervision,
   listSupervisions,
   loadSupervision,
-  mapSupervision,
   supervisionNotFound,
 } from 'src/lib/supervisions';
 
@@ -146,10 +146,7 @@ supervisionsRouter.get('/supervisions', async (ctx: Context) => {
   });
 });
 
-/**
- * The supervision a path names, once the caller may do `action` on it. It reads
- * nothing of its state, which an audit judges.
- */
+/** The supervision a path names, once the caller may do `action` on it. */
 const allowedSupervision = async (args: { ctx: Context; action: string }) => {
   const { ctx, action } = args;
   requireAuth(ctx);
@@ -174,7 +171,7 @@ supervisionsRouter.get(
       ctx,
       action: 'supervisions:GetSupervision',
     });
-    ctx.body = mapSupervision(supervision);
+    ctx.body = await getSupervision(supervision.publicId);
   }
 );
 

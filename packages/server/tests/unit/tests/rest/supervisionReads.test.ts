@@ -751,11 +751,15 @@ describe('Reading supervisions', () => {
       }
     );
 
-    test('judges a supervision too altered to be shown', async () => {
+    test.each([
+      `'null'`,
+      `jsonb_set(memory::jsonb, '{entered_at}', '"no time"')`,
+    ])('judges a supervision too altered to be shown: %s', async (memory) => {
       const id = await lived();
+      await release(await stop());
       const kept = await exported(id);
       await behindTheApplication(
-        `UPDATE supervisions SET memory = 'null' WHERE public_id = :id`,
+        `UPDATE supervisions SET memory = ${memory} WHERE public_id = :id`,
         id
       );
       expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({

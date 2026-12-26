@@ -75,7 +75,7 @@ const pendingActionOf = (row: SupervisionRow) => {
   return pending && { ...pending, until: row.actionUntil as Date };
 };
 
-export const mapSupervision = (row: SupervisionRow) => {
+const mapSupervision = (row: SupervisionRow) => {
   const { kind } = row;
   const { state, open_action } = row.memory as Memory;
   return {
@@ -112,15 +112,29 @@ export const supervisionNotFound = (id: string) => {
   return notFound({ noun: 'Supervision', id });
 };
 
-/** The supervision with its kind's `content`, which never changes. */
+/**
+ * The supervision with its kind's `content`, which never changes. The columns
+ * alone, so one altered past being shown still loads, to be audited.
+ */
 export const loadSupervision = async (id: string): Promise<SupervisionRow> => {
   const row = await db.Supervision.findOne({
-    attributes,
     where: { publicId: id },
     include: includes({ withContent: true }),
   });
   if (!row) throw supervisionNotFound(id);
   return row;
+};
+
+export const getSupervision = async (
+  id: string
+): Promise<MappedSupervision> => {
+  const row = await db.Supervision.findOne({
+    attributes,
+    where: { publicId: id },
+    include: includes({ withContent: false }),
+  });
+  if (!row) throw supervisionNotFound(id);
+  return mapSupervision(row);
 };
 
 /** `true` is written bare, so that a partial index answers it. */
