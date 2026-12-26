@@ -1,8 +1,9 @@
 // Every agent the smoke script or a run tutorial creates with `tool_bindings`
 // pins its tool choice (`tool_choice`, or a `step_rules` entry carrying one) or
-// is named in FREE_TOOL_CHOICE with the reason it may choose freely. Ollama can
-// write a call to any tool it is offered as text (502 TEXT_ENCODED_TOOL_CALL), so
-// a free choice on a step that wants no call fails the run at random.
+// is named in FREE_TOOL_CHOICE with the reason it may choose freely. The stub of
+// pull requests follows the prompt, but the nightly run is on Ollama, which can
+// write a call to any tool it is offered as text (502 TEXT_ENCODED_TOOL_CALL): a
+// free choice on a step that wants no call fails that run at random.
 // Run: pnpm run test:harness
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -14,8 +15,6 @@ const TUTORIALS_DIR = 'packages/website/docs/tutorials';
 
 /** `<file>#<agent name>` → why the agent's tool choice stays free. */
 const FREE_TOOL_CHOICE = {
-  'tests/smoke-tests.sh#mcp-agent-lister':
-    'step 28 reports any failure of its generation as a warning',
   [`${TUTORIALS_DIR}/agent-builtin-tools.md#Notes Agent`]:
     'the update turn needs a call with model-chosen arguments, which the tool_choice shim cannot synthesize',
   [`${TUTORIALS_DIR}/agent-with-pdfs.md#Manuals Agent (Tool-Driven)`]:
@@ -175,7 +174,7 @@ describe('agent tool choice in smoke and tutorials', () => {
     assert.deepEqual(
       unstated,
       [],
-      'pin tool_choice (none, or a forced tool in TOOL_CHOICE_TOOLS) or add the agent to FREE_TOOL_CHOICE with its reason'
+      'pin tool_choice (none, or a forced tool in TOOL_CHOICE_TOOLS of docker-compose.ollama.yml) or add the agent to FREE_TOOL_CHOICE with its reason'
     );
     const stale = Object.keys(FREE_TOOL_CHOICE).filter((key) => {
       return !free.includes(key);
