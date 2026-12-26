@@ -52,10 +52,3 @@ jobs:
         with:
           path: ${{ runner.temp }}/jest-cache
           key: jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-${{ github.run_id }}
-
-      # Restores the models, and saves them when they were missing.
-      - name: Setup Ollama
-        uses: ./.github/actions/setup-ollama
-
-      - name: Pull the missing Ollama models
-        run: docker compose -f tests/docker-compose.smoke.yml up --wait ollama

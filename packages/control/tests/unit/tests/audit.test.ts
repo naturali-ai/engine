@@ -8,6 +8,7 @@ import {
   type AuditEntry,
   type AuditHeader,
   digestObservation,
+  type JsonObject,
   type JsonValue,
   recordDigest,
   type Supervision,
@@ -130,6 +131,61 @@ describe('audit', () => {
     const voted = approved();
     expect(await audit(voted)).toEqual(VERIFIED);
   });
+
+  test.each([
+    ['action', { status: 'ACT', to: 'ordered' }],
+    ['set', { status: 'OK' }],
+  ])(
+    'redoes a history by the same kind with its %s in another order',
+    async (map, outcome) => {
+      const readings = Array.from({ length: 65 }, (_, index) => {
+        const id = String(index);
+        return { ...level(9, 2), observation_id: id, stream_id: id };
+      });
+      // Each fails for a reason of its own, which tells the one read first.
+      const crowded = { B: { var: 'inputs.level.value.qty' } };
+      const mistyped = { a: { '+': [{ var: 'config.subject' }, 1] } };
+      const historyWith = (entries: JsonObject) => {
+        const tick = '/machine/states/normal/on/tick';
+        const set = {
+          '/memory/schema/properties': { B: {}, a: {} },
+          '/memory/initial': { B: 0, a: 0 },
+          [tick]: {
+            needs: [],
+            rows: [
+              {
+                id: 'both',
+                when: true,
+                reason: 'below_min',
+                ...outcome,
+                [map]: entries,
+              },
+            ],
+          },
+        };
+        return historyOf({
+          kind: accepted(change({ kind: 'restock', set })),
+          config: RESTOCK_CONFIG,
+          moves: [{ now: at(10), readings }],
+        });
+      };
+      const one = historyWith({ ...crowded, ...mistyped });
+      const other = historyWith({ ...mistyped, ...crowded });
+      for (const { entries } of [one, other]) {
+        expect(entries[0].record.decision).toMatchObject({
+          status: 'CONTROL_INVALID',
+          reason: 'candidates_exceeded',
+          rule_id: 'both',
+        });
+      }
+      const { header } = one;
+      expect(other.header.head).toBe(header.head);
+      expect(await audit({ header, entries: other.entries })).toEqual(VERIFIED);
+      expect(
+        await audit({ header: other.header, entries: one.entries })
+      ).toEqual(VERIFIED);
+    }
+  );
 
   test.each<
     [string, (e: AuditEntry[], h: AuditHeader) => void, number, string]

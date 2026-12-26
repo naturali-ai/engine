@@ -8,9 +8,9 @@ import { lightTestFiles } from '../../packages/server/tests/unit/lightProject.mj
 
 /**
  * A merge-queue run reads only the caches `main` saved: another ref's are out
- * of its reach. `warm-caches.yml` saves them there. A cache saved under
- * another key, path or toolchain than the one the queue reads is a cold start
- * nothing reports.
+ * of its reach. `warm-caches.yml` saves them there, and `nightly.yml` the
+ * Ollama models. A cache saved under another key, path or toolchain than the
+ * one the queue reads is a cold start nothing reports.
  */
 
 const ROOT = new URL('../..', import.meta.url).pathname;
@@ -22,6 +22,7 @@ const workflow = (file) => {
 };
 const WARM = workflow('warm-caches.yml');
 const PR = workflow('pr.yml');
+const NIGHTLY = workflow('nightly.yml');
 
 const warm = WARM.jobs['warm-caches'];
 const shard = PR.jobs['server-tests'];
@@ -86,16 +87,14 @@ describe('the caches the merge queue reads', () => {
     assert.ok(!files.isDisjointFrom(light), 'light');
   });
 
-  test('main saves the Ollama models the smoke stack pulls', () => {
+  test('the nightly run on main saves the Ollama models the queue restores', () => {
     const action = './.github/actions/setup-ollama';
 
-    assert.ok(using(warm, action));
-    assert.ok(using(PR.jobs['smoke-test'], action));
-    assert.ok(
-      warm.steps.some(({ run }) => {
-        return /docker-compose\.smoke\.yml up --wait ollama$/m.test(run);
-      })
-    );
+    assert.equal(using(warm, action), undefined);
+    assert.ok(using(PR.jobs['previous-release-smoke'], action));
+    for (const job of Object.values(NIGHTLY.jobs)) {
+      assert.ok(using(job, action));
+    }
   });
 
   test('the job can only read the repository', () => {

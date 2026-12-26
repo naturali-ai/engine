@@ -5,9 +5,13 @@ on:
     branches:
       - main
 
+# Every push to `main` joins this group, and releases publish one at a time.
+# `queue: max` keeps each waiting run: a group holds a single one without it,
+# and the next push would cancel a release that waits its turn.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   # The merge queue's run of `pr.yml` on a commit is the one proof that commit
@@ -91,14 +95,8 @@ jobs:
           node-version: '26.13.0'
           cache: 'pnpm'
 
-      - name: Cache Turbo
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: .turbo
-          key: ${{ runner.os }}-turbo-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-turbo-
-
+      # No turbo cache: the page dates come from the full history above, which
+      # no task hash holds, so a cached site could carry other dates.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 

@@ -160,7 +160,7 @@
     "awaiting_evidence": "A report has not arrived",
     "diverged": "The reference is at a revision this supervision did not accept",
     "inconclusive": "A required check has no result",
-    "repair": "A required check failed, or a forbidden import is new",
+    "repair": "A check failed, required or not, or a forbidden import is new",
     "returned": "The author may send another revision",
     "reduce": "An inherited import must go before another change",
     "attempts_exhausted": "The author used every attempt",
@@ -645,21 +645,7 @@
                         {
                           "len": [
                             {
-                              "set_intersection": [
-                                {
-                                  "set_union": [
-                                    {
-                                      "var": "config.checks"
-                                    },
-                                    {
-                                      "var": "memory.obligations"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "var": "inputs.report.value.failed"
-                                }
-                              ]
+                              "var": "inputs.report.value.failed"
                             }
                           ]
                         },

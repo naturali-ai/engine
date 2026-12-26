@@ -9,18 +9,36 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const script = path.join(repoRoot, 'tests/compose-test.sh');
 
-/** Runs the script against a `docker` stub answering `up` and `ps`. */
-const run = ({ upCode, container }) => {
+/**
+ * Runs the script against a `docker` stub answering `up` and `ps`: its exit
+ * status, and the arguments of each `docker` call.
+ */
+const runScript = ({ upCode = 0, container = 'exited 0', backend }) => {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'compose-test-'));
   fs.writeFileSync(
     path.join(bin, 'docker'),
-    `#!/bin/sh\ncase " $* " in *" up "*) exit ${upCode};; *" ps "*) printf '%s' '${container}';; esac\n`,
+    `#!/bin/sh\necho "$*" >> ${bin}/calls\ncase " $* " in *" up "*) exit ${upCode};; *" ps "*) printf '%s' '${container}';; esac\n`,
     { mode: 0o755 }
   );
-  return spawnSync('bash', [script, 'stack.yml', 'smoke-test'], {
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  const { status } = spawnSync('bash', [script, 'stack.yml', 'smoke-test'], {
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      MODEL_BACKEND: backend ?? '',
+    },
     encoding: 'utf-8',
-  }).status;
+  });
+  const calls = path.join(bin, 'calls');
+  return {
+    status,
+    calls: fs.existsSync(calls)
+      ? fs.readFileSync(calls, 'utf-8').trim().split('\n')
+      : [],
+  };
+};
+
+const run = (args) => {
+  return runScript(args).status;
 };
 
 describe('compose-test.sh', () => {
@@ -38,6 +56,34 @@ describe('compose-test.sh', () => {
 
   test('fails when the test service failed', () => {
     assert.notEqual(run({ upCode: 1, container: 'exited 1' }), 0);
+  });
+
+  test('runs the stack alone on the default backend', () => {
+    for (const backend of [undefined, 'stub']) {
+      const { calls } = runScript({ backend });
+      assert.equal(calls.length, 2);
+      for (const call of calls) {
+        assert.match(call, /^compose -f stack\.yml (up|ps) /);
+      }
+    }
+  });
+
+  test('adds the Ollama override to every call when asked for it', () => {
+    const { status, calls } = runScript({ backend: 'ollama' });
+    assert.equal(status, 0);
+    assert.equal(calls.length, 2);
+    for (const call of calls) {
+      assert.match(
+        call,
+        /^compose -f stack\.yml -f \S*tests\/docker-compose\.ollama\.yml (up|ps) /
+      );
+    }
+  });
+
+  test('refuses a backend it does not know before starting anything', () => {
+    const { status, calls } = runScript({ backend: 'olama' });
+    assert.notEqual(status, 0);
+    assert.deepEqual(calls, []);
   });
 
   test('every compose test run goes through it', () => {
