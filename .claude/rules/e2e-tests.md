@@ -70,13 +70,20 @@ through `tests/tutorials-tests.sh`, which runs its `<TabItem value="cli">` bash
 blocks in one shell (`eval`; trusted files only). An annotation change needs a
 test in `tests/harness/` first.
 
+A step fails on every error its calls answer, whatever a pipe, a `$(…)` or a
+`jq` filter drops: an HTTP error, and in a `2xx` body a tool result that is an
+error, a resource with `status: failed` or a run with `errored_count` above `0`.
+A page that shows an error annotates the step; fix the page or the server
+otherwise (`tests/harness/tutorialsStepErrors.test.mjs`).
+
 Put annotations on their own line immediately **before** the command (inline or
-after is silently wrong):
+after is wrong; an unknown annotation or one with no command fails the run):
 
 | Annotation | Meaning |
 |---|---|
-| `# → 403` / `# → expect-fail` | must exit non-zero |
-| `# → ignore` | ignore exit code |
+| `# → 403` | must answer that HTTP status, in the response or a tool result |
+| `# → expect-fail` | must fail; only for a failure with no HTTP status |
+| `# → ignore` | ignore the failure |
 | `# → retry N` | retry until 0, up to N, 1s apart (~N × 1.3s wall clock) |
 
 - Use `retry` only for slow-to-converge steps (webhook delivery, queued jobs,

@@ -1317,7 +1317,7 @@ Deletion removes managed resources in reverse dependency order but never deletes
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-# → expect-fail
+# → 409
 naturali-engine delete-formation --formation_id "$FORMATION_ID"
 
 # The stack is left in delete_failed, with everything up to the agents removed.

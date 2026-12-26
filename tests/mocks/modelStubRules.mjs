@@ -95,24 +95,15 @@ const askedTools = ({ tools, text, instructions }) => {
   });
 };
 
-/** Optional string properties the prompt spells out as `<name>: <value>`. */
-const namedClauses = ({ parameters, text }) => {
-  return Object.fromEntries(
-    Object.keys(parameters?.properties ?? {}).flatMap((name) => {
-      const clause = text.match(new RegExp(`\\b${name}:[ \\t]+(.+)`))?.[1];
-      return clause ? [[name, clause.trim()]] : [];
-    })
-  );
-};
-
 const callTo = ({ tool, text }) => {
   const { name, parameters } = tool;
   return {
     name,
-    input: {
-      ...buildToolArguments({ parameters, text, fallback: text || 'unknown' }),
-      ...namedClauses({ parameters, text }),
-    },
+    input: buildToolArguments({
+      parameters,
+      text,
+      fallback: text || 'unknown',
+    }),
   };
 };
 

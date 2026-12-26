@@ -103,10 +103,21 @@ const inferArgument = (args) => {
   });
 };
 
+/** Properties the prompt spells out as `<name>: <value>`. */
+const namedClauses = ({ parameters, text }) => {
+  return Object.fromEntries(
+    Object.keys(parameters?.properties ?? {}).flatMap((name) => {
+      const clause = text.match(new RegExp(`\\b${name}:[ \\t]+(.+)`))?.[1];
+      return clause ? [[name, clause.trim()]] : [];
+    })
+  );
+};
+
 /**
- * Builds arguments for the required properties of a tool only: a placeholder in
- * an optional one (`metadata`, `path_prefix`) fails the call. `fallback` is the
- * string used when the prompt suggests none.
+ * Builds arguments for the required properties of a tool, and for an optional
+ * one only when the prompt spells it out: a placeholder there (`metadata`,
+ * `path_prefix`) fails the call. `fallback` is the string used for a required
+ * one the prompt does not suggest.
  */
 export const buildToolArguments = (args) => {
   const { parameters, text, fallback = 'unknown' } = args;
@@ -115,7 +126,7 @@ export const buildToolArguments = (args) => {
     ? parameters.required
     : [];
 
-  return Object.fromEntries(
+  const inferred = Object.fromEntries(
     required
       .filter((name) => {
         return name in properties;
@@ -127,6 +138,7 @@ export const buildToolArguments = (args) => {
         ];
       })
   );
+  return { ...inferred, ...namedClauses({ parameters, text }) };
 };
 
 /** The tool name a `tool_choice` object names, whichever spelling it uses. */

@@ -270,7 +270,7 @@ No similar memory exists, so it is stored.
 naturali-engine create-memory \
   --memory-store-id "$MEMORY_STORE_ID" \
   --content "Alice prefers email over phone calls for all support communication"
-# → { "action": "created", ... }
+# { "action": "created", ... }
 ```
 
 </TabItem>
@@ -296,7 +296,7 @@ curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memories" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memory_store_id":"'"$MEMORY_STORE_ID"'","content":"Alice prefers email over phone calls for all support communication"}' | jq .
-# → { "action": "created", ... }
+# { "action": "created", ... }
 ```
 
 </TabItem>
@@ -313,7 +313,7 @@ Near-identical to 5a; ignored.
 naturali-engine create-memory \
   --memory-store-id "$MEMORY_STORE_ID" \
   --content "Alice prefers email over phone calls"
-# → { "action": "skipped", ... }
+# { "action": "skipped", ... }
 ```
 
 </TabItem>
@@ -338,7 +338,7 @@ curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memories" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memory_store_id":"'"$MEMORY_STORE_ID"'","content":"Alice prefers email over phone calls"}' | jq .
-# → { "action": "skipped", ... }
+# { "action": "skipped", ... }
 ```
 
 </TabItem>
@@ -356,7 +356,7 @@ richer statement is stored as its own atomic memory.
 naturali-engine create-memory \
   --memory-store-id "$MEMORY_STORE_ID" \
   --content "Alice prefers email, especially for billing inquiries; she checks it twice a day"
-# → { "action": "created", ... }
+# { "action": "created", ... }
 ```
 
 </TabItem>
@@ -382,7 +382,7 @@ curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memories" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memory_store_id":"'"$MEMORY_STORE_ID"'","content":"Alice prefers email, especially for billing inquiries; she checks it twice a day"}' | jq .
-# → { "action": "created", ... }
+# { "action": "created", ... }
 ```
 
 </TabItem>
@@ -399,7 +399,7 @@ Unrelated; stored as a new memory.
 naturali-engine create-memory \
   --memory-store-id "$MEMORY_STORE_ID" \
   --content "The Alice Corp fiscal year ends in March; she starts renewal discussions in January"
-# → { "action": "created", ... }
+# { "action": "created", ... }
 ```
 
 </TabItem>
@@ -425,7 +425,7 @@ curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memories" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memory_store_id":"'"$MEMORY_STORE_ID"'","content":"The Alice Corp fiscal year ends in March; she starts renewal discussions in January"}' | jq .
-# → { "action": "created", ... }
+# { "action": "created", ... }
 ```
 
 </TabItem>

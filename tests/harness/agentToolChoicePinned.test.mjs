@@ -15,8 +15,6 @@ const TUTORIALS_DIR = 'packages/website/docs/tutorials';
 
 /** `<file>#<agent name>` → why the agent's tool choice stays free. */
 const FREE_TOOL_CHOICE = {
-  [`${TUTORIALS_DIR}/agent-builtin-tools.md#Notes Agent`]:
-    'the update turn needs a call with model-chosen arguments, which the tool_choice shim cannot synthesize',
   [`${TUTORIALS_DIR}/agent-with-pdfs.md#Manuals Agent (Tool-Driven)`]:
     'manuals_search-knowledge requires a model-chosen query, which the tool_choice shim cannot synthesize',
 };

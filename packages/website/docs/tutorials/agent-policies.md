@@ -212,7 +212,7 @@ echo "Document: $DOC_ID"
 
 ## Step 4 — Create alice with **broad** document permissions
 
-Alice may read and write every document in the project. See [Users](/docs/modules/users#examples), [Policies](/docs/modules/policies#examples) and [SRNs](/docs/modules/iam#naturali-engine-resource-names-srns) for the `resource` scoping.
+Alice may call the project's tools and read and write every document in it. See [Users](/docs/modules/users#examples), [Policies](/docs/modules/policies#examples) and [SRNs](/docs/modules/iam#naturali-engine-resource-names-srns) for the `resource` scoping.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -228,6 +228,7 @@ POLICY_ID=$(naturali-engine create-policy \
         "effect": "Allow",
         "action": [
           "documents:*",
+          "tools:CallTool",
           "agents:CreateAgentGeneration",
           "agents:GetAgent",
           "agents:UpdateAgent",
@@ -264,6 +265,7 @@ const { data: policy } = await adminNaturaliEngine.policies.createPolicy({
           effect: 'Allow',
           action: [
             'documents:*',
+            'tools:CallTool',
             'agents:CreateAgentGeneration',
             'agents:GetAgent',
             'agents:UpdateAgent',
@@ -312,6 +314,7 @@ POLICY_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/policies" \
           \"effect\": \"Allow\",
           \"action\": [
             \"documents:*\",
+            \"tools:CallTool\",
             \"agents:CreateAgentGeneration\",
             \"agents:GetAgent\",
             \"agents:UpdateAgent\",
@@ -396,7 +399,7 @@ echo "Write tool: $WRITE_TOOL_ID"
 
 ## Step 6 — Create the agent with a read-only policy
 
-- The agent's policy allows `documents:GetDocument` only. Policies are deny-by-default, so the bound `update-document` tool is refused.
+- The agent's policy lets it call tools (`tools:CallTool`) and allows one document action, `documents:GetDocument`. Policies are deny-by-default, so the bound tool's `documents:UpdateDocument` is refused.
 - Attaching it needs a caller who holds every grant it carries; admin does.
 - `step_rules` forces the tool call on step 1 so the refusal does not depend on `qwen2.5:0.5b` volunteering it. See [Step Rules](/docs/modules/agents#step-rules).
 
@@ -410,7 +413,7 @@ READ_POLICY_ID=$(naturali-engine create-policy \
     "statement": [
       {
         "effect": "Allow",
-        "action": ["documents:GetDocument"],
+        "action": ["tools:CallTool", "documents:GetDocument"],
         "resource": ["*"]
       }
     ]
@@ -439,7 +442,7 @@ const { data: readPolicy } = await adminNaturaliEngine.policies.createPolicy({
       statement: [
         {
           effect: 'Allow',
-          action: ['documents:GetDocument'],
+          action: ['tools:CallTool', 'documents:GetDocument'],
           resource: ['*'],
         },
       ],
@@ -478,7 +481,7 @@ READ_POLICY_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/policies" \
     "name": "summarizer-read-only",
     "document": {
       "statement": [
-        {"effect": "Allow", "action": ["documents:GetDocument"], "resource": ["*"]}
+        {"effect": "Allow", "action": ["tools:CallTool", "documents:GetDocument"], "resource": ["*"]}
       ]
     }
   }' | jq -r '.id')
@@ -516,6 +519,7 @@ The agent's policies are evaluated before dispatch: the tool returns an error re
 <TabItem value="cli" label="CLI" default>
 
 ```bash
+# → 403
 naturali-engine --profile alice create-agent-generation --wait true \
   --agent-id "$AGENT_ID" \
   --messages '[{"role":"user","content":"Replace the note content with: OVERWRITTEN BY THE AGENT."}]' \
@@ -654,7 +658,7 @@ WIDE_POLICY_ID=$(naturali-engine create-policy \
   --document '{"statement":[{"effect":"Allow","action":["agents:DeleteAgent"]}]}' \
   | jq -r '.id')
 
-# → expect-fail
+# → 403
 naturali-engine --profile alice update-agent \
   --agent-id "$AGENT_ID" \
   --policy-ids '["'"$WIDE_POLICY_ID"'"]'

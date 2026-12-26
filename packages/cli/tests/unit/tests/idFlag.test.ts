@@ -40,23 +40,31 @@ describe('positional id and --id alias for single-resource commands', () => {
     expect(requests[0]?.path).toBe('/api/v1/formations/frm_789');
   });
 
-  test('a missing required path parameter fails fast with a clear error and never hits the network', async () => {
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-    const exitSpy = jest.spyOn(process, 'exit').mockImplementation(((
-      code?: number
-    ) => {
-      throw new Error(`EXIT_${code ?? 0}`);
-    }) as never);
+  // `jq -r '.id'` prints `null` for an absent field.
+  test.each([
+    ['no id', ['get-formation']],
+    ['a null id', ['get-formation', '--formation_id', 'null']],
+    ['a null positional id', ['get-formation', 'null']],
+  ])(
+    '%s fails fast with a clear error and never hits the network',
+    async (_name, args) => {
+      const errorSpy = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+      const exitSpy = jest.spyOn(process, 'exit').mockImplementation(((
+        code?: number
+      ) => {
+        throw new Error(`EXIT_${code ?? 0}`);
+      }) as never);
 
-    await expect(cliTestClient.call(['get-formation'])).rejects.toThrow(
-      'EXIT_1'
-    );
+      await expect(cliTestClient.call(args)).rejects.toThrow('EXIT_1');
 
-    expect(cliTestClient.fetchMock).toHaveBeenCalledTimes(0);
-    expect(exitSpy).toHaveBeenCalledWith(1);
+      expect(cliTestClient.fetchMock).toHaveBeenCalledTimes(0);
+      expect(exitSpy).toHaveBeenCalledWith(1);
 
-    const output = errorSpy.mock.calls.flat().join('\n');
-    expect(output).toContain('formation_id');
-    expect(output).not.toContain('{formation_id}');
-  });
+      const output = errorSpy.mock.calls.flat().join('\n');
+      expect(output).toContain('formation_id');
+      expect(output).not.toContain('{formation_id}');
+    }
+  );
 });

@@ -884,7 +884,7 @@ Attachments reference the guardrail's id, not a version, so the edit applies imm
 While the guardrail is attached, `delete-guardrail` returns `409` listing every reference:
 
 ```bash
-# → expect-fail
+# → 409
 naturali-engine delete-guardrail --guardrail-id "$GUARDRAIL_ID"
 ```
 
