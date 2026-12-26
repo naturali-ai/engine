@@ -20,7 +20,7 @@ const { createCoverageMap, createCoverageSummary } = istanbulCoverage;
 const ALL_SOURCES = { statements: 97, branches: 90, functions: 100, lines: 98 };
 const EACH_SOURCE = { statements: 75, branches: 75, lines: 75 };
 
-const SOURCES = 'packages/server/src/**/*.?([cm])[jt]s?(x)';
+const SRC = 'packages/server/src';
 
 const UNCOUNTED = [
   // Entry points: importing one starts its process.
@@ -49,6 +49,7 @@ const hasCode = (source) => {
   const { outputText } = ts.transpileModule(fs.readFileSync(source, 'utf8'), {
     compilerOptions: {
       module: ts.ModuleKind.ESNext,
+      moduleDetection: ts.ModuleDetectionKind.Force,
       removeComments: true,
       target: ts.ScriptTarget.ESNext,
     },
@@ -63,9 +64,15 @@ for (const dir of shards) {
 }
 const covered = new Set(coverageMap.files());
 
-const sources = fs.globSync(SOURCES).filter((source) => {
-  return !UNCOUNTED.includes(source);
-});
+// Not a glob, which leaves out names that start with a dot.
+const sources = fs
+  .readdirSync(SRC, { recursive: true })
+  .map((name) => {
+    return path.join(SRC, name);
+  })
+  .filter((source) => {
+    return /\.[cm]?[jt]sx?$/.test(source) && !UNCOUNTED.includes(source);
+  });
 const total = createCoverageSummary();
 const failures = sources.flatMap((source) => {
   const file = path.resolve(source);

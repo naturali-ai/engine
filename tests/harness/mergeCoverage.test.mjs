@@ -191,19 +191,28 @@ describe('the bar over each source', () => {
 describe('a source without coverage', () => {
   test('fails, whether no test loads it or the Jest config hides it', () => {
     const { status, stderr } = judge({
-      sources: { 'a.ts': CODE, 'lib/b.mjs': CODE },
+      sources: { 'a.ts': CODE, 'lib/b.mjs': CODE, '.lib/.c.ts': CODE },
       shards: [{ 'a.ts': {} }],
     });
     assert.equal(status, 1);
-    assert.match(stderr, /src\/lib\/b\.mjs: no coverage/);
+    assert.deepEqual(stderr.trim().split('\n').sort(), [
+      `${SRC}/.lib/.c.ts: no coverage`,
+      `${SRC}/lib/b.mjs: no coverage`,
+    ]);
   });
 
   test('passes when it holds only types', () => {
     const { status, stderr } = judge({
       sources: {
         'a.ts': CODE,
-        'types.ts':
-          "import type { B } from './a';\n/** A note. */\nexport type A = { b: B };\n",
+        'types.ts': [
+          '/** The shapes of a run. */',
+          '',
+          "import type { B } from './a';",
+          'export type A = { b: B };',
+          '',
+        ].join('\n'),
+        'globals.d.ts': 'declare const VERSION: string;\n',
       },
       shards: [{ 'a.ts': {} }],
     });
@@ -227,10 +236,11 @@ describe('a run with nothing to judge fails', () => {
   });
 
   test('with no source', () => {
-    const { status } = judge({
-      sources: {},
+    const { status, stderr } = judge({
+      sources: { 'notes.md': '' },
       shards: [{ '../tests/helper.ts': {} }],
     });
     assert.equal(status, 1);
+    assert.match(stderr, /^All sources: statements at Unknown%/);
   });
 });
