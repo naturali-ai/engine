@@ -37,25 +37,32 @@ const found = (kind: JsonValue) => {
 };
 
 describe('the published kinds', () => {
-  // Any status but `WAIT` in the state of a review ends the call to a person.
+  // Any status but `WAIT` where a review leads ends the call to a person. One
+  // that leads back to the start calls nobody for longer than a round.
   test.each(fs.readdirSync(path.join(__dirname, '../../../conformance/kinds')))(
     '%s calls a person until the review ends',
     (file) => {
       const { machine } = accepted(readJson(`kinds/${file}`));
-      const ended = Object.entries(machine.states).flatMap(([name, { on }]) => {
-        const staying = Object.values({ ...machine.default, ...on })
-          .flatMap(({ on_missing, rows }) => {
-            return on_missing ? [on_missing, ...rows] : rows;
-          })
-          .filter(({ to = name }) => {
-            return to === name;
+      const outcomes = Object.entries(machine.states).flatMap(
+        ([from, { on, confirm, timeout }]) => {
+          const handlers = Object.values({ ...machine.default, ...on });
+          return [
+            ...Object.values(confirm ?? {}).flat(),
+            ...(timeout ? [timeout] : []),
+            ...handlers.flatMap(({ on_missing, rows }) => {
+              return on_missing ? [on_missing, ...rows] : rows;
+            }),
+          ].map(({ status, reason, to = from }) => {
+            return { from, to, status, reason };
           });
-        const isReview = staying.some(({ reason }) => {
-          return reason === 'in_review';
-        });
-        return staying.filter(({ status }) => {
-          return isReview && status !== 'WAIT';
-        });
+        }
+      );
+      const reviews = outcomes.flatMap(({ status, to }) => {
+        return status === 'REVIEW' && to !== machine.initial ? [to] : [];
+      });
+      const ended = outcomes.filter(({ from, to, status }) => {
+        const isStaying = from === to && reviews.includes(from);
+        return isStaying && !['REVIEW', 'WAIT'].includes(status);
       });
       expect(ended).toEqual([]);
     }
