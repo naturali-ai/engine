@@ -46,6 +46,8 @@ const EMBEDDING_FIELDS = new Set([
   'user',
 ]);
 
+const ROLES = new Set(['system', 'developer', 'user', 'assistant', 'tool']);
+
 const CHARS_PER_TOKEN = 4;
 /** What a chat template adds around each message. */
 const TOKENS_PER_MESSAGE = 4;
@@ -83,6 +85,12 @@ const assertMessages = (messages) => {
   if (!Array.isArray(messages) || messages.length === 0) {
     throw refuse(400, '"messages" must be a non-empty array');
   }
+  const unknownRole = messages.find(({ role }) => {
+    return !ROLES.has(role);
+  });
+  if (unknownRole) {
+    throw refuse(400, `the message role "${unknownRole.role}" is not known`);
+  }
   const part = messages
     .flatMap(({ content }) => {
       return Array.isArray(content) ? content : [];
@@ -92,6 +100,27 @@ const assertMessages = (messages) => {
     });
   if (part) {
     throw refuse(501, `the content part "${part.type}" is not supported`);
+  }
+};
+
+const isObjectSchema = (parameters) => {
+  return (
+    typeof parameters === 'object' &&
+    parameters !== null &&
+    !Array.isArray(parameters) &&
+    (parameters.type ?? 'object') === 'object'
+  );
+};
+
+const assertTools = (tools) => {
+  const malformed = (tools ?? []).find(({ function: fn }) => {
+    return fn?.parameters !== undefined && !isObjectSchema(fn.parameters);
+  });
+  if (malformed) {
+    throw refuse(
+      400,
+      `the tool "${malformed.function.name}" has parameters that are not an object schema`
+    );
   }
 };
 
@@ -149,6 +178,7 @@ const answerChat = ({ res, raw }) => {
   const body = parseJson(raw);
   assertServed({ body, model: CHAT_MODEL, fields: CHAT_FIELDS });
   assertMessages(body.messages);
+  assertTools(body.tools);
   const decision = decideAnswer({ body });
   const { message, finishReason } = decision.calls
     ? {
