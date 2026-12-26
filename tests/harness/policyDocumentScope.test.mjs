@@ -11,7 +11,8 @@ const read = (file) => {
   return fs.readFileSync(path.join(libDir, file), 'utf-8');
 };
 
-const LOADS_POLICY_ROWS = /\bdb\.Policy\.(findAll|findOne|findByPk)\(/;
+const LOADS_POLICY_ROWS =
+  /\bdb\.Policy\.(findAll|findOne|findByPk)\(|\bFROM\s+"policies"/;
 
 /**
  * A stored policy's `Allow` acts only within its owner's reach (its project,

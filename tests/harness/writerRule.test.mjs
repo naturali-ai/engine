@@ -185,7 +185,11 @@ describe('writer rule', () => {
         'a token bound, refused without saying which id failed',
     };
     const reading = serverFiles.filter((entry) => {
-      return /db\.Policy\.findAll\(\{[^}]*\bpublicId:/.test(sourceOf(entry));
+      const source = sourceOf(entry);
+      return (
+        /db\.Policy\.findAll\(\{[^}]*\bpublicId:/.test(source) ||
+        /\bFROM\s+"policies"[\s\S]*?"public_id" = ANY\(/.test(source)
+      );
     });
     assert.deepEqual(reading, [...Object.keys(OTHER_READINGS), RULE].sort());
   });

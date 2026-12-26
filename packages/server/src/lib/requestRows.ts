@@ -76,24 +76,29 @@ const stringsAt = (columns: Record<string, unknown>, column: string) => {
     : [];
 };
 
-/** A plain row, not an instance: every request reads it. */
+/**
+ * Plain SQL, not the model: every request reads it, and building the query
+ * and its join through the model costs four times the read.
+ */
 const readProject = async (publicId: string): Promise<ProjectRow | null> => {
-  const row: unknown = await db.Project.findOne({
-    where: { publicId },
-    attributes: ['id', 'agentPolicyIds', 'actorPolicyIds'],
-    include: [
-      {
-        model: db.Organization,
-        as: 'organization',
-        attributes: ORGANIZATION_ATTRIBUTES,
-      },
-    ],
-    raw: true,
-  });
+  const [rows] = await db.sequelize.query(
+    `SELECT p."id", p."agent_policy_ids" AS "agentPolicyIds",
+            p."actor_policy_ids" AS "actorPolicyIds",
+            o."id" AS "organizationId",
+            o."public_id" AS "organizationPublicId",
+            o."policy_ids" AS "organizationPolicyIds",
+            o."control_policy_ids" AS "organizationControlPolicyIds"
+       FROM "projects" p
+       LEFT JOIN "organizations" o ON o."id" = p."organization_id"
+      WHERE p."public_id" = $publicId
+      LIMIT 1`,
+    { bind: { publicId } }
+  );
+  const row: unknown = rows[0];
   if (typeof row !== 'object' || row === null) return null;
   const columns = row as Record<string, unknown>;
-  const groupId = columns['organization.id'];
-  const groupPublicId = columns['organization.publicId'];
+  const groupId = columns.organizationId;
+  const groupPublicId = columns.organizationPublicId;
   return {
     id: Number(columns.id),
     publicId,
@@ -104,10 +109,10 @@ const readProject = async (publicId: string): Promise<ProjectRow | null> => {
         ? {
             id: groupId,
             publicId: groupPublicId,
-            policyIds: stringsAt(columns, 'organization.policyIds'),
+            policyIds: stringsAt(columns, 'organizationPolicyIds'),
             controlPolicyIds: stringsAt(
               columns,
-              'organization.controlPolicyIds'
+              'organizationControlPolicyIds'
             ),
           }
         : null,
