@@ -348,7 +348,7 @@ const inTheRest: Plant[] = [
   [
     'a reading wakes nobody',
     find({ ...restock(), defect: 'a_reading_wakes_nobody' }),
-    ['nobody wakes it', 6, 'a second'],
+    ['nobody wakes it', 8, 'a second'],
   ],
   [
     'a withdrawal wakes nobody',

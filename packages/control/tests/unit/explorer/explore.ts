@@ -1,4 +1,4 @@
-import type { StepResult, SupervisionEvent } from 'src/index';
+import type { JsonObject, StepResult, SupervisionEvent } from 'src/index';
 
 import { start, tick } from '../fixtures/supervision';
 import { age, canonicalOf } from './canonical';
@@ -15,17 +15,20 @@ import {
 import {
   type Exploring,
   FIRST_GENERATION,
+  type Move,
   NOW,
   type State,
+  type Step,
   type Verdict,
 } from './model';
 
 type Next<World> = {
   label: string;
+  /** Absent where a host sees nothing. */
+  step?: Step;
   state: State<World>;
   isStill: boolean;
   isChange: boolean;
-  reason?: string;
   what?: string | null;
 };
 
@@ -55,18 +58,21 @@ const decided = <W>(args: {
   exploring: Exploring<W>;
   state: State<W>;
   label: string;
+  step: Step;
   event: SupervisionEvent;
 }): Next<W> => {
-  const { exploring, state, label, event } = args;
+  const { exploring, state, label, step, event } = args;
   const result = ask(exploring, state, event);
   const { reason, state_from, state_to } = result.record.decision;
   const isMoved = state_from !== state_to;
+  const after = take({ exploring, state, event, result });
+  const pending = pendingOf(exploring, after);
   return {
     label: `${label}: ${reason}${isMoved ? ` -> ${state_to}` : ''}`,
-    state: take({ exploring, state, event, result }),
+    step: { ...step, reason, state: state_to, pending },
+    state: after,
     isStill: event === tick,
     isChange: event === tick && isChange(state, result),
-    reason,
     what: faultOf({ exploring, state, event, result }),
   };
 };
@@ -91,12 +97,29 @@ const waiting = <W>(exploring: Exploring<W>, state: State<W>): Next<W>[] => {
   return [
     {
       label: 'a second',
+      step: { wait: 1 },
       state: { ...aged, waited },
       isStill: true,
       isChange: false,
       what: isLost ? 'nobody wakes it' : null,
     },
   ];
+};
+
+const stepOf = <W>(
+  { observes, withdraws, sends, executes }: Move<W>,
+  pending: JsonObject | null
+): Step | undefined => {
+  if (observes) {
+    const { observed_at = NOW, ...observation } = observes;
+    const ago = Math.floor((Date.parse(NOW) - Date.parse(observed_at)) / 1000);
+    return { observes: { ...observation, ago } };
+  }
+  if (withdraws) return { withdraws };
+  if (executes && pending) return { takes: pending };
+  if (!sends) return undefined;
+  const { type, input, principal } = sends;
+  return { sends: { type, input, by: principal.id } };
 };
 
 /** Everything that may happen next. */
@@ -118,10 +141,12 @@ export const nextOf = <W>(
     .map((move) => {
       const after = apply(exploring, state, move);
       const { label, sends: event } = move;
-      return event
-        ? decided({ exploring, state: after, label, event })
+      const step = stepOf(move, pending);
+      return event && step
+        ? decided({ exploring, state: after, label, step, event })
         : {
             label,
+            step,
             state: after,
             ...quiet,
             what: move.executes && isStopped ? 'acts during a stop' : null,
@@ -129,12 +154,21 @@ export const nextOf = <W>(
     });
   const stop = {
     label: isStopped ? 'release' : 'stop',
+    step: { stops: !isStopped },
     state: { ...state, isStopped: !isStopped },
     ...quiet,
   };
   return [
     ...(isDue(exploring, state)
-      ? [decided({ exploring, state, label: 'clock', event: tick })]
+      ? [
+          decided({
+            exploring,
+            state,
+            label: 'clock',
+            step: { clock: true },
+            event: tick,
+          }),
+        ]
       : []),
     ...moves,
     ...(stops ? [stop] : []),
@@ -165,33 +199,49 @@ export const opening = <W>({ kind, config, world }: Exploring<W>): State<W> => {
   };
 };
 
+type Came = { from: number; label: string; step?: Step };
+
 /** The states found so far, each once, and how each was first reached. */
 const mapOf = <W>(exploring: Exploring<W>) => {
   const canonical = canonicalOf(exploring);
   const first = canonical(opening(exploring));
   const states = [first];
   const places = new Map([[JSON.stringify(first), 0]]);
-  const came = [{ from: 0, label: '' }];
+  const came: Came[] = [{ from: 0, label: '' }];
+  const decisions = new Map<string, Step[]>();
+  const cameTo = (at: number): Came[] => {
+    const path: Came[] = [];
+    for (let node = at; node > 0; node = came[node].from) {
+      path.unshift(came[node]);
+    }
+    return path;
+  };
   return {
     states,
     canonical,
     /** Where the state is, now that it was reached. */
-    place: (state: State<W>, from: number, label: string): number => {
+    place: (state: State<W>, { from, label, step }: Came): number => {
       const key = JSON.stringify(state);
       const at = places.get(key) ?? states.length;
       if (at === states.length) {
         places.set(key, at);
         states.push(state);
-        came.push({ from, label });
+        came.push({ from, label, step });
       }
       return at;
     },
-    pathTo: (at: number): string[] => {
-      const path: string[] = [];
-      for (let node = at; node > 0; node = came[node].from) {
-        path.unshift(came[node].label);
-      }
-      return path;
+    cameTo,
+    decisions,
+    /** The first way to each decision is a shortest one. */
+    keep: (from: number, { step }: Next<W>): void => {
+      if (!step?.reason) return;
+      const { state: before } = states[from].supervision.memory;
+      const key = `${before} > ${step.reason} > ${step.state}`;
+      if (decisions.has(key)) return;
+      const path = [...cameTo(from), { step }].flatMap((way) => {
+        return way.step ?? [];
+      });
+      decisions.set(key, path);
     },
   };
 };
@@ -224,14 +274,14 @@ const reachOf = <W>(
   { canonical, place }: ReturnType<typeof mapOf<W>>
 ) => {
   const known = new Map<string, Reached>();
-  return ({ state: raw, label }: Next<W>, from: number): Reached => {
+  return ({ state: raw, label, step }: Next<W>, from: number): Reached => {
     const key = JSON.stringify(raw);
     const found = known.get(key);
     if (found) return found;
     const state = canonical(raw);
     const pending = pendingOf(exploring, state);
     const broken = exploring.world.broken?.({ world: state.world, pending });
-    const reached = { to: place(state, from, label), broken };
+    const reached = { to: place(state, { from, label, step }), broken };
     if (known.size >= REMEMBERED) known.clear();
     known.set(key, reached);
     return reached;
@@ -246,23 +296,36 @@ const reachOf = <W>(
 export const explore = <W>(exploring: Exploring<W>): Verdict => {
   const { limit = 200_000 } = exploring;
   const map = mapOf(exploring);
-  const { states, pathTo } = map;
+  const { states, decisions } = map;
+  const pathTo = (at: number): string[] => {
+    return map.cameTo(at).map(({ label }) => {
+      return label;
+    });
+  };
   const reach = reachOf(exploring, map);
   const edges: Edge[] = [];
-  const reasons = new Set<string>();
   const answer = (broken: Verdict['broken']): Verdict => {
-    return { states: states.length, reasons: [...reasons].sort(), broken };
+    const paths = Object.fromEntries(decisions);
+    const reasons = Object.values(paths).map((path) => {
+      return String(path.at(-1)?.reason);
+    });
+    return {
+      states: states.length,
+      reasons: [...new Set(reasons)].sort(),
+      paths,
+      broken,
+    };
   };
   // The list grows while it is read.
   for (const [from, state] of states.entries()) {
     const ways = nextOf(exploring, state).map((next) => {
       return { ...next, ...reach(next, from) };
     });
-    for (const { label, isStill, isChange, reason, ...way } of ways) {
-      const { to, broken } = way;
-      const what = way.what ?? broken;
+    for (const way of ways) {
+      const { label, to, isStill, isChange } = way;
+      const what = way.what ?? way.broken;
       if (what) return answer({ what, path: [...pathTo(from), label] });
-      if (reason) reasons.add(reason);
+      map.keep(from, way);
       edges.push({ from, to, isStill, isChange });
     }
     if (states.length > limit) {

@@ -10,6 +10,8 @@ type Stock = Flying & {
   coming: number[];
   /** A count that was taken, and is not recorded yet. */
   counted: { qty: number; observed_at: string } | null;
+  /** Whether the last count recorded stands. */
+  isTold: boolean;
 };
 
 const METER = 'stream_m';
@@ -50,16 +52,25 @@ const byMeter = (world: Stock, isStampedLate: boolean): Move<Stock>[] => {
         label: `counts ${stock}`,
         world: { ...world, counted: { qty: stock, observed_at: JUST_BEFORE } },
       },
-      { label: 'the count is withdrawn', withdraws: { stream_id: METER } },
+      ...(world.isTold
+        ? [
+            {
+              label: 'the count is withdrawn',
+              world: { ...world, isTold: false },
+              withdraws: { stream_id: METER },
+            },
+          ]
+        : []),
     ];
   }
   const { qty, observed_at } = counted;
   return [
     {
       label: `records ${qty}`,
-      world: { ...world, counted: null },
+      world: { ...world, counted: null, isTold: true },
       observes: {
         stream_id: METER,
+        name: 'stock.level',
         value: { qty },
         observed_at: isStampedLate ? JUST_BEFORE : observed_at,
       },
@@ -120,7 +131,13 @@ export const stockWorld = (config: {
 }): World<Stock> => {
   const { restock_level, target, isStampedLate = false } = config;
   return {
-    initial: { stock: target, coming: [], counted: null, flying: [] },
+    initial: {
+      stock: target,
+      coming: [],
+      counted: null,
+      isTold: false,
+      flying: [],
+    },
     moves: ({ world, memory, pending }) => {
       return [
         ...atWarehouse(world),

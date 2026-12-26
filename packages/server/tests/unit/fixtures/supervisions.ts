@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { JsonObject } from '@naturali/control';
+import type { JsonObject, Kind } from '@naturali/control';
 import { db } from 'src/db';
 import { wakeSupervision } from 'src/lib/supervisionEvents';
 import { loadSupervision } from 'src/lib/supervisions';
@@ -17,6 +17,27 @@ export const CONFORMANCE_KINDS = fs.readdirSync(KINDS).map((file) => {
 /** A kind of the conformance kit, which any host decides the same way. */
 export const conformanceKind = (name: string): JsonObject => {
   return JSON.parse(fs.readFileSync(path.join(KINDS, `${name}.json`), 'utf-8'));
+};
+
+/** One thing that happens on a path, and what is then decided. */
+export type Step = {
+  observes?: { stream_id: string; ago: number; value: JsonObject };
+  withdraws?: { stream_id: string };
+  sends?: { type: string; input: JsonObject; by: string };
+  takes?: JsonObject;
+  clock?: true;
+  wait?: number;
+  reason?: string;
+  state?: string;
+  pending?: JsonObject | null;
+};
+
+/** A path to each decision of the kind, that any host repeats. */
+export const conformancePaths = (
+  name: string
+): { kind: Kind; config: JsonObject; paths: Record<string, Step[]> } => {
+  const file = path.join(KINDS, '../paths', `${name}.json`);
+  return JSON.parse(fs.readFileSync(file, 'utf-8'));
 };
 
 /** Wakes it as the clock does if it is due, or answers null. */

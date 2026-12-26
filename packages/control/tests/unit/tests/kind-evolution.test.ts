@@ -59,6 +59,7 @@ describe('a line of changes evolves', () => {
     },
     spare: ['nothing_to_settle'],
     people: ['resolve', 'settle'],
+    isPublished: true,
     defects: [
       [
         'a rejected change becomes the baseline, and enters when sent again',
