@@ -34,9 +34,18 @@ const statementsOf = async (
 };
 
 describe('syncSchemaIfChanged', () => {
-  beforeEach(async () => {
+  // A full sync takes seconds to minutes on a busy shard: run it once, and
+  // before each test only what the previous test left changed.
+  beforeAll(async () => {
     await sequelize.query(`DROP TABLE IF EXISTS ${SCHEMA_SYNC_STATE_TABLE}`);
     expect(await syncSchemaIfChanged({ sequelize })).toEqual({ synced: true });
+  });
+
+  beforeEach(async () => {
+    await syncSchemaIfChanged({ sequelize });
+    expect(await syncSchemaIfChanged({ sequelize })).toEqual({
+      synced: false,
+    });
   });
 
   afterEach(() => {
