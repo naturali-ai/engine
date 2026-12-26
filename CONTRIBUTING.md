@@ -96,7 +96,7 @@ becomes the commit subject on `main`, the commit messages its body, and both
 determine the version bump. A breaking change needs both a `!` before the colon
 and a `BREAKING CHANGE: <what breaks>` footer in a commit message.
 
-CI runs docs lint, build, a four-way sharded server test matrix with merged
+CI runs docs lint, build, a sharded server test matrix with merged
 coverage thresholds, smoke tests, and tutorials tests. All of them must pass.
 
 ## Where the rest of the rules live

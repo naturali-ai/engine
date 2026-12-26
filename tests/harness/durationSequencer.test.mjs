@@ -26,15 +26,28 @@ const testFiles = () => {
 
 const durations = JSON.parse(fs.readFileSync(DURATIONS_FILE, 'utf8'));
 
+/** The matrix has to be exactly 1..n: a repeated index leaves a shard unrun. */
+const shardCountOf = ({ workflow }) => {
+  const job = workflow.slice(workflow.indexOf('\n  server-tests:\n'));
+  const [, list] = job.match(/\n {8}shard: \[([\d, ]+)\]\n/);
+  const shards = list.split(',').map(Number);
+  assert.deepEqual(
+    shards,
+    shards.map((_, index) => {
+      return index + 1;
+    })
+  );
+  return shards.length;
+};
+
 /** The shard count of the `server-tests` matrix in `pr.yml`. */
 const serverShardCount = () => {
-  const workflow = fs.readFileSync(
-    path.resolve(import.meta.dirname, '../../.github/workflows/pr.yml'),
-    'utf8'
-  );
-  const job = workflow.slice(workflow.indexOf('\n  server-tests:\n'));
-  const [, shards] = job.match(/\n {8}shard: \[([\d, ]+)\]\n/);
-  return shards.split(',').length;
+  return shardCountOf({
+    workflow: fs.readFileSync(
+      path.resolve(import.meta.dirname, '../../.github/workflows/pr.yml'),
+      'utf8'
+    ),
+  });
 };
 
 describe('partition', () => {
@@ -61,6 +74,17 @@ describe('partition', () => {
 
   test('pr.yml runs the server suite on 6 shards', () => {
     assert.equal(serverShardCount(), 6);
+  });
+
+  test('a matrix that repeats or skips a shard is refused', () => {
+    for (const list of ['1, 2, 3, 4, 5, 5', '1, 2, 4', '2, 3']) {
+      const workflow = `\n  server-tests:\n        shard: [${list}]\n`;
+      assert.throws(() => {
+        return shardCountOf({ workflow });
+      });
+    }
+    const workflow = '\n  server-tests:\n        shard: [1, 2, 3]\n';
+    assert.equal(shardCountOf({ workflow }), 3);
   });
 
   test("keeps pr.yml's shards within 5% of their mean", () => {

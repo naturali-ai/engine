@@ -614,6 +614,9 @@ importers:
       ajv-formats:
         specifier: ^3.0.1
         version: 3.0.1(ajv@8.20.0)
+      babel-jest:
+        specifier: ^30.5.2
+        version: 30.5.2(@babel/core@7.29.21(supports-color@8.1.1))(supports-color@8.1.1)
       jest:
         specifier: ^30.5.2
         version: 30.5.2(@types/node@26.6.12)(supports-color@8.1.1)
