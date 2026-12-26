@@ -378,7 +378,14 @@ naturali-engine add-session-message \
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const { data: reply2, error: err2 } =
+const { error: autoErr } = await adminNaturaliEngine.sessions.updateSession({
+  path: { session_id: SESSION_ID },
+  body: { auto_generate: false },
+});
+
+if (autoErr) throw new Error(JSON.stringify(autoErr));
+
+const { data: saved, error: err2 } =
   await adminNaturaliEngine.sessions.addSessionMessage({
     path: { session_id: SESSION_ID },
     body: {
@@ -387,8 +394,8 @@ const { data: reply2, error: err2 } =
   });
 
 if (err2) throw new Error(JSON.stringify(err2));
-console.log(reply2.status);
-// "pending"
+console.log(saved);
+// { role: 'user', content: 'In one short sentence, what is the population of Paris?', document_id: 'doc_…' }
 ```
 
 </TabItem>
