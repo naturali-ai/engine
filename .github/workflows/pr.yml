@@ -347,9 +347,6 @@ jobs:
         with:
           node-version: '26.13.0'
 
-      - name: Setup Ollama
-        uses: ./.github/actions/setup-ollama
-
       - name: Wait for disk space
         uses: ./.github/actions/free-disk-space
         with:
@@ -360,10 +357,11 @@ jobs:
         env:
           COMPOSE_BAKE: '1'
 
-      # Same blind spot as the tutorials job: the shim also fronts Ollama here.
-      - name: Smoke stack logs (on failure)
+      # `up` attaches only the services it starts directly, so the stub's log,
+      # one line per model request and the rule that answered it, is dumped here.
+      - name: Model stub logs (on failure)
         if: failure()
-        run: docker compose -f tests/docker-compose.smoke.yml logs --no-color --tail=400 ollama-tool-choice
+        run: docker compose -f tests/docker-compose.smoke.yml logs --no-color --tail=400 model-backend
 
   previous-release-smoke:
     name: Previous Release Smoke Tests
@@ -406,9 +404,8 @@ jobs:
     needs: changes
     if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Tutorials Tests')"
 
-    # Each shard brings its own server and Ollama: the tutorials already run in
-    # parallel inside one container, where the shared Ollama is the bottleneck.
-    # `run-tutorials.sh` picks the slice from TUTORIAL_SHARD.
+    # Each shard brings its own server; `run-tutorials.sh` picks the slice from
+    # TUTORIAL_SHARD.
     strategy:
       fail-fast: false
       matrix:
@@ -422,9 +419,6 @@ jobs:
         with:
           phase: start
 
-      - name: Setup Ollama
-        uses: ./.github/actions/setup-ollama
-
       - name: Wait for disk space
         uses: ./.github/actions/free-disk-space
         with:
@@ -435,18 +429,13 @@ jobs:
         env:
           TUTORIAL_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
 
-      # `up` only attaches the services it starts directly, so the tool_choice
-      # shim's stdout never reaches the job log — which is exactly the evidence
-      # needed to tell a forcing failure ("did the proxy see the request, and
-      # what did it decide?") from a model decision. Dump it on failure only, so
-      # green runs stay quiet.
-      - name: Tutorials stack logs (on failure)
+      - name: Model stub logs (on failure)
         if: failure()
-        run: docker compose -f tests/docker-compose.tutorials.yml logs --no-color --tail=400 ollama-tool-choice
+        run: docker compose -f tests/docker-compose.tutorials.yml logs --no-color --tail=400 model-backend
 
       - name: Cleanup tutorials stack
         if: always()
-        run: docker compose -f tests/docker-compose.tutorials.yml down --volumes
+        run: docker compose -f tests/docker-compose.tutorials.yml down --volumes --remove-orphans
 
   release-lockfile:
     name: Release Lockfile

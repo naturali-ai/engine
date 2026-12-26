@@ -1,0 +1,94 @@
+name: Nightly
+
+# The smoke and tutorials suites against real Ollama: pull requests and the
+# merge queue run them on the deterministic stub (`.claude/rules/e2e-tests.md`).
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke-test:
+    name: Smoke Tests (Ollama)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Free disk space
+        uses: ./.github/actions/free-disk-space
+        with:
+          phase: start
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.13.0'
+
+      - name: Setup Ollama
+        uses: ./.github/actions/setup-ollama
+
+      - name: Wait for disk space
+        uses: ./.github/actions/free-disk-space
+        with:
+          phase: wait
+
+      - name: Run smoke tests
+        run: pnpm run smoke-tests
+        env:
+          COMPOSE_BAKE: '1'
+          MODEL_BACKEND: ollama
+
+      - name: Model backend logs (on failure)
+        if: failure()
+        run: >
+          docker compose -f tests/docker-compose.smoke.yml -f tests/docker-compose.ollama.yml
+          logs --no-color --tail=400 model-backend ollama
+
+  tutorials-test:
+    name: Tutorials Tests (Ollama, ${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Free disk space
+        uses: ./.github/actions/free-disk-space
+        with:
+          phase: start
+
+      - name: Setup Ollama
+        uses: ./.github/actions/setup-ollama
+
+      - name: Wait for disk space
+        uses: ./.github/actions/free-disk-space
+        with:
+          phase: wait
+
+      - name: Run tutorials tests
+        run: bash tests/compose-test.sh tests/docker-compose.tutorials.yml tutorials
+        env:
+          MODEL_BACKEND: ollama
+          TUTORIAL_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+
+      - name: Model backend logs (on failure)
+        if: failure()
+        run: >
+          docker compose -f tests/docker-compose.tutorials.yml -f tests/docker-compose.ollama.yml
+          logs --no-color --tail=400 model-backend ollama

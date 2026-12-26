@@ -1,0 +1,43 @@
+# Real Ollama as the model backend of the smoke or the tutorials stack, layered
+# on it by `MODEL_BACKEND=ollama` (compose-test.sh). Ollama drops `tool_choice`
+# silently, so the shim stays in front of it and implements that one field.
+services:
+  ollama:
+    image: ollama/ollama:0.20.6
+    volumes:
+      - ${HOME}/.ollama:/root/.ollama
+    stop_grace_period: 2s
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'ollama serve & sleep 5 && (ollama list | grep -q qwen3-embedding:0.6b || ollama pull qwen3-embedding:0.6b) && (ollama list | grep -q qwen2.5:0.5b || ollama pull qwen2.5:0.5b) && wait'
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'ollama list | grep qwen3-embedding && ollama list | grep qwen2.5:0.5b',
+        ]
+      interval: 10s
+      timeout: 30s
+      retries: 60
+      start_period: 60s
+
+  model-backend:
+    depends_on:
+      ollama:
+        condition: service_healthy
+    command: ['node', '/repo/tests/mocks/ollamaToolChoiceProxy.mjs']
+    stop_grace_period: 2s
+    environment:
+      OLLAMA_UPSTREAM_URL: 'http://ollama:11434'
+      # The tools whose forcing is honored deterministically: steps that assert
+      # dispatch, not argument quality, and flows that must reach their next
+      # step. Any other forced tool goes to the real model.
+      TOOL_CHOICE_TOOLS: >-
+        get_weather,activity-project-detail,gated-project-detail,naturali-engine-platform_list-projects,list-agents,
+        get_order_status,record_order,docs_update-document,feed_list-documents,trusted-feed_list-documents,read_local_file,
+        call-stanza-1_create-agent-generation,call-stanza-2_create-agent-generation,call-stanza-3_create-agent-generation,call-stanza-4_create-agent-generation,
+        read-final-poem_get-document,poem-read_get-document,poem-write_update-document
+      # Agents have no max_tokens field and no assertion reads a long answer:
+      # uncapped, qwen2.5:0.5b makes identical runs differ by minutes.
+      MAX_COMPLETION_TOKENS: '256'
