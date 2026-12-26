@@ -30,3 +30,14 @@ test('an optional argument the prompt does not name is left out', () => {
     {}
   );
 });
+
+test('a required string the prompt does not name is the whole prompt', () => {
+  const text = 'Alice moved to the West Coast.';
+  assert.deepEqual(
+    buildToolArguments({
+      parameters: { ...parameters, required: ['content'] },
+      text,
+    }),
+    { content: text }
+  );
+});

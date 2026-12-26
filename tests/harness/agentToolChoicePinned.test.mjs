@@ -1,9 +1,11 @@
-// Every agent the smoke script or a run tutorial creates with `tool_bindings`
-// pins its tool choice (`tool_choice`, or a `step_rules` entry carrying one) or
-// is named in FREE_TOOL_CHOICE with the reason it may choose freely. The stub of
-// pull requests follows the prompt, but the nightly run is on Ollama, which can
-// write a call to any tool it is offered as text (502 TEXT_ENCODED_TOOL_CALL): a
-// free choice on a step that wants no call fails that run at random.
+// Every agent the smoke script or a run tutorial offers a tool, by
+// `tool_bindings` or by `write_memory_store_id` (`write_memory`), pins its tool
+// choice (`tool_choice`, or a `step_rules` entry carrying one) or is named in
+// FREE_TOOL_CHOICE with the reason it may choose freely. The stub of pull
+// requests follows the prompt, but the nightly run is on Ollama, which can write
+// a call to any tool it is offered as text (502 TEXT_ENCODED_TOOL_CALL) or drop
+// a malformed one and answer nothing: a free choice on a step that wants no call
+// fails that run at random.
 // Run: pnpm run test:harness
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -17,6 +19,8 @@ const TUTORIALS_DIR = 'packages/website/docs/tutorials';
 const FREE_TOOL_CHOICE = {
   [`${TUTORIALS_DIR}/agent-with-pdfs.md#Manuals Agent (Tool-Driven)`]:
     'manuals_search-knowledge requires a model-chosen query, which the tool_choice shim cannot synthesize',
+  'tests/smoke-tests.sh#<unnamed>':
+    'the write grant round-trips and is cleared before the agent generates',
 };
 
 /** The CLI-tab bash the tutorials runner replays (`tests/tutorials-tests.sh`). */
@@ -84,11 +88,14 @@ const commandsOf = (script) => {
 
 const AGENT_WRITE = /\b(create-agent|update-agent|patch-agent)\b(?!-)/;
 
-/** Agents written with bindings whose tool choice is free. */
+const OFFERS_A_TOOL =
+  /--tool[-_]bindings\b|--knowledge[-_]config\s[^]*write_memory_store_id/;
+
+/** Agents written with a tool whose tool choice is free. */
 export const freeToolChoiceAgents = (script) => {
   return commandsOf(script)
     .filter((command) => {
-      return AGENT_WRITE.test(command) && /--tool[-_]bindings\b/.test(command);
+      return AGENT_WRITE.test(command) && OFFERS_A_TOOL.test(command);
     })
     .filter((command) => {
       const pinned =
@@ -156,6 +163,12 @@ describe('agent tool choice in smoke and tutorials', () => {
         `naturali-engine create-agent \\\n  --instructions "Repeat the user's message." \\\n  --name b \\\n  --tool_bindings '[]'\n${bound}`
       ),
       ['b', 'a']
+    );
+    const writer = `naturali-engine create-agent \\\n  --name w \\\n  --knowledge-config '{"write_memory_store_id":"m"}'`;
+    assert.deepEqual(freeToolChoiceAgents(writer), ['w']);
+    assert.deepEqual(
+      freeToolChoiceAgents(`${writer} \\\n  --tool-choice none`),
+      []
     );
   });
 

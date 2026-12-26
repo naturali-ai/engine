@@ -59,4 +59,17 @@ describe('array-typed body flags are sent as arrays', () => {
     const body = requests[0]?.body as { query?: unknown };
     expect(body.query).toBe('deep diagnosis contract');
   });
+
+  test('the literal null clears a nullable array flag', async () => {
+    const requests = await cli.call([
+      'update-agent',
+      '--agent_id',
+      'agt_1',
+      '--step_rules',
+      'null',
+    ]);
+
+    const body = requests[0]?.body as { step_rules?: unknown };
+    expect(body.step_rules).toBeNull();
+  });
 });
