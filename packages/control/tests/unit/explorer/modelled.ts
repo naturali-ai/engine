@@ -81,6 +81,7 @@ const TIMES = /entered_at|observed_at|recorded_at|deadline|observation_id/;
 const WHOLE = /^(memory|event|event\.input|inputs(\.[^.]+(\.value)?)?)$/;
 
 const holdsTime = (value: unknown): boolean => {
+  if (typeof value !== 'string' && typeof value !== 'object') return false;
   return /\d{4}-\d\d-\d\dT/.test(JSON.stringify(value) ?? '');
 };
 
