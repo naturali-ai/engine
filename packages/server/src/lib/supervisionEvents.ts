@@ -16,7 +16,7 @@ import { readStop } from './actionStops';
 import { isLockNotAvailable } from './databaseErrorCode';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
-import { holdProject } from './projectHold';
+import { writeInProject } from './projectHold';
 import {
   assertAccepted,
   assertEvent,
@@ -43,6 +43,9 @@ type Within = Pick<Submission, 'supervision' | 'event'> & {
 /** The clock waits its turn for this long. Anyone else is told to come back. */
 const CLOCK_WAIT = '1s';
 const RETRY_AFTER_MS = 50;
+
+/** A supervision nobody else decides until the transaction ends. */
+type Held = { current: SupervisionRow; transaction: Transaction };
 
 type Answer = { record: ReturnType<typeof mapRecord>; replayed: boolean };
 
@@ -92,11 +95,6 @@ const lockSupervision = async (args: {
   transaction: Transaction;
 }): Promise<SupervisionRow> => {
   const { supervision, orWait, transaction } = args;
-  if (orWait) {
-    await db.sequelize.query(`SET LOCAL lock_timeout = '${CLOCK_WAIT}'`, {
-      transaction,
-    });
-  }
   try {
     const [held] = await db.sequelize.query(
       `SELECT id FROM supervisions WHERE id = :id
@@ -112,10 +110,7 @@ const lockSupervision = async (args: {
 };
 
 /** The active stop, that no other precedes until the end. */
-const stopOf = async (args: {
-  current: SupervisionRow;
-  transaction: Transaction;
-}): Promise<{ id: string } | null> => {
+const stopOf = async (args: Held): Promise<{ id: string } | null> => {
   const { current, transaction } = args;
   const { projectId } = current;
   const stop = await readStop({ projectId, transaction });
@@ -204,18 +199,21 @@ const write = async (
 };
 
 /** One turn on the supervision: nobody else decides it until the end. */
-const inTurn = async <T>(
-  supervision: SupervisionRow,
-  turn: (transaction: Transaction) => Promise<T>
-): Promise<T> => {
+const inTurn = async <T>(args: {
+  supervision: SupervisionRow;
+  orWait: boolean;
+  turn: (held: Held) => Promise<T>;
+}): Promise<T> => {
+  const { supervision, orWait, turn } = args;
   const { projectId, project } = supervision;
-  return db.sequelize.transaction(async (transaction) => {
-    await holdProject({
-      projectId,
-      projectPublicId: project.publicId,
-      transaction,
-    });
-    return turn(transaction);
+  return writeInProject({
+    projectId,
+    projectPublicId: project.publicId,
+    ...(orWait && { lockWait: CLOCK_WAIT }),
+    write: async (transaction) => {
+      const current = await lockSupervision({ ...args, transaction });
+      return turn({ current, transaction });
+    },
   });
 };
 
@@ -226,9 +224,9 @@ export const submitEvent = async (args: Submission): Promise<Answer> => {
   assertEvent(args);
   const replayed = await replayOf(args);
   if (replayed) return replayed;
-  return inTurn(supervision, async (transaction) => {
+  const turn = async (held: Held): Promise<Answer> => {
+    const { current, transaction } = held;
     const within = { ...args, transaction };
-    const current = await lockSupervision({ ...within, orWait: false });
     const recorded = await replayOf(within);
     if (recorded) return recorded;
     assertAccepted({ ...args, current });
@@ -237,7 +235,8 @@ export const submitEvent = async (args: Submission): Promise<Answer> => {
     const now = (await timeOf({ current, transaction })).toISOString();
     const decided = await decide({ ...within, current, stop, now });
     return write({ ...within, current, ...decided });
-  });
+  };
+  return inTurn({ supervision, orWait: false, turn });
 };
 
 /**
@@ -251,12 +250,8 @@ export const wakeSupervision = async (args: {
   const type = clockOf(supervision.kind.content as Kind);
   if (type === undefined) return null;
   const { publicId: id } = supervision;
-  return inTurn(supervision, async (transaction) => {
-    const current = await lockSupervision({
-      supervision,
-      orWait: true,
-      transaction,
-    });
+  const turn = async (held: Held): Promise<Answer | null> => {
+    const { current, transaction } = held;
     if (current.closedAt) return null;
     const stop = await stopOf({ current, transaction });
     const time = await timeOf({ current, transaction });
@@ -268,5 +263,6 @@ export const wakeSupervision = async (args: {
     const now = time.toISOString();
     const decided = await decide({ ...within, current, stop, now });
     return write({ ...within, current, ...decided });
-  });
+  };
+  return inTurn({ supervision, orWait: true, turn });
 };

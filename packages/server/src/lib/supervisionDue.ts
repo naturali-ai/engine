@@ -47,22 +47,18 @@ const orNull = async <T>(lock: () => Promise<T>): Promise<T | null> => {
  */
 export const settleStreams = async (): Promise<void> => {
   await orNull(() => {
-    return db.sequelize.transaction(async (transaction) => {
-      await db.sequelize.query(`SET LOCAL lock_timeout = '${SETTLE_WAIT}'`, {
-        transaction,
-      });
-      await db.sequelize.query(
-        `WITH checked AS MATERIALIZED (
+    // One batch: it ends by itself, whether or not its client is still there.
+    return db.sequelize.query(
+      `SET LOCAL lock_timeout = '${SETTLE_WAIT}';
+       WITH checked AS MATERIALIZED (
            SELECT stream.id, stream.last_seq FROM observation_streams stream
             WHERE stream.moved_at IS NOT NULL
               AND NOT EXISTS (SELECT FROM ${BEHIND})
             LIMIT ${SETTLED_AT_ONCE}
          )
          UPDATE observation_streams stream SET moved_at = NULL FROM checked
-          WHERE stream.id = checked.id AND stream.last_seq = checked.last_seq`,
-        { transaction }
-      );
-    });
+          WHERE stream.id = checked.id AND stream.last_seq = checked.last_seq`
+    );
   });
 };
 

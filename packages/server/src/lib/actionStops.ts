@@ -7,11 +7,11 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { lockForTransaction, tryShareForTransaction } from './advisoryLocks';
-import { databaseNow } from './databaseTime';
+import { DATABASE_NOW, databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { idempotencyKeyReused } from './idempotencyClaim';
 import { type Page, paginatedList } from './pagination';
-import { holdProject, type ProjectRef } from './projectHold';
+import { type ProjectRef, writeInProject } from './projectHold';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
 
@@ -134,9 +134,9 @@ export const stopActions = async (
 ): Promise<{ stop: MappedStop; created: boolean }> => {
   const { projectId, reason, sender, idempotencyKey } = args;
   log('stopActions: projectId=%d', projectId);
-  const { id, created } = await db.sequelize.transaction(
-    async (transaction) => {
-      await holdProject({ ...args, transaction });
+  const { id, created } = await writeInProject({
+    ...args,
+    write: async (transaction) => {
       await lockForTransaction({
         sequelize: db.sequelize,
         transaction,
@@ -151,8 +151,8 @@ export const stopActions = async (
         { transaction }
       );
       return { id: publicId, created: true };
-    }
-  );
+    },
+  });
   return { stop: await getActionStop({ id }), created };
 };
 
@@ -169,12 +169,10 @@ export const releaseStop = async (args: {
     );
   }
   log('releaseStop: id=%s', id);
-  await db.sequelize.transaction(async (transaction) => {
-    await db.ActionStop.update(
-      { releasedBy: sender, releasedAt: await databaseNow(transaction) },
-      { where: { publicId: id, releasedAt: null }, transaction }
-    );
-  });
+  await db.ActionStop.update(
+    { releasedBy: sender, releasedAt: db.sequelize.literal(DATABASE_NOW) },
+    { where: { publicId: id, releasedAt: null } }
+  );
   return getActionStop({ id });
 };
 

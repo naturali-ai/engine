@@ -5,7 +5,7 @@ import { db } from '../db';
 import { DomainError, notFound } from '../errors';
 import { databaseNow } from './databaseTime';
 import { type Page, paginatedList } from './pagination';
-import { holdProject, type ProjectRef } from './projectHold';
+import { type ProjectRef, writeInProject } from './projectHold';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
 import { isUniqueViolationOf } from './uniqueViolation';
@@ -125,13 +125,16 @@ export const publishSupervisionKind = async (
   if (existing) return { kind: existing, created: false };
   log('publishSupervisionKind: key=%s version=%d', key, version);
   try {
-    const id = await db.sequelize.transaction(async (transaction) => {
-      await holdProject({ projectId, projectPublicId, transaction });
-      const row = await db.SupervisionKindVersion.create(
-        { ...published, content, createdAt: await databaseNow(transaction) },
-        { transaction }
-      );
-      return row.publicId;
+    const id = await writeInProject({
+      projectId,
+      projectPublicId,
+      write: async (transaction) => {
+        const row = await db.SupervisionKindVersion.create(
+          { ...published, content, createdAt: await databaseNow(transaction) },
+          { transaction }
+        );
+        return row.publicId;
+      },
     });
     return { kind: await getSupervisionKind({ id }), created: true };
   } catch (error) {

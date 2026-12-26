@@ -60,10 +60,15 @@ export const tryShareForTransaction = async (args: {
   transaction: Transaction;
   namespace: AdvisoryLockNamespace;
   id: number;
+  /** Set by the same statement, until the transaction ends. */
+  settings?: Record<string, string>;
 }): Promise<boolean> => {
   log('tryShareForTransaction: namespace=%s id=%d', args.namespace, args.id);
+  const set = Object.entries(args.settings ?? {}).map(([name, value]) => {
+    return `, set_config('${name}', '${value}', true)`;
+  });
   const [rows] = await args.sequelize.query(
-    'SELECT pg_try_advisory_xact_lock_shared(:ns, :id) AS held',
+    `SELECT pg_try_advisory_xact_lock_shared(:ns, :id) AS held${set.join('')}`,
     {
       replacements: {
         ns: ADVISORY_LOCK_NAMESPACES[args.namespace],

@@ -21,7 +21,7 @@ import { db } from '../db';
 import { DomainError } from '../errors';
 import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
-import { holdProject, type ProjectRef } from './projectHold';
+import { type ProjectRef, writeInProject } from './projectHold';
 import { kindNotFound } from './supervisionKinds';
 import { assertSeparateRoles } from './supervisionRoles';
 import { getSupervision, type MappedSupervision } from './supervisions';
@@ -167,7 +167,7 @@ const acceptConfig = async (args: {
 };
 
 const insert = async (
-  args: ProjectRef & {
+  args: Pick<ProjectRef, 'projectId'> & {
     kindRow: KindRow;
     config: JsonObject;
     memory: JsonObject;
@@ -184,7 +184,6 @@ const insert = async (
       return watch.subject;
     }),
   ]);
-  await holdProject(args);
   await assertReaders({ projectId, watches, transaction });
   const publicId = generatePublicId(PUBLIC_ID_PREFIXES.supervision);
   const createdAt = await databaseNow(transaction);
@@ -237,15 +236,12 @@ export const createSupervision = async (
   const kind = kindRow.content as Kind;
   const memory = await acceptConfig({ kind, config, creator });
   try {
-    const id = await db.sequelize.transaction((transaction) => {
-      return insert({
-        projectId,
-        projectPublicId,
-        kindRow,
-        config,
-        memory,
-        transaction,
-      });
+    const id = await writeInProject({
+      projectId,
+      projectPublicId,
+      write: (transaction) => {
+        return insert({ projectId, kindRow, config, memory, transaction });
+      },
     });
     return await getSupervision(id);
   } catch (error) {
