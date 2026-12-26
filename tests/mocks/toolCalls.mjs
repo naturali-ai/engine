@@ -116,11 +116,12 @@ const namedClauses = ({ parameters, text }) => {
 /**
  * Builds arguments for the required properties of a tool, and for an optional
  * one only when the prompt spells it out: a placeholder there (`metadata`,
- * `path_prefix`) fails the call. `fallback` is the string used for a required
- * one the prompt does not suggest.
+ * `path_prefix`) fails the call. A required string the prompt does not suggest
+ * is the whole prompt.
  */
 export const buildToolArguments = (args) => {
-  const { parameters, text, fallback = 'unknown' } = args;
+  const { parameters, text } = args;
+  const fallback = text || 'unknown';
   const properties = parameters?.properties ?? {};
   const required = Array.isArray(parameters?.required)
     ? parameters.required

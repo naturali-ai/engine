@@ -571,7 +571,7 @@ echo "DOC_ID: $DOC_ID"
 
 ## Step 8 — Create an agent with `knowledge_config`
 
-`knowledge_config` on an [agent](/docs/modules/agents#examples) names the memory stores and documents searched before every generation, with the query derived from the last user message. Here it combines the memory store from Step 4 with the document from Step 7; `write_memory_store_id` gives the agent a `write_memory` tool.
+`knowledge_config` on an [agent](/docs/modules/agents#examples) names the memory stores and documents searched before every generation, with the query derived from the last user message. Here it combines the memory store from Step 4 with the document from Step 7. `temperature: 0` gives the same question the same reply; the rule in Step 11 reads that reply too.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -581,8 +581,9 @@ AGENT_ID=$(naturali-engine create-agent \
   --project-id "$PROJECT_ID" \
   --ai-provider-id "$AI_PROVIDER_ID" \
   --name "Support Agent" \
-  --instructions "You are a helpful customer support assistant. Use the provided knowledge context to answer questions accurately and concisely. When you learn new facts about a customer, use the write_memory tool to persist them." \
-  --knowledge-config '{"memory_store_ids":["'"$MEMORY_STORE_ID"'"],"document_paths":["/alice/"],"limit":5,"write_memory_store_id":"'"$MEMORY_STORE_ID"'"}' \
+  --instructions "You are a helpful customer support assistant. Use the provided knowledge context to answer questions accurately and concisely." \
+  --temperature 0 \
+  --knowledge-config '{"memory_store_ids":["'"$MEMORY_STORE_ID"'"],"document_paths":["/alice/"],"limit":5}' \
   | jq -r '.id')
 echo "AGENT_ID: $AGENT_ID"
 ```
@@ -598,11 +599,11 @@ const { data: agent } = await adminNaturaliEngine.agents.createAgent({
     name: 'Support Agent',
     instructions:
       'You are a helpful customer support assistant. Use the provided knowledge context to answer questions accurately and concisely.',
+    temperature: 0,
     knowledge_config: {
       memory_store_ids: [MEMORY_STORE_ID],
       document_paths: ['/alice/'],
       limit: 5,
-      write_memory_store_id: MEMORY_STORE_ID,
     },
   },
 });
@@ -616,7 +617,7 @@ const AGENT_ID = agent.id;
 AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Support Agent\",\"instructions\":\"You are a helpful customer support assistant. Use the provided knowledge context to answer questions accurately and concisely. When you learn new facts about a customer, use the write_memory tool to persist them.\",\"knowledge_config\":{\"memory_store_ids\":[\"$MEMORY_STORE_ID\"],\"document_paths\":[\"/alice/\"],\"limit\":5,\"write_memory_store_id\":\"$MEMORY_STORE_ID\"}}" \
+  -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Support Agent\",\"instructions\":\"You are a helpful customer support assistant. Use the provided knowledge context to answer questions accurately and concisely.\",\"temperature\":0,\"knowledge_config\":{\"memory_store_ids\":[\"$MEMORY_STORE_ID\"],\"document_paths\":[\"/alice/\"],\"limit\":5}}" \
   | jq -r '.id')
 echo "AGENT_ID: $AGENT_ID"
 ```
@@ -634,10 +635,12 @@ A message needing both customer facts (memory) and the support policy (document)
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine create-agent-generation --wait true \
+GENERATION=$(naturali-engine create-agent-generation --wait true \
   --agent-id "$AGENT_ID" \
-  --messages '[{"role":"user","content":"Alice has a P1 outage since 3 hours ago. How should we handle it and how do we best reach her?"}]' \
-  | jq '{status: .status, output: .output.content}'
+  --messages '[{"role":"user","content":"Alice has a P1 outage since 3 hours ago. How should we handle it and how do we best reach her?"}]')
+echo "$GENERATION" | jq '{status: .status, output: .output.content}'
+
+echo "$GENERATION" | jq -e '.status == "completed" and (.output.content | length > 0)'
 ```
 
 Expected shape:
@@ -692,6 +695,60 @@ curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID/generate?wait=true
 
 ## Step 10 — Observe the agent writing to memory
 
+`write_memory_store_id` gives the agent a `write_memory` tool. [`step_rules`](/docs/modules/agents#step-rules)
+make each turn write first and then answer, so the write does not depend on `qwen2.5:0.5b`
+volunteering the call; with a larger model, leave them out and say in the `instructions` when
+to write. [Ollama's OpenAI-compatible API](https://docs.ollama.com/api/openai-compatibility)
+ignores `tool_choice`, so on local Ollama the first step can answer in text and fail with
+[`AI_PROVIDER_ERROR`](/docs/error-codes#ai_provider_error): re-run, or use a provider that honors
+forcing.
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine update-agent \
+  --agent-id "$AGENT_ID" \
+  --knowledge-config '{"memory_store_ids":["'"$MEMORY_STORE_ID"'"],"document_paths":["/alice/"],"limit":5,"write_memory_store_id":"'"$MEMORY_STORE_ID"'"}' \
+  --step-rules '[{"step":1,"tool_choice":{"type":"tool","tool_name":"write_memory"}},{"step":2,"tool_choice":"none"}]' \
+  | jq '{knowledge_config, step_rules}'
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+await adminNaturaliEngine.agents.updateAgent({
+  path: { agent_id: AGENT_ID },
+  body: {
+    knowledge_config: {
+      memory_store_ids: [MEMORY_STORE_ID],
+      document_paths: ['/alice/'],
+      limit: 5,
+      write_memory_store_id: MEMORY_STORE_ID,
+    },
+    step_rules: [
+      { step: 1, tool_choice: { type: 'tool', tool_name: 'write_memory' } },
+      { step: 2, tool_choice: 'none' },
+    ],
+  },
+});
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -s -X PUT "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"knowledge_config\":{\"memory_store_ids\":[\"$MEMORY_STORE_ID\"],\"document_paths\":[\"/alice/\"],\"limit\":5,\"write_memory_store_id\":\"$MEMORY_STORE_ID\"},\"step_rules\":[{\"step\":1,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"write_memory\"}},{\"step\":2,\"tool_choice\":\"none\"}]}" \
+  | jq '{knowledge_config, step_rules}'
+```
+
+</TabItem>
+</Tabs>
+
 A `write_memory` call goes through exactly the same algorithm as a manual write, on the
 store's thresholds — an agent cannot loosen them. What differs is the assertion it records:
 `mechanism: "tool"`, the agent as principal, and the generation it happened in. Send a message
@@ -701,10 +758,12 @@ with a new fact:
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine create-agent-generation --wait true \
+GENERATION=$(naturali-engine create-agent-generation --wait true \
   --agent-id "$AGENT_ID" \
-  --messages '[{"role":"user","content":"Just so you know, Alice moved to the West Coast and is now in the PT timezone."}]' \
-  | jq '{status: .status, output: .output.content}'
+  --messages '[{"role":"user","content":"Just so you know, Alice moved to the West Coast and is now in the PT timezone."}]')
+echo "$GENERATION" | jq '{status: .status, output: .output.content}'
+
+echo "$GENERATION" | jq -e '.status == "completed" and (.output.content | length > 0)'
 ```
 
 </TabItem>
@@ -774,9 +833,8 @@ curl -s "$NATURALI_ENGINE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" 
 </TabItem>
 </Tabs>
 
-If the model called `write_memory`, one memory holds the timezone fact, reading
-`"source_type": "manual"` with a null `source_id`. Where it came from is on its assertion
-instead — the door, the agent, and the turn:
+One memory holds the timezone fact, reading `"source_type": "manual"` with a null `source_id`.
+Where it came from is on its assertion instead — the door, the agent, and the turn:
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -784,6 +842,10 @@ instead — the door, the agent, and the turn:
 ```bash
 naturali-engine list-memory-store-assertions --memory-store-id "$MEMORY_STORE_ID" --mechanism tool \
   | jq '[.data[] | {outcome, principal_id, generation_id, content}]'
+
+naturali-engine list-memory-store-assertions --memory-store-id "$MEMORY_STORE_ID" --mechanism tool \
+  | jq -e --arg agent "$AGENT_ID" --arg generation "$(echo "$GENERATION" | jq -r '.id')" \
+    '[.data[] | [.outcome, .principal_id, .generation_id]] == [["created", $agent, $generation]]'
 ```
 
 </TabItem>
@@ -810,7 +872,7 @@ curl -s "$NATURALI_ENGINE_URL/api/v1/memory-stores/$MEMORY_STORE_ID/assertions?m
 </TabItem>
 </Tabs>
 
-An empty list means the model did not call the tool; Step 11 removes that dependency.
+One `created` row, from this agent and this generation. Step 11 stores facts without a tool call.
 
 ---
 
@@ -818,15 +880,22 @@ An empty list means the model did not call the tool; Step 11 removes that depend
 
 The `write_memory` tool is a *capability grant*: the agent may write, if it decides to. What the
 store **accepts** from a finished turn is the store's own policy — a
-[memory rule](/docs/modules/memories#memory-rules). Create one on the store, selecting this
-agent's turns, with no handler so the built-in extractor runs. Every rule carries `policy_ids`,
-the grant a [handler](/docs/modules/memories#handlers) runs under; this one allows writing
-memories and nothing else:
+[memory rule](/docs/modules/memories#memory-rules). Take the tool back from the agent, then
+create a rule on the store, selecting this agent's turns, with no handler so the built-in
+extractor runs. Every rule carries `policy_ids`, the grant a
+[handler](/docs/modules/memories#handlers) runs under; this one allows writing memories and
+nothing else:
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
 
 ```bash
+naturali-engine update-agent \
+  --agent-id "$AGENT_ID" \
+  --knowledge-config '{"memory_store_ids":["'"$MEMORY_STORE_ID"'"],"document_paths":["/alice/"],"limit":5}' \
+  --step-rules null \
+  | jq '{knowledge_config, step_rules}'
+
 RULE_POLICY_ID=$(naturali-engine create-policy \
   --name "memory-rule-grant" \
   --document '{"statement":[{"effect":"Allow","action":["memories:CreateMemory"]}]}' | jq -r '.id')
@@ -844,6 +913,18 @@ echo "$MEMORY_RULE_ID"
 <TabItem value="sdk" label="SDK">
 
 ```ts
+await adminNaturaliEngine.agents.updateAgent({
+  path: { agent_id: AGENT_ID },
+  body: {
+    knowledge_config: {
+      memory_store_ids: [MEMORY_STORE_ID],
+      document_paths: ['/alice/'],
+      limit: 5,
+    },
+    step_rules: null,
+  },
+});
+
 const { data: rulePolicy } = await adminNaturaliEngine.policies.createPolicy({
   body: {
     name: 'memory-rule-grant',
@@ -868,6 +949,12 @@ const MEMORY_RULE_ID = rule.id;
 <TabItem value="curl" label="curl">
 
 ```bash
+curl -s -X PUT "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"knowledge_config\":{\"memory_store_ids\":[\"$MEMORY_STORE_ID\"],\"document_paths\":[\"/alice/\"],\"limit\":5},\"step_rules\":null}" \
+  | jq '{knowledge_config, step_rules}'
+
 RULE_POLICY_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/policies" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
@@ -896,25 +983,33 @@ Send a message revealing a new fact without asking the agent to remember it:
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine create-agent-generation --wait true \
+GENERATION_ID=$(naturali-engine create-agent-generation --wait true \
   --agent-id "$AGENT_ID" \
   --messages '[{"role":"user","content":"By the way, Alice signed a 2-year contract renewal last week."}]' \
-  | jq '{status: .status}'
+  | jq -r '.id')
 ```
 
-The rule fires asynchronously after the turn completes; wait a few seconds, then list:
+The rule fires asynchronously after the turn completes; `# → retry N` repeats the read until the
+generation's `extraction` holds the rule's result. Then list:
 
 ```bash
-sleep 5
+# → retry 60
+naturali-engine get-generation --generation-id "$GENERATION_ID" \
+  | jq -e --arg rule "$MEMORY_RULE_ID" '.extraction[$rule]'
+
 naturali-engine list-memories --memory-store-id "$MEMORY_STORE_ID" \
   | jq '[.data[] | {content, source_type, source_id}]'
+
+naturali-engine list-memory-store-assertions --memory-store-id "$MEMORY_STORE_ID" --mechanism rule \
+  | jq -e --arg rule "$MEMORY_RULE_ID" --arg generation "$GENERATION_ID" \
+    'any(.data[]; .outcome == "created" and .rule_id == $rule and .generation_id == $generation)'
 ```
 
 </TabItem>
 <TabItem value="sdk" label="SDK">
 
 ```ts
-await adminNaturaliEngine.agents.createAgentGeneration({
+const { data: gen3 } = await adminNaturaliEngine.agents.createAgentGeneration({
   path: { agent_id: AGENT_ID },
   query: { wait: true },
   body: {
@@ -929,29 +1024,51 @@ await adminNaturaliEngine.agents.createAgentGeneration({
 });
 
 // The rule fires asynchronously after the turn completes.
-await new Promise((resolve) => setTimeout(resolve, 5000));
+let extraction;
+while (!extraction?.[MEMORY_RULE_ID]) {
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const { data } = await adminNaturaliEngine.generations.getGeneration({
+    path: { generation_id: gen3.id },
+  });
+  extraction = data.extraction;
+}
 
 const { data: page } = await Memories.listMemories({
   client: authClient,
   query: { memory_store_id: MEMORY_STORE_ID },
 });
 console.log(page.data.map((e) => [e.content, e.source_type, e.source_id]));
+
+const { data: ruleWrites } = await MemoryStores.listMemoryStoreAssertions({
+  client: authClient,
+  path: { memory_store_id: MEMORY_STORE_ID },
+  query: { mechanism: 'rule' },
+});
+console.log(ruleWrites.data.map((a) => [a.outcome, a.rule_id, a.generation_id]));
 ```
 
 </TabItem>
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
+GENERATION_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"By the way, Alice signed a 2-year contract renewal last week."}]}' \
-  | jq '{status: .status}'
+  | jq -r '.id')
 
-sleep 5
+# The rule fires asynchronously after the turn completes.
+until curl -s "$NATURALI_ENGINE_URL/api/v1/generations/$GENERATION_ID" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  | jq -e --arg rule "$MEMORY_RULE_ID" '.extraction[$rule]'; do sleep 1; done
+
 curl -s "$NATURALI_ENGINE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq '[.data[] | {content, source_type, source_id}]'
+
+curl -s "$NATURALI_ENGINE_URL/api/v1/memory-stores/$MEMORY_STORE_ID/assertions?mechanism=rule" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  | jq '[.data[] | {outcome, rule_id, generation_id, content}]'
 ```
 
 </TabItem>

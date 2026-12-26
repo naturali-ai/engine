@@ -99,11 +99,7 @@ const callTo = ({ tool, text }) => {
   const { name, parameters } = tool;
   return {
     name,
-    input: buildToolArguments({
-      parameters,
-      text,
-      fallback: text || 'unknown',
-    }),
+    input: buildToolArguments({ parameters, text }),
   };
 };
 

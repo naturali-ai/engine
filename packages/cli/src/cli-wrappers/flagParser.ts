@@ -120,14 +120,14 @@ export const parseFlagValue = (
  * (`--document_paths /a/ --document_paths /b/`) into a list, coercing each
  * element with `parseFlagValue`. A single JSON-array literal
  * (`--document_ids '["doc_1","doc_2"]'`) is passed through as-is rather than
- * being wrapped again, and a single scalar (`--document_paths /playbooks/`)
- * becomes a one-element array.
+ * being wrapped again, as is a single `null`, which clears a nullable array, and
+ * a single scalar (`--document_paths /playbooks/`) becomes a one-element array.
  */
 export const buildArrayFlagValue = (rawValues: string[]): unknown => {
   const parsed = rawValues.map((v) => {
     return parseFlagValue(v);
   });
-  if (parsed.length === 1 && Array.isArray(parsed[0])) {
+  if (parsed.length === 1 && (parsed[0] === null || Array.isArray(parsed[0]))) {
     return parsed[0];
   }
   return parsed;
