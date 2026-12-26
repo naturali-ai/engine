@@ -125,3 +125,60 @@ describe('durationsFromReports', () => {
     );
   });
 });
+
+describe('durationsFromReports, over what a run adds to a file', () => {
+  // A worker's first file also loads every module the later ones reuse.
+  test('does not record the start of a worker as its first file', () => {
+    const file = ({ name, start, end, tests }) => {
+      return {
+        name: `/x/packages/server/${name}`,
+        startTime: start * 1000,
+        endTime: end * 1000,
+        assertionResults: [{ duration: tests * 1000 }],
+      };
+    };
+    assert.deepEqual(
+      durationsFromReports({
+        reports: [
+          {
+            testResults: [
+              file({ name: 'first', start: 0, end: 100, tests: 20 }),
+              file({ name: 'b', start: 100, end: 110, tests: 6 }),
+              file({ name: 'c', start: 110, end: 120, tests: 6 }),
+            ],
+          },
+        ],
+      }),
+      { first: 24, b: 10, c: 10 }
+    );
+  });
+
+  test('records the median of several runs, whatever runner each drew', () => {
+    const report = (seconds) => {
+      let clock = 0;
+      return {
+        testResults: Object.entries(seconds).map(([name, duration]) => {
+          const startTime = clock;
+          clock += duration * 1000;
+          return {
+            name: `/x/packages/server/${name}`,
+            startTime,
+            endTime: clock,
+            assertionResults: [{ duration: duration * 1000 }],
+          };
+        }),
+      };
+    };
+    assert.deepEqual(
+      durationsFromReports({
+        reports: [
+          report({ a: 1, b: 2, c: 4 }),
+          report({ a: 1, b: 2, c: 4 }),
+          // A runner half as fast, where `c` also stalled.
+          report({ a: 2, b: 4, c: 40 }),
+        ],
+      }),
+      { a: 1, b: 2, c: 4 }
+    );
+  });
+});
