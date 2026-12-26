@@ -5,9 +5,13 @@ on:
     branches:
       - main
 
+# Every push to `main` joins this group, and releases publish one at a time.
+# `queue: max` keeps each waiting run: a group holds a single one without it,
+# and the next push would cancel a release that waits its turn.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   # The merge queue's run of `pr.yml` on a commit is the one proof that commit
