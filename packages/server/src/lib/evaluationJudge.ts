@@ -61,10 +61,11 @@ const JUDGE_VERDICT_OUTPUT: Output.Output<string, string, never> = {
   parseCompleteOutput: ({ text }) => {
     return Promise.resolve(text);
   },
-  parsePartialOutput: ({ text }) => {
+  // Only streamText calls these two; the judge uses generateText.
+  parsePartialOutput: /* istanbul ignore next */ ({ text }) => {
     return Promise.resolve({ partial: text });
   },
-  createElementStreamTransform: () => {
+  createElementStreamTransform: /* istanbul ignore next */ () => {
     return undefined;
   },
 };
