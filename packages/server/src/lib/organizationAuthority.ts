@@ -3,6 +3,11 @@ import { resolveCarriedPolicies } from './attachedPolicies';
 import type { OwnedPolicy } from './iam';
 import { listOrganizationActionPatterns } from './iamRegistrations';
 import { projectOfName } from './policyProjectIds';
+import {
+  findOrganizationRow,
+  findRequestProject,
+  type OrganizationRow,
+} from './requestRows';
 import { buildSrn } from './srn';
 import type { SrnLink } from './srnEvaluation';
 
@@ -12,28 +17,10 @@ export type CheckScope = { project: string } | { organization: string };
 /** The organization a check's scope falls in, or null when it is in none. */
 const organizationOfScope = async (
   scope: CheckScope
-): Promise<{ id: number; publicId: string } | null> => {
-  if ('organization' in scope) {
-    const group = await db.Organization.findOne({
-      where: { publicId: scope.organization },
-      attributes: ['id', 'publicId'],
-    });
-    return group
-      ? { id: group.id as number, publicId: group.publicId as string }
-      : null;
-  }
-  const project = await db.Project.findOne({
-    where: { publicId: scope.project },
-    attributes: ['organizationId'],
-    include: [
-      { model: db.Organization, as: 'organization', attributes: ['publicId'] },
-    ],
-  });
-  if (!project?.organizationId || !project.organization) return null;
-  return {
-    id: project.organizationId,
-    publicId: project.organization.publicId as string,
-  };
+): Promise<OrganizationRow | null> => {
+  if ('organization' in scope) return findOrganizationRow(scope.organization);
+  const project = await findRequestProject(scope.project);
+  return project?.organization ?? null;
 };
 
 const groupRoot = (organizationPublicId: string): string => {
@@ -58,19 +45,32 @@ export const loadSrnLinks = async (name: string): Promise<SrnLink[]> => {
 export const loadOrganizationCap = async (args: {
   scope: CheckScope;
 }): Promise<{ organization: string; policies: OwnedPolicy[] } | null> => {
-  const found = await organizationOfScope(args.scope);
-  if (!found) return null;
-  const group = await db.Organization.findByPk(found.id, {
-    attributes: ['policyIds', 'controlPolicyIds'],
-  });
+  const group = await organizationOfScope(args.scope);
+  if (!group) return null;
   const policies = await resolveCarriedPolicies({
     carrier: 'organization',
-    policyIds: [group?.controlPolicyIds, group?.policyIds].flatMap((ids) => {
+    policyIds: [group.controlPolicyIds, group.policyIds].flatMap((ids) => {
       return Array.isArray(ids) ? ids : [];
     }),
     actorId: null,
   });
-  return policies ? { organization: found.publicId, policies } : null;
+  return policies ? { organization: group.publicId, policies } : null;
+};
+
+/** Every organization action, within each organization named. */
+export const ownedOrganizationsGrant = (args: {
+  organizationPublicIds: readonly string[];
+}): OwnedPolicy[] => {
+  return args.organizationPublicIds.map((id) => {
+    return {
+      owner: { type: 'organization', id },
+      document: {
+        statement: [
+          { effect: 'Allow', action: listOrganizationActionPatterns() },
+        ],
+      },
+    };
+  });
 };
 
 /**
@@ -91,15 +91,10 @@ export const loadOwnedOrganizationsGrant = async (args: {
       },
     ],
   });
-  return groups.map((group) => {
-    return {
-      owner: { type: 'organization', id: group.publicId as string },
-      document: {
-        statement: [
-          { effect: 'Allow', action: listOrganizationActionPatterns() },
-        ],
-      },
-    };
+  return ownedOrganizationsGrant({
+    organizationPublicIds: groups.map((group) => {
+      return group.publicId as string;
+    }),
   });
 };
 
