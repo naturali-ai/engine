@@ -200,9 +200,10 @@ const byOwner = (owed: Owed, { state, response }: Memory): Move<Owed>[] => {
     });
   }
   if (state !== 'review_action') return [];
-  const { landed, last_at, flying } = owed;
-  const isDone = response === 'collect' ? last_at !== null : flying.length < 1;
-  const outcome = isDone ? 'done' : 'cancelled';
+  const { landed, last_at } = owed;
+  // Of the other actions, the kind takes any outcome alike.
+  const isLost = response === 'collect' && last_at === null;
+  const outcome = isLost ? 'cancelled' : 'done';
   return [
     {
       label: `settles as ${outcome}`,

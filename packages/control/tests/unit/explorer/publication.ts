@@ -1,4 +1,4 @@
-import type { JsonObject, Memory } from 'src/index';
+import type { JsonObject, JsonValue, Memory } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';
@@ -105,13 +105,21 @@ const bySources = (post: Post, { state }: Memory): Move<Post>[] => {
   ];
 };
 
-const byOwner = (post: Post, { state }: Memory): Move<Post>[] => {
+/** Whether what was asked for is so, as a person who looks finds it. */
+const isDone = ({ desk, posts }: Post, response: JsonValue): boolean => {
+  if (response === 'publish') return posts > 0;
+  return response === 'produce'
+    ? desk.content_ready
+    : desk.approval === 'granted';
+};
+
+const byOwner = (post: Post, { state, response }: Memory): Move<Post>[] => {
   const note = 'n';
   if (state === 'review') {
     return [{ label: 'resolves', sends: sent('resolve', { note }, 'r') }];
   }
   if (state !== 'review_action') return [];
-  const outcome = post.flying.length < 1 ? 'done' : 'cancelled';
+  const outcome = isDone(post, response) ? 'done' : 'cancelled';
   return [
     {
       label: `settles as ${outcome}`,

@@ -34,7 +34,7 @@ const bySupplier = <W extends Stock>(world: W): Move<W>[] => {
   });
 };
 
-const atWarehouse = (world: Stock): Move<Stock>[] => {
+const atWarehouse = <W extends Stock>(world: W): Move<W>[] => {
   const sold = { ...world, stock: world.stock - 1 };
   return [
     ...(world.stock > 0 ? [{ label: 'one is sold', world: sold }] : []),
@@ -102,7 +102,7 @@ export const anyCount = (counts: number[]): World<null> => {
   };
 };
 
-/** Puts the order that the action asks for, short of nothing. */
+/** Orders what is missing, by what is there and what is on its way. */
 const order = (world: Stock, action: JsonObject): Stock => {
   const { stock, coming } = world;
   const position = sum([stock, ...coming]);
@@ -142,7 +142,7 @@ export const stockWorld = (config: {
   };
 };
 
-type Hasty = Stock & { sales: number; returns: number; isOver: boolean };
+type Hasty = Stock & { returns: number; isOver: boolean };
 
 /**
  * A shelf whose reviewer says that an order is done without a look, and where
@@ -156,18 +156,14 @@ export const hastyWorld = (config: {
   const { restock_level, target } = config;
   const initial = { ...stockWorld(config).initial, stock: restock_level };
   return {
-    initial: { ...initial, sales: 3, returns: config.returns, isOver: false },
+    initial: { ...initial, returns: config.returns, isOver: false },
     moves: ({ world, memory, pending }) => {
-      const { stock, sales, returns } = world;
-      const sold = { ...world, stock: stock - 1, sales: sales - 1 };
+      const { stock, returns } = world;
       const back = { ...world, stock: stock + 1, returns: returns - 1 };
       const note = '';
       return [
-        ...(stock > 0 && sales > 0
-          ? [{ label: 'one is sold', world: sold }]
-          : []),
         ...(returns > 0 ? [{ label: 'one comes back', world: back }] : []),
-        ...bySupplier(world),
+        ...atWarehouse(world),
         {
           label: `records ${stock}`,
           observes: { stream_id: METER, value: { qty: stock } },

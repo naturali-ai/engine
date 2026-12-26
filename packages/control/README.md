@@ -117,10 +117,11 @@ hold to it every kind that the table has after `four-eyes`, each with defects pl
 rules, but `timed-ticket`: the explorer refuses a rule that reads `observed_at`,
 as its rows do, so that one answers the 216 cases of a truth table.
 
-Neither proves that an action is safe to do late: its writer sees to that. Let the
-action say the state to reach, and not the change to make, whenever the target can compare:
-`restock` asks to order up to a level, so an order still on its way, or stock that came
-back, makes the next one smaller. An action that can only be a change is confirmed by
+Neither `validateKind` nor an exploration proves that an action is safe to do late: its
+writer sees to that. Let the action say the state to reach, and not the change to make,
+whenever the target can compare. `restock` asks to order up to a level, and whoever orders
+counts what is there and what is on its way, so an order still to arrive, or stock that
+came back, makes the next one smaller. An action that can only be a change is confirmed by
 its cause, never by the state it leaves: anything else may have led there.
 
 A `config` or `input` schema uses these keywords of JSON Schema 2020-12:

@@ -96,7 +96,7 @@ const config: Config = {
   markdown: {
     mermaid: true,
     preprocessor: ({ fileContent }) => {
-      return pinToRelease(fileContent);
+      return pinToRelease({ markdown: fileContent });
     },
   },
 

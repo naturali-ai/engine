@@ -125,6 +125,17 @@ describe('a post goes out approved, and on time', () => {
         { set: { '/machine/states/producing/timeout/to': 'watching' } },
         'acts with an action open',
       ],
+      [
+        'a post that never went out stays open once settled',
+        'a campaign that stops',
+        withRow({
+          kind: 'publication',
+          at: 'review_action/on/settle/rows',
+          id: 'undone',
+          change: { settle: false },
+        }),
+        'acts with an action open',
+      ],
     ],
   });
 
