@@ -340,7 +340,7 @@ Three things happened:
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-# → expect-fail
+# → 404
 naturali-engine download-file-base64 --file-id "$TRACE_FILE_ID"
 ```
 
@@ -766,7 +766,7 @@ REGULATED_AGENT_ID=$(naturali-engine create-agent \
 The project is a floor: an agent may tighten to `none` but cannot loosen back to `full`.
 
 ```bash
-# → expect-fail
+# → 400
 naturali-engine patch-agent --agent-id "$REGULATED_AGENT_ID" --trace-content-mode full
 ```
 

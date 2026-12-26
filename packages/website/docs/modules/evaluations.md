@@ -922,7 +922,9 @@ The trigger's `input` may carry `agent_version` and `baseline_run_id`, validated
 time: a stale version fails the **firing** (reason on the firing record) instead of
 creating a run. Creating an eval-target trigger requires `evaluations:RunEval` on top of
 `triggers:CreateTrigger`, and the trigger's [`policy_ids`](./triggers.md#execution-identity)
-(`$POLICY_ID` below) must allow `evaluations:RunEval`, the grant every firing acts under.
+(`$POLICY_ID` below), the grant every firing acts under, must allow `evaluations:RunEval`
+and each start action of the [run](#run-authority): `agents:CreateAgentGeneration` for the
+agent, and those of its scorer tools and scorer deciders.
 A trigger carries no [`tool_context`](#run-tool-context); an
 eval whose agent needs one has to be started through the API.
 

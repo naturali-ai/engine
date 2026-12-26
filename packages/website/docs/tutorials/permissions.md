@@ -585,7 +585,7 @@ NATURALI_ENGINE_TOKEN="$ALICE_API_KEY" naturali-engine upload-file-base64 \
   --filename "sample.txt"
 
 # Switch to Bob's profile to test his permissions
-# → expect-fail
+# → 403
 NATURALI_ENGINE_TOKEN="$BOB_API_KEY" naturali-engine upload-file-base64 \
   --project-id "$PROJECT_ID" \
   --content "$(base64 -w 0 sample.txt)" \
@@ -702,7 +702,7 @@ ESCALATED_KEY=$(naturali-engine --profile bob create-api-key \
   --project-id "$PROJECT_ID" \
   --policy-ids '["'"$FULL_POLICY_ID"'"]' | jq -r '.key')
 
-# → expect-fail
+# → 403
 NATURALI_ENGINE_TOKEN="$ESCALATED_KEY" naturali-engine upload-file-base64 \
   --project-id "$PROJECT_ID" \
   --content "$(base64 -w 0 sample.txt)" \

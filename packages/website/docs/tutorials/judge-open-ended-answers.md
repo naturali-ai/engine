@@ -523,15 +523,36 @@ An empty dataset is rejected in both modes; a `wait: true` run over 25 items is 
 
 ## Step 7 — Cancel a run mid-flight
 
-Cancelling drops the run's outstanding tasks and settles it `cancelled` ([Evaluations — Canceling a run](/docs/modules/evaluations#canceling-a-run)).
+Cancelling drops the run's outstanding tasks and settles it `cancelled` ([Evaluations — Canceling a run](/docs/modules/evaluations#canceling-a-run)). A two-item run can settle before you cancel it, so a [formation](/docs/modules/formations) declares a 300-item suite for the same agent.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-DOOMED_RUN_ID=$(naturali-engine start-eval-run --eval-id "$EVAL_ID" --wait false | jq -r '.id')
+BACKLOG_TEMPLATE=$(jq -nc --arg agent "$AGENT_ID" --arg policy "$POLICY_ID" '{
+  resources: ({
+    suite: { type: "dataset", properties: { name: "reply-backlog" } },
+    gate: { type: "eval", properties: {
+      name: "reply-backlog",
+      agent_id: $agent,
+      policy_ids: [$policy],
+      dataset_id: { ref: "suite" },
+      scorers: [{ type: "json_logic", name: "non_empty", expression: { "!=": [{ var: "output" }, ""] } }],
+      pass_threshold: 0.5
+    } }
+  } + ([range(300) | { key: "ticket\(.)", value: { type: "dataset_item", properties: {
+    dataset_id: { ref: "suite" },
+    input: [{ role: "user", content: "Ticket \(.): my package arrived damaged." }]
+  } } }] | from_entries)),
+  outputs: { eval_id: { ref: "gate" } }
+}')
 
-naturali-engine cancel-eval-run --eval-id "$EVAL_ID" --eval-run-id "$DOOMED_RUN_ID" \
+BACKLOG_EVAL_ID=$(naturali-engine create-formation --project-id "$PROJECT_ID" \
+  --name "reply-backlog" --template "$BACKLOG_TEMPLATE" | jq -r '.outputs.eval_id')
+
+DOOMED_RUN_ID=$(naturali-engine start-eval-run --eval-id "$BACKLOG_EVAL_ID" --wait false | jq -r '.id')
+
+naturali-engine cancel-eval-run --eval-id "$BACKLOG_EVAL_ID" --eval-run-id "$DOOMED_RUN_ID" \
   | jq '{status, item_count, completed_count, errored_count, aggregate_scores, verdict}'
 ```
 
@@ -539,13 +560,60 @@ naturali-engine cancel-eval-run --eval-id "$EVAL_ID" --eval-run-id "$DOOMED_RUN_
 <TabItem value="sdk" label="SDK">
 
 ```ts
+const tickets = Object.fromEntries(
+  Array.from({ length: 300 }, (_, i) => [
+    `ticket${i}`,
+    {
+      type: 'dataset_item',
+      properties: {
+        dataset_id: { ref: 'suite' },
+        input: [
+          { role: 'user', content: `Ticket ${i}: my package arrived damaged.` },
+        ],
+      },
+    },
+  ])
+);
+
+const { data: backlog } = await adminNaturaliEngine.formations.createFormation({
+  body: {
+    project_id: project.id,
+    name: 'reply-backlog',
+    template: {
+      resources: {
+        suite: { type: 'dataset', properties: { name: 'reply-backlog' } },
+        gate: {
+          type: 'eval',
+          properties: {
+            name: 'reply-backlog',
+            agent_id: agent.id,
+            policy_ids: [policy.id],
+            dataset_id: { ref: 'suite' },
+            scorers: [
+              {
+                type: 'json_logic',
+                name: 'non_empty',
+                expression: { '!=': [{ var: 'output' }, ''] },
+              },
+            ],
+            pass_threshold: 0.5,
+          },
+        },
+        ...tickets,
+      },
+      outputs: { eval_id: { ref: 'gate' } },
+    },
+  },
+});
+const backlogEvalId = backlog.outputs?.eval_id as string;
+
 const { data: doomed } = await adminNaturaliEngine.evaluations.startEvalRun({
-  path: { eval_id: evaluation.id },
+  path: { eval_id: backlogEvalId },
   body: { wait: false },
 });
 
 const { data: cancelled } = await adminNaturaliEngine.evaluations.cancelEvalRun({
-  path: { eval_id: evaluation.id, eval_run_id: doomed.id },
+  path: { eval_id: backlogEvalId, eval_run_id: doomed.id },
 });
 console.log(cancelled.status); // 'cancelled'
 console.log(cancelled.aggregate_scores); // null — deliberately
@@ -555,11 +623,35 @@ console.log(cancelled.aggregate_scores); // null — deliberately
 <TabItem value="curl" label="curl">
 
 ```bash
-DOOMED_RUN_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/evals/$EVAL_ID/runs" \
+BACKLOG_TEMPLATE=$(jq -nc --arg agent "$AGENT_ID" --arg policy "$POLICY_ID" '{
+  resources: ({
+    suite: { type: "dataset", properties: { name: "reply-backlog" } },
+    gate: { type: "eval", properties: {
+      name: "reply-backlog",
+      agent_id: $agent,
+      policy_ids: [$policy],
+      dataset_id: { ref: "suite" },
+      scorers: [{ type: "json_logic", name: "non_empty", expression: { "!=": [{ var: "output" }, ""] } }],
+      pass_threshold: 0.5
+    } }
+  } + ([range(300) | { key: "ticket\(.)", value: { type: "dataset_item", properties: {
+    dataset_id: { ref: "suite" },
+    input: [{ role: "user", content: "Ticket \(.): my package arrived damaged." }]
+  } } }] | from_entries)),
+  outputs: { eval_id: { ref: "gate" } }
+}')
+
+BACKLOG_EVAL_ID=$(jq -nc --arg project "$PROJECT_ID" --argjson template "$BACKLOG_TEMPLATE" \
+  '{ project_id: $project, name: "reply-backlog", template: $template }' \
+  | curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/formations" \
+    -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+    -d @- | jq -r '.outputs.eval_id')
+
+DOOMED_RUN_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/evals/$BACKLOG_EVAL_ID/runs" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d '{"wait":false}' | jq -r '.id')
 
-curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/evals/$EVAL_ID/runs/$DOOMED_RUN_ID/cancel" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/evals/$BACKLOG_EVAL_ID/runs/$DOOMED_RUN_ID/cancel" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '{status, aggregate_scores}'
 ```
 
@@ -571,8 +663,8 @@ Expected shape:
 ```json
 {
   "status": "cancelled",
-  "item_count": 2,
-  "completed_count": 0,
+  "item_count": 300,
+  "completed_count": 5,
   "errored_count": 0,
   "aggregate_scores": null,
   "verdict": null

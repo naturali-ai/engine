@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.209.1](https://github.com/naturali-ai/engine/compare/v0.209.0...v0.209.1) (2026-12-26)
+
+### Bug Fixes
+
+* **control:** any failed check stops a change, a review keeps its person, and one digest gives one record ([#2817](https://github.com/naturali-ai/engine/issues/2817)) ([dda7681](https://github.com/naturali-ai/engine/commit/dda7681ced78e8a9dff572862ced6612ddf2eadc))
+* **server:** a database connection that ends in silence holds neither a lock nor the clock ([#2822](https://github.com/naturali-ai/engine/issues/2822)) ([b661c5b](https://github.com/naturali-ai/engine/commit/b661c5b5c3f6e5a882875331c930eb6e4ab03edd))
+* **server:** a supervision reads the last observation by who observes, whoever else wrote later ([#2820](https://github.com/naturali-ai/engine/issues/2820)) ([b56c393](https://github.com/naturali-ai/engine/commit/b56c393554fcda7ebd0d7c26458cee2530df47d6))
+
 # [0.209.0](https://github.com/naturali-ai/engine/compare/v0.208.0...v0.209.0) (2026-12-26)
 
 * ci!: one proof per commit — the queue reuses the PR run per job and main.yml releases on the queue run (#2801) ([2229331](https://github.com/naturali-ai/engine/commit/222933128390d7901c1a89c64014d77272fca81f)), references [#2801](https://github.com/naturali-ai/engine/issues/2801)

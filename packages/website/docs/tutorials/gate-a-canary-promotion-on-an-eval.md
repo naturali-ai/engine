@@ -499,7 +499,7 @@ With no qualifying run, `promote` is a `409` and changes nothing ([Agents — Ev
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-# → expect-fail
+# → 409
 naturali-engine promote-agent-release --agent-id "$AGENT_ID"
 ```
 
@@ -547,7 +547,7 @@ Run the eval without `agent_version`. During an active release an unpinned run u
 STABLE_RUN=$(naturali-engine start-eval-run --eval-id "$EVAL_ID" --wait true)
 printf '%s' "$STABLE_RUN" | jq '{agent_version, status, verdict}'
 
-# → expect-fail
+# → 409
 naturali-engine promote-agent-release --agent-id "$AGENT_ID"
 ```
 
@@ -669,23 +669,30 @@ Expected output (the promoted version records which run cleared it):
 
 ## Step 8 — Keep feeding the gate after you stop watching
 
-A [trigger](/docs/modules/triggers) with `target_type: "eval"` runs the suite on a cadence. Declare it in the same template and subscribe a [webhook](/docs/modules/webhooks) to the verdict, under a policy that may read eval runs (`evaluations:GetEvalRun`). Creating an eval-target trigger requires `evaluations:RunEval` on top of `triggers:CreateTrigger`, and the trigger acts under its own [`policy_ids`](/docs/modules/triggers#execution-identity): a policy declared beside it that allows `evaluations:RunEval`.
+A [trigger](/docs/modules/triggers) with `target_type: "eval"` runs the suite on a cadence. Declare it in the same template and subscribe a [webhook](/docs/modules/webhooks) to the verdict, under a policy that may read eval runs (`evaluations:GetEvalRun`). Creating an eval-target trigger requires `evaluations:RunEval` on top of `triggers:CreateTrigger`, and the trigger acts under its own [`policy_ids`](/docs/modules/triggers#execution-identity): a policy declared beside it that allows `evaluations:RunEval` and, since each item runs under what the eval and its starter both hold ([Run authority](/docs/modules/evaluations#run-authority)), `agents:CreateAgentGeneration`.
+
+The webhook delivers to a local listener. In automated tests `NATURALI_ENGINE_EVAL_WEBHOOK_BASE_URL` is injected so the server container can reach it.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
 
 ```bash
+WEBHOOK_BASE_URL=${NATURALI_ENGINE_EVAL_WEBHOOK_BASE_URL:-http://localhost:8790}
+naturali-engine listen --port 8790 --path /eval-verdicts --json > eval-verdicts.log 2>&1 &
+LISTENER_PID=$!
+sleep 2
+
 HOOK_POLICY_ID=$(naturali-engine create-policy \
   --name "eval-verdicts-reader" \
   --document '{"statement":[{"effect":"Allow","action":["evaluations:GetEvalRun"]}]}' | jq -r '.id')
 WEBHOOK_ID=$(naturali-engine create-webhook --project-id "$PROJECT_ID" \
   --name "eval-verdicts" \
-  --url "http://127.0.0.1:9/eval-verdicts" \
+  --url "$WEBHOOK_BASE_URL/eval-verdicts" \
   --events '["eval_runs.completed","eval_runs.failed"]' \
   --policy-ids '["'"$HOOK_POLICY_ID"'"]' | jq -r '.id')
 
 NIGHTLY_TEMPLATE=$(printf '%s' "$CANDIDATE_TEMPLATE" | jq --arg p "$PROJECT_ID" \
-  '.resources.nightlyRunner = {"type":"policy","properties":{"name":"nightly-release-notes-gate","document":{"statement":[{"effect":"Allow","action":["evaluations:RunEval"],"resource":["srn:project/\($p)"]}]}}} | .resources.nightly = {"type":"trigger","properties":{"name":"nightly-release-notes-gate","type":"schedule","target_type":"eval","target_id":{"ref":"gate"},"cron":"0 3 * * *","policy_ids":[{"ref":"nightlyRunner"}]}} | .outputs.trigger_id = {"ref":"nightly"}')
+  '.resources.nightlyRunner = {"type":"policy","properties":{"name":"nightly-release-notes-gate","document":{"statement":[{"effect":"Allow","action":["evaluations:RunEval","agents:CreateAgentGeneration"],"resource":["srn:project/\($p)"]}]}}} | .resources.nightly = {"type":"trigger","properties":{"name":"nightly-release-notes-gate","type":"schedule","target_type":"eval","target_id":{"ref":"gate"},"cron":"0 3 * * *","policy_ids":[{"ref":"nightlyRunner"}]}} | .outputs.trigger_id = {"ref":"nightly"}')
 
 TRIGGER_ID=$(naturali-engine update-formation --formation-id "$FORMATION_ID" \
   --template "$NIGHTLY_TEMPLATE" | jq -r '.outputs.trigger_id')
@@ -707,7 +714,7 @@ const { data: webhook } = await adminNaturaliEngine.webhooks.createWebhook({
   body: {
     project_id: project.id,
     name: 'eval-verdicts',
-    url: 'https://example.com/eval-verdicts',
+    url: `${process.env.NATURALI_ENGINE_EVAL_WEBHOOK_BASE_URL ?? 'http://localhost:8790'}/eval-verdicts`,
     events: ['eval_runs.completed', 'eval_runs.failed'],
     policy_ids: [hookPolicy.id],
   },
@@ -722,7 +729,7 @@ nightlyTemplate.resources.nightlyRunner = {
       statement: [
         {
           effect: 'Allow',
-          action: ['evaluations:RunEval'],
+          action: ['evaluations:RunEval', 'agents:CreateAgentGeneration'],
           resource: [`srn:project/${project.id}`],
         },
       ],
@@ -753,15 +760,17 @@ const TRIGGER_ID = withNightly.outputs?.trigger_id as string;
 <TabItem value="curl" label="curl">
 
 ```bash
+WEBHOOK_BASE_URL=${NATURALI_ENGINE_EVAL_WEBHOOK_BASE_URL:-http://localhost:8790}
+
 HOOK_POLICY_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/policies" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d '{"name":"eval-verdicts-reader","document":{"statement":[{"effect":"Allow","action":["evaluations:GetEvalRun"]}]}}' | jq -r '.id')
 WEBHOOK_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/webhooks" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"eval-verdicts\",\"url\":\"https://example.com/eval-verdicts\",\"events\":[\"eval_runs.completed\",\"eval_runs.failed\"],\"policy_ids\":[\"$HOOK_POLICY_ID\"]}" | jq -r '.id')
+  -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"eval-verdicts\",\"url\":\"$WEBHOOK_BASE_URL/eval-verdicts\",\"events\":[\"eval_runs.completed\",\"eval_runs.failed\"],\"policy_ids\":[\"$HOOK_POLICY_ID\"]}" | jq -r '.id')
 
 NIGHTLY_TEMPLATE=$(printf '%s' "$CANDIDATE_TEMPLATE" | jq -c --arg p "$PROJECT_ID" \
-  '.resources.nightlyRunner = {"type":"policy","properties":{"name":"nightly-release-notes-gate","document":{"statement":[{"effect":"Allow","action":["evaluations:RunEval"],"resource":["srn:project/\($p)"]}]}}} | .resources.nightly = {"type":"trigger","properties":{"name":"nightly-release-notes-gate","type":"schedule","target_type":"eval","target_id":{"ref":"gate"},"cron":"0 3 * * *","policy_ids":[{"ref":"nightlyRunner"}]}} | .outputs.trigger_id = {"ref":"nightly"}')
+  '.resources.nightlyRunner = {"type":"policy","properties":{"name":"nightly-release-notes-gate","document":{"statement":[{"effect":"Allow","action":["evaluations:RunEval","agents:CreateAgentGeneration"],"resource":["srn:project/\($p)"]}]}}} | .resources.nightly = {"type":"trigger","properties":{"name":"nightly-release-notes-gate","type":"schedule","target_type":"eval","target_id":{"ref":"gate"},"cron":"0 3 * * *","policy_ids":[{"ref":"nightlyRunner"}]}} | .outputs.trigger_id = {"ref":"nightly"}')
 
 TRIGGER_ID=$(curl -s -X PUT "$NATURALI_ENGINE_BASE_URL/api/v1/formations/$FORMATION_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
@@ -789,9 +798,13 @@ naturali-engine get-eval-run --eval-id "$EVAL_ID" --eval-run-id "$NIGHTLY_RUN_ID
   | jq '{status, verdict, agent_version, trigger_id}'
 
 # → retry 30
-naturali-engine list-webhook-deliveries --webhook-id "$WEBHOOK_ID" | jq -e '.data[0].event_type == "eval_runs.completed"'
+naturali-engine list-webhook-deliveries --webhook-id "$WEBHOOK_ID" \
+  | jq -e '.data[0] | .event_type == "eval_runs.completed" and .status == "completed"'
 
 naturali-engine list-webhook-deliveries --webhook-id "$WEBHOOK_ID" | jq '.data[0].payload.data'
+
+kill "$LISTENER_PID"
+wait "$LISTENER_PID" 2>/dev/null || true
 ```
 
 </TabItem>
@@ -847,13 +860,7 @@ The run records its origin in `trigger_id`, kept even if the trigger is deleted.
 }
 ```
 
-Exactly one event fires per terminal run.
-
-:::note[The URL above is unroutable]
-
-`http://127.0.0.1:9/…` cannot accept a POST, so delivery fails and retries, but the delivery record still carries the event type and full payload. Point it at a real endpoint and verify the signature; see [Webhooks](/docs/modules/webhooks).
-
-:::
+Exactly one event fires per terminal run. In production, verify the delivery's signature; see [Webhooks](/docs/modules/webhooks).
 
 The trigger's `input` may also carry `agent_version` and `baseline_run_id`, passed to every run it starts and validated at fire time: a schedule naming a version that no longer exists fails the firing, with the reason on the firing record.
 

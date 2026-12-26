@@ -20,7 +20,7 @@ Exceptions are **auto-filed** (or filed as `manual`); there is no public create 
 ## Related Tutorials
 
 - [Gate a Dangerous Tool with Guardrails - Step 10 (A failing guard files a tripwire exception)](/docs/tutorials/gate-a-tool-with-guardrails#step-10--a-failing-guard-the-tripwire)
-- [Cap Spend Per End User - Step 10 (A cost cap with no prices protects nothing)](/docs/tutorials/cap-spend-per-end-user#step-10--a-cost-cap-with-no-prices-protects-nothing)
+- [Cap Spend Per End User - Step 10 (A cost cap needs prices)](/docs/tutorials/cap-spend-per-end-user#step-10--a-cost-cap-needs-prices)
 
 ## Data Model
 

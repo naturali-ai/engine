@@ -281,7 +281,7 @@ echo "ORCHESTRATION_ID: $ORCHESTRATION_ID"
 
 ## Step 5 — Start a run — it pauses for approval
 
-The [run](/docs/modules/orchestrations#examples) pauses as `awaiting_input`; `required_action` carries the decision's `decision_id` and `expires_at`.
+With [`wait: true`](/docs/advanced/sync-and-async) the call answers once the [run](/docs/modules/orchestrations#examples) pauses as `awaiting_input`; `required_action` carries the decision's `decision_id` and `expires_at`.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
@@ -289,7 +289,7 @@ The [run](/docs/modules/orchestrations#examples) pauses as `awaiting_input`; `re
 ```bash
 RUN=$(naturali-engine start-orchestration-run \
   --orchestration-id "$ORCHESTRATION_ID" \
-  --input '{"amount":500}')
+  --input '{"amount":500}' --wait true)
 
 printf '%s\n' "$RUN" | jq '{status, required_action}'
 RUN_ID=$(printf '%s\n' "$RUN" | jq -r '.id')
@@ -317,6 +317,7 @@ Expected output:
 
 ```ts
 const { data: run } = await adminNaturaliEngine.orchestrations.startOrchestrationRun({
+  query: { wait: true },
   body: { orchestration_id: ORCHESTRATION_ID, input: { amount: 500 } },
 });
 
@@ -330,7 +331,7 @@ const DECISION_ID = run.required_action.decision_id;
 <TabItem value="curl" label="curl">
 
 ```bash
-RUN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs" \
+RUN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{\"amount\":500}}")
@@ -458,7 +459,7 @@ A rejection needs a `reason`; the run resumes down the `rejected` edge to `decli
 ```bash
 RUN2=$(naturali-engine start-orchestration-run \
   --orchestration-id "$ORCHESTRATION_ID" \
-  --input '{"amount":999}')
+  --input '{"amount":999}' --wait true)
 RUN2_ID=$(printf '%s\n' "$RUN2" | jq -r '.id')
 DECISION2_ID=$(printf '%s\n' "$RUN2" | jq -r '.required_action.decision_id')
 
@@ -484,6 +485,7 @@ Expected output:
 
 ```ts
 const { data: run2 } = await adminNaturaliEngine.orchestrations.startOrchestrationRun({
+  query: { wait: true },
   body: { orchestration_id: ORCHESTRATION_ID, input: { amount: 999 } },
 });
 
@@ -507,7 +509,7 @@ console.log('Outcome:', rejected.state.outcome);
 <TabItem value="curl" label="curl">
 
 ```bash
-RUN2=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs" \
+RUN2=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{\"amount\":999}}")

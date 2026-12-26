@@ -162,7 +162,9 @@ describe('tutorials-tests.sh retry annotation', () => {
   test('still honors the expect-fail and ignore annotations', async () => {
     const file = await writeTutorial(
       'other-annotations',
-      ['# → 403', 'false', '', '# → ignore', 'false', '', 'true'].join('\n')
+      ['# → expect-fail', 'false', '', '# → ignore', 'false', '', 'true'].join(
+        '\n'
+      )
     );
 
     const { code, output } = await runTutorial(file);
