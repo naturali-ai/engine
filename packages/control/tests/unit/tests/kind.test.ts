@@ -43,32 +43,29 @@ const PUBLISHED = fs
   });
 
 describe('the published kinds', () => {
-  // Outside the initial state, only a person ends a wait with no deadline. They
-  // are called by the `REVIEW` that leads there, and another status than `WAIT`
-  // while it lasts ends the call or starts it over.
+  // Another status than `WAIT` in a review ends the call to a person or starts
+  // it over, and another than `REVIEW` leads there without one. A review that
+  // leads to the initial state is left out: there the next event may end its call.
   test.each(PUBLISHED)('%s calls a person until the review ends', (name) => {
     const { machine } = accepted(kindJson(name));
-    const { states, initial, default: defaults } = machine;
-    const outcomes = Object.entries(states).flatMap(
+    const outcomes = Object.entries(machine.states).flatMap(
       ([from, { on, confirm, timeout }]) => {
-        const handlers = Object.values({ ...defaults, ...on });
-        return [
+        const handlers = Object.values({ ...machine.default, ...on });
+        const others = [
           ...Object.values(confirm ?? {}).flat(),
-          ...(timeout ? [timeout] : []),
           ...handlers.flatMap(({ on_missing, rows }) => {
             return on_missing ? [on_missing, ...rows] : rows;
           }),
-        ].map(({ status, reason, to = from }) => {
-          return { from, to, status, reason };
+        ];
+        return [...(timeout ? [timeout] : []), ...others].map((outcome) => {
+          const { status, reason, to = from } = outcome;
+          return { from, to, status, reason, isDeadline: outcome === timeout };
         });
       }
     );
-    const reviews = Object.entries(states).flatMap(([from, state]) => {
-      const { on_missing, rows = [] } = state.on?.tick ?? {};
-      const isWait = [on_missing, ...rows].some((outcome) => {
-        return outcome && [undefined, from].includes(outcome.to);
-      });
-      return isWait && !state.timeout && from !== initial ? [from] : [];
+    const reviews = outcomes.flatMap(({ status, to, isDeadline }) => {
+      const isReview = status === 'REVIEW' || isDeadline;
+      return isReview && to !== machine.initial ? [to] : [];
     });
     const uncalled = outcomes.filter(({ from, to, status }) => {
       return (
@@ -78,7 +75,7 @@ describe('the published kinds', () => {
     expect(uncalled).toEqual([]);
   });
 
-  // A review with no `confirm` is one that only a person ends, as in `four-eyes`.
+  // `four-eyes` is left out: its review confirms nothing.
   test.each(PUBLISHED)('%s takes late what it takes in time', (name) => {
     const { states } = accepted(kindJson(name)).machine;
     const lost = Object.values(states).flatMap(({ confirm, timeout }) => {
