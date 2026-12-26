@@ -10,6 +10,12 @@ root `CLAUDE.md` § Track; add that repository to read it.
 - Open the pull request, name it with `add-task-reference` (`implements`),
   then enable auto-merge (squash) into the merge queue; the merge delivers the
   task.
+- CI tests a pull request once auto-merge is on, then on each push; before that
+  a push runs nothing and the last check reads `Not tested`. So finish the work,
+  enable auto-merge without waiting for green, and fix what fails. Without the
+  authority to enable it, re-run the `PR` run instead
+  (`gh api -X POST repos/naturali-ai/engine/actions/runs/<run_id>/rerun`), once
+  per commit to test. Never end with the pull request at `Not tested`.
 - A naturali-engine task closes on `merged` unless it changes what the deployed runtime
   serves (`packages/server` or anything else the API serves): then on `api`,
   observable once the naturali bump that ships it deploys, so it depends on the
