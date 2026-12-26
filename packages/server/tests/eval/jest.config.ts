@@ -2,10 +2,9 @@ import { jestE2EConfig } from '@ttoss/config';
 
 /**
  * The retrieval eval runs as a Jest project of its own, alongside `tests/unit`
- * rather than inside it. `pr.yml` runs `tests/unit/jest.config.ts` with
- * `--shard`, and `server-coverage` resolves its thresholds from the same
- * config — so a second project here is invisible to both, while the
- * testcontainer, `testDatabase.ts` and the embedding stub are reused verbatim.
+ * rather than inside it. `pr.yml` shards `tests/unit/jest.config.ts` alone, so
+ * this one adds nothing to the suite or its coverage, while the testcontainer,
+ * `testDatabase.ts` and the embedding stub are reused verbatim.
  */
 export default jestE2EConfig({
   displayName: 'Knowledge Eval',

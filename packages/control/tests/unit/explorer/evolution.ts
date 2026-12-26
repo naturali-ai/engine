@@ -2,7 +2,7 @@ import type { JsonObject, Memory } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';
-import { areTwoAlive, byExecutor, type Flying } from './flight';
+import { areTwoAlive, byExecutor, type Flying, grounded } from './flight';
 import type { Move, World } from './model';
 import { type Edit, edited } from './samples';
 
@@ -180,7 +180,6 @@ const byPeople = (
       ? [
           {
             label: `settles as ${outcome}`,
-            world: { ...reference, flying: [] },
             sends: sent('settle', { outcome, note }, 'r'),
           },
         ]
@@ -260,6 +259,7 @@ const evolutionWorld = (
           : misjudgedIn(next, reason, memory),
       };
     },
+    whenOverdue: grounded,
     broken: ({ world, pending }) => {
       return areTwoAlive(world, pending) ? 'two changes alive' : world.wrong;
     },

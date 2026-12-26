@@ -2,7 +2,7 @@ import type { JsonObject, Memory } from 'src/index';
 
 import { bind } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';
-import { areTwoAlive, byExecutor, type Flying } from './flight';
+import { areTwoAlive, byExecutor, type Flying, grounded } from './flight';
 import { JUST_BEFORE, type Move, type World } from './model';
 import { type Edit, edited } from './samples';
 
@@ -71,7 +71,6 @@ const byOwner = (main: Main, { state }: Memory): Move<Main>[] => {
   const note = 'n';
   const settles = {
     label: 'settles',
-    world: { ...main, flying: [] },
     sends: sent('settle', { outcome: 'cancelled', note }, 'r'),
   };
   return [
@@ -137,6 +136,7 @@ const floorWorld: World<Main> = {
         (isMistold ? 'asks for another correction' : null),
     };
   },
+  whenOverdue: grounded,
   broken: ({ world, pending }) => {
     return areTwoAlive(world, pending) ? 'two corrections alive' : world.wrong;
   },

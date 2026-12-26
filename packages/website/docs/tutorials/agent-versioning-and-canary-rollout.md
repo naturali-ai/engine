@@ -115,7 +115,8 @@ AGENT_ID=$(naturali-engine create-agent \
   --name "Support Bot" \
   --instructions "You are a formal support assistant. Answer in one short sentence." | jq -r '.id')
 
-naturali-engine get-agent --agent-id "$AGENT_ID" | jq '{id, version, active_release}'
+naturali-engine get-agent --agent-id "$AGENT_ID" \
+  | jq -e '{id, version, active_release} | select(.version == 1 and .active_release == null)'
 naturali-engine list-agent-versions --agent-id "$AGENT_ID" | jq '.data | map({version: .version, label: .label})'
 ```
 
@@ -198,7 +199,7 @@ Expected output:
 naturali-engine update-agent --agent-id "$AGENT_ID" \
   --instructions "You are a warm, friendly support assistant. Answer in one short sentence, and open with a greeting." \
   --version-label "friendly-tone" \
-  | jq '{version}'
+  | jq -e '{version} | select(.version == 2)'
 
 naturali-engine list-agent-versions --agent-id "$AGENT_ID" | jq '.data | map({version: .version, label: .label})'
 naturali-engine get-agent-version --agent-id "$AGENT_ID" --version 1 | jq '{version, config: {instructions: .config.instructions}}'
@@ -254,7 +255,7 @@ The comparison runs on the serialized config, not on the fields named. Resending
 ```bash
 naturali-engine update-agent --agent-id "$AGENT_ID" \
   --instructions "You are a warm, friendly support assistant. Answer in one short sentence, and open with a greeting." \
-  | jq '{version}'
+  | jq -e '{version} | select(.version == 2)'
 ```
 
 </TabItem>
@@ -304,7 +305,9 @@ Serve version 1 as the baseline and version 2 to half of the traffic. See [Agent
 ```bash
 naturali-engine set-agent-release --agent-id "$AGENT_ID" \
   --stable-version 1 --canary-version 2 --canary-percent 50 \
-  | jq '{version, active_release}'
+  | jq -e '{version, active_release}
+    | select(.version == 2 and .active_release.stable_version == 1
+    and .active_release.canary_version == 2 and .active_release.canary_percent == 50)'
 ```
 
 </TabItem>
@@ -316,7 +319,7 @@ const { data: released } = await adminNaturaliEngine.agentVersions.setAgentRelea
   body: { stable_version: 1, canary_version: 2, canary_percent: 50 },
 });
 console.log(released.active_release);
-// { stable_version: 1, canary_version: 2, canary_percent: 50 }
+// { stable_version: 1, canary_version: 2, canary_percent: 50, promotion_gate: null, released_claims: [] }
 ```
 
 </TabItem>
@@ -340,7 +343,9 @@ Expected output:
   "active_release": {
     "stable_version": 1,
     "canary_version": 2,
-    "canary_percent": 50
+    "canary_percent": 50,
+    "promotion_gate": null,
+    "released_claims": []
   }
 }
 ```
@@ -385,6 +390,10 @@ naturali-engine add-session-message --session-id "$ADA_SESSION_ID" \
 ADA_GEN_2_ID=$(naturali-engine generate-session-response --wait true --session-id "$ADA_SESSION_ID" | jq -r '.generation_id')
 
 naturali-engine get-generation --generation-id "$ADA_GEN_2_ID" | jq '{actor: "Ada", turn: 2, agent_version}'
+
+ADA_VERSION=$(naturali-engine get-generation --generation-id "$ADA_GEN_ID" | jq '.agent_version')
+naturali-engine get-generation --generation-id "$ADA_GEN_2_ID" \
+  | jq -e --argjson first "$ADA_VERSION" '.agent_version == $first'
 ```
 
 </TabItem>
@@ -463,7 +472,9 @@ While a release is active the agent's live columns are a draft: edits archive ne
 naturali-engine update-agent --agent-id "$AGENT_ID" \
   --instructions "You are a warm support assistant. Answer in one short sentence and always offer a follow-up." \
   --version-label "draft-followup" \
-  | jq '{version, active_release}'
+  | jq -e '{version, active_release}
+    | select(.version == 3 and .active_release.stable_version == 1
+    and .active_release.canary_version == 2 and .active_release.canary_percent == 50)'
 ```
 
 </TabItem>
@@ -508,7 +519,8 @@ Version 3 is in history but serves no traffic; the split still runs 1 against 2.
 
 ```bash
 naturali-engine promote-agent-release --agent-id "$AGENT_ID" \
-  | jq '{version, active_release, instructions}'
+  | jq -e '{version, active_release, instructions}
+    | select(.version == 4 and .active_release == null and (.instructions | test("open with a greeting")))'
 ```
 
 </TabItem>
@@ -518,6 +530,7 @@ naturali-engine promote-agent-release --agent-id "$AGENT_ID" \
 const { data: promoted } = await adminNaturaliEngine.agentVersions.promoteAgentRelease({
   path: { agent_id: agent.id },
 });
+console.log(promoted.version); // 4
 console.log(promoted.active_release); // null
 console.log(promoted.instructions); // version 2's prompt, not the version 3 draft
 ```
@@ -533,7 +546,7 @@ curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$AGENT_ID/release/promo
 </TabItem>
 </Tabs>
 
-Both write the winning version's config before clearing the pointer; the version 3 draft stays in history unreleased.
+Both write the winning version's config, here as version 4, before clearing the pointer; the version 3 draft stays in history unreleased.
 
 Ending a rollout that is not running is a conflict:
 
@@ -570,16 +583,19 @@ curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$AGENT_ID/release/abort
 
 ## Step 9 — Roll back by restoring a version
 
-`restore-agent-version` copies an archived config onto the agent as a new version; history stays append-only and undoing a restore is another restore.
+`restore-agent-version` copies an archived config onto the agent as a new version, here version 5; history stays append-only and undoing a restore is another restore.
 
 <Tabs groupId="client">
 <TabItem value="cli" label="CLI" default>
 
 ```bash
 naturali-engine restore-agent-version --agent-id "$AGENT_ID" --version 1 \
-  | jq '{version, instructions}'
+  | jq -e '{version, instructions}
+    | select(.version == 5 and (.instructions | test("formal support assistant")))'
 
 naturali-engine list-agent-versions --agent-id "$AGENT_ID" | jq '.data | map({version: .version, label: .label})'
+
+naturali-engine list-agent-versions --agent-id "$AGENT_ID" | jq -e '[.data[].version] == [5, 4, 3, 2, 1]'
 ```
 
 </TabItem>
@@ -589,7 +605,8 @@ naturali-engine list-agent-versions --agent-id "$AGENT_ID" | jq '.data | map({ve
 const { data: restored } = await adminNaturaliEngine.agentVersions.restoreAgentVersion({
   path: { agent_id: agent.id, version: 1 },
 });
-console.log(restored.instructions); // the original formal prompt, at a new version
+console.log(restored.version); // 5
+console.log(restored.instructions); // the original formal prompt
 ```
 
 </TabItem>

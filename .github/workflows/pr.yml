@@ -22,6 +22,7 @@ jobs:
       code: ${{ github.event_name == 'merge_group' || steps.filter.outputs.code }}
       knowledge_docs: ${{ steps.filter.outputs.knowledge_docs }}
       server_tests: ${{ steps.filter.outputs.server_tests }}
+      tutorials: ${{ steps.filter.outputs.tutorials }}
       # The jobs a green run of the PR passed on this queue entry's exact tree
       # (`.github/scripts/queueTestGate.mjs`): a heavy job named here skips, any other
       # follows its own condition. The cheap ones always run.
@@ -70,8 +71,9 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           # `code`: any file other than Markdown. The others are the Markdown a
-          # job reads as input; `knowledgeEvalTriggers.test.mjs` and
-          # `serverTestsTriggers.test.mjs` fail on an input outside them.
+          # job reads as input; `knowledgeEvalTriggers.test.mjs`,
+          # `serverTestsTriggers.test.mjs` and `tutorialsTriggers.test.mjs` fail
+          # on an input outside them.
           filters: |
             code:
               - '!**/*.md'
@@ -79,6 +81,8 @@ jobs:
               - 'packages/website/docs/modules/**'
             server_tests:
               - 'packages/website/docs/modules/guardrails.md'
+            tutorials:
+              - 'packages/website/docs/tutorials/**'
 
   docs-lint:
     name: Docs Lint
@@ -229,17 +233,14 @@ jobs:
           restore-keys: |
             jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-
 
-      # `--coverageThreshold={}` disables the gate *per shard*: no shard sees
-      # more than its slice of the source, so every one of them would fail it.
-      # The thresholds are enforced once over the merged coverage, in
-      # `server-coverage`.
+      # No shard sees more than its slice of the source, so the bar is judged
+      # once, over what they all covered, in `server-coverage`.
       - name: Run tests
         run: >
           pnpm --filter @naturali/engine-server exec jest --config tests/unit/jest.config.ts
           --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           --cacheDirectory=${{ runner.temp }}/jest-cache
           --coverageReporters=none
-          --coverageThreshold={}
           --json --outputFile=tests/unit/coverage/test-report.json
         env:
           COVERAGE_DUMP_DIR: ${{ github.workspace }}/packages/server/tests/unit/coverage/dumps
@@ -316,17 +317,8 @@ jobs:
           pattern: coverage-shard-*
           path: coverage-shards
 
-      # The thresholds come from jest.config.ts, never a copy of it.
-      - name: Resolve Jest config
-        working-directory: packages/server
-        run: pnpm exec jest --config tests/unit/jest.config.ts --showConfig > "$RUNNER_TEMP/jest-config.json"
-
-      - name: Enforce coverage thresholds
-        run: >
-          node scripts/mergeCoverage.mjs
-          --config "$RUNNER_TEMP/jest-config.json"
-          --cwd packages/server
-          coverage-shards/*/dumps
+      - name: Enforce the coverage bar
+        run: node .github/scripts/mergeCoverage.mjs coverage-shards/*/dumps
 
   knowledge-eval:
     name: Knowledge Retrieval Eval
@@ -442,7 +434,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Tutorials Tests')"
+    # The run replays the tutorial pages, so a Markdown-only edit to one starts it.
+    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.tutorials == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Tutorials Tests')"
 
     # Each shard brings its own server; `run-tutorials.sh` picks the slice from
     # TUTORIAL_SHARD.

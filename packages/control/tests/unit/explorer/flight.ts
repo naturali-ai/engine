@@ -32,6 +32,11 @@ export const byExecutor = <W extends Flying>(args: {
   return [...started, ...ended];
 };
 
+/** An executor starts only what it ends before the deadline of the action. */
+export const grounded = <W extends Flying>(world: W): W => {
+  return { ...world, flying: [] };
+};
+
 export const areTwoAlive = (
   { flying }: Flying,
   pending: JsonObject | null

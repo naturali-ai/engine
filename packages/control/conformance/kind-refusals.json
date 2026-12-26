@@ -90,7 +90,7 @@
     "kind": "restock",
     "set": {
       "/machine/states/ordered/confirm/tick/0/action": {
-        "order_qty": 1
+        "order_up_to": 1
       }
     },
     "problem": {
@@ -661,7 +661,7 @@
     "kind": "restock",
     "set": {
       "/machine/states/ordered/on/tick/rows/0/action": {
-        "order_qty": 1
+        "order_up_to": 1
       },
       "/machine/states/ordered/on/tick/rows/0/to": "blind"
     },
@@ -1256,13 +1256,13 @@
     "name": "an action that reads what nobody declared",
     "kind": "restock",
     "set": {
-      "/machine/states/normal/on/tick/rows/0/action/order_qty": {
+      "/machine/states/normal/on/tick/rows/0/action/order_up_to": {
         "var": "config.nothing"
       }
     },
     "problem": {
       "code": "bad_path",
-      "at": "/machine/states/normal/on/tick/rows/0/action/order_qty"
+      "at": "/machine/states/normal/on/tick/rows/0/action/order_up_to"
     }
   },
   {

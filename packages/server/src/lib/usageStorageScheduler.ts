@@ -15,10 +15,5 @@ const scheduler = createScheduler({
   sweeps: [runStorageSnapshot],
 });
 
-/**
- * Starts the daily storage-metering snapshot. Called once from `server.ts`;
- * unit tests never import the server entrypoint, so the timer is not created
- * during tests (they call {@link runStorageSnapshot} / `snapshotProjectStorage`
- * directly).
- */
+/** Starts the daily storage-metering snapshot. Called once from `server.ts`. */
 export const startUsageStorageScheduler = scheduler.start;

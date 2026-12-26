@@ -143,6 +143,8 @@ services:
       # Worker-fleet topology: the API tier stays request-only and the
       # standalone `worker` service below owns draining the orchestration queue.
       ORCHESTRATION_WORKER_DISABLED: 'true'
+      # The rehearsal of supervisions waits for many decisions in a row.
+      SUPERVISION_CLOCK_INTERVAL_MS: '500'
       # Registers the `smoke_channel` resource type, whose lifecycle is
       # delegated to the `formation-handler` service above. Read once at boot;
       # a malformed file would fail this container's start, which is the point.

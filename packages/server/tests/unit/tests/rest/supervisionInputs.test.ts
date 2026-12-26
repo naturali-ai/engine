@@ -49,6 +49,7 @@ const kindOf = (args: {
   return {
     ...kind,
     key,
+    version: 1,
     roles: { ...kind.roles, meter },
     inputs: [{ ...input, observation }],
   };

@@ -60,7 +60,7 @@ describe('Supervision kinds', () => {
     const kind = await created(post('/supervision-kinds', body));
     expect(kind).toMatchObject({
       key: 'restock-again',
-      version: 1,
+      version: 2,
       digest: expect.stringMatching(/^sha256:/),
       content,
     });
@@ -123,7 +123,7 @@ describe('Supervision kinds', () => {
         {
           projectId: id,
           key: content.key,
-          version: 1,
+          version: 2,
           content: { ...content, ...change },
           digest: digest({ ...content, ...change }),
           createdAt: new Date(),

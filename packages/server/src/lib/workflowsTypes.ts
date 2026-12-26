@@ -72,6 +72,4 @@ export type WorkflowTransition = {
   fireOn?: FireOnMoment | null;
 };
 
-export const FIRE_ON_MOMENTS = ['unblocked', 'unheld'] as const;
-
-export type FireOnMoment = (typeof FIRE_ON_MOMENTS)[number];
+export type FireOnMoment = 'unblocked' | 'unheld';
