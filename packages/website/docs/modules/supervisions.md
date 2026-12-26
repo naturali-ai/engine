@@ -376,7 +376,7 @@ Each process that looks prints one line a minute to standard output, or one a lo
 | Alarm on | It means |
 | --- | --- |
 | No such line for some minutes, or some looks if they are rarer | Nothing wakes, or the database does not answer. Raise it outside the server, so that it does not stop with it |
-| `failed` above 0 | Supervisions the clock could not decide; standard error names the first ten since the last line, with the reason |
+| `failed` above 0 | Supervisions the clock could not decide, or gave up after a minute without an answer from the database; standard error names the first ten since the last line, with the reason |
 | `most_late_ms` or `waiting` that stays high | What is due is not decided: there is more than the processes decide, or the same ones fail each time. `most_late_ms` is of the 500 looked at |
 | `slowest_ms` above 500 | The search itself is slow |
 

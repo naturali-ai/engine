@@ -876,6 +876,9 @@ describe('the clock of supervisions', () => {
       return rows.length;
     };
 
+    /** How a decision begins. */
+    const LOCK = 'SELECT id FROM supervisions WHERE id =';
+
     beforeEach(async () => {
       connections = await silentConnections();
     });
@@ -883,6 +886,30 @@ describe('the clock of supervisions', () => {
     afterEach(async () => {
       await connections.close();
       await unanswered;
+    });
+
+    test('is given up, and what was due is decided', async () => {
+      const all = [await atRest(), await atRest()];
+      for (const { subject } of all) await level(subject, 1);
+      const err = jest.spyOn(console, 'error').mockReturnValue();
+      jest.useFakeTimers({ advanceTimers: true });
+      try {
+        const silent = connections.silenceNext(LOCK);
+        await wakeDueSupervisions();
+        await silent;
+        jest.advanceTimersByTime(60_000);
+        await quiet();
+        expect(err).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(err.mock.calls[0])).toContain(
+          'timed out after 60000ms'
+        );
+      } finally {
+        jest.useRealTimers();
+        err.mockRestore();
+      }
+      for (const { id } of all) {
+        expect(await read(id)).toMatchObject({ state: 'ordered' });
+      }
     });
 
     const stop = () => {

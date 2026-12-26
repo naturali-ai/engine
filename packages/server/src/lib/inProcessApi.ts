@@ -8,6 +8,7 @@ import { DomainError } from '../errors';
 import { runWithCallerSignal } from './callerSignal';
 import type { ParentToolCall } from './generationProgress';
 import { attachWork } from './inProcessAuthority';
+import { withTimeout } from './withTimeout';
 import { type WorkAuthority, workAuthorityMissing } from './workAuthority';
 
 const log = createDebug('naturali-engine:inprocess');
@@ -32,25 +33,10 @@ export const withCallTimeout = async <T>(args: {
   ms: number;
   label: string;
 }): Promise<T> => {
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    return await Promise.race([
-      args.promise,
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => {
-          reject(
-            new Error(`${args.label} timed out after ${args.ms}ms`, {
-              cause: 'NATURALI_ENGINE_TOOL_CALL_TIMEOUT_MS',
-            })
-          );
-        }, args.ms);
-      }),
-    ]);
-  } finally {
-    // Without this the losing timer keeps the event loop alive for the full
-    // timeout after every successful call.
-    if (timer) clearTimeout(timer);
-  }
+  return withTimeout({
+    ...args,
+    cause: 'NATURALI_ENGINE_TOOL_CALL_TIMEOUT_MS',
+  });
 };
 
 export type InProcessApiResponse = {

@@ -8,6 +8,7 @@ import { claimDue, type Due, findDue, settleStreams } from './supervisionDue';
 import { wakeSupervision } from './supervisionEvents';
 import { loadSupervision } from './supervisions';
 import { createTurns } from './turns';
+import { withTimeout } from './withTimeout';
 
 /**
  * Wakes what is due. It says only that somebody should look: what is due is
@@ -20,6 +21,9 @@ const log = createDebug('naturali-engine:supervisions');
 const BATCH_LIMIT = 500;
 const WAKES_PER_PROJECT = 4;
 const SIGNAL_EVERY_MS = 60_000;
+
+/** By then an answer may never come: a connection can end in silence. */
+const GIVEN_UP_AFTER_MS = 60_000;
 
 /** Failures printed between two lines. `failed` counts them all. */
 const PRINTED_FAILURES = 10;
@@ -75,10 +79,19 @@ const reportFailed = (row: Due, error: unknown): void => {
   );
 };
 
+const attempt = async (row: Due) => {
+  const supervision = await loadSupervision(row.public_id);
+  return wakeSupervision({ supervision });
+};
+
 const wake = async (row: Due): Promise<void> => {
   try {
-    const supervision = await loadSupervision(row.public_id);
-    if (await wakeSupervision({ supervision })) since.woken += 1;
+    const answer = await withTimeout({
+      promise: attempt(row),
+      ms: GIVEN_UP_AFTER_MS,
+      label: 'its wake',
+    });
+    if (answer) since.woken += 1;
   } catch (error) {
     if (error instanceof DomainError && PASSES.includes(error.code)) {
       log('wake: id=%s left: %s', row.public_id, error.code);
@@ -121,9 +134,6 @@ export const wakeDueSupervisions = createSweep<Due>({
     });
   },
 });
-
-/** By then its answer may never come: a connection can end in silence. */
-const GIVEN_UP_AFTER_MS = 60_000;
 
 let searchingSince = -Infinity;
 
