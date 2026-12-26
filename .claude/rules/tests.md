@@ -15,8 +15,8 @@ Run only the files you touch; CI runs the full suite as a 4-way shard matrix
 (`server-tests` in `pr.yml`, thresholds merged by `scripts/mergeCoverage.mjs`
 from `tests/unit/jest.config.ts`; pinned by `tests/harness/mergeCoverage.test.mjs`).
 Shards are balanced by `tests/unit/testDurations.json`
-(`tests/unit/durationSequencer.mjs`); when they drift apart, refresh it from a
-green run's `coverage-shard-*` artifacts with
+(`tests/unit/durationSequencer.mjs`); when they drift apart, refresh it from the
+`coverage-shard-*` artifacts of three or more green runs with
 `packages/server/scripts/updateTestDurations.mjs`.
 
 ```bash
