@@ -162,11 +162,9 @@ describe('Supervisions', () => {
   };
 
   const create = (key: string, config: object, token?: string) => {
-    return post(
-      '/supervisions',
-      { project_id: projectId, kind: { key, version: 1 }, config },
-      token
-    );
+    const kind = { key, version: key === 'restock' ? 2 : 1 };
+    const body = { project_id: projectId, kind, config };
+    return post('/supervisions', body, token);
   };
 
   const restock = async () => {
@@ -255,7 +253,7 @@ describe('Supervisions', () => {
       const supervision = await created(create('restock', config));
       expect(supervision).toMatchObject({
         project_id: projectId,
-        kind: { key: 'restock', version: 1 },
+        kind: { key: 'restock', version: 2 },
         subject: config.subject,
         config,
         generation: 0,
@@ -772,7 +770,7 @@ describe('Supervisions', () => {
       const { id, subject } = await restock();
       await level(subject, 1);
       expect((await sendAsHost({ id })).record.action).toEqual({
-        order_qty: 19,
+        order_up_to: 20,
       });
       for (let turn = 0; turn < 3; turn += 1) {
         await level(subject, 1);
@@ -1062,7 +1060,7 @@ describe('Supervisions', () => {
     );
     const body = {
       ...scope,
-      kind: { key: 'restock', version: 1 },
+      kind: { key: 'restock', version: 2 },
       config: restockConfig({ provisioner: bind(adminId) }),
     };
     const { id } = await created(post('/supervisions', body, adminToken));

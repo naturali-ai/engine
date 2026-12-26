@@ -303,6 +303,8 @@ PRINTER_DOC_ID=$(naturali-engine ingest-document \
 naturali-engine get-document-status --document-id "$PRINTER_DOC_ID" \
   | jq '{id: .id, status: .status, chunk_count: .chunk_count}'
 # { "id": "doc_...", "status": "ready", "chunk_count": 1 }
+naturali-engine get-document-status --document-id "$PRINTER_DOC_ID" \
+  | jq -e '(.id | startswith("doc_")) and .status == "ready" and .chunk_count == 1'
 
 ROUTER_DOC_ID=$(naturali-engine ingest-document \
   --project-id "$PROJECT_ID" \
@@ -312,6 +314,8 @@ ROUTER_DOC_ID=$(naturali-engine ingest-document \
 naturali-engine get-document-status --document-id "$ROUTER_DOC_ID" \
   | jq '{id: .id, status: .status, chunk_count: .chunk_count}'
 # { "id": "doc_...", "status": "ready", "chunk_count": 1 }
+naturali-engine get-document-status --document-id "$ROUTER_DOC_ID" \
+  | jq -e '(.id | startswith("doc_")) and .status == "ready" and .chunk_count == 1'
 ```
 
 </TabItem>
@@ -404,6 +408,8 @@ SIZED_DOC_ID=$(naturali-engine ingest-document \
 naturali-engine get-document-status --document-id "$SIZED_DOC_ID" \
   | jq '{id: .id, status: .status, chunk_count: .chunk_count}'
 # { "id": "doc_...", "status": "ready", "chunk_count": 3 }   # multiple windows from one page
+naturali-engine get-document-status --document-id "$SIZED_DOC_ID" \
+  | jq -e '(.id | startswith("doc_")) and .status == "ready" and .chunk_count == 3'
 ```
 
 </TabItem>
@@ -598,13 +604,16 @@ naturali engine embeds the user message, searches `/manuals/`, and injects the t
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine create-agent-generation --wait true \
+GENERATION=$(naturali-engine create-agent-generation --wait true \
   --agent-id "$AGENT_ID" \
-  --messages '[{"role":"user","content":"What is the default admin password for the R200 router?"}]' \
-  | jq '{status: .status, output: .output.content}'
+  --messages '[{"role":"user","content":"What is the default admin password for the R200 router?"}]')
+printf '%s\n' "$GENERATION" | jq '{status: .status, output: .output.content}'
+printf '%s\n' "$GENERATION" | jq -e '.status == "completed"'
 ```
 
 Expected shape (exact wording varies by model):
+
+{/* model-written: the model writes the answer */}
 
 ```json
 {
@@ -814,13 +823,16 @@ tools, which pause with `requires_action`:
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine create-agent-generation --wait true \
+GENERATION=$(naturali-engine create-agent-generation --wait true \
   --agent-id "$TOOL_AGENT_ID" \
-  --messages '[{"role":"user","content":"How many devices can the R200 router support?"}]' \
-  | jq '{status: .status, output: .output.content}'
+  --messages '[{"role":"user","content":"How many devices can the R200 router support?"}]')
+printf '%s\n' "$GENERATION" | jq '{status: .status, output: .output.content}'
+printf '%s\n' "$GENERATION" | jq -e '.status == "completed"'
 ```
 
 Expected shape (exact wording varies by model):
+
+{/* model-written: the model writes the answer */}
 
 ```json
 {

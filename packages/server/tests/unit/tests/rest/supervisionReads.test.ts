@@ -187,7 +187,7 @@ describe('Reading supervisions', () => {
     const { id } = await done(
       post('/supervisions', {
         project_id: projectId,
-        kind: { key: 'restock', version: 1 },
+        kind: { key: 'restock', version: 2 },
         config: {
           subject,
           min: 5,
@@ -634,7 +634,7 @@ describe('Reading supervisions', () => {
       expect(next_cursor).toBeNull();
       expect(first.data[0]).toMatchObject({
         event: { id: null },
-        action: { order_qty: 19 },
+        action: { order_up_to: 20 },
         record: { supervision_id: id },
       });
       for (const after of ['-1', '1.5', 'x', '2147483648']) {

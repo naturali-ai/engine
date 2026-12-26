@@ -318,7 +318,8 @@ SCORER_TOOL_ID=$(naturali-engine create-tool \
   --execute '{"url":"'"$SCORER_URL"'","method":"POST"}' | jq -r '.id')
 
 naturali-engine call-tool --tool-id "$SCORER_TOOL_ID" \
-  --input '{"object":{"category":"refund","refund_amount":60},"item":{"metadata":{"order_total":25}}}'
+  --input '{"object":{"category":"refund","refund_amount":60},"item":{"metadata":{"order_total":25}}}' \
+  | jq -e '{score, passed, reasoning} | select(. == {"score": 0, "passed": false, "reasoning": "Refund 60 against 25 paid."})'
 ```
 
 </TabItem>
@@ -637,7 +638,8 @@ The run's `aggregate_scores.grouping` holds one rollup per `kind`, computed like
 
 ```bash
 naturali-engine get-eval-run --eval-id "$EVAL_ID" --eval-run-id "$BASELINE_RUN_ID" \
-  | jq '.aggregate_scores.grouping | {groups: (.groups | map_values({scored_item_count, pass_rate})), ungrouped_item_count}'
+  | jq '.aggregate_scores.grouping | {groups: (.groups | map_values({scored_item_count, pass_rate})), ungrouped_item_count}' \
+  | jq -e 'select((.groups | map_values(.scored_item_count)) == {"question": 2, "refund": 2} and .ungrouped_item_count == 0)'
 ```
 
 </TabItem>
@@ -665,6 +667,8 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/evals/$EVAL_ID/runs/$BASELINE_RUN_ID" 
 
 </TabItem>
 </Tabs>
+
+{/* model-written: the pass rates follow the agent's answers; the step asserts the counts */}
 
 ```json
 {

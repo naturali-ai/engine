@@ -217,7 +217,7 @@ export const ordered = (): Supervision => {
     now: at(10),
     readings: [level(9, 2)],
   });
-  expect(result.action).toEqual({ order_qty: 18 });
+  expect(result.action).toEqual({ order_up_to: 20 });
   return result.supervision;
 };
 

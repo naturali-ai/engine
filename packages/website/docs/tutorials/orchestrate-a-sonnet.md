@@ -659,9 +659,11 @@ Run the [orchestration](/docs/modules/orchestrations#examples) with a theme. The
 ```bash
 RUN=$(naturali-engine start-orchestration-run \
   --orchestration-id "$ORCHESTRATION_ID" \
-  --input '{"theme":"artificial intelligence"}')
+  --input '{"theme":"artificial intelligence"}' \
+  --wait true)
 
 printf '%s\n' "$RUN" | jq '{status, trace_id, output}'
+printf '%s' "$RUN" | jq -e --arg doc "$POEM_DOC_ID" '.status == "completed" and .output["persist-poem"].id == $doc and (.output["return-poem"].result | type) == "string"'
 RUN_ID=$(printf '%s\n' "$RUN" | jq -r '.id')
 
 echo "\nFinal poem returned by the orchestration:\n"
@@ -670,6 +672,8 @@ echo "\nRUN_ID: $RUN_ID"
 ```
 
 Expected status output:
+
+{/* model-written: the poem text; the step asserts the status and both terminal outputs */}
 
 ```json
 {
@@ -694,6 +698,7 @@ const { data: run } = await adminNaturaliEngine.orchestrations.startOrchestratio
   body: {
     orchestration_id: ORCHESTRATION_ID,
     input: { theme: 'artificial intelligence' },
+    wait: true,
   },
 });
 
@@ -710,7 +715,7 @@ const RUN_ID = run.id;
 RUN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/orchestration-runs" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{\"theme\":\"artificial intelligence\"}}")
+  -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{\"theme\":\"artificial intelligence\"},\"wait\":true}")
 
 printf '%s\n' "$RUN" | jq '{status, trace_id, output}'
 RUN_ID=$(printf '%s\n' "$RUN" | jq -r '.id')

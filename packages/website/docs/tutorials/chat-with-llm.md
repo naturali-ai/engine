@@ -103,7 +103,6 @@ Every resource lives inside a [project](/docs/modules/projects#examples).
 ```bash
 PROJECT_ID=$(naturali-engine create-project --name "LLM Chat Demo" | jq -r '.id')
 echo "PROJECT_ID: $PROJECT_ID"
-# PROJECT_ID: proj_vh9qHLINTdsrAqwK
 ```
 
 </TabItem>
@@ -149,7 +148,6 @@ AI_PROVIDER_ID=$(naturali-engine create-ai-provider \
   --provider "ollama" \
   --default-model "qwen2.5:0.5b" | jq -r '.id')
 echo "AI_PROVIDER_ID: $AI_PROVIDER_ID"
-# AI_PROVIDER_ID: aip_8BTcGUvXnehCCQKs
 ```
 
 </TabItem>
@@ -203,7 +201,6 @@ AGENT_ID=$(naturali-engine create-agent \
   --instructions "You are a concise assistant running on a local Ollama model. Keep answers short (max 20 words), clear, and practical." \
   | jq -r '.id')
 echo "AGENT_ID: $AGENT_ID"
-# AGENT_ID: agent_KO5nAMmsSOVBWLlN
 ```
 
 </TabItem>
@@ -257,7 +254,6 @@ SESSION_RESP=$(naturali-engine create-session \
 SESSION_ID=$(printf '%s' "$SESSION_RESP" | jq -r '.id')
 CONV_ID=$(printf '%s' "$SESSION_RESP" | jq -r '.conversation_id')
 echo "SESSION_ID: $SESSION_ID"
-# SESSION_ID: sess_N0oEzsx3ayvgKwy3
 ```
 
 </TabItem>
@@ -304,10 +300,13 @@ With `auto_generate`, `add-session-message` generates immediately and returns th
 ```bash
 naturali-engine add-session-message \
   --session-id "$SESSION_ID" \
-  --message "What is the capital of France?"
+  --message "What is the capital of France?" \
+  | jq -e 'select(.status == "completed" and .message.role == "assistant")'
 ```
 
 Example output:
+
+{/* model-written: the reply content is the model's */}
 
 ```json
 {
@@ -379,7 +378,14 @@ naturali-engine add-session-message \
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const { data: reply2, error: err2 } =
+const { error: autoErr } = await adminNaturaliEngine.sessions.updateSession({
+  path: { session_id: SESSION_ID },
+  body: { auto_generate: false },
+});
+
+if (autoErr) throw new Error(JSON.stringify(autoErr));
+
+const { data: saved, error: err2 } =
   await adminNaturaliEngine.sessions.addSessionMessage({
     path: { session_id: SESSION_ID },
     body: {
@@ -388,8 +394,8 @@ const { data: reply2, error: err2 } =
   });
 
 if (err2) throw new Error(JSON.stringify(err2));
-console.log(reply2.status);
-// "pending"
+console.log(saved);
+// { role: 'user', content: 'In one short sentence, what is the population of Paris?', document_id: 'doc_…' }
 ```
 
 </TabItem>
@@ -420,17 +426,19 @@ Messages are persisted on the underlying [Conversation](/docs/modules/conversati
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine list-conversation-messages \
-  --conversation-id "$CONV_ID" | jq '.data[] | {role, content}'
+MESSAGES=$(naturali-engine list-conversation-messages --conversation-id "$CONV_ID")
+printf '%s' "$MESSAGES" | jq '.data[] | {role, content}'
+printf '%s' "$MESSAGES" | jq -e '[.data[].role] == ["user", "assistant", "user"]'
 ```
 
 Example output:
 
+{/* model-written: the assistant content is the model's */}
+
 ```json
 { "role": "user",      "content": "What is the capital of France?" }
 { "role": "assistant", "content": "The capital of France is Paris." }
-{ "role": "user",      "content": "What is the population of that city?" }
-{ "role": "assistant", "content": "The population of Paris … approximately 2.1 million …" }
+{ "role": "user",      "content": "In one short sentence, what is the population of Paris?" }
 ```
 
 </TabItem>
@@ -592,7 +600,8 @@ naturali-engine add-session-message \
   --message "Give me 1 concise fact about Sao Paulo."
 
 naturali-engine generate-session-response \
-  --session-id "$SESSION_ID"
+  --session-id "$SESSION_ID" \
+  | jq -e --arg sid "$SESSION_ID" 'select(.status == "accepted" and .session_id == $sid)'
 ```
 
 Expected immediate response (accepted):

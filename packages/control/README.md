@@ -117,6 +117,20 @@ hold to it every kind that the table has after `four-eyes`, each with defects pl
 rules, but `timed-ticket`: the explorer refuses a rule that reads `observed_at`,
 as its rows do, so that one answers the 216 cases of a truth table.
 
+`conformance/paths` holds, for `restock` and `evolution-line`, a path to each decision
+that the worlds of its tests reach, but to `stopped`, with the kind and the config it holds
+for. A host that repeats each step and finds the same `reason`, `state` and `pending` action
+decides as the core does. The model counts seconds: a host may make each last longer, if it
+stretches the times of the kind and of the config alike. After a change that is meant,
+`UPDATE_PATHS=1 pnpm test` writes them again.
+
+Neither `validateKind` nor an exploration proves that an action is safe to do late: its
+writer sees to that. Let the action say the state to reach, and not the change to make,
+whenever the target can compare. `restock` asks to order up to a level, and whoever orders
+counts what is there and what is on its way, so an order still to arrive, or stock that
+came back, makes the next one smaller. An action that can only be a change is confirmed by
+its cause, never by the state it leaves: anything else may have led there.
+
 A `config` or `input` schema uses these keywords of JSON Schema 2020-12:
 `type`, `title`, `description`, `enum`, `const`, `properties`, `required`,
 `additionalProperties` (a boolean), `items`, `minItems`, `maxItems`,

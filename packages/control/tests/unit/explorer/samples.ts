@@ -8,7 +8,7 @@ import {
   RESTOCK_CONFIG,
 } from '../fixtures/kinds';
 import { changeWorld } from './change';
-import { stockWorld } from './stock';
+import { hastyWorld, stockWorld } from './stock';
 
 export type Edit = { set?: Record<string, JsonValue>; remove?: string[] };
 
@@ -62,6 +62,13 @@ const SHORT = { lead_time: 2, max_silence: 2, max_age: 3 };
 
 export const restock = (edit?: Edit) => {
   return { ...shelf({ ...SHORT, edit }), world: stockWorld(SHELF) };
+};
+
+/** The same shelf, where people err and stock comes back. */
+export const hastyRestock = (args: { edit?: Edit; returns?: number } = {}) => {
+  const { edit, returns = 1 } = args;
+  const world = hastyWorld({ ...SHELF, returns });
+  return { ...shelf({ ...SHORT, edit }), world };
 };
 
 const PEOPLE = {

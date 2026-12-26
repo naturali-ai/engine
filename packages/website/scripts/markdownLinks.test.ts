@@ -80,3 +80,14 @@ test('the rewrite leaves the check nothing to report', () => {
   assert.deepEqual(absoluteMarkdownLinksInBuild({ outDir }), { rewritten: 3 });
   assert.deepEqual(markdownLinkProblems({ outDir }), []);
 });
+
+test('the Markdown copies link a file of a package at the release', () => {
+  const file = 'https://github.com/naturali-ai/engine/tree/main/packages/a';
+  const outDir = buildWith({ 'llms-full.txt': `[a](${file})` });
+
+  absoluteMarkdownLinksInBuild({ outDir });
+  assert.doesNotMatch(
+    fs.readFileSync(path.join(outDir, 'llms-full.txt'), 'utf-8'),
+    /\/main\//
+  );
+});

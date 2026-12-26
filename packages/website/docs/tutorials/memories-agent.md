@@ -1177,7 +1177,9 @@ naturali-engine create-memory \
   --content "Alice's account manager is Priya" \
   --source_type conversation \
   --source_id "$CONVERSATION_ID" \
-  | jq '{content, source_type, source_id}'
+  | jq '{content, source_type, source_id}' \
+  | jq -e --arg conv "$CONVERSATION_ID" --arg content "Alice's account manager is Priya" \
+    'select(. == {content: $content, source_type: "conversation", source_id: $conv})'
 ```
 
 ```json

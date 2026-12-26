@@ -623,6 +623,11 @@ SUMMARY='{status, route: .state.nodes.decide.answers_by_name.route.choice, resul
 echo "$SMALL_RUN" | jq -c "$SUMMARY"
 echo "$LARGE_RUN" | jq -c "$SUMMARY"
 echo "$GOLD_RUN" | jq -c "$SUMMARY"
+jq -e -n --argjson s "$SMALL_RUN" --argjson l "$LARGE_RUN" --argjson g "$GOLD_RUN" \
+  '[$s, $l, $g] | map({status, route: .state.nodes.decide.answers_by_name.route.choice, result: .state.result})
+   == [{"status":"completed","route":"approve","result":"PAID 30"},
+       {"status":"completed","route":"review","result":"REVIEW 400"},
+       {"status":"completed","route":"approve","result":"PAID 400"}]'
 ```
 
 Expected output:
@@ -682,8 +687,10 @@ Every run's `decide` artifact carries the decision's `id`; the decision is its o
 ```bash
 DECISION_ID=$(echo "$LARGE_RUN" | jq -r '.state.nodes.decide.id')
 
-naturali-engine get-decision --decision-id "$DECISION_ID" \
-  | jq '{status, decider_id, decider_version, answers}'
+DECISION=$(naturali-engine get-decision --decision-id "$DECISION_ID")
+echo "$DECISION" | jq '{status, decider_id, decider_version, answers}'
+printf '%s' "$DECISION" | jq -e --arg d "$DECIDER_ID" \
+  '.status == "completed" and .decider_id == $d and .decider_version == 1 and [.answers[] | {type, name, choice}] == [{"type":"choice","name":"route","choice":"review"}]'
 ```
 
 Expected output:

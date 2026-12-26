@@ -360,10 +360,12 @@ DECISION=$(naturali-engine create-decision \
   --metadata '{"ticket_id": "ZD-1042"}' \
   --wait true)
 echo "$DECISION" | jq '{status, decider_version, answers}'
-test "$(echo "$DECISION" | jq -r '.status')" = "completed"
+printf '%s' "$DECISION" | jq -e '.status == "completed" and .decider_version == 1 and [.answers[] | [.type, .name]] == [["predicate", "refund_request"], ["choice", "department"], ["score", "urgency"]]'
 ```
 
 Expected output against the mock (OpenAI's own figures vary):
+
+{/* model-written: OpenAI's figures; the step asserts status, version and question order */}
 
 ```json
 {
@@ -446,9 +448,12 @@ echo "$DECISION" | jq '{
   department: .answers_by_name.department.choice,
   urgency: .answers_by_name.urgency.score
 }'
+printf '%s' "$DECISION" | jq -e '.answers_by_name | (.refund_request.probability | type) == "number" and (.department.choice | IN("billing", "technical", "shipping")) and (.urgency.score | type) == "number"'
 ```
 
 Expected output against the mock:
+
+{/* model-written: OpenAI's answers; the step asserts their names and shapes */}
 
 ```json
 { "refund": true, "department": "billing", "urgency": 1 }
@@ -499,10 +504,12 @@ INLINE=$(naturali-engine create-inline-decision \
   --input "Thanks for the quick help!" \
   --wait true)
 echo "$INLINE" | jq '{status, decider_id, answers}'
-test "$(echo "$INLINE" | jq -r '.status')" = "completed"
+printf '%s' "$INLINE" | jq -e '.status == "completed" and .decider_id == null and [.answers[] | [.type, .name]] == [["predicate", "abusive"]]'
 ```
 
 Expected output against the mock:
+
+{/* model-written: OpenAI's probability; the step asserts status and the question */}
 
 ```json
 {

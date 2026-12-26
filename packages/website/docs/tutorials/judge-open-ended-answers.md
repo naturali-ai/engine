@@ -298,7 +298,7 @@ Slots fill in one pass: a value containing `{{output}}` is never re-expanded, an
 RUN_ID=$(naturali-engine start-eval-run --eval-id "$EVAL_ID" --wait true | jq -r '.id')
 
 naturali-engine get-eval-run --eval-id "$EVAL_ID" --eval-run-id "$RUN_ID" \
-  | jq '{status, verdict, completed_count, errored_count, aggregate_scores}'
+  | jq -e '{status, verdict, completed_count, errored_count, aggregate_scores} | select(.status == "completed")'
 
 naturali-engine list-eval-results --eval-id "$EVAL_ID" --eval-run-id "$RUN_ID" \
   | jq '.data | map({output, error, scores})'
@@ -340,6 +340,8 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/evals/$EVAL_ID/runs/$RUN_ID/results" \
 
 A judged item (the score gates; `reasoning` is stored for audit):
 
+{/* model-written: the agent's draft and the judge's score and reasoning */}
+
 ```json
 {
   "output": "I am sorry your package arrived damaged. Send us a photo and we will ship a replacement right away.",
@@ -356,9 +358,9 @@ A judged item (the score gates; `reasoning` is stored for audit):
 }
 ```
 
-:::note[A small judge model may not answer in JSON]
+:::note[An ungraded answer is an error, never a 0]
 
-The judge must reply with a JSON object carrying a numeric `score` between 0 and 1. `qwen2.5:0.5b` often ignores that, so items come back with `error` set and no `scores`. An ungraded answer is an error, never a 0; an out-of-range score is rejected, not clamped. Errored items are excluded from `aggregate_scores` and counted in `errored_count`. Use a real judge model ([Connect Third-Party LLMs](/docs/tutorials/connect-third-party-llms)) for a suite you gate on.
+The judge's reply is constrained to a JSON object with a numeric `score` and a `reasoning` string, through the provider's structured output. A provider that ignores the constraint can still answer in prose: that item comes back with `error` set and no `scores`. An out-of-range score is rejected, not clamped. Errored items are excluded from `aggregate_scores` and counted in `errored_count`. Calibrate the judge (Step 5) before you gate on it; [Connect Third-Party LLMs](/docs/tutorials/connect-third-party-llms) pins another judge model.
 
 :::
 
@@ -386,7 +388,7 @@ naturali-engine label-eval-result --eval-id "$EVAL_ID" --eval-run-id "$RUN_ID" \
   --note "Apologizes without resolving anything." | jq '.human_label | {passed, note}'
 
 naturali-engine get-eval-run-calibration --eval-id "$EVAL_ID" --eval-run-id "$RUN_ID" \
-  | jq '{labeled_count, scorers}'
+  | jq -e '{labeled_count, scorers} | select(.labeled_count == 2)'
 ```
 
 </TabItem>
@@ -440,6 +442,8 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/evals/$EVAL_ID/runs/$RUN_ID/calibratio
 
 </TabItem>
 </Tabs>
+
+{/* model-written: the judge's agreement follows the scores it writes */}
 
 ```json
 {
@@ -553,7 +557,8 @@ BACKLOG_EVAL_ID=$(naturali-engine create-formation --project-id "$PROJECT_ID" \
 DOOMED_RUN_ID=$(naturali-engine start-eval-run --eval-id "$BACKLOG_EVAL_ID" --wait false | jq -r '.id')
 
 naturali-engine cancel-eval-run --eval-id "$BACKLOG_EVAL_ID" --eval-run-id "$DOOMED_RUN_ID" \
-  | jq '{status, item_count, completed_count, errored_count, aggregate_scores, verdict}'
+  | jq -e '{status, item_count, completed_count, errored_count, aggregate_scores, verdict}
+    | select(.status == "cancelled" and .item_count == 300 and .aggregate_scores == null and .verdict == null)'
 ```
 
 </TabItem>

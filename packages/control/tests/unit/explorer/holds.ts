@@ -3,17 +3,19 @@ import type { Kind } from 'src/index';
 import { accepted } from '../fixtures/kinds';
 import { explore } from './explore';
 import { walkBoth } from './lockstep';
-import type { Exploring } from './model';
+import type { Exploring, Verdict } from './model';
+import { expectPublished } from './published';
 import type { Edit } from './samples';
 
 /** A world, with the kind as it is or with a defect planted. */
 export type Worlds<W> = Record<string, (edit?: Edit) => Exploring<W>>;
 
-const reachedIn = <W>(exploring: Exploring<W>): string[] => {
-  const { broken, reasons } = explore(exploring);
+const reachedIn = <W>(exploring: Exploring<W>): Verdict => {
+  const verdict = explore(exploring);
+  const { broken } = verdict;
   expect(broken).toBeNull();
   walkBoth(exploring, 1);
-  return reasons;
+  return verdict;
 };
 
 /**
@@ -27,11 +29,14 @@ export const describeKind = <W>(args: {
   spare: string[];
   /** What only a person may send. */
   people: string[];
+  /** Whether a host repeats a path to each decision. */
+  isPublished?: boolean;
   /** The defect, its world, and what is found there. */
   defects: [name: string, world: string, edit: Edit, what: string][];
 }): void => {
-  const { kind, worlds, spare, people, defects } = args;
+  const { kind, worlds, spare, people, defects, isPublished } = args;
   const reached = new Set<string>();
+  const explored: Parameters<typeof expectPublished>[0] = [];
 
   test('is a kind', () => {
     accepted(JSON.parse(JSON.stringify(kind)));
@@ -49,7 +54,10 @@ export const describeKind = <W>(args: {
   test.each(Object.keys(worlds))(
     'holds with %s',
     (name) => {
-      for (const reason of reachedIn(worlds[name]())) reached.add(reason);
+      const exploring = worlds[name]();
+      const { reasons, paths } = reachedIn(exploring);
+      for (const reason of reasons) reached.add(reason);
+      explored.push({ exploring, paths });
     },
     300_000
   );
@@ -60,6 +68,12 @@ export const describeKind = <W>(args: {
     });
     expect(unreached.sort()).toEqual(spare);
   });
+
+  if (isPublished) {
+    test('publishes a path to each decision', () => {
+      expectPublished(explored);
+    });
+  }
 
   test.each(defects)(
     'finds a planted defect: %s',

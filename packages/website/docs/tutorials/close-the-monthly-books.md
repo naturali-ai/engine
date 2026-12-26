@@ -317,7 +317,7 @@ CLOSE_EDGES='[
 ]'
 
 naturali-engine validate-orchestration --nodes "$CLOSE_NODES" --edges "$CLOSE_EDGES" \
-  | jq '{valid, problems, warnings}'
+  | jq -e '{valid, problems, warnings} | select(.valid == true and .problems == [] and .warnings == [])'
 
 CLOSE_ORCH_ID=$(naturali-engine create-orchestration \
   --project-id "$PROJECT_ID" \
@@ -1046,7 +1046,8 @@ naturali-engine transition-task --task-id "$TASK_ID" --transition start_reconcil
 naturali-engine update-task --task-id "$TASK_ID" \
   --payload '{"total_variance": '"$EXCEPTION_VARIANCE"', "reconciled": false}' | jq '{payload}'
 
-naturali-engine transition-task --task-id "$TASK_ID" --transition submit_for_review | jq '{state, status}'
+naturali-engine transition-task --task-id "$TASK_ID" --transition submit_for_review \
+  | jq -e '{state, status} | select(.state == "controller_review" and .status == "open")'
 ```
 
 Expected output from the last command:
@@ -1228,7 +1229,8 @@ echo "CLOSE_DECISION_ID: $CLOSE_DECISION_ID"
 naturali-engine answer-decision --decision-id "$CLOSE_DECISION_ID" \
   --answers '[{"name":"approval","approved":true}]' | jq '{status, answered_by}'
 
-naturali-engine get-task --task-id "$TASK_ID" | jq '{state, status}'
+naturali-engine get-task --task-id "$TASK_ID" \
+  | jq -e '{state, status} | select(.state == "closed" and .status == "closed")'
 ```
 
 Expected output from the last command — entering a `terminal` state closes the

@@ -444,7 +444,8 @@ An ordinary canary release ([Agents — Staged Rollout](/docs/modules/agents#sta
 ```bash
 naturali-engine set-agent-release --agent-id "$AGENT_ID" \
   --stable-version 1 --canary-version 2 --canary-percent 20 \
-  --promotion-gate "$EVAL_ID" | jq '{active_release}'
+  --promotion-gate "$EVAL_ID" | jq '{active_release}' \
+  | jq -e --arg gate "$EVAL_ID" 'select((.active_release | {stable_version, canary_version, canary_percent, promotion_gate}) == {"stable_version": 1, "canary_version": 2, "canary_percent": 20, "promotion_gate": $gate})'
 ```
 
 </TabItem>
@@ -599,7 +600,8 @@ printf '%s' "$CANARY_RUN" | jq '{id, agent_version, status, verdict}'
 
 naturali-engine promote-agent-release --agent-id "$AGENT_ID" | jq '{version, active_release, instructions}'
 
-naturali-engine list-agent-versions --agent-id "$AGENT_ID" | jq '.data | map({version, eval_run_id})'
+naturali-engine list-agent-versions --agent-id "$AGENT_ID" | jq '.data | map({version, eval_run_id})' \
+  | jq -e --arg run "$(printf '%s' "$CANARY_RUN" | jq -r '.id')" 'select(. == [{"version": 2, "eval_run_id": $run}, {"version": 1, "eval_run_id": null}])'
 
 naturali-engine list-agent-version-promotion-claims --agent-id "$AGENT_ID" --version 2 | jq '.data | map({eval_id, verdict, statement: .claim.statement})'
 ```

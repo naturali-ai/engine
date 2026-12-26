@@ -1,0 +1,3850 @@
+{
+  "kind": {
+    "format": "kind/1",
+    "key": "evolution-line",
+    "version": 1,
+    "evaluator": "control/1",
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subject",
+        "base",
+        "debt",
+        "checks",
+        "reduce_every",
+        "limit",
+        "evidence_within",
+        "integrate_within",
+        "roles"
+      ],
+      "properties": {
+        "subject": {
+          "type": "string",
+          "minLength": 1
+        },
+        "base": {
+          "type": "string",
+          "minLength": 1
+        },
+        "debt": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64
+        },
+        "reduce_every": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "evidence_within": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "integrate_within": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "roles": {
+          "type": "object",
+          "required": [
+            "author",
+            "owner",
+            "ci",
+            "analyser",
+            "reader",
+            "integrator",
+            "provisioner"
+          ]
+        }
+      }
+    },
+    "roles": {
+      "author": {
+        "class": "actor",
+        "events": ["check"],
+        "principal_kind": ["agent", "human"]
+      },
+      "owner": {
+        "class": "actor",
+        "events": ["resolve", "settle"],
+        "principal_kind": ["human"]
+      },
+      "ci": {
+        "class": "observer",
+        "principal_kind": ["service"]
+      },
+      "analyser": {
+        "class": "observer",
+        "principal_kind": ["service"]
+      },
+      "reader": {
+        "class": "observer",
+        "principal_kind": ["service"]
+      },
+      "integrator": {
+        "class": "executor"
+      },
+      "provisioner": {
+        "class": "provisioner"
+      }
+    },
+    "events": {
+      "tick": {
+        "class": "clock"
+      },
+      "check": {
+        "class": "actor",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["revision"],
+          "properties": {
+            "revision": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "resolve": {
+        "class": "actor",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["adopt", "note"],
+          "properties": {
+            "adopt": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "settle": {
+        "class": "actor",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["outcome", "note"],
+          "properties": {
+            "outcome": {
+              "enum": ["done", "cancelled"]
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "statuses": ["OK", "WAIT", "READY", "REPAIR", "REDUCE", "REVIEW"],
+    "reasons": {
+      "idle": "No change is being judged",
+      "judging": "The change waits for its evidence",
+      "replaced": "The author sent another revision",
+      "taught": "The report makes a check due from now on",
+      "awaiting_evidence": "A report has not arrived",
+      "diverged": "The reference is at a revision this supervision did not accept",
+      "inconclusive": "A required check has no result",
+      "repair": "A check failed, required or not, or a forbidden import is new",
+      "returned": "The author may send another revision",
+      "reduce": "An inherited import must go before another change",
+      "attempts_exhausted": "The author used every attempt",
+      "no_evidence": "The evidence did not arrive in time",
+      "authorized": "The change may enter",
+      "awaiting_reference": "The reference has not moved",
+      "already_integrated": "This revision is the base already",
+      "integrated": "The reference is at this revision",
+      "accepted": "This revision is the base of the next change",
+      "unconfirmed": "The integration was not observed in time",
+      "in_review": "A person has not decided",
+      "settled": "A person says how the integration ended",
+      "resolved": "A person ended the review",
+      "adopted": "A person accepts the revision of the reference",
+      "busy": "Another change is on its way",
+      "nothing_to_resolve": "Nothing waits for a review",
+      "nothing_to_settle": "No integration waits for a person"
+    },
+    "inputs": [
+      {
+        "name": "report",
+        "observation": {
+          "subject": {
+            "var": "config.subject"
+          },
+          "name": "ci.report",
+          "revision": {
+            "var": "memory.candidate"
+          }
+        },
+        "observer": "ci",
+        "after": "supervision_opened",
+        "pick": "latest"
+      },
+      {
+        "name": "imports",
+        "observation": {
+          "subject": {
+            "var": "config.subject"
+          },
+          "name": "arch.imports",
+          "revision": {
+            "var": "memory.candidate"
+          }
+        },
+        "observer": "analyser",
+        "after": "supervision_opened",
+        "pick": "latest"
+      },
+      {
+        "name": "reference",
+        "observation": {
+          "subject": {
+            "var": "config.subject"
+          },
+          "name": "git.ref"
+        },
+        "observer": "reader",
+        "after": "supervision_opened",
+        "pick": "latest"
+      },
+      {
+        "name": "landed",
+        "observation": {
+          "subject": {
+            "var": "config.subject"
+          },
+          "name": "git.ref"
+        },
+        "observer": "reader",
+        "after": "last_action",
+        "pick": "latest"
+      }
+    ],
+    "memory": {
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "candidate",
+          "base",
+          "obligations",
+          "debt",
+          "since",
+          "next_debt",
+          "next_since",
+          "attempts"
+        ],
+        "properties": {
+          "candidate": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "obligations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64
+          },
+          "debt": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64
+          },
+          "since": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "next_debt": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64
+          },
+          "next_since": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "initial": {
+        "candidate": "",
+        "base": "",
+        "obligations": [],
+        "debt": [],
+        "since": 0,
+        "next_debt": [],
+        "next_since": 0,
+        "attempts": 0
+      },
+      "max_bytes": 4096
+    },
+    "machine": {
+      "initial": "idle",
+      "states": {
+        "idle": {
+          "on": {
+            "check": {
+              "rows": [
+                {
+                  "id": "judging",
+                  "when": true,
+                  "status": "WAIT",
+                  "reason": "judging",
+                  "to": "judging",
+                  "set": {
+                    "candidate": {
+                      "var": "event.input.revision"
+                    }
+                  }
+                }
+              ]
+            },
+            "tick": {
+              "needs": [],
+              "rows": [
+                {
+                  "id": "idle",
+                  "when": true,
+                  "status": "OK",
+                  "reason": "idle"
+                }
+              ]
+            }
+          }
+        },
+        "late": {
+          "on": {
+            "tick": {
+              "needs": [],
+              "rows": [
+                {
+                  "id": "taught",
+                  "when": {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.report.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        "!": [
+                          {
+                            "is_null": [
+                              {
+                                "var": "inputs.report.value.promote"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "status": "REVIEW",
+                  "reason": "no_evidence",
+                  "to": "review",
+                  "set": {
+                    "obligations": {
+                      "set_union": [
+                        {
+                          "var": "memory.obligations"
+                        },
+                        {
+                          "var": "inputs.report.value.promote"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "without",
+                  "when": true,
+                  "status": "REVIEW",
+                  "reason": "no_evidence",
+                  "to": "review"
+                }
+              ]
+            }
+          }
+        },
+        "judging": {
+          "timeout": {
+            "after": {
+              "var": "config.evidence_within"
+            },
+            "status": "REVIEW",
+            "reason": "no_evidence",
+            "to": "late"
+          },
+          "on": {
+            "check": {
+              "rows": [
+                {
+                  "id": "taught",
+                  "when": {
+                    "==": [
+                      {
+                        "var": "inputs.report.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  "status": "WAIT",
+                  "reason": "replaced",
+                  "set": {
+                    "candidate": {
+                      "var": "event.input.revision"
+                    },
+                    "obligations": {
+                      "set_union": [
+                        {
+                          "var": "memory.obligations"
+                        },
+                        {
+                          "var": "inputs.report.value.promote"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "replaced",
+                  "when": true,
+                  "status": "WAIT",
+                  "reason": "replaced",
+                  "set": {
+                    "candidate": {
+                      "var": "event.input.revision"
+                    }
+                  }
+                }
+              ]
+            },
+            "tick": {
+              "needs": [],
+              "rows": [
+                {
+                  "id": "taught",
+                  "when": {
+                    "and": [
+                      {
+                        "==": [
+                          {
+                            "var": "inputs.report.status"
+                          },
+                          "ok"
+                        ]
+                      },
+                      {
+                        ">": [
+                          {
+                            "len": [
+                              {
+                                "set_difference": [
+                                  {
+                                    "var": "inputs.report.value.promote"
+                                  },
+                                  {
+                                    "var": "memory.obligations"
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  "status": "WAIT",
+                  "reason": "taught",
+                  "set": {
+                    "obligations": {
+                      "set_union": [
+                        {
+                          "var": "memory.obligations"
+                        },
+                        {
+                          "var": "inputs.report.value.promote"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "awaiting",
+                  "when": {
+                    "!": [
+                      {
+                        "and": [
+                          {
+                            "==": [
+                              {
+                                "var": "inputs.report.status"
+                              },
+                              "ok"
+                            ]
+                          },
+                          {
+                            "==": [
+                              {
+                                "var": "inputs.imports.status"
+                              },
+                              "ok"
+                            ]
+                          },
+                          {
+                            "==": [
+                              {
+                                "var": "inputs.reference.status"
+                              },
+                              "ok"
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "status": "WAIT",
+                  "reason": "awaiting_evidence"
+                },
+                {
+                  "id": "diverged",
+                  "when": {
+                    "!=": [
+                      {
+                        "var": "inputs.reference.value.revision"
+                      },
+                      {
+                        "if": [
+                          {
+                            "==": [
+                              {
+                                "var": "memory.base"
+                              },
+                              ""
+                            ]
+                          },
+                          {
+                            "var": "config.base"
+                          },
+                          {
+                            "var": "memory.base"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "status": "REVIEW",
+                  "reason": "diverged",
+                  "to": "review"
+                },
+                {
+                  "id": "already",
+                  "when": {
+                    "==": [
+                      {
+                        "var": "memory.candidate"
+                      },
+                      {
+                        "if": [
+                          {
+                            "==": [
+                              {
+                                "var": "memory.base"
+                              },
+                              ""
+                            ]
+                          },
+                          {
+                            "var": "config.base"
+                          },
+                          {
+                            "var": "memory.base"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "status": "OK",
+                  "reason": "already_integrated",
+                  "to": "idle"
+                },
+                {
+                  "id": "inconclusive",
+                  "when": {
+                    ">": [
+                      {
+                        "len": [
+                          {
+                            "set_difference": [
+                              {
+                                "set_union": [
+                                  {
+                                    "var": "config.checks"
+                                  },
+                                  {
+                                    "var": "memory.obligations"
+                                  }
+                                ]
+                              },
+                              {
+                                "set_union": [
+                                  {
+                                    "var": "inputs.report.value.passed"
+                                  },
+                                  {
+                                    "var": "inputs.report.value.failed"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      0
+                    ]
+                  },
+                  "status": "REVIEW",
+                  "reason": "inconclusive",
+                  "to": "review"
+                },
+                {
+                  "id": "repair",
+                  "when": {
+                    "or": [
+                      {
+                        ">": [
+                          {
+                            "len": [
+                              {
+                                "var": "inputs.report.value.failed"
+                              }
+                            ]
+                          },
+                          0
+                        ]
+                      },
+                      {
+                        ">": [
+                          {
+                            "len": [
+                              {
+                                "set_difference": [
+                                  {
+                                    "var": "inputs.imports.value.forbidden"
+                                  },
+                                  {
+                                    "if": [
+                                      {
+                                        "==": [
+                                          {
+                                            "var": "memory.base"
+                                          },
+                                          ""
+                                        ]
+                                      },
+                                      {
+                                        "var": "config.debt"
+                                      },
+                                      {
+                                        "var": "memory.debt"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  "status": "REPAIR",
+                  "reason": "repair",
+                  "to": "returned",
+                  "set": {
+                    "attempts": {
+                      "+": [
+                        {
+                          "var": "memory.attempts"
+                        },
+                        1
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "reduce",
+                  "when": {
+                    "and": [
+                      {
+                        ">": [
+                          {
+                            "var": "config.reduce_every"
+                          },
+                          0
+                        ]
+                      },
+                      {
+                        ">=": [
+                          {
+                            "if": [
+                              {
+                                "or": [
+                                  {
+                                    "==": [
+                                      {
+                                        "len": [
+                                          {
+                                            "var": "inputs.imports.value.forbidden"
+                                          }
+                                        ]
+                                      },
+                                      0
+                                    ]
+                                  },
+                                  {
+                                    ">": [
+                                      {
+                                        "len": [
+                                          {
+                                            "set_difference": [
+                                              {
+                                                "if": [
+                                                  {
+                                                    "==": [
+                                                      {
+                                                        "var": "memory.base"
+                                                      },
+                                                      ""
+                                                    ]
+                                                  },
+                                                  {
+                                                    "var": "config.debt"
+                                                  },
+                                                  {
+                                                    "var": "memory.debt"
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "var": "inputs.imports.value.forbidden"
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      0
+                                    ]
+                                  }
+                                ]
+                              },
+                              0,
+                              {
+                                "+": [
+                                  {
+                                    "var": "memory.since"
+                                  },
+                                  1
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "var": "config.reduce_every"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "status": "REDUCE",
+                  "reason": "reduce",
+                  "to": "returned",
+                  "set": {
+                    "attempts": {
+                      "+": [
+                        {
+                          "var": "memory.attempts"
+                        },
+                        1
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "ready",
+                  "when": true,
+                  "status": "READY",
+                  "reason": "authorized",
+                  "to": "integrating",
+                  "action": {
+                    "revision": {
+                      "var": "memory.candidate"
+                    },
+                    "base": {
+                      "if": [
+                        {
+                          "==": [
+                            {
+                              "var": "memory.base"
+                            },
+                            ""
+                          ]
+                        },
+                        {
+                          "var": "config.base"
+                        },
+                        {
+                          "var": "memory.base"
+                        }
+                      ]
+                    }
+                  },
+                  "set": {
+                    "next_debt": {
+                      "var": "inputs.imports.value.forbidden"
+                    },
+                    "next_since": {
+                      "if": [
+                        {
+                          "or": [
+                            {
+                              "==": [
+                                {
+                                  "len": [
+                                    {
+                                      "var": "inputs.imports.value.forbidden"
+                                    }
+                                  ]
+                                },
+                                0
+                              ]
+                            },
+                            {
+                              ">": [
+                                {
+                                  "len": [
+                                    {
+                                      "set_difference": [
+                                        {
+                                          "if": [
+                                            {
+                                              "==": [
+                                                {
+                                                  "var": "memory.base"
+                                                },
+                                                ""
+                                              ]
+                                            },
+                                            {
+                                              "var": "config.debt"
+                                            },
+                                            {
+                                              "var": "memory.debt"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "var": "inputs.imports.value.forbidden"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                0
+                              ]
+                            }
+                          ]
+                        },
+                        0,
+                        {
+                          "+": [
+                            {
+                              "var": "memory.since"
+                            },
+                            1
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "returned": {
+          "on": {
+            "tick": {
+              "needs": [],
+              "rows": [
+                {
+                  "id": "exhausted",
+                  "when": {
+                    ">=": [
+                      {
+                        "var": "memory.attempts"
+                      },
+                      {
+                        "var": "config.limit"
+                      }
+                    ]
+                  },
+                  "status": "REVIEW",
+                  "reason": "attempts_exhausted",
+                  "to": "review"
+                },
+                {
+                  "id": "again",
+                  "when": true,
+                  "status": "OK",
+                  "reason": "returned",
+                  "to": "idle"
+                }
+              ]
+            }
+          }
+        },
+        "integrating": {
+          "confirm": {
+            "tick": [
+              {
+                "id": "integrated",
+                "when": {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.landed.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.landed.value.revision"
+                        },
+                        {
+                          "var": "memory.candidate"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "integrated",
+                "to": "integrated"
+              },
+              {
+                "id": "diverged",
+                "when": {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.landed.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!=": [
+                        {
+                          "var": "inputs.landed.value.revision"
+                        },
+                        {
+                          "if": [
+                            {
+                              "==": [
+                                {
+                                  "var": "memory.base"
+                                },
+                                ""
+                              ]
+                            },
+                            {
+                              "var": "config.base"
+                            },
+                            {
+                              "var": "memory.base"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "diverged",
+                "to": "review"
+              }
+            ]
+          },
+          "timeout": {
+            "after": {
+              "var": "config.integrate_within"
+            },
+            "status": "REVIEW",
+            "reason": "unconfirmed",
+            "to": "review_integration"
+          },
+          "on": {
+            "tick": {
+              "needs": [],
+              "rows": [
+                {
+                  "id": "waiting",
+                  "when": true,
+                  "status": "WAIT",
+                  "reason": "awaiting_reference"
+                }
+              ]
+            }
+          }
+        },
+        "integrated": {
+          "on": {
+            "tick": {
+              "needs": [],
+              "rows": [
+                {
+                  "id": "accepted",
+                  "when": true,
+                  "status": "OK",
+                  "reason": "accepted",
+                  "to": "idle",
+                  "set": {
+                    "base": {
+                      "var": "memory.candidate"
+                    },
+                    "debt": {
+                      "var": "memory.next_debt"
+                    },
+                    "since": {
+                      "var": "memory.next_since"
+                    },
+                    "attempts": 0
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "review_integration": {
+          "confirm": {
+            "tick": [
+              {
+                "id": "integrated",
+                "when": {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.landed.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.landed.value.revision"
+                        },
+                        {
+                          "var": "memory.candidate"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "OK",
+                "reason": "integrated",
+                "to": "integrated"
+              },
+              {
+                "id": "diverged",
+                "when": {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.landed.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!=": [
+                        {
+                          "var": "inputs.landed.value.revision"
+                        },
+                        {
+                          "if": [
+                            {
+                              "==": [
+                                {
+                                  "var": "memory.base"
+                                },
+                                ""
+                              ]
+                            },
+                            {
+                              "var": "config.base"
+                            },
+                            {
+                              "var": "memory.base"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": "REVIEW",
+                "reason": "diverged",
+                "to": "review"
+              }
+            ]
+          },
+          "on": {
+            "tick": {
+              "needs": [],
+              "rows": [
+                {
+                  "id": "waiting",
+                  "when": true,
+                  "status": "WAIT",
+                  "reason": "in_review"
+                }
+              ]
+            },
+            "settle": {
+              "rows": [
+                {
+                  "id": "done",
+                  "when": {
+                    "==": [
+                      {
+                        "var": "event.input.outcome"
+                      },
+                      "done"
+                    ]
+                  },
+                  "status": "OK",
+                  "reason": "settled",
+                  "to": "idle",
+                  "set": {
+                    "base": {
+                      "var": "memory.candidate"
+                    },
+                    "debt": {
+                      "var": "memory.next_debt"
+                    },
+                    "since": {
+                      "var": "memory.next_since"
+                    },
+                    "attempts": 0
+                  },
+                  "settle": true
+                },
+                {
+                  "id": "cancelled",
+                  "when": true,
+                  "status": "OK",
+                  "reason": "settled",
+                  "to": "idle",
+                  "settle": true
+                }
+              ]
+            }
+          }
+        },
+        "review": {
+          "on": {
+            "tick": {
+              "needs": [],
+              "rows": [
+                {
+                  "id": "waiting",
+                  "when": true,
+                  "status": "WAIT",
+                  "reason": "in_review"
+                }
+              ]
+            },
+            "resolve": {
+              "rows": [
+                {
+                  "id": "adopted",
+                  "when": {
+                    "!=": [
+                      {
+                        "var": "event.input.adopt"
+                      },
+                      ""
+                    ]
+                  },
+                  "status": "OK",
+                  "reason": "adopted",
+                  "to": "idle",
+                  "set": {
+                    "debt": {
+                      "if": [
+                        {
+                          "==": [
+                            {
+                              "var": "memory.base"
+                            },
+                            ""
+                          ]
+                        },
+                        {
+                          "var": "config.debt"
+                        },
+                        {
+                          "var": "memory.debt"
+                        }
+                      ]
+                    },
+                    "base": {
+                      "var": "event.input.adopt"
+                    },
+                    "since": 0,
+                    "attempts": 0
+                  }
+                },
+                {
+                  "id": "resolved",
+                  "when": true,
+                  "status": "OK",
+                  "reason": "resolved",
+                  "to": "idle",
+                  "set": {
+                    "attempts": 0
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "default": {
+        "check": {
+          "rows": [
+            {
+              "id": "nothing",
+              "when": true,
+              "status": "WAIT",
+              "reason": "busy"
+            }
+          ]
+        },
+        "resolve": {
+          "rows": [
+            {
+              "id": "nothing",
+              "when": true,
+              "status": "WAIT",
+              "reason": "nothing_to_resolve"
+            }
+          ]
+        },
+        "settle": {
+          "rows": [
+            {
+              "id": "nothing",
+              "when": true,
+              "status": "WAIT",
+              "reason": "nothing_to_settle"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "config": {
+    "subject": "repo:1",
+    "base": "main",
+    "debt": ["a", "b"],
+    "checks": ["test"],
+    "reduce_every": 2,
+    "limit": 2,
+    "evidence_within": 1,
+    "integrate_within": 1,
+    "roles": {
+      "author": [
+        {
+          "type": "user",
+          "id": "a"
+        }
+      ],
+      "owner": [
+        {
+          "type": "user",
+          "id": "r"
+        }
+      ],
+      "ci": [
+        {
+          "type": "service",
+          "id": "m"
+        }
+      ],
+      "analyser": [
+        {
+          "type": "service",
+          "id": "m"
+        }
+      ],
+      "reader": [
+        {
+          "type": "service",
+          "id": "m"
+        }
+      ],
+      "integrator": [
+        {
+          "type": "agent",
+          "id": "x"
+        }
+      ],
+      "provisioner": [
+        {
+          "type": "user",
+          "id": "p"
+        }
+      ]
+    }
+  },
+  "paths": {
+    "idle > idle > idle": [
+      {
+        "clock": true,
+        "reason": "idle",
+        "state": "idle",
+        "pending": null
+      }
+    ],
+    "idle > judging > judging": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      }
+    ],
+    "judging > awaiting_evidence > judging": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "awaiting_evidence",
+        "state": "judging",
+        "pending": null
+      }
+    ],
+    "judging > replaced > judging": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "replaced",
+        "state": "judging",
+        "pending": null
+      }
+    ],
+    "judging > no_evidence > late": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "wait": 1
+      },
+      {
+        "clock": true,
+        "reason": "no_evidence",
+        "state": "late",
+        "pending": null
+      }
+    ],
+    "late > busy > late": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "wait": 1
+      },
+      {
+        "clock": true,
+        "reason": "no_evidence",
+        "state": "late",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "busy",
+        "state": "late",
+        "pending": null
+      }
+    ],
+    "late > nothing_to_resolve > late": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "wait": 1
+      },
+      {
+        "clock": true,
+        "reason": "no_evidence",
+        "state": "late",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "resolve",
+          "input": {
+            "adopt": "",
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "nothing_to_resolve",
+        "state": "late",
+        "pending": null
+      }
+    ],
+    "late > no_evidence > review": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "no_evidence",
+        "state": "late",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "no_evidence",
+        "state": "review",
+        "pending": null
+      }
+    ],
+    "judging > authorized > integrating": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      }
+    ],
+    "review > busy > review": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "no_evidence",
+        "state": "late",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "no_evidence",
+        "state": "review",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "busy",
+        "state": "review",
+        "pending": null
+      }
+    ],
+    "review > resolved > idle": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "no_evidence",
+        "state": "late",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "no_evidence",
+        "state": "review",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "resolve",
+          "input": {
+            "adopt": "",
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "resolved",
+        "state": "idle",
+        "pending": null
+      }
+    ],
+    "integrating > busy > integrating": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "busy",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      }
+    ],
+    "review > in_review > review": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "no_evidence",
+        "state": "late",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "no_evidence",
+        "state": "review",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "in_review",
+        "state": "review",
+        "pending": null
+      }
+    ],
+    "integrating > awaiting_reference > integrating": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "awaiting_reference",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      }
+    ],
+    "integrating > unconfirmed > review_integration": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "clock": true,
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      }
+    ],
+    "review_integration > busy > review_integration": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "clock": true,
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "busy",
+        "state": "review_integration",
+        "pending": null
+      }
+    ],
+    "review_integration > settled > idle": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "clock": true,
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "settle",
+          "input": {
+            "outcome": "cancelled",
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "settled",
+        "state": "idle",
+        "pending": null
+      }
+    ],
+    "review_integration > in_review > review_integration": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "in_review",
+        "state": "review_integration",
+        "pending": null
+      }
+    ],
+    "integrating > integrated > integrated": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "takes": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "plain"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "integrated",
+        "state": "integrated",
+        "pending": null
+      }
+    ],
+    "integrated > busy > integrated": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "takes": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "plain"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "integrated",
+        "state": "integrated",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "busy",
+        "state": "integrated",
+        "pending": null
+      }
+    ],
+    "integrated > accepted > idle": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "takes": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "plain"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "integrated",
+        "state": "integrated",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "accepted",
+        "state": "idle",
+        "pending": null
+      }
+    ],
+    "review_integration > integrated > integrated": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "takes": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "plain"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "integrated",
+        "state": "integrated",
+        "pending": null
+      }
+    ],
+    "judging > diverged > review": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "takes": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "settle",
+          "input": {
+            "outcome": "done",
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "settled",
+        "state": "idle",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "diverged",
+        "state": "review",
+        "pending": null
+      }
+    ],
+    "judging > already_integrated > idle": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "takes": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "plain"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "settle",
+          "input": {
+            "outcome": "done",
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "settled",
+        "state": "idle",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "already_integrated",
+        "state": "idle",
+        "pending": null
+      }
+    ],
+    "judging > reduce > returned": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "takes": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "plain"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "integrated",
+        "state": "integrated",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "accepted",
+        "state": "idle",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "again"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "again",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "again",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "reduce",
+        "state": "returned",
+        "pending": null
+      }
+    ],
+    "returned > busy > returned": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "takes": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "plain"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "integrated",
+        "state": "integrated",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "accepted",
+        "state": "idle",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "again"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "again",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "again",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "reduce",
+        "state": "returned",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "busy",
+        "state": "returned",
+        "pending": null
+      }
+    ],
+    "returned > returned > idle": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "takes": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "plain"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "integrated",
+        "state": "integrated",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "accepted",
+        "state": "idle",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "again"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "again",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "again",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "reduce",
+        "state": "returned",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "again",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "returned",
+        "state": "idle",
+        "pending": null
+      }
+    ],
+    "returned > attempts_exhausted > review": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "takes": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "plain"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "integrated",
+        "state": "integrated",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "accepted",
+        "state": "idle",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "again"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "again",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "again",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "reduce",
+        "state": "returned",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "again",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "returned",
+        "state": "idle",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "again",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "again"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "reduce",
+        "state": "returned",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "again",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "attempts_exhausted",
+        "state": "review",
+        "pending": null
+      }
+    ],
+    "judging > taught > judging": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "fails"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "fails",
+          "value": {
+            "passed": ["owed"],
+            "failed": ["test"],
+            "promote": ["owed"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "taught",
+        "state": "judging",
+        "pending": null
+      }
+    ],
+    "judging > repair > returned": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "fails"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "fails",
+          "value": {
+            "passed": ["owed"],
+            "failed": ["test"],
+            "promote": ["owed"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "taught",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "fails",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "repair",
+        "state": "returned",
+        "pending": null
+      }
+    ],
+    "judging > inconclusive > review": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "fails"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "fails",
+          "value": {
+            "passed": ["owed"],
+            "failed": ["test"],
+            "promote": ["owed"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "fails",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "silent"
+          },
+          "by": "a"
+        },
+        "reason": "replaced",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "silent",
+          "value": {
+            "passed": ["test", "other"],
+            "failed": [],
+            "promote": ["other"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "fails"
+          },
+          "by": "a"
+        },
+        "reason": "replaced",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "inconclusive",
+        "state": "review",
+        "pending": null
+      }
+    ],
+    "review > adopted > idle": [
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "no_evidence",
+        "state": "late",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "no_evidence",
+        "state": "review",
+        "pending": null
+      },
+      {
+        "sends": {
+          "type": "resolve",
+          "input": {
+            "adopt": "outside",
+            "note": "n"
+          },
+          "by": "r"
+        },
+        "reason": "adopted",
+        "state": "idle",
+        "pending": null
+      }
+    ],
+    "integrating > diverged > review": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "outside"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "diverged",
+        "state": "review",
+        "pending": null
+      }
+    ],
+    "review_integration > diverged > review": [
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "main"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "judging",
+        "state": "judging",
+        "pending": null
+      },
+      {
+        "observes": {
+          "stream_id": "ci",
+          "name": "ci.report",
+          "revision": "plain",
+          "value": {
+            "passed": ["owed", "test"],
+            "failed": [],
+            "promote": []
+          },
+          "ago": 0
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "analyser",
+          "name": "arch.imports",
+          "revision": "plain",
+          "value": {
+            "forbidden": ["a", "b"]
+          },
+          "ago": 0
+        }
+      },
+      {
+        "clock": true,
+        "reason": "authorized",
+        "state": "integrating",
+        "pending": {
+          "base": "main",
+          "revision": "plain"
+        }
+      },
+      {
+        "observes": {
+          "stream_id": "git",
+          "name": "git.ref",
+          "value": {
+            "revision": "outside"
+          },
+          "ago": 0
+        }
+      },
+      {
+        "wait": 1
+      },
+      {
+        "sends": {
+          "type": "check",
+          "input": {
+            "revision": "plain"
+          },
+          "by": "a"
+        },
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      },
+      {
+        "clock": true,
+        "reason": "diverged",
+        "state": "review",
+        "pending": null
+      }
+    ]
+  }
+}

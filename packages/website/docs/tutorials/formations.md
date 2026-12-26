@@ -842,7 +842,7 @@ Validation rules: [Formations](/docs/modules/formations#key-concepts).
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine validate-formation --template "$TEMPLATE"
+naturali-engine validate-formation --template "$TEMPLATE" | jq -e 'select(.valid == true)'
 ```
 
 Expected output:
@@ -884,32 +884,28 @@ The plan lists every resource the deploy will create ([Formations](/docs/modules
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine plan-formation --project_id "$PROJECT_ID" --template "$TEMPLATE" | jq '.'
+PLAN=$(naturali-engine plan-formation --project_id "$PROJECT_ID" --template "$TEMPLATE")
+printf '%s' "$PLAN" | jq -c '.changes[] | {action, logical_id, resource_type}'
+printf '%s' "$PLAN" | jq -e '(.changes | length) == 14 and all(.changes[]; .action == "create") and .has_changes'
 ```
 
 Expected output — 14 resources all marked as `create`:
 
 ```json
-[
-  { "action": "create", "logical_id": "provider", "type": "ai_provider" },
-  { "action": "create", "logical_id": "poemDoc", "type": "document" },
-  { "action": "create", "logical_id": "poemReadTool", "type": "tool" },
-  { "action": "create", "logical_id": "poemWriteTool", "type": "tool" },
-  { "action": "create", "logical_id": "stanza1Agent", "type": "agent" },
-  { "action": "create", "logical_id": "stanza2Agent", "type": "agent" },
-  { "action": "create", "logical_id": "stanza3Agent", "type": "agent" },
-  { "action": "create", "logical_id": "stanza4Agent", "type": "agent" },
-  { "action": "create", "logical_id": "callStanza1Tool", "type": "tool" },
-  { "action": "create", "logical_id": "callStanza2Tool", "type": "tool" },
-  { "action": "create", "logical_id": "callStanza3Tool", "type": "tool" },
-  { "action": "create", "logical_id": "callStanza4Tool", "type": "tool" },
-  {
-    "action": "create",
-    "logical_id": "readFinalPoemTool",
-    "type": "tool"
-  },
-  { "action": "create", "logical_id": "orchestrator", "type": "agent" }
-]
+{"action":"create","logical_id":"provider","resource_type":"ai_provider"}
+{"action":"create","logical_id":"poemDoc","resource_type":"document"}
+{"action":"create","logical_id":"poemReadTool","resource_type":"tool"}
+{"action":"create","logical_id":"poemWriteTool","resource_type":"tool"}
+{"action":"create","logical_id":"stanza1Agent","resource_type":"agent"}
+{"action":"create","logical_id":"stanza2Agent","resource_type":"agent"}
+{"action":"create","logical_id":"stanza3Agent","resource_type":"agent"}
+{"action":"create","logical_id":"stanza4Agent","resource_type":"agent"}
+{"action":"create","logical_id":"callStanza1Tool","resource_type":"tool"}
+{"action":"create","logical_id":"callStanza2Tool","resource_type":"tool"}
+{"action":"create","logical_id":"callStanza3Tool","resource_type":"tool"}
+{"action":"create","logical_id":"callStanza4Tool","resource_type":"tool"}
+{"action":"create","logical_id":"readFinalPoemTool","resource_type":"tool"}
+{"action":"create","logical_id":"orchestrator","resource_type":"agent"}
 ```
 
 </TabItem>
@@ -919,9 +915,9 @@ Expected output — 14 resources all marked as `create`:
 const { data: plan } = await authClient.formations.planFormation({
   body: { project_id: PROJECT_ID, template },
 });
-for (const change of plan) {
+for (const change of plan.changes) {
   console.log(
-    `${change.action.padEnd(8)} ${change.logical_id} (${change.type})`
+    `${change.action.padEnd(8)} ${change.logical_id} (${change.resource_type})`
   );
 }
 ```
@@ -1054,7 +1050,7 @@ RESULT=$(naturali-engine create-agent-generation --wait true \
   --agent-id "$ORCHESTRATOR_ID" \
   --messages '[{"role":"user","content":"Write a sonnet about the theme: artificial intelligence"}]')
 
-printf '%s\n' "$RESULT" | jq '{status, trace_id}'
+printf '%s\n' "$RESULT" | jq -e '{status, trace_id} | select(.status == "completed")'
 TRACE_ID=$(printf '%s\n' "$RESULT" | jq -r '.trace_id')
 ```
 
@@ -1118,6 +1114,8 @@ naturali-engine get-document --document-id "$POEM_DOC_ID" | jq -r '.content'
 ```
 
 Expected output — a complete Shakespearean sonnet:
+
+{/* model-written: the stanza agents write the poem */}
 
 ```
 Silicon Dreams
@@ -1276,6 +1274,8 @@ Each deployment and update appends events recording which resources were created
 
 ```bash
 naturali-engine list-formation-events --formation_id "$FORMATION_ID" | jq '.data[] | {operation_type, status}'
+naturali-engine list-formation-events --formation_id "$FORMATION_ID" \
+  | jq -e '[.data[] | {operation_type, status}] == [{"operation_type": "create", "status": "completed"}, {"operation_type": "update", "status": "completed"}]'
 ```
 
 Expected output — one entry per deployment operation:
