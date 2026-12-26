@@ -64,7 +64,7 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `id` | string | Public identifier prefixed with `act_st_` |
 | `srn` | string | `srn:project/<project>/action_stop/<id>` |
 | `project_id` | string | The project whose actions it stops |
-| `reason` | string | Why, up to 1024 characters |
+| `reason` | string | Why, up to 1024 characters. A null character or half of a surrogate pair is `400 VALIDATION_FAILED` |
 | `created_by`, `created_at` | object, string | [Who](#who-is-who) stopped, and when |
 | `released_by`, `released_at` | object \| null, string \| null | The person who released it, and when |
 
