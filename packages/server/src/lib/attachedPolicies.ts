@@ -31,19 +31,19 @@ const publicIdAt = (row: Record<string, unknown>, column: string) => {
 };
 
 /**
- * Plain rows, not instances: evaluation reads three columns of each, and
- * hydrating instances is most of a read's cost.
+ * Plain SQL, not the model: every authorized request runs it, and building
+ * the query and its joins through the model costs four times the read.
  */
 const loadPolicies = async (publicIds: string[]): Promise<StoredPolicy[]> => {
-  const rows: unknown[] = await db.Policy.findAll({
-    where: { publicId: publicIds },
-    attributes: ['document'],
-    include: [
-      { model: db.Project, as: 'project', attributes: ['publicId'] },
-      { model: db.Organization, as: 'organization', attributes: ['publicId'] },
-    ],
-    raw: true,
-  });
+  const [rows] = await db.sequelize.query(
+    `SELECT p."document", pr."public_id" AS "project",
+            o."public_id" AS "organization"
+       FROM "policies" p
+       LEFT JOIN "projects" pr ON pr."id" = p."project_id"
+       LEFT JOIN "organizations" o ON o."id" = p."organization_id"
+      WHERE p."public_id" = ANY($publicIds)`,
+    { bind: { publicIds } }
+  );
   return rows.flatMap((row) => {
     if (typeof row !== 'object' || row === null) return [];
     const columns = row as Record<string, unknown>;
@@ -52,8 +52,8 @@ const loadPolicies = async (publicIds: string[]): Promise<StoredPolicy[]> => {
     return [
       {
         document,
-        project: publicIdAt(columns, 'project.publicId'),
-        organization: publicIdAt(columns, 'organization.publicId'),
+        project: publicIdAt(columns, 'project'),
+        organization: publicIdAt(columns, 'organization'),
       },
     ];
   });

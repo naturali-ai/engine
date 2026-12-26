@@ -135,6 +135,19 @@ describe('POST /api/v1/action-stops with an Idempotency-Key', () => {
     expect(other.body.id).not.toBe(body.id);
   });
 
+  test.each([
+    ['a null character', 'wrong\u0000prices'],
+    ['half of a surrogate pair', 'wrong \ud83d'],
+  ])('400 for a reason with %s, which nothing keeps', async (_, reason) => {
+    const { status, body } = await stop({ reason });
+    expect({ status, ...body.error }).toMatchObject({
+      status: 400,
+      code: 'VALIDATION_FAILED',
+      meta: { field: 'reason' },
+    });
+    expect(await activeIds()).toEqual([]);
+  });
+
   test('a key is written with its stop, and never after', async () => {
     const { body } = await stop({});
     const rewrite = db.ActionStop.update(

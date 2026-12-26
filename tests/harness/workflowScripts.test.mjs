@@ -17,8 +17,11 @@ const { load } = createRequire(join(ROOT, 'packages/server/package.json'))(
 
 const OUTSIDE_GITHUB = [
   'packages/cli/tests/unit/jest.config.ts',
+  'packages/server/tests/unit/jest.config.ts',
   'scripts/mergeCoverage.mjs',
   'tests/compose-test.sh',
+  'tests/unit/jest.config.ts',
+  'tests/unit/tests/lib/naturaliEngineToolsIamActionContract.test.ts',
   'tests/unit/tests/rest/actorTokens.test.ts',
 ];
 

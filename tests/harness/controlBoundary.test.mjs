@@ -260,6 +260,139 @@ describe('control hosts', () => {
   });
 });
 
+const serverDir = path.join(packagesDir, 'server/src');
+
+const SUPERVISION =
+  /^(?:lib|rest\/v1)\/(?:supervision|observation|actionStop)\w*$/;
+
+/**
+ * What they may take besides each other: a supervision only decides, so a module
+ * that starts work or asks a model is never added here.
+ */
+const PLUMBING = new Set([
+  '@naturali/control',
+  '@naturali/engine-postgresdb',
+  '@ttoss/http-server',
+  '@ttoss/postgresdb',
+  'Context',
+  'db',
+  'debug',
+  'errors',
+  'lib/advisoryLocks',
+  'lib/databaseErrorCode',
+  'lib/databaseTime',
+  'lib/dbTransaction',
+  'lib/eventBus',
+  'lib/idempotencyClaim',
+  'lib/identifiedPrincipal',
+  'lib/jsonLogicTime',
+  'lib/loggableError',
+  'lib/pagination',
+  'lib/projectHold',
+  'lib/projectScope',
+  'lib/scheduler',
+  'lib/srnNames',
+  'lib/timeRange',
+  'lib/turns',
+  'lib/uniqueViolation',
+  'lib/validationProblems',
+  'node:crypto',
+  'node:util',
+  'rest/v1/helpers',
+  'rest/v1/idempotencyKey',
+  'rest/v1/ledgers',
+  'rest/v1/listScope',
+  'rest/v1/ndjsonResponse',
+  'rest/v1/queryParams',
+  'rest/v1/resourceAccess',
+]);
+
+/** Who serves the routes, and who starts and stops the clock. */
+const SUPERVISION_USERS = ['lib/backgroundStop', 'rest/v1/index', 'server'];
+
+/** What a module of the server names, as a path from its `src`. */
+const serverModules = ({ entry, source }) => {
+  const file = path.join(serverDir, `${entry}.ts`);
+  return specifiersOf({ file, source }).map((specifier) => {
+    const isLocal = /^(?:\.|src\/)/.test(specifier);
+    if (!isLocal) return specifier;
+    return path.relative(serverDir, targetOf({ file, specifier }));
+  });
+};
+
+const among = ({ names, pattern }) => {
+  return names.filter((name) => {
+    return pattern.test(name);
+  });
+};
+
+const beyond = (names) => {
+  return names.filter((name) => {
+    return !SUPERVISION.test(name) && !PLUMBING.has(name);
+  });
+};
+
+describe('supervisions in the server', () => {
+  const modules = hostSources(serverDir).map((file) => {
+    const entry = path.relative(serverDir, file).replace(/\.ts$/, '');
+    return { entry, names: serverModules({ entry, source: read(file) }) };
+  });
+
+  test('the matcher sees a planted import of each side', () => {
+    const names = serverModules({
+      entry: 'lib/tasksDispatch',
+      source: `
+        import type { Kind } from './supervisions';
+        import { recordObservation } from 'src/lib/observationWrite';
+        await import('../lib/actionStops');
+        import { cap } from './citations';
+        import { createTask } from './tasks';
+        import { start } from './workflowsFireOn';
+        import { agent } from '../rest/v1/agents';
+        export { run } from './orchestrationRunLoop';
+        import { generateText } from 'ai';
+        import { openai } from '@ai-sdk/openai';
+        import { modelOf } from './modelRoutes';
+      `,
+    });
+    assert.deepEqual(among({ names, pattern: SUPERVISION }), [
+      'lib/supervisions',
+      'lib/observationWrite',
+      'lib/actionStops',
+    ]);
+    assert.deepEqual(beyond(names), [
+      'lib/citations',
+      'lib/tasks',
+      'lib/workflowsFireOn',
+      'rest/v1/agents',
+      'lib/orchestrationRunLoop',
+      'ai',
+      '@ai-sdk/openai',
+      'lib/modelRoutes',
+    ]);
+  });
+
+  test('nothing depends on them but their routes and their clock', () => {
+    const users = modules.flatMap(({ entry, names }) => {
+      const isUser =
+        !SUPERVISION.test(entry) &&
+        among({ names, pattern: SUPERVISION }).length > 0;
+      return isUser ? [entry] : [];
+    });
+    assert.deepEqual(users.sort(), SUPERVISION_USERS);
+  });
+
+  test('they start no work and ask no model', () => {
+    const own = modules.filter(({ entry }) => {
+      return SUPERVISION.test(entry);
+    });
+    assert.ok(own.length > 0);
+    for (const { entry, names } of own) {
+      assert.deepEqual(beyond(names), [], entry);
+    }
+  });
+});
+
 describe('control authorship', () => {
   test('the packed package carries the credit', () => {
     const [{ files }] = JSON.parse(

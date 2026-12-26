@@ -160,8 +160,9 @@ A supervision is a kind with a config, from `openSupervision` on. For each event
 sender may send it, runs `inputQueries` and calls `step`.
 
 `inputQueries({ kind, supervision, event })` answers what to look for: the last reading
-of each stream that has the `subject`, the `name`, the `revision` and one of the
-`observers`, up to 65 streams an input. An input it leaves out has no candidate.
+of each stream that has the `subject`, the `name`, the `revision`, one of the
+`observers` and one of the `principal_kind`, up to 65 streams an input. The host
+filters by all of them before it takes the last, and by the `causation` after. An input it leaves out has no candidate.
 
 `seen` is the last place of each stream the host watches, read together with the
 candidates. It may lack a stream.

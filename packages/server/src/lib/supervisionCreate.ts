@@ -84,7 +84,7 @@ const watchesOf = (args: { kind: Kind; config: JsonObject }): Watch[] => {
 
 const assertSubjects = (subjects: string[]): void => {
   const long = subjects.find((subject) => {
-    return subject.length > MAX_SUBJECT_LENGTH;
+    return Array.from(subject).length > MAX_SUBJECT_LENGTH;
   });
   if (long === undefined) return;
   refuseConfig([

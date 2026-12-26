@@ -64,7 +64,7 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `id` | string | Public identifier prefixed with `act_st_` |
 | `srn` | string | `srn:project/<project>/action_stop/<id>` |
 | `project_id` | string | The project whose actions it stops |
-| `reason` | string | Why, up to 1024 characters |
+| `reason` | string | Why, up to 1024 characters. A null character or half of a surrogate pair is `400 VALIDATION_FAILED` |
 | `created_by`, `created_at` | object, string | [Who](#who-is-who) stopped, and when |
 | `released_by`, `released_at` | object \| null, string \| null | The person who released it, and when |
 
@@ -274,7 +274,7 @@ curl "https://api.example.com/api/v1/supervisions?project_id=$PROJECT_ID&pending
 
 1. Read the supervision right before you write, and do only what `pending_action` says.
 2. Do each `(id, generation)` once, and let the target refuse a `generation` lower than the last it saw.
-3. Somebody else, bound to the observer role of the kind's input, records the effect under the `subject` and `name` it reads. Where the input asks for the cause, `causation` is `supervision:<id>:<generation>`, and the observer is a person or a [service's key](./api-keys.md#who-is-behind-a-key), not an ordinary key. A reading from anyone else is recorded and does not count.
+3. Somebody else, bound to the observer role of the kind's input, records the effect under the `subject` and `name` it reads. Where the input asks for the cause, `causation` is `supervision:<id>:<generation>`, and the observer is a person or a [service's key](./api-keys.md#who-is-behind-a-key), not an ordinary key. A reading from anyone else is recorded and does not count, nor hides the observer's, even from another credential of the same person.
 
 To settle is to send, as a person, the event the kind declares for it, with `input.outcome` `done` or `cancelled`. The deadline ends no action: the kind's `timeout` decides then, and [calls a person](#calling-a-person) if its status is `REVIEW`, but the action stays open until it is confirmed or settled. A kind may take the settle only from there on, as `four-eyes` does.
 
