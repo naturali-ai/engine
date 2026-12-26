@@ -204,9 +204,10 @@ that a kind has to allow for:
 - with `causation`, the last reading of a stream answers or nothing does: a later one
   without the cause takes the place of one that had it. Whoever measures all the time
   keeps saying the cause, or somebody else confirms;
-- a `confirm` is no settle. A reading that counts from the opening or from the
-  `last_settle` still counts after the action it led to is confirmed, and may lead to
-  another one, unless the confirming reading takes its place. Where the two are different observations, a row keeps in the memory the
+- a `confirm` is no settle. Without `causation`, a reading that counts from the
+  opening or from the `last_settle` still counts after the action it led to is
+  confirmed, and may lead to another one, unless the confirming reading takes its
+  place. Where the two are different observations, a row keeps in the memory the
   `observation_id` it acted on, and the rule compares it.
 
 **Failures.** What the data makes impossible is a record with `CONTROL_INVALID`,

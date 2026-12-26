@@ -37,8 +37,9 @@ const found = (kind: JsonValue) => {
 };
 
 describe('the published kinds', () => {
-  // Any status but `WAIT` where a review leads ends the call to a person. One
-  // that leads back to the start calls nobody for longer than a round.
+  // Another status than `WAIT` where a review leads ends the call to a person or
+  // starts it over. A review that leads to the initial state is left out: there
+  // the next event may end its call.
   test.each(fs.readdirSync(path.join(__dirname, '../../../conformance/kinds')))(
     '%s calls a person until the review ends',
     (file) => {
@@ -61,8 +62,7 @@ describe('the published kinds', () => {
         return status === 'REVIEW' && to !== machine.initial ? [to] : [];
       });
       const ended = outcomes.filter(({ from, to, status }) => {
-        const isStaying = from === to && reviews.includes(from);
-        return isStaying && !['REVIEW', 'WAIT'].includes(status);
+        return from === to && reviews.includes(from) && status !== 'WAIT';
       });
       expect(ended).toEqual([]);
     }
