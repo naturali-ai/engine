@@ -26,7 +26,6 @@ const testFiles = () => {
 
 const durations = JSON.parse(fs.readFileSync(DURATIONS_FILE, 'utf8'));
 
-/** The shard count of the `server-tests` matrix in `pr.yml`. */
 /** The matrix has to be exactly 1..n: a repeated index leaves a shard unrun. */
 const shardCountOf = ({ workflow }) => {
   const job = workflow.slice(workflow.indexOf('\n  server-tests:\n'));
@@ -41,6 +40,7 @@ const shardCountOf = ({ workflow }) => {
   return shards.length;
 };
 
+/** The shard count of the `server-tests` matrix in `pr.yml`. */
 const serverShardCount = () => {
   return shardCountOf({
     workflow: fs.readFileSync(

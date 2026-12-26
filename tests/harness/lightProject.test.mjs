@@ -49,16 +49,24 @@ const testFilesOnDisk = () => {
     .sort();
 };
 
-/** What Jest itself would run, one path per line. */
+/** What each project runs: over both at once, Jest lists a repeated file once. */
 const listedByJest = () => {
-  return execFileSync(
-    'pnpm',
-    ['exec', 'jest', '--config', 'tests/unit/jest.config.ts', '--listTests'],
-    { cwd: SERVER, encoding: 'utf8' }
-  )
-    .split('\n')
-    .filter((line) => {
-      return line.startsWith(UNIT);
+  return ['light', 'database']
+    .flatMap((name) => {
+      return JSON.parse(
+        execFileSync(
+          'pnpm',
+          [
+            'exec',
+            'jest',
+            '--config=tests/unit/jest.config.ts',
+            `--selectProjects=${name}`,
+            '--listTests',
+            '--json',
+          ],
+          { cwd: SERVER, encoding: 'utf8' }
+        )
+      );
     })
     .sort();
 };
