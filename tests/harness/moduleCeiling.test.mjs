@@ -20,6 +20,9 @@ const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const overTheCeiling = async (files, ceiling) => {
   const eslint = new ESLint({
     cwd: repoRoot,
+    ruleFilter: ({ ruleId }) => {
+      return ruleId === 'max-lines';
+    },
     overrideConfig: {
       files,
       rules: {
