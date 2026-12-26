@@ -8,7 +8,7 @@
  * fails on schema-changing code outside them.
  *
  * Usage (in CI, with GH_TOKEN set):
- *   node scripts/schemaChanges.mjs
+ *   node .github/scripts/schemaChanges.mjs
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -21,7 +21,8 @@ const SCHEMA_PATHS = [
   /^pnpm-lock\.yaml$/,
   /^Dockerfile$/,
   /^tests\/(previous-release-smoke\.sh|docker-compose\.smoke\.yml)$/,
-  /^scripts\/(previousRelease|schemaChanges)\.mjs$/,
+  /^scripts\/previousRelease\.mjs$/,
+  /^\.github\/scripts\/schemaChanges\.mjs$/,
 ];
 
 /** GitHub's compare API lists at most this many files. */

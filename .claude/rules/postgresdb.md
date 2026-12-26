@@ -51,7 +51,7 @@ contract runs.
   a sync in `src` does not use `SCHEMA_SYNC_OPTIONS`. Run it from the workspace root:
   `node --test tests/harness/pendingContractions.test.mjs` (or
   `pnpm run test:harness`). The `previous-release-smoke` job in `pr.yml`,
-  run when `scripts/schemaChanges.mjs` reads the change as a schema change
+  run when `.github/scripts/schemaChanges.mjs` reads the change as a schema change
   (schema-changing code outside its paths fails
   `tests/harness/schemaChanges.test.mjs`), boots the latest published image on
   its own schema, runs this checkout's
