@@ -1,7 +1,9 @@
 {
   "$schema": "./node_modules/turbo/schema.json",
   "concurrency": "4",
+  "cacheMaxSize": "200MB",
   "globalEnv": ["ENVIRONMENT"],
+  "globalDependencies": ["package.json", ".github/workflows/pr.yml"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -30,7 +32,11 @@
         "$TURBO_DEFAULT$",
         "../server/src/rest/openapi/v1/**",
         "../server/src/errors/**",
-        "../server/src/permissions/**"
+        "../server/src/permissions/**",
+        "../server/src/lib/naturaliEngineEvents.ts",
+        "../server/src/lib/naturaliEngineToolsDerivation.ts",
+        "../server/src/lib/naturaliEngineToolsExtensions.ts",
+        "$TURBO_ROOT$/lerna.json"
       ],
       "outputs": ["build/**"]
     },
@@ -40,6 +46,11 @@
     },
     "lint": {
       "dependsOn": ["^build", "build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/eslint.config.js",
+        "$TURBO_ROOT$/.prettierrc.js"
+      ],
       "outputs": []
     },
     "typecheck": {

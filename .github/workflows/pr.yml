@@ -129,13 +129,24 @@ jobs:
           node-version: '26.13.0'
           cache: 'pnpm'
 
-      - name: Cache Turbo
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      # Entries are named by hash, so the two caches add up: this PR's runs, and
+      # what `turbo-cache.yml` saves on `main`.
+      - name: Restore this PR's turbo cache
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: .turbo
-          key: ${{ runner.os }}-turbo-${{ github.sha }}
+          key: ${{ runner.os }}-turbo-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-turbo-
+            ${{ runner.os }}-turbo-pr-${{ github.event.pull_request.number }}-
+
+      - name: Restore main's turbo cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-main-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-turbo-main-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -148,6 +159,30 @@ jobs:
         run: |
           pnpm turbo run build typecheck lint
           pnpm turbo run test --filter='!@naturali/engine-server'
+
+      - name: Save this PR's turbo cache
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-turbo-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
+
+      # A tar keeps the times `cacheMaxSize` evicts by; an artifact alone does not.
+      - name: Pack the turbo cache for main
+        if: github.event_name == 'merge_group'
+        run: tar -cf turbo-cache.tar .turbo
+
+      - name: Hand the turbo cache to main
+        if: github.event_name == 'merge_group'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: turbo-cache
+          path: turbo-cache.tar
+          if-no-files-found: error
+          # The entries are compressed.
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
 
   server-tests:
     name: Server Tests (${{ matrix.shard }}/${{ strategy.job-total }})
