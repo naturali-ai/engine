@@ -868,19 +868,29 @@ describe('the clock of supervisions', () => {
       const [rows] = await db.sequelize.query(
         `SELECT current_setting('tcp_keepalives_idle')::int AS idle,
                 current_setting('tcp_keepalives_interval')::int AS interval,
-                current_setting('tcp_user_timeout') AS given_up`,
+                current_setting('tcp_user_timeout') AS given_up
+           FROM pg_sleep(0.1)`,
         { transaction }
       );
       return rows[0];
     };
     const project = { projectId: 1, projectPublicId: projectId };
-    const asDefault = await limits();
+    /** Each on a connection of its own, for none has ended yet. */
+    const ofThePool = () => {
+      const { max = 5 } = db.sequelize.options.pool ?? {};
+      return Promise.all(
+        Array.from({ length: max }, () => {
+          return limits();
+        })
+      );
+    };
+    const asDefault = await ofThePool();
     expect(await writeInProject({ ...project, write: limits })).toEqual({
       idle: 30,
       interval: 10,
       given_up: '60000',
     });
-    expect(await limits()).toEqual(asDefault);
+    expect(await ofThePool()).toEqual(asDefault);
   });
 
   describe('a connection that ends in silence', () => {

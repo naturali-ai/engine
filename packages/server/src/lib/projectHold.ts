@@ -8,6 +8,10 @@ export type ProjectRef = { projectId: number; projectPublicId: string };
 /**
  * The first is longer than any pause of a client that is there. A statement or
  * an answer cut in half by the network is no pause: the others end those.
+ *
+ * deferred: a process frozen while it sends more than its system takes at once,
+ * some 85 KB, holds its locks as long. `transaction_timeout`, of PostgreSQL 17,
+ * ends that.
  */
 const SILENCE = {
   idle_in_transaction_session_timeout: '30s',
