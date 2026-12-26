@@ -26,10 +26,18 @@ pnpm --filter @naturali/engine-server test          # full suite; only for cross
 pnpm --filter @naturali/engine-server test:heap     # fails when a test file leaves a handle open
 ```
 
-Never `npx jest` or the singular `--testPathPattern`.
+Never `npx jest` or the singular `--testPathPattern`. A command of its own
+passes `--config tests/unit/jest.config.ts`: `--projects tests/unit` hides the
+projects the config declares.
+
+A file whose imports reach neither `src/app.ts`, `src/db.ts` nor a model runs in
+the `light` Jest project, with no database and no app; every other file in
+`database`. `tests/unit/lightProject.mjs` decides from the imports, so list no
+file anywhere (`tests/harness/lightProject.test.mjs`). To keep a new test light,
+import the module under test, never `testClient` or `setupTestsAfterEnv`.
 
 `globalSetup` starts one Postgres, builds the schema into a template named per
-run, and each file clones it in `beforeAll`. Never connect to the template.
+run, and each `database` file clones it in `beforeAll`. Never connect to the template.
 Without Docker, `TEST_DB_HOST` / `TEST_DB_PORT` / `TEST_DB_USERNAME` / `TEST_DB_PASSWORD`
 reuse a server whose account has `CREATEDB` and whose pgvector is >= 0.8
 (`globalSetup` stops otherwise).

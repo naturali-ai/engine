@@ -34,7 +34,7 @@
     "queue-soak": "tsx scripts/orchestrationQueueSoak.ts",
     "mutation": "node scripts/mutation.mjs",
     "eval:live": "jest --projects tests/eval --testMatch '**/*.live.ts'",
-    "test": "jest --projects tests/unit",
+    "test": "jest --config tests/unit/jest.config.ts",
     "test:heap": "node scripts/checkTestHeap.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tests/tsconfig.json"
   },
@@ -94,6 +94,7 @@
     "@types/supertest": "^7.2.1",
     "@types/ws": "^8.18.2",
     "ajv-formats": "^3.0.1",
+    "babel-jest": "^30.5.2",
     "jest": "^30.5.2",
     "js-yaml": "^5.6.1",
     "supertest": "^7.3.2",

@@ -1,6 +1,10 @@
+import path from 'node:path';
+
 import { jestUnitConfig } from '@ttoss/config';
 
-export default jestUnitConfig({
+import { partitionTestFiles } from './lightProject.mjs';
+
+const base = jestUnitConfig({
   // pdf.ts uses unpdf (ESM-only dynamic imports) that can't run in Jest's CJS VM context.
   // extractPdfPages is mocked in integration tests; exclude pdf.ts from coverage collection.
   collectCoverageFrom: [
@@ -28,14 +32,58 @@ export default jestUnitConfig({
   // V8 collects a worker's heap lazily and coverage counters accumulate in it;
   // past this it restarts, so four workers never starve the CI runner.
   workerIdleMemoryLimit: '1GB',
+  // CI's `--shard` split, balanced by recorded file duration.
+  testSequencer: '<rootDir>/durationSequencer.mjs',
+  // Every dependency is transformed: several ship ES modules only.
+  transformIgnorePatterns: [],
+});
+
+/** What a project declares for itself; the rest of `base` is the whole run's. */
+const shared = {
+  clearMocks: base.clearMocks,
+  extensionsToTreatAsEsm: base.extensionsToTreatAsEsm,
+  fakeTimers: base.fakeTimers,
+  moduleDirectories: base.moduleDirectories,
+  moduleNameMapper: base.moduleNameMapper,
+  roots: base.roots,
+  setupFiles: ['<rootDir>/setupTests.ts'],
+  transform: Object.fromEntries(
+    Object.keys(base.transform).map((pattern) => {
+      return [pattern, '<rootDir>/transformer.mjs'];
+    })
+  ),
+  transformIgnorePatterns: base.transformIgnorePatterns,
+};
+
+const testFiles = partitionTestFiles();
+
+const testMatch = (args: { files: string[] | undefined }) => {
+  return (args.files ?? []).map((file) => {
+    return `<rootDir>/${path.relative(import.meta.dirname, file)}`;
+  });
+};
+
+/** Also what `stryker.config.mjs` runs its lib tests in. */
+export const database = {
+  ...shared,
+  displayName: 'database',
+  testMatch: testMatch({ files: testFiles.database }),
   // One PostgreSQL for the whole run, with a pre-built schema every test file
   // clones. See `testDatabase.ts`.
   globalSetup: '<rootDir>/globalSetup.ts',
   globalTeardown: '<rootDir>/globalTeardown.ts',
-  // CI's `--shard` split, balanced by recorded file duration.
-  testSequencer: '<rootDir>/durationSequencer.mjs',
-  setupFiles: ['<rootDir>/setupTests.ts'],
-  setupFilesAfterEnv: ['<rootDir>/setupTestsAfterEnv.ts'],
-  // Every dependency is transformed: several ship ES modules only.
-  transformIgnorePatterns: [],
-});
+  setupFilesAfterEnv: [
+    '<rootDir>/setupEachFile.ts',
+    '<rootDir>/setupTestsAfterEnv.ts',
+  ],
+};
+
+const light = {
+  ...shared,
+  displayName: 'light',
+  testMatch: testMatch({ files: testFiles.light }),
+  resolver: '<rootDir>/lightResolver.mjs',
+  setupFilesAfterEnv: ['<rootDir>/setupEachFile.ts'],
+};
+
+export default { ...base, projects: [database, light] };

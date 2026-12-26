@@ -196,7 +196,7 @@ jobs:
       # `server-coverage`.
       - name: Run tests
         run: >
-          pnpm --filter @naturali/engine-server exec jest --projects tests/unit
+          pnpm --filter @naturali/engine-server exec jest --config tests/unit/jest.config.ts
           --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           --cacheDirectory=${{ runner.temp }}/jest-cache
           --coverageReporters=json
@@ -279,7 +279,7 @@ jobs:
       # The thresholds come from jest.config.ts, never a copy of it.
       - name: Resolve Jest config
         working-directory: packages/server
-        run: pnpm exec jest --projects tests/unit --showConfig > "$RUNNER_TEMP/jest-config.json"
+        run: pnpm exec jest --config tests/unit/jest.config.ts --showConfig > "$RUNNER_TEMP/jest-config.json"
 
       - name: Enforce coverage thresholds
         run: >

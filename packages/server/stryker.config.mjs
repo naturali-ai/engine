@@ -1,4 +1,5 @@
 import { targetFromEnv } from './scripts/mutation.mjs';
+import { database } from './tests/unit/jest.config.ts';
 
 const target = targetFromEnv();
 
@@ -18,6 +19,9 @@ export default {
     projectType: 'custom',
     configFile: 'tests/unit/jest.config.ts',
     config: {
+      ...database,
+      // Stryker's own `testMatch` picks the files, which a project's would hide.
+      projects: [],
       testMatch: target.testMatch,
       // The CI shard sequencer refuses a path outside `/packages/server/`.
       testSequencer: '@jest/test-sequencer',

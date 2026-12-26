@@ -5,10 +5,6 @@ import { installEmbeddingStub } from './embeddingStub';
 import { installEventRecordContract } from './eventRecordContract';
 import { installTestDatabase } from './testDatabaseLifecycle';
 
-beforeEach(() => {
-  jest.spyOn(console, 'error').mockImplementation(() => {});
-});
-
 // Spies on the module that *defines* `createGeneration`, which is what every
 // caller imports. A spy on a re-export of it would not be reached.
 export const mockCreateGeneration = jest.spyOn(
@@ -29,8 +25,6 @@ installEmbeddingStub({
 installEventRecordContract();
 
 export let sequelize: Sequelize;
-
-jest.setTimeout(120000);
 
 /**
  * Each test file gets a private database cloned from the template `globalSetup`

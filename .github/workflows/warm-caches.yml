@@ -37,14 +37,15 @@ jobs:
       - name: Build workspace dependencies
         run: pnpm turbo run build --filter='@naturali/engine-server^...'
 
-      # One test is enough: it loads the server with its dependencies, which is
-      # nearly all a shard transforms.
+      # One test per Jest project, whose caches are apart: the first loads the
+      # server with its dependencies, nearly all a shard transforms.
       - name: Fill the Jest transform cache
         run: >
-          pnpm --filter @naturali/engine-server exec jest --projects tests/unit
+          pnpm --filter @naturali/engine-server exec jest --config tests/unit/jest.config.ts
           --cacheDirectory=${{ runner.temp }}/jest-cache
           --coverageThreshold={}
           tests/unit/tests/rest/actorTokens.test.ts
+          tests/unit/tests/lib/naturaliEngineToolsIamActionContract.test.ts
 
       - name: Save Jest transform cache
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5

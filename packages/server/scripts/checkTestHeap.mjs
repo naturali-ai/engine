@@ -56,8 +56,8 @@ const main = () => {
       [
         'exec',
         'jest',
-        '--projects',
-        'tests/unit',
+        '--config',
+        'tests/unit/jest.config.ts',
         '--runInBand',
         '--logHeapUsage',
         '--coverage=false',

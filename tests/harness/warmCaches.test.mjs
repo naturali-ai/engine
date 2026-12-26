@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
+
+import { partitionTestFiles } from '../../packages/server/tests/unit/lightProject.mjs';
 
 /**
  * A merge-queue run reads only the caches `main` saved: another ref's are out
@@ -70,10 +72,18 @@ describe('the caches the merge queue reads', () => {
     });
   });
 
-  test('the test that fills the Jest cache exists', () => {
-    const [file] = jestRun(warm).match(/tests\/unit\/\S+\.test\.ts/);
+  test('a test of each Jest project fills the cache', () => {
+    const files = new Set(
+      jestRun(warm)
+        .match(/tests\/unit\/\S+\.test\.ts/g)
+        .map((file) => {
+          return join(ROOT, 'packages/server', file);
+        })
+    );
+    const { database, light } = partitionTestFiles();
 
-    assert.ok(existsSync(`${ROOT}packages/server/${file}`), file);
+    assert.ok(!files.isDisjointFrom(new Set(database)), 'database');
+    assert.ok(!files.isDisjointFrom(new Set(light)), 'light');
   });
 
   test('main saves the Ollama models the smoke stack pulls', () => {
