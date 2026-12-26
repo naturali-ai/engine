@@ -415,7 +415,10 @@ naturali-engine create-webhook \
   --url "https://example.com/usage-alerts" \
   --events '["usage_thresholds.crossed"]' \
   --policy-ids '["'"$HOOK_POLICY_ID"'"]'
-naturali-engine list-usage-thresholds --project-id "$PROJECT_ID"
+naturali-engine list-usage-thresholds --project-id "$PROJECT_ID" \
+  | jq -e 'select([.data[] | {metric, window, threshold, fired_window_key}] | sort_by(.metric)
+    == [{"metric": "cost_usd", "window": "calendar_month", "threshold": 50, "fired_window_key": null},
+        {"metric": "tokens", "window": "rolling_24h", "threshold": 1, "fired_window_key": null}])'
 ```
 
 </TabItem>

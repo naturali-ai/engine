@@ -189,7 +189,7 @@ GENERATION_ID=$(printf '%s\n' "$TURN" | jq -r '.generation_id')
 TRACE_ID=$(printf '%s\n' "$TURN" | jq -r '.trace_id')
 
 naturali-engine get-trace --trace-id "$TRACE_ID" \
-  | jq '{id, step_count, content_redacted_at}'
+  | jq -e '{id, step_count, content_redacted_at} | select(.step_count == 1 and .content_redacted_at == null)'
 ```
 
 Each step is its own [file](/docs/modules/traces#step-storage) under `/.system/traces/$TRACE_ID/`, holding the exchange, account number included:
@@ -198,7 +198,7 @@ Each step is its own [file](/docs/modules/traces#step-storage) under `/.system/t
 TRACE_FILE_ID=$(naturali-engine list-files --project-id "$PROJECT_ID" \
   --path-prefix "/.system/traces/$TRACE_ID/" | jq -r '.data[0].id')
 naturali-engine download-file-base64 --file-id "$TRACE_FILE_ID" \
-  | jq -r '.content' | base64 -d | jq '.content'
+  | jq -r '.content' | base64 -d | jq -e '.content'
 ```
 
 </TabItem>
@@ -292,7 +292,10 @@ Expected output (ids will differ):
 
 ```bash
 naturali-engine purge-trace-content --trace-id "$TRACE_ID" \
-  | jq '{id, step_count, content_redacted_at, content_redacted_by_principal_type, content_redacted_by_principal_id}'
+  | jq -e '{id, step_count, content_redacted_at, content_redacted_by_principal_type, content_redacted_by_principal_id}
+    | select(.step_count == 1 and .content_redacted_at != null
+        and .content_redacted_by_principal_type == "user"
+        and (.content_redacted_by_principal_id | startswith("user_")))'
 ```
 
 </TabItem>
@@ -629,7 +632,9 @@ INTAKE_TRACE_ID=$(printf '%s\n' "$INTAKE_TURN" | jq -r '.trace_id')
 printf '%s\n' "$INTAKE_TURN" | jq '{status}'
 
 naturali-engine get-trace --trace-id "$INTAKE_TRACE_ID" \
-  | jq '{id, content_redacted_at, content_redacted_by_principal_type, content_redacted_by_principal_id}'
+  | jq -e '{id, content_redacted_at, content_redacted_by_principal_type, content_redacted_by_principal_id}
+    | select(.content_redacted_at != null and .content_redacted_by_principal_type == "system"
+        and .content_redacted_by_principal_id == "zero_retention")'
 
 naturali-engine get-generation --generation-id "$INTAKE_GENERATION_ID" \
   | jq '{id, status, metadata, content_redacted_by_principal_id}'

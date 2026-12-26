@@ -291,7 +291,9 @@ RUN=$(naturali-engine start-orchestration-run \
   --orchestration-id "$ORCHESTRATION_ID" \
   --input '{"amount":500}' --wait true)
 
-printf '%s\n' "$RUN" | jq '{status, required_action}'
+printf '%s\n' "$RUN" | jq -e '{status, required_action}
+  | select(.status == "awaiting_input" and .required_action.type == "decision"
+      and .required_action.node_id == "gate" and (.required_action.decision_id | startswith("dec_")))'
 RUN_ID=$(printf '%s\n' "$RUN" | jq -r '.id')
 DECISION_ID=$(printf '%s\n' "$RUN" | jq -r '.required_action.decision_id')
 echo "RUN_ID: $RUN_ID"
@@ -401,8 +403,8 @@ curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/decisions?project_id=$PROJECT_ID&statu
 naturali-engine answer-decision --decision-id "$DECISION_ID" \
   --answers '[{"name":"approval","approved":true}]' | jq '{status, answered_by}'
 
-naturali-engine get-orchestration-run \
-  --orchestration-run-id "$RUN_ID" | jq '{status, outcome: .state.outcome}'
+naturali-engine get-orchestration-run --orchestration-run-id "$RUN_ID" \
+  | jq -e '{status, outcome: .state.outcome} | select(.status == "completed" and .outcome == "Refund issued.")'
 ```
 
 Expected output:
@@ -467,8 +469,8 @@ naturali-engine answer-decision --decision-id "$DECISION2_ID" \
   --answers '[{"name":"approval","approved":false,"reason":"Exceeds monthly budget."}]' \
   | jq '{status, answer: .answers_by_name.approval}'
 
-naturali-engine get-orchestration-run \
-  --orchestration-run-id "$RUN2_ID" | jq '{status, outcome: .state.outcome}'
+naturali-engine get-orchestration-run --orchestration-run-id "$RUN2_ID" \
+  | jq -e '{status, outcome: .state.outcome} | select(.status == "completed" and .outcome == "Refund declined.")'
 ```
 
 Expected output:

@@ -135,6 +135,7 @@ DOC_LAPTOPS=$(naturali-engine create-document --project-id "$PROJECT_ID" --path 
 DOC_TIMEOFF=$(naturali-engine create-document --project-id "$PROJECT_ID" --path "/handbook/time-off.txt" \
   --content "Time off: 25 days of paid leave per year, requested at least two weeks ahead. Unused days carry over up to five. Public holidays follow the office country." | jq -r '.id')
 naturali-engine get-document-status --document-id "$DOC_ONCALL" | jq '{status, chunk_count}'
+naturali-engine get-document-status --document-id "$DOC_ONCALL" | jq -e '.status == "ready" and .chunk_count == 1'
 ```
 
 Expected output (each page is one chunk):
@@ -305,7 +306,7 @@ GOLDEN='[
   {"slice":"memory","query":"where is the planning offsite","expected":"'"$ENTRY_OFFSITE"'"},
   {"slice":"memory","query":"what response time did Acme negotiate for outages","expected":"'"$ENTRY_ACME"'"}
 ]'
-echo "$GOLDEN" | jq 'length'
+echo "$GOLDEN" | jq -e 'length == 10'
 ```
 
 Expected output:
@@ -443,9 +444,12 @@ console.table(table);
 runs.forEach((r) => console.log(String(rankOf(r)).padStart(2), r.slice.padEnd(8), r.query));
 if (Number(table.overall['recall@10']) === 0) process.exit(1);
 EOF
+printf '%s\n' "$RESULTS" | jq -e 'length == 10 and ([.[] | select(.slice == "document")] | length) == 6'
 ```
 
 Expected output (your figures will differ; the shape is the point):
+
+{/* model-written: the embedding model decides the ranks the figures come from */}
 
 ```
 ┌──────────┬─────────┬──────────┬───────────┬──────────┐
@@ -521,12 +525,14 @@ Fused scores are compressed, so a multiplier applied after fusion is far stronge
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine search-knowledge --project-id "$PROJECT_ID" --limit 3 --rrf-k 60 \
+SCORES_60=$(naturali-engine search-knowledge --project-id "$PROJECT_ID" --limit 3 --rrf-k 60 \
   --query "who do I page when production is down at night" \
-  | jq '[.results[] | .score]'
-naturali-engine search-knowledge --project-id "$PROJECT_ID" --limit 3 --rrf-k 5 \
+  | jq -c '[.results[] | .score]')
+SCORES_5=$(naturali-engine search-knowledge --project-id "$PROJECT_ID" --limit 3 --rrf-k 5 \
   --query "who do I page when production is down at night" \
-  | jq '[.results[] | .score]'
+  | jq -c '[.results[] | .score]')
+printf '%s\n%s\n' "$SCORES_60" "$SCORES_5"
+jq -n -e --argjson a "$SCORES_60" --argjson b "$SCORES_5" '$b[0] > $a[0]'
 node << EOF
 const ranksLost = (k, multiplier) => {
   const top = 1 / (k + 1);

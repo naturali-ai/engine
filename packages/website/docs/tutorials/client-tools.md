@@ -484,7 +484,8 @@ Every generation writes a [trace](/docs/modules/traces#examples) recording the f
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine get-trace --trace-id "$TRACE_ID" | jq '{id, agent_id, step_count}'
+naturali-engine get-trace --trace-id "$TRACE_ID" | jq '{id, agent_id, step_count}' \
+  | jq -e --arg trace "$TRACE_ID" --arg agent "$AGENT_ID" 'select(. == {id: $trace, agent_id: $agent, step_count: 2})'
 ```
 
 </TabItem>

@@ -538,7 +538,10 @@ naturali-engine create-decision \
     "reply": "Sorry about that! I have flagged the duplicate charge for our billing team, who will reverse it."
   }' \
   --metadata '{"ticket_id": "ZD-1042"}' \
-  --wait true | jq '{status, decider_version, answers}'
+  --wait true | jq -e '{status, decider_version, answers}
+    | select(.status == "completed" and .decider_version == 1
+        and (.answers | map({(.name): (.probability // .score)}) | add)
+          == {resolves_issue: 0.85, respects_policy: 0.85, tone: 2})'
 ```
 
 Expected output against the mock (Jev's own figures vary):
@@ -742,7 +745,9 @@ EVAL_ID=$(naturali-engine create-eval \
 
 BASELINE_RUN=$(naturali-engine start-eval-run --eval-id "$EVAL_ID" --wait true)
 BASELINE_RUN_ID=$(echo "$BASELINE_RUN" | jq -r '.id')
-echo "$BASELINE_RUN" | jq '{status, verdict, decider_versions, reply_review: .aggregate_scores.scorers.reply_review}'
+echo "$BASELINE_RUN" | jq -e '{status, verdict, decider_versions, reply_review: .aggregate_scores.scorers.reply_review}
+  | select(.status == "completed" and .verdict == "insufficient" and .decider_versions == {reply_review: 1}
+      and .reply_review == {mean: 0.85, pass_rate: 1})'
 ```
 
 Expected output against the mock:
@@ -922,10 +927,11 @@ naturali-engine update-decider --decider-id "$DECIDER_ID" --questions '[
     {"label": "Neutral", "description": "Polite but impersonal."},
     {"label": "Warm", "description": "Friendly and empathetic."}
   ]}
-]' | jq '{version}'
+]' | jq -e '{version} | select(.version == 2)'
 
 naturali-engine start-eval-run --eval-id "$EVAL_ID" --baseline-run-id "$BASELINE_RUN_ID" --wait true \
-  | jq '{decider_versions, reply_review: .aggregate_scores.scorers.reply_review}'
+  | jq -e '{decider_versions, reply_review: .aggregate_scores.scorers.reply_review}
+    | select(.decider_versions == {reply_review: 2} and .reply_review == {mean: 0.85, pass_rate: 1})'
 ```
 
 Expected output against the mock:

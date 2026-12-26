@@ -315,7 +315,8 @@ An importer with a thousand rows wants to know what it would be told, without wr
 naturali-engine validate-metadata \
   --project-id "$PROJECT_ID" \
   --path /reports/q3.txt \
-  --metadata '{"quarter":"Q3"}' | jq
+  --metadata '{"quarter":"Q3"}' | jq \
+  | jq -e 'select(.valid == false and .resource_type == "document" and .path_prefix == "/reports" and .error.code == "VALIDATION_FAILED" and (.error.message | contains("owner")))'
 ```
 
 </TabItem>

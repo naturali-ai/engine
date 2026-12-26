@@ -135,8 +135,11 @@ naturali-engine add-session-message --session-id "$SESSION_ID" \
   --message "So what do I do now? Do I get a refund or not?"
 GENERATION_ID=$(naturali-engine generate-session-response --session-id "$SESSION_ID" --wait true | jq -r '.generation_id')
 
-naturali-engine list-conversation-messages --conversation-id "$CONVERSATION_ID" \
-  | jq '.data | map({position, role, document_id})'
+MESSAGES=$(naturali-engine list-conversation-messages --conversation-id "$CONVERSATION_ID")
+printf '%s\n' "$MESSAGES" | jq '.data | map({position, role, document_id})'
+printf '%s\n' "$MESSAGES" | jq -e '(.data | sort_by(.position) | map({position, role}))
+  == [{position: 0, role: "user"}, {position: 1, role: "assistant"}, {position: 2, role: "user"}, {position: 3, role: "assistant"}]
+  and all(.data[]; .document_id | startswith("doc_"))'
 ```
 
 </TabItem>
@@ -373,6 +376,9 @@ FORK_ID=$(printf '%s' "$FORK" | jq -r '.id')
 FORK_CONVERSATION_ID=$(printf '%s' "$FORK" | jq -r '.conversation_id')
 
 printf '%s' "$FORK" | jq '{id, agent_id, forked_from_session_id, forked_from_position, auto_generate, tags}'
+printf '%s' "$FORK" | jq -e --arg a "$STRICT_AGENT_ID" --arg s "$SESSION_ID" \
+  '(.id | startswith("sess_")) and .agent_id == $a and .forked_from_session_id == $s
+   and .forked_from_position == 2 and .auto_generate == false and .tags == {experiment: "strict-v1"}'
 ```
 
 </TabItem>
@@ -634,13 +640,11 @@ The run replays the item's recorded input against the named agent, so the agent 
 
 ## What you built
 
-```txt
-production turn  ──get-generation-transcript──▶  read it back, step by step
-       │
-       ├────create-dataset-item-from-generation──▶  frozen fixture  ──▶  eval run
-       │                                            (copy: survives a purge)
-       └────fork-session --fork-at-position 2────▶  branch  ──▶  new answer
-                                                    (reference: dies with its parent's content)
+```mermaid
+flowchart LR
+  turn[production turn] -->|get-generation-transcript| read[read it back, step by step]
+  turn -->|create-dataset-item-from-generation| fixture["frozen fixture<br/>(copy: survives a purge)"] --> run[eval run]
+  turn -->|"fork-session --fork-at-position 2"| branch["branch<br/>(reference: dies with its parent's content)"] --> answer[new answer]
 ```
 
 The fixture is a **copy**, so production cannot rewrite the dataset; the fork is a **reference**, so the branch cannot drift from the conversation it continues.

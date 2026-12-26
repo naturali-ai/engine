@@ -494,7 +494,7 @@ Validate the template's structure, then preview what will be created. See [Forma
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine validate-formation --template "$TEMPLATE"
+naturali-engine validate-formation --template "$TEMPLATE" | jq -e '{valid} | select(.valid == true)'
 ```
 
 Expected output:
@@ -504,18 +504,21 @@ Expected output:
 ```
 
 ```bash
-naturali-engine plan-formation --project-id "$PROJECT_ID" --template "$TEMPLATE" | jq '.'
+naturali-engine plan-formation --project-id "$PROJECT_ID" --template "$TEMPLATE" \
+  | jq -e '[.changes[] | {action, logical_id, resource_type}]
+    | select(map(.action) == ["create", "create", "create", "create", "create"]
+        and (map(.logical_id) | sort) == ["ContentSquad", "Provider", "Researcher", "Reviewer", "Writer"])'
 ```
 
 Expected output — 5 resources all marked as `create`:
 
 ```json
 [
-  { "action": "create", "logical_id": "Provider", "type": "ai_provider" },
-  { "action": "create", "logical_id": "Researcher", "type": "agent" },
-  { "action": "create", "logical_id": "Writer", "type": "agent" },
-  { "action": "create", "logical_id": "Reviewer", "type": "agent" },
-  { "action": "create", "logical_id": "ContentSquad", "type": "orchestration" }
+  { "action": "create", "logical_id": "Provider", "resource_type": "ai_provider" },
+  { "action": "create", "logical_id": "Researcher", "resource_type": "agent" },
+  { "action": "create", "logical_id": "Writer", "resource_type": "agent" },
+  { "action": "create", "logical_id": "Reviewer", "resource_type": "agent" },
+  { "action": "create", "logical_id": "ContentSquad", "resource_type": "orchestration" }
 ]
 ```
 
@@ -531,8 +534,8 @@ console.log('Valid:', validation.valid);
 const { data: plan } = await authClient.formations.planFormation({
   body: { project_id: PROJECT_ID, template },
 });
-for (const change of plan) {
-  console.log(`${change.action.padEnd(8)} ${change.logical_id} (${change.type})`);
+for (const change of plan.changes) {
+  console.log(`${change.action.padEnd(8)} ${change.logical_id} (${change.resource_type})`);
 }
 ```
 
@@ -808,7 +811,12 @@ UPDATED_TEMPLATE=$(printf '%s' "$TEMPLATE" | jq '
 ')
 
 naturali-engine plan-formation --project-id "$PROJECT_ID" --formation-id "$FORMATION_ID" \
-  --template "$UPDATED_TEMPLATE" | jq '.'
+  --template "$UPDATED_TEMPLATE" \
+  | jq -e '[.changes[] | select(.action != "no_change") | {action, logical_id, resource_type}]
+    | select(. == [
+        {action: "create", logical_id: "Proofreader", resource_type: "agent"},
+        {action: "update", logical_id: "ContentSquad", resource_type: "orchestration"}
+      ])'
 
 naturali-engine update-formation \
   --formation-id "$FORMATION_ID" \
@@ -819,8 +827,8 @@ Expected plan — one new resource, one updated resource:
 
 ```json
 [
-  { "action": "create", "logical_id": "Proofreader", "type": "agent" },
-  { "action": "update", "logical_id": "ContentSquad", "type": "orchestration" }
+  { "action": "create", "logical_id": "Proofreader", "resource_type": "agent" },
+  { "action": "update", "logical_id": "ContentSquad", "resource_type": "orchestration" }
 ]
 ```
 

@@ -127,10 +127,12 @@ PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/projects" \
 naturali-engine create-embeddings \
   --project-id "$PROJECT_ID" \
   --input "naturali engine is an open-source platform for building AI-powered applications." \
-  | jq '{dimensions: (.embedding | length), first_values: .embedding[:3]}'
+  | jq -e '{dimensions: (.embedding | length), first_values: .embedding[:3]} | select(.dimensions == 1024)'
 ```
 
 Expected output:
+
+{/* model-written: the vector values come from the embedding model */}
 
 ```json
 {
@@ -182,7 +184,7 @@ curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/embeddings" \
 naturali-engine create-embeddings \
   --project-id "$PROJECT_ID" \
   --inputs '["Wooden cutting board", "Cast iron skillet", "Silicone spatula set", "Stainless steel mixing bowls"]' \
-  | jq '{count: (.embeddings | length), dims: (.embeddings[0] | length)}'
+  | jq -e '{count: (.embeddings | length), dims: (.embeddings[0] | length)} | select(.count == 4 and .dims == 1024)'
 ```
 
 Expected output:
@@ -337,6 +339,8 @@ EOF
 ```
 
 Expected output with `qwen3-embedding:0.6b` (the skillet is closest to stovetop cooking):
+
+{/* model-written: the scores and their order come from the embedding model */}
 
 ```
 0.6421  Cast iron skillet

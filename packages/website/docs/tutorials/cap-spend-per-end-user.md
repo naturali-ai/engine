@@ -337,7 +337,10 @@ The [usage meter](/docs/modules/usage#end-user-attribution) freezes actor and se
 <TabItem value="cli" label="CLI" default>
 
 ```bash
-naturali-engine get-usage-aggregate --project-id "$PROJECT_ID" --group-by actor | jq '{groups, totals}'
+USAGE=$(naturali-engine get-usage-aggregate --project-id "$PROJECT_ID" --group-by actor)
+printf '%s\n' "$USAGE" | jq '{groups, totals}'
+printf '%s\n' "$USAGE" | jq -e --arg a "$ADA_ID" \
+  'any(.groups.data[]; .key == $a and .event_count == 1 and .cost_usd == null) and .totals.cost_usd == null'
 ```
 
 One bucket per end user:
@@ -374,8 +377,11 @@ One bucket per end user:
 The raw event carries the attribution chain, filterable by actor:
 
 ```bash
-naturali-engine list-usage-events --actor-id "$ADA_ID" \
-  | jq '.data[0] | {meter_type, model, actor_id, session_id, agent_id, cost_usd, components}'
+EVENT=$(naturali-engine list-usage-events --actor-id "$ADA_ID" | jq '.data[0]')
+printf '%s\n' "$EVENT" | jq '{meter_type, model, actor_id, session_id, agent_id, cost_usd, components}'
+printf '%s\n' "$EVENT" | jq -e --arg a "$ADA_ID" --arg s "$ADA_SESSION_ID" --arg g "$AGENT_ID" \
+  '.meter_type == "llm_tokens" and .actor_id == $a and .session_id == $s and .agent_id == $g and .cost_usd == null
+   and ([.components[] | select(.billable) | .component] | index("input_tokens") != null and index("output_tokens") != null)'
 ```
 
 ```json
@@ -441,6 +447,8 @@ QUOTA_ID=$(naturali-engine create-quota --project-id "$PROJECT_ID" \
   --scope actor --metric tokens --window calendar_month --limit 30 | jq -r '.id')
 naturali-engine get-quota --quota-id "$QUOTA_ID" \
   | jq '{scope, scope_ref, metric, window, limit, mode}'
+naturali-engine get-quota --quota-id "$QUOTA_ID" \
+  | jq -e '.scope == "actor" and .scope_ref == null and .metric == "tokens" and .window == "calendar_month" and .limit == 30 and .mode == "enforce"'
 ```
 
 Expected output:
@@ -891,8 +899,14 @@ A 1-token cap is exceeded and the turn still completes:
 The breach is recorded once per window, with no principal:
 
 ```bash
-naturali-engine list-audit-entries --project-id "$PROJECT_ID" --action "quotas:MonitorBreach" \
-  | jq '.data[0] | {action, resource_srn, principal_type, principal_id, detail}'
+BREACH=$(naturali-engine list-audit-entries --project-id "$PROJECT_ID" --action "quotas:MonitorBreach" | jq '.data[0]')
+printf '%s\n' "$BREACH" | jq '{action, resource_srn, principal_type, principal_id, detail}'
+printf '%s\n' "$BREACH" | jq -e --arg p "$PROJECT_ID" --arg q "$QUOTA_ID" \
+  '.action == "quotas:MonitorBreach" and .resource_srn == "srn:project/\($p)/quota/\($q)"
+   and .principal_type == null and .principal_id == null
+   and (.detail | .kind == "quota_monitor_breach" and .scope == "actor" and .scope_ref == null
+     and .meter_type == null and .metric == "tokens" and .window == "calendar_month"
+     and .limit == 1 and .observed_value > 1)'
 ```
 
 ```json
@@ -903,10 +917,10 @@ naturali-engine list-audit-entries --project-id "$PROJECT_ID" --action "quotas:M
   "principal_id": null,
   "detail": {
     "kind": "quota_monitor_breach",
-    "quota_id": "quota_...",
+    "metric": "tokens",
     "scope": "actor",
     "scope_ref": null,
-    "metric": "tokens",
+    "meter_type": null,
     "window": "calendar_month",
     "window_key": "2026-07",
     "limit": 1,
