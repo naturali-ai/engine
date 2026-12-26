@@ -226,8 +226,10 @@ written):
 | `{{expected}}` | The item's `expected_output`, or empty when it has none  |
 
 The judge must answer with a JSON object carrying a numeric `score` between 0 and 1 and an
-optional `reasoning` string (stored on the result). Prose or a code fence around it is
-tolerated (the first `{…}` span is parsed). A non-JSON reply, non-numeric score, or score
+optional `reasoning` string (stored on the result). The call requests that shape as
+structured output (a JSON schema of `score` and `reasoning`), so a provider that supports
+it, Ollama included, constrains the reply to it whatever the prompt says. Prose or a code
+fence around it is tolerated (the first `{…}` span is parsed). A non-JSON reply, non-numeric score, or score
 outside 0–1 marks the **item** errored — never the run failed, never a score of 0.
 
 `pass_threshold` is **required** on the scorer, with no default; the item passes when

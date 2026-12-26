@@ -358,9 +358,9 @@ A judged item (the score gates; `reasoning` is stored for audit):
 }
 ```
 
-:::note[A small judge model may not answer in JSON]
+:::note[An ungraded answer is an error, never a 0]
 
-The judge must reply with a JSON object carrying a numeric `score` between 0 and 1. `qwen2.5:0.5b` often ignores that, so items come back with `error` set and no `scores`. An ungraded answer is an error, never a 0; an out-of-range score is rejected, not clamped. Errored items are excluded from `aggregate_scores` and counted in `errored_count`. Use a real judge model ([Connect Third-Party LLMs](/docs/tutorials/connect-third-party-llms)) for a suite you gate on.
+The judge's reply is constrained to a JSON object with a numeric `score` and a `reasoning` string, through the provider's structured output. A provider that ignores the constraint can still answer in prose: that item comes back with `error` set and no `scores`. An out-of-range score is rejected, not clamped. Errored items are excluded from `aggregate_scores` and counted in `errored_count`. Calibrate the judge (Step 5) before you gate on it; [Connect Third-Party LLMs](/docs/tutorials/connect-third-party-llms) pins another judge model.
 
 :::
 

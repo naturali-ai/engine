@@ -75,8 +75,20 @@ const enumValue = ({ schema, text, instructions }) => {
   return named ?? otherwise ?? schema.enum[0];
 };
 
-/** The last amount of money in the prompt, else 0, moved into the bounds. */
-const numberValue = ({ schema, text }) => {
+/** The first option of the prompt's `"name": <a, b or c>` template, if any. */
+const templatedOption = ({ text, instructions, name }) => {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const options = `${instructions}\n${text}`.match(
+    new RegExp(`"${escaped}"\\s*:\\s*<([^>]*)>`)
+  )?.[1];
+  return Number(options?.split(/,| or /)[0].trim());
+};
+
+/**
+ * The prompt's templated option, else its last amount of money, else 0,
+ * moved into the bounds.
+ */
+const numberValue = ({ schema, text, instructions, name }) => {
   const step = schema.type === 'integer' ? 1 : 0.001;
   const min =
     schema.exclusiveMinimum === undefined
@@ -86,8 +98,12 @@ const numberValue = ({ schema, text }) => {
     schema.exclusiveMaximum === undefined
       ? (schema.maximum ?? Infinity)
       : schema.exclusiveMaximum - step;
+  const option = templatedOption({ text, instructions, name });
   const amount = Number([...text.matchAll(/\$(\d+(?:\.\d+)?)/g)].at(-1)?.[1]);
-  const wanted = Math.min(Math.max(amount || 0, min), max);
+  const wanted = Math.min(
+    Math.max((Number.isNaN(option) ? amount : option) || 0, min),
+    max
+  );
   return schema.type === 'integer' ? Math.ceil(wanted) : wanted;
 };
 

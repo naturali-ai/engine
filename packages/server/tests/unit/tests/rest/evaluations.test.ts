@@ -2608,7 +2608,9 @@ describe('Evaluations', () => {
     let judgeServer: Server;
     let judgeProviderId: string;
     let judgePrompts: string[] = [];
+    let judgeFormats: unknown[] = [];
     let judgeReply = '{"score": 0.9, "reasoning": "close enough"}';
+    let judgeFinish = 'stop';
 
     beforeAll(async () => {
       judgeServer = createServer((req, res) => {
@@ -2619,8 +2621,10 @@ describe('Evaluations', () => {
         req.on('end', () => {
           const body = JSON.parse(raw) as {
             messages?: Array<{ content?: string }>;
+            response_format?: unknown;
           };
           judgePrompts.push(body.messages?.[0]?.content ?? '');
+          judgeFormats.push(body.response_format);
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
@@ -2632,7 +2636,7 @@ describe('Evaluations', () => {
                 {
                   index: 0,
                   message: { role: 'assistant', content: judgeReply },
-                  finish_reason: 'stop',
+                  finish_reason: judgeFinish,
                 },
               ],
               usage: {
@@ -2672,7 +2676,9 @@ describe('Evaluations', () => {
 
     beforeEach(() => {
       judgePrompts = [];
+      judgeFormats = [];
       judgeReply = '{"score": 0.9, "reasoning": "close enough"}';
+      judgeFinish = 'stop';
     });
 
     /** An eval whose single scorer is a judge with the given threshold. */
@@ -2732,6 +2738,33 @@ describe('Evaluations', () => {
       expect(judgePrompts[0]).not.toContain('{{output}}');
     });
 
+    // A small judge model left free to pick its format often answers in prose,
+    // erroring the item; the verdict's shape is the engine's, so it asks for it.
+    test('constrains the judge reply to the verdict JSON schema', async () => {
+      const judged = await judgeEval({
+        name: 'judge-format-eval',
+        passThreshold: 0.7,
+      });
+      await runJudged(judged.id);
+
+      expect(judgeFormats).toEqual([
+        {
+          type: 'json_schema',
+          json_schema: expect.objectContaining({
+            name: 'judge_verdict',
+            schema: expect.objectContaining({
+              type: 'object',
+              properties: {
+                score: { type: 'number', minimum: 0, maximum: 1 },
+                reasoning: { type: 'string' },
+              },
+              required: ['score', 'reasoning'],
+            }),
+          }),
+        },
+      ]);
+    });
+
     test('scores the item from the parsed verdict and stores the reasoning', async () => {
       const judged = await judgeEval({
         name: 'judge-score-eval',
@@ -2787,6 +2820,20 @@ describe('Evaluations', () => {
       // Keeping the output is what makes that failure debuggable — it is the one
       // thing you need to see to understand what the judge choked on.
       expect(result.output).toBe('Paris');
+    });
+
+    test('an empty, cut-off judge reply errors the item like prose does', async () => {
+      const judged = await judgeEval({
+        name: 'judge-cutoff-eval',
+        passThreshold: 0.7,
+      });
+      judgeReply = '';
+      judgeFinish = 'length';
+
+      const { run, result } = await runJudged(judged.id);
+
+      expect(run.errored_count).toBe(1);
+      expect(result.error.message).toMatch(/did not answer with a JSON object/);
     });
 
     test('an out-of-range judge score errors the item rather than being clamped', async () => {
