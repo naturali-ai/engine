@@ -1,10 +1,13 @@
+import { DataType } from '@ttoss/postgresdb';
+
 import { db } from '../db';
 import { notFound } from '../errors';
 import type { Transaction } from './dbTransaction';
 import { mapDocument } from './documentMapper';
 import { emitResourceEvent } from './eventBus';
 import type { NaturaliEngineEventTypeFor } from './naturaliEngineEvents';
-import { type ProjectScope, projectScopeWhere } from './projectScope';
+import { type ProjectScope } from './projectScope';
+import { asSqlRow } from './sqlRow';
 
 /**
  * How a document is loaded with the context every mapper and every lifecycle
@@ -21,28 +24,115 @@ export type LoadedDoc = InstanceType<(typeof db)['Document']> & {
   };
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const fileAndProjectInclude = (projectIds?: ProjectScope): any[] => {
+const fileAndProjectInclude = () => {
   return [
     {
       model: db.File,
       as: 'file',
       include: [{ model: db.Project, as: 'project' }],
-      ...(projectIds === undefined
-        ? {}
-        : { where: projectScopeWhere({ projectIds }), required: true }),
     },
   ];
+};
+
+/** The columns a model's default scope reads, each aliased to its attribute. */
+const columnsOf = (args: {
+  model: { options: { defaultScope?: unknown } };
+  attributes: Record<string, { field?: string; type: unknown }>;
+  table: string;
+  prefix: string;
+}): string[] => {
+  const scope: { attributes?: { exclude?: string[] } } =
+    typeof args.model.options.defaultScope === 'object'
+      ? (args.model.options.defaultScope ?? {})
+      : {};
+  const excluded = scope.attributes?.exclude ?? [];
+  return Object.entries(args.attributes).flatMap(([name, attribute]) => {
+    if (excluded.includes(name)) return [];
+    if (attribute.type instanceof DataType.VIRTUAL) return [];
+    const field = attribute.field ?? name;
+    return [`${args.table}."${field}" AS "${args.prefix}${name}"`];
+  });
+};
+
+let loadedDocSelect: string | undefined;
+
+/** Built once: the statement is the same for every document. */
+const selectLoadedDoc = (): string => {
+  loadedDocSelect ??= `SELECT ${[
+    ...columnsOf({
+      model: db.Document,
+      attributes: db.Document.getAttributes(),
+      table: 'd',
+      prefix: '',
+    }),
+    ...columnsOf({
+      model: db.File,
+      attributes: db.File.getAttributes(),
+      table: 'f',
+      prefix: 'file.',
+    }),
+    ...columnsOf({
+      model: db.Project,
+      attributes: db.Project.getAttributes(),
+      table: 'p',
+      prefix: 'file.project.',
+    }),
+  ].join(', ')}
+   FROM "documents" d
+   JOIN "files" f ON f."id" = d."file_id"
+   JOIN "projects" p ON p."id" = f."project_id"`;
+  return loadedDocSelect;
+};
+
+/** `{ "file.path": x }` as `{ file: { path: x } }`. */
+const nestRow = (row: Record<string, unknown>) => {
+  const doc: Record<string, unknown> = {};
+  const file: Record<string, unknown> = {};
+  const project: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(row)) {
+    if (key.startsWith('file.project.')) project[key.slice(13)] = value;
+    else if (key.startsWith('file.')) file[key.slice(5)] = value;
+    else doc[key] = value;
+  }
+  return { ...doc, file: { ...file, project } };
+};
+
+/**
+ * Plain SQL built once, then the instances built from the row: the same
+ * instances a hydrating `findOne` gives, at a third of its CPU.
+ */
+const findLoadedDoc = async (args: {
+  where: { publicId: string } | { id: number };
+  projectIds?: ProjectScope;
+  transaction?: Transaction;
+}): Promise<LoadedDoc | null> => {
+  const [column, key] =
+    'publicId' in args.where
+      ? ['public_id', args.where.publicId]
+      : ['id', args.where.id];
+  const scoped = args.projectIds !== undefined;
+  const [rows] = await db.sequelize.query(
+    `${selectLoadedDoc()} WHERE d."${column}" = $key${
+      scoped ? ' AND f."project_id" = ANY($projectIds)' : ''
+    } LIMIT 1`,
+    {
+      bind: scoped ? { key, projectIds: args.projectIds } : { key },
+      transaction: args.transaction,
+    }
+  );
+  if (rows.length === 0) return null;
+  return db.Document.build(nestRow(asSqlRow(rows[0])), {
+    raw: true,
+    isNewRecord: false,
+    include: fileAndProjectInclude(),
+  }) as LoadedDoc;
 };
 
 export const fetchDocumentWithContext = (
   publicId: string,
   projectIds?: ProjectScope
 ): Promise<LoadedDoc | null> => {
-  return db.Document.findOne({
-    where: { publicId },
-    include: fileAndProjectInclude(projectIds),
-  }) as Promise<LoadedDoc | null>;
+  return findLoadedDoc({ where: { publicId }, projectIds });
 };
 
 /** The internal id of the project a document's backing file belongs to. */
@@ -64,11 +154,7 @@ export const fetchDocumentByIdWithContext = (
   id: number,
   transaction?: Transaction
 ): Promise<LoadedDoc | null> => {
-  return db.Document.findOne({
-    where: { id },
-    include: fileAndProjectInclude(),
-    transaction,
-  }) as Promise<LoadedDoc | null>;
+  return findLoadedDoc({ where: { id }, transaction });
 };
 
 export const emitDocumentLifecycleEvent = async (args: {

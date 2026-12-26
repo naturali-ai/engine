@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
+import { writeCoverageDump } from '../../scripts/coverageDump.mjs';
 import {
   evaluateThresholds,
   mergeCoverage,
@@ -190,5 +192,61 @@ describe('evaluateThresholds — glob groups and counts', () => {
       errors[0],
       /Coverage data for \.\/lib\/\*\*\/\*\.ts was not found/
     );
+  });
+});
+
+describe('the command Server Coverage runs', () => {
+  const run = ({ name, shards, statements }) => {
+    const dirs = shards.map((files, index) => {
+      const dir = path.join(cwd, `${name}-${index}`);
+      const coverage = JSON.parse(JSON.stringify(mapOf(files)));
+      writeCoverageDump({ dir, coverage });
+      return dir;
+    });
+    const config = path.join(cwd, `${name}.json`);
+    fs.writeFileSync(
+      config,
+      JSON.stringify({
+        globalConfig: {
+          coverageThreshold: {
+            global: { statements },
+            './src/**/*.ts': { statements: 50 },
+          },
+        },
+      })
+    );
+    const script = new URL('../../scripts/mergeCoverage.mjs', import.meta.url);
+    return spawnSync(
+      process.execPath,
+      [script.pathname, '--config', config, '--cwd', cwd, ...dirs],
+      { encoding: 'utf8' }
+    );
+  };
+
+  test('passes on what the shards cover together', () => {
+    const { status, stdout } = run({
+      name: 'met',
+      shards: [{ 'a.ts': [1, 0] }, { 'a.ts': [0, 1], 'b.ts': [1, 1] }],
+      statements: 100,
+    });
+    assert.equal(status, 0);
+    assert.match(stdout, /2 shard\(s\): 2 files/);
+  });
+
+  test('names the threshold and the file that miss', () => {
+    const { status, stderr } = run({
+      name: 'missed',
+      shards: [{ 'a.ts': [1, 1] }, { 'b.ts': [1, 0, 0, 0] }],
+      statements: 90,
+    });
+    assert.equal(status, 1);
+    assert.match(stderr, /statements \(50%\).*"global" threshold \(90%\)/);
+    assert.match(stderr, /statements \(25%\).*b\.ts" threshold \(50%\)/);
+  });
+
+  test('fails when no shard dumped', () => {
+    const { status, stderr } = run({ name: 'none', shards: [], statements: 0 });
+    assert.equal(status, 1);
+    assert.match(stderr, /usage/);
   });
 });
