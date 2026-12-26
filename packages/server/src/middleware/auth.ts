@@ -12,29 +12,26 @@ import { attachedWork } from '../lib/inProcessAuthority';
 import { parseBound } from '../lib/principalBound';
 import { isPrincipalRevoked } from '../lib/principalRevocations';
 import { principalKindOfToken } from '../lib/principals';
-import {
-  BEARER_TOKEN_TYPES,
-  type BearerTokenType,
-  signToken,
-  type VerifiedToken,
-  verifyToken,
-} from '../lib/signedTokens';
+import { runWithRequestRows } from '../lib/requestRows';
+import { signToken } from '../lib/signedTokens';
 import {
   type CredentialTerms,
   type WorkAuthority,
   workAuthorityMissing,
 } from '../lib/workAuthority';
 import { resolveActorToken } from './authActor';
-import {
-  type BoundClaims,
-  boundDenier,
-  boundIdentityFields,
-  holdsItsBound,
-} from './authBound';
+import { boundDenier, boundIdentityFields } from './authBound';
 import { callerContextOf } from './authCallerContext';
+import { type JwtClaims, verifyJwtClaims } from './authJwt';
 import { type ResolvedCredential, withOnBehalfOf } from './authOnBehalfOf';
 import { buildAuthority } from './authority';
-import { type PreloadedRows, resolveTerms, workTerms } from './authTerms';
+import {
+  credentialRowAttributes,
+  credentialRowsOf,
+  type PreloadedRows,
+  resolveTerms,
+  workTerms,
+} from './authTerms';
 
 export const hashPassword = (password: string) => {
   return bcrypt.hash(password, readBcryptRounds());
@@ -184,45 +181,14 @@ const resolveApiKey = async (args: {
       },
       key: {
         publicId: apiKeyPublicId,
-        policyIds: apiKeyPolicyIds,
-        organizationId: row.organizationId,
+        row: {
+          publicId: apiKeyPublicId,
+          policyIds: apiKeyPolicyIds,
+          organizationId: row.organizationId,
+        },
       },
     },
   };
-};
-
-/**
- * The claims a bearer JWT carries, by its `typ`. Every kind but a login token
- * is pinned to a project (`prj`).
- */
-type JwtClaims = {
-  publicId: string;
-  role: string;
-  prj?: string;
-  scope?: string;
-  key?: string;
-} & BoundClaims &
-  (
-    | { typ: 'login' }
-    | { typ: 'oauth'; prj: string }
-    | { typ: 'iam'; prj: string; key: string }
-  );
-
-const isJwtClaims = (
-  claims: VerifiedToken<BearerTokenType>
-): claims is VerifiedToken<BearerTokenType> & JwtClaims => {
-  if (typeof claims.publicId !== 'string') return false;
-  if (claims.typ === 'login') return claims.prj === undefined;
-  if (typeof claims.prj !== 'string') return false;
-  if (claims.typ === 'iam') return typeof claims.key === 'string';
-  return true;
-};
-
-/** Verifies a bearer JWT, or null when it is not a valid bearer token of ours. */
-const verifyJwtClaims = (token: string): JwtClaims | null => {
-  const claims = verifyToken({ token, accept: BEARER_TOKEN_TYPES });
-  if (!claims || !isJwtClaims(claims)) return null;
-  return holdsItsBound(claims) ? claims : null;
 };
 
 /**
@@ -276,9 +242,13 @@ const resolveJwt = async (args: {
   const payload = verifyJwtClaims(args.token);
   if (!payload) return;
 
+  const keyPublicId = payload.typ === 'iam' ? payload.key : undefined;
   const user = await args.db.User.findOne({
     where: { publicId: payload.publicId },
-    attributes: AUTH_USER_ATTRIBUTES,
+    attributes: [
+      ...AUTH_USER_ATTRIBUTES,
+      ...credentialRowAttributes({ db: args.db, keyPublicId }),
+    ],
   });
 
   if (!user) return;
@@ -298,13 +268,7 @@ const resolveJwt = async (args: {
       principalKind: principalKindOfToken[payload.typ],
       terms: jwtTerms({ payload }),
     },
-    preloaded: {
-      user: {
-        publicId: user.publicId as string,
-        role: user.role as string,
-        policyIds: user.policyIds,
-      },
-    },
+    preloaded: credentialRowsOf({ user, keyPublicId }),
   };
 };
 
@@ -443,7 +407,7 @@ const resolveBearer = async (args: {
   );
 };
 
-export const authMiddleware = async (ctx: Context, next: Next) => {
+const authenticate = async (ctx: Context, next: Next) => {
   const work = attachedWork(ctx.req);
   if (work) {
     const authUser = await workCaller({
@@ -477,4 +441,11 @@ export const authMiddleware = async (ctx: Context, next: Next) => {
   });
 
   await next();
+};
+
+/** Resolves the caller and runs the request with its own row store. */
+export const authMiddleware = (ctx: Context, next: Next) => {
+  return runWithRequestRows(() => {
+    return authenticate(ctx, next);
+  });
 };

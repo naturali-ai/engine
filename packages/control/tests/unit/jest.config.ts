@@ -1,3 +1,4 @@
 import { jestUnitConfig } from '@ttoss/config';
 
-export default jestUnitConfig();
+// No threshold reads the coverage of this package.
+export default jestUnitConfig({ collectCoverage: false });

@@ -78,24 +78,32 @@ const handedCode = (node) => {
     : undefined;
 };
 
-/** The initializer of `file`'s top-level variable `name`. */
-const ownValue = (file, name) => {
+const valuesCache = new Map();
+
+/** The initializer of each top-level variable of `file`, by name. */
+const valuesOf = (file) => {
+  const cached = valuesCache.get(file);
+  if (cached) return cached;
+  const values = new Map();
   for (const statement of parse(file).statements) {
     if (!ts.isVariableStatement(statement)) continue;
-    const declaration = statement.declarationList.declarations.find((item) => {
-      return ts.isIdentifier(item.name) && item.name.text === name;
-    });
-    if (declaration?.initializer) return declaration.initializer;
+    for (const { name, initializer } of statement.declarationList
+      .declarations) {
+      if (ts.isIdentifier(name) && initializer) {
+        values.set(name.text, initializer);
+      }
+    }
   }
-  return undefined;
+  valuesCache.set(file, values);
+  return values;
 };
 
 /** `name` as `file` sees it: its own variable, else the one it imports. */
 const valueOf = (file, name) => {
-  const own = ownValue(file, name);
+  const own = valuesOf(file).get(name);
   if (own) return { file, value: own };
   const imported = importOf(file, name);
-  const value = imported && ownValue(imported.file, imported.name);
+  const value = imported && valuesOf(imported.file).get(imported.name);
   return value ? { file: imported.file, value } : undefined;
 };
 

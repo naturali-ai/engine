@@ -7,6 +7,7 @@ import {
   evaluateRequestQuotas,
   quotaBreachError,
 } from '../lib/quotaEnforcement';
+import { findRequestProject } from '../lib/requestRows';
 import { incrementRequestCount } from '../lib/usageRequests';
 
 const log = createDebug('naturali-engine:quotas');
@@ -126,15 +127,12 @@ const deferAttributionUntilAuthorized = (args: {
     // The numeric id is what the counter and the quota window are keyed by. A
     // miss means the project was deleted between the route's lookup and now;
     // there is nothing left to meter.
-    const project = await ctx.db.Project.findOne({
-      where: { publicId: projectPublicId },
-      attributes: ['id'],
-    });
+    const project = await findRequestProject(projectPublicId);
     if (!project) return;
 
     await attributeRequestToProject({
       ctx,
-      projectId: project.id as number,
+      projectId: project.id,
       apiKeyPublicId,
     });
   };

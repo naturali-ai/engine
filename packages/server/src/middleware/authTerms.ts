@@ -1,5 +1,6 @@
 import type { Context } from '../Context';
 import type { DeniedPrincipal } from '../lib/authorizationDenial';
+import { findRequestProject } from '../lib/requestRows';
 import { RESOURCE_GRANT_READINGS } from '../lib/resourceGrantCarriers';
 import { derivedGrantDocument, resourcePolicyIds } from '../lib/resourceGrants';
 import type {
@@ -25,15 +26,101 @@ import {
   userGrant,
 } from './authScopedBoundary';
 
-type UserRow = { publicId: string; role: string; policyIds: string[] };
+type UserRow = {
+  publicId: string;
+  role: string;
+  policyIds: string[];
+  /** The organizations it owns, when read with the user. */
+  ownedOrganizations?: string[];
+};
 type KeyRow = {
   publicId: string;
   policyIds: string[];
   organizationId: number | null;
 };
 
-/** Rows the caller already loaded, so authenticating costs no second read. */
-export type PreloadedRows = { user?: UserRow; key?: KeyRow };
+/**
+ * Rows the caller already loaded, so authenticating costs no second read; a
+ * key read and found gone is `row: null`.
+ */
+export type PreloadedRows = {
+  user?: UserRow;
+  key?: { publicId: string; row: KeyRow | null };
+};
+
+const OWNED_ORGANIZATIONS = 'ownedOrganizationPublicIds';
+const CREDENTIAL_KEY = 'credentialKey';
+
+/**
+ * The `User` attributes that read, in the same statement, the organizations
+ * it owns and, for a credential naming one, its key.
+ */
+export const credentialRowAttributes = (args: {
+  db: Context['db'];
+  keyPublicId: string | undefined;
+}): [ReturnType<Context['db']['sequelize']['literal']>, string][] => {
+  const { sequelize } = args.db;
+  const owned: [ReturnType<typeof sequelize.literal>, string] = [
+    sequelize.literal(
+      '(SELECT COALESCE(array_agg("owned"."public_id"), ARRAY[]::varchar[]) FROM "organizations" AS "owned" WHERE "owned"."owner_user_id" = "User"."id")'
+    ),
+    OWNED_ORGANIZATIONS,
+  ];
+  if (args.keyPublicId === undefined) return [owned];
+  return [
+    owned,
+    [
+      sequelize.literal(
+        `(SELECT json_build_object('policyIds', "key"."policy_ids", 'organizationId', "key"."organization_id") FROM "api_keys" AS "key" WHERE "key"."public_id" = ${sequelize.escape(args.keyPublicId)})`
+      ),
+      CREDENTIAL_KEY,
+    ],
+  ];
+};
+
+const isKeyColumns = (
+  value: unknown
+): value is { policyIds: string[]; organizationId: number | null } => {
+  return typeof value === 'object' && value !== null && 'policyIds' in value;
+};
+
+/** The rows a user read with {@link credentialRowAttributes} carries. */
+export const credentialRowsOf = (args: {
+  user: InstanceType<Context['db']['User']>;
+  keyPublicId: string | undefined;
+}): PreloadedRows => {
+  const { user, keyPublicId } = args;
+  const owned: unknown = user.get(OWNED_ORGANIZATIONS);
+  const key: unknown = user.get(CREDENTIAL_KEY);
+  return {
+    user: {
+      publicId: user.publicId as string,
+      role: user.role as string,
+      policyIds: user.policyIds,
+      ...(Array.isArray(owned)
+        ? {
+            ownedOrganizations: owned.filter((id): id is string => {
+              return typeof id === 'string';
+            }),
+          }
+        : {}),
+    },
+    ...(keyPublicId === undefined
+      ? {}
+      : {
+          key: {
+            publicId: keyPublicId,
+            row: isKeyColumns(key)
+              ? {
+                  publicId: keyPublicId,
+                  policyIds: key.policyIds,
+                  organizationId: key.organizationId,
+                }
+              : null,
+          },
+        }),
+  };
+};
 
 const roleOf = (role: string): 'admin' | 'user' => {
   return role === 'admin' ? 'admin' : 'user';
@@ -66,7 +153,7 @@ const loadKey = async (args: {
   preloaded?: PreloadedRows;
 }): Promise<KeyRow | null> => {
   if (args.preloaded?.key?.publicId === args.publicId) {
-    return args.preloaded.key;
+    return args.preloaded.key.row;
   }
   const key = await args.db.ApiKey.findOne({
     where: { publicId: args.publicId },
@@ -147,6 +234,7 @@ const grantOf = async (args: {
           role: roleOf(user.role),
           userPublicId: user.publicId,
           policyIds: user.policyIds,
+          ownedOrganizations: user.ownedOrganizations,
         })
       : null;
   }
@@ -195,10 +283,7 @@ const projectAgentsCap = async (
   args: CapArgs<'project_agents'>
 ): Promise<Cap> => {
   const { project } = args.cap;
-  const row = await args.db.Project.findOne({
-    where: { publicId: project },
-    attributes: ['agentPolicyIds'],
-  });
+  const row = await findRequestProject(project);
   return {
     principal: { type: 'project', id: project },
     kind: 'other',
@@ -221,10 +306,7 @@ const projectActorsCap = async (
   args: CapArgs<'project_actors'>
 ): Promise<Cap> => {
   const { project, actor } = args.cap;
-  const row = await args.db.Project.findOne({
-    where: { publicId: project },
-    attributes: ['actorPolicyIds'],
-  });
+  const row = await findRequestProject(project);
   return {
     principal: { type: 'project', id: project },
     kind: 'other',
