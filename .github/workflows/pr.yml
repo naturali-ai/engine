@@ -104,7 +104,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -130,7 +130,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
           cache: 'pnpm'
 
       # Entries are named by hash, so the two caches add up: this PR's runs, and
@@ -216,7 +216,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -245,7 +245,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -311,7 +311,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -337,7 +337,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -369,7 +369,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -410,7 +410,7 @@ jobs:
       # save on teardown, for a `node_modules` nothing read.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
 
       - name: Wait for disk space
         uses: ./.github/actions/free-disk-space
@@ -447,7 +447,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
 
       - name: Setup Ollama
         uses: ./.github/actions/setup-ollama
@@ -518,7 +518,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
           cache: 'pnpm'
 
       - name: Frozen install

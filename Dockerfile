@@ -2,7 +2,7 @@
 # tsdown build can hang without output. Its dist/ output is platform-
 # independent, so only dist/ leaves this stage
 # (tests/harness/dockerfileBuildPlatform.test.mjs).
-FROM --platform=$BUILDPLATFORM node:26.13.0-slim AS builder
+FROM --platform=$BUILDPLATFORM node:26.15.1-slim AS builder
 
 WORKDIR /app
 
@@ -43,7 +43,7 @@ RUN pnpm --filter @naturali/engine-app build
 RUN pnpm --filter @naturali/engine-server build
 
 # ---- Smoke-test image ----
-FROM node:26.13.0-slim AS smoke-test
+FROM node:26.15.1-slim AS smoke-test
 
 WORKDIR /app
 
@@ -79,7 +79,7 @@ COPY tests/smoke-tests.sh /smoke-tests.sh
 CMD ["sh", "/smoke-tests.sh"]
 
 # ---- Production image ----
-FROM node:26.13.0-slim AS production
+FROM node:26.15.1-slim AS production
 
 WORKDIR /app
 
