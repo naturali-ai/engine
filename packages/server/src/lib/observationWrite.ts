@@ -314,11 +314,14 @@ const attempt = (args: Write): Promise<Recorded> => {
 export const recordObservation = async (args: Write): Promise<Recorded> => {
   log('recordObservation: projectId=%d', args.projectId);
   try {
-    return await attempt(args);
+    return await attempt(args).catch((error) => {
+      // The key was taken meanwhile in another stream, which this one never locks.
+      if (!isUniqueViolationOf({ error, index: IDEMPOTENCY_INDEX }))
+        throw error;
+      return attempt(args);
+    });
   } catch (error) {
     if (isLockNotAvailable(error)) throw busy();
-    // The key was taken meanwhile in another stream, which this one never locks.
-    if (!isUniqueViolationOf({ error, index: IDEMPOTENCY_INDEX })) throw error;
-    return attempt(args);
+    throw error;
   }
 };
