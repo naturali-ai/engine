@@ -166,8 +166,17 @@ const answerSchema = ({ body, text, instructions }) => {
   );
 };
 
-/** "Respond with a JSON array of strings": what the user stated, per line. */
-const answerFacts = ({ text }) => {
+/** The one property an object schema requires, which holds the answer. */
+const wrappingProperty = (schema) => {
+  const required = schema?.type === 'object' ? (schema.required ?? []) : [];
+  return required.length === 1 ? required[0] : undefined;
+};
+
+/**
+ * "JSON array of strings": what the user stated, per line; under the one
+ * property a `response_format` object schema requires, when it asks for one.
+ */
+const answerFacts = ({ body, text }) => {
   if (!/\bJSON array of strings\b/.test(text)) {
     return undefined;
   }
@@ -178,7 +187,8 @@ const answerFacts = ({ text }) => {
     .filter((line) => {
       return !line.endsWith('?');
     });
-  return JSON.stringify(facts);
+  const key = wrappingProperty(body.response_format?.json_schema?.schema);
+  return JSON.stringify(key ? { [key]: facts } : facts);
 };
 
 /** `<1, 0.5 or 0>` offers options: the first one is taken. */
@@ -233,8 +243,8 @@ const answerEcho = ({ text }) => {
 
 /** Every text rule, by the name it is logged under. */
 const TEXT_RULES = {
-  schema: answerSchema,
   facts: answerFacts,
+  schema: answerSchema,
   'json-template': answerTemplate,
   'tool-result': answerToolResult,
   'exact-reply': answerExactly,
