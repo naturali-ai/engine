@@ -93,7 +93,59 @@ const inputsShown = (golden: Golden, { record }: AuditEntry): string[] => {
   });
 };
 
+/** What no host could have kept: each observation is one, and never changes. */
+const changedIn = ({ entries }: Golden): string[] => {
+  const known = new Map<string, string>();
+  return entries.flatMap(({ record, observations }) => {
+    const named = record.inputs.flatMap(({ candidates }) => {
+      return candidates.map(({ withdrawn_by: _, ...candidate }) => {
+        return candidate;
+      });
+    });
+    return [...observations, ...named].flatMap((held) => {
+      const { observation_id: id } = held;
+      const key = `${id} ${'body' in held ? 'stored' : 'named'}`;
+      const text = JSON.stringify(held);
+      const first = known.get(key) ?? text;
+      known.set(key, first);
+      return first === text ? [] : [`${record.generation}: ${id} changes`];
+    });
+  });
+};
+
+/** A withdrawal is an observation too, and comes after what it takes back. */
+const unseenIn = ({ entries }: Golden): string[] => {
+  const last = new Map<string, number>();
+  return entries.flatMap(({ record, observations }) => {
+    const { seen, generation } = record;
+    const back = Object.entries(seen).flatMap(([stream, seq]) => {
+      const isBack = seq < (last.get(stream) ?? 0);
+      last.set(stream, seq);
+      return isBack ? [`${generation}: ${stream} goes back`] : [];
+    });
+    const candidates = record.inputs.flatMap((input) => {
+      return input.candidates;
+    });
+    const unseen = candidates.flatMap((candidate) => {
+      const { observation_id: id, stream_seq, withdrawn_by } = candidate;
+      const { body } =
+        observations.find((stored) => {
+          return stored.observation_id === id;
+        }) ?? {};
+      const least = stream_seq + (withdrawn_by === null ? 0 : 1);
+      const isSeen = body && seen[body.stream_id] >= least;
+      return isSeen ? [] : [`${generation}: ${id} is not seen`];
+    });
+    return [...back, ...unseen];
+  });
+};
+
 describe('the published supervisions', () => {
+  test.each(FILES)('%s is one that a host could write', (file) => {
+    const golden = read(file);
+    expect([...changedIn(golden), ...unseenIn(golden)]).toEqual([]);
+  });
+
   test.each(FILES)('%s is redone whole', async (file) => {
     const { entries } = read(file);
     expect(await auditFile(path.join(DIR, file))).toEqual({

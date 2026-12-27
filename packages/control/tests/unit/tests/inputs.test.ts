@@ -187,6 +187,50 @@ describe('inputs', () => {
     expect(statusAt(deadline ?? at(1e6))).toBe(deadline ? 'expired' : 'ok');
   });
 
+  test('the newest reading answers, though it is over and another is ok', () => {
+    const readings = [
+      { ...level(8, 9), stream_id: 'new', valid_until: at(9) },
+      { ...level(5, 9), stream_id: 'old', observation_id: 'old' },
+    ];
+    const supervision = opened();
+    const { record } = run({
+      kind: restock,
+      supervision,
+      now: at(10),
+      readings,
+    });
+    expect(record.inputs[0]).toMatchObject({
+      status: 'expired',
+      chosen: ['obs_1'],
+    });
+  });
+
+  test('a reading taken back is withdrawn, though its value was erased', () => {
+    const both = { ...level(5, 9), withdrawn_by: 'x', redacted: true };
+    const supervision = start({ kind: LISTED, config: RESTOCK_CONFIG });
+    const { record } = run({
+      kind: LISTED,
+      supervision,
+      now: at(10),
+      readings: [both],
+    });
+    expect(record.inputs[0].status).toBe('withdrawn');
+  });
+
+  test('what an input asks for reads who sends the event', () => {
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/inputs/0/observation/revision': { var: 'event.principal.id' },
+        },
+      })
+    );
+    const supervision = start({ kind, config: RESTOCK_CONFIG });
+    const queries = inputQueries({ kind, supervision, event: tick });
+    expect(queries.level.revision).toBe(tick.principal.id);
+  });
+
   test('a list ends with the first of those that are ok, wherever it is', () => {
     const from = (id: string, observed: number, until: number) => {
       return {

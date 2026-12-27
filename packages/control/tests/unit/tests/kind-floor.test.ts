@@ -1,7 +1,15 @@
 import { floorOnBranch } from '../explorer/floor';
 import { describeKind } from '../explorer/holds';
 import { withRow } from '../explorer/samples';
-import { at, decided, reading, run, start } from '../fixtures/supervision';
+import {
+  at,
+  decided,
+  inState,
+  reading,
+  run,
+  sent,
+  start,
+} from '../fixtures/supervision';
 
 const SCORE = { var: 'inputs.level.value.score' };
 
@@ -73,6 +81,29 @@ describe('an indicator keeps its floor', () => {
     expect(decided(run({ kind, supervision, readings, now })).reason).toBe(
       'below_floor'
     );
+  });
+
+  test('one above the floor raises it, and gives the attempts back', () => {
+    const { kind, config } = floorOnBranch();
+    const spent = { floor: 1, attempts: 1 };
+    const supervision = inState(start({ kind, config }), 'normal', spent);
+    const readings = [measured(2)];
+    const result = run({ kind, supervision, readings, now: at(1) });
+    expect(decided(result).reason).toBe('raised');
+    expect(result.supervision.memory).toMatchObject({ floor: 2, attempts: 0 });
+  });
+
+  test('what was measured before a person settles counts no more', () => {
+    const { kind, config } = floorOnBranch();
+    const supervision = inState(start({ kind, config }), 'review_fix', {
+      open_action: 1,
+    });
+    const input = { outcome: 'cancelled', note: 'n' };
+    const event = sent('settle', input, 'r');
+    const settled = run({ kind, supervision, event, now: at(1.5) }).supervision;
+    const readings = [measured(1)];
+    const next = run({ kind, supervision: settled, readings, now: at(2) });
+    expect(decided(next).reason).toBe('no_reading');
   });
 
   test('a measure too old is no measure', () => {

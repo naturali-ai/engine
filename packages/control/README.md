@@ -141,7 +141,7 @@ when it lets in nothing else. So does the schema of the memory.
 
 Give each list of the memory that a row may add to a `maxItems`, of 256 at most. The row
 that would pass it is then refused; without it the memory keeps a longer list, which every
-operator refuses to read from then on.
+operator that reads a list refuses from then on.
 
 `validateConfig({ kind, config })` runs when a supervision is created. It answers the
 declared memory the supervision starts with, or the problems, where a schema names its

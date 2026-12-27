@@ -117,15 +117,13 @@ const misjudgedIn = (
 ): string | null => {
   const { reason } = record.decision;
   const floor = Number(supervision.memory.floor);
-  const held = floor || FIRST;
+  const held = Math.max(floor, FIRST);
   if (reason === 'raised' && floor !== score) {
     return 'the floor is not what was measured';
   }
-  const isBelow = [
-    'attempts_exhausted',
-    'below_floor',
-    'insufficient',
-  ].includes(reason);
+  // An action asks to correct what is below, whatever its reason.
+  const isBelow =
+    action !== null || ['attempts_exhausted', 'insufficient'].includes(reason);
   if ((isBelow || reason === 'fixed') && isBelow !== score < held) {
     return 'misjudges what was measured';
   }
@@ -162,7 +160,8 @@ const floorWorld: World<Main> = {
       spent: world.asked,
       event,
       result,
-      spends: ['below_floor'],
+      // Whatever its reason, an action is a correction asked for.
+      spends: result.action ? [reason] : [],
       restores: ['at_floor', 'lowered', 'raised', 'resolved'],
     });
     const score = Number(Object(measure?.value).score);
