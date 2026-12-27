@@ -15,10 +15,8 @@ const globalSetup = async () => {
     return;
   }
 
-  const { PostgreSqlContainer } = await import('@testcontainers/postgresql');
-  const container = await new PostgreSqlContainer(
-    'pgvector/pgvector:0.8.7-pg18-trixie'
-  ).start();
+  const { startTestPostgres } = await import('./testPostgres');
+  const container = await startTestPostgres();
 
   globalThis.naturaliEnginePostgresdbTestContainer = container;
 

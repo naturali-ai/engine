@@ -8,8 +8,6 @@ import {
 } from './testDatabase';
 import { applyTestEnv } from './testEnv';
 
-const POSTGRES_IMAGE = 'pgvector/pgvector:0.8.7-pg18-trixie';
-
 /**
  * One PostgreSQL for the whole run. `TEST_DB_HOST` reuses an already-running
  * server instead — useful where Docker is unavailable. The account it names
@@ -25,8 +23,9 @@ const startPostgres = async (): Promise<TestDatabaseConnection> => {
     };
   }
 
-  const { PostgreSqlContainer } = await import('@testcontainers/postgresql');
-  const container = await new PostgreSqlContainer(POSTGRES_IMAGE).start();
+  const { startTestPostgres } =
+    await import('../../../postgresdb/tests/unit/testPostgres');
+  const container = await startTestPostgres();
 
   globalThis.naturaliEngineTestPostgresContainer = container;
 
