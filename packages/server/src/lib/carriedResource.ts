@@ -1,29 +1,40 @@
 import { db } from '../db';
+import { DomainError } from '../errors';
 import { findAcceptedShareOwners } from './shareLinks';
-import { projectSrn, type SrnParent } from './srnNames';
+import { isSrnId } from './srn';
+import { nestingParentType, projectSrn, type SrnParent } from './srnNames';
 import { findSrnType, WHOLE_ROOT } from './srnRegistry';
 
 /** What an action a project carries acts on. */
 export type CarriedTarget = {
   /** `WHOLE_ROOT` names the project itself. */
   resourceType: string;
-  /** The parent a nested `resourceType` sits under. */
+  /** The parent a nested `resourceType` sits under; required beside a `resourceId`. */
   parent?: SrnParent;
   /** Absent for the collection, as a start creating in it names. */
   resourceId?: string;
 };
 
 /**
- * The parent a target names: its own, else, for a type that sits only under
- * one other type, every parent of that type (`…/agent/<any>/session`).
+ * The parent a target names: its own, else, for the collection of a type that
+ * sits only under one other type, every parent (`…/agent/<any>/session`).
  */
 const parentOf = (target: CarriedTarget): SrnParent | undefined => {
   if (target.parent) return target.parent;
-  const parents = findSrnType(target.resourceType)?.parents ?? [];
-  const [only] = parents;
-  return parents.length === 1 && only !== null && only !== 'project'
-    ? { type: only }
-    : undefined;
+  if (findSrnType(target.resourceType)?.parents.includes('project')) {
+    return undefined;
+  }
+  const type = nestingParentType(target.resourceType);
+  return type === undefined ? undefined : { type };
+};
+
+/** A target is named by ids a caller wrote: one no name can hold is refused. */
+const assertNameable = (args: { type: string; id?: string }): void => {
+  if (args.id === undefined || isSrnId(args.id)) return;
+  throw new DomainError(
+    'VALIDATION_FAILED',
+    `'${args.id}' is not the id of any ${args.type}.`
+  );
 };
 
 /** The publisher of `target`, when the carrier reaches it through a share. */
@@ -65,6 +76,8 @@ export const carriedResource = async (args: {
 }): Promise<string> => {
   const { resourceType, resourceId } = args.target;
   const parent = parentOf(args.target);
+  if (parent) assertNameable(parent);
+  assertNameable({ type: resourceType, id: resourceId });
   if (resourceType === WHOLE_ROOT) {
     return projectSrn({ projectId: args.projectPublicId });
   }

@@ -38,7 +38,10 @@ import { webhooksFormationModule } from './formation-modules/webhooksFormationMo
 import { workflowsFormationModule } from './formation-modules/workflowsFormationModule';
 import type { FormationResourceTypeRegistration } from './formationResourceTypeConfig';
 import { loadFormationResourceTypeConfig } from './formationResourceTypeConfigFile';
-import { declaredActionsOf } from './formationResourceTypeWriter';
+import {
+  declaredActionsOf,
+  unnameableWriterItem,
+} from './formationResourceTypeWriter';
 import type { FormationModule } from './formationsTypes';
 import { assertDeclaredActionsCheckable } from './iamCheck';
 import { findSrnType } from './srnRegistry';
@@ -203,7 +206,8 @@ export const supportedResourceTypes = (): ReadonlySet<string> => {
  * rejects both earlier with a message naming the file; this is the backstop for
  * any other caller. Its name must be an SRN type, which a deployment declares
  * in its IAM registrations' `types`, and every action its `writer` declares
- * must be one `iam/check` answers, so IAM registrations load first.
+ * must be one `iam/check` answers, on a name the registry places, so IAM
+ * registrations load first.
  */
 export const registerFormationResourceTypes = (args: {
   registrations: FormationResourceTypeRegistration[];
@@ -222,10 +226,13 @@ export const registerFormationResourceTypes = (args: {
         `Cannot register formation resource type '${registration.name}': the deployment disables it`
       );
     }
+    const owner = `Formation resource type '${registration.name}'`;
     assertDeclaredActionsCheckable({
-      owner: `Formation resource type '${registration.name}'`,
+      owner,
       actions: declaredActionsOf(registration.writer),
     });
+    const unnameable = unnameableWriterItem(registration.writer);
+    if (unnameable !== null) throw new Error(`${owner} ${unnameable}`);
     setFormationModule({
       module: buildRegisteredFormationModule({ registration }),
       replaces: isBuiltIn,

@@ -6,7 +6,12 @@
  */
 import { DomainError } from '../errors';
 import { isObjectRecord } from './openapiSchemaFields';
-import { isSrnTypeName } from './srn';
+import { isSrnId, isSrnTypeName } from './srn';
+import {
+  nestingParentType,
+  projectPlacementError,
+  type SrnParent,
+} from './srnNames';
 import { WHOLE_ROOT } from './srnRegistry';
 import type { CarriedAction } from './writerRule';
 
@@ -21,13 +26,16 @@ export type WriterRequest = (typeof WRITER_REQUESTS)[number];
 
 export type KeyedAction = { action: string; resourceType: string };
 
+/** `parent`: for a nested type, the property holding its parent's id. */
+type NamingProperty = KeyedAction & { property: string; parent?: string };
+
 /**
  * A property naming a resource carries `action` on it; one keyed `byValue`
  * carries each key's actions on the whole type (`*`: the whole project), and
  * accepts no other value.
  */
 export type CarriedProperty =
-  | { property: string; action: string; resourceType: string }
+  | NamingProperty
   | { property: string; byValue: ReadonlyMap<string, readonly KeyedAction[]> };
 
 export type FormationTypeWriter = {
@@ -113,28 +121,56 @@ const readByValue = (args: {
   );
 };
 
+/** A path into the properties whose root the schema declares. */
+const readPropertyPath = (args: {
+  value: unknown;
+  at: string;
+  properties: ReadonlySet<string>;
+  fail: Fail;
+}): string => {
+  const { value, at, fail } = args;
+  if (typeof value !== 'string' || !PROPERTY_PATTERN.test(value)) {
+    return fail(`${at} must be a path such as \`tools[]\``);
+  }
+  const root = value.split(/[.[]/)[0];
+  if (!args.properties.has(root)) {
+    return fail(`${at} names '${root}', which the schema does not declare`);
+  }
+  return value;
+};
+
+const readParent = (
+  args: Parameters<typeof readPropertyPath>[0]
+): string | undefined => {
+  if (args.value === undefined) return undefined;
+  const path = readPropertyPath(args);
+  if (!path.includes('[]')) return path;
+  return args.fail(`${args.at} names one parent, so its path takes no \`[]\``);
+};
+
 const parseCarried = (args: {
   entry: unknown;
   at: string;
   properties: ReadonlySet<string>;
   fail: Fail;
 }): CarriedProperty => {
-  const { at, fail } = args;
+  const { at, properties, fail } = args;
   const record = isObjectRecord(args.entry) ? args.entry : {};
-  const property = record.property;
-  if (typeof property !== 'string' || !PROPERTY_PATTERN.test(property)) {
-    return fail(`${at}.property must be a path such as \`tools[]\``);
-  }
-  const root = property.split(/[.[]/)[0];
-  if (!args.properties.has(root)) {
-    return fail(
-      `${at}.property names '${root}', which the schema does not declare`
-    );
-  }
+  const property = readPropertyPath({
+    value: record.property,
+    at: `${at}.property`,
+    properties,
+    fail,
+  });
   if ('by_value' in record) {
     if ('action' in record || 'resource_type' in record) {
       return fail(
         `${at} declares either \`action\` and \`resource_type\` or \`by_value\``
+      );
+    }
+    if ('parent' in record) {
+      return fail(
+        `${at}.parent goes with \`action\`: a \`by_value\` action is checked on the whole type`
       );
     }
     return {
@@ -142,8 +178,15 @@ const parseCarried = (args: {
       byValue: readByValue({ value: record.by_value, at, fail }),
     };
   }
+  const parent = readParent({
+    value: record.parent,
+    at: `${at}.parent`,
+    properties,
+    fail,
+  });
   return {
     property,
+    ...(parent === undefined ? {} : { parent }),
     action: readAction({ value: record.action, at: `${at}.action`, fail }),
     resourceType: readResourceType({
       value: record.resource_type,
@@ -228,6 +271,30 @@ const valuesAt = (value: unknown, path: string[]): unknown[] => {
   });
 };
 
+/** `value` as an id a name can hold, or the refusal naming its property. */
+const readCarriedId = (args: {
+  value: unknown;
+  property: string;
+  type: string;
+}): string => {
+  if (typeof args.value === 'string' && isSrnId(args.value)) return args.value;
+  throw new DomainError(
+    'VALIDATION_FAILED',
+    `\`${args.property}\` must name a ${args.type} by id.`
+  );
+};
+
+const parentOfCarried = (args: {
+  properties: Record<string, unknown>;
+  carried: NamingProperty;
+}): SrnParent | undefined => {
+  const { parent: property, resourceType } = args.carried;
+  const type = nestingParentType(resourceType);
+  if (property === undefined || type === undefined) return undefined;
+  const [value] = valuesAt(args.properties, property.split('.'));
+  return { type, id: readCarriedId({ value, property, type }) };
+};
+
 const actionsCarriedBy = (args: {
   properties: Record<string, unknown>;
   carried: CarriedProperty;
@@ -249,25 +316,23 @@ const actionsCarriedBy = (args: {
         return { action, resourceType };
       });
     }
-    if (typeof value === 'string' && value.length > 0) {
-      return [
-        {
-          action: carried.action,
-          resourceType: carried.resourceType,
-          resourceId: value,
-        },
-      ];
-    }
-    throw new DomainError(
-      'VALIDATION_FAILED',
-      `\`${carried.property}\` must name a ${carried.resourceType} by id.`
-    );
+    const { action, resourceType, property } = carried;
+    const parent = parentOfCarried({ properties: args.properties, carried });
+    return [
+      {
+        action,
+        resourceType,
+        ...(parent ? { parent } : {}),
+        resourceId: readCarriedId({ value, property, type: resourceType }),
+      },
+    ];
   });
 };
 
 /**
  * What a lifecycle request to a registered type performs: its own action, on
- * the resource or the whole type, and every action its properties carry.
+ * the resource or the whole type, and every action its properties carry. A
+ * handler's id no name can hold is checked on the type, which allows no more.
  */
 export const carriedActionsOfRegisteredWrite = (args: {
   writer: FormationTypeWriter;
@@ -275,11 +340,11 @@ export const carriedActionsOfRegisteredWrite = (args: {
   physicalResourceId?: string;
   properties?: Record<string, unknown>;
 }): CarriedAction[] => {
-  const { writer } = args;
+  const { writer, physicalResourceId: id } = args;
   const own: CarriedAction = {
     action: writer.actions[args.request],
     resourceType: writer.resourceType,
-    ...(args.physicalResourceId ? { resourceId: args.physicalResourceId } : {}),
+    ...(id !== undefined && isSrnId(id) ? { resourceId: id } : {}),
   };
   const properties = args.properties ?? {};
   return [
@@ -306,4 +371,45 @@ export const declaredActionsOf = (
       return [{ action: carried.action, resourceType: carried.resourceType }];
     }),
   ];
+};
+
+/** Why the check of `item` could name no resource, or `null` when it can. */
+const unnameableItem = (
+  item: KeyedAction & { parent?: string; own?: true }
+): string | null => {
+  const { resourceType: type, parent, own } = item;
+  const parentType = nestingParentType(type);
+  if (parent !== undefined && parentType === undefined) {
+    return `\`parent\` is for a type that sits under one other type, which '${type}' does not`;
+  }
+  const error = projectPlacementError({
+    projectId: 'project',
+    type,
+    id: 'id',
+    parent: parent && parentType ? { type: parentType, id: 'id' } : undefined,
+  });
+  if (error === null || parent !== undefined) return error;
+  if (own) return `${error}, where an update and a delete name it`;
+  return parentType === undefined
+    ? error
+    : `${error}; \`parent\` must name the property holding its ${parentType}'s id`;
+};
+
+/** The first action whose resource no deploy could name, or `null`. */
+export const unnameableWriterItem = (
+  writer: FormationTypeWriter
+): string | null => {
+  const { resourceType, actions, carries } = writer;
+  const items = [
+    { action: actions.update, resourceType, own: true as const },
+    ...carries.flatMap((carried) => {
+      return 'byValue' in carried ? [] : [carried];
+    }),
+  ];
+  for (const item of items) {
+    const error = unnameableItem(item);
+    if (error === null) continue;
+    return `checks ${item.action} on one '${item.resourceType}': ${error}`;
+  }
+  return null;
 };

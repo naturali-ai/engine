@@ -135,7 +135,7 @@ An `Idempotency-Key` header (or `idempotency_key` in the body) replays the store
 ## Access Rules
 
 - A ledger is `srn:project/<project>/ledger/<id>`; an account is named under it, `…/ledger/<id>/ledger_account/<key>`, and a transfer `…/ledger/<id>/ledger_transfer/<id>`. A grant on the ledger reaches its accounts and transfers.
-- Account routes, and the transfer routes, check their action on the account they name, with its key as `ledgers:AccountKey`. A transfer is checked on its source account: whoever may debit `from` may pay anyone in the ledger. A batch is checked on each source it debits.
+- Account routes, and the transfer routes, check their action on the account they name, with its key as `ledgers:AccountKey`; a formation declaring the account asks the same. A transfer is checked on its source account: whoever may debit `from` may pay anyone in the ledger. A batch is checked on each source it debits.
 - A reversal is checked on the transfer it reverses.
 - `allow_below_min_balance: true` also asks `ledgers:OverdrawLedgerAccount`, on each flagged transfer's source account (with `ledgers:AccountKey`) or, for a reversal, on the transfer reversed. A caller without it is refused `403` on a flagged write and unaffected on an unflagged one.
 - A read the caller may not make answers `404`; a write answers `403`.

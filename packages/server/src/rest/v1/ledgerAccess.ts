@@ -7,14 +7,11 @@ import { isSrnId } from 'src/lib/srn';
 
 import { authorizeResource, type ResourceAccess } from './resourceAccess';
 
-/** The action key every account check carries: the account's key. */
-const ACCOUNT_KEY = 'ledgers:AccountKey';
-
 /**
  * What a ledger route checks its action on: the ledger, one of its accounts
- * (by key, with `ledgers:AccountKey`, so a policy can bind it to
- * `actor:${iam:ActorId}`), or one of its transfers. A collection is checked
- * with no `id`.
+ * (by key, with `ledgers:AccountKey` from `itemActionKeys`, so a policy can
+ * bind it to `actor:${iam:ActorId}`), or one of its transfers. A collection is
+ * checked with no `id`.
  */
 export type LedgerTarget =
   | { type: 'ledger' }
@@ -28,7 +25,6 @@ const targetOf = (args: {
   resourceType: string;
   parent?: { type: string; id: string };
   resourceId?: string;
-  actionContext?: Record<string, string>;
 } => {
   const { target, ledgerId } = args;
   if (target.type === 'ledger') {
@@ -37,12 +33,10 @@ const targetOf = (args: {
   const parent = { type: 'ledger', id: ledgerId };
   if (target.type === 'ledger_account') {
     if (target.key === undefined) return { resourceType: target.type, parent };
-    const key = readAccountKey(target.key);
     return {
       resourceType: target.type,
       parent,
-      resourceId: key,
-      actionContext: { [ACCOUNT_KEY]: key },
+      resourceId: readAccountKey(target.key),
     };
   }
   if (target.id !== undefined && !isSrnId(target.id)) {

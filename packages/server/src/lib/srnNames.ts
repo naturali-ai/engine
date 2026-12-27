@@ -10,7 +10,7 @@ import {
   parseSrn,
   type SrnStep,
 } from './srn';
-import { srnPlacementError } from './srnRegistry';
+import { findSrnType, srnPlacementError } from './srnRegistry';
 
 /** The parent a nested type sits under; with no `id`, every parent of its type. */
 export type SrnParent = { type: string; id?: string };
@@ -68,6 +68,19 @@ export const priceBookSrn = (args: { projectId?: string }): string => {
 /** `srn:project/<pid>`, a collection or singleton in it, or one of its items. */
 export const projectSrn = (args: ProjectTarget): string => {
   return buildSrn({ steps: projectSteps(args) });
+};
+
+/** The one type, besides the project, `type` sits under; `undefined` for none or several. */
+export const nestingParentType = (type: string): string | undefined => {
+  const parents = (findSrnType(type)?.parents ?? []).flatMap((parent) => {
+    return parent === null || parent === 'project' ? [] : [parent];
+  });
+  return parents.length === 1 ? parents[0] : undefined;
+};
+
+/** Why the registry places no project name of `target`; `null` when it does. */
+export const projectPlacementError = (target: ProjectTarget): string | null => {
+  return srnPlacementError({ kind: 'name', steps: projectSteps(target) });
 };
 
 /** The root a resource's name sits in; `null` for the top level. */

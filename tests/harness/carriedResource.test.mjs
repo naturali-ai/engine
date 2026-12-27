@@ -80,6 +80,26 @@ describe('carried resource names', () => {
     assert.deepEqual(offenders, []);
   });
 
+  test('only a start and a registered write carry an action on one resource', () => {
+    // Each names its parent: `startTarget` by construction, a registered
+    // write because its registration is refused otherwise.
+    const holders = filesMatching(
+      /\b(CarriedAction|CarriedTarget|carriedResource)\b/
+    );
+    assert.deepEqual(
+      holders.filter((file) => {
+        return /\bresourceId\b/.test(code(file));
+      }),
+      [
+        CHOKEPOINT,
+        'lib/formationResourceTypeWriter.ts',
+        'lib/startActions.ts',
+        'lib/triggerWorkflowTarget.ts',
+        'lib/writerRule.ts',
+      ]
+    );
+  });
+
   test('a start target is read only where a start is named or checked', () => {
     assert.deepEqual(filesMatching(/\bstartTarget\(/), [
       'lib/startActions.ts',
