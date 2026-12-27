@@ -82,6 +82,8 @@ otherwise (`tests/harness/tutorialsStepErrors.test.mjs`).
 - A stated output is asserted in its step, or marked
   `{/* model-written: <reason> */}` above its fence
   (`tests/harness/tutorialStatedOutputs.test.mjs`).
+- A page's SDK tabs typecheck against the SDK as one module, in page order
+  (`tests/harness/tutorialSdkTabs.test.mjs`).
 
 Put annotations on their own line immediately **before** the command (inline or
 after is wrong; an unknown annotation or one with no command fails the run):
