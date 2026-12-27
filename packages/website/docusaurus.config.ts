@@ -100,8 +100,8 @@ const config: Config = {
     },
   },
 
-  // The brand typefaces ship in the bundle (src/fonts.ts).
-  clientModules: ['./src/fonts.ts'],
+  // The brand typefaces ship in the bundle (src/css/fonts.css).
+  clientModules: ['./src/css/fonts.css'],
 
   presets: [
     [
