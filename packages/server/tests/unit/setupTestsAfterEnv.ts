@@ -1,6 +1,7 @@
 import type { Sequelize } from '@ttoss/postgresdb';
 import * as agentGenerationModule from 'src/lib/agentGeneration';
 
+import { installConcurrentQueryContract } from './concurrentQueryContract';
 import { installEmbeddingStub } from './embeddingStub';
 import { installEventRecordContract } from './eventRecordContract';
 import { installTestDatabase } from './testDatabaseLifecycle';
@@ -23,6 +24,8 @@ installEmbeddingStub({
 });
 
 installEventRecordContract();
+
+installConcurrentQueryContract();
 
 export let sequelize: Sequelize;
 
