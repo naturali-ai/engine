@@ -1,11 +1,10 @@
 import type { defineMigration } from '@ttoss/postgresdb';
 
+import { LOCK_TIMEOUT_MS } from './lockWait';
+
 export type MigrationContext = Parameters<
   Parameters<typeof defineMigration>[0]['up']
 >[0];
-
-/** Bounds each wait of a drop, so a long transaction cannot hold the deploy. */
-const LOCK_TIMEOUT_MS = 3_000;
 
 type Queryable = object & { query: (sql: string) => Promise<unknown> };
 
