@@ -8,7 +8,7 @@ import {
 } from '../json';
 import { CLOSE, isEntitled } from '../kind/authorize';
 import { validateConfig } from '../kind/config';
-import { type CoreReason, own, statusesOf } from '../kind/machine';
+import { own, statusesOf } from '../kind/machine';
 import { EVALUATOR, type Kind } from '../kind/types';
 import { validateKind } from '../kind/validate';
 import { compileSchema, type Mismatch } from '../schema';
@@ -218,8 +218,7 @@ const evaluateEvent = (
 ): { decision: Decision; wake_at: string | null } => {
   const { kind, supervision, event, stop, now, inputs } = args;
   if (event.type === CLOSE) {
-    const reason: CoreReason = 'closed';
-    const said = { status: 'CLOSED', reason, rule_id: null };
+    const said = { status: 'CLOSED', reason: 'closed', rule_id: null } as const;
     return { decision: keeping(supervision, said), wake_at: null };
   }
   const { type, input, principal } = event;

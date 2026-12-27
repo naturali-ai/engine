@@ -4,6 +4,7 @@ import {
   type AuditHeader,
   commitObservation,
   commitPrincipal,
+  openSupervision,
 } from 'src/index';
 
 import { historyOf, rechain, restocked } from '../fixtures/history';
@@ -251,6 +252,22 @@ describe('who opened the supervision', () => {
       });
     });
     expect(verdict.diverged).toEqual({ at: 0, reason: 'sender' });
+  });
+
+  test('reads every byte that a salt may have', async () => {
+    const { header } = restocked();
+    const config_salt = Uint8Array.from({ length: 16 }, (_, index) => {
+      return 255 - index * 17;
+    });
+    const { supervision } = openSupervision({ ...header, config_salt });
+    const { head } = supervision;
+    const written = Buffer.from(config_salt).toString('hex');
+    expect(
+      await audit({
+        header: { ...header, config_salt: written, head },
+        entries: [],
+      })
+    ).toEqual(VERIFIED);
   });
 
   test('does not verify an opening whose creator is erased', async () => {
