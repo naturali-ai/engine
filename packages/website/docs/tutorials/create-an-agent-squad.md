@@ -46,7 +46,7 @@ const adminNaturaliEngine = new NaturaliEngineClient(config);
 <TabItem value="curl" label="curl">
 
 ```bash
-export NATURALI_ENGINE_URL=http://localhost:5047
+export NATURALI_ENGINE_BASE_URL=http://localhost:5047
 ```
 
 </TabItem>
@@ -82,7 +82,7 @@ const authClient = new NaturaliEngineClient(
 <TabItem value="curl" label="curl">
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/users/login" \
+ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/users/login" \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"Admin1234!"}' | jq -r '.token')
 ```
@@ -118,7 +118,7 @@ const PROJECT_ID = project.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/projects" \
+PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/projects" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Content Squad"}' | jq -r '.id')
@@ -543,12 +543,12 @@ for (const change of plan.changes) {
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/formations/validate" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/formations/validate" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"template\": $TEMPLATE}" | jq '.'
 
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/formations/plan" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/formations/plan" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\": \"$PROJECT_ID\", \"template\": $TEMPLATE}" | jq '.'
@@ -594,7 +594,7 @@ const SQUAD_ID = formation.outputs?.squad_id as string;
 <TabItem value="curl" label="curl">
 
 ```bash
-FORMATION=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/formations" \
+FORMATION=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/formations" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\": \"$PROJECT_ID\", \"name\": \"content-squad\", \"template\": $TEMPLATE}")
@@ -664,7 +664,7 @@ console.log('Required action:', run.required_action);
 <TabItem value="curl" label="curl">
 
 ```bash
-RUN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/orchestration-runs" \
+RUN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"orchestration_id": "'"$SQUAD_ID"'", "input": {"topic": "the launch of a new project management app"}, "wait": true}')
@@ -732,12 +732,12 @@ console.log('Published:', resumed.state.published);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/decisions/$DECISION_ID/answer" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/decisions/$DECISION_ID/answer" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"answers": [{"name": "approved", "value": true}]}' | jq '{status}'
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/orchestration-runs/$RUN_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs/$RUN_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '{status, state}'
 ```
 
@@ -770,7 +770,7 @@ for (const exec of executions.data) {
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/orchestration-runs/$RUN_ID/node-executions" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs/$RUN_ID/node-executions" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '.data[] | {node_id, node_type, status}'
 ```
 
@@ -893,7 +893,7 @@ UPDATED_TEMPLATE=$(printf '%s' "$TEMPLATE" | jq '
   ]
 ')
 
-curl -s -X PUT "$NATURALI_ENGINE_URL/api/v1/formations/$FORMATION_ID" \
+curl -s -X PUT "$NATURALI_ENGINE_BASE_URL/api/v1/formations/$FORMATION_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"template\": $UPDATED_TEMPLATE}" | jq '{id, status}'
@@ -936,7 +936,7 @@ try {
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X DELETE "$NATURALI_ENGINE_URL/api/v1/formations/$FORMATION_ID" \
+curl -s -X DELETE "$NATURALI_ENGINE_BASE_URL/api/v1/formations/$FORMATION_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '.error.meta.failures'
 ```
 
