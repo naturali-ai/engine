@@ -30,21 +30,26 @@ const locate = (root: JsonObject, pointer: string) => {
   return { holder, last };
 };
 
-export const change = (args: {
-  kind: string;
-  set?: Record<string, JsonValue>;
-  remove?: string[];
-}): JsonObject => {
-  const kind = kindJson(args.kind);
-  for (const [pointer, value] of Object.entries(args.set ?? {})) {
-    const { holder, last } = locate(kind, pointer);
+export type Edit = { set?: Record<string, JsonValue>; remove?: string[] };
+
+/** The document itself, changed at these JSON Pointers. */
+export const edit = <T extends JsonObject | JsonValue[]>(
+  document: T,
+  { set = {}, remove = [] }: Edit
+): T => {
+  for (const [pointer, value] of Object.entries(set)) {
+    const { holder, last } = locate(document as JsonObject, pointer);
     holder[last] = value;
   }
-  for (const pointer of args.remove ?? []) {
-    const { holder, last } = locate(kind, pointer);
+  for (const pointer of remove) {
+    const { holder, last } = locate(document as JsonObject, pointer);
     delete holder[last];
   }
-  return kind;
+  return document;
+};
+
+export const change = (args: Edit & { kind: string }): JsonObject => {
+  return edit(kindJson(args.kind), args);
 };
 
 export const accepted = (json: JsonValue): Kind => {
