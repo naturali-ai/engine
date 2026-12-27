@@ -51,7 +51,7 @@ if (error) throw new Error(JSON.stringify(error));
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -X PATCH "$NATURALI_ENGINE_URL/api/v1/agents/agent_01" \
+curl -X PATCH "$NATURALI_ENGINE_BASE_URL/api/v1/agents/agent_01" \
   -H "Authorization: Bearer $NATURALI_ENGINE_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"expected_version": 3, "model": "claude-sonnet-5"}'
@@ -65,7 +65,7 @@ Or as an HTTP entity tag, which is the same precondition:
 {/* single-client: the CLI cannot send an If-Match header */}
 
 ```bash
-curl -X PATCH "$NATURALI_ENGINE_URL/api/v1/agents/agent_01" \
+curl -X PATCH "$NATURALI_ENGINE_BASE_URL/api/v1/agents/agent_01" \
   -H "Authorization: Bearer $NATURALI_ENGINE_API_KEY" \
   -H 'If-Match: 3' \
   -H 'Content-Type: application/json' \

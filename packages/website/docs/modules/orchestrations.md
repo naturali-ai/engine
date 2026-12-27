@@ -1173,7 +1173,7 @@ const { data: page } = await naturaliEngine.orchestrations.listOrchestrations({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/orchestrations?ids=$ORCHESTRATION_A&ids=$ORCHESTRATION_B" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/orchestrations?ids=$ORCHESTRATION_A&ids=$ORCHESTRATION_B" \
   -H "Authorization: Bearer $TOKEN"
 ```
 

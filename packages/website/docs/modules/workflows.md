@@ -376,11 +376,11 @@ const { data: page } = await naturaliEngine.tasks.listTasks({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X PUT "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID/priority" \
+curl -s -X PUT "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$TASK_ID/priority" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"priority":"high"}'
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/tasks?workflow_id=$WORKFLOW_ID&priority=high&priority=none" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/tasks?workflow_id=$WORKFLOW_ID&priority=high&priority=none" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -420,7 +420,7 @@ if (error) throw new Error(JSON.stringify(error));
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X PUT "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID/hold" \
+curl -s -X PUT "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$TASK_ID/hold" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"hold_until":"2026-12-01T09:00:00Z","hold_reason":"rerun on Dec 1st"}'
 ```
@@ -571,10 +571,10 @@ for (const candidate of page?.data ?? []) {
 <TabItem value="curl" label="curl">
 
 ```bash
-NEXT_ID=$(curl -s "$NATURALI_ENGINE_URL/api/v1/tasks?workflow_id=$WORKFLOW_ID&state=todo&blocked=false&order=next&limit=1" \
+NEXT_ID=$(curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/tasks?workflow_id=$WORKFLOW_ID&state=todo&blocked=false&order=next&limit=1" \
   -H "Authorization: Bearer $TOKEN" | jq -r '.data[0].id')
 
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tasks/$NEXT_ID/transitions" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$NEXT_ID/transitions" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"transition":"start","idempotency_key":"'"$RUN_ID"'"}'
 ```
@@ -613,7 +613,7 @@ const { data: graph } = await naturaliEngine.tasks.getTaskGraph({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/tasks/graph?workflow_id=$WORKFLOW_ID&upstream_of=$MILESTONE_ID&status=open" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/graph?workflow_id=$WORKFLOW_ID&upstream_of=$MILESTONE_ID&status=open" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -708,7 +708,7 @@ const { data: ready } = await naturaliEngine.tasks.listTasks({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/tasks?ids=$TASK_A&ids=$TASK_B&state=todo&blocked=false" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/tasks?ids=$TASK_A&ids=$TASK_B&state=todo&blocked=false" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -973,7 +973,7 @@ const { data: workflow } = await naturaliEngine.workflows.createWorkflow({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/workflows" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/workflows" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{
     "project_id": "'"$PROJECT_ID"'",
@@ -1024,11 +1024,11 @@ const { data: moved } = await naturaliEngine.tasks.transitionTask({
 <TabItem value="curl" label="curl">
 
 ```bash
-TASK_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tasks" \
+TASK_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tasks" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"project_id":"'"$PROJECT_ID"'","workflow_id":"'"$WORKFLOW_ID"'","title":"Blog post: launch recap","payload":{"topic":"launch recap"}}' | jq -r '.id')
 
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID/transitions" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$TASK_ID/transitions" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"transition":"to_review","note":"ready for review"}'
 ```
@@ -1075,14 +1075,14 @@ await naturaliEngine.deciders.answerDecision({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID/transitions" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$TASK_ID/transitions" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"transition":"publish"}'
 
-DECISION_ID=$(curl -s "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID" \
+DECISION_ID=$(curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$TASK_ID" \
   -H "Authorization: Bearer $TOKEN" | jq -r '.pending_decision_id')
 
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/decisions/$DECISION_ID/answer" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/decisions/$DECISION_ID/answer" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"answers":[{"name":"approval","approved":true}]}'
 ```
@@ -1125,11 +1125,11 @@ const { data: task } = await naturaliEngine.tasks.getTask({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID/dependencies" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$TASK_ID/dependencies" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d "{\"depends_on_task_id\":\"$BLOCKER_ID\"}"
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID" -H "Authorization: Bearer $TOKEN"
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$TASK_ID" -H "Authorization: Bearer $TOKEN"
 ```
 
 </TabItem>
@@ -1170,11 +1170,11 @@ const { data: task } = await naturaliEngine.tasks.getTask({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID/dependencies" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$TASK_ID/dependencies" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d "{\"depends_on_decision_id\":\"$DECISION_ID\"}"
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID" -H "Authorization: Bearer $TOKEN"
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$TASK_ID" -H "Authorization: Bearer $TOKEN"
 ```
 
 </TabItem>
@@ -1214,11 +1214,11 @@ const { data: links } = await naturaliEngine.tasks.listTaskLinks({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tasks/$SPLIT_ID/links" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$SPLIT_ID/links" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d "{\"to_task_id\":\"$SOURCE_ID\",\"kind\":\"derived_from\"}"
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/tasks/$SOURCE_ID/links?direction=in" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$SOURCE_ID/links?direction=in" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -1257,11 +1257,11 @@ await naturaliEngine.tasks.resumeTask({ path: { task_id: TASK_ID } });
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID/pause" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$TASK_ID/pause" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"reason":"credit balance went negative"}'
 
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tasks/$TASK_ID/resume" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tasks/$TASK_ID/resume" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -1298,7 +1298,7 @@ if (error) throw new Error(JSON.stringify(error));
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/workflows/$WORKFLOW_ID/migrations" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/workflows/$WORKFLOW_ID/migrations" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"to_version":3,"state_map":{"triage":"intake"},"wait":true}'
 ```

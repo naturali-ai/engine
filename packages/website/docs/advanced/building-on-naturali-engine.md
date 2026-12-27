@@ -68,7 +68,7 @@ naturali-engine create-api-key \
 ```ts
 import { NaturaliEngineClient } from '@naturali/engine-sdk';
 
-const admin = new NaturaliEngineClient({ baseUrl: NATURALI_ENGINE_URL, token: ADMIN_TOKEN });
+const admin = new NaturaliEngineClient({ baseUrl: NATURALI_ENGINE_BASE_URL, token: ADMIN_TOKEN });
 
 const { data: project } = await admin.projects.createProject({
   body: { name: `tenant-${tenant.slug}` },
@@ -90,7 +90,7 @@ await saveTenantCredential({ tenantId: tenant.id, naturaliEngineKey: key!.key })
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -X POST "$NATURALI_ENGINE_URL/api/v1/api-keys" \
+curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/api-keys" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -114,7 +114,7 @@ The route handler resolves the tenant, loads that tenant's key, and proxies. No 
 ```ts
 const naturaliEngineFor = (tenantId: string) => {
   return new NaturaliEngineClient({
-    baseUrl: NATURALI_ENGINE_URL,
+    baseUrl: NATURALI_ENGINE_BASE_URL,
     token: credentials.get(tenantId), // the tenant's sk_ key
   });
 };
@@ -173,10 +173,10 @@ if (error) throw new Error(JSON.stringify(error));
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -X DELETE "$NATURALI_ENGINE_URL/api/v1/api-keys/key_V1StGXR8Z5jdHi6B" \
+curl -X DELETE "$NATURALI_ENGINE_BASE_URL/api/v1/api-keys/key_V1StGXR8Z5jdHi6B" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 
-curl -X DELETE "$NATURALI_ENGINE_URL/api/v1/projects/proj_V1StGXR8Z5jdHi6B?force=true" \
+curl -X DELETE "$NATURALI_ENGINE_BASE_URL/api/v1/projects/proj_V1StGXR8Z5jdHi6B?force=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 

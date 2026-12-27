@@ -820,7 +820,7 @@ const { data: page } = await naturaliEngine.tools.listTools({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/tools?ids=$TOOL_A&ids=$TOOL_B" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/tools?ids=$TOOL_A&ids=$TOOL_B" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
