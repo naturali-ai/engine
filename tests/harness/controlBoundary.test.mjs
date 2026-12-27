@@ -35,7 +35,7 @@ const specifierOf = (node) => {
 
 /**
  * Every module a source names, as TypeScript reads it: JSX and JSDoc too. One
- * that it computes is named by its expression, which no list allows.
+ * that it computes is named so, which no list allows.
  */
 const specifiersOf = ({ file, source }) => {
   const found = [];
@@ -43,7 +43,9 @@ const specifiersOf = ({ file, source }) => {
     const named = specifierOf(node);
     if (named) {
       found.push(
-        ts.isStringLiteralLikeNode(named) ? named.text : named.getText()
+        ts.isStringLiteralLikeNode(named)
+          ? named.text
+          : `computed: ${named.getText()}`
       );
     }
     node.forEachChild(visit);
@@ -164,7 +166,7 @@ describe('control core', () => {
         '@naturali/engine-postgresdb',
         'dotenv',
         'node:net',
-        'name',
+        'computed: name',
         '../../server/src/db',
         'node:crypto',
         'Date',
@@ -322,17 +324,13 @@ const PLUMBING = new Set([
   'rest/v1/queryParams',
 ]);
 
-/** The only thing they take from the ledgers, which move money. */
-const QUERY_VALUE = /import \{ oneQueryValue \} from '\.\/ledgers';/g;
-
 /** Who serves the routes, and who starts and stops the clock. */
 const SUPERVISION_USERS = ['lib/backgroundStop', 'rest/v1/index', 'server'];
 
 /** What a module of the server names, as a path from its `src`. */
 const serverModules = ({ entry, source }) => {
   const file = path.join(serverDir, `${entry}.ts`);
-  const taken = specifiersOf({ file, source: source.replace(QUERY_VALUE, '') });
-  return taken.map((specifier) => {
+  return specifiersOf({ file, source }).map((specifier) => {
     const isLocal = /^(?:\.|src\/)/.test(specifier);
     if (!isLocal) return specifier;
     return path.relative(serverDir, targetOf({ file, specifier }));
@@ -372,9 +370,7 @@ describe('supervisions in the server', () => {
         import { generateText } from 'ai';
         import { openai } from '@ai-sdk/openai';
         import { modelOf } from './modelRoutes';
-        import { oneQueryValue } from './ledgers';
-        import { ledgersRouter, oneQueryValue } from './ledgers';
-        await import(nameOf(kind));
+        await import(debug);
       `,
     });
     assert.deepEqual(among({ names, pattern: SUPERVISION }), [
@@ -391,8 +387,7 @@ describe('supervisions in the server', () => {
       'ai',
       '@ai-sdk/openai',
       'lib/modelRoutes',
-      'lib/ledgers',
-      'nameOf(kind)',
+      'computed: debug',
     ]);
   });
 

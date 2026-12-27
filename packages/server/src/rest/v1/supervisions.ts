@@ -40,9 +40,9 @@ import {
   resolveWriteProjectPublicId,
 } from './helpers';
 import { idempotencyKeyOf } from './idempotencyKey';
-import { oneQueryValue } from './ledgers';
 import { resolveListScope } from './listScope';
 import { sendNdjson } from './ndjsonResponse';
+import { oneQueryValue } from './queryParams';
 import { requireAllowed } from './resourceAccess';
 
 const supervisionsRouter = new Router<Context>();

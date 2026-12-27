@@ -192,7 +192,7 @@ What a `var` may read depends on where it is:
 | A row of a handler                                                            | `config`, `memory`, `generation`, `now`, `inputs`, `event` |
 
 `event` has `type`, `input` and `principal`, and that has `type`, `id`, `kind`, `identity` and
-`acts_for`. `type` and `id` are of the credential, and `identity` of who is behind it. Count
+`acts_for`. `type` and `id` say what sent it, and `identity` who is behind it. Count
 people by `identity`: by the whole `principal`, one person with two credentials counts twice.
 
 `memory` has what the kind declares and three keys of the core: `state`, `entered_at` and

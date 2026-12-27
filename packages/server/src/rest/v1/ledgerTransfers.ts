@@ -15,7 +15,7 @@ import {
 import { parsePagination } from './helpers';
 import { idempotencyKeyOf } from './idempotencyKey';
 import { type LedgerTarget, requireLedger } from './ledgerAccess';
-import { oneQueryValue } from './ledgers';
+import { oneQueryValue } from './queryParams';
 
 const ledgerTransfersRouter = new Router<Context>();
 
