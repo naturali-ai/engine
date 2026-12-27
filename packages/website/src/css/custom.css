@@ -2,7 +2,7 @@
  * The website's stylesheet: the naturali brand tokens, then the docs theme
  * every naturali docs set shares (`theme.css`, a copy of naturali-ai/naturali.ai
  * `docs/src/css/theme.css`, held to `shared-theme.json` by
- * `tests/harness/docsHeader.test.mjs`). The typefaces are `src/fonts.ts`.
+ * `tests/harness/docsHeader.test.mjs`). The typefaces are `fonts.css`.
  */
 
 @import './naturali-tokens.css';

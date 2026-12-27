@@ -70,7 +70,7 @@ Light pages swap roles: Ink is the field, Field the text and marks,
 | Record   | JetBrains Mono 400–500  | labels, ids, numbers, timestamps, the eyebrow, code                                     |
 
 Large sans speaks, small sans works, mono records. Both fonts are bundled from
-`@fontsource/*` (`packages/website/src/fonts.ts`); no font host.
+`@fontsource/*` (`packages/website/src/css/fonts.css`); no font host.
 
 ## Logo
 
