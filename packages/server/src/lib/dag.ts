@@ -15,6 +15,7 @@ const adjacencyOf = (dag: Dag): Adjacency => {
   const adjacency: Adjacency = new Map();
 
   for (const key of dag.keys) {
+    // Stryker disable next-line ConditionalExpression,ArrayDeclaration: setting a repeated key again keeps its position and no edge exists yet; a reader that is no key is skipped.
     if (!adjacency.has(key)) adjacency.set(key, { readers: [], indegree: 0 });
   }
 
@@ -45,10 +46,12 @@ const cyclesOf = (args: {
 
   const scope = new Set(residual);
   const visits = new Map<string, Visit>();
+  // Stryker disable next-line ArrayDeclaration: a sentinel under the first key is never looked up or spliced.
   const stack: string[] = [];
   const components: string[][] = [];
 
   const readersOf = (key: string): string[] => {
+    // Stryker disable next-line MethodExpression,OptionalChaining,ArrayDeclaration: every key is in the adjacency, and what reads an unplaced key is unplaced.
     return (adjacency.get(key)?.readers ?? []).filter((reader) => {
       return scope.has(reader);
     });
@@ -90,6 +93,7 @@ const cyclesOf = (args: {
   }
 
   return components.sort((left, right) => {
+    // Stryker disable next-line StringLiteral: a component has at least one member.
     return residual.indexOf(left[0] ?? '') - residual.indexOf(right[0] ?? '');
   });
 };
@@ -112,6 +116,7 @@ export const topologicalWaves = (
   const placed = new Set<string>();
 
   let frontier = keys.filter((key) => {
+    // Stryker disable next-line OptionalChaining: every key is in the adjacency.
     return adjacency.get(key)?.indegree === 0;
   });
 
@@ -123,9 +128,11 @@ export const topologicalWaves = (
     for (const key of frontier) {
       placed.add(key);
 
+      // Stryker disable next-line OptionalChaining,ArrayDeclaration: every key is in the adjacency.
       for (const reader of adjacency.get(key)?.readers ?? []) {
         const node = adjacency.get(reader);
 
+        // Stryker disable next-line ConditionalExpression: every reader is a key of the adjacency.
         if (!node) continue;
 
         node.indegree -= 1;
