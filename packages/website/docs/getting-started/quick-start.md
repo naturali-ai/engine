@@ -22,7 +22,7 @@ Save as `docker-compose.yml`:
 ```yaml
 services:
   database:
-    image: pgvector/pgvector:0.8.2-pg18-trixie
+    image: pgvector/pgvector:0.8.7-pg18-trixie
     environment:
       POSTGRES_DB: naturali-engine
       POSTGRES_USER: naturali_engine_user

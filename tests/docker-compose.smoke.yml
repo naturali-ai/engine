@@ -3,7 +3,7 @@ services:
   # that ignores SIGTERM, wave after wave, and nothing in this throwaway stack
   # needs to drain (tests/harness/testStackTeardown.test.mjs).
   database:
-    image: pgvector/pgvector:0.8.2-pg18-trixie
+    image: pgvector/pgvector:0.8.7-pg18-trixie
     stop_grace_period: 2s
     environment:
       POSTGRES_DB: naturali_engine_test
