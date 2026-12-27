@@ -68,7 +68,7 @@ describe('Supervision kinds', () => {
     const again = await post('/supervision-kinds', body);
     expect([again.status, again.body]).toEqual([200, kind]);
 
-    const statuses = { ...(content.statuses as JsonObject), MORE: 'waits' };
+    const statuses = { ...(RESTOCK.statuses as JsonObject), MORE: 'waits' };
     const changed = { ...content, statuses };
     const other = await post('/supervision-kinds', {
       ...body,
