@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { describe, test } from 'node:test';
@@ -123,10 +123,21 @@ describe('the real backend', () => {
 describe('the workflows', () => {
   const suites = ['smoke-test', 'tutorials-test'];
 
+  test('only the nightly run sets Ollama up', () => {
+    const users = readdirSync(join(ROOT, '.github/workflows')).filter(
+      (file) => {
+        return readFileSync(
+          join(ROOT, '.github/workflows', file),
+          'utf-8'
+        ).includes(SETUP_OLLAMA);
+      }
+    );
+    assert.deepEqual(users, ['nightly.yml']);
+  });
+
   test('a pull request runs both suites on the stub', () => {
     for (const name of suites) {
       const job = PR.jobs[name];
-      assert.equal(uses(job, SETUP_OLLAMA), false, name);
       assert.deepEqual(
         suiteRuns(job).map(({ backend }) => {
           return backend;

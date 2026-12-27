@@ -444,9 +444,6 @@ jobs:
         with:
           node-version: '26.15.1'
 
-      - name: Setup Ollama
-        uses: ./.github/actions/setup-ollama
-
       - name: Wait for disk space
         uses: ./.github/actions/free-disk-space
         with:
