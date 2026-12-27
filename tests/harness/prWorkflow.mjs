@@ -84,47 +84,28 @@ const evaluate = (args) => {
   )(...Object.values(scope));
 };
 
-/** The `github` context of a first run on a pull request whose merge is requested. */
-export const MERGE_REQUESTED = {
-  event_name: 'pull_request',
-  event: { pull_request: { auto_merge: { merge_method: 'squash' } } },
-  run_attempt: 1,
-};
-
-/** The ids of the jobs a run starts when the diff is `files`. */
+/** The ids of the jobs a `pull_request` run starts when the diff is `files`. */
 export const startedJobs = (args) => {
-  const { files, github = MERGE_REQUESTED } = args;
   const steps = {
-    filter: { outputs: filterOutputs({ files }) },
+    filter: { outputs: filterOutputs(args) },
     gate: { outputs: {} },
-    schema: { outputs: { schema: String(touchesSchema({ files })) } },
+    schema: { outputs: { schema: String(touchesSchema(args)) } },
     tree: { outputs: {} },
   };
   const outputs = Object.fromEntries(
     Object.entries(PR.jobs.changes.outputs).map(([name, value]) => {
       const expression = value.replace(/^\$\{\{(.*)\}\}$/, '$1');
-      return [
-        name,
-        String(evaluate({ expression, context: { steps, github } })),
-      ];
+      const context = { steps, github: { event_name: 'pull_request' } };
+      return [name, String(evaluate({ expression, context }))];
     })
   );
   const starts = (id) => {
     const { if: expression = 'true', needs = [] } = PR.jobs[id];
-    const context = { github, needs: { changes: { outputs } } };
+    const context = { needs: { changes: { outputs } } };
     return (
       evaluate({ expression: String(expression), context }) &&
       (expression === 'always()' || [needs].flat().every(starts))
     );
   };
   return Object.keys(PR.jobs).filter(starts);
-};
-
-/** The name the last job reports when `changes` ended with `result`. */
-export const finalCheckName = (args) => {
-  const name = PR.jobs['all-checks'].name;
-  const expression = name.match(/^\$\{\{(.*)\}\}$/)?.[1];
-  if (!expression) return name;
-  const context = { needs: { changes: { result: args.result } } };
-  return evaluate({ expression, context });
 };
