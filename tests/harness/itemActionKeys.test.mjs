@@ -29,8 +29,8 @@ const filesMatching = (pattern) => {
 
 /**
  * The action keys an item's own name decides come from one table, read by
- * every check that names an item: its route, a built-in formation resource and
- * a carried action. A site spelling the key itself drifts from the others.
+ * every check that names an item: its route, a built-in formation resource, a
+ * carried action and `iam/check`. A site spelling the key itself drifts from the others.
  */
 describe('item action keys', () => {
   test("only lib/itemActionKeys.ts names 'ledgers:AccountKey'", () => {
@@ -42,6 +42,7 @@ describe('item action keys', () => {
   test('each check on an item reads the table', () => {
     assert.deepEqual(filesMatching(/\bitemActionKeys\(/), [
       'lib/formation-modules/formationCreateTarget.ts',
+      'lib/iamCheck.ts',
       'lib/writerRule.ts',
       'rest/v1/formations.ts',
       'rest/v1/resourceAccess.ts',

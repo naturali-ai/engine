@@ -1,4 +1,5 @@
 import { propertiesOf } from '../schema';
+import { CLOSE } from './authorize';
 import {
   confirmsOf,
   CORE_REASONS,
@@ -125,20 +126,15 @@ const memoryProblems = (kind: Kind): KindProblem[] => {
     });
   });
   const written = [...writes, ...keysOf('/memory/initial', initial)];
-  const declared = keysOf('/memory/schema/properties', propertiesOf(schema));
+  const declared = propertiesOf(schema) ?? {};
   return [
     ...undeclared({
       names: written,
-      declared: [
-        ...declared.map(({ name }) => {
-          return name;
-        }),
-        ...RESERVED_MEMORY,
-      ],
+      declared: [...Object.keys(declared), ...RESERVED_MEMORY],
       what: 'memory key',
     }),
     ...reserved({
-      names: [...written, ...declared],
+      names: [...written, ...keysOf('/memory/schema/properties', declared)],
       taken: RESERVED_MEMORY,
     }),
   ];
@@ -175,7 +171,7 @@ const referenceProblems = (kind: Kind): KindProblem[] => {
       declared: Object.keys(kind.roles),
       what: 'role',
     }),
-    ...reserved({ names: keysOf('/events', kind.events), taken: ['close'] }),
+    ...reserved({ names: keysOf('/events', kind.events), taken: [CLOSE] }),
     ...reserved({
       names: keysOf('/statuses', kind.statuses),
       taken: Object.keys(CORE_STATUSES),

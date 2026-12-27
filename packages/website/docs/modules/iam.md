@@ -293,6 +293,8 @@ A deployment fronting naturali engine with routes of its own registers their act
 }
 ```
 
+On an item whose name decides an action key, it evaluates with that key as the item's own route does: a check on `…/ledger_account/<key>` carries `ledgers:AccountKey`, which `context.keys` never overrides.
+
 Every type a module names is an SRN type: a built-in one (`model`), or one the file declares in `types`, each with the types it sits under (`parents`, `null` for the top level), its `cardinality` (`collection`, the default, `singleton` or `collection_only`) and whether it carries tags (`tagged`, default `false`). A declared type joins the one SRN registry: names of it parse and are checked like a built-in type's.
 
 A module may also register organization actions in `organization_actions`, each with the [organization](./organizations.md#registered-organization-actions) types it is checked on, `*` for the whole organization. A module declares `actions` (with `resource_types`), `organization_actions`, or both:

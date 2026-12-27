@@ -161,6 +161,52 @@ describe('Ledger account access', () => {
     });
   });
 
+  describe('POST /api/v1/iam/check on an account', () => {
+    let ledgerId: string;
+    let token: string;
+
+    const check = (key: string, keys?: Record<string, string>) => {
+      return authenticatedTestClient(token)
+        .post('/api/v1/iam/check')
+        .send({
+          action: 'ledgers:CreateLedgerTransfer',
+          resource: `srn:project/${setup.projectId}/ledger/${ledgerId}/ledger_account/${key}`,
+          ...(keys ? { context: { keys } } : {}),
+        });
+    };
+
+    beforeAll(async () => {
+      ledgerId = (await admin.createLedger()).id;
+      token = await userWith(
+        await createPolicy([
+          {
+            effect: 'Allow',
+            action: ['ledgers:CreateLedgerTransfer'],
+            resource: [
+              `srn:project/${setup.projectId}/ledger/${ledgerId}/ledger_account`,
+            ],
+            condition: { StringEquals: { 'ledgers:AccountKey': 'sales' } },
+          },
+        ])
+      );
+    });
+
+    test("answers as the route does on the account's key, sent no keys", async () => {
+      const sales = await check('sales');
+      expect(sales.status).toBe(200);
+      expect(sales.body.allowed).toBe(true);
+      const other = await check('treasury');
+      expect(other.status).toBe(200);
+      expect(other.body.allowed).toBe(false);
+    });
+
+    test("a sent key never overrides the one the account's name gives", async () => {
+      const res = await check('treasury', { 'ledgers:AccountKey': 'sales' });
+      expect(res.status).toBe(200);
+      expect(res.body.allowed).toBe(false);
+    });
+  });
+
   describe('an actor token bound to its own account', () => {
     let ledgerId: string;
     let tokenX: string;

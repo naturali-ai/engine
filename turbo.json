@@ -69,6 +69,11 @@
       "dependsOn": ["^build", "build"],
       "outputs": []
     },
+    "@naturali/control#test": {
+      "dependsOn": [],
+      "inputs": ["$TURBO_DEFAULT$", "!package.json", "!CHANGELOG.md"],
+      "outputs": []
+    },
     "@naturali/engine-server#test": {
       "dependsOn": ["^build", "build"],
       "inputs": [

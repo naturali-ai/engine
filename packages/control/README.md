@@ -251,7 +251,8 @@ first of these that answers:
    on any event does, so who comes first changes nothing. One that fails stops here,
    before the deadline; from the deadline on, step 2 decides;
 2. the `timeout`, if `now` is at or after it, on any event;
-3. `on_missing`, if an input the handler needs is not `ok`;
+3. `on_missing`, if an input the handler needs is not `ok`. The step reads them all, by
+   name and not as the handler lists them, and the first that is `unreadable` fails it;
 4. the first row that is true. Under a `stop`, a row with an `action` gives `HELD`
    and changes nothing. The entries of its `action`, and then of its `set`, are
    evaluated in the order of the canonical JSON: the first to fail is the reason.

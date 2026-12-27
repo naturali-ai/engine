@@ -59,20 +59,18 @@ const sinceOf = (
   since: KindInput['since'],
   supervision: Supervision
 ): InputQuery['since'] | null => {
-  const opened = {
-    recorded_at: supervision.created_at,
-    observed_at: null,
-    seen: {},
+  const { created_at, last_action, last_settle } = supervision;
+  const opened = { evaluated_at: created_at, seen: {} };
+  const marks: Record<KindInput['since'], typeof opened | null> = {
+    last_action,
+    last_settle: last_settle ?? opened,
+    supervision_opened: opened,
   };
-  if (since === 'supervision_opened') return opened;
-  if (since === 'last_action') {
-    if (!supervision.last_action) return null;
-    const { evaluated_at, seen } = supervision.last_action;
-    return { recorded_at: evaluated_at, observed_at: null, seen };
-  }
-  if (!supervision.last_settle) return opened;
-  const { evaluated_at, seen } = supervision.last_settle;
-  return { recorded_at: evaluated_at, observed_at: evaluated_at, seen };
+  const mark = marks[since];
+  if (!mark) return null;
+  const { evaluated_at: recorded_at, seen } = mark;
+  const observed_at = mark === last_settle ? recorded_at : null;
+  return { recorded_at, observed_at, seen };
 };
 
 /** `null` when the input counts from an action, and there was none. */
@@ -237,7 +235,13 @@ const byObserved = (left: Observation, right: Observation): number => {
   return id < otherId ? -1 : 1;
 };
 
+const nothing = () => {
+  const status: InputStatus = 'missing';
+  return { status, chosen: [], deadline: null, view: { status } };
+};
+
 const pickAll = (readings: Reading[]) => {
+  if (readings.length === 0) return nothing();
   const valid = readings.filter(({ status }) => {
     return status === 'ok';
   });
@@ -254,18 +258,19 @@ const pickAll = (readings: Reading[]) => {
   };
 };
 
-const pick = (input: KindInput, readings: Reading[]) => {
-  if (input.pick === 'all' && readings.length > 0) return pickAll(readings);
+const pickLatest = (readings: Reading[]) => {
   const last = readings.find(({ status }) => {
     return status !== 'withdrawn';
   });
-  if (!last || input.pick === 'all') {
-    const status: InputStatus = 'missing';
-    return { status, chosen: [], deadline: null, view: { status } };
-  }
+  if (!last) return nothing();
   const { status, deadline } = last;
   return { status, chosen: [last], deadline, view: viewOf(last) };
 };
+
+const PICKS = { all: pickAll, latest: pickLatest } satisfies Record<
+  KindInput['pick'],
+  unknown
+>;
 
 const unreadable = (args: {
   name: string;
@@ -317,18 +322,17 @@ const resolve = (
       candidates: candidates.slice(0, MAX_STREAMS + 1),
     });
   }
-  const past = candidates.filter((observation) => {
-    return arrivalOf(observation) <= now;
-  });
+  const readings = candidates
+    .filter((observation) => {
+      return arrivalOf(observation) <= now;
+    })
+    .map((observation) => {
+      return readingOf({ input, observation, now });
+    });
   const future = candidates.filter((observation) => {
     return arrivalOf(observation) > now;
   });
-  const { status, chosen, deadline, view } = pick(
-    input,
-    past.map((observation) => {
-      return readingOf({ input, observation, now });
-    })
-  );
+  const { status, chosen, deadline, view } = PICKS[input.pick](readings);
   return {
     name,
     status,
