@@ -129,7 +129,10 @@ const lastStanding = async (args: {
   });
 };
 
-/** When it was measured: never after it arrived, however the clocks differ. */
+/**
+ * When it was measured: not after it arrived, nor before the last. The order is
+ * of what the observer says, so our clock going back refuses no reading.
+ */
 const measuredAt = (args: {
   content: ObservationContent;
   last: ObservationRow | null;
@@ -144,8 +147,8 @@ const measuredAt = (args: {
       { now: now.toISOString() }
     );
   }
-  const observedAt = new Date(Math.min(said, now.getTime()));
-  if (last && observedAt < last.observedAt) {
+  const previous = last ? last.observedAt.getTime() : -Infinity;
+  if (last && said < previous) {
     throw new DomainError(
       'OBSERVATION_OUT_OF_ORDER',
       'A later reading of this subject and name is recorded, and not withdrawn.',
@@ -155,7 +158,7 @@ const measuredAt = (args: {
       }
     );
   }
-  return observedAt;
+  return new Date(Math.max(previous, Math.min(said, now.getTime())));
 };
 
 /** The id of the reading a withdrawal names: the last that stands. */
