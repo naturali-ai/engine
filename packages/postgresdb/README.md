@@ -300,7 +300,7 @@ The test compares each name against the one Sequelize would derive, so a name th
 
 ### Never Use the `@Index` Decorator
 
-**`@Index` is silently inert in this package.** The models ship compiled, and the bundler's `__decorate` helper invokes property decorators with a third `descriptor` argument; in that call shape sequelize-typescript registers nothing. The decorator reads as an index in review and produces none in the database — seven had accumulated, leaving `traces.agent_id`, `traces.parent_trace_id`, `traces.root_trace_id`, and `usage_events.ai_provider_id` unindexed.
+**`@Index` is silently inert in this package.** The models ship compiled, and the bundler's `__decorate` helper invokes property decorators with a third `descriptor` argument; in that call shape sequelize-typescript registers nothing. The decorator reads as an index in review and produces none in the database, so its column stays unindexed.
 
 Declare every index in `@Table`, where it demonstrably works.
 
