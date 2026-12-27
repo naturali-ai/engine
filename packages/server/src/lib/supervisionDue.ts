@@ -62,6 +62,43 @@ export const settleStreams = async (): Promise<void> => {
   });
 };
 
+/**
+ * All that is due, once for each way it is, and since when.
+ *
+ * What was held goes project by project, and `OFFSET 0` keeps the planner to it:
+ * it counts the held too late, and would try each of them against each project.
+ */
+const DUE = `
+  SELECT id, next_wake_at AS since FROM supervisions
+   WHERE closed_at IS NULL AND next_wake_at <= statement_timestamp()
+  UNION ALL
+  SELECT supervision.id,
+         GREATEST(stop.last_release, supervision.last_evaluated_at)
+    FROM (
+      SELECT DISTINCT project_id FROM supervisions
+       WHERE closed_at IS NULL AND held
+    ) project JOIN projects
+      ON projects.id = project.project_id AND projects.paused_at IS NULL
+    CROSS JOIN LATERAL (
+      SELECT max(released_at) AS last_release,
+             bool_and(released_at IS NOT NULL) AS over
+        FROM action_stops WHERE project_id = project.project_id
+    ) stop CROSS JOIN LATERAL (
+      SELECT id, last_evaluated_at FROM supervisions
+       WHERE project_id = project.project_id AND closed_at IS NULL AND held
+      OFFSET 0
+    ) supervision
+   WHERE stop.over IS NOT FALSE
+  UNION ALL
+  SELECT behind.id, GREATEST(stream.moved_at, behind.last_evaluated_at)
+    FROM observation_streams stream CROSS JOIN LATERAL (
+      SELECT supervision.id, supervision.last_evaluated_at FROM ${BEHIND}
+    ) behind
+   WHERE stream.moved_at IS NOT NULL`;
+
+/** For a list of supervisions: whether the clock finds this one. */
+export const IS_DUE = `("Supervision"."id" IN (SELECT id FROM (${DUE}) due))`;
+
 export type Due = {
   id: number;
   public_id: string;
@@ -74,41 +111,11 @@ export type Due = {
   wake_attempted_at: string | null;
 };
 
-/**
- * Projects take turns, and in each the one tried longest ago goes first.
- *
- * What was held goes project by project, and `OFFSET 0` keeps the planner to it:
- * it counts the held too late, and would try each of them against each project.
- */
+/** Projects take turns, and in each the one tried longest ago goes first. */
 export const findDue = async (args: { limit: number }): Promise<Due[]> => {
   const [rows] = await db.sequelize.query(
     `WITH due AS (
-       SELECT id, next_wake_at AS since FROM supervisions
-        WHERE closed_at IS NULL AND next_wake_at <= statement_timestamp()
-       UNION ALL
-       SELECT supervision.id,
-              GREATEST(stop.last_release, supervision.last_evaluated_at)
-         FROM (
-           SELECT DISTINCT project_id FROM supervisions
-            WHERE closed_at IS NULL AND held
-         ) project JOIN projects
-           ON projects.id = project.project_id AND projects.paused_at IS NULL
-         CROSS JOIN LATERAL (
-           SELECT max(released_at) AS last_release,
-                  bool_and(released_at IS NOT NULL) AS over
-             FROM action_stops WHERE project_id = project.project_id
-         ) stop CROSS JOIN LATERAL (
-           SELECT id, last_evaluated_at FROM supervisions
-            WHERE project_id = project.project_id AND closed_at IS NULL AND held
-           OFFSET 0
-         ) supervision
-        WHERE stop.over IS NOT FALSE
-       UNION ALL
-       SELECT behind.id, GREATEST(stream.moved_at, behind.last_evaluated_at)
-         FROM observation_streams stream CROSS JOIN LATERAL (
-           SELECT supervision.id, supervision.last_evaluated_at FROM ${BEHIND}
-         ) behind
-        WHERE stream.moved_at IS NOT NULL
+       ${DUE}
      ), since AS (
        SELECT id, min(since) AS since FROM due GROUP BY id
      )

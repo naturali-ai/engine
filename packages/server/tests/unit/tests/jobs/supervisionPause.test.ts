@@ -5,6 +5,7 @@ import { wakeDueSupervisions } from 'src/lib/supervisionClock';
 import { findDue } from 'src/lib/supervisionDue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { captureEvents } from '../../fixtures/eventCapture';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import { pollFor } from '../../fixtures/poll';
 import {
@@ -390,6 +391,25 @@ describe('what holds the actions of a project', () => {
     await release(made);
     expect(await pendingOf(ordered)).toBeNull();
     expect(await pendingOf(acted)).toBeNull();
+  });
+
+  test('a stop is announced while the decision under way goes on', async () => {
+    let answered = false;
+    await whileActing(async () => {
+      const [event] = await captureEvents({
+        type: 'action_stops.created',
+        where: ({ projectPublicId }) => {
+          return projectPublicId === projectId;
+        },
+        action: async () => {
+          void stop().then(() => {
+            answered = true;
+          });
+        },
+      });
+      expect(event).toBeDefined();
+      expect(answered).toBe(false);
+    });
   });
 
   test('a stop released before the decision under way is written ends its action', async () => {
