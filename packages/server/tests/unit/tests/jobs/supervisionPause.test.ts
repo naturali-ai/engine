@@ -8,6 +8,7 @@ import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import { pollFor } from '../../fixtures/poll';
 import {
+  closeSupervisions,
   conformanceKind,
   createServiceKey,
   makeDue,
@@ -30,10 +31,6 @@ describe('what holds the actions of a project', () => {
 
   /** A test that fails early leaves none behind to end the process. */
   const unanswered: Promise<unknown>[] = [];
-
-  afterEach(async () => {
-    await Promise.allSettled(unanswered.splice(0));
-  });
 
   const post = async (path: string, body: object = {}, token = adminToken) => {
     const answer = await authenticatedTestClient(token)
@@ -237,6 +234,18 @@ describe('what holds the actions of a project', () => {
     return id;
   };
 
+  /** Nothing of a test holds the next, or comes due in it, even if it failed. */
+  afterEach(async () => {
+    await Promise.allSettled(unanswered.splice(0));
+    await closeSupervisions();
+    const { paused_at } = await get(`/projects/${projectId}`);
+    if (paused_at !== null) await resume();
+    const { data } = await get(`/action-stops?project_id=${projectId}`);
+    for (const made of data) {
+      if (made.released_at === null) await release(made);
+    }
+  });
+
   beforeAll(async () => {
     ({ adminToken, projectId, userToken } = await setupProjectWithUsers({
       prefix: 'supervisionpause',
@@ -361,7 +370,6 @@ describe('what holds the actions of a project', () => {
       });
     });
     expect((await pausing!).paused_at).not.toBeNull();
-    await resume();
   });
 
   test('a stop ends what is pending at once, and answers after the decision under way', async () => {
@@ -404,8 +412,9 @@ describe('what holds the actions of a project', () => {
       await activeStop();
       return null;
     });
-    const decided = await wake(id);
-    reading.mockRestore();
+    const decided = await wake(id).finally(() => {
+      reading.mockRestore();
+    });
     expect(decided?.record.record.decision.status).toBe('ACT');
     await release(await stopping!);
     expect(await pendingOf(id)).toBeNull();
@@ -526,6 +535,5 @@ describe('what holds the actions of a project', () => {
         })
         .sort()
     );
-    await quiet();
   });
 });

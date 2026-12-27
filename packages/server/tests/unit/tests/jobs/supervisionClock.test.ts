@@ -23,10 +23,12 @@ import {
 } from '../../fixtures/poll';
 import { silentConnections } from '../../fixtures/silentConnections';
 import {
+  closeSupervisions,
   conformanceKind,
   createServiceKey,
   makeDue,
   restockConfig,
+  setBehind,
   wake,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
@@ -170,6 +172,32 @@ describe('the clock of supervisions', () => {
     });
   };
 
+  const generationOf = async (id: string) => {
+    return (await rowOf(id)).generation;
+  };
+
+  const untilDecided = (id: string, before = 0) => {
+    return pollFor({
+      read: () => {
+        return generationOf(id);
+      },
+      pick: (generation) => {
+        return generation > before || undefined;
+      },
+    });
+  };
+
+  const staysUndecided = (id: string) => {
+    return holdsThroughout({
+      read: () => {
+        return generationOf(id);
+      },
+      check: (generation) => {
+        expect(generation).toBe(0);
+      },
+    });
+  };
+
   /** Rounds, until one finds nothing due. */
   const quiet = async () => {
     await pollFor({
@@ -190,17 +218,6 @@ describe('the clock of supervisions', () => {
     await wake(supervision.id);
     await quiet();
     return supervision;
-  };
-
-  /** Changes the row where no trigger sees it. */
-  const setBehind = async (id: string, change: string) => {
-    await db.sequelize.transaction(async (transaction) => {
-      await db.sequelize.query(
-        `SET LOCAL session_replication_role = replica;
-         UPDATE supervisions SET ${change} WHERE public_id = '${id}'`,
-        { transaction }
-      );
-    });
   };
 
   /** Holds the row as an event being decided does. */
@@ -266,6 +283,8 @@ describe('the clock of supervisions', () => {
       service: 'meter',
     });
   }, 60_000);
+
+  afterEach(closeSupervisions);
 
   describe('wakes', () => {
     test('a supervision just created, and then only what became due', async () => {
@@ -537,7 +556,6 @@ describe('the clock of supervisions', () => {
       await whileHeld(id, async () => {
         expect(await claimDue(again)).toBe(false);
       });
-      await quiet();
     });
   });
 
@@ -548,20 +566,41 @@ describe('the clock of supervisions', () => {
       });
     };
 
-    test('and says so once a minute, with what failed', async () => {
-      const { id, subject } = await atRest();
+    /** Dropped by its function, with CASCADE. */
+    const refuseClaimsOf = (all: { id: string }[]) => {
+      const ids = all.map(({ id }) => {
+        return `'${id}'`;
+      });
+      return db.sequelize.query(`
+        CREATE FUNCTION refuse_claim() RETURNS trigger LANGUAGE plpgsql AS
+          $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+        CREATE TRIGGER refuse_claim BEFORE UPDATE ON supervisions FOR EACH ROW
+          WHEN (OLD.public_id IN (${ids})) EXECUTE FUNCTION refuse_claim()`);
+    };
+
+    let ahead = 0;
+
+    /** Of a round that signals: over a minute after any other here. */
+    const nextMinute = () => {
+      ahead += 2;
+      return { now: new Date(Date.now() + ahead * 60_000) };
+    };
+
+    test('and says so once a minute, with what it woke and what failed', async () => {
+      const [{ id, subject }, sound] = [await atRest(), await atRest()];
+      const before = await generationOf(sound.id);
       await level(subject, 14);
+      await level(sound.subject, 14);
       await setBehind(
-        id,
-        "last_evaluated_at = now() + interval '1 day', next_wake_at = created_at"
+        "last_evaluated_at = now() + interval '1 day', next_wake_at = created_at",
+        id
       );
       const out = jest.spyOn(console, 'log').mockReturnValue();
       const err = jest.spyOn(console, 'error').mockReturnValue();
-      const later = (minutes: number) => {
-        return { now: new Date(Date.now() + minutes * 60_000) };
-      };
       try {
-        await wakeDueSupervisions(later(2));
+        const first = nextMinute();
+        await wakeDueSupervisions(first);
+        await untilDecided(sound.id, before);
         await pollFor({
           read: () => {
             return err.mock.calls.length;
@@ -571,12 +610,13 @@ describe('the clock of supervisions', () => {
           },
         });
         expect(err.mock.calls[0][0]).toContain(id);
-        await wakeDueSupervisions(later(2.5));
+        const within = new Date(first.now.getTime() + 30_000);
+        await wakeDueSupervisions({ now: within });
         expect(lines(out)).toHaveLength(1);
-        await wakeDueSupervisions(later(4));
+        await wakeDueSupervisions(nextMinute());
         expect(lines(out)[1]).toEqual({
           event: 'supervision_clock',
-          woken: expect.any(Number),
+          woken: 1,
           failed: expect.any(Number),
           slowest_ms: expect.any(Number),
           waiting: expect.any(Number),
@@ -584,25 +624,34 @@ describe('the clock of supervisions', () => {
           most_late_ms: expect.any(Number),
         });
         expect(lines(out)[1].failed).toBeGreaterThan(0);
+        expect(lines(out)[1].slowest_ms).toBeGreaterThan(0);
         expect(lines(out)[1].most_late_ms).toBeGreaterThan(0);
       } finally {
         out.mockRestore();
         err.mockRestore();
-        await setBehind(id, 'last_evaluated_at = created_at');
+        await setBehind('last_evaluated_at = created_at', id);
       }
       await quiet();
     });
 
-    test('or that it is disabled', () => {
+    test('round after round, unless it is disabled', async () => {
+      const { id } = await restock();
       const out = jest.spyOn(console, 'log').mockReturnValue();
       process.env.SUPERVISION_CLOCK_DISABLED = 'true';
       try {
-        startSupervisionClock();
+        startSupervisionClock({ intervalMs: 5 });
         expect(lines(out)).toEqual([
           { event: 'supervision_clock', disabled: true },
         ]);
+        await staysUndecided(id);
+        delete process.env.SUPERVISION_CLOCK_DISABLED;
+        startSupervisionClock({ intervalMs: 5 });
+        await untilDecided(id);
+        // The round that decided the first had already searched.
+        await untilDecided((await restock()).id);
       } finally {
         delete process.env.SUPERVISION_CLOCK_DISABLED;
+        stopSupervisionClock();
         out.mockRestore();
       }
     });
@@ -641,16 +690,7 @@ describe('the clock of supervisions', () => {
         }
       });
       await pollFor({ read, pick: reaches(0) });
-      const { id } = await restock();
-      await holdsThroughout({
-        read: async () => {
-          return (await rowOf(id)).generation;
-        },
-        check: (generation) => {
-          expect(generation).toBe(0);
-        },
-      });
-      await quiet();
+      await staysUndecided((await restock()).id);
     });
 
     test('naming a few of the many that fail', async () => {
@@ -659,77 +699,54 @@ describe('the clock of supervisions', () => {
           return atRest();
         })
       );
-      const named = all.map(({ id }) => {
-        return `'${id}'`;
-      });
       const out = jest.spyOn(console, 'log').mockReturnValue();
       const err = jest.spyOn(console, 'error').mockReturnValue();
-      const at = (minutes: number) => {
-        return { now: new Date(Date.now() + minutes * 60_000) };
-      };
-      await wakeDueSupervisions(at(20));
-      await db.sequelize.query(`
-        CREATE FUNCTION refuse_claim() RETURNS trigger LANGUAGE plpgsql AS
-          $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
-        CREATE TRIGGER refuse_claim BEFORE UPDATE ON supervisions FOR EACH ROW
-          WHEN (OLD.public_id IN (${named})) EXECUTE FUNCTION refuse_claim()`);
+      const first = nextMinute();
+      await wakeDueSupervisions(first);
+      await refuseClaimsOf(all);
       try {
         for (const { subject } of all) await level(subject, 14);
-        await wakeDueSupervisions(at(20));
-        await wakeDueSupervisions(at(22));
+        await wakeDueSupervisions(first);
+        await wakeDueSupervisions(nextMinute());
         expect(err).toHaveBeenCalledTimes(20);
         expect(lines(out).at(-1).failed).toBe(12);
       } finally {
         await db.sequelize.query('DROP FUNCTION refuse_claim CASCADE');
         // The next line starts the count again.
-        await wakeDueSupervisions(at(24));
+        await wakeDueSupervisions(nextMinute());
         out.mockRestore();
         err.mockRestore();
       }
-      await quiet();
     });
 
     test('past one that cannot be claimed', async () => {
       const [broken, sound] = [await atRest(), await atRest()];
-      await db.sequelize.query(`
-        CREATE FUNCTION refuse_claim() RETURNS trigger LANGUAGE plpgsql AS
-          $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
-        CREATE TRIGGER refuse_claim BEFORE UPDATE ON supervisions FOR EACH ROW
-          WHEN (OLD.public_id = '${broken.id}') EXECUTE FUNCTION refuse_claim()`);
+      await refuseClaimsOf([broken]);
       const err = jest.spyOn(console, 'error').mockReturnValue();
-      const { generation } = await rowOf(sound.id);
+      const generation = await generationOf(sound.id);
       try {
         for (const { subject } of [broken, sound]) await level(subject, 14);
         await wakeDueSupervisions();
-        await pollFor({
-          read: async () => {
-            return (await rowOf(sound.id)).generation;
-          },
-          pick: (now) => {
-            return now > generation || undefined;
-          },
-        });
+        await untilDecided(sound.id, generation);
         expect(err.mock.calls[0][0]).toContain(broken.id);
       } finally {
         err.mockRestore();
         await db.sequelize.query('DROP FUNCTION refuse_claim CASCADE');
       }
-      await quiet();
     });
 
     test('counting all that is due, and the latest of them', async () => {
       const [early, late] = [await atRest(), await atRest()];
-      await setBehind(early.id, 'next_wake_at = now()');
+      await setBehind('next_wake_at = now()', early.id);
       await setBehind(
-        late.id,
-        "next_wake_at = now() - interval '1 hour', wake_attempted_at = now()"
+        "next_wake_at = now() - interval '1 hour', wake_attempted_at = now()",
+        late.id
       );
       const [first, ...rest] = await findDue({ limit: 1 });
       expect(rest).toEqual([]);
       expect(first.public_id).not.toBe(late.id);
       expect(first).toMatchObject({ due: 2 });
       expect(first.most_late_ms).toBeGreaterThanOrEqual(3_600_000);
-      await quiet();
     });
 
     test('and says only why when the database does not answer', async () => {
@@ -739,10 +756,14 @@ describe('the clock of supervisions', () => {
         .spyOn(db.sequelize, 'query')
         .mockRejectedValue(new Error('gone'));
       try {
-        const now = new Date(Date.now() + 10 * 60_000);
-        expect(await wakeDueSupervisions({ now })).toBe(0);
+        const round = nextMinute();
+        expect(await wakeDueSupervisions(round)).toBe(0);
         expect(out).not.toHaveBeenCalled();
         expect(err.mock.calls[0][0]).toContain('the search failed');
+        // The same round has a line to say once the database answers.
+        query.mockRestore();
+        await wakeDueSupervisions(round);
+        expect(lines(out)).toHaveLength(1);
       } finally {
         query.mockRestore();
         out.mockRestore();
@@ -830,33 +851,20 @@ describe('the clock of supervisions', () => {
         await wakeDueSupervisions();
         const { id } = await restock({}, neighbour);
         await wakeDueSupervisions();
-        await pollFor({
-          read: async () => {
-            return (await rowOf(id)).generation;
-          },
-          pick: (generation) => {
-            return generation > 0 || undefined;
-          },
-        });
+        await untilDecided(id);
         // The others are still in line, each a second behind the last.
         expect(await waiterPid()).toEqual(expect.any(Number));
       } finally {
         await out.commit();
         delete process.env.SUPERVISION_CLOCK_WORKERS;
       }
-      await quiet();
     });
 
     test('with a project whose neighbour has much to do', async () => {
       for (let turn = 0; turn < 3; turn += 1) await restock();
       const { id } = await restock({}, neighbour);
       const next = await findDue({ limit: 2 });
-      expect(
-        next.map(({ public_id }) => {
-          return public_id;
-        })
-      ).toContain(id);
-      await quiet();
+      expect(next).toContainEqual(expect.objectContaining({ public_id: id }));
     });
 
     test('past as many streams as a record says it saw', async () => {
