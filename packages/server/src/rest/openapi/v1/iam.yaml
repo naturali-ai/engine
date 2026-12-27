@@ -516,7 +516,9 @@ components:
             them (`tasks:Transition`): each one `action` declares in the
             Permissions Reference, or `400`. An omitted key is absent: a
             `Deny` conditioned on it applies, an `Allow` conditioned on it
-            grants nothing.
+            grants nothing. A key the resource's own name gives
+            (`ledgers:AccountKey` on a ledger account) is that name's,
+            whatever is sent.
           additionalProperties:
             type: string
           example:

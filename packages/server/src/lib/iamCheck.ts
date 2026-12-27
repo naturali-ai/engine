@@ -6,6 +6,7 @@ import {
   findActionResourceTypes,
   findOrganizationActionResourceTypes,
 } from './iamRegistrations';
+import { itemActionKeys } from './itemActionKeys';
 import { conditionKeysOf } from './permissionCatalog';
 import { parseSrn, type SrnStep } from './srn';
 import { findSrnType, srnPlacementError, WHOLE_ROOT } from './srnRegistry';
@@ -41,6 +42,21 @@ const checkedType = (name: CheckedName): string => {
   return name.steps.length === 1 && name.steps[0].id !== undefined
     ? WHOLE_ROOT
     : name.steps[name.steps.length - 1].type;
+};
+
+/**
+ * The keys a check on `name` evaluates with: the caller's, under those the
+ * item's own name gives, as its route's check carries them.
+ */
+const checkedKeys = (args: {
+  name: CheckedName;
+  sent: Record<string, string>;
+}): Record<string, string> => {
+  const leaf = args.name.steps[args.name.steps.length - 1];
+  return {
+    ...args.sent,
+    ...itemActionKeys({ resourceType: leaf.type, resourceId: leaf.id }),
+  };
 };
 
 /** The steps of `name` that carry tags, root first. */
@@ -170,7 +186,7 @@ export const checkIamPermission = async (args: {
   keys: unknown;
 }): Promise<{ allowed: boolean }> => {
   if (typeof args.action !== 'string') throw invalid('action is required');
-  const context = readActionKeys({ action: args.action, keys: args.keys });
+  const sent = readActionKeys({ action: args.action, keys: args.keys });
   const name = parseCheckedName(args.resource);
   const { resource } = name;
   const groupTypes = findOrganizationActionResourceTypes(args.action);
@@ -207,7 +223,7 @@ export const checkIamPermission = async (args: {
     action: args.action,
     resource,
     tagBags,
-    context,
+    context: checkedKeys({ name, sent }),
   });
   log(
     'checkIamPermission: action=%s resource=%s allowed=%s',
