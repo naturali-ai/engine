@@ -745,8 +745,10 @@ paths:
         - Supervisions
       summary: Stop every action
       description: >-
-        Stops every new action of the project's supervisions, from when it
-        answers. They go on deciding, and what would act is recorded as `HELD`.
+        Stops every action of the project's supervisions as soon as it is
+        written, those already decided and still pending too. It answers once no
+        decision under way can act. They go on deciding, and what would act is
+        recorded as `HELD`.
         Several stops may be active, each with its own release, and one is
         enough to hold. What an executor already started is not undone. The
         same idempotency key with the same request answers the stop it already

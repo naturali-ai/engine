@@ -1,5 +1,8 @@
 import { db } from 'src/db';
+import { stopActions } from 'src/lib/actionStops';
 import { lockForTransaction } from 'src/lib/advisoryLocks';
+import type { Transaction } from 'src/lib/dbTransaction';
+import { writeInProject } from 'src/lib/projectHold';
 import { findDue } from 'src/lib/supervisionDue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
@@ -245,6 +248,40 @@ describe('supervisions of two projects', () => {
       }
     });
     expect(await close(own)).toEqual([200, undefined]);
+  });
+
+  test('a project deleted just before a write is not found', async () => {
+    const admin = authenticatedTestClient(adminToken);
+    const { body } = await admin
+      .post('/api/v1/projects')
+      .send({ name: 'deleted before the write' });
+    const project = await db.Project.findOne({
+      where: { publicId: body.id },
+      rejectOnEmpty: true,
+    });
+    const ref = { projectId: project.id, projectPublicId: body.id };
+    const sender = {
+      type: 'user',
+      id: 'user_1',
+      kind: 'human' as const,
+      identity: 'user_1',
+      acts_for: null,
+    };
+    const stop = { reason: 'too late', sender, idempotencyKey: undefined };
+    await admin.delete(`/api/v1/projects/${body.id}?force=true`);
+    const refusal = `Project '${body.id}' not found.`;
+    await expect(stopActions({ ...ref, ...stop })).rejects.toThrow(refusal);
+    const write = (transaction: Transaction) => {
+      return project.reload({ transaction });
+    };
+    await expect(writeInProject({ ...ref, write })).rejects.toThrow(refusal);
+    const defect = async () => {
+      throw new Error('a defect');
+    };
+    const { projectId } = await db.Supervision.findOne({ rejectOnEmpty: true });
+    await expect(
+      writeInProject({ ...ref, projectId, write: defect })
+    ).rejects.toThrow('a defect');
   });
 
   test('a stop ends what its project alone decided, even ahead of the clock', async () => {

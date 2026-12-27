@@ -1,5 +1,5 @@
 import { db } from '../db';
-import { notFound } from '../errors';
+import { DomainError, notFound } from '../errors';
 import { lockForTransaction, tryShareForTransaction } from './advisoryLocks';
 import type { Transaction } from './dbTransaction';
 
@@ -32,7 +32,7 @@ export const writeInProject = async <T>(
   }
 ): Promise<T> => {
   const { projectId, projectPublicId, lockWait, write } = args;
-  return db.sequelize.transaction(async (transaction) => {
+  const inProject = async (transaction: Transaction): Promise<T> => {
     const held = await tryShareForTransaction({
       sequelize: db.sequelize,
       transaction,
@@ -45,7 +45,15 @@ export const writeInProject = async <T>(
     });
     if (!held) throw notFound({ noun: 'Project', id: projectPublicId });
     return write(transaction);
-  });
+  };
+  try {
+    return await db.sequelize.transaction(inProject);
+  } catch (error) {
+    if (error instanceof DomainError) throw error;
+    // Deleted before the lock was taken: asked only here, as it is rare.
+    if (await db.Project.count({ where: { id: projectId } })) throw error;
+    throw notFound({ noun: 'Project', id: projectPublicId });
+  }
 };
 
 /**
