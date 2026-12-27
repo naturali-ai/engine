@@ -1,8 +1,8 @@
 import { db } from 'src/db';
-import { readStop } from 'src/lib/actionStops';
 import { lockActions } from 'src/lib/projectHold';
 import { wakeDueSupervisions } from 'src/lib/supervisionClock';
 import { findDue } from 'src/lib/supervisionDue';
+import { readStop } from 'src/lib/supervisionHolds';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { captureEvents } from '../../fixtures/eventCapture';

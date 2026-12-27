@@ -11,7 +11,6 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { type Hold, readStop } from './actionStops';
 import { isLockNotAvailable, LOCK_RETRY_MS } from './databaseErrorCode';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
@@ -25,6 +24,7 @@ import {
 } from './supervisionDecision';
 import { causeOf } from './supervisionDue';
 import { mapRecord } from './supervisionHistory';
+import { type Hold, readStop } from './supervisionHolds';
 import { decidableKind } from './supervisionKinds';
 import { supervisionNotFound, type SupervisionRow } from './supervisions';
 

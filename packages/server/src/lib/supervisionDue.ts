@@ -3,6 +3,7 @@ import type { JsonObject } from '@naturali/control';
 import { db } from '../db';
 import { isLockNotAvailable } from './databaseErrorCode';
 import type { Transaction } from './dbTransaction';
+import { RELEASED } from './supervisionHolds';
 import { MAX_SEEN } from './supervisionInputs';
 import type { SupervisionRow } from './supervisions';
 
@@ -62,33 +63,12 @@ export const settleStreams = async (): Promise<void> => {
   });
 };
 
-/**
- * All that is due, once for each way it is, and since when.
- *
- * What was held goes project by project, and `OFFSET 0` keeps the planner to it:
- * it counts the held too late, and would try each of them against each project.
- */
+/** All that is due, once for each way it is, and since when. */
 const DUE = `
   SELECT id, next_wake_at AS since FROM supervisions
    WHERE closed_at IS NULL AND next_wake_at <= statement_timestamp()
   UNION ALL
-  SELECT supervision.id,
-         GREATEST(stop.last_release, supervision.last_evaluated_at)
-    FROM (
-      SELECT DISTINCT project_id FROM supervisions
-       WHERE closed_at IS NULL AND held
-    ) project JOIN projects
-      ON projects.id = project.project_id AND projects.paused_at IS NULL
-    CROSS JOIN LATERAL (
-      SELECT max(released_at) AS last_release,
-             bool_and(released_at IS NOT NULL) AS over
-        FROM action_stops WHERE project_id = project.project_id
-    ) stop CROSS JOIN LATERAL (
-      SELECT id, last_evaluated_at FROM supervisions
-       WHERE project_id = project.project_id AND closed_at IS NULL AND held
-      OFFSET 0
-    ) supervision
-   WHERE stop.over IS NOT FALSE
+  ${RELEASED}
   UNION ALL
   SELECT behind.id, GREATEST(stream.moved_at, behind.last_evaluated_at)
     FROM observation_streams stream CROSS JOIN LATERAL (

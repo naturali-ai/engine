@@ -2,7 +2,6 @@ import type { JsonObject, Memory, SupervisionRecord } from '@naturali/control';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { activeStop } from './actionStops';
 import {
   assertAccepted,
   assertEvent,
@@ -10,6 +9,7 @@ import {
   type Submission,
   timeOf,
 } from './supervisionDecision';
+import { activeStop } from './supervisionHolds';
 import { supervisionNotFound } from './supervisions';
 
 const log = createDebug('naturali-engine:supervisions');
