@@ -92,7 +92,7 @@ jobs:
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
           cache: 'pnpm'
 
       # No turbo cache: the page dates come from the full history above, which
@@ -134,7 +134,7 @@ jobs:
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '26.13.0'
+          node-version: '26.15.1'
           registry-url: 'https://registry.npmjs.org'
 
       - name: Download the build
