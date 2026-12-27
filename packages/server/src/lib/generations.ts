@@ -18,7 +18,10 @@ import {
   buildCreateContentColumns,
   suppressContentWrites,
 } from './generationContentSuppression';
-import type { GenerationIdempotency } from './generationIdempotency';
+import {
+  claimColumns,
+  type GenerationIdempotency,
+} from './generationIdempotency';
 import { applyGenerationScopeFilters } from './generationListFilters';
 import {
   mapGeneration,
@@ -159,8 +162,7 @@ const commitGenerationWithTrace = async (helperArgs: {
         // Part types, not content — see the column.
         inputModalities: args.inputModalities,
         ...citationColumns(args),
-        idempotencyKey: args.idempotency?.key ?? null,
-        idempotencyDigest: args.idempotency?.digest ?? null,
+        ...claimColumns(args.idempotency),
         ...attributionColumns(args),
         ...contentColumns,
       },

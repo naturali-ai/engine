@@ -85,6 +85,12 @@ import { Trace } from './Trace';
       unique: true,
       fields: ['project_id', 'idempotency_key'],
     },
+    // The same race, for a key that claims a session's turn.
+    {
+      name: 'generations_session_id_session_idempotency_key_unique',
+      unique: true,
+      fields: ['session_id', 'session_idempotency_key'],
+    },
   ],
   hooks: {
     beforeValidate: async (instance: Generation, options) => {
@@ -457,6 +463,10 @@ export class Generation extends Model {
   // The caller's deduplication key, claimed for as long as this row exists.
   @Column({ type: DataType.STRING(255), allowNull: true })
   declare idempotencyKey: string | null;
+
+  // The key of the session turn this row is, claimed in its session alone.
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare sessionIdempotencyKey: string | null;
 
   // SHA-256 of the request the key names, so a key reused for a different
   // request is refused. A digest, not the fields: the request carries values

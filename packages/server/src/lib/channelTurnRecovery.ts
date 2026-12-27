@@ -9,15 +9,12 @@ import {
   loadGenerationWithTrace,
   readGenerationSteps,
 } from './generationTurn';
-import { releaseDeadMark } from './sessionBusy';
+import { releaseDeadMark, UNRECORDED_MS } from './sessionBusy';
 import type { StoredError } from './storedError';
 
 const log = createDebug('naturali-engine:channel-flow');
 
 const POLL_MS = 1000;
-
-/** How long a turn takes at most from marking its session to recording itself. */
-const UNRECORDED_MS = 60_000;
 
 const waitUntil = async (args: {
   holds: () => Promise<boolean>;

@@ -578,6 +578,12 @@ paths:
         body to receive the turn's events as SSE, one frame per step and tool
         call, with the answer's text deltas as the model writes them, until it
         settles; `stream: true` with `?wait=false` is `400`.
+
+
+        Pass `idempotency_key` to make a retry safe: one key starts at most
+        one turn in the session, and a repeat answers with that turn, in
+        whichever mode it asks for, even once the session is closed or
+        expired.
       operationId: generateSessionResponse
       x-raises:
         - ACTION_NOT_HELD
@@ -612,6 +618,7 @@ paths:
         - FORBIDDEN
         - GENERATION_ABORTED
         - GENERATION_ALREADY_IN_PROGRESS
+        - GENERATION_CONTENT_UNAVAILABLE
         - GENERATION_DEADLINE_EXCEEDED
         - GENERATION_FAILED
         - GENERATION_INTERRUPTED
@@ -674,6 +681,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/SessionId'
         - $ref: '#/components/parameters/SessionAgentId'
+        - $ref: './idempotency.yaml#/components/parameters/IdempotencyKey'
         - name: wait
           in: query
           required: false
@@ -693,7 +701,9 @@ paths:
         '200':
           description: >-
             Agent reply or requires_action (only when `?wait=true`), or the
-            turn's event stream (with `stream: true`)
+            turn's event stream (with `stream: true`). A repeat of an
+            `idempotency_key` waits for the turn the key started and answers
+            it, without `model`.
           content:
             application/json:
               schema:
@@ -714,12 +724,17 @@ paths:
                   need only the grant that started the turn, and every one
                   precedes the settled row. Step content is trace detail: it
                   needs `traces:GetTrace` on the trace; without it `step` is
-                  null.
+                  null. A repeat of an `idempotency_key` streams the turn the
+                  key started, running or ended: its progress rows, and its
+                  whole answer in one delta just before the
+                  `generations.completed` row.
         '202':
           description: >-
             Generation accepted and running in the background (default, when
             `wait` is omitted or `false`). The generation record already
-            exists: poll `GET /api/v1/generations/{generation_id}` for it.
+            exists: poll `GET /api/v1/generations/{generation_id}` for it. A
+            generation an `idempotency_key` already names is returned in
+            whatever state it has reached, and nothing runs.
           content:
             application/json:
               schema:
@@ -750,7 +765,13 @@ paths:
         '404':
           $ref: './errors.yaml#/components/responses/NotFound'
         '409':
-          description: Generation already in progress
+          description: >-
+            `GENERATION_ALREADY_IN_PROGRESS`: another turn runs in the
+            session. `SESSION_CLOSED`: the session takes no more turns.
+            `IDEMPOTENCY_KEY_REUSED`: the key already started a turn in this
+            session from a different request; nothing runs.
+            `GENERATION_CONTENT_UNAVAILABLE`: the key's turn completed and its
+            reply is no longer stored.
           content:
             application/json:
               schema:
@@ -1841,6 +1862,20 @@ components:
             the person has not connected their account, or its server refuses their
             credential, the agent tells them to connect their account in the app.
             `false` leaves only the note that the tool is unavailable.
+        idempotency_key:
+          type: string
+          maxLength: 255
+          description: >-
+            Deduplication key, unique within the session, that makes a retry
+            safe. The first request under a key starts the turn; any later
+            one starts none and answers with that turn, running, paused,
+            completed or failed: its handle, its result with `?wait=true`, or
+            its stream with `stream: true`. A first request refused before its
+            turn was recorded leaves the key free. The same key with a
+            different `model`, `tool_context` or `connection_notice` is
+            `409 IDEMPOTENCY_KEY_REUSED`. A key is claimed for as long as the
+            generation exists.
+          example: send-6f1c2a40
 
     SubmitSessionToolOutputsRequest:
       type: object

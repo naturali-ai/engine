@@ -5,12 +5,15 @@ import { listConversationMessages } from 'src/lib/conversations';
 import { forkSession, listSessionForks } from 'src/lib/sessionFork';
 import {
   addSessionMessage,
-  generateSessionResponse,
   getSessionTags,
-  startSessionResponse,
   submitSessionToolOutputs,
   updateSessionTags,
 } from 'src/lib/sessions';
+import {
+  answerSessionTurn,
+  runSessionTurn,
+  startSessionTurn,
+} from 'src/lib/sessionTurnClaim';
 import { projectSrn } from 'src/lib/srnNames';
 import { captureAuthority } from 'src/lib/workAuthority';
 
@@ -129,6 +132,7 @@ sessionSubResourcesRouter.post(
       connectionNotice: body.connection_notice,
       authority: captureAuthority({ authUser: ctx.authUser }),
       authUser: ctx.authUser,
+      idempotencyKey: idempotencyKeyOf(ctx),
     };
 
     if (stream || !wait) {
@@ -138,22 +142,16 @@ sessionSubResourcesRouter.post(
         handle: { session_id: ctx.params.session_id },
         label: 'session generate stream',
         start: () => {
-          return startSessionResponse(turn);
+          return startSessionTurn(turn);
         },
-        run: async (hooks) => {
-          const result = await generateSessionResponse({ ...turn, ...hooks });
-          return {
-            generationId: result.generation_id,
-            traceId: result.trace_id,
-          };
+        run: (hooks) => {
+          return runSessionTurn({ ...turn, ...hooks });
         },
       });
       return;
     }
 
-    const result = await generateSessionResponse(turn);
-
-    ctx.body = result;
+    ctx.body = await answerSessionTurn(turn);
   }
 );
 

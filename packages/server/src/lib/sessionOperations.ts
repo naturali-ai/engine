@@ -14,33 +14,16 @@ import {
 import { startConversationMessage } from './conversationTurnStart';
 import { mapGeneratedTurn } from './generatedTurn';
 import { requireCallerActor } from './generationAttribution';
+import type { GenerationIdempotency } from './generationIdempotency';
 import { sessionIncludes } from './sessionAccessor';
-import { isSessionBusy } from './sessionBusy';
 import { triggerOrScheduleGeneration } from './sessionDelayHelpers';
-import { markGenerationStarted } from './sessionGenerationHelpers';
 import {
   addResolvedSessionUserMessage,
   assertSessionMessageInput,
 } from './sessionMessageHelpers';
+import { takeSessionTurn } from './sessionTurnMark';
 import { stableDigest } from './stableDigest';
 import type { WorkAuthority } from './workAuthority';
-
-// ── In-memory abort controller map ───────────────────────────────────────
-// Key: `${agentId}#${sessionId}` — one controller per session.
-// Used to cancel in-flight LLM calls when a new generation request arrives.
-const sessionAbortControllers = new Map<string, AbortController>();
-
-/**
- * Abort and remove the controller for the given session key, if one exists.
- * Safe to call when no controller is registered.
- */
-export const abortSessionGeneration = (sessionKey: string) => {
-  const existing = sessionAbortControllers.get(sessionKey);
-  if (existing) {
-    existing.abort();
-    sessionAbortControllers.delete(sessionKey);
-  }
-};
 
 /**
  * Internal helper that returns the raw Session model instance.
@@ -53,22 +36,6 @@ export const findSessionRecord = async (args: {
     where: { publicId: args.sessionId, agentId: args.agentId },
     include: sessionIncludes(),
   });
-};
-
-/**
- * Abort any in-flight generation and check the DB-based concurrency guard.
- * Returns `'already_generating'` if the caller should bail out, `null` otherwise.
- */
-const checkConcurrency = async (args: {
-  sessionKey: string;
-  session: InstanceType<(typeof db)['Session']>;
-}): Promise<'already_generating' | null> => {
-  const hadExistingController = sessionAbortControllers.has(args.sessionKey);
-  abortSessionGeneration(args.sessionKey);
-  if (hadExistingController) {
-    return null;
-  }
-  return (await isSessionBusy(args.session)) ? 'already_generating' : null;
 };
 
 /**
@@ -119,7 +86,7 @@ const requireSessionAgent = (
   return session.agent;
 };
 
-type SessionTurnArgs = {
+export type SessionTurnArgs = {
   agentId: number;
   sessionId: string;
   // The author of the message the turn answers, when not the session's actor.
@@ -139,6 +106,8 @@ type SessionTurnArgs = {
   initiatorGenerationId?: string | null;
   // See `CreateGenerationArgs.channelTurn`.
   channelTurn?: boolean;
+  // The key this turn claims, from `claimSessionTurn` alone.
+  idempotency?: GenerationIdempotency;
   // Called once the turn's generation record exists, before the provider is.
   onRecorded?: CreateGenerationArgs['onRecorded'];
   // Called with each delta of the answer's text, for a caller streaming it.
@@ -147,7 +116,8 @@ type SessionTurnArgs = {
 
 /**
  * Checks that the session takes a turn and marks it busy. `forget` drops this
- * process's hold on the turn; `end` also frees the session.
+ * process's hold on the turn; `end` also frees the session, given what the
+ * turn threw, if it did.
  */
 const openSessionTurn = async (args: SessionTurnArgs) => {
   const session = await findSessionRecord({
@@ -168,15 +138,6 @@ const openSessionTurn = async (args: SessionTurnArgs) => {
 
   await checkSessionExpiry(session);
 
-  const sessionKey = `${args.agentId}#${args.sessionId}`;
-  const concurrencyResult = await checkConcurrency({ sessionKey, session });
-  if (concurrencyResult) {
-    throw new DomainError(
-      'GENERATION_ALREADY_IN_PROGRESS',
-      'Generation already in progress'
-    );
-  }
-
   const conversation = session.conversation as InstanceType<
     (typeof db)['Conversation']
   >;
@@ -190,30 +151,21 @@ const openSessionTurn = async (args: SessionTurnArgs) => {
     ...(args.toolContext ?? {}),
   };
 
-  const controller = new AbortController();
-  sessionAbortControllers.set(sessionKey, controller);
-  await markGenerationStarted(session);
-
-  const forget = () => {
-    if (sessionAbortControllers.get(sessionKey) === controller) {
-      sessionAbortControllers.delete(sessionKey);
-    }
-  };
+  const hold = await takeSessionTurn({
+    session,
+    agentId: args.agentId,
+    idempotencyKey: args.idempotency?.key,
+  });
   return {
-    forget,
-    end: async () => {
-      if (!controller.signal.aborted) {
-        await session.update({ generatingAt: null });
-      }
-      forget();
-    },
+    forget: hold.forget,
+    end: hold.end,
     turn: {
       conversationId: conversation.publicId,
       agentId: agent.publicId,
       model: args.model,
       toolContext: mergedToolContext,
       connectionNotice: args.connectionNotice,
-      abortSignal: controller.signal,
+      abortSignal: hold.signal,
       // The actor is a typed argument or the session record's, never read
       // off `mergedToolContext` — that bag is caller-overridable, so trusting
       // it would let a caller bill another actor.
@@ -224,6 +176,7 @@ const openSessionTurn = async (args: SessionTurnArgs) => {
       initiatorGenerationId: args.initiatorGenerationId,
       maxContextMessages: session.maxContextMessages,
       channelTurn: args.channelTurn,
+      idempotency: args.idempotency,
       onRecorded: args.onRecorded,
       onTextDelta: args.onTextDelta,
     },
@@ -232,11 +185,15 @@ const openSessionTurn = async (args: SessionTurnArgs) => {
 
 export const generateSessionResponse = async (args: SessionTurnArgs) => {
   const { end, turn } = await openSessionTurn(args);
+  let result: Awaited<ReturnType<typeof generateConversationMessage>>;
   try {
-    return buildGenerationResult(await generateConversationMessage(turn));
-  } finally {
-    await end();
+    result = await generateConversationMessage(turn);
+  } catch (error) {
+    await end(error);
+    throw error;
   }
+  await end();
+  return buildGenerationResult(result);
 };
 
 /**
@@ -250,7 +207,7 @@ export const startSessionResponse = async (
   try {
     return await startConversationMessage({ ...turn, onLeft: forget });
   } catch (error) {
-    await end();
+    await end(error);
     throw error;
   }
 };

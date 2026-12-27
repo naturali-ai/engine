@@ -237,6 +237,26 @@ export const readProgressRows = (args: {
   });
 };
 
+/** The `seq` of the generation's latest `limit` pauses, newest first. */
+export const readLatestPauseSeqs = async (args: {
+  generationDbId: number;
+  limit: number;
+}): Promise<number[]> => {
+  log('readLatestPauseSeqs: generation=%d', args.generationDbId);
+  const rows = await db.GenerationProgressEvent.findAll({
+    where: {
+      generationId: args.generationDbId,
+      type: SETTLED_PROGRESS_TYPES.requires_action,
+    },
+    attributes: ['seq'],
+    order: [['seq', 'DESC']],
+    limit: args.limit,
+  });
+  return rows.map((row) => {
+    return row.seq;
+  });
+};
+
 /** A page of the generation's rows after `afterSeq`; `seq` is its keyset. */
 export const pageProgressRows = (
   args: PageRequest & {

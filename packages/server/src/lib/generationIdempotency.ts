@@ -8,14 +8,69 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { agents } from './agentAccessor';
 import type { CreateGenerationArgs } from './agentGeneration';
+import type { GenerationIds } from './agentGenerationTypes';
 import { announceGenerationRecorded } from './generationRecorded';
 import { claimIdempotencyKey, idempotencyKeyReused } from './idempotencyClaim';
 import { stableDigest } from './stableDigest';
 
 const log = createDebug('naturali-engine:generation');
 
-/** What the generation record claims: the key and the request it names. */
-export type GenerationIdempotency = { key: string; digest: string };
+/**
+ * What the generation record claims: the key and the request it names, once in
+ * its project for an agent generation or once in its session for a session's
+ * turn. The two never contend on one key.
+ */
+export type GenerationIdempotency = {
+  scope: 'project' | 'session';
+  key: string;
+  digest: string;
+};
+
+/** The columns a claim is written in; a unique index per scope settles it. */
+export const claimColumns = (claim: GenerationIdempotency | undefined) => {
+  return {
+    idempotencyKey: claim?.scope === 'project' ? claim.key : null,
+    sessionIdempotencyKey: claim?.scope === 'session' ? claim.key : null,
+    idempotencyDigest: claim?.digest ?? null,
+  };
+};
+
+/**
+ * The generation that claimed the key in `within`, or `null` while none has. A
+ * different request under the key is refused.
+ */
+export const findClaimedGeneration = async (args: {
+  within: { projectId: number } | { sessionId: number };
+  idempotency: GenerationIdempotency;
+}): Promise<GenerationIds | null> => {
+  const { key, digest, scope } = args.idempotency;
+  const generation = await db.Generation.findOne({
+    where: {
+      ...args.within,
+      ...(scope === 'session'
+        ? { sessionIdempotencyKey: key }
+        : { idempotencyKey: key }),
+    },
+    include: [{ model: db.Trace, as: 'trace' }],
+  });
+  if (!generation) return null;
+  log(
+    'findClaimedGeneration: scope=%s key=%s generation=%s',
+    scope,
+    key,
+    generation.publicId
+  );
+  if (generation.idempotencyDigest !== digest) {
+    throw idempotencyKeyReused({
+      idempotencyKey: key,
+      claimedBy: 'generation',
+    });
+  }
+  return {
+    generationId: generation.publicId,
+    traceId: generation.trace.publicId,
+  };
+};
 
 /**
  * The handle of the generation a claimed key names, in the shape of a
@@ -74,35 +129,14 @@ export const replayIdempotentGeneration = async (args: {
         projectIds: args.projectIds,
       })
     ).projectId;
-  const generation = await db.Generation.findOne({
-    where: {
-      projectId,
-      idempotencyKey: args.idempotency.key,
-    },
-    include: [{ model: db.Trace, as: 'trace' }],
+  const claimed = await findClaimedGeneration({
+    within: { projectId },
+    idempotency: args.idempotency,
   });
-  if (!generation) return null;
-
-  if (generation.idempotencyDigest !== args.idempotency.digest) {
-    log(
-      'replayIdempotentGeneration: key=%s claimed by generation=%s with a different request',
-      args.idempotency.key,
-      generation.publicId
-    );
-    throw idempotencyKeyReused({
-      idempotencyKey: args.idempotency.key,
-      claimedBy: 'generation',
-    });
-  }
-
-  log(
-    'replayIdempotentGeneration: key=%s generation=%s',
-    args.idempotency.key,
-    generation.publicId
-  );
+  if (!claimed) return null;
   return {
-    id: generation.publicId,
-    traceId: generation.trace.publicId,
+    id: claimed.generationId,
+    traceId: claimed.traceId,
     status: 'accepted',
     idempotent: true,
   };
@@ -125,7 +159,8 @@ export const claimKeyedGeneration = async <Prep>(args: {
   const { request } = args;
   if (!request.idempotencyKey) return args.prepare(request);
 
-  const idempotency = {
+  const idempotency: GenerationIdempotency = {
+    scope: 'project',
     key: request.idempotencyKey,
     digest: generationRequestDigest(request),
   };

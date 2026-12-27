@@ -1052,7 +1052,8 @@ components:
           nullable: true
           description: >-
             The deduplication key the generation was started under, unique
-            within the project and claimed for as long as the generation record
+            within the project, or within the session for a session's turn, and
+            claimed for as long as the generation record
             exists. Null for a generation started without one.
           example: discord-1287654321098765432
         usage:
