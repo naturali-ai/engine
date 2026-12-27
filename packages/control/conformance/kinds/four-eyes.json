@@ -1,8 +1,8 @@
 {
-  "format": "kind/1",
+  "format": "kind/2",
   "key": "four-eyes",
   "version": 1,
-  "evaluator": "control/1",
+  "evaluator": "control/2",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -106,7 +106,12 @@
       }
     }
   },
-  "statuses": ["OK", "ACT", "WAIT", "REVIEW"],
+  "statuses": {
+    "OK": "answers",
+    "ACT": "answers",
+    "WAIT": "waits",
+    "REVIEW": "calls"
+  },
   "reasons": {
     "idle": "No open proposal",
     "proposed": "The proposal was recorded",
@@ -124,7 +129,8 @@
     "effect_unconfirmed": "The effect was not confirmed in time",
     "in_review": "Waiting for a person to decide",
     "settled": "A person said how the action ended",
-    "nothing_to_settle": "There is no action to settle"
+    "nothing_to_settle": "There is no action to settle",
+    "dismissed": "A person let the expired proposal go"
   },
   "inputs": [
     {
@@ -215,11 +221,11 @@
           },
           "status": "REVIEW",
           "reason": "approval_expired",
-          "to": "idle"
+          "to": "expired"
         },
         "on": {
           "approve": {
-            "refuse": [
+            "rows": [
               {
                 "id": "stale",
                 "when": {
@@ -232,6 +238,7 @@
                     }
                   ]
                 },
+                "status": "WAIT",
                 "reason": "wrong_proposal"
               },
               {
@@ -246,6 +253,7 @@
                     }
                   ]
                 },
+                "status": "WAIT",
                 "reason": "proposer_cannot_approve"
               },
               {
@@ -260,10 +268,9 @@
                     }
                   ]
                 },
+                "status": "WAIT",
                 "reason": "already_approved"
-              }
-            ],
-            "rows": [
+              },
               {
                 "id": "quorum",
                 "when": {
@@ -327,25 +334,69 @@
           }
         }
       },
-      "executing": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "executed",
-              "when": {
-                "==": [
-                  {
-                    "var": "inputs.effect.status"
+      "expired": {
+        "on": {
+          "propose": {
+            "rows": [
+              {
+                "id": "open",
+                "when": true,
+                "status": "WAIT",
+                "reason": "proposed",
+                "to": "proposed",
+                "set": {
+                  "proposer": {
+                    "var": "event.principal.identity"
                   },
-                  "ok"
-                ]
-              },
-              "status": "OK",
-              "reason": "executed",
-              "to": "idle"
-            }
-          ]
-        },
+                  "proposal": {
+                    "var": "generation"
+                  },
+                  "approvers": []
+                }
+              }
+            ]
+          },
+          "settle": {
+            "rows": [
+              {
+                "id": "dismissed",
+                "when": true,
+                "status": "OK",
+                "reason": "dismissed",
+                "to": "idle"
+              }
+            ]
+          },
+          "tick": {
+            "needs": [],
+            "rows": [
+              {
+                "id": "in-review",
+                "when": true,
+                "status": "WAIT",
+                "reason": "in_review"
+              }
+            ]
+          }
+        }
+      },
+      "executing": {
+        "confirm": [
+          {
+            "id": "executed",
+            "when": {
+              "==": [
+                {
+                  "var": "inputs.effect.status"
+                },
+                "ok"
+              ]
+            },
+            "status": "OK",
+            "reason": "executed",
+            "to": "idle"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.confirm_within"
@@ -373,6 +424,22 @@
         }
       },
       "review": {
+        "confirm": [
+          {
+            "id": "executed",
+            "when": {
+              "==": [
+                {
+                  "var": "inputs.effect.status"
+                },
+                "ok"
+              ]
+            },
+            "status": "OK",
+            "reason": "executed",
+            "to": "idle"
+          }
+        ],
         "on": {
           "settle": {
             "rows": [

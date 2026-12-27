@@ -1,5 +1,5 @@
 import type { JsonObject, JsonValue } from '../json';
-import type { Principal } from '../kind/authorize';
+import type { Principal } from '../kind/roles';
 
 /** The highest `stream_seq` of each watched stream, by the id of the stream. */
 export type Seen = Record<string, number>;
@@ -28,6 +28,9 @@ export type Supervision = {
   /** The digest of the last record, or the genesis. */
   head: string;
   memory: Memory;
+  /** When it was opened or last decided. */
+  evaluated_at: string;
+  closed: boolean;
   last_action: Anchor | null;
   last_settle: Anchor | null;
 };

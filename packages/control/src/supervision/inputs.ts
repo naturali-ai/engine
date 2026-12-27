@@ -1,7 +1,8 @@
 import { evaluate } from '../expr/evaluate';
-import { isJsonObject, type JsonObject, type JsonValue } from '../json';
-import { CLOSE, hasRole } from '../kind/authorize';
+import type { JsonObject, JsonValue } from '../json';
+import { CLOSE } from '../kind/authorize';
 import { own } from '../kind/machine';
+import { hasRole, type Holder, holdersOf } from '../kind/roles';
 import type { Kind, KindInput, PrincipalKind } from '../kind/types';
 import { addSeconds } from '../time';
 import { attempt, DataFailure } from './failure';
@@ -14,7 +15,7 @@ export type InputQuery = {
   /** Applied before the last reading of a stream is taken. `null` for any. */
   revision: string | null;
   /** Who may have observed it, as the config binds the role. */
-  observers: JsonValue;
+  observers: Holder[];
   /** And as what: one id may stand for a person and for their agent. `null` for any. */
   principal_kind: PrincipalKind[] | null;
   /** After `seen` in a stream, and from these times on. */
@@ -73,11 +74,6 @@ const sinceOf = (
   return { recorded_at: evaluated_at, observed_at: evaluated_at, seen };
 };
 
-const observersOf = (config: JsonObject, role: string): JsonValue => {
-  const bindings = own(config, 'roles');
-  return (isJsonObject(bindings) && own(bindings, role)) || [];
-};
-
 /** `null` when the input counts from an action, and there was none. */
 const queryOf = (args: Asking & { input: KindInput }): InputQuery | null => {
   const { kind, supervision, event, input } = args;
@@ -104,7 +100,7 @@ const queryOf = (args: Asking & { input: KindInput }): InputQuery | null => {
     subject: text(subject),
     name,
     revision: revision === undefined ? null : text(revision),
-    observers: observersOf(config, input.observer),
+    observers: holdersOf(config, input.observer),
     principal_kind: kind.roles[input.observer].principal_kind ?? null,
     since,
     causation: input.causation

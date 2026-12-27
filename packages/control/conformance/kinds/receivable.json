@@ -1,8 +1,8 @@
 {
-  "format": "kind/1",
+  "format": "kind/2",
   "key": "receivable",
   "version": 1,
-  "evaluator": "control/1",
+  "evaluator": "control/2",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -115,7 +115,12 @@
       }
     }
   },
-  "statuses": ["OK", "WAIT", "ACT", "REVIEW"],
+  "statuses": {
+    "OK": "answers",
+    "WAIT": "waits",
+    "ACT": "answers",
+    "REVIEW": "calls"
+  },
   "reasons": {
     "ended": "It is paid or resolved",
     "unsupported": "The ledger says what no rule reads",
@@ -951,39 +956,37 @@
         }
       },
       "collecting": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "contacted",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.contacted.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    "!": [
-                      {
-                        "is_null": [
-                          {
-                            "var": "inputs.contacted.value.last_at"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "confirmed",
-              "to": "watching"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "contacted",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.contacted.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "!": [
+                    {
+                      "is_null": [
+                        {
+                          "var": "inputs.contacted.value.last_at"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "confirmed",
+            "to": "watching"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.collect_within"
@@ -1007,72 +1010,70 @@
         }
       },
       "following_up": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "renewed",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.result.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    "and": [
-                      {
-                        "!": [
-                          {
-                            "is_null": [
-                              {
-                                "var": "inputs.result.value.promise"
-                              }
-                            ]
-                          }
-                        ]
-                      },
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.result.value.promise"
-                          },
-                          "ACTIVE"
-                        ]
-                      }
-                    ]
-                  },
-                  {
-                    "!": [
-                      {
-                        "is_null": [
-                          {
-                            "var": "inputs.result.value.promised_at"
-                          }
-                        ]
-                      }
-                    ]
-                  },
-                  {
-                    ">": [
-                      {
-                        "var": "inputs.result.value.promised_at"
-                      },
-                      {
-                        "var": "now"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "confirmed",
-              "to": "watching"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "renewed",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.result.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.result.value.promise"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.result.value.promise"
+                        },
+                        "ACTIVE"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "!": [
+                    {
+                      "is_null": [
+                        {
+                          "var": "inputs.result.value.promised_at"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  ">": [
+                    {
+                      "var": "inputs.result.value.promised_at"
+                    },
+                    {
+                      "var": "now"
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "confirmed",
+            "to": "watching"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.follow_up_within"
@@ -1096,51 +1097,49 @@
         }
       },
       "reconciling": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "matched",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.result.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    "and": [
-                      {
-                        "!": [
-                          {
-                            "is_null": [
-                              {
-                                "var": "inputs.result.value.payment_matched"
-                              }
-                            ]
-                          }
-                        ]
-                      },
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.result.value.payment_matched"
-                          },
-                          true
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "confirmed",
-              "to": "watching"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "matched",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.result.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.result.value.payment_matched"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.result.value.payment_matched"
+                        },
+                        true
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "confirmed",
+            "to": "watching"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.reconcile_within"
@@ -1164,51 +1163,49 @@
         }
       },
       "settling": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "resolved",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.result.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    "and": [
-                      {
-                        "!": [
-                          {
-                            "is_null": [
-                              {
-                                "var": "inputs.result.value.status"
-                              }
-                            ]
-                          }
-                        ]
-                      },
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.result.value.status"
-                          },
-                          "RESOLVED"
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "confirmed",
-              "to": "watching"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "resolved",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.result.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.result.value.status"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.result.value.status"
+                        },
+                        "RESOLVED"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "confirmed",
+            "to": "watching"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.settle_within"
@@ -1232,231 +1229,229 @@
         }
       },
       "review_action": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "contacted",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "memory.response"
-                      },
-                      "collect"
-                    ]
-                  },
-                  {
-                    "and": [
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.contacted.status"
-                          },
-                          "ok"
-                        ]
-                      },
-                      {
-                        "!": [
-                          {
-                            "is_null": [
-                              {
-                                "var": "inputs.contacted.value.last_at"
-                              }
-                            ]
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "confirmed",
-              "to": "watching"
+        "confirm": [
+          {
+            "id": "contacted",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "memory.response"
+                    },
+                    "collect"
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.contacted.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.contacted.value.last_at"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
             },
-            {
-              "id": "renewed",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "memory.response"
-                      },
-                      "follow_up"
-                    ]
-                  },
-                  {
-                    "and": [
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.result.status"
-                          },
-                          "ok"
-                        ]
-                      },
-                      {
-                        "and": [
-                          {
-                            "!": [
-                              {
-                                "is_null": [
-                                  {
-                                    "var": "inputs.result.value.promise"
-                                  }
-                                ]
-                              }
-                            ]
-                          },
-                          {
-                            "==": [
-                              {
-                                "var": "inputs.result.value.promise"
-                              },
-                              "ACTIVE"
-                            ]
-                          }
-                        ]
-                      },
-                      {
-                        "!": [
-                          {
-                            "is_null": [
-                              {
-                                "var": "inputs.result.value.promised_at"
-                              }
-                            ]
-                          }
-                        ]
-                      },
-                      {
-                        ">": [
-                          {
-                            "var": "inputs.result.value.promised_at"
-                          },
-                          {
-                            "var": "now"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "confirmed",
-              "to": "watching"
+            "status": "OK",
+            "reason": "confirmed",
+            "to": "watching"
+          },
+          {
+            "id": "renewed",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "memory.response"
+                    },
+                    "follow_up"
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.result.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "and": [
+                        {
+                          "!": [
+                            {
+                              "is_null": [
+                                {
+                                  "var": "inputs.result.value.promise"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.result.value.promise"
+                            },
+                            "ACTIVE"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "!": [
+                        {
+                          "is_null": [
+                            {
+                              "var": "inputs.result.value.promised_at"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      ">": [
+                        {
+                          "var": "inputs.result.value.promised_at"
+                        },
+                        {
+                          "var": "now"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
             },
-            {
-              "id": "matched",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "memory.response"
-                      },
-                      "reconcile"
-                    ]
-                  },
-                  {
-                    "and": [
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.result.status"
-                          },
-                          "ok"
-                        ]
-                      },
-                      {
-                        "and": [
-                          {
-                            "!": [
-                              {
-                                "is_null": [
-                                  {
-                                    "var": "inputs.result.value.payment_matched"
-                                  }
-                                ]
-                              }
-                            ]
-                          },
-                          {
-                            "==": [
-                              {
-                                "var": "inputs.result.value.payment_matched"
-                              },
-                              true
-                            ]
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "confirmed",
-              "to": "watching"
+            "status": "OK",
+            "reason": "confirmed",
+            "to": "watching"
+          },
+          {
+            "id": "matched",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "memory.response"
+                    },
+                    "reconcile"
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.result.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "and": [
+                        {
+                          "!": [
+                            {
+                              "is_null": [
+                                {
+                                  "var": "inputs.result.value.payment_matched"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.result.value.payment_matched"
+                            },
+                            true
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
             },
-            {
-              "id": "resolved",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "memory.response"
-                      },
-                      "settle"
-                    ]
-                  },
-                  {
-                    "and": [
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.result.status"
-                          },
-                          "ok"
-                        ]
-                      },
-                      {
-                        "and": [
-                          {
-                            "!": [
-                              {
-                                "is_null": [
-                                  {
-                                    "var": "inputs.result.value.status"
-                                  }
-                                ]
-                              }
-                            ]
-                          },
-                          {
-                            "==": [
-                              {
-                                "var": "inputs.result.value.status"
-                              },
-                              "RESOLVED"
-                            ]
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "confirmed",
-              "to": "watching"
-            }
-          ]
-        },
+            "status": "OK",
+            "reason": "confirmed",
+            "to": "watching"
+          },
+          {
+            "id": "resolved",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "memory.response"
+                    },
+                    "settle"
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.result.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "and": [
+                        {
+                          "!": [
+                            {
+                              "is_null": [
+                                {
+                                  "var": "inputs.result.value.status"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "==": [
+                            {
+                              "var": "inputs.result.value.status"
+                            },
+                            "RESOLVED"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "confirmed",
+            "to": "watching"
+          }
+        ],
         "on": {
           "tick": {
             "needs": [],

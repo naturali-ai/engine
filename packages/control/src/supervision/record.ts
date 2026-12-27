@@ -1,14 +1,14 @@
-import { commit, digest, requestDigest } from '../digest';
+import { commit, digest } from '../digest';
 import type { JsonObject, JsonValue } from '../json';
-import type { Kind, PrincipalKind } from '../kind/types';
+import { CLOSE } from '../kind/authorize';
+import type { Effect, Kind, Meaning, PrincipalKind } from '../kind/types';
 import { commitPrincipal } from './commitments';
 import type { ResolvedInput } from './inputs';
-import type { Seen, Supervision, SupervisionEvent } from './types';
+import type { Memory, Seen, Supervision, SupervisionEvent } from './types';
 
 /** 16 random bytes each: one per content that may be erased by itself. */
 export type Salts = {
   event_id: Uint8Array;
-  request: Uint8Array;
   input: Uint8Array;
   principal: Uint8Array;
   action: Uint8Array;
@@ -25,7 +25,6 @@ export type SupervisionRecord = {
     input_commitment: string;
     cause: JsonValue;
   };
-  request_digest: string;
   principal: { kind: PrincipalKind; commitment: string };
   evaluated_at: string;
   versions: {
@@ -49,6 +48,9 @@ export type SupervisionRecord = {
   }[];
   decision: {
     status: string;
+    /** What the status says to who follows, and what became of the action. */
+    meaning: Meaning;
+    effect: Effect;
     reason: string;
     state_from: string;
     state_to: string;
@@ -80,6 +82,28 @@ export const versionsOf = (
     control,
     kind: { key, version, digest: kind_digest },
     config_digest,
+  };
+};
+
+/** The supervision as a record leaves it, with the memory after it. */
+export const afterRecord = (args: {
+  supervision: Supervision;
+  record: SupervisionRecord;
+  memory: Memory;
+}): Supervision => {
+  const { supervision, record, memory } = args;
+  const { generation, evaluated_at, seen, decision, event } = record;
+  const { effect } = decision;
+  const anchor = { generation, evaluated_at, seen };
+  return {
+    ...supervision,
+    generation,
+    head: record.digest,
+    memory,
+    evaluated_at,
+    closed: event.type === CLOSE,
+    last_action: effect === 'acts' ? anchor : supervision.last_action,
+    last_settle: effect === 'settles' ? anchor : supervision.last_settle,
   };
 };
 
@@ -121,7 +145,7 @@ export const writeRecord = (args: {
     'action_commitment' | 'state_from' | 'state_to'
   >;
   action: JsonObject | null;
-  memory: Supervision['memory'];
+  memory: Memory;
 }): SupervisionRecord => {
   const { kind, supervision, event, stop, salts, decision, action, memory } =
     args;
@@ -137,12 +161,6 @@ export const writeRecord = (args: {
       input_commitment: commit({ value: input, salt: salts.input }),
       cause: event.cause,
     },
-    request_digest: requestDigest({
-      principal: event.principal,
-      type,
-      input,
-      salt: salts.request,
-    }),
     principal: {
       kind: event.principal.kind,
       commitment: commitPrincipal({

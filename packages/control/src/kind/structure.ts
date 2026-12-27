@@ -70,8 +70,8 @@ const clockProblems = (kind: Kind): KindProblem[] => {
   }).length;
   const waits =
     kind.inputs.length > 0 ||
-    Object.values(kind.machine.states).some(({ timeout }) => {
-      return timeout !== undefined;
+    Object.values(kind.machine.states).some(({ confirm, timeout }) => {
+      return confirm !== undefined || timeout !== undefined;
     });
   if (clocks === 1 || (clocks === 0 && !waits)) return [];
   return [
@@ -79,7 +79,7 @@ const clockProblems = (kind: Kind): KindProblem[] => {
       code: 'bad_clock',
       at: '/events',
       message:
-        'a kind has at most one clock, and one if it has inputs or a timeout',
+        'a kind has at most one clock, and one if it has inputs, a timeout or a `confirm`',
     },
   ];
 };
@@ -90,9 +90,6 @@ const conditionProblems = (kind: Kind): KindProblem[] => {
     problems.push({ code: 'bad_rows', at: `${at}/when`, message });
   };
   const alwaysTrue = [
-    ...handlersOf(kind).map(({ at, handler }) => {
-      return { at: `${at}/refuse`, rows: handler.refuse ?? [] };
-    }),
     ...handlersOf(kind).map(({ at, handler }) => {
       return { at: `${at}/rows`, rows: handler.rows.slice(0, -1) };
     }),

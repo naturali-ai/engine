@@ -1,6 +1,6 @@
 import { comparedWithNow, isNow } from '../expr/reads';
 import type { JsonValue } from '../json';
-import { handlerIn, own } from './machine';
+import { handlerIn } from './machine';
 import type { KindProblem } from './problem';
 import type { Kind } from './types';
 
@@ -27,7 +27,7 @@ export const clockReads = (args: {
   const placed = handlerIn({ kind, state, event: clock });
   if (!placed) return [];
   const { at: place, handler } = placed;
-  const { refuse, rows } = handler;
+  const { rows } = handler;
   const conditionsOf = (at: string, rows: { when: JsonValue }[] = []) => {
     return rows.map(({ when }, index) => {
       return { at: `${at}/${index}/when`, expression: when };
@@ -35,10 +35,9 @@ export const clockReads = (args: {
   };
   return [
     ...conditionsOf(
-      `/machine/states/${state}/confirm/${clock}`,
-      own(kind.machine.states[state].confirm, clock)
+      `/machine/states/${state}/confirm`,
+      kind.machine.states[state].confirm
     ),
-    ...conditionsOf(`${place}/refuse`, refuse),
     ...conditionsOf(`${place}/rows`, rows),
     ...rows.flatMap(({ set }, index) => {
       return Object.entries(set ?? {})

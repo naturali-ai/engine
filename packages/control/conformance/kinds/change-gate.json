@@ -1,8 +1,8 @@
 {
-  "format": "kind/1",
+  "format": "kind/2",
   "key": "change-gate",
   "version": 1,
-  "evaluator": "control/1",
+  "evaluator": "control/2",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -166,7 +166,13 @@
       }
     }
   },
-  "statuses": ["OK", "WAIT", "ACT", "REJECT", "REVIEW"],
+  "statuses": {
+    "OK": "answers",
+    "WAIT": "waits",
+    "ACT": "answers",
+    "REJECT": "answers",
+    "REVIEW": "calls"
+  },
   "reasons": {
     "idle": "No change is being judged",
     "judging": "The change waits for its report",
@@ -709,52 +715,50 @@
         }
       },
       "merging": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "merged",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.head.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.head.value.revision"
-                      },
-                      {
-                        "var": "memory.candidate"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "merged",
-              "to": "merged"
+        "confirm": [
+          {
+            "id": "merged",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.head.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "==": [
+                    {
+                      "var": "inputs.head.value.revision"
+                    },
+                    {
+                      "var": "memory.candidate"
+                    }
+                  ]
+                }
+              ]
             },
-            {
-              "id": "refused",
-              "when": {
-                "==": [
-                  {
-                    "var": "inputs.refusal.status"
-                  },
-                  "ok"
-                ]
-              },
-              "status": "OK",
-              "reason": "merge_refused",
-              "to": "idle"
-            }
-          ]
-        },
+            "status": "OK",
+            "reason": "merged",
+            "to": "merged"
+          },
+          {
+            "id": "refused",
+            "when": {
+              "==": [
+                {
+                  "var": "inputs.refusal.status"
+                },
+                "ok"
+              ]
+            },
+            "status": "OK",
+            "reason": "merge_refused",
+            "to": "idle"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.merge_within"
@@ -820,52 +824,50 @@
         }
       },
       "review_merge": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "merged",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.head.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.head.value.revision"
-                      },
-                      {
-                        "var": "memory.candidate"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "merged",
-              "to": "merged"
+        "confirm": [
+          {
+            "id": "merged",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.head.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "==": [
+                    {
+                      "var": "inputs.head.value.revision"
+                    },
+                    {
+                      "var": "memory.candidate"
+                    }
+                  ]
+                }
+              ]
             },
-            {
-              "id": "refused",
-              "when": {
-                "==": [
-                  {
-                    "var": "inputs.refusal.status"
-                  },
-                  "ok"
-                ]
-              },
-              "status": "OK",
-              "reason": "merge_refused",
-              "to": "idle"
-            }
-          ]
-        },
+            "status": "OK",
+            "reason": "merged",
+            "to": "merged"
+          },
+          {
+            "id": "refused",
+            "when": {
+              "==": [
+                {
+                  "var": "inputs.refusal.status"
+                },
+                "ok"
+              ]
+            },
+            "status": "OK",
+            "reason": "merge_refused",
+            "to": "idle"
+          }
+        ],
         "on": {
           "tick": {
             "needs": [],

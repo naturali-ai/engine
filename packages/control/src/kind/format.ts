@@ -2,7 +2,7 @@ import type { JsonObject } from '../json';
 import { compileSchema } from '../schema';
 import { MAX_SECONDS } from '../time';
 import type { KindProblem } from './problem';
-import type { Kind } from './types';
+import { EVALUATOR, type Kind } from './types';
 
 const NAME = '^[A-Za-z][A-Za-z0-9_-]{0,63}$';
 
@@ -49,6 +49,8 @@ const listOf = (args: { of: JsonObject; max: number }): JsonObject => {
 };
 
 const EXPRESSIONS = mapOf({ of: ANY, max: 256 });
+
+const MEANING = { type: 'string', enum: ['answers', 'calls', 'waits'] };
 
 const OUTCOME = { status: NAMED, reason: NAMED, to: NAMED };
 
@@ -174,13 +176,6 @@ const HANDLER = record({
       required: ['status', 'reason'],
       properties: OUTCOME,
     }),
-    refuse: listOf({
-      of: record({
-        required: ['id', 'when', 'reason'],
-        properties: { id: ID, when: ANY, reason: NAMED },
-      }),
-      max: 128,
-    }),
     rows: {
       ...listOf({
         of: {
@@ -205,12 +200,9 @@ const HANDLER = record({
 const STATE = record({
   required: ['on'],
   properties: {
-    confirm: mapOf({
-      of: listOf({
-        of: record({ required: Object.keys(ROW), properties: ROW }),
-        max: 128,
-      }),
-      max: 64,
+    confirm: listOf({
+      of: record({ required: Object.keys(ROW), properties: ROW }),
+      max: 128,
     }),
     timeout: record({
       required: ['after', 'status', 'reason', 'to'],
@@ -237,19 +229,19 @@ const KIND: JsonObject = {
       'machine',
     ],
     properties: {
-      format: { const: 'kind/1' },
+      format: { const: 'kind/2' },
       key: ID,
       version: {
         type: 'integer',
         minimum: 1,
         maximum: MAX_VERSION,
       },
-      evaluator: { const: 'control/1' },
+      evaluator: { const: EVALUATOR },
       config: CONFIG_SCHEMA,
       config_invariants: listOf({ of: ANY, max: 128 }),
       roles: mapOf({ of: ROLE, max: 64 }),
       events: mapOf({ of: EVENT, max: 64 }),
-      statuses: { ...listOf({ of: NAMED, max: 64 }), uniqueItems: true },
+      statuses: mapOf({ of: MEANING, max: 64 }),
       reasons: mapOf({ of: TEXT, max: 1024 }),
       inputs: listOf({ of: INPUT, max: 32 }),
       memory: record({
@@ -279,7 +271,7 @@ const KIND: JsonObject = {
 const readKind = compileSchema<Kind>(KIND);
 
 /**
- * The kind as its format reads it, or the first place where it is not `kind/1`.
+ * The kind as its format reads it, or the first place where it is not `kind/2`.
  */
 export const readFormat = (
   value: unknown

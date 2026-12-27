@@ -1,8 +1,8 @@
 {
-  "format": "kind/1",
+  "format": "kind/2",
   "key": "floor-on-branch",
   "version": 1,
-  "evaluator": "control/1",
+  "evaluator": "control/2",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -110,7 +110,12 @@
       }
     }
   },
-  "statuses": ["OK", "WAIT", "ACT", "REVIEW"],
+  "statuses": {
+    "OK": "answers",
+    "WAIT": "waits",
+    "ACT": "answers",
+    "REVIEW": "calls"
+  },
   "reasons": {
     "at_floor": "The indicator is at its floor",
     "raised": "The indicator rose, and its floor with it",
@@ -370,24 +375,22 @@
         }
       },
       "blind": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "measured",
-              "when": {
-                "==": [
-                  {
-                    "var": "inputs.level.status"
-                  },
-                  "ok"
-                ]
-              },
-              "status": "OK",
-              "reason": "measured",
-              "to": "normal"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "measured",
+            "when": {
+              "==": [
+                {
+                  "var": "inputs.level.status"
+                },
+                "ok"
+              ]
+            },
+            "status": "OK",
+            "reason": "measured",
+            "to": "normal"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.max_silence"
@@ -428,67 +431,65 @@
         }
       },
       "fixing": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "fixed",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.remeasured.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    ">=": [
-                      {
-                        "var": "inputs.remeasured.value.score"
-                      },
-                      {
-                        "if": [
-                          {
-                            "==": [
-                              {
-                                "var": "memory.floor"
-                              },
-                              0
-                            ]
-                          },
-                          {
-                            "var": "config.floor"
-                          },
-                          {
-                            "var": "memory.floor"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "fixed",
-              "to": "normal"
+        "confirm": [
+          {
+            "id": "fixed",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.remeasured.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  ">=": [
+                    {
+                      "var": "inputs.remeasured.value.score"
+                    },
+                    {
+                      "if": [
+                        {
+                          "==": [
+                            {
+                              "var": "memory.floor"
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "var": "config.floor"
+                        },
+                        {
+                          "var": "memory.floor"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
             },
-            {
-              "id": "insufficient",
-              "when": {
-                "==": [
-                  {
-                    "var": "inputs.remeasured.status"
-                  },
-                  "ok"
-                ]
-              },
-              "status": "OK",
-              "reason": "insufficient",
-              "to": "normal"
-            }
-          ]
-        },
+            "status": "OK",
+            "reason": "fixed",
+            "to": "normal"
+          },
+          {
+            "id": "insufficient",
+            "when": {
+              "==": [
+                {
+                  "var": "inputs.remeasured.status"
+                },
+                "ok"
+              ]
+            },
+            "status": "OK",
+            "reason": "insufficient",
+            "to": "normal"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.fix_within"
@@ -512,67 +513,65 @@
         }
       },
       "review_fix": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "fixed",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.remeasured.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    ">=": [
-                      {
-                        "var": "inputs.remeasured.value.score"
-                      },
-                      {
-                        "if": [
-                          {
-                            "==": [
-                              {
-                                "var": "memory.floor"
-                              },
-                              0
-                            ]
-                          },
-                          {
-                            "var": "config.floor"
-                          },
-                          {
-                            "var": "memory.floor"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "fixed",
-              "to": "normal"
+        "confirm": [
+          {
+            "id": "fixed",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.remeasured.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  ">=": [
+                    {
+                      "var": "inputs.remeasured.value.score"
+                    },
+                    {
+                      "if": [
+                        {
+                          "==": [
+                            {
+                              "var": "memory.floor"
+                            },
+                            0
+                          ]
+                        },
+                        {
+                          "var": "config.floor"
+                        },
+                        {
+                          "var": "memory.floor"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
             },
-            {
-              "id": "insufficient",
-              "when": {
-                "==": [
-                  {
-                    "var": "inputs.remeasured.status"
-                  },
-                  "ok"
-                ]
-              },
-              "status": "OK",
-              "reason": "insufficient",
-              "to": "normal"
-            }
-          ]
-        },
+            "status": "OK",
+            "reason": "fixed",
+            "to": "normal"
+          },
+          {
+            "id": "insufficient",
+            "when": {
+              "==": [
+                {
+                  "var": "inputs.remeasured.status"
+                },
+                "ok"
+              ]
+            },
+            "status": "OK",
+            "reason": "insufficient",
+            "to": "normal"
+          }
+        ],
         "on": {
           "tick": {
             "needs": [],

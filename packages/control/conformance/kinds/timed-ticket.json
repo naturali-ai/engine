@@ -1,8 +1,8 @@
 {
-  "format": "kind/1",
+  "format": "kind/2",
   "key": "timed-ticket",
   "version": 1,
-  "evaluator": "control/1",
+  "evaluator": "control/2",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -69,7 +69,14 @@
       }
     }
   },
-  "statuses": ["OK", "WAIT", "ELIGIBLE", "BLOCKED", "EXPIRED", "REVIEW"],
+  "statuses": {
+    "OK": "answers",
+    "WAIT": "waits",
+    "ELIGIBLE": "answers",
+    "BLOCKED": "answers",
+    "EXPIRED": "answers",
+    "REVIEW": "calls"
+  },
   "reasons": {
     "idle": "No ticket is out",
     "eligible": "The evidence is fresh, and a ticket holds until the first of it expires",
@@ -665,7 +672,7 @@
           },
           "use": {
             "needs": [],
-            "refuse": [
+            "rows": [
               {
                 "id": "other",
                 "when": {
@@ -678,10 +685,9 @@
                     }
                   ]
                 },
+                "status": "WAIT",
                 "reason": "not_this_ticket"
-              }
-            ],
-            "rows": [
+              },
               {
                 "id": "blocked",
                 "when": {

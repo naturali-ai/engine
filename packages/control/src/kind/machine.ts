@@ -1,4 +1,4 @@
-import type { Confirm, Handler, Kind } from './types';
+import type { Confirm, Effect, Handler, Kind, Meaning, Row } from './types';
 
 /** `undefined` for a name the map only inherits. */
 export const own = <T>(
@@ -10,7 +10,7 @@ export const own = <T>(
 
 export type PlacedHandler = { at: string; event: string; handler: Handler };
 
-type PlacedConfirm = { at: string; event: string; rows: Confirm[] };
+type PlacedConfirm = { at: string; rows: Confirm[] };
 
 const placeHandlers = (args: {
   at: string;
@@ -35,11 +35,25 @@ export const handlersOf = (kind: Kind): PlacedHandler[] => {
 };
 
 export const confirmsOf = (kind: Kind): PlacedConfirm[] => {
-  return Object.entries(kind.machine.states).flatMap(([name, state]) => {
-    return Object.entries(state.confirm ?? {}).map(([event, rows]) => {
-      return { at: `/machine/states/${name}/confirm/${event}`, event, rows };
-    });
+  return Object.entries(kind.machine.states).map(([name, { confirm }]) => {
+    return { at: `/machine/states/${name}/confirm`, rows: confirm ?? [] };
   });
+};
+
+export const effectOf = (row: Row): Effect => {
+  if (row.action) return 'acts';
+  return row.settle ? 'settles' : 'keeps';
+};
+
+/** What the core itself decides. Neither a stop nor a failure answers a call. */
+export const CORE_STATUSES: Record<string, Meaning> = {
+  CLOSED: 'answers',
+  CONTROL_INVALID: 'waits',
+  HELD: 'waits',
+};
+
+export const statusesOf = (kind: Kind): Record<string, Meaning> => {
+  return { ...kind.statuses, ...CORE_STATUSES };
 };
 
 /** The handler of an event in a state: its own, or else the default one. */

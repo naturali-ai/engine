@@ -1,8 +1,8 @@
 {
-  "format": "kind/1",
+  "format": "kind/2",
   "key": "restock",
-  "version": 2,
-  "evaluator": "control/1",
+  "version": 1,
+  "evaluator": "control/2",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -120,7 +120,12 @@
       }
     }
   },
-  "statuses": ["OK", "ACT", "WAIT", "REVIEW"],
+  "statuses": {
+    "OK": "answers",
+    "ACT": "answers",
+    "WAIT": "waits",
+    "REVIEW": "calls"
+  },
   "reasons": {
     "level_ok": "The level is at the minimum or above",
     "below_min": "The level fell below the minimum",
@@ -203,38 +208,36 @@
         }
       },
       "blind": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "back",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.level.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    ">=": [
-                      {
-                        "var": "inputs.level.value.qty"
-                      },
-                      {
-                        "var": "config.min"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "level_ok",
-              "to": "normal"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "back",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.level.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  ">=": [
+                    {
+                      "var": "inputs.level.value.qty"
+                    },
+                    {
+                      "var": "config.min"
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "level_ok",
+            "to": "normal"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.max_silence"
@@ -266,38 +269,36 @@
         }
       },
       "ordered": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "restocked",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.level.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    ">=": [
-                      {
-                        "var": "inputs.level.value.qty"
-                      },
-                      {
-                        "var": "config.restock_level"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "restocked",
-              "to": "normal"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "restocked",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.level.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  ">=": [
+                    {
+                      "var": "inputs.level.value.qty"
+                    },
+                    {
+                      "var": "config.restock_level"
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "restocked",
+            "to": "normal"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.lead_time"
@@ -325,38 +326,36 @@
         }
       },
       "review_overdue": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "restocked",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.level.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    ">=": [
-                      {
-                        "var": "inputs.level.value.qty"
-                      },
-                      {
-                        "var": "config.restock_level"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "restocked",
-              "to": "normal"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "restocked",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.level.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  ">=": [
+                    {
+                      "var": "inputs.level.value.qty"
+                    },
+                    {
+                      "var": "config.restock_level"
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "restocked",
+            "to": "normal"
+          }
+        ],
         "on": {
           "tick": {
             "needs": ["level"],
@@ -388,38 +387,36 @@
         }
       },
       "review_silent": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "sensor-back",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.level.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    ">=": [
-                      {
-                        "var": "inputs.level.value.qty"
-                      },
-                      {
-                        "var": "config.min"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "sensor_back",
-              "to": "normal"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "sensor-back",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.level.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  ">=": [
+                    {
+                      "var": "inputs.level.value.qty"
+                    },
+                    {
+                      "var": "config.min"
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "sensor_back",
+            "to": "normal"
+          }
+        ],
         "on": {
           "tick": {
             "needs": ["level"],

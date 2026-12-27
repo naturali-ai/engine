@@ -75,7 +75,8 @@ export const changeWorld: World<Change> = {
   follow: ({ world, event, result }) => {
     const { decision, generation } = result.record;
     const { id: by } = event.principal;
-    if (decision.state_to === 'idle') return { ...world, proposal: null };
+    const isEnded = ['idle', 'expired'].includes(decision.state_to);
+    if (isEnded) return { ...world, proposal: null };
     if (decision.reason === 'proposed') {
       return { ...world, proposal: { generation, by, approvals: [] } };
     }

@@ -190,6 +190,16 @@ describe('a post goes out approved, and on time', () => {
     expect(decided(answerTo(said)).reason).toBe(reason);
   });
 
+  test.each<[string, Said, string]>([
+    ['produce', { standing: { content_ready: false } }, 'producing'],
+    ['approve', { standing: { approval: 'pending' } }, 'approving'],
+    ['publish', { terms: near }, 'publishing'],
+  ])('remembers that it asked to %s', (response, said, state) => {
+    const { action, supervision } = answerTo(said);
+    expect(action).toEqual({ response });
+    expect(supervision.memory).toMatchObject({ response, state });
+  });
+
   test.each(['producing', 'approving'])(
     'does not wait in %s once its time is near',
     (state) => {

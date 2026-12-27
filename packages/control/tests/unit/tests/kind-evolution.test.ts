@@ -220,7 +220,7 @@ describe('a line of changes evolves', () => {
         'one from outside',
         withRow({
           kind: 'evolution-line',
-          at: 'integrating/confirm/tick',
+          at: 'integrating/confirm',
           id: 'integrated',
           change: {
             when: { '==': [{ var: 'inputs.landed.status' }, 'ok'] },

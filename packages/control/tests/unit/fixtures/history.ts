@@ -7,6 +7,7 @@ import {
   type Kind,
   type Observation,
   type ObservationBody,
+  type Seen,
   type StepResult,
   type Supervision,
   type SupervisionEvent,
@@ -68,7 +69,7 @@ const entryOf = (args: {
       return observation_id;
     });
   });
-  const { event_id, request, input, principal, action, memory } = SALTS;
+  const { event_id, input, principal, action, memory } = SALTS;
   return structuredClone({
     record: result.record,
     content: {
@@ -80,7 +81,6 @@ const entryOf = (args: {
     },
     salts: {
       event_id: hex(event_id),
-      request: hex(request),
       input: hex(input),
       principal: hex(principal),
       action: hex(action),
@@ -106,6 +106,7 @@ type Move = {
   now: string;
   event?: SupervisionEvent;
   readings?: Observation[];
+  seen?: Seen;
   stop?: { id: string };
   /** What a host that forges the record would tell the step. */
   forged?: Partial<Supervision>;
@@ -138,7 +139,7 @@ export const historyOf = (args: {
   });
   return {
     header: {
-      format: 'supervision/1',
+      format: 'supervision/2',
       supervision_id,
       created_at,
       kind,

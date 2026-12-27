@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { commit, digest, genesis, requestDigest } from 'src/index';
+import { commit, digest, genesis } from 'src/index';
 
 const salt = new Uint8Array(16).fill(7);
 
@@ -35,26 +35,11 @@ describe('digests', () => {
     }).toThrow(RangeError);
   });
 
-  test('a request is committed whole', () => {
-    const request = {
-      principal: { type: 'user', id: 'u1' },
-      type: 'approve',
-      input: { proposal: 1 },
-    };
-    const first = requestDigest({ ...request, salt });
-    expect(first).toBe(commit({ value: request, salt }));
-    expect(requestDigest({ ...request, type: 'settle', salt })).not.toBe(first);
-    expect(requestDigest({ ...request, input: null, salt })).not.toBe(first);
-    expect(
-      requestDigest({ ...request, principal: { type: 'user', id: 'u2' }, salt })
-    ).not.toBe(first);
-  });
-
   test('two supervisions never share a genesis', () => {
     const header = {
       supervision_id: 'l1',
       kind_digest: digest({}),
-      control: 'control/1',
+      control: 'control/2',
       config_digest: commit({ value: {}, salt }),
       created_at: '2026-01-01T00:00:00.000Z',
     };

@@ -1,6 +1,7 @@
 import { ExpressionError } from '../expr/error';
 import { evaluate } from '../expr/evaluate';
 import {
+  canonicalJson,
   isJsonObject,
   type JsonObject,
   type JsonValue,
@@ -9,6 +10,7 @@ import {
 import { compileSchema, pointerStep } from '../schema';
 import { deadlineProblems } from './deadline';
 import { own } from './machine';
+import { holdersOf, isHolder, overlappingRoles } from './roles';
 import type { Kind } from './types';
 
 export type ConfigProblem = {
@@ -27,17 +29,6 @@ export type ConfigProblem = {
 
 /** As much as a memory may take. */
 const MAX_CONFIG_BYTES = 64 * 1024;
-
-/** Who a role is bound to: exactly these two, and neither is empty. */
-export const isPrincipal = (value: JsonValue): boolean => {
-  return (
-    isJsonObject(value) &&
-    Object.keys(value).length === 2 &&
-    [own(value, 'type'), own(value, 'id')].every((part) => {
-      return typeof part === 'string' && part !== '';
-    })
-  );
-};
 
 const roleProblems = (kind: Kind, config: JsonObject): ConfigProblem[] => {
   const problems: ConfigProblem[] = [];
@@ -61,11 +52,27 @@ const roleProblems = (kind: Kind, config: JsonObject): ConfigProblem[] => {
       continue;
     }
     for (const [index, principal] of principals.entries()) {
-      if (isPrincipal(principal)) continue;
+      if (isHolder(principal)) continue;
       refuse(`/${role}/${index}`, 'is exactly `{ type, id }`');
     }
   }
   return problems;
+};
+
+/** Two roles of one `{ type, id }`. A host also compares who is behind each. */
+const overlapProblems = (kind: Kind, config: JsonObject): ConfigProblem[] => {
+  const holders = Object.keys(kind.roles).flatMap((role) => {
+    return holdersOf(config, role).map(({ type, id }) => {
+      return { role, identities: [canonicalJson([type, id])] };
+    });
+  });
+  return overlappingRoles({ kind, holders }).map((role) => {
+    return {
+      code: 'bad_role',
+      at: `/roles/${role}`,
+      message: 'is given to who has a role that must be of another',
+    };
+  });
 };
 
 const valueProblems = (kind: Kind, config: JsonValue): ConfigProblem[] => {
@@ -174,6 +181,7 @@ export const validateConfig = (args: {
   }
   const start = startMemory(kind, config);
   const problems = [
+    ...overlapProblems(kind, config),
     ...invariantProblems(kind, config),
     ...deadlineProblems({ kind, scope: { config } }),
     ...start.problems,

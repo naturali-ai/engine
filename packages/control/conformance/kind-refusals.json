@@ -25,7 +25,7 @@
     "name": "another format",
     "kind": "restock",
     "set": {
-      "/format": "kind/2"
+      "/format": "kind/1"
     },
     "problem": {
       "code": "bad_format",
@@ -36,7 +36,7 @@
     "name": "another evaluator",
     "kind": "restock",
     "set": {
-      "/evaluator": "control/2"
+      "/evaluator": "control/1"
     },
     "problem": {
       "code": "bad_format",
@@ -89,37 +89,24 @@
     "name": "a confirm that acts",
     "kind": "restock",
     "set": {
-      "/machine/states/ordered/confirm/tick/0/action": {
+      "/machine/states/ordered/confirm/0/action": {
         "order_up_to": 1
       }
     },
     "problem": {
       "code": "bad_format",
-      "at": "/machine/states/ordered/confirm/tick/0/action"
+      "at": "/machine/states/ordered/confirm/0/action"
     }
   },
   {
     "name": "a confirm that sets memory",
     "kind": "restock",
     "set": {
-      "/machine/states/ordered/confirm/tick/0/set": {}
+      "/machine/states/ordered/confirm/0/set": {}
     },
     "problem": {
       "code": "bad_format",
-      "at": "/machine/states/ordered/confirm/tick/0/set"
-    }
-  },
-  {
-    "name": "a refusal that acts",
-    "kind": "four-eyes",
-    "set": {
-      "/machine/states/proposed/on/approve/refuse/0/action": {
-        "a": 1
-      }
-    },
-    "problem": {
-      "code": "bad_format",
-      "at": "/machine/states/proposed/on/approve/refuse/0/action"
+      "at": "/machine/states/ordered/confirm/0/set"
     }
   },
   {
@@ -231,17 +218,6 @@
     }
   },
   {
-    "name": "a status declared twice",
-    "kind": "restock",
-    "set": {
-      "/statuses": ["OK", "ACT", "WAIT", "REVIEW", "OK"]
-    },
-    "problem": {
-      "code": "bad_format",
-      "at": "/statuses"
-    }
-  },
-  {
     "name": "a reason not declared",
     "kind": "restock",
     "set": {
@@ -250,17 +226,6 @@
     "problem": {
       "code": "undeclared",
       "at": "/machine/states/normal/on/tick/rows/1/reason"
-    }
-  },
-  {
-    "name": "a refusal reason not declared",
-    "kind": "four-eyes",
-    "set": {
-      "/machine/states/proposed/on/approve/refuse/0/reason": "nope"
-    },
-    "problem": {
-      "code": "undeclared",
-      "at": "/machine/states/proposed/on/approve/refuse/0/reason"
     }
   },
   {
@@ -344,11 +309,11 @@
     "name": "a reserved status",
     "kind": "restock",
     "set": {
-      "/statuses": ["OK", "ACT", "WAIT", "REVIEW", "CONTROL_INVALID"]
+      "/statuses/CONTROL_INVALID": "waits"
     },
     "problem": {
       "code": "reserved",
-      "at": "/statuses/4"
+      "at": "/statuses/CONTROL_INVALID"
     }
   },
   {
@@ -609,11 +574,11 @@
     "name": "a confirm that stays",
     "kind": "restock",
     "set": {
-      "/machine/states/ordered/confirm/tick/0/to": "ordered"
+      "/machine/states/ordered/confirm/0/to": "ordered"
     },
     "problem": {
       "code": "no_exit",
-      "at": "/machine/states/ordered/confirm/tick/0/to"
+      "at": "/machine/states/ordered/confirm/0/to"
     }
   },
   {
@@ -883,33 +848,22 @@
     "name": "the status of a stopped supervision",
     "kind": "restock",
     "set": {
-      "/statuses": ["OK", "ACT", "WAIT", "REVIEW", "HELD"]
+      "/statuses/HELD": "waits"
     },
     "problem": {
       "code": "reserved",
-      "at": "/statuses/4"
+      "at": "/statuses/HELD"
     }
   },
   {
     "name": "a confirm with no condition",
     "kind": "restock",
     "set": {
-      "/machine/states/ordered/confirm/tick/0/when": true
+      "/machine/states/ordered/confirm/0/when": true
     },
     "problem": {
       "code": "bad_rows",
-      "at": "/machine/states/ordered/confirm/tick/0/when"
-    }
-  },
-  {
-    "name": "a refusal in a kind that has no WAIT",
-    "kind": "four-eyes",
-    "set": {
-      "/statuses": ["OK", "ACT", "REVIEW"]
-    },
-    "problem": {
-      "code": "undeclared",
-      "at": "/machine/states/proposed/on/approve/refuse"
+      "at": "/machine/states/ordered/confirm/0/when"
     }
   },
   {
@@ -1013,7 +967,7 @@
     "name": "a confirm that takes the word of the sender",
     "kind": "restock",
     "set": {
-      "/machine/states/ordered/confirm/settle": [
+      "/machine/states/ordered/confirm": [
         {
           "id": "said",
           "when": {
@@ -1032,7 +986,7 @@
     },
     "problem": {
       "code": "bad_path",
-      "at": "/machine/states/ordered/confirm/settle/0/when/==/0"
+      "at": "/machine/states/ordered/confirm/0/when/==/0"
     }
   },
   {
@@ -1218,38 +1172,6 @@
     "problem": {
       "code": "no_exit",
       "at": "/machine/states/blind"
-    }
-  },
-  {
-    "name": "a refusal of the clock that waits",
-    "kind": "restock",
-    "set": {
-      "/machine/states/blind/on/tick/on_missing/status": "OK",
-      "/machine/states/blind/on/tick/refuse": [
-        {
-          "id": "hold",
-          "when": {
-            "==": [1, 2]
-          },
-          "reason": "no_reading"
-        }
-      ]
-    },
-    "remove": ["/machine/states/blind/timeout"],
-    "problem": {
-      "code": "no_exit",
-      "at": "/machine/states/blind"
-    }
-  },
-  {
-    "name": "a refusal with no condition",
-    "kind": "four-eyes",
-    "set": {
-      "/machine/states/proposed/on/approve/refuse/0/when": true
-    },
-    "problem": {
-      "code": "bad_rows",
-      "at": "/machine/states/proposed/on/approve/refuse/0/when"
     }
   },
   {
@@ -1491,19 +1413,17 @@
     "kind": "restock",
     "set": {
       "/machine/states/pa": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "c",
-              "when": {
-                "==": [1, 1]
-              },
-              "status": "WAIT",
-              "reason": "in_review",
-              "to": "pb"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "c",
+            "when": {
+              "==": [1, 1]
+            },
+            "status": "WAIT",
+            "reason": "in_review",
+            "to": "pb"
+          }
+        ],
         "on": {
           "tick": {
             "needs": [],
@@ -1519,19 +1439,17 @@
         }
       },
       "/machine/states/pb": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "c",
-              "when": {
-                "==": [1, 1]
-              },
-              "status": "WAIT",
-              "reason": "in_review",
-              "to": "pa"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "c",
+            "when": {
+              "==": [1, 1]
+            },
+            "status": "WAIT",
+            "reason": "in_review",
+            "to": "pa"
+          }
+        ],
         "on": {
           "tick": {
             "needs": [],
@@ -1768,7 +1686,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1778,7 +1702,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1788,7 +1718,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1798,7 +1734,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1808,7 +1750,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1818,7 +1766,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1828,7 +1782,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1838,21 +1798,33 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
           }
         ]
       },
-      "/machine/states/ordered/confirm/tick/0/when": {
+      "/machine/states/ordered/confirm/0/when": {
         "and": [
           {
             "is_null": [
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1862,7 +1834,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1872,7 +1850,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1882,7 +1866,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1892,7 +1882,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1902,7 +1898,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1912,7 +1914,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -1922,7 +1930,13 @@
               {
                 "time_add": [
                   "2026-01-01T00:00:00.000Z",
-                  { "len": [{ "set_union": [[], []] }] }
+                  {
+                    "len": [
+                      {
+                        "set_union": [[], []]
+                      }
+                    ]
+                  }
                 ]
               }
             ]
@@ -7054,7 +7068,7 @@
     "name": "a clock that reads the time in a proof",
     "kind": "restock",
     "set": {
-      "/machine/states/blind/confirm/tick/0/when": {
+      "/machine/states/blind/confirm/0/when": {
         "==": [
           {
             "var": "now"
@@ -7065,7 +7079,7 @@
     },
     "problem": {
       "code": "bad_now",
-      "at": "/machine/states/blind/confirm/tick/0/when"
+      "at": "/machine/states/blind/confirm/0/when"
     }
   },
   {
@@ -7186,10 +7200,10 @@
     }
   },
   {
-    "name": "a settle that a refusal over a measurement may stop",
+    "name": "a settle that a measurement may stop",
     "kind": "restock",
     "set": {
-      "/machine/states/review_overdue/on/settle/refuse": [
+      "/machine/states/review_overdue/on/settle/rows": [
         {
           "id": "r",
           "when": {
@@ -7200,7 +7214,16 @@
               1
             ]
           },
+          "status": "WAIT",
           "reason": "in_review"
+        },
+        {
+          "id": "settled",
+          "when": true,
+          "status": "OK",
+          "reason": "settled",
+          "to": "normal",
+          "settle": true
         }
       ]
     },
@@ -7225,32 +7248,6 @@
           ]
         }
       }
-    },
-    "problem": {
-      "code": "bad_settle",
-      "at": "/machine/states/review_overdue"
-    }
-  },
-  {
-    "name": "a settle that evidence is read before",
-    "kind": "restock",
-    "set": {
-      "/machine/states/review_overdue/confirm/settle": [
-        {
-          "id": "c",
-          "when": {
-            "<": [
-              {
-                "var": "inputs.level.value.qty"
-              },
-              1
-            ]
-          },
-          "status": "OK",
-          "reason": "restocked",
-          "to": "normal"
-        }
-      ]
     },
     "problem": {
       "code": "bad_settle",
@@ -7410,8 +7407,19 @@
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "<": [
-          { "var": "now" },
-          { "time_add": [{ "var": "memory.entered_at" }, { "+": ["a", 1] }] }
+          {
+            "var": "now"
+          },
+          {
+            "time_add": [
+              {
+                "var": "memory.entered_at"
+              },
+              {
+                "+": ["a", 1]
+              }
+            ]
+          }
         ]
       }
     },
@@ -7425,10 +7433,16 @@
     "kind": "restock",
     "set": {
       "/memory/schema/properties/listed": {
-        "items": { "required": ["ghost"], "additionalProperties": false }
+        "items": {
+          "required": ["ghost"],
+          "additionalProperties": false
+        }
       }
     },
-    "problem": { "code": "undeclared", "at": "/memory/schema" }
+    "problem": {
+      "code": "undeclared",
+      "at": "/memory/schema"
+    }
   },
   {
     "name": "seconds that are never there",
@@ -7436,8 +7450,17 @@
     "set": {
       "/machine/states/normal/on/tick/rows/0/when": {
         "<": [
-          { "var": "now" },
-          { "time_add": [{ "var": "memory.entered_at" }, null] }
+          {
+            "var": "now"
+          },
+          {
+            "time_add": [
+              {
+                "var": "memory.entered_at"
+              },
+              null
+            ]
+          }
         ]
       }
     },
@@ -7455,12 +7478,182 @@
         "additionalProperties": false
       }
     },
-    "problem": { "code": "undeclared", "at": "/memory/schema" }
+    "problem": {
+      "code": "undeclared",
+      "at": "/memory/schema"
+    }
   },
   {
     "name": "an input that requires what it does not let in",
     "kind": "restock",
-    "set": { "/events/settle/input/required": ["outcome", "ghost"] },
-    "problem": { "code": "undeclared", "at": "/events/settle/input" }
+    "set": {
+      "/events/settle/input/required": ["outcome", "ghost"]
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/events/settle/input"
+    }
+  },
+  {
+    "name": "a list of statuses",
+    "kind": "restock",
+    "set": {
+      "/statuses": ["OK", "ACT", "WAIT", "REVIEW"]
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/statuses"
+    }
+  },
+  {
+    "name": "a status with a meaning of its own",
+    "kind": "restock",
+    "set": {
+      "/statuses/WAIT": "pauses"
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/statuses/WAIT"
+    }
+  },
+  {
+    "name": "a confirm by event",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/confirm": {
+        "tick": []
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/machine/states/ordered/confirm"
+    }
+  },
+  {
+    "name": "a handler that refuses",
+    "kind": "four-eyes",
+    "set": {
+      "/machine/states/proposed/on/approve/refuse": []
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/machine/states/proposed/on/approve/refuse"
+    }
+  },
+  {
+    "name": "a confirm with no clock",
+    "kind": "four-eyes",
+    "set": {
+      "/events/tick": {
+        "class": "actor"
+      },
+      "/inputs": []
+    },
+    "remove": [
+      "/machine/states/proposed/timeout",
+      "/machine/states/executing/timeout"
+    ],
+    "problem": {
+      "code": "bad_clock",
+      "at": "/events"
+    }
+  },
+  {
+    "name": "a confirm id repeated in what a person sends",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_overdue/confirm": [
+        {
+          "id": "settled",
+          "when": {
+            "==": [
+              {
+                "var": "inputs.level.status"
+              },
+              "ok"
+            ]
+          },
+          "status": "OK",
+          "reason": "restocked",
+          "to": "normal"
+        }
+      ]
+    },
+    "problem": {
+      "code": "repeated_id",
+      "at": "/machine/states/review_overdue/on/settle/rows/0/id"
+    }
+  },
+  {
+    "name": "a confirm over an input the sender chooses",
+    "kind": "restock",
+    "set": {
+      "/inputs/0/observation/revision": {
+        "var": "event.input.outcome"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/machine/states/blind/confirm/0/when/and/0/==/0"
+    }
+  },
+  {
+    "name": "a subject from the memory",
+    "kind": "four-eyes",
+    "set": {
+      "/inputs/0/observation/subject": {
+        "var": "memory.proposer"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/inputs/0/observation/subject"
+    }
+  },
+  {
+    "name": "a subject from the event",
+    "kind": "four-eyes",
+    "set": {
+      "/inputs/0/observation/subject": {
+        "var": "event.id"
+      }
+    },
+    "problem": {
+      "code": "bad_path",
+      "at": "/inputs/0/observation/subject"
+    }
+  },
+  {
+    "name": "a row that names its own state under a deadline",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/on/tick/rows/0/to": "ordered"
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/ordered/on/tick/rows/0/to"
+    }
+  },
+  {
+    "name": "missing evidence that names its own state under a deadline",
+    "kind": "restock",
+    "set": {
+      "/machine/states/ordered/on/tick/on_missing/to": "ordered"
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/ordered/on/tick/on_missing/to"
+    }
+  },
+  {
+    "name": "a default that leads to where it is taken, under a deadline",
+    "kind": "four-eyes",
+    "set": {
+      "/machine/default/propose/rows/0/to": "proposed"
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/default/propose/rows/0/to"
+    }
   }
 ]

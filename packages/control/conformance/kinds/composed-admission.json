@@ -1,8 +1,8 @@
 {
-  "format": "kind/1",
+  "format": "kind/2",
   "key": "composed-admission",
   "version": 1,
-  "evaluator": "control/1",
+  "evaluator": "control/2",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -116,7 +116,13 @@
       }
     }
   },
-  "statuses": ["OK", "WAIT", "COLLECT", "BLOCKED", "REVIEW"],
+  "statuses": {
+    "OK": "answers",
+    "WAIT": "waits",
+    "COLLECT": "answers",
+    "BLOCKED": "answers",
+    "REVIEW": "calls"
+  },
   "reasons": {
     "idle": "No round is open",
     "nothing_asked": "No rule allows any of what was asked",
@@ -322,80 +328,78 @@
         }
       },
       "collecting": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "answered",
-              "when": {
-                "and": [
-                  {
-                    "and": [
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.tests.status"
-                          },
-                          "ok"
-                        ]
-                      },
-                      {
-                        "!=": [
-                          {
-                            "var": "inputs.tests.value.status"
-                          },
-                          "WAIT"
-                        ]
-                      }
-                    ]
-                  },
-                  {
-                    "and": [
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.manual.status"
-                          },
-                          "ok"
-                        ]
-                      },
-                      {
-                        "!=": [
-                          {
-                            "var": "inputs.manual.value.status"
-                          },
-                          "WAIT"
-                        ]
-                      }
-                    ]
-                  },
-                  {
-                    "and": [
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.operation.status"
-                          },
-                          "ok"
-                        ]
-                      },
-                      {
-                        "!=": [
-                          {
-                            "var": "inputs.operation.value.status"
-                          },
-                          "WAIT"
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "answered",
-              "to": "answered"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "answered",
+            "when": {
+              "and": [
+                {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.tests.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!=": [
+                        {
+                          "var": "inputs.tests.value.status"
+                        },
+                        "WAIT"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.manual.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!=": [
+                        {
+                          "var": "inputs.manual.value.status"
+                        },
+                        "WAIT"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.operation.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!=": [
+                        {
+                          "var": "inputs.operation.value.status"
+                        },
+                        "WAIT"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "answered",
+            "to": "answered"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.answer_within"
@@ -743,80 +747,78 @@
         }
       },
       "review": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "answered",
-              "when": {
-                "and": [
-                  {
-                    "and": [
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.tests.status"
-                          },
-                          "ok"
-                        ]
-                      },
-                      {
-                        "!=": [
-                          {
-                            "var": "inputs.tests.value.status"
-                          },
-                          "WAIT"
-                        ]
-                      }
-                    ]
-                  },
-                  {
-                    "and": [
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.manual.status"
-                          },
-                          "ok"
-                        ]
-                      },
-                      {
-                        "!=": [
-                          {
-                            "var": "inputs.manual.value.status"
-                          },
-                          "WAIT"
-                        ]
-                      }
-                    ]
-                  },
-                  {
-                    "and": [
-                      {
-                        "==": [
-                          {
-                            "var": "inputs.operation.status"
-                          },
-                          "ok"
-                        ]
-                      },
-                      {
-                        "!=": [
-                          {
-                            "var": "inputs.operation.value.status"
-                          },
-                          "WAIT"
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "answered",
-              "to": "answered"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "answered",
+            "when": {
+              "and": [
+                {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.tests.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!=": [
+                        {
+                          "var": "inputs.tests.value.status"
+                        },
+                        "WAIT"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.manual.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!=": [
+                        {
+                          "var": "inputs.manual.value.status"
+                        },
+                        "WAIT"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "and": [
+                    {
+                      "==": [
+                        {
+                          "var": "inputs.operation.status"
+                        },
+                        "ok"
+                      ]
+                    },
+                    {
+                      "!=": [
+                        {
+                          "var": "inputs.operation.value.status"
+                        },
+                        "WAIT"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "answered",
+            "to": "answered"
+          }
+        ],
         "on": {
           "tick": {
             "needs": [],

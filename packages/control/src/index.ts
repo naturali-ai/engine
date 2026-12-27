@@ -1,6 +1,6 @@
 export { audit, type AuditVerdict } from './audit/audit';
 export type { AuditEntry, AuditHeader, StoredObservation } from './audit/entry';
-export { commit, digest, genesis, requestDigest } from './digest';
+export { commit, digest, genesis } from './digest';
 export {
   checkExpression,
   type ExpressionProblem,
@@ -15,10 +15,11 @@ export {
   type JsonObject,
   type JsonValue,
 } from './json';
-export { authorize, type Principal } from './kind/authorize';
+export { authorize } from './kind/authorize';
 export { clockOf } from './kind/clock';
 export { type ConfigProblem, validateConfig } from './kind/config';
 export type { KindProblem } from './kind/problem';
+export { overlappingRoles, type Principal } from './kind/roles';
 export type { Kind } from './kind/types';
 export { validateKind } from './kind/validate';
 export {

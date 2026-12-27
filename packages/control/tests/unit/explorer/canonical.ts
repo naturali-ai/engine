@@ -320,6 +320,7 @@ export const canonicalOf = <W>(exploring: Exploring<W>) => {
       supervision: {
         ...supervision,
         generation: 0,
+        evaluated_at: oldest,
         memory: { ...memory, entered_at: isTimed ? memory.entered_at : oldest },
         last_action: placeAnchor(last_action, anchored),
         last_settle: settle && { ...settle, generation: 0 },

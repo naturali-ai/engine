@@ -1,6 +1,12 @@
-import type { JsonObject, StepResult, SupervisionEvent } from 'src/index';
+import {
+  digest,
+  type JsonObject,
+  type StepResult,
+  type SupervisionEvent,
+  validateConfig,
+} from 'src/index';
 
-import { start, tick } from '../fixtures/supervision';
+import { tick } from '../fixtures/supervision';
 import { age, canonicalOf } from './canonical';
 import { type Edge, firstRestless, firstStuck } from './graph';
 import {
@@ -178,15 +184,24 @@ export const nextOf = <W>(
 
 const LONG_AGO = '2000-01-01T00:00:00.000Z';
 
+/** Opened by hand: a planted defect may be one that the core never opens. */
 export const opening = <W>({ kind, config, world }: Exploring<W>): State<W> => {
-  const { config: _, ...supervision } = start({ kind, config });
+  const { memory, problems } = validateConfig({ kind, config });
+  if (!memory) throw new Error(`the config: ${problems[0]?.message}`);
+  const { initial: state } = kind.machine;
   return {
     supervision: {
-      ...supervision,
+      supervision_id: 'sup_1',
+      kind_digest: digest(kind),
+      config_digest: '',
       head: '',
       generation: FIRST_GENERATION,
       created_at: LONG_AGO,
-      memory: { ...supervision.memory, entered_at: NOW },
+      evaluated_at: LONG_AGO,
+      closed: false,
+      memory: { ...memory, state, entered_at: NOW, open_action: 0 },
+      last_action: null,
+      last_settle: null,
     },
     readings: [],
     pending: null,

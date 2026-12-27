@@ -1,9 +1,10 @@
 import { readsRoot } from '../expr/reads';
 import { isJsonObject } from '../json';
 import { compileSchema } from '../schema';
-import { handlerIn, own } from './machine';
+import { effectOf, handlerIn, own, statusesOf } from './machine';
 import type { KindProblem } from './problem';
-import type { Kind, Outcome, Row } from './types';
+import { takesOnlyPeople } from './roles';
+import type { Effect, Exit, Kind, Outcome } from './types';
 
 /** One way a state decides, and what it does to the open action. */
 type Step = {
@@ -12,10 +13,12 @@ type Step = {
   event?: string;
   from: string;
   to: string;
-  effect: 'acts' | 'confirms' | 'keeps' | 'settles';
+  effect: Effect;
+  /** It names the state it is in, which has a deadline or must be left. */
+  isStill: boolean;
   /** Taken by the deadline or by a person, whatever the evidence says. */
   assured: boolean;
-  /** The clock takes it and answers WAIT. */
+  /** The clock takes it, and goes on waiting. */
   waits: boolean;
 };
 
@@ -25,11 +28,9 @@ type Position = { state: string; open: boolean };
 const humanEvents = (kind: Kind): Set<string> => {
   const human = new Set<string>();
   const others = new Set<string>();
-  for (const { events = [], principal_kind: kinds } of Object.values(
-    kind.roles
-  )) {
-    const isHuman = kinds?.length === 1 && kinds[0] === 'human';
-    for (const event of events) (isHuman ? human : others).add(event);
+  for (const role of Object.values(kind.roles)) {
+    const senders = takesOnlyPeople(role) ? human : others;
+    for (const event of role.events ?? []) senders.add(event);
   }
   for (const event of others) human.delete(event);
   return human;
@@ -55,30 +56,16 @@ const asksOutcome = (kind: Kind, event: string): boolean => {
   );
 };
 
-const effectOf = (row: Row): Step['effect'] => {
-  if (row.action) return 'acts';
-  return row.settle ? 'settles' : 'keeps';
-};
-
 /** Whether bad evidence could stop what the event decides in this state. */
 const readsEvidence = (args: {
   kind: Kind;
   state: string;
   event: string;
 }): boolean => {
-  const { kind, state, event } = args;
-  const { needs, refuse, rows = [] } = handlerIn(args)?.handler ?? {};
-  const proofs = own(kind.machine.states[state].confirm, event);
-  const read = [
-    ...[proofs, refuse, rows].flatMap((conditions = []) => {
-      return conditions.map(({ when }) => {
-        return when;
-      });
-    }),
-    ...rows.flatMap(({ set, action }) => {
-      return [...Object.values(set ?? {}), ...Object.values(action ?? {})];
-    }),
-  ];
+  const { needs, rows = [] } = handlerIn(args)?.handler ?? {};
+  const read = rows.flatMap(({ when, set, action }) => {
+    return [when, ...Object.values(set ?? {}), ...Object.values(action ?? {})];
+  });
   return (
     !!needs?.length ||
     read.some((expression) => {
@@ -99,28 +86,22 @@ const handlerSteps = (args: {
   const { at, handler } = placed;
   const isClock = kind.events[event].class === 'clock';
   const assured = human.has(event) && !readsEvidence({ kind, state, event });
-  const step = (
-    place: string,
-    outcome: Pick<Outcome, 'status' | 'to'>,
-    effect: Step['effect']
-  ): Step => {
+  const step = (place: string, outcome: Outcome, effect: Effect): Step => {
     return {
       at: `${at}/${place}`,
       event,
       from: state,
       to: outcome.to ?? state,
       effect,
+      isStill: outcome.to === state && !!kind.machine.states[state].timeout,
       assured,
-      waits: isClock && outcome.status === 'WAIT',
+      waits: isClock && statusesOf(kind)[outcome.status] === 'waits',
     };
   };
   return [
     ...(handler.on_missing
       ? [step('on_missing', handler.on_missing, 'keeps')]
       : []),
-    ...(handler.refuse ?? []).map((_refusal, index) => {
-      return step(`refuse/${index}`, { status: 'WAIT' }, 'keeps');
-    }),
     ...handler.rows.map((row, index) => {
       return step(`rows/${index}`, row, effectOf(row));
     }),
@@ -135,33 +116,27 @@ const stepsOf = (args: {
   const { kind, human, state } = args;
   const { confirm, timeout } = kind.machine.states[state];
   const at = `/machine/states/${state}`;
-  const exits = Object.entries(confirm ?? {}).flatMap(([event, rows]) => {
-    return rows.map(({ to, status }, index): Step => {
-      return {
-        at: `${at}/confirm/${event}/${index}`,
-        from: state,
-        to,
-        effect: 'confirms',
-        assured: false,
-        waits: kind.events[event].class === 'clock' && status === 'WAIT',
-      };
-    });
-  });
-  const deadline: Step[] = timeout
-    ? [
-        {
-          at: `${at}/timeout`,
-          from: state,
-          to: timeout.to,
-          effect: 'keeps',
-          assured: true,
-          waits: timeout.status === 'WAIT',
-        },
-      ]
-    : [];
+  const exit = (
+    place: string,
+    { to, status }: Exit,
+    effect: 'confirms' | 'keeps'
+  ): Step => {
+    return {
+      at: `${at}/${place}`,
+      from: state,
+      to,
+      effect,
+      isStill: to === state,
+      // A deadline comes whatever the evidence says.
+      assured: effect === 'keeps',
+      waits: statusesOf(kind)[status] === 'waits',
+    };
+  };
   return [
-    ...exits,
-    ...deadline,
+    ...(confirm ?? []).map((row, index) => {
+      return exit(`confirm/${index}`, row, 'confirms');
+    }),
+    ...(timeout ? [exit('timeout', timeout, 'keeps')] : []),
     ...Object.keys(kind.events).flatMap((event) => {
       return handlerSteps({ kind, human, state, event });
     }),
@@ -243,14 +218,15 @@ const waitingForever = (kind: Kind, steps: Step[]): Set<string> => {
 
 const exitProblems = (kind: Kind, steps: Step[]): KindProblem[] => {
   const stays = steps
-    .filter((step) => {
-      return step.event === undefined && step.from === step.to;
+    .filter(({ isStill }) => {
+      return isStill;
     })
     .map(({ at }): KindProblem => {
       return {
         code: 'no_exit',
         at: `${at}/to`,
-        message: 'evidence and a deadline lead to another state',
+        message:
+          'an outcome that names its own state neither leaves it nor starts its deadline again',
       };
     });
   const stuck = [...waitingForever(kind, steps)].map((state): KindProblem => {
@@ -258,7 +234,7 @@ const exitProblems = (kind: Kind, steps: Step[]): KindProblem[] => {
       code: 'no_exit',
       at: `/machine/states/${state}`,
       message:
-        'the clock may answer WAIT forever here, and no deadline or person ends it',
+        'the clock may wait forever here, and no deadline or person ends it',
     };
   });
   return [...stays, ...stuck];

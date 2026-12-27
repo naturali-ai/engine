@@ -1,11 +1,9 @@
-import { digest } from '../digest';
-import { canonicalJson, isJsonObject, type JsonValue } from '../json';
-import { authorize, CLOSE } from '../kind/authorize';
-import { validateConfig } from '../kind/config';
-import { handlerIn, own } from '../kind/machine';
+import { canonicalJson, type JsonValue } from '../json';
+import { CLOSE, isEntitled } from '../kind/authorize';
+import { own, statusesOf } from '../kind/machine';
 import type { Kind } from '../kind/types';
-import { validateKind } from '../kind/validate';
 import {
+  afterRecord,
   recordDigest,
   type Salts,
   type SupervisionRecord,
@@ -55,14 +53,7 @@ class Divergence extends Error {
 /**
  * The supervision after a record. `knowsMemory` is false after an erased one.
  */
-type Course = {
-  kind: Kind;
-  supervision: Supervision;
-  /** When it was opened or last decided. */
-  since: string;
-  knowsMemory: boolean;
-  isClosed: boolean;
-};
+type Course = { kind: Kind; supervision: Supervision; knowsMemory: boolean };
 
 const openCourse = (document: JsonValue): Course => {
   const { value: header, mismatches } = readHeader(document);
@@ -70,31 +61,23 @@ const openCourse = (document: JsonValue): Course => {
     const [{ at, message }] = mismatches;
     throw new RangeError(`the header of the supervision: ${at} ${message}`);
   }
-  const { kind, problems } = validateKind(header.kind);
-  if (!kind) throw new RangeError(`the kind: ${problems[0].message}`);
-  const { config } = header;
-  const start = validateConfig({ kind, config });
-  if (!start.memory || !isJsonObject(config)) {
-    throw new RangeError(`the config: ${start.problems[0]?.message}`);
-  }
-  const supervision = openSupervision({
-    supervision_id: header.supervision_id,
-    kind,
-    kind_digest: digest(kind),
+  const { supervision_id, config, created_at } = header;
+  const config_salt = readSalt(header.config_salt);
+  const { kind, supervision } = openSupervision({
+    supervision_id,
+    kind: header.kind,
     config,
-    config_salt: readSalt(header.config_salt),
-    memory: start.memory,
-    created_at: header.created_at,
+    config_salt,
+    created_at,
   });
-  const { created_at: since } = header;
-  return { kind, supervision, since, knowsMemory: true, isClosed: false };
+  return { kind, supervision, knowsMemory: true };
 };
 
 const checkChain = (course: Course, record: SupervisionRecord): void => {
-  const { supervision, since, isClosed } = course;
+  const { supervision } = course;
   if (
-    isClosed ||
-    record.evaluated_at < since ||
+    supervision.closed ||
+    record.evaluated_at < supervision.evaluated_at ||
     record.supervision_id !== supervision.supervision_id ||
     record.generation !== supervision.generation + 1
   ) {
@@ -119,9 +102,10 @@ const candidatesOf = (
         const { body, observer } = stored.get(observation_id) ?? {};
         if (!body || !observer) return [];
         const { commitment: observer_commitment } = candidate.observer;
+        const { withdraws: _, ...said } = body;
         const commits = { value_commitment, observer_commitment };
         const since = { withdrawn_by, redacted: false };
-        return [{ ...body, ...commits, ...since, observer }];
+        return [{ ...said, ...commits, ...since, observer }];
       });
       return [name, observations];
     })
@@ -135,7 +119,6 @@ const saltsOf = (salts: AuditEntry['salts']): Salts => {
   };
   return {
     event_id: read(salts.event_id),
-    request: read(salts.request),
     input: read(salts.input),
     principal: read(salts.principal),
     action: read(salts.action),
@@ -182,11 +165,8 @@ const redo = (course: Course, entry: Checked): Supervision => {
   const { event_id: id = null, input = null, principal } = content;
   const { type, cause } = record.event;
   if (!principal) throw new Divergence('record');
-  if (
-    own(kind.events, type)?.class !== 'clock' &&
-    authorize({ kind, config: supervision.config, type, principal }) !==
-      'allowed'
-  ) {
+  const { config } = supervision;
+  if (!isEntitled({ kind, config, type, principal })) {
     throw new Divergence('sender');
   }
   const redone = step({
@@ -215,13 +195,16 @@ const redo = (course: Course, entry: Checked): Supervision => {
 const isImpossible = (course: Course, entry: AuditEntry): boolean => {
   const { kind, supervision, knowsMemory } = course;
   const { event, versions, decision } = entry.record;
-  const { state_from, state_to } = decision;
+  const { state_from, state_to, status, meaning, effect } = decision;
   const { memory } = entry.content;
   return (
     canonicalJson(versions) !== canonicalJson(versionsOf(kind, supervision)) ||
-    !own(kind.machine.states, state_from) ||
-    !own(kind.machine.states, state_to) ||
+    [state_from, state_to].some((state) => {
+      return !own(kind.machine.states, state);
+    }) ||
     (event.type !== CLOSE && !own(kind.events, event.type)) ||
+    meaning !== own(statusesOf(kind), status) ||
+    (effect === 'acts') !== (decision.action_commitment !== null) ||
     (knowsMemory && state_from !== supervision.memory.state) ||
     (memory !== undefined && memory.state !== state_to)
   );
@@ -231,28 +214,12 @@ const isImpossible = (course: Course, entry: AuditEntry): boolean => {
  * The supervision after a record that cannot be redone, as the chain has it.
  */
 const follow = (course: Course, entry: Checked): Supervision => {
-  const { kind, supervision } = course;
+  const { supervision } = course;
   const { record, content } = entry;
-  const { generation, evaluated_at, seen, decision, event } = record;
-  requireTimes([evaluated_at]);
+  requireTimes([record.evaluated_at]);
   if (isImpossible(course, entry)) throw new Divergence('record');
-  const { state_from: state, rule_id, status } = decision;
-  const placed = handlerIn({ kind, state, event: event.type });
-  const row = placed?.handler.rows.find(({ id }) => {
-    return id === rule_id;
-  });
-  const anchor = { generation, evaluated_at, seen };
-  // A row that failed keeps its id, under another status.
-  const isSettled = row?.settle && row.status === status;
-  return {
-    ...supervision,
-    generation,
-    head: record.digest,
-    memory: content.memory ?? supervision.memory,
-    last_action:
-      decision.action_commitment === null ? supervision.last_action : anchor,
-    last_settle: isSettled ? anchor : supervision.last_settle,
-  };
+  const memory = content.memory ?? supervision.memory;
+  return afterRecord({ supervision, record, memory });
 };
 
 const advance = (
@@ -277,9 +244,7 @@ const advance = (
     course: {
       ...course,
       supervision,
-      since: record.evaluated_at,
       knowsMemory: isRedone || memory === 'same',
-      isClosed: record.decision.status === 'CLOSED',
     },
     isRedone,
   };

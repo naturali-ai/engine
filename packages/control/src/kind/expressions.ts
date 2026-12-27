@@ -1,5 +1,5 @@
 import { checkExpression, type PathShape } from '../expr/check';
-import { addedSeconds } from '../expr/reads';
+import { addedSeconds, readsRoot } from '../expr/reads';
 import type { JsonValue } from '../json';
 import { shapeOf } from '../schema';
 import { confirmsOf, handlersOf, own } from './machine';
@@ -57,11 +57,18 @@ const rootsOf = (kind: Kind) => {
     ...asRoots(shapeOf(kind.memory.schema)),
     ...asRoots(leaves(RESERVED_MEMORY)),
   };
-  const inputs: PathShape = Object.fromEntries(
-    kind.inputs.map((input) => {
-      return [input.name, inputShape(input)];
-    })
-  );
+  const shapesOf = (read: KindInput[]): PathShape => {
+    return Object.fromEntries(
+      read.map((input) => {
+        return [input.name, inputShape(input)];
+      })
+    );
+  };
+  const inputs = shapesOf(kind.inputs);
+  const unasked = kind.inputs.filter(({ observation }) => {
+    const { revision: expression = null } = observation;
+    return !readsRoot({ expression, roots: ['event'] });
+  });
   const query = { config, memory, generation: 'leaf' as const };
   const eventWith = (input: PathShape): PathShape => {
     return { type: 'leaf', input, principal: PRINCIPAL };
@@ -69,8 +76,8 @@ const rootsOf = (kind: Kind) => {
   return {
     config: { config },
     query: { ...query, event: eventWith('any') },
-    // What the sender says is no evidence.
-    evidence: { ...query, inputs, now: 'leaf' as const },
+    // What the sender says is no evidence, nor chooses it.
+    evidence: { ...query, inputs: shapesOf(unasked), now: 'leaf' as const },
     decision: (event: string): Roots => {
       const input = own(kind.events, event)?.input;
       return {
@@ -89,8 +96,8 @@ const entriesOf = (at: string, map: Record<string, JsonValue> | undefined) => {
   });
 };
 
-const conditionsOf = (at: string, rows: { when: JsonValue }[] | undefined) => {
-  return (rows ?? []).map(({ when }, index) => {
+const conditionsOf = (at: string, rows: { when: JsonValue }[]) => {
+  return rows.map(({ when }, index) => {
     return { at: `${at}/${index}/when`, expression: when };
   });
 };
@@ -118,12 +125,23 @@ const groupsOf = (kind: Kind): Group[] => {
   const roots = rootsOf(kind);
   return [
     configGroup(kind, roots),
+    // A host wakes who reads a subject, so it knows each from the config.
+    {
+      at: '/inputs',
+      roots: roots.config,
+      expressions: kind.inputs.map(({ observation }, index) => {
+        const at = `/inputs/${index}/observation/subject`;
+        return { at, expression: observation.subject };
+      }),
+    },
     {
       at: '/inputs',
       roots: roots.query,
       expressions: kind.inputs.flatMap(({ observation }, index) => {
-        const { name: _name, ...queries } = observation;
-        return entriesOf(`/inputs/${index}/observation`, queries);
+        const { revision } = observation;
+        if (revision === undefined) return [];
+        const at = `/inputs/${index}/observation/revision`;
+        return [{ at, expression: revision }];
       }),
     },
     ...confirmsOf(kind).map(({ at, rows }) => {
@@ -135,7 +153,6 @@ const groupsOf = (kind: Kind): Group[] => {
         at,
         roots: roots.decision(event),
         expressions: [
-          ...conditionsOf(`${at}/refuse`, handler.refuse),
           ...conditionsOf(`${at}/rows`, handler.rows),
           ...handler.rows.flatMap(({ action, set }, index) => {
             return [

@@ -6,10 +6,12 @@ import {
   canonicalJson,
   type JsonObject,
   type JsonValue,
+  overlappingRoles,
   validateConfig,
   validateKind,
 } from 'src/index';
 
+import { composedAdmission } from '../explorer/admission';
 import {
   accepted,
   bind,
@@ -36,6 +38,13 @@ const found = (kind: JsonValue) => {
   });
 };
 
+const FOUR_EYES_STATES = Object.keys(
+  accepted(kindJson('four-eyes')).machine.states
+);
+
+/** Here `REVIEW` answers a question, and the next question ends its call. */
+const ASKED = ['composed-admission', 'timed-ticket'];
+
 const PUBLISHED = fs
   .readdirSync(path.join(__dirname, '../../../conformance/kinds'))
   .map((file) => {
@@ -43,58 +52,53 @@ const PUBLISHED = fs
   });
 
 describe('the published kinds', () => {
-  // Another status than `WAIT` in a review ends the call to a person or starts
-  // it over, and another than `REVIEW` leads there without one. A review that
-  // leads to the initial state is left out: there the next event may end its call.
+  // What answers in a review, or calls again, ends the call to a person or
+  // starts it over, and what does not call leads there without one.
   test.each(PUBLISHED)('%s calls a person until the review ends', (name) => {
-    const { machine } = accepted(kindJson(name));
+    const { machine, statuses } = accepted(kindJson(name));
     const outcomes = Object.entries(machine.states).flatMap(
       ([from, { on, confirm, timeout }]) => {
         const handlers = Object.values({ ...machine.default, ...on });
         const others = [
-          ...Object.values(confirm ?? {}).flat(),
+          ...(confirm ?? []),
           ...handlers.flatMap(({ on_missing, rows }) => {
             return on_missing ? [on_missing, ...rows] : rows;
           }),
         ];
         return [...(timeout ? [timeout] : []), ...others].map((outcome) => {
           const { status, reason, to = from } = outcome;
-          return { from, to, status, reason, isDeadline: outcome === timeout };
+          const isDeadline = outcome === timeout;
+          return { from, to, meaning: statuses[status], reason, isDeadline };
         });
       }
     );
-    const reviews = outcomes.flatMap(({ status, to, isDeadline }) => {
-      const isReview = status === 'REVIEW' || isDeadline;
-      return isReview && to !== machine.initial ? [to] : [];
+    const reviews = outcomes.flatMap(({ meaning, to, isDeadline }) => {
+      const isAnswer = ASKED.includes(name) && to === machine.initial;
+      return !isAnswer && (meaning === 'calls' || isDeadline) ? [to] : [];
     });
-    const uncalled = outcomes.filter(({ from, to, status }) => {
+    const uncalled = outcomes.filter(({ from, to, meaning }) => {
       return (
-        reviews.includes(to) && status !== (from === to ? 'WAIT' : 'REVIEW')
+        reviews.includes(to) && meaning !== (from === to ? 'waits' : 'calls')
       );
     });
     expect(uncalled).toEqual([]);
   });
 
-  // `four-eyes` is left out: its review confirms nothing.
   test.each(PUBLISHED)('%s takes late what it takes in time', (name) => {
     const { states } = accepted(kindJson(name)).machine;
     const lost = Object.values(states).flatMap(({ confirm, timeout }) => {
       const late = states[timeout?.to ?? '']?.confirm;
       const isOpen = states[timeout?.to ?? '']?.on?.settle;
-      if (!late || !isOpen) return [];
-      return Object.values(confirm ?? {})
-        .flat()
-        .filter((row) => {
-          return !Object.values(late)
-            .flat()
-            .some(({ when, ...other }) => {
-              return (
-                canonicalJson({ ...other, when: row.when }) ===
-                  canonicalJson(row) &&
-                canonicalJson(when).includes(canonicalJson(row.when))
-              );
-            });
+      if (!isOpen) return [];
+      return (confirm ?? []).filter((row) => {
+        return !late?.some(({ when, ...other }) => {
+          return (
+            canonicalJson({ ...other, when: row.when }) ===
+              canonicalJson(row) &&
+            canonicalJson(when).includes(canonicalJson(row.when))
+          );
         });
+      });
     });
     expect(lost).toEqual([]);
   });
@@ -108,6 +112,28 @@ describe('validateKind', () => {
   test.each(refusals)('refuses $name', ({ problem, ...edit }) => {
     expect(found(change(edit))).toContainEqual(problem);
     expect(validateKind(change(edit)).kind).toBeNull();
+  });
+
+  test.each(PUBLISHED)('%s holds with its statuses renamed', (name) => {
+    const text = JSON.stringify(kindJson(name));
+    const renamed = text.replaceAll('"WAIT"', '"HOLD"');
+    accepted(JSON.parse(renamed.replaceAll('"REVIEW"', '"CALL"')));
+  });
+
+  test('a clock that waits forever is one under any name', () => {
+    const text = JSON.stringify(
+      change({
+        kind: 'restock',
+        remove: ['/machine/states/blind/timeout'],
+      })
+    );
+    const problems = found(JSON.parse(text));
+    expect(problems).toContainEqual({
+      code: 'no_exit',
+      at: '/machine/states/blind',
+    });
+    const renamed = JSON.parse(text.replaceAll('"WAIT"', '"HOLD"'));
+    expect(found(renamed)).toEqual(problems);
   });
 
   test('every refusal says what is wrong', () => {
@@ -130,7 +156,11 @@ describe('validateKind', () => {
     const fourEyes = change({
       kind: 'four-eyes',
       set: { '/roles/approver/events': ['approve'] },
-      remove: [...settle, '/machine/states/review/on/settle'],
+      remove: [
+        ...settle,
+        '/machine/states/expired/on/settle',
+        '/machine/states/review/on/settle',
+      ],
     });
     expect(found(restock)).toContainEqual({
       code: 'bad_settle',
@@ -150,8 +180,9 @@ describe('validateKind', () => {
         set: { '/inputs': [] },
         remove: [
           `${states}/executing/confirm`,
+          `${states}/review/confirm`,
           `${states}/executing/on/tick/on_missing`,
-          ...['idle', 'proposed', 'executing', 'review'].map((state) => {
+          ...FOUR_EYES_STATES.map((state) => {
             return `${states}/${state}/on/tick/needs`;
           }),
         ],
@@ -202,12 +233,11 @@ describe('validateKind', () => {
     );
   });
 
-  test.each(['tick', 'resolve'])('a confirm of %s that ends', (event) => {
+  test('two states whose evidence answers', () => {
     const state = (to: string) => {
-      const status = event === 'tick' ? 'OK' : 'WAIT';
-      const row = { id: 'c', when: { '==': [1, 1] }, status };
+      const row = { id: 'c', when: { '==': [1, 1] }, status: 'OK' };
       return {
-        confirm: { [event]: [{ ...row, reason: 'in_review', to }] },
+        confirm: [{ ...row, reason: 'in_review', to }],
         on: {
           tick: {
             needs: [],
@@ -229,7 +259,7 @@ describe('validateKind', () => {
     const rows = Array.from({ length: 3000 }, () => {
       return {};
     });
-    const state = { on: {}, confirm: { tick: rows } };
+    const state = { on: {}, confirm: rows };
     const kind = change({ kind: 'restock' });
     const states = { ['/'.repeat(30_000)]: state };
     const machine = { initial: 'a', states };
@@ -357,7 +387,7 @@ describe('validateKind', () => {
   test('reads the evidence of a handler once for each state, not for each row', () => {
     const kind = change({
       kind: 'four-eyes',
-      remove: ['idle', 'proposed', 'executing', 'review'].map((state) => {
+      remove: FOUR_EYES_STATES.map((state) => {
         return `/machine/states/${state}/on/propose`;
       }),
     });
@@ -378,7 +408,7 @@ describe('validateKind', () => {
     for (const event of ['approve', 'tick']) {
       machine.default[event] = { needs: [], rows: [{ ...row, id: 'r' }] };
     }
-    for (let index = 4; index < 64; index += 1) {
+    for (let index = FOUR_EYES_STATES.length; index < 64; index += 1) {
       machine.states[`s${index}`] = { on: {} };
     }
     accepted(kind);
@@ -560,6 +590,88 @@ describe('validateConfig', () => {
       memory: null,
       places: [{ code: 'bad_role', at }],
     });
+  });
+
+  const TICKET_CONFIG = {
+    subject: 'door:1',
+    roles: {
+      requester: bind('a'),
+      sensor: bind('m', 'service'),
+      provisioner: bind('p'),
+    },
+  };
+
+  const OF: Record<string, { subject: string; roles: JsonObject }> = {
+    restock: RESTOCK_CONFIG,
+    'timed-ticket': TICKET_CONFIG,
+    'composed-admission': composedAdmission().config,
+  };
+
+  test.each<[string, string, JsonObject, string[]]>([
+    [
+      'who observes and acts',
+      'restock',
+      { buyer: bind('m', 'service') },
+      ['meter', 'buyer'],
+    ],
+    [
+      'who observes and sends events',
+      'restock',
+      { reviewer: bind('m', 'service') },
+      ['meter', 'reviewer'],
+    ],
+    [
+      'who arranges and acts',
+      'restock',
+      { provisioner: bind('b', 'agent') },
+      ['buyer', 'provisioner'],
+    ],
+    [
+      'who arranges, and observes beside another',
+      'restock',
+      { provisioner: [...bind('p'), ...bind('m', 'service')] },
+      ['meter', 'provisioner'],
+    ],
+    [
+      'who arranges and may propose unattended',
+      'composed-admission',
+      { requester: bind('p') },
+      ['requester', 'provisioner'],
+    ],
+    ['who arranges and reviews', 'restock', { reviewer: bind('p') }, []],
+    [
+      'two of one id and another type',
+      'restock',
+      { buyer: bind('m', 'agent') },
+      [],
+    ],
+    [
+      'who observes and asks, where nothing is done',
+      'timed-ticket',
+      { requester: bind('m', 'service') },
+      [],
+    ],
+  ])('gives apart the roles of %s', (_name, name, edit, overlapping) => {
+    const { roles, ...config } = OF[name];
+    const kind = accepted(kindJson(name));
+    const bound = { ...config, roles: { ...roles, ...edit } };
+    const problems = overlapping.map((role) => {
+      return expect.objectContaining({
+        code: 'bad_role',
+        at: `/roles/${role}`,
+      });
+    });
+    expect(validateConfig({ kind, config: bound }).problems).toEqual(problems);
+  });
+
+  test('compares every identity a host finds behind a role', () => {
+    const kind = accepted(kindJson('restock'));
+    const holders = [
+      { role: 'meter', identities: ['key:1', 'user:ana'] },
+      { role: 'buyer', identities: ['key:2', 'user:ana'] },
+      { role: 'provisioner', identities: ['user:bia'] },
+    ];
+    expect(overlappingRoles({ kind, holders })).toEqual(['meter', 'buyer']);
   });
 
   test('refuses a deadline the config makes impossible', () => {

@@ -119,7 +119,7 @@ describe('a value is published by its sources', () => {
         'two origins',
         withRow({
           kind: 'quorum-publication',
-          at: 'publishing/confirm/tick',
+          at: 'publishing/confirm',
           id: 'published',
           change: { when: { '==': [{ var: 'inputs.catalog.status' }, 'ok'] } },
         }),

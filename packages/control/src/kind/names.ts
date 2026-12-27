@@ -1,11 +1,9 @@
 import { propertiesOf } from '../schema';
-import { confirmsOf, handlerIn, handlersOf, own } from './machine';
+import { confirmsOf, CORE_STATUSES, handlerIn, handlersOf } from './machine';
 import type { KindProblem } from './problem';
 import { type Kind, type Outcome, RESERVED_MEMORY } from './types';
 
 /** What the core itself writes in a record. */
-const RESERVED_STATUSES = ['CLOSED', 'CONTROL_INVALID', 'HELD'];
-
 const RESERVED_REASONS = [
   'action_too_large',
   'candidates_exceeded',
@@ -94,34 +92,18 @@ const outcomesOf = (kind: Kind): PlacedOutcome[] => {
 
 const outcomeProblems = (kind: Kind): KindProblem[] => {
   const outcomes = outcomesOf(kind);
-  const refusals = handlersOf(kind).flatMap(({ at, handler }) => {
-    return (handler.refuse ?? []).map(({ reason }, index) => {
-      return { at: `${at}/refuse`, index, reason };
-    });
-  });
   return [
     ...undeclared({
-      names: [
-        ...outcomes.map(({ at, outcome }) => {
-          return { at: `${at}/status`, name: outcome.status };
-        }),
-        // A refusal is decided as WAIT.
-        ...refusals.map(({ at }) => {
-          return { at, name: 'WAIT' };
-        }),
-      ],
-      declared: kind.statuses,
+      names: outcomes.map(({ at, outcome }) => {
+        return { at: `${at}/status`, name: outcome.status };
+      }),
+      declared: Object.keys(kind.statuses),
       what: 'status',
     }),
     ...undeclared({
-      names: [
-        ...outcomes.map(({ at, outcome }) => {
-          return { at: `${at}/reason`, name: outcome.reason };
-        }),
-        ...refusals.map(({ at, index, reason }) => {
-          return { at: `${at}/${index}/reason`, name: reason };
-        }),
-      ],
+      names: outcomes.map(({ at, outcome }) => {
+        return { at: `${at}/reason`, name: outcome.reason };
+      }),
       declared: Object.keys(kind.reasons),
       what: 'reason',
     }),
@@ -175,7 +157,7 @@ const referenceProblems = (kind: Kind): KindProblem[] => {
         ...roles.flatMap(([name, role]) => {
           return itemsOf(`/roles/${name}/events`, role.events);
         }),
-        ...[...handlersOf(kind), ...confirmsOf(kind)].map(({ at, event }) => {
+        ...handlersOf(kind).map(({ at, event }) => {
           return { at, name: event };
         }),
       ],
@@ -200,8 +182,8 @@ const referenceProblems = (kind: Kind): KindProblem[] => {
     }),
     ...reserved({ names: keysOf('/events', kind.events), taken: ['close'] }),
     ...reserved({
-      names: itemsOf('/statuses', kind.statuses),
-      taken: RESERVED_STATUSES,
+      names: keysOf('/statuses', kind.statuses),
+      taken: Object.keys(CORE_STATUSES),
     }),
     ...reserved({
       names: keysOf('/reasons', kind.reasons),
@@ -223,7 +205,10 @@ const repeated = (names: Name[]): KindProblem[] => {
   });
 };
 
-/** A record names the state, the event and the id of the row that decided. */
+/**
+ * A record names the state, the event and the id of the row that decided, and
+ * evidence may decide at any event.
+ */
 const repeatedIds = (kind: Kind): KindProblem[] => {
   const idsAt = (at: string, rows: { id: string }[] | undefined): Name[] => {
     return (rows ?? []).map(({ id }, index) => {
@@ -235,11 +220,7 @@ const repeatedIds = (kind: Kind): KindProblem[] => {
       return Object.keys(kind.events).flatMap((event) => {
         const placed = handlerIn({ kind, state, event });
         return repeated([
-          ...idsAt(
-            `/machine/states/${state}/confirm/${event}`,
-            own(confirm, event)
-          ),
-          ...idsAt(`${placed?.at}/refuse`, placed?.handler.refuse),
+          ...idsAt(`/machine/states/${state}/confirm`, confirm),
           ...idsAt(`${placed?.at}/rows`, placed?.handler.rows),
         ]);
       });
