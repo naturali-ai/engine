@@ -7,7 +7,8 @@ import {
   Table,
 } from '@ttoss/postgresdb';
 
-import { applyRowInvariants } from '../rowInvariants';
+import { applyRowInvariants, CANONICAL_TIME } from '../rowInvariants';
+import { SCHEMA_SYNC_OPTIONS } from '../schemaSync';
 import { Project } from './Project';
 import { Supervision } from './Supervision';
 
@@ -27,6 +28,11 @@ import { Supervision } from './Supervision';
     { name: 'supervision_records_project_id_idx', fields: ['project_id'] },
   ],
   hooks: {
+    beforeSync: async (options) => {
+      await SupervisionRecord.sequelize!.query(CANONICAL_TIME);
+      // Postgres refuses to alter `record`, which a generated column reads.
+      if (options.alter) options.alter = SCHEMA_SYNC_OPTIONS.alter;
+    },
     afterSync: async () => {
       await applyRowInvariants(SupervisionRecord);
     },
@@ -70,6 +76,12 @@ export class SupervisionRecord extends Model {
 
   @Column({ type: DataType.JSONB, allowNull: false })
   declare record: object;
+
+  /** Of the decision. Postgres takes it from `record`, and nobody writes it. */
+  @Column({
+    type: `TIMESTAMPTZ GENERATED ALWAYS AS (canonical_time(record->>'evaluated_at')) STORED NOT NULL`,
+  })
+  declare readonly evaluatedAt: Date;
 
   @Column({ type: DataType.JSON, allowNull: true })
   declare input: unknown;

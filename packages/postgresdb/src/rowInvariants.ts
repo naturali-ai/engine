@@ -349,6 +349,23 @@ const IS_OF_THE_SUPERVISION = {
 };
 
 /**
+ * The time a record says, for a generated column. `IMMUTABLE` holds because only
+ * the one form the core writes passes, and no zone is named: a session can give
+ * `Z` and `UTC` another meaning.
+ */
+export const CANONICAL_TIME = `
+  CREATE OR REPLACE FUNCTION canonical_time(value text)
+  RETURNS timestamptz IMMUTABLE AS $$
+  BEGIN
+    IF (length(value) = 24 AND value = to_char(left(value, 23)::timestamp,
+          'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) IS NOT TRUE THEN
+      RAISE EXCEPTION '% is no time of a record', value
+        USING ERRCODE = 'restrict_violation';
+    END IF;
+    RETURN (left(value, 23) || '+00')::timestamptz;
+  END ${END_OF_FUNCTION}`;
+
+/**
  * What the database refuses whoever asks, by table. It lives beside the models
  * and not in a migration, so every sync and every test database has it.
  */
@@ -402,6 +419,7 @@ export const ROW_INVARIANTS: Record<string, string> = {
       },
     }),
   supervision_records:
+    CANONICAL_TIME +
     advancing({
       table: 'supervision_records',
       number: 'generation',

@@ -1,6 +1,5 @@
 import { Router } from '@ttoss/http-server';
 import type { Context } from 'src/Context';
-import { DomainError } from 'src/errors';
 import {
   getLedgerAccount,
   listLedgerAccounts,
@@ -25,6 +24,7 @@ import { setAuditResourceHint } from 'src/middleware/audit';
 import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { requireLedger } from './ledgerAccess';
 import { resolveListScope } from './listScope';
+import { oneQueryValue } from './queryParams';
 
 const ledgersRouter = new Router<Context>();
 
@@ -41,16 +41,6 @@ type AccountBody = {
   min_balance?: unknown;
   status?: unknown;
   metadata?: unknown;
-};
-
-const oneQueryValue = (ctx: Context, name: string): string | undefined => {
-  const value = ctx.query[name];
-  if (Array.isArray(value)) {
-    throw new DomainError('VALIDATION_FAILED', `${name} must be one value.`, {
-      field: name,
-    });
-  }
-  return value;
 };
 
 ledgersRouter.get('/ledgers', async (ctx: Context) => {
@@ -209,4 +199,4 @@ ledgersRouter.get(
   }
 );
 
-export { ledgersRouter, oneQueryValue };
+export { ledgersRouter };
