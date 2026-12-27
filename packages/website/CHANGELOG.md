@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.215.0](https://github.com/naturali-ai/engine/compare/v0.214.0...v0.215.0) (2026-12-27)
+
+### Performance Improvements
+
+* **server:** a page of the observations of a subject no longer reads its streams ([#2896](https://github.com/naturali-ai/engine/issues/2896)) ([37078e5](https://github.com/naturali-ai/engine/commit/37078e573ebf2f290849ea0a7adca5338fefd45c))
+
 ## [0.214.0](https://github.com/naturali-ai/engine/compare/v0.213.0...v0.214.0) (2026-12-27)
 
 ### Features
