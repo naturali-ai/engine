@@ -7,8 +7,8 @@ import {
   toOptionalString,
 } from '../resource-inputs/normalizers';
 import { readMaxContextMessages } from '../sessionContextWindow';
+import { createSession } from '../sessionCreate';
 import {
-  createSession,
   deleteSession,
   getSession,
   SESSION_STATUSES,

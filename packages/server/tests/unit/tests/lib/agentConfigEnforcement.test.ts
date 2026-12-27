@@ -199,7 +199,7 @@ const ENFORCEMENT: Record<(typeof AGENT_SCALAR_FIELDS)[number], Declaration> = {
     enforces: 'Truncates the conversation history sent with the turn.',
   },
   singleSessionPerActor: {
-    modules: ['sessions.ts'],
+    modules: ['sessionCreate.ts'],
     enforces: 'Refuses a second concurrent session for the same end user.',
   },
   guardrailIds: {

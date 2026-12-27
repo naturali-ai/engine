@@ -1,7 +1,6 @@
 import { db } from '../db';
-import { DomainError, notFound } from '../errors';
+import { notFound } from '../errors';
 import { destroyConversation } from './conversationTurnDocuments';
-import type { Transaction } from './dbTransaction';
 import { assertEnumField } from './enumField';
 import { emitResourceEvent } from './eventBus';
 import { emptyPage, paginatedList } from './pagination';
@@ -11,14 +10,10 @@ import { sessionIncludes, sessions } from './sessionAccessor';
 import { emitSessionEvent, readSessionRecord } from './sessionEvents';
 import { applySessionFieldUpdates } from './sessionFieldUpdates';
 import { mapSession } from './sessionMapper';
-import { createSessionTransaction } from './sessionTransaction';
 import { abortSessionGeneration } from './sessionTurnMark';
 import { cancelDelayedTurn } from './sessionTurnQueue';
 import { applySystemTagFilter, applyTagFilter, type SystemTags } from './tags';
-import {
-  acceptStoredToolContext,
-  acceptStoredToolContextUpdate,
-} from './toolContextCarrier';
+import { acceptStoredToolContextUpdate } from './toolContextCarrier';
 
 export const SESSION_STATUSES = ['open', 'closed', 'expired'] as const;
 
@@ -50,130 +45,6 @@ export const expireIfInactive = async (
     // the bag would only park a credential at rest.
     await session.update({ status: 'expired', toolContext: null });
   }
-};
-
-const resolveActorId = async (args: { actorId: string; projectId: number }) => {
-  const existingActor = await db.Actor.findOne({
-    where: { publicId: args.actorId, projectId: args.projectId },
-  });
-  if (!existingActor) {
-    throw new DomainError(
-      'ACTOR_NOT_FOUND',
-      `Actor '${args.actorId}' not found.`
-    );
-  }
-  return existingActor.id;
-};
-
-const checkSingleSessionConflict = async (args: {
-  agentId: number;
-  actorId: number;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  transaction: any;
-}) => {
-  // Acquire a transaction-scoped advisory lock keyed on (agentId, actorId) to
-  // serialize concurrent createSession calls for the same actor. The lock is
-  // released automatically when the transaction commits or rolls back.
-  await db.sequelize.query('SELECT pg_advisory_xact_lock(:agentId, :actorId)', {
-    replacements: { agentId: args.agentId, actorId: args.actorId },
-    transaction: args.transaction,
-  });
-
-  const conflictingSession = await db.Session.findOne({
-    where: { agentId: args.agentId, actorId: args.actorId, status: 'open' },
-    transaction: args.transaction,
-  });
-
-  if (!conflictingSession) {
-    return;
-  }
-
-  await expireIfInactive(conflictingSession);
-
-  if (conflictingSession.status === 'open') {
-    throw new DomainError(
-      'SINGLE_SESSION_CONFLICT',
-      'An open session already exists for this actor.',
-      { session_id: conflictingSession.publicId }
-    );
-  }
-};
-
-export const createSession = async (args: {
-  projectId: number;
-  agentId: number;
-  name?: string | null;
-  tags?: Record<string, string>;
-  actorId?: string | null;
-  autoGenerate?: boolean;
-  toolContext?: Record<string, string> | null;
-  inactivityTtlSeconds?: number;
-  messageDelaySeconds?: number | null;
-  maxContextMessages?: number | null;
-  /** The engine's own, or the operator's (`readBodySystemTags`). */
-  systemTags?: SystemTags;
-  /** What commits with the session: the row that names it. */
-  onCreated?: (args: {
-    sessionDbId: number;
-    transaction: Transaction;
-  }) => Promise<void>;
-}) => {
-  const toolContext = await acceptStoredToolContext({
-    toolContext: args.toolContext,
-    secretRefs: 'verbatim',
-  });
-
-  const agent = await db.Agent.findByPk(args.agentId);
-  if (!agent) {
-    throw new DomainError(
-      'AGENT_NOT_FOUND',
-      `Agent with id '${args.agentId}' not found.`
-    );
-  }
-
-  let existingActorId: number | null = null;
-  if (args.actorId) {
-    existingActorId = await resolveActorId({
-      actorId: args.actorId,
-      projectId: args.projectId,
-    });
-  }
-
-  const session = await db.sequelize.transaction(async (t) => {
-    if (agent.singleSessionPerActor && existingActorId) {
-      await checkSingleSessionConflict({
-        agentId: agent.id,
-        actorId: existingActorId,
-        transaction: t,
-      });
-    }
-    const created = await createSessionTransaction({
-      projectId: args.projectId,
-      agentId: agent.id,
-      name: args.name,
-      tags: args.tags,
-      existingActorId,
-      autoGenerate: args.autoGenerate,
-      toolContext,
-      inactivityTtlSeconds: args.inactivityTtlSeconds,
-      messageDelaySeconds: args.messageDelaySeconds,
-      maxContextMessages: args.maxContextMessages,
-      systemTags: args.systemTags,
-      transaction: t,
-    });
-    await args.onCreated?.({
-      sessionDbId: created.id as number,
-      transaction: t,
-    });
-    await emitSessionEvent({
-      type: 'sessions.created',
-      session: created,
-      transaction: t,
-    });
-    return created;
-  });
-
-  return mapSession(await sessions.reload(session));
 };
 
 // Resolves the agent/actor/status filters into `where`, mutating it. Returns

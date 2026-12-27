@@ -3,10 +3,12 @@ import type { Context } from 'src/Context';
 import { notFound } from 'src/errors';
 import { agents } from 'src/lib/agentAccessor';
 import { callerDenied } from 'src/lib/authorizationDenial';
+import { idempotencyCallerOf } from 'src/lib/idempotencyCaller';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import { readMaxContextMessages } from 'src/lib/sessionContextWindow';
+import { createSession } from 'src/lib/sessionCreate';
+import { createSessionRequestDigest } from 'src/lib/sessionCreateIdempotency';
 import {
-  createSession,
   deleteSession,
   findSessionAccess,
   getSession,
@@ -24,12 +26,14 @@ import {
 import { setAuditResourceHint } from 'src/middleware/audit';
 
 import {
+  type AuthenticatedContext,
   parseEnumListQuery,
   parseNullableToolContextBody,
   parsePagination,
   requireAuth,
   scopeSrn,
 } from './helpers';
+import { idempotencyKeyOf } from './idempotencyKey';
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';
 import { compileReadPolicy, namedListParent } from './readPolicy';
@@ -147,6 +151,22 @@ const resolveOwnAgentTarget = async (args: {
   return { projectId: agent.projectId, agentId: agent.id as number };
 };
 
+type CreateSessionRequest = Parameters<typeof createSession>[0];
+
+/** The claim of a create that carries a key, on the caller's own keys. */
+const createClaimOf = async (args: {
+  ctx: AuthenticatedContext;
+  request: CreateSessionRequest;
+}): Promise<CreateSessionRequest['idempotency']> => {
+  const key = idempotencyKeyOf(args.ctx);
+  if (key === undefined) return undefined;
+  return {
+    key,
+    caller: await idempotencyCallerOf(args.ctx.authUser),
+    digest: createSessionRequestDigest(args.request),
+  };
+};
+
 sessionsRouter.post('/sessions', async (ctx: Context) => {
   declareBodyTags(ctx);
   requireAuth(ctx);
@@ -179,7 +199,7 @@ sessionsRouter.post('/sessions', async (ctx: Context) => {
     ? { projectId: shared.projectId, agentId: shared.resourceDbId }
     : await resolveOwnAgentTarget({ ctx, agentId: String(body.agent_id) });
 
-  const result = await createSession({
+  const request: CreateSessionRequest = {
     projectId: target.projectId,
     agentId: target.agentId,
     name: body.name,
@@ -194,10 +214,14 @@ sessionsRouter.post('/sessions', async (ctx: Context) => {
     messageDelaySeconds: body.message_delay_seconds,
     maxContextMessages: readMaxContextMessages(body.max_context_messages),
     systemTags,
+  };
+  const { idempotent, ...session } = await createSession({
+    ...request,
+    idempotency: await createClaimOf({ ctx, request }),
   });
 
-  ctx.status = 201;
-  ctx.body = result;
+  ctx.status = idempotent ? 200 : 201;
+  ctx.body = session;
 });
 
 // ── List Sessions ────────────────────────────────────────────────────────

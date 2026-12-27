@@ -7,7 +7,8 @@ import type { ChannelRow } from './channelRecords';
 import type { AddressRow, ConversationRow } from './channelTurnRecord';
 import type { Transaction } from './dbTransaction';
 import { agentReferences } from './resourceReferences';
-import { createSession, expireIfInactive } from './sessions';
+import { createSession } from './sessionCreate';
+import { expireIfInactive } from './sessions';
 import { engineSystemTags } from './systemTags';
 import { isUniqueViolation } from './uniqueViolation';
 

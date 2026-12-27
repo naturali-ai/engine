@@ -38,6 +38,11 @@ import { Project } from './Project';
       using: 'gin',
       fields: [{ name: 'system_tags', operator: 'jsonb_path_ops' }],
     },
+    {
+      name: 'sessions_project_id_caller_idempotency_key_unique',
+      unique: true,
+      fields: ['project_id', 'idempotency_caller', 'idempotency_key'],
+    },
   ],
   hooks: {
     beforeValidate: async (instance: Session, options) => {
@@ -172,6 +177,18 @@ export class Session extends Model {
     { foreignKey: 'playbookCaseId', as: 'playbookCase', onDelete: 'SET NULL' }
   )
   declare playbookCase: PlaybookCase | null;
+
+  /** The key its create carried, unique to the caller in the project. */
+  @Column({ type: DataType.STRING(255), allowNull: true })
+  declare idempotencyKey: string | null;
+
+  /** SHA-256 of who sent the key, so nobody's key answers another's session. */
+  @Column({ type: DataType.STRING(64), allowNull: true })
+  declare idempotencyCaller: string | null;
+
+  /** SHA-256 of the request the key names; `tool_context` is part of it. */
+  @Column({ type: DataType.STRING(64), allowNull: true })
+  declare idempotencyDigest: string | null;
 
   @Column({ type: DataType.STRING, defaultValue: 'open' })
   declare status: string;

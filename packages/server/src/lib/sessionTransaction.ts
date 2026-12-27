@@ -2,6 +2,10 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import type { Transaction } from './dbTransaction';
+import {
+  type SessionCreateIdempotency,
+  sessionIdempotencyColumns,
+} from './sessionCreateIdempotency';
 import type { SystemTags } from './tags';
 
 const log = createDebug('naturali-engine:sessions');
@@ -22,7 +26,7 @@ type SessionFields = {
   systemTags?: SystemTags;
   forkedFromSessionId?: number;
   forkedFromPosition?: number | null;
-};
+} & Partial<ReturnType<typeof sessionIdempotencyColumns>>;
 
 /**
  * The one way a session comes to be: with the conversation it holds, which
@@ -72,6 +76,7 @@ export const createSessionTransaction = async (args: {
   messageDelaySeconds?: number | null;
   maxContextMessages?: number | null;
   systemTags?: SystemTags;
+  idempotency?: SessionCreateIdempotency;
   transaction: Transaction;
 }): Promise<SessionRow> => {
   return createSessionWithConversation({
@@ -88,6 +93,7 @@ export const createSessionTransaction = async (args: {
       messageDelaySeconds: args.messageDelaySeconds ?? null,
       maxContextMessages: args.maxContextMessages ?? null,
       ...(args.systemTags && { systemTags: args.systemTags }),
+      ...sessionIdempotencyColumns(args.idempotency),
     },
     transaction: args.transaction,
   });

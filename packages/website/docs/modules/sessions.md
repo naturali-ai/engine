@@ -303,6 +303,49 @@ The window also bounds what a turn has read for a provenance guardrail: `runtime
 
 When the parent agent has `single_session_per_actor: true`, creating a session with an `actor_id` returns `409 Conflict` if an open session for that actor already exists. The error body includes `meta.session_id` with the existing session's ID. See [Single Session Per Actor](./agents.md#single-session-per-actor).
 
+### Opening a session at most once
+
+[`POST /api/v1/sessions`](/docs/api/sessions/create-session) accepts an `Idempotency-Key` header or `idempotency_key` body field, so a create whose response was lost can be sent again without leaving a second, empty session in the person's list:
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine create-session --agent-id "$AGENT_ID" --idempotency-key "$KEY"
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data: session, error } = await naturaliEngine.sessions.createSession({
+  body: { agent_id: AGENT_ID, idempotency_key: KEY },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $KEY" \
+  -d '{ "agent_id": "'"$AGENT_ID"'" }'
+```
+
+</TabItem>
+</Tabs>
+
+| Request | Answer |
+| --- | --- |
+| The same key and body, concurrent requests included | `200` with the session the first request opened, as it is now, closed or expired included. Nothing is created and no event is emitted |
+| The same key, any other body field changed | `409 IDEMPOTENCY_KEY_REUSED` |
+| Another key, or none | `201` with another session |
+
+The key belongs to its caller in the session's project: the user or API key owner behind the credential, the principal the request acts for, and the actor it serves (an [actor access token](./actor-tokens.md#calling-the-api-as-the-actor) or a tool call's [`On-Behalf-Of`](./tools.md#writing-on-behalf-of-a-tool-call)). Two people sending one key open a session each, even through one project key. A create that fails claims no key, and deleting the session releases it.
+
 ### Idempotency
 
 Channels like WhatsApp use at-least-once webhook delivery, so the same inbound message may arrive multiple times. Pass `idempotency_key` in the `POST .../messages` body to deduplicate:

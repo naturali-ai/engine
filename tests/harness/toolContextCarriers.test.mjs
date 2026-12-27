@@ -28,13 +28,13 @@ const code = (file) => {
  * hand, which is how the five here came to disagree.
  */
 describe('tool_context carriers', () => {
-  /** Model file → the module that writes its bag. */
+  /** Model file → the modules that write its bag. */
   const CARRIERS = {
-    'EvalRun.ts': 'evaluationRuns.ts',
-    'OrchestrationRun.ts': 'orchestrationEngine.ts',
-    'Session.ts': 'sessions.ts',
-    'Task.ts': 'tasks.ts',
-    'Trigger.ts': 'triggers.ts',
+    'EvalRun.ts': ['evaluationRuns.ts'],
+    'OrchestrationRun.ts': ['orchestrationEngine.ts'],
+    'Session.ts': ['sessionCreate.ts', 'sessions.ts'],
+    'Task.ts': ['tasks.ts'],
+    'Trigger.ts': ['triggers.ts'],
   };
 
   const modelsWithBag = fs
@@ -54,11 +54,13 @@ describe('tool_context carriers', () => {
   });
 
   test('every carrier takes its bag through the one ingress', () => {
-    const missing = Object.values(CARRIERS).filter((module) => {
-      return !/acceptStoredToolContext/.test(
-        fs.readFileSync(path.join(libDir, module), 'utf-8')
-      );
-    });
+    const missing = Object.values(CARRIERS)
+      .flat()
+      .filter((module) => {
+        return !/acceptStoredToolContext/.test(
+          fs.readFileSync(path.join(libDir, module), 'utf-8')
+        );
+      });
 
     assert.deepEqual(missing, []);
   });

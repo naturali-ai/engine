@@ -45,6 +45,7 @@ paths:
         - AI_PROVIDER_NOT_FOUND
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
+        - IDEMPOTENCY_KEY_REUSED
         - INTERNAL_ERROR
         - INVALID_TEMPLATE_TOKEN
         - INVALID_TOOL_CONTEXT_KEY
@@ -56,12 +57,23 @@ paths:
         - VALIDATION_FAILED
       x-iam-action: agents:CreateSession
       x-iam-resource-type: session
+      parameters:
+        - $ref: './idempotency.yaml#/components/parameters/IdempotencyKey'
       requestBody:
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateSessionRequest'
       responses:
+        '200':
+          description: >-
+            The caller's idempotency key already names a session opened by the
+            same request; that session is returned as it is now and no second
+            one is opened
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionRecord'
         '201':
           description: Session created
           content:
@@ -77,7 +89,11 @@ paths:
         '404':
           $ref: './errors.yaml#/components/responses/NotFound'
         '409':
-          description: An open session already exists for this actor (single_session_per_actor is enabled)
+          description: >-
+            An open session already exists for this actor
+            (`SINGLE_SESSION_CONFLICT`, with `single_session_per_actor`
+            enabled), or the idempotency key names a session opened by a
+            different request (`IDEMPOTENCY_KEY_REUSED`)
           content:
             application/json:
               schema:
@@ -1623,6 +1639,17 @@ components:
             each generation, taking precedence over the agent's
             `max_context_messages`. null or absent defers to the agent.
           example: 20
+        idempotency_key:
+          type: string
+          maxLength: 255
+          description: >-
+            The create's deduplication key, unique to the caller in the project
+            and claimed for as long as the session it opened exists. The same
+            key with the same body returns that session as it is now (`200`)
+            instead of opening a second one; with a different body it is
+            `409 IDEMPOTENCY_KEY_REUSED`. A create that fails claims no key.
+            Equivalent to the `Idempotency-Key` header.
+          example: chat-7d0f2c1e
 
     UpdateSessionRequest:
       type: object

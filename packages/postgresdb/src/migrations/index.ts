@@ -149,6 +149,7 @@ import { sealedCredentialColumnsContracted } from './2026-12-25-sealedCredential
 import { supervisionProjectIndexDropped } from './2026-12-25-supervisionProjectIndexDropped';
 import { triggerFiringLeaseDropped } from './2026-12-25-triggerFiringLeaseDropped';
 import { queueItemIdsBigint } from './2026-12-27-queueItemIdsBigint';
+import { sessionCreateIdempotencyKey } from './2026-12-27-sessionCreateIdempotencyKey';
 import { sessionTurnIdempotencyKey } from './2026-12-27-sessionTurnIdempotencyKey';
 import { supervisionRecordSettlesContracted } from './2026-12-27-supervisionRecordSettlesContracted';
 import { supervisionRecordSettlesNullable } from './2026-12-27-supervisionRecordSettlesNullable';
@@ -325,4 +326,5 @@ export const MIGRATIONS: Migration[] = [
   supervisionRecordSettlesNullable,
   supervisionRecordSettlesContracted,
   sessionTurnIdempotencyKey,
+  sessionCreateIdempotencyKey,
 ];
