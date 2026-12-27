@@ -1039,6 +1039,11 @@
         }
       ]
     },
+    "OBSERVATION_BUSY": {
+      "http_status": 409,
+      "hint": "Wait `meta.retry_after_ms`, then send the same observation again.",
+      "routes": []
+    },
     "OBSERVATION_FUTURE": {
       "http_status": 400,
       "hint": "Check the clock of whatever measured it. Never replace `observed_at` with the time of sending: the age of a reading counts from when it was measured.",

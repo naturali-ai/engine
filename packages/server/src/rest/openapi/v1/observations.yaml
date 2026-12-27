@@ -41,6 +41,7 @@ paths:
         - FORBIDDEN
         - IDEMPOTENCY_KEY_REUSED
         - INTERNAL_ERROR
+        - OBSERVATION_BUSY
         - OBSERVATION_FUTURE
         - OBSERVATION_OUT_OF_ORDER
         - OBSERVATION_WITHDRAW_FORBIDDEN
@@ -92,7 +93,9 @@ paths:
                 $ref: './errors.yaml#/components/schemas/ErrorResponse'
         '409':
           description: >-
-            A later reading of the stream stands (`OBSERVATION_OUT_OF_ORDER`),
+            Others of the stream are being written (`OBSERVATION_BUSY`: send the
+            same one again), a later reading of the stream stands
+            (`OBSERVATION_OUT_OF_ORDER`),
             `withdraws` is not the last reading of the stream that stands
             (`OBSERVATION_WITHDRAW_INVALID`), or the idempotency key names
             another request (`IDEMPOTENCY_KEY_REUSED`). Nothing is written.

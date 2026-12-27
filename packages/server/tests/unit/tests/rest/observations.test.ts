@@ -218,40 +218,36 @@ describe('Observations', () => {
         .send({ name: 'observations deleted' });
       const subject = newSubject();
       const reading = { subject, project_id: project.body.id };
-      const { stream_id } = await record(reading);
-      const waiting = (count: number) => {
-        return pollFor({
-          read: async () => {
-            const [rows] = await db.sequelize.query(
-              `SELECT 1 FROM pg_stat_activity
-               WHERE datname = current_database() AND wait_event_type = 'Lock'`
-            );
-            return rows.length;
-          },
-          pick: (waiters) => {
-            return waiters === count || undefined;
-          },
-        });
-      };
+      await record(reading);
       const statusOf = ({ status }: { status: number }) => {
         return status;
       };
-      let write = Promise.resolve(0);
       let deletion = Promise.resolve(0);
-      await db.sequelize.transaction(async (transaction) => {
-        await db.ObservationStream.findOne({
-          where: { publicId: stream_id },
-          lock: true,
-          transaction,
+      const create = db.Observation.create.bind(db.Observation);
+      const held = jest
+        .spyOn(db.Observation, 'create')
+        .mockImplementationOnce(async (...args) => {
+          deletion = admin
+            .delete(`/api/v1/projects/${project.body.id}?force=true`)
+            .then(statusOf);
+          await pollFor({
+            read: async () => {
+              const [rows] = await db.sequelize.query(
+                `SELECT 1 FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'`
+              );
+              return rows.length;
+            },
+            pick: (waiters) => {
+              return waiters === 1 || undefined;
+            },
+          });
+          return create(...args);
         });
-        write = post(reading).then(statusOf);
-        await waiting(1);
-        deletion = admin
-          .delete(`/api/v1/projects/${project.body.id}?force=true`)
-          .then(statusOf);
-        await waiting(2);
-      });
-      expect([await write, await deletion]).toEqual([201, 204]);
+      const write = statusOf(await post(reading));
+      expect(held).toHaveBeenCalled();
+      held.mockRestore();
+      expect([write, await deletion]).toEqual([201, 204]);
     });
 
     test('a write during a deletion of the project is refused at once', async () => {
@@ -292,6 +288,26 @@ describe('Observations', () => {
       expect(count).toHaveBeenCalled();
       count.mockRestore();
       expect(deletion.status).toBe(204);
+    });
+
+    test('409 in a stream another is writing, so that nobody holds a connection', async () => {
+      const subject = newSubject();
+      const { stream_id } = await record({ subject });
+      await db.sequelize.transaction(async (transaction) => {
+        await db.ObservationStream.findOne({
+          where: { publicId: stream_id },
+          lock: true,
+          transaction,
+        });
+        const res = await post({ subject });
+        expect(res.status).toBe(409);
+        expect(res.body.error).toMatchObject({
+          code: 'OBSERVATION_BUSY',
+          meta: { retry_after_ms: 50 },
+        });
+        await record({ subject: newSubject() });
+      });
+      expect((await record({ subject })).stream_seq).toBe(2);
     });
 
     test('409 for a reading older than the last', async () => {
