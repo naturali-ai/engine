@@ -447,6 +447,50 @@ describe('parseFormationResourceTypeConfig', () => {
       );
     });
 
+    const withCarry = (entry: Record<string, unknown>) => {
+      return {
+        resource_types: [
+          {
+            ...VALID_ENTRY,
+            writer: { ...VALID_ENTRY.writer, carries: [entry] },
+          },
+        ],
+      };
+    };
+    const NESTED_CARRY = {
+      property: 'kind',
+      action: 'ledgers:CreateLedgerTransfer',
+      resource_type: 'ledger_account',
+      parent: 'name',
+    };
+
+    test('reads the property naming the parent of a nested resource', () => {
+      const [registration] = parse(withCarry(NESTED_CARRY));
+      expect(registration.writer.carries).toEqual([
+        {
+          property: 'kind',
+          parent: 'name',
+          action: 'ledgers:CreateLedgerTransfer',
+          resourceType: 'ledger_account',
+        },
+      ]);
+    });
+
+    test.each([
+      ['no path', 'Name', /\.parent must be a path/],
+      ['an undeclared root', 'ledger_id', /\.parent names 'ledger_id'/],
+      ['a list', 'name[]', /\.parent names one parent/],
+    ])('rejects a parent that is %s', (_label, parent, message) => {
+      rejects(withCarry({ ...NESTED_CARRY, parent }), message);
+    });
+
+    test('rejects a parent beside by_value', () => {
+      rejects(
+        withCarry({ property: 'kind', by_value: { k: [] }, parent: 'name' }),
+        /\.parent goes with `action`/
+      );
+    });
+
     const withKeyedCarries = (byValue: unknown) => {
       return {
         resource_types: [

@@ -25,6 +25,7 @@ import { missingParameterErrors } from 'src/lib/formationsHelpers';
 import { parameterValueErrors } from 'src/lib/formationsParameters';
 import type { FormationAuthorizationRequest } from 'src/lib/formationsTypes';
 import { namesRequestTag } from 'src/lib/iamConditionKeys';
+import { itemActionKeys } from 'src/lib/itemActionKeys';
 import { readNullableMetadataBag } from 'src/lib/metadataBag';
 import { projectPathSrn, projectSrn } from 'src/lib/srnNames';
 import { readStructuredQuery } from 'src/lib/structuredFilter';
@@ -105,7 +106,13 @@ const formationAuthorizer = (args: {
           resource: name,
           resources: alias ? [alias] : [],
           resourceType: target.type,
-          context: buildRequestTagContext(request.requestTags ?? {}),
+          context: {
+            ...buildRequestTagContext(request.requestTags ?? {}),
+            ...itemActionKeys({
+              resourceType: target.type,
+              resourceId: target.id,
+            }),
+          },
           ...(await readStepTagBags({
             steps: [...(target.parent ? [target.parent] : []), target],
           })),

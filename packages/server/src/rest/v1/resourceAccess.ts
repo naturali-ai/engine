@@ -43,6 +43,7 @@ import {
 } from 'src/errors';
 import { callerDenied, requestRefusal } from 'src/lib/authorizationDenial';
 import { policySetsConcernProject } from 'src/lib/iam';
+import { itemActionKeys } from 'src/lib/itemActionKeys';
 import { policyGroupsAllow } from 'src/lib/permissions';
 import type { ResourceScope } from 'src/lib/resourceAccessor';
 import { findSharedUse } from 'src/lib/resourceReferences';
@@ -315,6 +316,7 @@ const missingIdOf = (args: {
  */
 const checkContext = (args: {
   resourceType: string;
+  resourceId?: string;
   scope: ResourceScope;
   actionContext?: Record<string, string>;
 }): {
@@ -327,7 +329,14 @@ const checkContext = (args: {
     systemTags: args.scope.systemTags,
   });
   return {
-    context: { ...check.context, ...args.actionContext },
+    context: {
+      ...check.context,
+      ...itemActionKeys({
+        resourceType: args.resourceType,
+        resourceId: args.resourceId,
+      }),
+      ...args.actionContext,
+    },
     systemTagBags: check.systemTagBags,
   };
 };

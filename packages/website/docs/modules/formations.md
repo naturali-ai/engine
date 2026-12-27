@@ -846,8 +846,21 @@ A registration declares:
 
 The runtime authorizes a registered type's writes; the handler authorizes nothing. `writer` declares:
 
-- **`resource_type`**, and the **`create`**, **`update`** and **`delete`** actions: each request takes its action, on `srn:project/<project_id>/<resource_type>` for a create and on the resource's physical id otherwise.
+- **`resource_type`**, and the **`create`**, **`update`** and **`delete`** actions: each request takes its action, on `srn:project/<project_id>/<resource_type>` for a create and on the resource's physical id otherwise (on the type, for an id holding a character no SRN takes, such as `/`). The type sits directly under the project.
 - **`carries`**: for each property naming a resource, the action it carries on it (`{ "property": "default.agent_id", "action": "agents:CreateAgentGeneration", "resource_type": "agent" }`). `[]` descends into a list (`tools[]`). Checked on the values after resolution, as sent to the handler; a value that is not an id is `VALIDATION_FAILED`.
+  When the type sits under another one, the entry also names, in `parent`, the property holding that parent's id, a path without `[]`:
+
+  ```json
+  {
+    "property": "from_account",
+    "action": "ledgers:CreateLedgerTransfer",
+    "resource_type": "ledger_account",
+    "parent": "ledger_id"
+  }
+  ```
+
+  The check is on `srn:project/<project_id>/ledger/<ledger_id>/ledger_account/<from_account>`, with the action keys the resource's own route sends (`ledgers:AccountKey`), so a policy conditioned on one reads the same in a formation and in a direct call.
+
   A property whose values are names rather than ids carries actions keyed by value instead, each on `srn:project/<project_id>/<resource_type>`, or on the whole project, `srn:project/<project_id>`, for `"resource_type": "*"` (`projects:GetProject`); a value with no key is `VALIDATION_FAILED`, and a key mapped to `[]` carries nothing:
 
   ```json
@@ -1002,7 +1015,7 @@ The un-deleted id stays on the record as pending cleanup; the next deploy and th
 
 The secret is referenced by variable **name**, never inlined, so the file carries nothing confidential. It is read **once, at boot**; changes take effect on the next restart.
 
-Every problem with the file is a **hard boot failure** naming the file and the offending entry: a built-in name without `overrides_builtin: true`, an `overrides_builtin` on a name that is not a built-in or that is not a boolean, a name that repeats within the file, a handler URL that is not `http(s)`, a `secret_env` naming a variable that is unset or empty, a non-positive timeout, an unknown capability, a `write_only_properties` entry the schema does not declare, an `attributes` that is not a list of distinct non-empty strings or is declared without the `read` capability, a missing or malformed `writer`, a `carries` property whose root the schema does not declare, a `name` that is no SRN type, a `writer` action `iam/check` does not answer on its type (IAM registrations load first), a `schema` that is not an object schema, or a `disabled_resource_types` entry that is not a built-in, repeats, or is also registered in `resource_types`.
+Every problem with the file is a **hard boot failure** naming the file and the offending entry: a built-in name without `overrides_builtin: true`, an `overrides_builtin` on a name that is not a built-in or that is not a boolean, a name that repeats within the file, a handler URL that is not `http(s)`, a `secret_env` naming a variable that is unset or empty, a non-positive timeout, an unknown capability, a `write_only_properties` entry the schema does not declare, an `attributes` that is not a list of distinct non-empty strings or is declared without the `read` capability, a missing or malformed `writer`, a `carries` property whose root the schema does not declare, a `name` that is no SRN type, a `carries` entry on a type under another one without its `parent`, or with one on a type directly under the project, a `writer.resource_type` that sits under another type, a `writer` action `iam/check` does not answer on its type (IAM registrations load first), a `schema` that is not an object schema, or a `disabled_resource_types` entry that is not a built-in, repeats, or is also registered in `resource_types`.
 
 ## Examples
 
