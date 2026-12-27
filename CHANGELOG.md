@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.210.0](https://github.com/naturali-ai/engine/compare/v0.209.2...v0.210.0) (2026-12-27)
+
+* fix(sdk)!: every schema type carries every property the spec declares (#2859) ([76f5365](https://github.com/naturali-ai/engine/commit/76f53657751a799e2e1212e11bd4c9e928b33be9)), references [#2859](https://github.com/naturali-ai/engine/issues/2859)
+
+### Bug Fixes
+
+* **memories:** request the extracted facts as structured output ([#2853](https://github.com/naturali-ai/engine/issues/2853)) ([e7e8208](https://github.com/naturali-ai/engine/commit/e7e820806365934cc9c296fc9ada2cfe368ea686))
+* **sdk:** a list response's items are typed, not unknown ([#2860](https://github.com/naturali-ai/engine/issues/2860)) ([602bc7b](https://github.com/naturali-ai/engine/commit/602bc7b8a5bd1d1b70bd144906c67bc0c2933554))
+* **server:** an llm_judge scorer grades on a model that refuses a JSON schema ([#2865](https://github.com/naturali-ai/engine/issues/2865)) ([e037603](https://github.com/naturali-ai/engine/commit/e037603f05c1a45bace9a0b2c7f5cd898f907909))
+
+### BREAKING CHANGES
+
+* the SDK no longer exports the `*Writable` request types
+  (e.g. `AgentWritable`, `OrchestrationRunWritable`); use the schema's own type.
+
 ## [0.209.2](https://github.com/naturali-ai/engine/compare/v0.209.1...v0.209.2) (2026-12-27)
 
 ### Bug Fixes
