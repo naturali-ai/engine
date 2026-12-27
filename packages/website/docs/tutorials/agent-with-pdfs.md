@@ -52,6 +52,8 @@ export NATURALI_ENGINE_TOKEN=$ADMIN_TOKEN
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { NaturaliEngineClient } from '@naturali/engine-sdk';
+
 const naturaliEngine = new NaturaliEngineClient({ baseUrl: 'http://localhost:5047' });
 
 const { data: login } = await naturaliEngine.users.loginUser({
@@ -515,6 +517,7 @@ const { data: search } = await adminNaturaliEngine.knowledge.searchKnowledge({
   },
 });
 for (const r of search.results) {
+  if (r.source_type !== 'document') continue;
   console.log(r.document_id, r.chunk_id, r.page, r.similarity_score);
 }
 ```
@@ -640,6 +643,7 @@ const { data: generation } = await adminNaturaliEngine.agents.createAgentGenerat
     ],
   },
 });
+if (generation.status === 'accepted') throw new Error('Generation still running');
 console.log(generation.status); // "completed"
 console.log(generation.output.content); // "...admin1234..."
 ```
@@ -690,7 +694,8 @@ const { data: refined } = await adminNaturaliEngine.knowledge.searchKnowledge({
     limit: 1,
   },
 });
-console.log(refined.results[0].content); // "...250 sheets..."
+const [top] = refined.results;
+if (top.source_type === 'document') console.log(top.content); // "...250 sheets..."
 ```
 
 </TabItem>
@@ -857,6 +862,7 @@ const { data: toolGeneration } = await adminNaturaliEngine.agents.createAgentGen
     ],
   },
 });
+if (toolGeneration.status === 'accepted') throw new Error('Generation still running');
 console.log(toolGeneration.status); // "completed"
 console.log(toolGeneration.output.content); // "...32 connected devices..."
 ```

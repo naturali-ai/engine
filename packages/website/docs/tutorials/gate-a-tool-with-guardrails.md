@@ -695,7 +695,7 @@ console.log(settled.state.outcome); // Stopped by a guardrail.
 console.log(settled.artifacts.apply); // { status: 'tripwire', reason: '...' }
 
 const { data: exceptions } = await adminNaturaliEngine.exceptions.listExceptions({
-  params: { query: { project_id: PROJECT_ID, kind: 'guardrail_tripwire' } },
+  query: { project_id: PROJECT_ID, kind: 'guardrail_tripwire' },
 });
 console.log(exceptions.data[0].title);
 ```
@@ -768,7 +768,7 @@ Each entry's `detail` carries `context_snapshot`: only the vars the evaluation r
 
 ```ts
 const { data: audit } = await adminNaturaliEngine.auditLog.listAuditEntries({
-  params: { query: { project_id: PROJECT_ID, action: 'guardrails:Evaluate' } },
+  query: { project_id: PROJECT_ID, action: 'guardrails:Evaluate' },
 });
 for (const entry of audit.data) {
   console.log(entry.detail.class, entry.detail.outcome, entry.detail.context_snapshot);

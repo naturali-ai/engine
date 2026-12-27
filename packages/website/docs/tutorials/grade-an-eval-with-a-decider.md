@@ -444,7 +444,9 @@ echo "Decider: $DECIDER_ID"
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const QUESTIONS = [
+import { type DeciderQuestion } from '@naturali/engine-sdk';
+
+const QUESTIONS: DeciderQuestion[] = [
   {
     type: 'predicate',
     name: 'resolves_issue',

@@ -340,6 +340,7 @@ const { data: reply1, error: err1 } =
 
 if (err1) throw new Error(JSON.stringify(err1));
 
+if (!('message' in reply1)) throw new Error('Expected a reply, not a saved message');
 console.log(reply1.message?.content);
 // "The capital of France is Paris."
 ```

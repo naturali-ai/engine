@@ -34,13 +34,9 @@ export NATURALI_ENGINE_BASE_URL=http://localhost:5047
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { createConfig, NaturaliEngineClient } from '@naturali/engine-sdk';
+import { NaturaliEngineClient } from '@naturali/engine-sdk';
 
-const config = createConfig({
-  baseUrl: 'http://localhost:5047',
-  auth: '',
-});
-const adminNaturaliEngine = new NaturaliEngineClient(config);
+const adminNaturaliEngine = new NaturaliEngineClient({ baseUrl: 'http://localhost:5047' });
 ```
 
 </TabItem>
@@ -75,11 +71,10 @@ const { data: session } = await adminNaturaliEngine.users.loginUser({
   body: { username: 'admin', password: 'Admin1234!' },
 });
 const ADMIN_TOKEN = session.token;
-const authConfig = createConfig({
+const authClient = new NaturaliEngineClient({
   baseUrl: 'http://localhost:5047',
-  auth: ADMIN_TOKEN,
+  token: ADMIN_TOKEN,
 });
-const authClient = new NaturaliEngineClient(authConfig);
 ```
 
 </TabItem>
@@ -1292,7 +1287,7 @@ Expected output — one entry per deployment operation:
 const { data: events } = await authClient.formations.listFormationEvents({
   path: { formation_id: FORMATION_ID },
 });
-for (const op of events ?? []) {
+for (const op of events.data) {
   console.log(`${op.operation_type} — ${op.status}`);
 }
 ```

@@ -451,12 +451,14 @@ naturali-engine list-memory-store-assertions --memory-store-id "$MEMORY_STORE_ID
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type MemoryAssertion } from '@naturali/engine-sdk';
+
 const { data: ledger } = await MemoryStores.listMemoryStoreAssertions({
   client: authClient,
   path: { memory_store_id: MEMORY_STORE_ID },
 });
 console.log(
-  ledger.data.map((a) => [a.outcome, a.mechanism, a.principal_type])
+  ledger.data.map((a: MemoryAssertion) => [a.outcome, a.mechanism, a.principal_type])
 );
 ```
 
@@ -500,11 +502,13 @@ naturali-engine list-memories --memory-store-id "$MEMORY_STORE_ID" | jq -e '.dat
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type Memory } from '@naturali/engine-sdk';
+
 const { data: page } = await Memories.listMemories({
   client: authClient,
   query: { memory_store_id: MEMORY_STORE_ID },
 });
-console.log(page.data.map((e) => e.content));
+console.log(page.data.map((e: Memory) => e.content));
 ```
 
 </TabItem>
@@ -672,6 +676,7 @@ const { data: generation } = await adminNaturaliEngine.agents.createAgentGenerat
   },
 });
 
+if (generation.status === 'accepted') throw new Error('Generation still running');
 console.log(generation.status); // "completed"
 console.log(generation.output.content);
 // e.g. "P1 SLA requires a response within 2 hours ... reach Alice by email ..."
@@ -814,11 +819,13 @@ naturali-engine list-memories --memory-store-id "$MEMORY_STORE_ID" \
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type Memory } from '@naturali/engine-sdk';
+
 const { data: page } = await Memories.listMemories({
   client: authClient,
   query: { memory_store_id: MEMORY_STORE_ID },
 });
-console.log(page.data.map((e) => [e.content, e.source_type, e.source_id]));
+console.log(page.data.map((e: Memory) => [e.content, e.source_type, e.source_id]));
 ```
 
 </TabItem>
@@ -852,12 +859,14 @@ naturali-engine list-memory-store-assertions --memory-store-id "$MEMORY_STORE_ID
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type MemoryAssertion } from '@naturali/engine-sdk';
+
 const { data: toolWrites } = await MemoryStores.listMemoryStoreAssertions({
   client: authClient,
   path: { memory_store_id: MEMORY_STORE_ID },
   query: { mechanism: 'tool' },
 });
-console.log(toolWrites.data.map((a) => [a.principal_id, a.generation_id]));
+console.log(toolWrites.data.map((a: MemoryAssertion) => [a.principal_id, a.generation_id]));
 ```
 
 </TabItem>
@@ -1009,6 +1018,8 @@ naturali-engine list-memory-store-assertions --memory-store-id "$MEMORY_STORE_ID
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type MemoryAssertion, type Memory } from '@naturali/engine-sdk';
+
 const { data: gen3 } = await adminNaturaliEngine.agents.createAgentGeneration({
   path: { agent_id: AGENT_ID },
   query: { wait: true },
@@ -1022,6 +1033,7 @@ const { data: gen3 } = await adminNaturaliEngine.agents.createAgentGeneration({
     ],
   },
 });
+if (gen3.status === 'accepted') throw new Error('Generation still running');
 
 // The rule fires asynchronously after the turn completes.
 let extraction;
@@ -1037,14 +1049,14 @@ const { data: page } = await Memories.listMemories({
   client: authClient,
   query: { memory_store_id: MEMORY_STORE_ID },
 });
-console.log(page.data.map((e) => [e.content, e.source_type, e.source_id]));
+console.log(page.data.map((e: Memory) => [e.content, e.source_type, e.source_id]));
 
 const { data: ruleWrites } = await MemoryStores.listMemoryStoreAssertions({
   client: authClient,
   path: { memory_store_id: MEMORY_STORE_ID },
   query: { mechanism: 'rule' },
 });
-console.log(ruleWrites.data.map((a) => [a.outcome, a.rule_id, a.generation_id]));
+console.log(ruleWrites.data.map((a: MemoryAssertion) => [a.outcome, a.rule_id, a.generation_id]));
 ```
 
 </TabItem>
@@ -1121,23 +1133,17 @@ They are different numbers: `score` encodes each result's position in the vector
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const res = await fetch('http://localhost:5047/api/v1/knowledge/search', {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${ADMIN_TOKEN}`,
-  },
-  body: JSON.stringify({
+const { data: search } = await adminNaturaliEngine.knowledge.searchKnowledge({
+  body: {
     project_id: PROJECT_ID,
     query: 'P1 outage response and how to reach Alice',
     memory_store_ids: [MEMORY_STORE_ID],
     document_paths: ['/alice/'],
-  }),
+  },
 });
 
-const { results } = await res.json();
-results.forEach((r) =>
-  console.log(r.score, r.similarity_score, r.source_type, r.content)
+search.results.forEach((r) =>
+  console.log(r.score, r.similarity_score, r.source_type, r.source_type === 'task' ? r.snippet : r.content)
 );
 ```
 
@@ -1210,6 +1216,8 @@ writes `manual`, because there is nothing to name.
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type Memory } from '@naturali/engine-sdk';
+
 const { data: conversation } = await adminNaturaliEngine.conversations.createConversation({
   body: { project_id: PROJECT_ID, name: 'alice-renewal-call' },
 });
@@ -1229,9 +1237,9 @@ const { data: page } = await Memories.listMemories({
   client: authClient,
   query: { memory_store_id: MEMORY_STORE_ID },
 });
-page.data.forEach((e) => console.log(e.source_type, e.source_id));
+page.data.forEach((e: Memory) => console.log(e.source_type, e.source_id));
 
-const traced = page.data.find((e) => e.source_type === 'conversation');
+const traced = page.data.find((e: Memory) => e.source_type === 'conversation');
 if (traced?.source_id) {
   const { data: source } = await adminNaturaliEngine.conversations.getConversation({
     path: { conversation_id: traced.source_id },

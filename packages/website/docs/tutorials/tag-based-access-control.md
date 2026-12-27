@@ -227,11 +227,13 @@ naturali-engine list-documents --project-id "$PROJECT_ID" --tags team:finance \
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type DocumentRecord } from '@naturali/engine-sdk';
+
 const { data: financeOnly } = await adminNaturaliEngine.documents.listDocuments({
   query: { project_id: PROJECT_ID, tags: ['team:finance'] },
 });
 
-console.log(financeOnly.data.map((d) => d.id)); // [FINANCE_DOC_ID]
+console.log(financeOnly.data.map((d: DocumentRecord) => d.id)); // [FINANCE_DOC_ID]
 ```
 
 </TabItem>
@@ -424,11 +426,13 @@ NATURALI_ENGINE_TOKEN="$DANA_TOKEN" naturali-engine list-documents --project-id 
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type DocumentRecord } from '@naturali/engine-sdk';
+
 const { data: visible } = await danaNaturaliEngine.documents.listDocuments({
   query: { project_id: PROJECT_ID },
 });
 
-console.log(visible.data.map((d) => d.id)); // [ENG_DOC_ID]
+console.log(visible.data.map((d: DocumentRecord) => d.id)); // [ENG_DOC_ID]
 ```
 
 </TabItem>
@@ -489,14 +493,14 @@ const { data: asAdmin } = await adminNaturaliEngine.knowledge.searchKnowledge({
 });
 
 // Both — the finance chunk is indexed and matches the query
-console.log(asAdmin.results.map((r) => r.document_id));
+console.log(asAdmin.results.filter((r) => r.source_type === 'document').map((r) => r.document_id));
 
 const { data: asDana } = await danaNaturaliEngine.knowledge.searchKnowledge({
   body: { project_id: PROJECT_ID, query: QUESTION, limit: 10 },
 });
 
 // Only ENG_DOC_ID — the condition compiled into the vector query
-console.log(asDana.results.map((r) => r.document_id));
+console.log(asDana.results.filter((r) => r.source_type === 'document').map((r) => r.document_id));
 ```
 
 </TabItem>
@@ -605,6 +609,8 @@ naturali-engine search-knowledge \
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type Memory, type MemoryStore } from '@naturali/engine-sdk';
+
 const { data: financeMemoryStore } = await adminNaturaliEngine.memoryStores.createMemoryStore({
   body: {
     project_id: PROJECT_ID,
@@ -647,18 +653,18 @@ const { data: financeEntry } = await adminNaturaliEngine.memories.createMemory({
 const { data: memoryStores } = await danaNaturaliEngine.memoryStores.listMemoryStores({
   query: { project_id: PROJECT_ID },
 });
-console.log(memoryStores.data.map((m) => m.id)); // [engMemoryStore.id]
+console.log(memoryStores.data.map((m: MemoryStore) => m.id)); // [engMemoryStore.id]
 
 const { data: entries } = await danaNaturaliEngine.memories.listMemories({
   query: { memory_store_id: engMemoryStore.id },
 });
-console.log(entries.data.map((e) => e.id)); // [engEntry.id]
+console.log(entries.data.map((e: Memory) => e.id)); // [engEntry.id]
 
-const { error: financeEntriesErr } =
+const { response: financeEntriesRes } =
   await danaNaturaliEngine.memories.listMemories({
     query: { memory_store_id: financeMemoryStore.id },
   });
-console.log(financeEntriesErr?.status); // 403
+console.log(financeEntriesRes.status); // 403
 
 const { data: search } = await danaNaturaliEngine.knowledge.searchKnowledge({
   body: {
@@ -669,7 +675,7 @@ const { data: search } = await danaNaturaliEngine.knowledge.searchKnowledge({
 });
 // Only engEntry — financeEntry is excluded by its own tag, and the finance
 // store's memories by their store's.
-console.log(search.results.map((r) => r.memory_id));
+console.log(search.results.filter((r) => r.source_type === 'memory').map((r) => r.memory_id));
 ```
 
 </TabItem>
@@ -763,7 +769,7 @@ naturali-engine create-policy \
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const { error: typoErr } = await adminNaturaliEngine.policies.createPolicy({
+const { response: typoRes } = await adminNaturaliEngine.policies.createPolicy({
   body: {
     name: 'typo-condition-key',
     description: 'Rejected: ResourceTags is not a condition key',
@@ -783,7 +789,7 @@ const { error: typoErr } = await adminNaturaliEngine.policies.createPolicy({
   },
 });
 
-console.log(typoErr?.status); // 400
+console.log(typoRes.status); // 400
 ```
 
 </TabItem>

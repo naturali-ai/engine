@@ -704,7 +704,7 @@ const { data: run } = await adminNaturaliEngine.orchestrations.startOrchestratio
 
 console.log('Status:', run.status);
 console.log('Trace ID:', run.trace_id);
-console.log('Final poem:\n', run.output?.['return-poem']?.result);
+console.log('Final poem:\n', run.output?.['return-poem']);
 const RUN_ID = run.id;
 ```
 
@@ -789,7 +789,7 @@ const { data: runState } = await adminNaturaliEngine.orchestrations.getOrchestra
   path: { orchestration_run_id: RUN_ID },
 });
 console.log(JSON.stringify(runState.state, null, 2));
-console.log(runState.output?.['return-poem']?.result);
+console.log(runState.output?.['return-poem']);
 ```
 
 </TabItem>

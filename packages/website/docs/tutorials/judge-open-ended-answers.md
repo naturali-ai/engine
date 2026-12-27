@@ -395,6 +395,8 @@ naturali-engine get-eval-run-calibration --eval-id "$EVAL_ID" --eval-run-id "$RU
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type EvalResult } from '@naturali/engine-sdk';
+
 const { data: graded } = await adminNaturaliEngine.evaluations.listEvalResults({
   path: { eval_id: evaluation.id, eval_run_id: run.id },
 });
@@ -402,7 +404,8 @@ const { data: graded } = await adminNaturaliEngine.evaluations.listEvalResults({
 // Your own verdict per draft, in result order.
 const humanPassed = [true, false];
 
-for (const [index, result] of graded.data.entries()) {
+const results: EvalResult[] = graded.data;
+for (const [index, result] of results.entries()) {
   await adminNaturaliEngine.evaluations.labelEvalResult({
     path: {
       eval_id: evaluation.id,

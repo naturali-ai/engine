@@ -36,10 +36,9 @@ export NATURALI_ENGINE_BASE_URL=http://localhost:5047
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { createConfig, NaturaliEngineClient } from '@naturali/engine-sdk';
+import { NaturaliEngineClient } from '@naturali/engine-sdk';
 
-const config = createConfig({ baseUrl: 'http://localhost:5047', auth: '' });
-const adminNaturaliEngine = new NaturaliEngineClient(config);
+const adminNaturaliEngine = new NaturaliEngineClient({ baseUrl: 'http://localhost:5047' });
 ```
 
 </TabItem>
@@ -73,9 +72,10 @@ export NATURALI_ENGINE_TOKEN=$ADMIN_TOKEN
 const { data: session } = await adminNaturaliEngine.users.loginUser({
   body: { username: 'admin', password: 'Admin1234!' },
 });
-const authClient = new NaturaliEngineClient(
-  createConfig({ baseUrl: 'http://localhost:5047', auth: session.token })
-);
+const authClient = new NaturaliEngineClient({
+  baseUrl: 'http://localhost:5047',
+  token: session.token,
+});
 ```
 
 </TabItem>

@@ -227,22 +227,22 @@ printf '%s\n' "$GEN_2" | jq '{generation_id, trace_id, status}'
 
 ```ts
 await adminNaturaliEngine.sessions.addSessionMessage({
-  path: { agent_id: agent.id, session_id: session.id },
+  path: { session_id: session.id },
   body: { message: 'Explain what a generation is in one sentence.' },
 });
 
 const { data: gen1 } = await adminNaturaliEngine.sessions.generateSessionResponse({
-  path: { agent_id: agent.id, session_id: session.id },
+  path: { session_id: session.id },
   query: { wait: true },
 });
 
 await adminNaturaliEngine.sessions.addSessionMessage({
-  path: { agent_id: agent.id, session_id: session.id },
+  path: { session_id: session.id },
   body: { message: 'Now explain what a trace is in one sentence.' },
 });
 
 const { data: gen2 } = await adminNaturaliEngine.sessions.generateSessionResponse({
-  path: { agent_id: agent.id, session_id: session.id },
+  path: { session_id: session.id },
   query: { wait: true },
 });
 
@@ -309,13 +309,15 @@ naturali-engine list-conversation-messages \
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type ConversationMessageRecord } from '@naturali/engine-sdk';
+
 const { data: messagePage } =
   await adminNaturaliEngine.conversations.listConversationMessages({
     path: { conversation_id: session.conversation_id },
     query: { limit: 50 },
   });
 
-const timeline = messagePage.data.map((m) => ({
+const timeline = messagePage.data.map((m: ConversationMessageRecord) => ({
   position: m.position,
   role: m.role,
   content: m.content,
