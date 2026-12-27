@@ -225,7 +225,8 @@ export const totalListOrder = (args: {
 
 /**
  * The rows strictly after `values` in `order`. Sort keys are `NOT NULL`
- * columns, so the comparison needs no null placement.
+ * columns, so the comparison needs no null placement. The first key is bounded
+ * outside the `OR`, or an index is read from its start on every page.
  */
 const afterPosition = (args: {
   order: ListOrderItem[];
@@ -233,18 +234,13 @@ const afterPosition = (args: {
 }): ListWhere => {
   const [[column, direction], ...restOrder] = args.order;
   const [value, ...restValues] = args.values;
-  const beyond = { [column]: { [direction === 'ASC' ? Op.gt : Op.lt]: value } };
-  if (restOrder.length === 0) return beyond;
+  const [beyond, from] =
+    direction === 'ASC' ? [Op.gt, Op.gte] : [Op.lt, Op.lte];
+  const past = { [column]: { [beyond]: value } };
+  if (restOrder.length === 0) return past;
+  const rest = afterPosition({ order: restOrder, values: restValues });
   return {
-    [Op.or]: [
-      beyond,
-      {
-        [Op.and]: [
-          { [column]: value },
-          afterPosition({ order: restOrder, values: restValues }),
-        ],
-      },
-    ],
+    [Op.and]: [{ [column]: { [from]: value } }, { [Op.or]: [past, rest] }],
   };
 };
 

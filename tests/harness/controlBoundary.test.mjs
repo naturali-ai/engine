@@ -292,6 +292,7 @@ const PLUMBING = new Set([
   'lib/databaseTime',
   'lib/dbTransaction',
   'lib/idempotencyClaim',
+  'lib/modelIncludes',
   'lib/projectHold',
   'lib/uniqueViolation',
   'node:util',

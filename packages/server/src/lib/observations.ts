@@ -4,7 +4,13 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { notFound } from '../errors';
 import type { Transaction } from './dbTransaction';
-import { type Page, paginatedList } from './pagination';
+import { orderedHasMany } from './modelIncludes';
+import {
+  type ListOrderItem,
+  type ListWhere,
+  type Page,
+  paginatedList,
+} from './pagination';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
 import { timeRangeWhere } from './timeRange';
@@ -127,6 +133,50 @@ export const observationsForAudit = async (args: {
   );
 };
 
+const idOf = ({ id }: { id: string }): string => {
+  return id;
+};
+
+/** Past this many, reading each apart costs more than the project in order. */
+const MAX_STREAMS_APART = 64;
+
+/**
+ * The ids a page of these streams is among: the first `limit` of each, as no
+ * index orders the readings of several. `null` for too many streams.
+ */
+const firstOfEach = async (args: {
+  streams: ListWhere;
+  where: ListWhere | undefined;
+  order: ListOrderItem[];
+  limit: number;
+}): Promise<string[] | null> => {
+  const { streams, ...page } = args;
+  const attributes = ['id'];
+  const found = await db.ObservationStream.findAll({
+    where: streams,
+    attributes,
+    limit: MAX_STREAMS_APART + 1,
+  });
+  if (found.length > MAX_STREAMS_APART) return null;
+  const read = await db.ObservationStream.findAll({
+    where: { id: found.map(idOf) },
+    attributes,
+    include: [
+      {
+        ...orderedHasMany({
+          model: db.Observation,
+          as: 'observations',
+          attributes: ['id', 'streamId'],
+        }),
+        ...page,
+      },
+    ],
+  });
+  return read.flatMap(({ observations }) => {
+    return observations.map(idOf);
+  });
+};
+
 export const listObservations = async (args: {
   projectIds: ProjectScope;
   subject?: string;
@@ -146,21 +196,31 @@ export const listObservations = async (args: {
     ...(name === undefined ? {} : { name }),
     ...(observer === undefined ? {} : { observerIdentity: observer }),
   };
+  // Apart from `where`: with both, the planner may walk the project, not the stream.
+  const inProjects = projectScopeWhere({ projectIds });
   return paginatedList({
     limit: args.limit,
     cursor: args.cursor,
     filters: { projectIds, subject, name, revision, observer, from, to },
     where: {
-      ...projectScopeWhere({ projectIds }),
       ...(revision === undefined ? {} : { revision }),
       ...(recordedAt ? { recordedAt } : {}),
     },
     order: [['recordedAt', 'DESC']],
     model: db.Observation,
-    query: ({ where, limit, order }) => {
+    query: async ({ where, limit, order }) => {
+      const streams = { ...stream, ...inProjects };
+      const ids =
+        Object.keys(stream).length > 0
+          ? await firstOfEach({ streams, where, limit, order })
+          : null;
       return db.Observation.findAll({
-        where,
-        include: buildIncludes({ stream, projectIds }),
+        ...(ids
+          ? { where: { id: ids }, include: buildIncludes() }
+          : {
+              where: { ...where, ...inProjects },
+              include: buildIncludes({ stream, projectIds }),
+            }),
         order,
         limit,
       });

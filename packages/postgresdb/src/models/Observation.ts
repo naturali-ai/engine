@@ -31,6 +31,10 @@ import { Project } from './Project';
       fields: ['project_id', 'recorded_at', 'public_id'],
     },
     {
+      name: 'observations_stream_id_recorded_at_public_id_idx',
+      fields: ['stream_id', 'recorded_at', 'public_id'],
+    },
+    {
       name: 'observations_stream_id_stream_seq_unique',
       unique: true,
       fields: ['stream_id', 'stream_seq'],

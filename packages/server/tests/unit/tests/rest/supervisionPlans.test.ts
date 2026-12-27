@@ -3,6 +3,7 @@ import { findDue } from 'src/lib/supervisionDue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
+import { queriesOf, workOf } from '../../fixtures/queryPlans';
 import {
   conformanceKind,
   createServiceKey,
@@ -59,23 +60,6 @@ const heldIn = (projects: number) => {
   ANALYZE action_stops;`;
 };
 
-type PlanNode = { [key: string]: unknown; Plans?: PlanNode[] };
-
-/** The rows every node of the plan went through, those it left out included. */
-const workOf = (node: PlanNode): number => {
-  const rows = Object.entries(node).flatMap(([key, value]) => {
-    return /^(Actual Rows|Rows Removed by .*)$/.test(key)
-      ? [Number(value)]
-      : [];
-  });
-  const own = rows.reduce((sum, each) => {
-    return sum + each * Number(node['Actual Loops']);
-  }, 0);
-  return (node.Plans ?? []).reduce((sum, each) => {
-    return sum + workOf(each);
-  }, own);
-};
-
 /** One subject and name alone, observed by many, a hundred times each. */
 const CROWD = `
   SET LOCAL session_replication_role = replica;
@@ -124,17 +108,7 @@ describe('the plans of supervisions and observations', () => {
 
   /** The one query `during` runs that says `naming`. */
   const queryOf = async (naming: string, during: () => Promise<unknown>) => {
-    const executed: string[] = [];
-    const { logging } = db.sequelize.options;
-    db.sequelize.options.logging = (sql: string) => {
-      executed.push(sql.replace(/^Executing \([^)]*\): /, ''));
-    };
-    try {
-      await during();
-    } finally {
-      db.sequelize.options.logging = logging;
-    }
-    const queries = executed.filter((sql) => {
+    const queries = (await queriesOf(during)).filter((sql) => {
       return sql.includes(naming);
     });
     expect(queries).toHaveLength(1);
@@ -228,14 +202,8 @@ describe('the plans of supervisions and observations', () => {
       try {
         // The few stops are counted again long before the supervisions are.
         await db.sequelize.query(heldIn(projects), { transaction });
-        const [rows] = await db.sequelize.query(
-          `EXPLAIN (ANALYZE, FORMAT JSON) ${query}`,
-          { transaction }
-        );
-        const [{ 'QUERY PLAN': plans }] = rows as [
-          { 'QUERY PLAN': { Plan: PlanNode }[] },
-        ];
-        expect(workOf(plans[0].Plan)).toBeLessThan(50 * ROWS);
+        const work = await workOf({ query, transaction });
+        expect(work).toBeLessThan(50 * ROWS);
       } finally {
         await transaction.rollback();
       }
@@ -281,7 +249,7 @@ describe('the plans of supervisions and observations', () => {
   test('a filter of observations reads no stream of another project', async () => {
     const query = { subject: SUBJECT };
     const plan = await planOf(
-      'FROM "observations"',
+      '"ObservationStream"."subject" = ',
       list('/observations', query)
     );
     expect(plan).toMatch(
