@@ -70,16 +70,29 @@ export const wake = async (id: string) => {
   return wakeSupervision({ supervision: await loadSupervision(id) });
 };
 
-/** Puts its time in the past, where no trigger sees it. */
-export const makeDue = async (id: string): Promise<void> => {
+/** Changes the supervision, or all of them, where no trigger sees it. */
+export const setBehind = async (change: string, id?: string): Promise<void> => {
   await db.sequelize.transaction(async (transaction) => {
     await db.sequelize.query(
-      'SET LOCAL session_replication_role = replica;' +
-        ' UPDATE supervisions SET next_wake_at = created_at' +
-        ' WHERE public_id = :id',
-      { replacements: { id }, transaction }
+      `SET LOCAL session_replication_role = replica;
+       UPDATE supervisions SET ${change}
+        WHERE public_id = COALESCE(:id, public_id)`,
+      { replacements: { id: id ?? null }, transaction }
     );
   });
+};
+
+/** Puts its time in the past. */
+export const makeDue = (id: string): Promise<void> => {
+  return setBehind('next_wake_at = created_at', id);
+};
+
+/**
+ * Closes all, for the end of a test: one that acted comes due again a second
+ * later, in the middle of the next test.
+ */
+export const closeSupervisions = (): Promise<void> => {
+  return setBehind('closed_at = COALESCE(closed_at, now())');
 };
 
 /** Sends the clock now, whether or not it is time. */
