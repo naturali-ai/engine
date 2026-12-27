@@ -59,6 +59,10 @@ export type QueueItemError = {
   },
 })
 export class QueueItem extends Model {
+  /** Every event spends some. BIGINT reads back as a string. */
+  @Column({ type: DataType.BIGINT, primaryKey: true, autoIncrement: true })
+  declare id: string;
+
   @Column({ type: DataType.STRING(32), allowNull: false })
   declare publicId: string;
 

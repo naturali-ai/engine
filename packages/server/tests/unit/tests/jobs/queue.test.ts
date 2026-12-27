@@ -126,8 +126,8 @@ registerQueue({ ...consumer, queue: once, onFailed: lastHandler });
 registerQueue({ ...consumer, queue: unlimited });
 registerQueue({ ...consumer, queue: capped, onFailed: lastHandler });
 
-const rowOf = async (id: number | null) => {
-  return db.QueueItem.findByPk(id as number);
+const rowOf = async (id: string | null) => {
+  return db.QueueItem.findByPk(id as string);
 };
 
 const add = (
@@ -445,7 +445,7 @@ describe('a cap', () => {
 });
 
 describe('a renewal while the handler runs', () => {
-  const leaseOf = async (id: number | null) => {
+  const leaseOf = async (id: string | null) => {
     return (await rowOf(id))?.leaseExpiresAt?.getTime() ?? 0;
   };
 
@@ -811,6 +811,32 @@ describe('threads', () => {
     open.open();
     await Promise.all([first, second]);
     expect(numbers(await claim({}))).toEqual([1]);
+  });
+
+  test('ids past 32 bits are claimed in order and completed', async () => {
+    await db.sequelize.query(`SELECT setval('queue_items_id_seq', 2147483645)`);
+    const thread = 'past-32-bits';
+    await enqueueMany({
+      queue: repeating,
+      items: [1, 2, 3].map((n) => {
+        return { payload: { n }, thread };
+      }),
+    });
+
+    const claimed: Array<{ id: string; n: unknown }> = [];
+    for (let left = 3; left > 0; left -= 1) {
+      const [item, ...others] = await claim({});
+      expect(others).toEqual([]);
+      claimed.push({ id: item.id, n: item.payload.n });
+      expect(await completeItem({ item })).toBe(true);
+    }
+
+    expect(claimed).toEqual([
+      { id: '2147483646', n: 1 },
+      { id: '2147483647', n: 2 },
+      { id: '2147483648', n: 3 },
+    ]);
+    expect(await db.QueueItem.count({ where: { thread } })).toBe(0);
   });
 
   test('two workers run a thread in order, one item at a time', async () => {

@@ -3,7 +3,7 @@ import type { StoredError } from '../storedError';
 
 /** An item as its handler receives it. `payload` is stored data: validate it. */
 export type QueueItem = {
-  id: number;
+  id: string;
   publicId: string;
   group: string | null;
   thread: string | null;
