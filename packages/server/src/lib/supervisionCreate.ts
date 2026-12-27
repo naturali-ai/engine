@@ -69,33 +69,27 @@ const subjectOf = (args: {
   }
 };
 
+const assertSubject = (args: { subject: string; at: string }): void => {
+  const { subject, at } = args;
+  if (Array.from(subject).length <= MAX_SUBJECT_LENGTH) return;
+  const message = `a subject has at most ${MAX_SUBJECT_LENGTH} characters`;
+  refuseConfig([{ code: 'too_long', at, message }]);
+};
+
 /** The readings that wake the supervision. */
 const watchesOf = (args: { kind: Kind; config: JsonObject }): Watch[] => {
   const watches = new Map<string, Watch>();
-  for (const { observation } of args.kind.inputs) {
+  for (const [index, { observation }] of args.kind.inputs.entries()) {
     const subject = subjectOf({
       expression: observation.subject,
       config: args.config,
     });
+    if (subject === null) continue;
+    assertSubject({ subject, at: `/inputs/${index}/observation/subject` });
     const { name } = observation;
-    if (subject)
-      watches.set(JSON.stringify([subject, name]), { subject, name });
+    watches.set(JSON.stringify([subject, name]), { subject, name });
   }
   return [...watches.values()];
-};
-
-const assertSubjects = (subjects: string[]): void => {
-  const long = subjects.find((subject) => {
-    return Array.from(subject).length > MAX_SUBJECT_LENGTH;
-  });
-  if (long === undefined) return;
-  refuseConfig([
-    {
-      code: 'too_long',
-      at: '/subject',
-      message: `a subject has at most ${MAX_SUBJECT_LENGTH} characters`,
-    },
-  ]);
 };
 
 /** Two at the limit may both pass: it bounds a cost, and no rule reads it. */
@@ -231,13 +225,8 @@ export const createSupervision = async (
   const kindRow = await findKind({ projectId, key, version });
   const kind = decidableKind(kindRow);
   await acceptConfig({ kind, config, creator });
+  assertSubject({ subject: String(config.subject), at: '/subject' });
   const watches = watchesOf({ kind, config });
-  assertSubjects([
-    String(config.subject),
-    ...watches.map((watch) => {
-      return watch.subject;
-    }),
-  ]);
   try {
     const id = await writeInProject({
       projectId,

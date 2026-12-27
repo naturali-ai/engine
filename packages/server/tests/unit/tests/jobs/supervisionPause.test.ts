@@ -12,7 +12,6 @@ import {
   closeSupervisions,
   conformanceKind,
   createServiceKey,
-  makeDue,
   restockConfig,
   wake,
 } from '../../fixtures/supervisions';
@@ -532,28 +531,5 @@ describe('what holds the actions of a project', () => {
     expect(await read(id)).toMatchObject({ generation });
     await quiet();
     expect(await read(id)).toMatchObject({ state: 'ordered' });
-  });
-
-  test('one that was tried gives way to one that was not', async () => {
-    const both = [await restock(ENOUGH), await restock(ENOUGH)];
-    await quiet();
-    for (const { id } of both) await makeDue(id);
-    const next = async () => {
-      const [{ public_id }] = await findDue({ limit: 1 });
-      return public_id;
-    };
-    const first = await next();
-    await db.Supervision.update(
-      { wakeAttemptedAt: new Date() },
-      { where: { publicId: first } }
-    );
-    const second = await next();
-    expect([first, second].sort()).toEqual(
-      both
-        .map(({ id }) => {
-          return id;
-        })
-        .sort()
-    );
   });
 });

@@ -892,9 +892,9 @@ describe('the clock of supervisions', () => {
       );
       expect(await dueOf(id)).toBeDefined();
       await quiet();
-      expect(Object.keys((await rowOf(id)).seenByClock as object)).toHaveLength(
-        2048
-      );
+      const { seenByClock } = await rowOf(id);
+      expect(Object.keys(seenByClock as object)).toHaveLength(2048);
+      expect((await causesOf(id)).at(-1)).toHaveProperty('streams.length', 16);
       await level(subject, 1);
       await quiet();
       expect(await read(id)).toMatchObject({ state: 'ordered' });

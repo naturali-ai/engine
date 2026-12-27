@@ -131,20 +131,62 @@ describe('the format of a kind', () => {
     const content = conformanceKind('restock');
     await post('/supervision-kinds', { project_id: projectId, content });
     const { body: made } = await create('restock');
-    const input = { outcome: 'done', note: 5 };
-    const { status, body } = await post(`/supervisions/${made.id}/preview`, {
-      event: { type: 'settle', input },
-    });
-    expect({ status, problems: body.error.meta.problems }).toEqual({
-      status: 400,
-      problems: [
+    for (const [event, path] of [
+      [{ type: 'none' }, '/event'],
+      [
+        { type: 'settle', input: { outcome: 'done', note: 5 } },
+        '/event/input/note',
+      ],
+    ]) {
+      const answer = await post(`/supervisions/${made.id}/preview`, { event });
+      const { status, body } = answer;
+      expect({ status, problems: body.error.meta.problems }).toEqual({
+        status: 400,
+        problems: [{ code: 'BAD_VALUE', path, message: expect.any(String) }],
+      });
+    }
+  });
+
+  test('a subject too long is named where it is read, and an empty one is not read', async () => {
+    const restock = conformanceKind('restock');
+    const [level] = restock.inputs as JsonObject[];
+    const observation = { subject: { var: 'config.twin' }, name: 'level' };
+    const config = restock.config as { properties: JsonObject };
+    const properties = { ...config.properties, twin: { type: 'string' } };
+    const content = {
+      ...restock,
+      key: 'restock-twin',
+      inputs: [level, { ...level, name: 'twin', observation }],
+      config: { ...config, properties },
+    };
+    await post('/supervision-kinds', { project_id: projectId, content });
+    const long = 'x'.repeat(513);
+    for (const [changes, path] of [
+      [{ subject: long, twin: long }, '/subject'],
+      [{ twin: long }, '/inputs/1/observation/subject'],
+    ] as const) {
+      const { status, body } = await create('restock-twin', changes);
+      expect({ status, problems: body.error.meta.problems }).toEqual({
+        status: 422,
+        problems: [{ code: 'TOO_LONG', path, message: expect.any(String) }],
+      });
+    }
+
+    const { body: made } = await create('restock-twin', { twin: '' });
+    const watches = await db.SupervisionWatch.findAll({
+      include: [
         {
-          code: 'BAD_VALUE',
-          path: '/event/input/note',
-          message: expect.any(String),
+          model: db.Supervision,
+          as: 'supervision',
+          where: { publicId: made.id },
         },
       ],
     });
+    expect(
+      watches.map(({ subject }) => {
+        return subject;
+      })
+    ).toEqual([made.subject]);
   });
 
   test.each([
