@@ -10,6 +10,7 @@ import { emptyPage, type Page, paginatedList } from './pagination';
 import { projectScopeWhere } from './projectScope';
 import { makeResourceAccessor } from './resourceAccessor';
 import { rowSrn } from './srnNames';
+import { USAGE_THRESHOLD_TYPE } from './srnRegistry';
 
 const log = createDebug('naturali-engine:usage:thresholds');
 
@@ -73,7 +74,7 @@ const mapThreshold = (
 ): PersistedUsageThreshold => {
   return {
     id: threshold.publicId,
-    srn: rowSrn({ type: 'usage_threshold', row: threshold }),
+    srn: rowSrn({ type: USAGE_THRESHOLD_TYPE, row: threshold }),
     project_id: threshold.project?.publicId ?? '',
     metric: threshold.metric,
     window: threshold.window,
@@ -354,7 +355,7 @@ const emitThresholdCrossed = (args: {
     type: USAGE_THRESHOLD_CROSSED_EVENT,
     projectId: args.projectId,
     projectPublicId: record.project_id,
-    resourceType: 'usage_threshold',
+    resourceType: USAGE_THRESHOLD_TYPE,
     resourceId: record.id,
     data: { ...record, observed_value: args.observedValue },
     timestamp: args.now.toISOString(),

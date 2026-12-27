@@ -30,7 +30,7 @@ import {
 } from '../../fixtures/bootstrap';
 import { pollUntil } from '../../fixtures/poll';
 import { userAuthority } from '../../fixtures/workAuthority';
-import { authenticatedTestClient, testClient } from '../../testClient';
+import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 const TURN = {
   steps: [],
@@ -2465,6 +2465,94 @@ describe('Usage', () => {
         );
         expect(res.status).toBe(404);
         expect(res.body.error.code).toBe('RESOURCE_NOT_FOUND');
+      });
+
+      describe('authorized on the usage_threshold type', () => {
+        const THRESHOLD_ACTIONS = [
+          'usage:ListThresholds',
+          'usage:ManageThresholds',
+        ];
+
+        // A user whose only grant names `resource`, so a refusal is the
+        // resource check rather than a missing action.
+        const principalOn = async (args: {
+          username: string;
+          resource: string;
+        }): Promise<string> => {
+          const password = `${args.username}Pass1`;
+          const user = await authenticatedTestClient(adminToken)
+            .post('/api/v1/users')
+            .send({ username: args.username, password });
+          const policy = await authenticatedTestClient(adminToken)
+            .post('/api/v1/policies')
+            .send({
+              document: {
+                statement: [
+                  {
+                    effect: 'Allow',
+                    action: THRESHOLD_ACTIONS,
+                    resource: [args.resource],
+                  },
+                ],
+              },
+            });
+          expect(policy.status).toBe(201);
+          await authenticatedTestClient(adminToken)
+            .put(`/api/v1/users/${user.body.id}/policies`)
+            .send({ policy_ids: [policy.body.id] });
+          return loginAs(args.username, password);
+        };
+
+        const listAndCreate = async (token: string) => {
+          const list = await authenticatedTestClient(token)
+            .get('/api/v1/usage/thresholds')
+            .query({ project_id: projectId });
+          const create = await authenticatedTestClient(token)
+            .post('/api/v1/usage/thresholds')
+            .send({
+              project_id: projectId,
+              metric: 'tokens',
+              window: 'rolling_24h',
+              threshold: 5,
+            });
+          return { list: list.status, create: create.status };
+        };
+
+        test('a policy on the usage_threshold collection allows list and create', async () => {
+          const token = await principalOn({
+            username: 'usagethresholdcollection',
+            resource: `srn:project/${projectId}/usage_threshold`,
+          });
+
+          expect(await listAndCreate(token)).toEqual({
+            list: 200,
+            create: 201,
+          });
+        });
+
+        test('a policy on usage alone allows neither list nor create', async () => {
+          const token = await principalOn({
+            username: 'usagethresholdsingleton',
+            resource: `srn:project/${projectId}/usage`,
+          });
+
+          expect(await listAndCreate(token)).toEqual({
+            list: 403,
+            create: 403,
+          });
+        });
+
+        test('iam/check answers the threshold actions on a threshold', async () => {
+          const res = await authenticatedTestClient(userToken)
+            .post('/api/v1/iam/check')
+            .send({
+              action: 'usage:ManageThresholds',
+              resource: `srn:project/${projectId}/usage_threshold/uthr_checked01`,
+            });
+
+          expect(res.status).toBe(200);
+          expect(res.body.allowed).toBe(true);
+        });
       });
 
       test('rejects an invalid metric', async () => {

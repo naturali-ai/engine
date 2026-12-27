@@ -543,7 +543,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: usage:ListThresholds
-      x-iam-resource-type: usage
+      x-iam-resource-type: usage_threshold
       parameters:
         - name: project_id
           in: query
@@ -602,7 +602,7 @@ paths:
         - UNAUTHORIZED
         - VALIDATION_FAILED
       x-iam-action: usage:ManageThresholds
-      x-iam-resource-type: usage
+      x-iam-resource-type: usage_threshold
       requestBody:
         required: true
         content:
@@ -665,7 +665,7 @@ paths:
         - TOOL_NOT_FOUND
         - UNAUTHORIZED
       x-iam-action: usage:ManageThresholds
-      x-iam-resource-type: usage
+      x-iam-resource-type: usage_threshold
       parameters:
         - name: threshold_id
           in: path

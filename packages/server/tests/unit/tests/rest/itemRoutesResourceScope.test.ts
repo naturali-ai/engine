@@ -542,6 +542,7 @@ describe('a policy scoped to one resource does not reach its siblings', () => {
 
   describe('usage thresholds', () => {
     let scopedToken: string;
+    let usageScopedToken: string;
     let allowedId: string;
     let otherId: string;
 
@@ -563,8 +564,20 @@ describe('a policy scoped to one resource does not reach its siblings', () => {
       otherId = await createThreshold(200);
       scopedToken = await scopedPrincipal({
         username: 'itemscopeusage',
+        resources: [`srn:project/${projectId}/usage_threshold/${allowedId}`],
+      });
+      usageScopedToken = await scopedPrincipal({
+        username: 'itemscopeusagesingleton',
         resources: [`srn:project/${projectId}/usage/${allowedId}`],
       });
+    });
+
+    test('DELETE refuses a policy naming the threshold under usage', async () => {
+      const response = await authenticatedTestClient(usageScopedToken).delete(
+        `/api/v1/usage/thresholds/${allowedId}`
+      );
+
+      expect(response.status).toBe(403);
     });
 
     test('DELETE refuses a sibling threshold', async () => {

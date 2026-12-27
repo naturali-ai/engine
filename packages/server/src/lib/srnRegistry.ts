@@ -59,6 +59,12 @@ const groupActions = (...operations: string[]): string[] => {
   });
 };
 
+/**
+ * A usage threshold's type, in its record, its authorization and its events.
+ * The entry below spells it out because the harness reads the keys as text.
+ */
+export const USAGE_THRESHOLD_TYPE = 'usage_threshold';
+
 /** Every type the engine defines. */
 export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
   user: def(TOP),
@@ -156,7 +162,7 @@ export const BUILT_IN_SRN_TYPES: Readonly<Record<string, SrnTypeDefinition>> = {
   actor_spend_binding: flat('actor-spend-bindings'),
   trace: flat('traces'),
   trigger: flat('triggers'),
-  usage_threshold: def(PROJECT),
+  usage_threshold: flat('usage'),
   webhook: flat('webhooks'),
   workflow: flat('workflows', { tagged: true }),
   actor: flat('actors', { tagged: true }),

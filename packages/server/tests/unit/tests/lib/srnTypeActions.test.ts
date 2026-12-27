@@ -14,6 +14,7 @@ import {
   listModuleCheckedTypes,
   MODULES_CHECKED_OFF_PROJECT,
   organizationPlacementError,
+  USAGE_THRESHOLD_TYPE,
   WHOLE_ROOT,
 } from 'src/lib/srnRegistry';
 import { carriedActionsOfTool } from 'src/lib/toolCarriedActions';
@@ -62,14 +63,24 @@ const routeSources = (): Array<{ file: string; lines: string[] }> => {
     });
 };
 
-/** `resourceType: 'x'`, or the `type` of a name built with `projectSrn`. */
+/** The registry's named types, e.g. `USAGE_THRESHOLD_TYPE`. */
+const NAMED_TYPES = new Map<string, string>([
+  ['USAGE_THRESHOLD_TYPE', USAGE_THRESHOLD_TYPE],
+]);
+
+/**
+ * `resourceType: 'x'` or a registry type constant, or the `type` of a name
+ * built with `projectSrn`.
+ */
 const literalTypes = (text: string): string[] => {
   return [
     ...text.matchAll(
-      /(?:resourceType|projectSrn\(\{[^}]{0,80}?\btype): '([A-Za-z_]+)'(?! \|)/g
+      /(?:resourceType|projectSrn\(\{[^}]{0,80}?\btype): (?:'([A-Za-z_]+)'(?! \|)|([A-Z_]+_TYPE)\b)/g
     ),
   ].map((match) => {
-    return match[1];
+    const type = match[1] ?? NAMED_TYPES.get(match[2]);
+    if (type === undefined) throw new Error(`unknown type ${match[2]}`);
+    return type;
   });
 };
 
@@ -138,6 +149,11 @@ const UNCHECKED_OPERATIONS = new Map([
   [
     'createCallerContextToken',
     'gated on an unrestricted credential (requireAdmin), no policy check',
+  ],
+  ['getPriceBook', 'readable by any authenticated caller, no policy check'],
+  [
+    'upsertPriceBook',
+    'gated on an unrestricted credential (requireAdmin) on srn:price_book/default',
   ],
 ]);
 

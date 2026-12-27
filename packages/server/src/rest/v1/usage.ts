@@ -5,6 +5,7 @@ import { callerDenied } from 'src/lib/authorizationDenial';
 import { readsShowing } from 'src/lib/permissionCatalog';
 import { listPrices, upsertPrices } from 'src/lib/priceBook';
 import { priceBookSrn, projectSrn } from 'src/lib/srnNames';
+import { USAGE_THRESHOLD_TYPE } from 'src/lib/srnRegistry';
 import type { UsageNarrowings } from 'src/lib/usage';
 import {
   aggregateUsage,
@@ -39,7 +40,7 @@ export const usageRouter = new Router<Context>();
  */
 const thresholdAccess = makeItemRouteAuthorizer({
   findScope: thresholds.findScope,
-  resourceType: 'usage',
+  resourceType: USAGE_THRESHOLD_TYPE,
   shownBy: readsShowing({ module: 'usage', noun: 'Threshold' }),
   param: 'threshold_id',
   label: 'Usage threshold',
@@ -190,7 +191,7 @@ usageRouter.get('/usage/thresholds', async (ctx: Context) => {
   const { projectIds } = await resolveListScope({
     ctx,
     action: 'usage:ListThresholds',
-    resourceType: 'usage',
+    resourceType: USAGE_THRESHOLD_TYPE,
     projectSelector: 'optional',
   });
 
@@ -221,7 +222,7 @@ usageRouter.post('/usage/thresholds', async (ctx: Context) => {
     ctx,
     projectPublicId: body.project_id,
     action: 'usage:ManageThresholds',
-    resourceType: 'usage',
+    resourceType: USAGE_THRESHOLD_TYPE,
   });
   if (
     body.metric === undefined ||
@@ -268,7 +269,7 @@ usageRouter.delete('/usage/thresholds/:threshold_id', async (ctx: Context) => {
       projectPublicId: threshold.project_id,
       resourceSrn: projectSrn({
         projectId: threshold.project_id,
-        type: 'usage',
+        type: USAGE_THRESHOLD_TYPE,
         id: threshold.id,
       }),
       resourcePublicId: threshold.id,
