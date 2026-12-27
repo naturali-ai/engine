@@ -21,6 +21,8 @@ of a kind: without the two it refuses only the malformed parts it reaches.
   without a named key is an error, and so is an empty list of keys, by which every
   item would be the same.
 - Order compares two numbers or two times written `YYYY-MM-DDTHH:MM:SS.sssZ`.
+- Whoever parses the JSON rounds an integer over 2^53 before the core reads it, so
+  two become one. Write such an id as text.
 - `if`, `and` and `or` stop at the answer and accept only booleans.
 - `in` searches a list, never a text.
 - `filter` names the current item `item`; the rest of the scope stays readable in
@@ -190,7 +192,15 @@ What a `var` may read depends on where it is:
 | A row of a handler                                                            | `config`, `memory`, `generation`, `now`, `inputs`, `event` |
 
 `event` has `type`, `input` and `principal`, and that has `type`, `id`, `kind`, `identity` and
-`acts_for`.
+`acts_for`. `type` and `id` say what sent it, and `identity` who is behind it. Count
+people by `identity`: by the whole `principal`, one person with two credentials counts twice.
+
+`memory` has what the kind declares and three keys of the core: `state`, `entered_at` and
+`open_action`, the generation of the open action, or 0.
+
+A rule sees only what a reading lists. If a report names the indicators that got worse, one
+that it does not measure passes as good: let it name what it measured, and compare that with
+what the config requires.
 
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
 Only a provisioner sends `close`, and nobody sends a clock. The host takes
@@ -245,6 +255,10 @@ first of these that answers:
 4. the first row that is true. Under a `stop`, a row with an `action` gives `HELD`
    and changes nothing. The entries of its `action`, and then of its `set`, are
    evaluated in the order of the canonical JSON: the first to fail is the reason.
+
+So a `timeout` hides what only a row would have seen at that event. Where a deadline means
+success, let a row of the `confirm` look for the bad reading. It ends an open action like
+any other proof, with the `effect` `confirms`.
 
 **Inputs.** The core checks each candidate against the query and the role again.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
@@ -326,7 +340,9 @@ clear. Its `decision` tells a host all that follows, without the kind. Only `HEL
 a person, or `keeps` things as they were, as evidence does with no action open.
 `action_until` is until when the action decided here may be done, and `null` where none is. `digest` covers it all and `prev` is the digest before, or the genesis, so
 erasing a content and its salt leaves the chain whole. The config is the one content that
-cannot be erased: an audit opens the supervision from it. The host never lets a
+cannot be erased, nor changed: an audit opens the supervision from it. To give a role to
+another, close the supervision and open a new one. Nor can an id be erased, of a supervision,
+a stream, an observation or a stop: let none say who somebody is. The host never lets a
 caller write `cause`, which is in the clear.
 
 ## Host obligations
@@ -402,9 +418,10 @@ version refuses its kind or config, and 3 if the chain holds but something was e
 
 ## Digests
 
-`digest(value)` is the SHA-256 of the canonical JSON, for what names nobody.
-`commit({ value, salt })` puts 16 random bytes first, for what a person wrote or
-is: without the salt, a value with few possibilities is found by trying each.
+`digest(value)` is `sha256:` and the SHA-256 of the canonical JSON, in hexadecimal, for what
+names nobody. `commit({ value, salt })` is `sha256s:` and the same with 16 random bytes
+first, for what a person wrote or is: without the salt, a value with few possibilities is
+found by trying each.
 `commitObservation` commits an observation, and `commitPrincipal` who sent or observed.
 The first record of a supervision follows the `digest` of its opening, an object with
 `supervision_id`, `kind_digest`, `evaluator`, `config_commitment`, `creator` (`kind` and

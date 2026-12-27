@@ -837,6 +837,12 @@ describe('what the host owes', () => {
     ).toHaveLength(problems);
   });
 
+  test('refuses the input of an event that takes none, as a whole', () => {
+    const asked = { kind: restock, id: null, type: 'tick' };
+    expect(eventProblems({ ...asked, input: null })).toEqual([]);
+    expect(eventProblems({ ...asked, input: {} })).toMatchObject([{ at: '' }]);
+  });
+
   test('reads no event for a kind of another evaluator', () => {
     const kind = Object.assign({}, restock, { evaluator: 'control/9' });
     expect(() => {

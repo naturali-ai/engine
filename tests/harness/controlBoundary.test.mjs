@@ -33,12 +33,21 @@ const specifierOf = (node) => {
   return node.moduleSpecifier ?? node.moduleReference?.expression;
 };
 
-/** Every module a source names, as TypeScript reads it: JSX and JSDoc too. */
+/**
+ * Every module a source names, as TypeScript reads it: JSX and JSDoc too. One
+ * that it computes is named so, which no list allows.
+ */
 const specifiersOf = ({ file, source }) => {
   const found = [];
   const visit = (node) => {
     const named = specifierOf(node);
-    if (named && ts.isStringLiteralLikeNode(named)) found.push(named.text);
+    if (named) {
+      found.push(
+        ts.isStringLiteralLikeNode(named)
+          ? named.text
+          : `computed: ${named.getText()}`
+      );
+    }
     node.forEachChild(visit);
     for (const doc of node.jsDoc ?? []) visit(doc);
   };
@@ -157,6 +166,7 @@ describe('control core', () => {
         '@naturali/engine-postgresdb',
         'dotenv',
         'node:net',
+        'computed: name',
         '../../server/src/db',
         'node:crypto',
         'Date',
@@ -266,47 +276,53 @@ const SUPERVISION =
   /^(?:lib|rest\/v1)\/(?:supervision|observation|actionStop)\w*$/;
 
 /**
- * What they may take besides each other: a supervision only decides, so a module
- * that starts work or asks a model is never added here.
+ * What they take besides each other, by what for. A supervision only decides, so
+ * a module that starts work or asks a model is never added here.
  */
 const PLUMBING = new Set([
+  // What decides, and the salts of its records.
   '@naturali/control',
+  'node:crypto',
+  // The tables, their locks, and one transaction for each write.
   '@naturali/engine-postgresdb',
-  '@ttoss/http-server',
   '@ttoss/postgresdb',
-  'Context',
   'db',
-  'debug',
-  'errors',
   'lib/advisoryLocks',
   'lib/databaseErrorCode',
   'lib/databaseTime',
   'lib/dbTransaction',
-  'lib/eventBus',
   'lib/idempotencyClaim',
-  'lib/identifiedPrincipal',
-  'lib/jsonLogicTime',
-  'lib/loggableError',
   'lib/modelIncludes',
-  'lib/pagination',
   'lib/projectHold',
-  'lib/projectScope',
-  'lib/scheduler',
-  'lib/srnNames',
-  'lib/timeRange',
-  'lib/turns',
   'lib/uniqueViolation',
-  'lib/validationProblems',
-  'lib/withTimeout',
-  'node:crypto',
   'node:util',
+  // What the clock runs on. It takes any function and knows no kind of work.
+  'lib/scheduler',
+  'lib/turns',
+  'lib/withTimeout',
+  // Saying what was decided or observed. Whoever subscribes starts the work.
+  'lib/eventBus',
+  // Refusals and logs.
+  'debug',
+  'errors',
+  'lib/loggableError',
+  'lib/validationProblems',
+  // Who asks, and what they reach.
+  'Context',
+  'lib/identifiedPrincipal',
+  'lib/projectScope',
+  'lib/srnNames',
   'rest/v1/helpers',
+  'rest/v1/resourceAccess',
+  // Reading a request and writing its answer.
+  '@ttoss/http-server',
+  'lib/jsonLogicTime',
+  'lib/pagination',
+  'lib/timeRange',
   'rest/v1/idempotencyKey',
-  'rest/v1/ledgers',
   'rest/v1/listScope',
   'rest/v1/ndjsonResponse',
   'rest/v1/queryParams',
-  'rest/v1/resourceAccess',
 ]);
 
 /** Who serves the routes, and who starts and stops the clock. */
@@ -355,6 +371,7 @@ describe('supervisions in the server', () => {
         import { generateText } from 'ai';
         import { openai } from '@ai-sdk/openai';
         import { modelOf } from './modelRoutes';
+        await import(debug);
       `,
     });
     assert.deepEqual(among({ names, pattern: SUPERVISION }), [
@@ -371,6 +388,7 @@ describe('supervisions in the server', () => {
       'ai',
       '@ai-sdk/openai',
       'lib/modelRoutes',
+      'computed: debug',
     ]);
   });
 
@@ -392,6 +410,13 @@ describe('supervisions in the server', () => {
     for (const { entry, names } of own) {
       assert.deepEqual(beyond(names), [], entry);
     }
+    const taken = new Set(
+      own.flatMap(({ names }) => {
+        return names;
+      })
+    );
+    // One that nobody takes would let its next user in unseen.
+    assert.deepEqual([...PLUMBING.difference(taken)], []);
   });
 });
 

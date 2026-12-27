@@ -172,6 +172,29 @@ describe('validateKind', () => {
     });
   });
 
+  test('with no default, every state handles every event', () => {
+    const kind = change({ kind: 'restock', remove: ['/machine/default'] });
+    expect(found(kind)).toContainEqual({
+      code: 'handler_missing',
+      at: '/machine/states/normal/on/settle',
+    });
+  });
+
+  test('a clock handler that says nothing of its evidence is no handler', () => {
+    const at = '/machine/states/normal/on/tick';
+    const kind = change({
+      kind: 'restock',
+      remove: [`${at}/needs`, `${at}/on_missing`],
+    });
+    expect(found(kind)).toEqual([{ code: 'needs_missing', at }]);
+  });
+
+  test('a revision that reads no path is refused, and never thrown', () => {
+    const at = '/inputs/0/observation/revision';
+    const kind = change({ kind: 'restock', set: { [at]: { var: 1 } } });
+    expect(found(kind)).toEqual([{ code: 'bad_path', at }]);
+  });
+
   test('a kind with no inputs names no needs', () => {
     const states = '/machine/states';
     accepted(
@@ -562,9 +585,12 @@ describe('validateKind', () => {
     const kind = change({
       kind: 'restock',
       set: { '/events/tick': { class: 'actor' } },
-      remove: ['blind', 'ordered'].map((state) => {
-        return `/machine/states/${state}/timeout`;
-      }),
+      remove: ['blind', 'ordered', 'review_overdue', 'review_silent'].flatMap(
+        (name) => {
+          const state = `/machine/states/${name}`;
+          return [`${state}/timeout`, `${state}/confirm`];
+        }
+      ),
     });
     expect(found(kind)).toContainEqual({ code: 'bad_clock', at: '/events' });
   });
@@ -821,7 +847,9 @@ describe('validateConfig', () => {
     );
     expect(
       validateConfig({ kind, config: RESTOCK_CONFIG }).problems
-    ).toMatchObject([{ code: 'invariant_violated' }]);
+    ).toMatchObject([
+      { code: 'invariant_violated', message: expect.stringMatching(/\w/) },
+    ]);
   });
 
   test('accepts exactly 64 KiB', () => {

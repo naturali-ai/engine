@@ -1,4 +1,6 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import type { JsonObject, Kind } from '@naturali/control';
@@ -118,4 +120,25 @@ export const createServiceKey = async (args: {
     service,
   });
   return res.body;
+};
+
+const AUDIT_CLI = path.join(__dirname, '../../../../control/dist/audit.mjs');
+
+type Verdict = { code: number | string | undefined; said: string };
+
+/** The verdict of the audit that ships with the kernel, on a file alone. */
+export const auditOutside = async (text: string): Promise<Verdict> => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'supervision-'));
+  const file = path.join(dir, 'supervision.ndjson');
+  await fs.promises.writeFile(file, text);
+  try {
+    return await new Promise((resolve) => {
+      execFile(process.execPath, [AUDIT_CLI, file], (error, out, err) => {
+        const said = (out || err).trim().replace(file, 'it');
+        resolve({ code: error?.code ?? 0, said });
+      });
+    });
+  } finally {
+    await fs.promises.rm(dir, { recursive: true });
+  }
 };

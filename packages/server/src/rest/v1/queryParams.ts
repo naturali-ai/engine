@@ -128,3 +128,16 @@ export const parseDateQuery = (args: {
   }
   return date;
 };
+
+export const oneQueryValue = (
+  ctx: Context,
+  name: string
+): string | undefined => {
+  const value = ctx.query[name];
+  if (Array.isArray(value)) {
+    throw new DomainError('VALIDATION_FAILED', `${name} must be one value.`, {
+      field: name,
+    });
+  }
+  return value;
+};
