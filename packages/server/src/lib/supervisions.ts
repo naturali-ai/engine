@@ -7,6 +7,7 @@ import { notFound } from '../errors';
 import { type Page, paginatedList } from './pagination';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
+import { IS_DUE } from './supervisionDue';
 
 const log = createDebug('naturali-engine:supervisions');
 
@@ -24,23 +25,33 @@ const includes = (args: { withContent: boolean }) => {
 };
 
 /**
- * The last action may still be done: the project is not paused, and has no stop
- * its decision did not see. Counted, so no clock says which came first. `IS NOT
- * NULL` spares counting for each supervision without an action.
+ * The last action is open and within its deadline. `IS NOT NULL` spares asking
+ * what holds each supervision without an action.
  */
-const IS_PENDING = `("Supervision"."action_until" IS NOT NULL
-  AND "Supervision"."action_until" > statement_timestamp()
-  AND NOT EXISTS (
-    SELECT FROM projects paused
-     WHERE paused.id = "Supervision"."project_id"
-       AND paused.paused_at IS NOT NULL)
-  AND (
+const IS_IN_TIME = `("Supervision"."action_until" IS NOT NULL
+  AND "Supervision"."action_until" > statement_timestamp())`;
+
+/**
+ * The project has no stop that the decision of the last action did not see.
+ * Counted, so no clock says which came first.
+ */
+const IS_UNSTOPPED = `((
     SELECT count(*) FROM action_stops stop
      WHERE stop.project_id = "Supervision"."project_id"
   ) = (
     SELECT stops_seen FROM supervision_records
      WHERE supervision_id = "Supervision"."id"
        AND generation = "Supervision"."last_action_generation"))`;
+
+const IS_FREE = `(NOT EXISTS (
+    SELECT FROM projects paused
+     WHERE paused.id = "Supervision"."project_id"
+       AND paused.paused_at IS NOT NULL)
+  AND ${IS_UNSTOPPED})`;
+
+/** Of an action in time, one of the two holds, and never both. */
+const IS_PENDING = `(${IS_IN_TIME} AND ${IS_FREE})`;
+const IS_SUSPENDED = `(${IS_IN_TIME} AND ${IS_FREE} IS NOT TRUE)`;
 
 /** A review is said before what keeps the clock from deciding. */
 const CALLED_BY = `COALESCE("Supervision"."review_generation",
@@ -55,9 +66,18 @@ const recordAt = (generation: string, shape: string): string => {
              AND generation = ${generation}`;
 };
 
+const LAST_ACTION = `'generation', generation, 'action', action`;
+
 const ACTION = `CASE WHEN ${IS_PENDING} THEN (${recordAt(
   '"Supervision"."last_action_generation"',
-  `'generation', generation, 'action', action`
+  LAST_ACTION
+)}) END`;
+
+/** The stop is said before the pause: no resume ends it. */
+const SUSPENDED = `CASE WHEN ${IS_SUSPENDED} THEN (${recordAt(
+  '"Supervision"."last_action_generation"',
+  `${LAST_ACTION}, 'reason',
+   CASE WHEN ${IS_UNSTOPPED} THEN 'paused' ELSE 'stopped' END`
 )}) END`;
 
 const PERSON = `(${recordAt(
@@ -69,16 +89,21 @@ const PERSON = `(${recordAt(
 const attributes = {
   include: [
     [Sequelize.literal(ACTION), 'pendingAction'],
+    [Sequelize.literal(SUSPENDED), 'suspendedAction'],
     [Sequelize.literal(PERSON), 'needsPerson'],
   ] as [ReturnType<typeof Sequelize.literal>, string][],
 };
 
 type PendingAction = { generation: number; action: JsonObject };
+type SuspendedAction = PendingAction & { reason: 'stopped' | 'paused' };
 type NeedsPerson = { reason: string; since: string };
 
-const pendingActionOf = (row: SupervisionRow) => {
-  const pending = row.get('pendingAction') as PendingAction | null;
-  return pending && { ...pending, until: row.actionUntil as Date };
+const withUntil = <T extends PendingAction>(args: {
+  row: SupervisionRow;
+  action: T | null;
+}) => {
+  const { row, action } = args;
+  return action && { ...action, until: row.actionUntil as Date };
 };
 
 const mapSupervision = (row: SupervisionRow) => {
@@ -100,7 +125,14 @@ const mapSupervision = (row: SupervisionRow) => {
     state,
     status: row.status,
     open_action: open_action === 0 ? null : open_action,
-    pending_action: pendingActionOf(row),
+    pending_action: withUntil({
+      row,
+      action: row.get('pendingAction') as PendingAction | null,
+    }),
+    suspended_action: withUntil({
+      row,
+      action: row.get('suspendedAction') as SuspendedAction | null,
+    }),
     needs_person: row.get('needsPerson') as NeedsPerson | null,
     memory: row.memory,
     head: row.head,
@@ -154,24 +186,28 @@ export const listSupervisions = async (args: {
   kind?: string;
   subject?: string;
   pendingAction?: boolean;
+  suspendedAction?: boolean;
   needsPerson?: boolean;
+  due?: boolean;
   limit?: number;
   cursor?: string;
 }): Promise<Page<MappedSupervision>> => {
-  const { projectIds, kind, subject, limit, cursor } = args;
-  const { pendingAction, needsPerson } = args;
+  const { limit, cursor, ...filters } = args;
+  const { projectIds, kind, subject } = filters;
   log('listSupervisions: projects=%o', projectIds);
   return paginatedList({
     limit,
     cursor,
-    filters: { projectIds, kind, subject, pendingAction, needsPerson },
+    filters,
     where: {
       ...projectScopeWhere({ projectIds }),
       ...(kind === undefined ? {} : { kindKey: kind }),
       ...(subject === undefined ? {} : { subject }),
       [Op.and]: [
-        ...isOrNot(IS_PENDING, pendingAction),
-        ...isOrNot(NEEDS_PERSON, needsPerson),
+        ...isOrNot(IS_PENDING, filters.pendingAction),
+        ...isOrNot(IS_SUSPENDED, filters.suspendedAction),
+        ...isOrNot(NEEDS_PERSON, filters.needsPerson),
+        ...isOrNot(IS_DUE, filters.due),
       ],
     },
     order: [['createdAt', 'DESC']],

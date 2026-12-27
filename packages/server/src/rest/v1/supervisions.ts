@@ -141,7 +141,9 @@ supervisionsRouter.get('/supervisions', async (ctx: Context) => {
     kind: oneQueryValue(ctx, 'kind'),
     subject: oneQueryValue(ctx, 'subject'),
     pendingAction: booleanQuery(ctx, 'pending_action'),
+    suspendedAction: booleanQuery(ctx, 'suspended_action'),
     needsPerson: booleanQuery(ctx, 'needs_person'),
+    due: booleanQuery(ctx, 'due'),
     ...parsePagination(ctx),
   });
 });

@@ -25,6 +25,12 @@
  * its shape: type the envelope, keep the payload a value.
  */
 export const NATURALI_ENGINE_EVENTS = {
+  action_stop: {
+    'action_stops.created':
+      'Every action of a project was stopped. It holds already: an action already decided is not to be done, even once the stop is released.',
+    'action_stops.released':
+      'A person released a stop: the payload is the stop, `released_by` and `released_at` included. Actions resume once no other stop is active and the project is not paused.',
+  },
   agent: {
     'agents.created': 'An agent was created.',
     'agents.updated': 'An agent was updated.',

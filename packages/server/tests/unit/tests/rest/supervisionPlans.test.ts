@@ -257,6 +257,27 @@ describe('the plans of supervisions and observations', () => {
     expect(plan).toContain('supervisions_project_id_subject_idx');
   });
 
+  test('a filter on the last action goes through the actions alone', async () => {
+    for (const filter of ['pending_action', 'suspended_action']) {
+      const plan = await planOf(
+        'FROM "supervisions"',
+        list('/supervisions', { [filter]: true })
+      );
+      expect(plan).toContain('supervisions_project_id_action_until_idx');
+      expect(plan).not.toContain('Seq Scan on supervisions');
+    }
+  });
+
+  test('what is due is found as the clock finds it', async () => {
+    const plan = await planOf(
+      'FROM "supervisions"',
+      list('/supervisions', { due: true })
+    );
+    expect(plan).toContain('supervisions_next_wake_at_idx');
+    expect(plan).toContain('supervisions_project_id_held_idx');
+    expect(plan).not.toContain('Seq Scan on supervisions');
+  });
+
   test('a filter of observations reads no stream of another project', async () => {
     const query = { subject: SUBJECT };
     const plan = await planOf(
