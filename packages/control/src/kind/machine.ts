@@ -80,11 +80,11 @@ export const effectOf = (row: Row): Effect => {
 };
 
 /** What the core itself decides. Neither a stop nor a failure answers a call. */
-export const CORE_STATUSES: Record<string, Meaning> = {
+export const CORE_STATUSES = {
   CLOSED: 'answers',
   CONTROL_INVALID: 'waits',
   HELD: 'waits',
-};
+} satisfies Record<string, Meaning>;
 
 /** What the core itself writes as a reason, so no kind declares it. */
 export const CORE_REASONS = [
@@ -98,6 +98,9 @@ export const CORE_REASONS = [
 ] as const;
 
 export type CoreReason = (typeof CORE_REASONS)[number];
+
+/** How a decision of the core itself is named, linked to the lists above. */
+export type Ruling = { status: keyof typeof CORE_STATUSES; reason: CoreReason };
 
 export const statusesOf = (kind: Kind): Record<string, Meaning> => {
   return { ...kind.statuses, ...CORE_STATUSES };

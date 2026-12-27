@@ -99,6 +99,10 @@ describe('the CLI', () => {
     for (const { content } of history.entries) delete content.input;
     const { output } = await auditLines(linesOf(history));
     expect(output).toMatch(/: 1, 2, .*, 19, 20 and 2 more$/);
+    history.entries.splice(20);
+    history.header.head = history.entries[19].record.digest;
+    const { output: all } = await auditLines(linesOf(history));
+    expect(all).toMatch(/: 1, 2, .*, 19, 20$/);
   });
 
   test('prints no control character of the file', async () => {
@@ -121,6 +125,9 @@ describe('the CLI', () => {
       expect((await auditLines(lines)).code).toBe(2);
     }
     expect((await auditFile(path.join(dir, 'none.jsonl'))).code).toBe(2);
-    expect((await auditFile(undefined)).output).toMatch(/^usage: /);
+    expect(await auditFile(undefined)).toEqual({
+      code: 2,
+      output: expect.stringMatching(/^usage: /),
+    });
   });
 });

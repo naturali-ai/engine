@@ -355,6 +355,25 @@ describe('inputs', () => {
     ]);
   });
 
+  test('before the first action, no reading is since the last', () => {
+    const kind = accepted(
+      change({ kind: 'restock', set: { '/inputs/0/since': 'last_action' } })
+    );
+    const { record } = step({
+      kind,
+      supervision: start({ kind, config: RESTOCK_CONFIG }),
+      event: tick,
+      candidates: { level: [level(9, 2)] },
+      seen: { stream_m: 1 },
+      stop: null,
+      now: at(10),
+      salts: SALTS,
+    });
+    expect(record.inputs).toMatchObject([
+      { status: 'missing', candidates: [] },
+    ]);
+  });
+
   test.each<[string, JsonValue]>([
     ['status', 'ok'],
     ['value.qty', 9],

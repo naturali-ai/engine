@@ -6,7 +6,7 @@ import {
   type JsonValue,
   measureJson,
 } from '../json';
-import { type CoreReason, effectOf, handlerIn } from '../kind/machine';
+import { effectOf, handlerIn, type Ruling } from '../kind/machine';
 import type { Confirm, Effect, Kind, Outcome, Row, State } from '../kind/types';
 import { compileSchema } from '../schema';
 import { addSeconds } from '../time';
@@ -27,7 +27,7 @@ export type Decision = {
 /** A decision that leaves the supervision as it was. */
 export const keeping = (
   { memory }: Supervision,
-  said: Pick<Decision, 'reason' | 'rule_id' | 'status'>
+  said: Ruling & Pick<Decision, 'rule_id'>
 ): Decision => {
   return { ...said, effect: 'keeps', action: null, memory };
 };
@@ -146,8 +146,8 @@ const decideRow = (deciding: Deciding, row: Row): Decision => {
   const { status, reason, id: rule_id } = row;
   const { scope, isStopped, supervision } = deciding;
   if (row.action && isStopped) {
-    const held: CoreReason = 'stopped';
-    return keeping(supervision, { status: 'HELD', reason: held, rule_id });
+    const said = { status: 'HELD', reason: 'stopped', rule_id } as const;
+    return keeping(supervision, said);
   }
   return attempt({
     rule_id,
