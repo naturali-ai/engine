@@ -335,9 +335,26 @@ paths:
           schema:
             type: boolean
             example: true
+        - name: suspended_action
+          in: query
+          description: >-
+            Only those whose open action a stop or a pause keeps from being
+            done, or the others
+          schema:
+            type: boolean
+            example: true
         - name: needs_person
           in: query
           description: Only those that wait for a person, or that do not
+          schema:
+            type: boolean
+            example: true
+        - name: due
+          in: query
+          description: >-
+            Only those the clock is to decide and has not yet: their time came,
+            a reading they watch arrived, or what held them ended. Or only the
+            others.
           schema:
             type: boolean
             example: true
@@ -758,12 +775,14 @@ paths:
         Several stops may be active, each with its own release, and one is
         enough to hold. What an executor already started is not undone. The
         same idempotency key with the same request answers the stop it already
-        made (`200`), as it is now, and makes no other.
+        made (`200`), as it is now, and makes no other. A stop made emits
+        `action_stops.created`.
       operationId: createActionStop
       x-raises:
         - API_KEY_PROJECT_SCOPE
         - FORBIDDEN
         - IDEMPOTENCY_KEY_REUSED
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - UNAUTHORIZED
         - VALIDATION_FAILED
@@ -923,9 +942,11 @@ paths:
       description: >-
         Releases one stop; actions resume once none is active. Only a person
         may. A stop already released is answered as its first release left it.
+        The first release emits `action_stops.released`.
       operationId: releaseActionStop
       x-raises:
         - FORBIDDEN
+        - INTERNAL_ERROR
         - RESOURCE_NOT_FOUND
         - SUPERVISION_ROLE_FORBIDDEN
         - UNAUTHORIZED
@@ -1088,6 +1109,7 @@ components:
         - status
         - open_action
         - pending_action
+        - suspended_action
         - needs_person
         - memory
         - head
@@ -1156,7 +1178,8 @@ components:
             The action to be done now, or null. It goes once the action is
             confirmed or settled, the state changes, its deadline passes, or a
             stop is made, and no release brings it back. A pause of the project
-            hides it until the resume.
+            hides it until the resume. While a stop or a pause is why it is not
+            here, `suspended_action` has it.
           required: [generation, action, until]
           properties:
             generation:
@@ -1172,6 +1195,38 @@ components:
               type: string
               format: date-time
               description: After this it is not to be started.
+        suspended_action:
+          type: object
+          nullable: true
+          description: >-
+            The open action that must not be done, though its deadline has not
+            passed, because of a stop or a pause of the project. Null when there
+            is none, or once it is confirmed or settled, the state changes or
+            its deadline passes.
+          required: [generation, action, until, reason]
+          properties:
+            generation:
+              type: integer
+              description: The one that decided it.
+              example: 6
+            action:
+              type: object
+              additionalProperties: true
+              description: What was to be done, and may have been started.
+              example:
+                quantity: 12
+            until:
+              type: string
+              format: date-time
+              description: Its deadline, which neither a stop nor a pause moves.
+            reason:
+              type: string
+              enum: [stopped, paused]
+              description: >-
+                `stopped`: a stop was made after it was decided, and it is over
+                for good, even once the stop is released. `paused`: the resume of
+                the project makes it pending again, if before `until`.
+              example: stopped
         needs_person:
           type: object
           nullable: true

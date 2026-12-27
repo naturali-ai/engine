@@ -10,6 +10,7 @@ import { USAGE_THRESHOLD_TYPE } from './srnRegistry';
 export const EVENT_READ_ACTIONS: Readonly<
   Record<NaturaliEngineResourceType, string>
 > = {
+  action_stop: 'supervisions:GetActionStop',
   agent: 'agents:GetAgent',
   audit: 'audit:GetAuditEntry',
   channel: 'channels:GetChannel',

@@ -49,6 +49,7 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `status` | string \| null | What the last decision said; `null` before the first |
 | `open_action` | integer \| null | The generation that decided the action nobody has confirmed or settled |
 | `pending_action` | object \| null | The action [to be done now](#doing-the-action): `{ generation, action, until }` |
+| `suspended_action` | object \| null | The open action that [must not be done](#when-an-action-is-suspended), because of a stop or a pause: `{ generation, action, until, reason }` |
 | `needs_person` | object \| null | Why it [waits for a person](#calling-a-person): `{ reason, since }` |
 | `memory` | object | What the kind remembers from one decision to the next |
 | `head` | string | The digest of the last record |
@@ -75,6 +76,8 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 [`POST /api/v1/supervision-kinds`](/docs/api/supervisions/publish-supervision-kind) checks the whole kind before anyone uses it: a state where the clock may wait for ever, a rule that reads what it cannot, an action that no person can come to settle. `422 KIND_INVALID` lists up to 100 problems in `meta.problems`; solving them may show others, so publish until none is left. It does not say that the kind does what you want: an input that is always `missing`, or a clock that changes the memory every time and so records without end, is accepted. [Preview](#previewing-an-event) shows what each input reads. Publishing the same content again answers the version already published (`200`); changing it takes the next `version` (`409 KIND_VERSION_EXISTS`).
 
 A kind is long: start from a complete one in [`packages/control/conformance/kinds`](https://github.com/naturali-ai/engine/tree/main/packages/control/conformance/kinds). The examples below use `four-eyes.json`, published first. The rules of the format are in the [README of `packages/control`](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md).
+
+The content names the `evaluator` it is decided by, and a server decides by one alone. Under a server of another, a kind already published creates no supervision, and those it has take no event and no preview, not even `close`: `409 SUPERVISION_KIND_UNSUPPORTED`. The clock leaves them as they are. They are still read, listed and exported, and stay open, so the subject is taken for that `key`: publish the kind under another `key`, by the evaluator of this server, and supervise the subject by it.
 
 ### What a kind asks of its config
 
@@ -266,6 +269,7 @@ It answers the record: `record.record.decision` has the `status`, its `meaning` 
 - **A `200` is a decision, not a yes.** From the deadline of the state on, the deadline decides, unless evidence confirms first, and your event does not count; only `close` still does. Read the `status` and the `reason`. Nothing is queued: to ask again, after a `HELD` or a kind that is busy with something else, send an event with a new `id`.
 - **Nobody decides on what already changed.** `expected_generation` is the `generation` you read. If the state or the memory changed after it, the event is `409 SUPERVISION_STALE`; decisions that changed neither do not count.
 - **Nobody waits.** One event is decided at a time. While another is, or while a [stop](#stopping-every-action) or a pause is being made, yours is `409 SUPERVISION_BUSY`: send the same one after `meta.retry_after_ms`.
+- **Time never goes back.** While the clock of the database is before the last decision, an event and a preview are `409 SUPERVISION_CLOCK_REGRESSED`: send the same one again once it is past `meta.last_evaluated_at`.
 - **What cannot be decided is recorded.** When the data makes the rule impossible to evaluate, the decision is `CONTROL_INVALID` with its `reason`, and the state and the memory stay as they were.
 
 No refusal leaves a record.
@@ -288,6 +292,12 @@ A kind with an event of class `clock` decides on its own. The server sends that 
 - **It does not repeat what failed.** After a `CONTROL_INVALID` it decides again when one of these happens, not before.
 - **It decides what is, not what was.** Between two decisions only the last reading of each stream counts. Record what must not be missed as the state it leads to.
 - **Readings of up to 2,048 streams wake one supervision**, the oldest ones. Others count when something else wakes it.
+
+`?due=true` lists the supervisions for which one of these happened and the clock has not decided yet, and `?due=false` the others. It asks what the server itself asks when it looks, so one that just came due is there for a moment, and one that stays is late. Where time is the cause, `next_wake_at` says since when.
+
+- A stop or a pause takes none out: the clock goes on deciding under it. What it held is due once the last stop is released and the project resumes, not before.
+- With `SUPERVISION_CLOCK_DISABLED` in every process, all that comes due stays in the list.
+- A closed supervision, and one whose kind has no clock, is never due.
 
 [Configuration](#configuration) says how often the server looks, and what to alarm on.
 
@@ -323,7 +333,7 @@ curl "https://api.example.com/api/v1/supervisions?project_id=$PROJECT_ID&pending
 </TabItem>
 </Tabs>
 
-`pending_action` is there only while the action may still be done. It goes when the effect is confirmed, a person settles it, the supervision changes state, `until` passes, or a [stop](#stopping-every-action) is made after it was decided, and releasing the stop brings none back. A [pause of the project](./projects.md#pausing-a-project) hides it, and the resume shows it again if it may still be done.
+`pending_action` is there only while the action may still be done. It goes when the effect is confirmed, a person settles it, the supervision changes state, `until` passes, or a [stop](#stopping-every-action) is made after it was decided, and releasing the stop brings none back. A [pause of the project](./projects.md#pausing-a-project) hides it, and the resume shows it again if it may still be done. What a stop or a pause took from it is in [`suspended_action`](#when-an-action-is-suspended).
 
 1. Read the supervision right before you write, and do only what `pending_action` says.
 2. Start only what you end before `until`: give the write a time limit, and leave a margin for the difference between your clock and the server's. After `until` a person may settle it, and another action may follow.
@@ -356,6 +366,17 @@ Use the `generation` of `pending_action`, not the one of the notice. The notice 
 
 Notices may repeat, arrive out of order or, after the [last attempt](./webhooks.md#delivery-durability), not arrive. So the executor also lists `?pending_action=true` from time to time.
 
+### When an action is suspended
+
+`suspended_action` has the open action that a stop or a pause keeps from being done, until it is confirmed or settled, the supervision changes state, or `until` passes. Never do it, and stop what you can of one already started. `?suspended_action=true` lists them. An action is in `pending_action` or in `suspended_action`, never in both.
+
+| `reason` | Why | What comes next |
+| --- | --- | --- |
+| `stopped` | A stop was made after the action was decided, whether or not it is released since | It is over for good. The action stays open: find out whether any of it was done, and let the effect be observed or a person settle it, as soon as the kind takes it |
+| `paused` | The project is paused | The resume makes it pending again, if it comes before `until`. A stop made meanwhile makes it `stopped` |
+
+Neither moves the deadline: from `until` on, `suspended_action` is `null`, `open_action` still names the action, and the kind's `timeout` decides. What a stop or a pause held before it was decided was never an action: its record is `HELD`, and it is not here.
+
 ### Calling a person
 
 `needs_person` says why a supervision waits for somebody, so that nobody depends on having seen a notice. `?needs_person=true` lists them.
@@ -370,11 +391,11 @@ When more than one holds, `needs_person` gives the review. The kind gives each o
 
 ### Closing
 
-An event of `type` `close` ends a supervision, sent by a provisioner. It is a record like any other. A supervision with an open action is not closed (`409 SUPERVISION_INTERVENTION_OPEN`): confirm or settle the action first. A closed one takes no other event, and its subject is free for another.
+An event of `type` `close` ends a supervision, sent by a provisioner. It is a record like any other. A supervision with an open action is not closed (`409 SUPERVISION_INTERVENTION_OPEN`): confirm or settle the action first. A closed one takes no other event and no preview (`409 SUPERVISION_CLOSED`), and its subject is free for another.
 
 ### Stopping every action
 
-[`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) stops every action of the project. An action already decided leaves `pending_action` at once and for good, and stays open until it is confirmed or settled, even past its deadline. What an executor already started is not undone. The answer waits for the decisions under way: after it none acts, and what would have is recorded as `HELD`, with the stop. Supervisions keep deciding, so deadlines still run out and people are still called.
+[`POST /api/v1/action-stops`](/docs/api/supervisions/create-action-stop) stops every action of the project. An action already decided leaves `pending_action` at once and for good, is [suspended](#when-an-action-is-suspended) until its deadline, and stays open until it is confirmed or settled, even past its deadline. What an executor already started is not undone. The answer waits for the decisions under way: after it none acts, and what would have is recorded as `HELD`, with the stop. Supervisions keep deciding, so deadlines still run out and people are still called.
 
 [Pausing the project](./projects.md#pausing-a-project) holds every new action the same way, and the record names the project as its `stop`. Use the pause for work that is to go on later, and the stop when an action already decided must not be done.
 
@@ -435,6 +456,8 @@ With `after`, the export has the header of now and only the records that came la
 
 `supervisions.decided` fires for every record. Its `data` is a notice: `id`, `project_id`, `generation`, `digest` and `status`, never the input or the action. It may arrive late or twice, so it is never an order: [the action to be done](#doing-the-action) is in the supervision.
 
+`action_stops.created` fires when a stop is made, and `action_stops.released` when it is released, each once: a retry that answers a stop already made, or already released, fires none. Their `data` is the [stop](#action-stop). Each is stored with what it announces, and a stop holds before its event arrives. To know whether actions may go on, list the stops and read the project: another stop, or a pause, may still hold.
+
 ### Deleting
 
 There is no route that deletes a supervision, a record, a kind or a stop. Deleting the project removes them only with `force=true`.
@@ -457,11 +480,11 @@ Each process that looks prints one line a minute to standard output, or one a lo
 | --- | --- |
 | No such line for some minutes, or some looks if they are rarer | Nothing wakes, or the database does not answer. Raise it outside the server, so that it does not stop with it |
 | `failed` above 0 | Searches that failed, and supervisions the clock could not decide, or gave up after a minute without an answer from the database; standard error has the first ten since the last line, with the reason |
-| `due`, `most_late_ms` or `waiting` that stays high | What is due is not decided: there is more than the processes decide, or the same ones fail each time. What a pause held counts as late from its last decision |
+| `due`, `most_late_ms` or `waiting` that stays high | What is due is not decided, and `?due=true` [lists it](#deciding-without-anybody-asking): there is more than the processes decide, or the same ones fail each time. What a pause held counts as late from its last decision |
 | `slowest_ms` above 500 | The search itself is slow |
 
 ## Access Rules
 
 - A supervision, a kind and a stop are `srn:project/<project>/supervision/<id>`, `…/supervision_kind/<id>` and `…/action_stop/<id>`.
-- Whoever may read a supervision reads its config, its memory and its pending action.
+- Whoever may read a supervision reads its config, its memory and its pending or suspended action.
 - Whoever may list its records reads what was sent, by whom, every action, and the memory after each. Whoever may export it reads, besides, its config and kind, every observation it had to choose from, even withdrawn, with the value and who made it, and the salts, with which a guessed value can be checked against a digest.

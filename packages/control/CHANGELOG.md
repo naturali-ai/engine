@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.213.0](https://github.com/naturali-ai/engine/compare/v0.212.0...v0.213.0) (2026-12-27)
+
+### ⚠ BREAKING CHANGES
+
+* **control:** a record says all that its decision was made of ([#2888](https://github.com/naturali-ai/engine/issues/2888))
+
+### Features
+
+* **control:** a record says all that its decision was made of ([#2888](https://github.com/naturali-ai/engine/issues/2888)) ([d1ca7b2](https://github.com/naturali-ai/engine/commit/d1ca7b2be392e57f7fee98bccfc2a47dc3cc8574))
+
 ## [0.212.0](https://github.com/naturali-ai/engine/compare/v0.211.0...v0.212.0) (2026-12-27)
 
 **Note:** Version bump only for package @naturali/control
