@@ -174,7 +174,7 @@ const KEPT_ROWS: Record<
         event: { type: 'tick' },
         evaluated_at: new Date().toISOString(),
         seen: {},
-        decision: { status: 'WAIT' },
+        decision: { status: 'WAIT', meaning: 'waits' },
         prev: 'genesis',
         digest: 'one',
       },
@@ -182,7 +182,6 @@ const KEPT_ROWS: Record<
       principal: {},
       memory: {},
       salts: {},
-      settles: false,
     });
   },
   supervision_watches: async (project, note) => {
