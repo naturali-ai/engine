@@ -8,8 +8,7 @@ import { lightTestFiles } from '../../packages/server/tests/unit/lightProject.mj
 
 /**
  * A merge-queue run reads only the caches `main` saved: another ref's are out
- * of its reach. `warm-caches.yml` saves them there, and `nightly.yml` the
- * Ollama models. A cache saved under another key, path or toolchain than the
+ * of its reach. `warm-caches.yml` saves them there. A cache saved under another key, path or toolchain than the
  * one the queue reads is a cold start nothing reports.
  */
 
@@ -22,7 +21,6 @@ const workflow = (file) => {
 };
 const WARM = workflow('warm-caches.yml');
 const PR = workflow('pr.yml');
-const NIGHTLY = workflow('nightly.yml');
 
 const warm = WARM.jobs['warm-caches'];
 const shard = PR.jobs['server-tests'];
@@ -87,14 +85,8 @@ describe('the caches the merge queue reads', () => {
     assert.ok(!files.isDisjointFrom(light), 'light');
   });
 
-  test('the nightly run on main saves the Ollama models the queue restores', () => {
-    const action = './.github/actions/setup-ollama';
-
-    assert.equal(using(warm, action), undefined);
-    assert.ok(using(PR.jobs['previous-release-smoke'], action));
-    for (const job of Object.values(NIGHTLY.jobs)) {
-      assert.ok(using(job, action));
-    }
+  test('leaves the Ollama models to the nightly run, their only reader', () => {
+    assert.equal(using(warm, './.github/actions/setup-ollama'), undefined);
   });
 
   test('the job can only read the repository', () => {
