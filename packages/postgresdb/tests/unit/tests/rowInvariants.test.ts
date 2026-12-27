@@ -68,9 +68,12 @@ type Row = Partial<{
   eventId: string | null;
   idCommitment: string | null;
   status: string;
+  meaning: string;
+  effect: string;
+  from: string;
+  to: string;
   wakeAt: string | null;
   acts: boolean;
-  settles: boolean;
   actionUntil: string;
   projectId: number;
   supervisionId: string;
@@ -94,10 +97,13 @@ const append = async (supervision: Supervision, row: Row = {}) => {
     prev: supervision.head,
     at: later(next),
     type: 'tick',
-    status: 'WAIT',
+    status: 'IDLE',
+    meaning: 'waits',
+    effect: 'keeps',
+    from: 'idle',
+    to: 'idle',
     wakeAt: null,
     acts: false,
-    settles: false,
     projectId,
     supervisionId: supervision.publicId,
     memory: { state: 'idle' },
@@ -118,6 +124,10 @@ const append = async (supervision: Supervision, row: Row = {}) => {
       seen: said.seen,
       decision: {
         status: said.status,
+        meaning: said.meaning,
+        effect: said.effect,
+        state_from: said.from,
+        state_to: said.to,
         action_commitment: said.acts ? 'action' : null,
         wake_at: said.wakeAt,
       },
@@ -127,7 +137,6 @@ const append = async (supervision: Supervision, row: Row = {}) => {
     principal: {},
     memory: said.memory,
     salts: {},
-    settles: said.settles,
     actionUntil,
   });
   return supervision.reload();
@@ -671,7 +680,7 @@ describe('a supervision follows its records', () => {
       acts: true,
       eventId: 'one',
     });
-    await append(supervision, { settles: true, eventId: 'two' });
+    await append(supervision, { effect: 'settles', eventId: 'two' });
     await append(supervision, { memory: { state: 'done' } });
 
     expect(supervision).toMatchObject({
@@ -691,7 +700,7 @@ describe('a supervision follows its records', () => {
       memory: { state: 'idle', count: 1 },
     });
     await append(supervision, { memory: { count: 1, state: 'idle' } });
-    expect(supervision).toMatchObject({ status: 'WAIT', changedGeneration: 0 });
+    expect(supervision).toMatchObject({ status: 'IDLE', changedGeneration: 0 });
 
     const memory = { state: 'idle', count: 2 };
     await append(supervision, { status: 'ACT', memory });
@@ -778,7 +787,7 @@ describe('a supervision follows its records', () => {
       sequelize.transaction(async (transaction) => {
         await sequelize.query(
           `CREATE TEMP TABLE supervision_records ON COMMIT DROP AS
-             SELECT supervision_id, 2 AS generation, memory, settles,
+             SELECT supervision_id, 2 AS generation, memory,
                     record || '{"generation": 2, "prev": "digest-1"}' AS record
                FROM public.supervision_records
               WHERE supervision_id = ${supervision.id}`,
@@ -911,7 +920,7 @@ describe('a person is needed', () => {
   const FAILED = { status: 'CONTROL_INVALID' };
   const actor = { eventId: 'actor' };
   const inReview = { state: 'review', entered_at: later(1) };
-  const asked = { status: 'REVIEW', memory: inReview };
+  const asked = { status: 'LOOK', meaning: 'calls', memory: inReview };
 
   const review = async () => {
     const supervision = await append(await openSupervision(), asked);
@@ -919,9 +928,9 @@ describe('a person is needed', () => {
     return supervision;
   };
 
-  test('from a review on, whatever says only to wait', async () => {
+  test('from a call on, whatever only waits and by whatever name', async () => {
     const supervision = await review();
-    for (const status of ['WAIT', 'HELD', 'CONTROL_INVALID']) {
+    for (const status of ['REVIEW', 'HELD', 'CONTROL_INVALID']) {
       await append(supervision, { status, memory: inReview });
       expect(supervision.reviewGeneration).toBe(1);
     }
@@ -930,9 +939,9 @@ describe('a person is needed', () => {
   });
 
   test.each<[string, Row]>([
-    ['something else is decided', { status: 'OK', memory: inReview }],
-    ['it waits somewhere else', { memory: { state: 'judging' } }],
-    ['it is closed', { status: 'CLOSED', memory: inReview, type: 'close' }],
+    ['it is answered', { meaning: 'answers', memory: inReview }],
+    ['it waits somewhere else', { from: 'review', to: 'judging' }],
+    ['it is closed', { meaning: 'answers', memory: inReview, type: 'close' }],
   ])('until %s', async (_, row) => {
     const supervision = await append(await review(), { ...actor, ...row });
 

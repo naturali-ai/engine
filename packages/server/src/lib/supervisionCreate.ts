@@ -22,7 +22,7 @@ import { DomainError } from '../errors';
 import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { type ProjectRef, writeInProject } from './projectHold';
-import { kindNotFound } from './supervisionKinds';
+import { decidableKind, kindNotFound } from './supervisionKinds';
 import { assertSeparateRoles } from './supervisionRoles';
 import { getSupervision, type MappedSupervision } from './supervisions';
 import { isUniqueViolationOf } from './uniqueViolation';
@@ -52,8 +52,8 @@ const refuseConfig = (
   });
 };
 
-/** What the subject is by the config alone, or null if an event may say. */
-const fixedSubject = (args: {
+/** The subject the config gives, or null if it gives none to read. */
+const subjectOf = (args: {
   expression: JsonValue;
   config: JsonObject;
 }): string | null => {
@@ -67,11 +67,11 @@ const fixedSubject = (args: {
   }
 };
 
-/** The readings that wake the supervision. Any other waits for its deadline. */
+/** The readings that wake the supervision. */
 const watchesOf = (args: { kind: Kind; config: JsonObject }): Watch[] => {
   const watches = new Map<string, Watch>();
   for (const { observation } of args.kind.inputs) {
-    const subject = fixedSubject({
+    const subject = subjectOf({
       expression: observation.subject,
       config: args.config,
     });
@@ -141,15 +141,14 @@ const findKind = async (args: {
   throw kindNotFound(`${key}@${version}`);
 };
 
-/** The declared memory it starts with, once its config is accepted. */
 const acceptConfig = async (args: {
   kind: Kind;
   config: JsonObject;
   creator: Sender;
-}): Promise<JsonObject> => {
+}): Promise<void> => {
   const { kind, config, creator } = args;
   const { memory, problems } = validateConfig({ kind, config });
-  if (!memory) return refuseConfig(problems);
+  if (!memory) refuseConfig(problems);
   const verdict = authorize({
     kind,
     config,
@@ -163,32 +162,27 @@ const acceptConfig = async (args: {
     );
   }
   await assertSeparateRoles({ kind, config });
-  return memory;
 };
 
 const insert = async (
   args: Pick<ProjectRef, 'projectId'> & {
     kindRow: KindRow;
     config: JsonObject;
-    memory: JsonObject;
     watches: Watch[];
     transaction: Transaction;
   }
 ): Promise<string> => {
   const { projectId, kindRow, config, watches, transaction } = args;
-  const kind = kindRow.content as Kind;
   const subject = String(config.subject);
   await assertReaders({ projectId, watches, transaction });
   const publicId = generatePublicId(PUBLIC_ID_PREFIXES.supervision);
   const createdAt = await databaseNow(transaction);
   const configSalt = randomBytes(16);
-  const opened = openSupervision({
+  const { supervision } = openSupervision({
     supervision_id: publicId,
-    kind,
-    kind_digest: kindRow.digest,
+    kind: kindRow.content as JsonObject,
     config,
     config_salt: configSalt,
-    memory: args.memory,
     created_at: createdAt.toISOString(),
   });
   const { id: supervisionId } = await db.Supervision.create(
@@ -200,10 +194,10 @@ const insert = async (
       subject,
       config,
       configSalt: configSalt.toString('hex'),
-      configDigest: opened.config_digest,
+      configDigest: supervision.config_digest,
       createdAt,
-      head: opened.head,
-      memory: opened.memory,
+      head: supervision.head,
+      memory: supervision.memory,
     },
     { transaction }
   );
@@ -227,8 +221,8 @@ export const createSupervision = async (
   const { key, version } = args.kind;
   log('createSupervision: kind=%s version=%d', key, version);
   const kindRow = await findKind({ projectId, key, version });
-  const kind = kindRow.content as Kind;
-  const memory = await acceptConfig({ kind, config, creator });
+  const kind = decidableKind(kindRow);
+  await acceptConfig({ kind, config, creator });
   const watches = watchesOf({ kind, config });
   assertSubjects([
     String(config.subject),
@@ -241,7 +235,7 @@ export const createSupervision = async (
       projectId,
       projectPublicId,
       write: (transaction) => {
-        const accepted = { projectId, kindRow, config, memory, watches };
+        const accepted = { projectId, kindRow, config, watches };
         return insert({ ...accepted, transaction });
       },
     });

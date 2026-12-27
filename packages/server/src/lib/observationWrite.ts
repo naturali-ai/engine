@@ -2,10 +2,10 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import {
   canonicalJson,
+  commit,
   commitPrincipal,
   digestObservation,
   type Observation,
-  requestDigest,
 } from '@naturali/control';
 import {
   generatePublicId,
@@ -69,12 +69,8 @@ const lockStream = async (args: Within): Promise<void> => {
 };
 
 const digestOf = (args: Write & { salt: Uint8Array }): string => {
-  return requestDigest({
-    principal: args.observer,
-    type: 'observation',
-    input: args.content,
-    salt: args.salt,
-  });
+  const { observer, content, salt } = args;
+  return commit({ value: { observer, content }, salt });
 };
 
 /** What the key already recorded, or null. */

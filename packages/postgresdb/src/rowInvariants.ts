@@ -267,12 +267,13 @@ const SUPERVISION_NEXT = `
     ELSIF moved THEN
       it.action_until := NULL;
     END IF;
-    IF status = 'REVIEW' THEN
+    IF decision->>'meaning' = 'calls' THEN
       it.review_generation := it.generation;
-    ELSIF moved OR status NOT IN ('WAIT', 'HELD', 'CONTROL_INVALID') THEN
+    ELSIF decision->>'meaning' = 'answers'
+        OR decision->>'state_from' <> decision->>'state_to' THEN
       it.review_generation := NULL;
     END IF;
-    IF content.settles THEN
+    IF decision->>'effect' = 'settles' THEN
       it.last_settle_generation := it.generation;
     END IF;
     IF written->'event'->>'type' = 'close' THEN

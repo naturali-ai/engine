@@ -13,9 +13,9 @@ import { Supervision } from './Supervision';
 
 /**
  * One decision. `record` is the document the core wrote, which commits to the
- * content beside it. `settles` and `action_until` follow from the two and are
- * committed to by neither: an audit compares them only with the supervision, and
- * `stops_seen` with nothing.
+ * content beside it. `action_until` follows from the two and is committed to by
+ * neither: an audit compares it only with the supervision, and `stops_seen` with
+ * nothing.
  */
 @Table({
   tableName: 'supervision_records',
@@ -89,10 +89,6 @@ export class SupervisionRecord extends Model {
   /** In hexadecimal, by the content each one hides. */
   @Column({ type: DataType.JSON, allowNull: false })
   declare salts: Record<string, string>;
-
-  /** Whether a person ended the open action here. */
-  @Column({ type: DataType.BOOLEAN, allowNull: false })
-  declare settles: boolean;
 
   /** Until when the action decided here may be done; `null` without one. */
   @Column({ type: DataType.DATE, allowNull: true })

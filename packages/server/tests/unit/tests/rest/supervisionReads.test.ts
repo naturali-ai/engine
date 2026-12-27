@@ -187,7 +187,7 @@ describe('Reading supervisions', () => {
     const { id } = await done(
       post('/supervisions', {
         project_id: projectId,
-        kind: { key: 'restock', version: 2 },
+        kind: { key: 'restock', version: 1 },
         config: {
           subject,
           min: 5,

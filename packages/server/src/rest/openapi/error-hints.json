@@ -1681,6 +1681,16 @@
       "hint": "Wait for the action to be confirmed, or settle it, and close the supervision then.",
       "routes": []
     },
+    "SUPERVISION_KIND_UNSUPPORTED": {
+      "http_status": 409,
+      "hint": "Publish the kind again, by the `evaluator` of this server, with POST /api/v1/supervision-kinds, and supervise the subject by it.",
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/supervision-kinds"
+        }
+      ]
+    },
     "SUPERVISION_READERS_EXCEEDED": {
       "http_status": 422,
       "hint": "Close supervisions that no longer matter, or observe a narrower `subject`.",

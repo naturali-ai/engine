@@ -1,8 +1,9 @@
 import {
   clockOf,
+  commit,
+  commitPrincipal,
   dueAt,
   type Kind,
-  requestDigest,
   type Salts,
   type Sender,
   type StepResult,
@@ -27,6 +28,7 @@ import {
 } from './supervisionDecision';
 import { causeOf } from './supervisionDue';
 import { mapRecord } from './supervisionHistory';
+import { decidableKind } from './supervisionKinds';
 import { supervisionNotFound, type SupervisionRow } from './supervisions';
 
 /**
@@ -65,6 +67,29 @@ const busy = (): DomainError => {
   );
 };
 
+/** Whether the record is of this very request, by the salts it was made with. */
+const isOf = (args: {
+  row: InstanceType<(typeof db)['SupervisionRecord']>;
+  event: Submission['event'];
+}): boolean => {
+  const { row, event } = args;
+  const { event: recorded, principal } = row.record as SupervisionRecord;
+  const saltOf = (name: keyof Salts) => {
+    return Buffer.from(row.salts[name], 'hex');
+  };
+  const sent = commit({ value: event.input, salt: saltOf('input') });
+  const sender = commitPrincipal({
+    principal: event.principal,
+    salt: saltOf('principal'),
+  });
+  return (
+    recorded.type === event.type &&
+    recorded.input_commitment === sent &&
+    principal.kind === event.principal.kind &&
+    principal.commitment === sender
+  );
+};
+
 /** What the event already recorded, or null. */
 const replayOf = async (
   args: Omit<Within, 'transaction'> & { transaction?: Transaction }
@@ -76,10 +101,7 @@ const replayOf = async (
     transaction,
   });
   if (!row) return null;
-  const { principal, type, input } = event;
-  const salt = Buffer.from(row.salts.request, 'hex');
-  const { request_digest } = row.record as SupervisionRecord;
-  if (requestDigest({ principal, type, input, salt }) !== request_digest) {
+  if (!isOf({ row, event })) {
     throw new DomainError(
       'SUPERVISION_EVENT_REUSED',
       `The event '${event.id}' is already recorded from a different request.`
@@ -174,7 +196,6 @@ const write = async (
           return [name, Buffer.from(salts[name]).toString('hex')];
         })
       ),
-      settles: supervision.last_settle?.generation === generation,
       actionUntil: actionUntil(args),
       stopsSeen: args.stops,
     },
@@ -249,7 +270,7 @@ export const wakeSupervision = async (args: {
   supervision: SupervisionRow;
 }): Promise<Answer | null> => {
   const { supervision } = args;
-  const type = clockOf(supervision.kind.content as Kind);
+  const type = clockOf(decidableKind(supervision.kind));
   if (type === undefined) return null;
   const { publicId: id } = supervision;
   const turn = async (held: Held): Promise<Answer | null> => {

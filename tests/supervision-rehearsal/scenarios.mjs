@@ -100,7 +100,7 @@ const openShop = async (cast, config = {}) => {
   const shelf = { stock: 4, coming: 0 };
   const line = await supervise({
     cast,
-    kind: { key: 'restock', version: 2 },
+    kind: { key: 'restock', version: 1 },
     config: {
       subject: `sku:${shops}`,
       min: 5,

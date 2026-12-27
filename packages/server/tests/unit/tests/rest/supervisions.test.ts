@@ -162,9 +162,12 @@ describe('Supervisions', () => {
   };
 
   const create = (key: string, config: object, token?: string) => {
-    const kind = { key, version: key === 'restock' ? 2 : 1 };
-    const body = { project_id: projectId, kind, config };
-    return post('/supervisions', body, token);
+    const kind = { key, version: 1 };
+    return post(
+      '/supervisions',
+      { project_id: projectId, kind, config },
+      token
+    );
   };
 
   const restock = async () => {
@@ -253,7 +256,7 @@ describe('Supervisions', () => {
       const supervision = await created(create('restock', config));
       expect(supervision).toMatchObject({
         project_id: projectId,
-        kind: { key: 'restock', version: 2 },
+        kind: { key: 'restock', version: 1 },
         subject: config.subject,
         config,
         generation: 0,
@@ -378,12 +381,15 @@ describe('Supervisions', () => {
   });
 
   describe('roles held apart', () => {
-    const refused = async (key: string, config: object) => {
+    const INVALID = 'SUPERVISION_CONFIG_INVALID';
+
+    const refused = async (
+      key: string,
+      config: object,
+      code = 'SUPERVISION_ROLE_OVERLAP'
+    ) => {
       const res = await create(key, config);
-      expect(codeOf(res)).toEqual({
-        status: 422,
-        code: 'SUPERVISION_ROLE_OVERLAP',
-      });
+      expect(codeOf(res)).toEqual({ status: 422, code });
       return res.body.error.meta;
     };
 
@@ -429,7 +435,8 @@ describe('Supervisions', () => {
       const [[role, who]] = Object.entries(roles);
       const { id } = people[who as keyof typeof people];
       const config = restockConfig({ [role]: bind(id) });
-      expect((await refused('restock', config)).roles).toContain(role);
+      const { problems } = await refused('restock', config, INVALID);
+      expect(JSON.stringify(problems)).toContain(`"/roles/${role}"`);
     });
 
     test("a service's key is its owner too, who can act with it", async () => {
@@ -463,9 +470,7 @@ describe('Supervisions', () => {
       const config = fourEyesConfig({
         roles: { ...roles, proposer: bind(provisioner.id) },
       });
-      expect(await refused('four-eyes-unattended', config)).toEqual({
-        roles: ['proposer', 'provisioner'],
-      });
+      await refused('four-eyes-unattended', config, INVALID);
       await created(
         create('four-eyes', { ...config, subject: unique('repo') })
       );
@@ -1057,7 +1062,7 @@ describe('Supervisions', () => {
     );
     const body = {
       ...scope,
-      kind: { key: 'restock', version: 2 },
+      kind: { key: 'restock', version: 1 },
       config: restockConfig({ provisioner: bind(adminId) }),
     };
     const { id } = await created(post('/supervisions', body, adminToken));

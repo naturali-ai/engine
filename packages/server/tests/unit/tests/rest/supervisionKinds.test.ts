@@ -60,7 +60,7 @@ describe('Supervision kinds', () => {
     const kind = await created(post('/supervision-kinds', body));
     expect(kind).toMatchObject({
       key: 'restock-again',
-      version: 2,
+      version: 1,
       digest: expect.stringMatching(/^sha256:/),
       content,
     });
@@ -68,7 +68,8 @@ describe('Supervision kinds', () => {
     const again = await post('/supervision-kinds', body);
     expect([again.status, again.body]).toEqual([200, kind]);
 
-    const changed = { ...content, statuses: ['OK', 'ACT', 'REVIEW', 'WAIT'] };
+    const statuses = { ...(content.statuses as JsonObject), MORE: 'waits' };
+    const changed = { ...content, statuses };
     const other = await post('/supervision-kinds', {
       ...body,
       content: changed,
@@ -110,7 +111,7 @@ describe('Supervision kinds', () => {
 
   test.each([
     ['is it with the same content', {}, 200],
-    ['is refused with another', { statuses: ['OK'] }, 409],
+    ['is refused with another', { statuses: { OK: 'answers' } }, 409],
   ])('a version published meanwhile %s', async (_, change, status) => {
     const content = { ...RESTOCK, key: `restock-meanwhile-${status}` };
     const { id } = await db.Project.findOne({
@@ -123,7 +124,7 @@ describe('Supervision kinds', () => {
         {
           projectId: id,
           key: content.key,
-          version: 2,
+          version: 1,
           content: { ...content, ...change },
           digest: digest({ ...content, ...change }),
           createdAt: new Date(),

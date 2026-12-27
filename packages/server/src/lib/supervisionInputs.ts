@@ -82,14 +82,13 @@ const READINGS = `
     JOIN observations reading ON reading.id = stream.last_id
     LEFT JOIN observations withdrawal ON withdrawal.withdraws_id = reading.id`;
 
-/** Every stream it watches or asks for, whoever observes it. */
+/** Every stream it watches, whoever observes it. */
 const SEEN = `
   SELECT COALESCE(json_object_agg(public_id, last_seq), '{}') AS seen FROM (
     SELECT public_id, last_seq FROM observation_streams
      WHERE project_id = :projectId AND (subject, name) IN (
        SELECT subject, name FROM supervision_watches
         WHERE supervision_id = :supervisionId
-       UNION SELECT subject, name FROM asked
      )
      ORDER BY id LIMIT ${MAX_SEEN}
   ) streams`;

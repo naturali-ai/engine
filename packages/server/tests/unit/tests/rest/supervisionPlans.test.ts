@@ -177,7 +177,7 @@ describe('the plans of supervisions and observations', () => {
     ];
     await post('/supervision-kinds', { content: conformanceKind('restock') });
     supervision = await post('/supervisions', {
-      kind: { key: 'restock', version: 2 },
+      kind: { key: 'restock', version: 1 },
       config: {
         subject: SUBJECT,
         min: 5,

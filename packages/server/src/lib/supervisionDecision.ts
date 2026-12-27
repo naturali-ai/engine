@@ -21,6 +21,7 @@ import { DomainError } from '../errors';
 import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { readInputs } from './supervisionInputs';
+import { decidableKind } from './supervisionKinds';
 import type { SupervisionRow } from './supervisions';
 import { throwValidationProblems } from './validationProblems';
 
@@ -31,7 +32,6 @@ import { throwValidationProblems } from './validationProblems';
 
 export const SALTS = [
   'event_id',
-  'request',
   'input',
   'principal',
   'action',
@@ -57,7 +57,7 @@ export const assertEvent = (
   args: Pick<Submission, 'supervision' | 'event'>
 ): void => {
   const { supervision, event } = args;
-  const kind = supervision.kind.content as Kind;
+  const kind = decidableKind(supervision.kind);
   const problems = eventProblems({ kind, ...event });
   if (problems.length === 0) return;
   throwValidationProblems({
@@ -152,6 +152,8 @@ const stateOf = async (args: {
     generation: current.generation,
     head: current.head,
     memory: current.memory as Memory,
+    evaluated_at: current.lastEvaluatedAt.toISOString(),
+    closed: current.closedAt !== null,
     last_action,
     last_settle,
   };

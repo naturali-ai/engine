@@ -115,7 +115,7 @@ describe('the clock of supervisions', () => {
         '/supervisions',
         {
           project_id: owner.projectId,
-          kind: { key: 'restock', version: 2 },
+          kind: { key: 'restock', version: 1 },
           config: {
             ...restockConfig({
               subject: `clock:${seq}`,
@@ -994,7 +994,7 @@ describe('the clock of supervisions', () => {
       [
         'INSERT INTO "supervision_kind_versions"',
         () => {
-          const content = { ...conformanceKind('restock'), version: 3 };
+          const content = { ...conformanceKind('restock'), version: 2 };
           return done(
             post('/supervision-kinds', { project_id: projectId, content })
           );

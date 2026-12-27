@@ -31,7 +31,7 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 | `key` | string | The name of the kind, the same in all its versions |
 | `version` | integer | From the content, chosen by its author |
 | `digest` | string | SHA-256 of the content, which every record names |
-| `content` | object | The kind, in the format `kind/1`; absent from lists |
+| `content` | object | The kind, in the format `kind/2`; absent from lists |
 | `created_at` | string | When it was published |
 
 ### Supervision
@@ -145,7 +145,7 @@ It reads only what is recorded from its creation on. A reading its kind needs is
 
 The IAM permission says who may call the route; the role says who may send an event. A role is held by the exact `{ type, id }` of a credential, and may take only a `kind` of principal, so a role for people refuses an OAuth token of the same person. [Who observed](./observations.md#who-observed) describes `type`, `id`, `kind` and `identity`, and [Who is behind a key](./api-keys.md#who-is-behind-a-key) how a key becomes a service.
 
-In a kind that acts, whoever observes what it reads neither acts nor arranges, and whoever arranges neither executes nor proposes unattended. The roles are compared by who can act as each, so two keys of one person, or of one service, do not pass for two, and a service's key counts as its owner too: `422 SUPERVISION_ROLE_OVERLAP`, with the roles in `meta.roles`.
+In a kind that acts, whoever observes what it reads neither acts nor arranges, and whoever arranges neither executes nor proposes unattended. The roles are compared by who can act as each, so two keys of one person, or of one service, do not pass for two, and a service's key counts as its owner too: `422 SUPERVISION_ROLE_OVERLAP`, with the roles in `meta.roles`. One credential in two such roles is already `422 SUPERVISION_CONFIG_INVALID`.
 
 The check knows the users, the keys and the services of the deployment, and nothing beyond them:
 
@@ -206,7 +206,7 @@ curl -X POST "https://api.example.com/api/v1/supervisions/$SUPERVISION_ID/events
 </TabItem>
 </Tabs>
 
-It answers the record: `record.record.decision` has the `status` and the `reason`, `record.event` the `id` and the `input` sent and who sent them, and `record.action` what to do when the decision is to act.
+It answers the record: `record.record.decision` has the `status`, its `meaning` and the `reason`, `record.event` the `id` and the `input` sent and who sent them, and `record.action` what to do when the decision is to act.
 
 - **Retrying is safe.** The same `event.id` with the same request answers the decision already recorded, with `replayed: true`. With another request, or from another credential, it is `409 SUPERVISION_EVENT_REUSED`.
 - **A `200` is a decision, not a yes.** From the deadline of the state on, the deadline decides, unless evidence confirms first, and your event does not count; only `close` still does. Read the `status` and the `reason`. Nothing is queued: to ask again, after a `HELD` or a kind that is busy with something else, send an event with a new `id`.
@@ -233,7 +233,6 @@ A kind with an event of class `clock` decides on its own. The server sends that 
 - **Nothing is lost.** Each is a state of the supervision and not a message, so it lasts until the clock decides. A server that stops, a wake that fails and an event of a person in between all leave it there, and several servers record one decision.
 - **It does not repeat what failed.** After a `CONTROL_INVALID` it decides again when one of these happens, not before.
 - **It decides what is, not what was.** Between two decisions only the last reading of each stream counts. Record what must not be missed as the state it leads to.
-- **A subject the config does not fix wakes nothing.** Where the kind takes the subject from an event or from the memory, a reading counts at the next deadline or event.
 - **Readings of up to 2,048 streams wake one supervision**, the oldest ones. Others count when something else wakes it.
 
 [Configuration](#configuration) says how often the server looks, and what to alarm on.
@@ -277,7 +276,7 @@ curl "https://api.example.com/api/v1/supervisions?project_id=$PROJECT_ID&pending
 3. Do each `(id, generation)` once, and let the target refuse a `generation` lower than the last it saw.
 4. Somebody else, bound to the observer role of the kind's input, records the effect under the `subject` and `name` it reads. Where the input asks for the cause, `causation` is `supervision:<id>:<generation>`, and the observer is a person or a [service's key](./api-keys.md#who-is-behind-a-key), not an ordinary key. A reading from anyone else is recorded and does not count, nor hides the observer's, even from another credential of the same person.
 
-To settle is to send, as a person, the event the kind declares for it, with `input.outcome` `done` or `cancelled`. The deadline ends no action: the kind's `timeout` decides then, and [calls a person](#calling-a-person) if its status is `REVIEW`, but the action stays open until it is confirmed or settled. A kind may take the settle only from there on, as `four-eyes` does. Whoever settles sooner, or resolves what stopped an action before its `until`, first makes sure that nothing is still being written.
+To settle is to send, as a person, the event the kind declares for it, with `input.outcome` `done` or `cancelled`. The deadline ends no action: the kind's `timeout` decides then, and [calls a person](#calling-a-person) if its status says so, but the action stays open until it is confirmed or settled. A kind may take the settle only from there on, as `four-eyes` does. Whoever settles sooner, or resolves what stopped an action before its `until`, first makes sure that nothing is still being written.
 
 ### Calling a person
 
@@ -285,11 +284,11 @@ To settle is to send, as a person, the event the kind declares for it, with `inp
 
 | Why | Since | Until |
 | --- | --- | --- |
-| A decision with the status `REVIEW` | That decision | It changes state or what is open, or decides anything but `WAIT`, `HELD` or `CONTROL_INVALID` |
+| A decision whose `meaning` is `calls` | That decision | It changes state, or a decision has the `meaning` `answers` |
 | The clock can decide nothing from the data (`CONTROL_INVALID`) | The first time in a row | The clock decides again |
 | A stop, or a pause of the project, holds what the clock would do (`HELD`) | The first time in a row | The clock decides again, once the stop is released or the project resumes |
 
-When more than one holds, `needs_person` gives the review. To keep calling until a person answers, a kind leads its `REVIEW` to a state where the clock answers `WAIT`; another status there ends the call. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer. A kind that calls people by another status than `REVIEW` is not listed here.
+When more than one holds, `needs_person` gives the review. The kind gives each of its statuses its `meaning`, whatever their names: `calls`, `answers` or `waits`. To keep calling until a person answers, it leads the status that calls to a state where the clock `waits`; one that `answers` there ends the call. An action that a person's event asked for, and a stop held, calls nobody: its sender has the answer.
 
 ### Closing
 

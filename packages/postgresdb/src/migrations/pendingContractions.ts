@@ -12,4 +12,10 @@ export type PendingContraction = {
   shims: string[];
 };
 
-export const PENDING_CONTRACTIONS: PendingContraction[] = [];
+export const PENDING_CONTRACTIONS: PendingContraction[] = [
+  {
+    expand: '2026-12-27-supervision-record-settles-nullable',
+    oldShape: 'supervision_records.settles',
+    shims: [],
+  },
+];

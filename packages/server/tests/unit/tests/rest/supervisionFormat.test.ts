@@ -1,0 +1,168 @@
+import type { JsonObject } from '@naturali/control';
+import { db } from 'src/db';
+import { findDue } from 'src/lib/supervisionDue';
+
+import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { decodeJwtClaims } from '../../fixtures/jwtClaims';
+import { pollFor } from '../../fixtures/poll';
+import {
+  conformanceKind,
+  createServiceKey,
+  restockConfig,
+  sendAsHost,
+  wake,
+} from '../../fixtures/supervisions';
+import { authenticatedTestClient } from '../../testClient';
+
+/** The server goes by what a kind declares, and never by the names it chose. */
+
+const renamed = (names: Record<string, string>): JsonObject => {
+  const content = JSON.stringify(conformanceKind('restock')).replace(
+    new RegExp(`"(${Object.keys(names).join('|')})"`, 'g'),
+    (_, name: string) => {
+      return `"${names[name]}"`;
+    }
+  );
+  return { ...JSON.parse(content), key: 'restock-renamed' };
+};
+
+describe('the format of a kind', () => {
+  let adminToken: string;
+  let meterKey: string;
+  let projectId: string;
+  let subjects = 0;
+
+  const post = async (path: string, body: object, token = adminToken) => {
+    const answer = await authenticatedTestClient(token)
+      .post(`/api/v1${path}`)
+      .send(body);
+    return { status: answer.status, body: answer.body };
+  };
+
+  const read = async (path: string) => {
+    return (await authenticatedTestClient(adminToken).get(`/api/v1${path}`))
+      .body;
+  };
+
+  const create = (key: string, changes: object = {}) => {
+    subjects += 1;
+    const id = String(decodeJwtClaims(adminToken).publicId);
+    const config = restockConfig({
+      subject: `format:${subjects}`,
+      person: { type: 'user', id },
+    });
+    return post('/supervisions', {
+      project_id: projectId,
+      kind: { key, version: 1 },
+      config: { ...config, ...changes },
+    });
+  };
+
+  beforeAll(async () => {
+    ({ adminToken, projectId } = await setupProjectWithUsers({
+      prefix: 'supervisionformat',
+      policyActions: [],
+    }));
+    const service = 'meter';
+    ({ key: meterKey } = await createServiceKey({
+      adminToken,
+      projectId,
+      service,
+    }));
+  }, 60_000);
+
+  test('a person is called and answered by any names', async () => {
+    const content = renamed({ REVIEW: 'WAIT', WAIT: 'REVIEW', OK: 'HELP' });
+    const { key } = content as { key: string };
+    await post('/supervision-kinds', { project_id: projectId, content });
+    const { body: made } = await create(key, { lead_time: 1 });
+    await post(
+      '/observations',
+      {
+        project_id: projectId,
+        subject: made.subject,
+        name: 'stock.level',
+        value: { qty: 1 },
+        observed_at: new Date().toISOString(),
+      },
+      meterKey
+    );
+    const { record: acted } = await sendAsHost(made);
+    expect(acted.record.decision).toMatchObject({
+      status: 'ACT',
+      effect: 'acts',
+    });
+
+    const called = await pollFor({
+      read: async () => {
+        return (await sendAsHost(made)).record;
+      },
+      pick: (record) => {
+        return record.record.decision.meaning === 'calls' ? record : undefined;
+      },
+    });
+    expect(called.record.decision.status).toBe('WAIT');
+    await sendAsHost(made);
+    const path = `/supervisions/${made.id}`;
+    const { generation, needs_person } = await read(path);
+    expect(needs_person).toEqual({
+      reason: called.record.decision.reason,
+      since: called.record.evaluated_at,
+    });
+
+    const input = { outcome: 'cancelled', note: 'closed' };
+    const settle = { id: 'end', type: 'settle', input };
+    const { body } = await post(`${path}/events`, {
+      event: settle,
+      expected_generation: generation,
+    });
+    expect(body.record.record.decision).toMatchObject({
+      meaning: 'answers',
+      effect: 'settles',
+    });
+    expect(await read(path)).toMatchObject({
+      needs_person: null,
+      open_action: null,
+    });
+    expect(await read(`${path}/audit`)).toMatchObject({ verified: true });
+  });
+
+  test('another evaluator decides nothing, and stays due for who knows it', async () => {
+    const content = conformanceKind('restock');
+    await post('/supervision-kinds', { project_id: projectId, content });
+    const { body: made } = await create('restock');
+    await db.sequelize.transaction(async (transaction) => {
+      await db.sequelize.query(
+        `SET LOCAL session_replication_role = replica;
+         UPDATE supervision_kind_versions SET content = (jsonb_set(
+             content::jsonb, '{evaluator}', '"control/9"'))::json
+          WHERE public_id = '${made.kind.id}'`,
+        { transaction }
+      );
+    });
+
+    const path = `/supervisions/${made.id}`;
+    const event = { type: 'close' };
+    const answers = [
+      await create('restock'),
+      await post(`${path}/preview`, { event }),
+      await post(`${path}/events`, {
+        event: { id: 'end', ...event },
+        expected_generation: 0,
+      }),
+    ];
+    const refusal = 'SUPERVISION_KIND_UNSUPPORTED';
+    for (const { status, body } of answers) {
+      expect([status, body.error?.code]).toEqual([409, refusal]);
+    }
+    await expect(wake(made.id)).rejects.toMatchObject({ code: refusal });
+    expect(await findDue({ limit: 100 })).toContainEqual(
+      expect.objectContaining({ public_id: made.id })
+    );
+    expect(await read(path)).toMatchObject({ generation: 0 });
+    expect(await read(`${path}/audit`)).toMatchObject({
+      verified: false,
+      diverged: { at: 1, reason: 'chain' },
+    });
+  });
+});

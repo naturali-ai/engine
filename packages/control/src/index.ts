@@ -20,7 +20,7 @@ export { clockOf } from './kind/clock';
 export { type ConfigProblem, validateConfig } from './kind/config';
 export type { KindProblem } from './kind/problem';
 export { overlappingRoles, type Principal } from './kind/roles';
-export type { Kind } from './kind/types';
+export { EVALUATOR, type Kind } from './kind/types';
 export { validateKind } from './kind/validate';
 export {
   commitPrincipal,

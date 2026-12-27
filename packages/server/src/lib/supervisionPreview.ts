@@ -1,4 +1,4 @@
-import type { JsonObject, Memory } from '@naturali/control';
+import type { JsonObject, Memory, SupervisionRecord } from '@naturali/control';
 import createDebug from 'debug';
 
 import { db } from '../db';
@@ -15,14 +15,7 @@ import { supervisionNotFound } from './supervisions';
 const log = createDebug('naturali-engine:supervisions');
 
 type Preview = {
-  decision: {
-    status: string;
-    reason: string;
-    state_from: string;
-    state_to: string;
-    rule_id: string | null;
-    wake_at: string | null;
-  };
+  decision: Omit<SupervisionRecord['decision'], 'action_commitment'>;
   action: JsonObject | null;
   memory: Memory;
   inputs: {
