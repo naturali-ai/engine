@@ -345,8 +345,8 @@ naturali-engine get-tool --tool-id "$ORDER_TOOL_ID" | jq -e '.execute.headers.Au
 const { data: readBack } = await adminNaturaliEngine.tools.getTool({
   path: { tool_id: ORDER_TOOL_ID },
 });
-console.log(readBack.execute?.headers?.Authorization);
-// "Bearer {{context:userToken}}" — the template, never a resolved value
+console.log(readBack.execute);
+// headers.Authorization is "Bearer {{context:userToken}}" — the template, never a resolved value
 ```
 
 </TabItem>
@@ -589,6 +589,8 @@ naturali-engine list-orchestration-run-node-executions --orchestration-run-id "$
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type NodeExecution } from '@naturali/engine-sdk';
+
 await adminNaturaliEngine.deciders.answerDecision({
   path: { decision_id: DECISION_ID },
   body: { answers: [{ name: 'choice', value: 'proceed' }] },
@@ -608,7 +610,7 @@ const { data: executions } =
   await adminNaturaliEngine.orchestrations.listOrchestrationRunNodeExecutions({
     path: { orchestration_run_id: RUN_ID },
   });
-console.log(executions.data.map((n) => ({ node_id: n.node_id, node_type: n.node_type, status: n.status })));
+console.log(executions.data.map((n: NodeExecution) => ({ node_id: n.node_id, node_type: n.node_type, status: n.status })));
 ```
 
 </TabItem>

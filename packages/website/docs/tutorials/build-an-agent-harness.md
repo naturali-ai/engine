@@ -476,6 +476,7 @@ const { data: generation } = await runnerNaturaliEngine.agents.createAgentGenera
   },
 });
 
+if (generation!.status === 'accepted') throw new Error('Generation still running');
 console.log(generation!.status); // "requires_action"
 const toolCall = generation!.required_action!.tool_calls[0];
 console.log(toolCall.tool_name, toolCall.args); // "read_local_file" { path: "notes.txt" }

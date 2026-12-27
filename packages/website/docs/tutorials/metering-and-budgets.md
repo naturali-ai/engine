@@ -187,6 +187,7 @@ const { data: generation } = await adminNaturaliEngine.agents.createAgentGenerat
   query: { wait: true },
   body: { messages: [{ role: 'user', content: 'Name three uses for a paperclip.' }] },
 });
+if (generation.status === 'accepted') throw new Error('Generation still running');
 const GENERATION_ID = generation.id;
 ```
 
@@ -272,7 +273,7 @@ naturali-engine get-usage-receipt --generation-id "$GENERATION_ID"
 const { data: receipt } = await adminNaturaliEngine.usage.getUsageReceipt({
   query: { generation_id: GENERATION_ID },
 });
-console.log(receipt.input_tokens, receipt.output_tokens);
+console.log(receipt.totals.input_tokens, receipt.totals.output_tokens);
 ```
 
 </TabItem>
@@ -357,8 +358,8 @@ naturali-engine get-price-book
 await adminNaturaliEngine.usage.upsertPriceBook({
   body: {
     prices: [
-      { provider: 'ollama', model: 'qwen2.5:0.5b', component: 'input_tokens', unit: 'token', unit_price: 0.0000001, effective_from: '2099-01-01T00:00:00.000Z' },
-      { provider: 'ollama', model: 'qwen2.5:0.5b', component: 'output_tokens', unit: 'token', unit_price: 0.0000002, effective_from: '2099-01-01T00:00:00.000Z' },
+      { provider: 'ollama', model: 'qwen2.5:0.5b', component: 'input_tokens', unit: 'token', unit_price: 0.0000001, effective_from: new Date('2099-01-01T00:00:00.000Z') },
+      { provider: 'ollama', model: 'qwen2.5:0.5b', component: 'output_tokens', unit: 'token', unit_price: 0.0000002, effective_from: new Date('2099-01-01T00:00:00.000Z') },
     ],
   },
 });

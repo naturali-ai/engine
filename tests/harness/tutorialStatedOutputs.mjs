@@ -9,34 +9,14 @@
 // `# → expect-fail`). `{/* model-written: <reason> */}` above a fence marks
 // output a model writes. A fence nothing classifies is a finding.
 
+import { tutorialFences } from './tutorialFences.mjs';
+
 export const MODEL_WRITTEN_MARKER = /^\{\/\* model-written: \S.* \*\/\}$/;
 
 const ASSERTION =
   /\bjq\s+(?:-\w+\s+)*-e\b|^\s*# → (?:[45]\d\d|expect-fail)\s*$/m;
 const VALUE_COMMENT = /^\s*#\s*(?:[[{"]|[A-Z][A-Z0-9_]*:\s|Expected\b)/;
 const NO_CLAIM_LANGS = new Set(['mermaid']);
-
-const fenceOf = (line) => {
-  return line.match(/^\s*```(\S*)\s*$/);
-};
-
-/** The marker on the non-blank line above `index`, if any. */
-const markedAbove = (lines, index) => {
-  let j = index - 1;
-  while (j >= 0 && lines[j].trim() === '') j--;
-  return j >= 0 && MODEL_WRITTEN_MARKER.test(lines[j].trim());
-};
-
-/** Reads the fence opening at `start`: its language, body and closing line. */
-const readFence = (lines, start, lang) => {
-  const body = [];
-  let end = start + 1;
-  while (end < lines.length && !/^\s*```\s*$/.test(lines[end])) {
-    body.push(lines[end]);
-    end++;
-  }
-  return { lang, start, end, body, marked: markedAbove(lines, start) };
-};
 
 /** A CLI bash block: it becomes the tied step and yields its value comments. */
 const commandOutputs = (state, fence) => {
@@ -56,11 +36,11 @@ const commandOutputs = (state, fence) => {
 };
 
 const fenceOutputs = (state, fence) => {
-  if (state.tab === 'cli' && fence.lang === 'bash') {
+  if (fence.tab === 'cli' && fence.lang === 'bash') {
     return commandOutputs(state, fence);
   }
   const statesHere =
-    state.tab === 'cli' || (state.tab === null && state.tabsDepth === 0);
+    fence.tab === 'cli' || (fence.tab === null && fence.tabsDepth === 0);
   if (!state.seenCommand || !statesHere || NO_CLAIM_LANGS.has(fence.lang)) {
     return [];
   }
@@ -73,16 +53,6 @@ const fenceOutputs = (state, fence) => {
       untied: state.tied === null,
     },
   ];
-};
-
-/** Follows sections, tabs and tab groups on a line outside any fence. */
-const followLayout = (state, line) => {
-  if (/^##\s/.test(line)) state.tied = null;
-  const item = line.match(/<TabItem\s+value="([^"]+)"/);
-  if (item) state.tab = item[1];
-  if (/<\/TabItem>/.test(line)) state.tab = null;
-  if (/<Tabs[\s>]/.test(line)) state.tabsDepth++;
-  if (/<\/Tabs>/.test(line)) state.tabsDepth--;
 };
 
 const toFinding = (output) => {
@@ -100,19 +70,17 @@ const toFinding = (output) => {
  * the uncovered ones, each `{ line, form, reason }` (1-based line).
  */
 export const scanStatedOutputs = (args) => {
-  const lines = args.markdown.split('\n');
-  const state = { tab: null, tabsDepth: 0, seenCommand: false, tied: null };
-  const outputs = [];
-  for (let i = 0; i < lines.length; i++) {
-    const fence = fenceOf(lines[i]);
-    if (!fence) {
-      followLayout(state, lines[i]);
-      continue;
+  const state = { section: 0, seenCommand: false, tied: null };
+  const outputs = tutorialFences({ markdown: args.markdown }).flatMap(
+    (fence) => {
+      if (fence.section !== state.section) {
+        state.section = fence.section;
+        state.tied = null;
+      }
+      const marked = MODEL_WRITTEN_MARKER.test(fence.above);
+      return fenceOutputs(state, { ...fence, marked });
     }
-    const read = readFence(lines, i, fence[1]);
-    outputs.push(...fenceOutputs(state, read));
-    i = read.end;
-  }
+  );
   const findings = outputs
     .filter((o) => {
       return !o.covered;

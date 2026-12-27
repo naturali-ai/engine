@@ -448,6 +448,8 @@ Look for:
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type NodeExecution } from '@naturali/engine-sdk';
+
 const { data: runState } = await adminNaturaliEngine.orchestrations.getOrchestrationRun({
   path: { orchestration_run_id: RUN_ID },
 });
@@ -460,7 +462,7 @@ const { data: executions } =
   });
 console.log(
   'nodes:',
-  executions.data.map((n) => ({
+  executions.data.map((n: NodeExecution) => ({
     node_id: n.node_id,
     node_type: n.node_type,
     status: n.status,

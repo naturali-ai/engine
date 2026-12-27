@@ -351,6 +351,7 @@ const { data: generation } = await adminNaturaliEngine.agents.createAgentGenerat
   },
 });
 
+if (generation!.status === 'accepted') throw new Error('Generation still running');
 console.log(generation!.status); // "requires_action"
 const toolCall = generation!.required_action!.tool_calls[0];
 console.log(toolCall.tool_name, toolCall.args); // "get_order_status" { orderId: "ord_1042" }

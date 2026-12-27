@@ -386,14 +386,16 @@ an expected key is in the top 10
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const results = [];
+const results: ((typeof golden)[number] & { ranked: string[] })[] = [];
 for (const item of golden) {
   const { data } = await adminNaturaliEngine.knowledge.searchKnowledge({
     body: { project_id: PROJECT_ID, query: item.query, limit: 10 },
   });
   results.push({
     ...item,
-    ranked: data.results.map((r) => ('document_id' in r ? r.document_id : r.memory_id)),
+    ranked: data.results.map((r) =>
+      r.source_type === 'document' ? r.document_id : r.source_type === 'memory' ? r.memory_id : r.task_id
+    ),
   });
 }
 console.log(results.every((r) => r.ranked.length > 0)); // true

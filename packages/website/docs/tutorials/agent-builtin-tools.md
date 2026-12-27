@@ -616,8 +616,9 @@ const { data: generation } = await aliceClient.agents.createAgentGeneration({
   },
 });
 
-console.log('Status:', generation!.status);
-console.log('Result:', generation!.result);
+if (generation!.status === 'accepted') throw new Error('Generation still running');
+console.log('Status:', generation.status);
+console.log('Output:', generation.output);
 ```
 
 </TabItem>
@@ -696,8 +697,9 @@ const { data: toolOutputGeneration } =
     },
   });
 
-console.log('Status:', toolOutputGeneration!.status);
-console.log('Result:', toolOutputGeneration!.result);
+if (toolOutputGeneration!.status === 'accepted') throw new Error('Generation still running');
+console.log('Status:', toolOutputGeneration.status);
+console.log('Output:', toolOutputGeneration.output);
 ```
 
 </TabItem>
@@ -822,7 +824,7 @@ naturali-engine call-tool \
 
 ```ts
 const { data: result } = await aliceNaturaliEngine.tools.callTool({
-  params: { path: { tool_id: listToolId } },
+  path: { tool_id: listToolId },
   body: {
     action: 'list-documents',
   },

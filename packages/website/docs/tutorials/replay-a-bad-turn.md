@@ -513,6 +513,7 @@ const { data: retry } = await adminNaturaliEngine.sessions.generateSessionRespon
   path: { session_id: fork.id },
   query: { wait: true },
 });
+if (retry.status !== 'completed') throw new Error(`Generation ${retry.status}`);
 console.log(retry.message?.content);
 
 const { data: forks } = await adminNaturaliEngine.sessions.listSessionForks({

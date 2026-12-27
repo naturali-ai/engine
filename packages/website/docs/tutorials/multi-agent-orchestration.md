@@ -837,12 +837,10 @@ const { data: result } = await adminNaturaliEngine.agents.createAgentGeneration(
   },
 });
 
+if (result.status === 'accepted') throw new Error('Generation still running');
 console.log('Status:', result.status);
 console.log('Trace ID:', result.trace_id);
-console.log(
-  'Final poem:\n',
-  result.output?.content ?? result.result ?? result.output
-);
+console.log('Final poem:\n', result.output?.content);
 const TRACE_ID = result.trace_id;
 ```
 

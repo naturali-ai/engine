@@ -314,7 +314,7 @@ const dispatchState = (args: {
     name: args.name,
     on_enter: {
       dispatch: {
-        kind: 'agent',
+        kind: 'agent' as const,
         agent_id: AGENT_ID,
         input_mapping: { prompt: args.prompt },
       },
@@ -541,7 +541,7 @@ const waitForState = async (target: string) => {
 };
 
 const reviewed = await waitForState('review');
-console.log(reviewed.last_result?.content);
+console.log(reviewed.last_result);
 ```
 
 </TabItem>
@@ -594,7 +594,7 @@ await adminNaturaliEngine.tasks.transitionTask({
 });
 
 const revised = await waitForState('review');
-console.log(revised.last_result?.content);
+console.log(revised.last_result);
 ```
 
 </TabItem>

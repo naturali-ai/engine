@@ -406,12 +406,12 @@ printf '%s\n' "$EVENT" | jq -e --arg a "$ADA_ID" --arg s "$ADA_SESSION_ID" --arg
 
 ```ts
 const { data: byActor } = await adminNaturaliEngine.usage.getUsageAggregate({
-  params: { query: { project_id: PROJECT_ID, group_by: 'actor' } },
+  query: { project_id: PROJECT_ID, group_by: 'actor' },
 });
 console.log(byActor.groups.data, byActor.groups.next_cursor);
 
 const { data: meters } = await adminNaturaliEngine.usage.listUsageEvents({
-  params: { query: { actor_id: ada.id } },
+  query: { actor_id: ada.id },
 });
 console.log(meters.data[0].actor_id, meters.data[0].components);
 ```
@@ -823,7 +823,7 @@ const { error: unenforceable } =
 console.log(unenforceable.error.code); // QUOTA_UNENFORCEABLE
 
 const { data: filed } = await adminNaturaliEngine.exceptions.listExceptions({
-  params: { query: { project_id: PROJECT_ID, kind: 'quota_unpriced' } },
+  query: { project_id: PROJECT_ID, kind: 'quota_unpriced' },
 });
 console.log(filed.data[0].detail.unpriced_event_count);
 
@@ -952,9 +952,7 @@ const { data: allowed } = await adminNaturaliEngine.sessions.generateSessionResp
 console.log(allowed.status); // completed — monitor mode does not block
 
 const { data: audit } = await adminNaturaliEngine.auditLog.listAuditEntries({
-  params: {
-    query: { project_id: PROJECT_ID, action: 'quotas:MonitorBreach' },
-  },
+  query: { project_id: PROJECT_ID, action: 'quotas:MonitorBreach' },
 });
 console.log(audit.data[0].detail.observed_value, audit.data[0].detail.limit);
 ```
