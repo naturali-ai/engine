@@ -34,6 +34,30 @@ answers from the right page with no RAG logic in the prompt.
 - [Ollama](https://ollama.com) with `qwen2.5:0.5b` pulled. The PDFs are tiny so a
   small model answers reliably from the injected context.
 
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+export NATURALI_ENGINE_BASE_URL=http://localhost:5047
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+import { NaturaliEngineClient } from '@naturali/engine-sdk';
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+export NATURALI_ENGINE_BASE_URL=http://localhost:5047
+```
+
+</TabItem>
+</Tabs>
+
 ---
 
 ## Step 1 — Log in as admin
@@ -70,7 +94,7 @@ const adminNaturaliEngine = new NaturaliEngineClient({
 <TabItem value="curl" label="curl">
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/users/login" \
+ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/users/login" \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"Admin1234!"}' | jq -r '.token')
 ```
@@ -106,7 +130,7 @@ const PROJECT_ID = project.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/projects" \
+PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/projects" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Manuals Demo"}' | jq -r '.id')
@@ -154,7 +178,7 @@ const AI_PROVIDER_ID = aiProvider.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/ai-providers" \
+AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/ai-providers" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Local Ollama\",\"provider\":\"ollama\",\"default_model\":\"qwen2.5:0.5b\"}" \
@@ -260,14 +284,14 @@ const ROUTER_FILE_ID = routerFile.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-PRINTER_FILE_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/files/upload/base64" \
+PRINTER_FILE_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/files/upload/base64" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"filename\":\"printer-x1000.pdf\",\"content_type\":\"application/pdf\",\"content\":\"$PRINTER_PDF_B64\"}" \
   | jq -r '.id')
 echo "PRINTER_FILE_ID: $PRINTER_FILE_ID"
 
-ROUTER_FILE_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/files/upload/base64" \
+ROUTER_FILE_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/files/upload/base64" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"filename\":\"router-r200.pdf\",\"content_type\":\"application/pdf\",\"content\":\"$ROUTER_PDF_B64\"}" \
@@ -355,21 +379,21 @@ console.log(routerStatus.status, routerStatus.chunk_count); // "ready" 1
 <TabItem value="curl" label="curl">
 
 ```bash
-PRINTER_DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/documents/ingest?wait=true" \
+PRINTER_DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/documents/ingest?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"file_id\":\"$PRINTER_FILE_ID\",\"path_prefix\":\"/manuals/\"}" \
   | jq -r '.id')
-curl -s "$NATURALI_ENGINE_URL/api/v1/documents/$PRINTER_DOC_ID/status" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/documents/$PRINTER_DOC_ID/status" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq '{id: .id, status: .status, chunk_count: .chunk_count}'
 
-ROUTER_DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/documents/ingest?wait=true" \
+ROUTER_DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/documents/ingest?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"file_id\":\"$ROUTER_FILE_ID\",\"path_prefix\":\"/manuals/\"}" \
   | jq -r '.id')
-curl -s "$NATURALI_ENGINE_URL/api/v1/documents/$ROUTER_DOC_ID/status" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/documents/$ROUTER_DOC_ID/status" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq '{id: .id, status: .status, chunk_count: .chunk_count}'
 ```
@@ -448,18 +472,18 @@ console.log(sizedStatus.status, sizedStatus.chunk_count); // "ready" > 1
 <TabItem value="curl" label="curl">
 
 ```bash
-PRINTER_FILE_ID_SIZE=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/files/upload/base64" \
+PRINTER_FILE_ID_SIZE=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/files/upload/base64" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"filename\":\"printer-x1000.pdf\",\"content_type\":\"application/pdf\",\"content\":\"$PRINTER_PDF_B64\"}" \
   | jq -r '.id')
 
-SIZED_DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/documents/ingest?wait=true" \
+SIZED_DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/documents/ingest?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"file_id\":\"$PRINTER_FILE_ID_SIZE\",\"path_prefix\":\"/manuals-size/\",\"chunk_strategy\":\"size\",\"chunk_size\":60,\"chunk_overlap\":10}" \
   | jq -r '.id')
-curl -s "$NATURALI_ENGINE_URL/api/v1/documents/$SIZED_DOC_ID/status" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/documents/$SIZED_DOC_ID/status" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq '{id: .id, status: .status, chunk_count: .chunk_count}'
 ```
@@ -526,7 +550,7 @@ for (const r of search.results) {
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/knowledge/search" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/knowledge/search" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"query\":\"How many sheets does the paper tray hold?\",\"document_paths\":[\"/manuals/\"],\"limit\":3}" \
@@ -585,7 +609,7 @@ const AGENT_ID = agent.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Manuals Agent\",\"instructions\":\"You are a product support assistant. Answer using only the provided knowledge context. Be concise and cite the document and page when possible.\",\"knowledge_config\":{\"document_paths\":[\"/manuals/\"],\"min_score\":0.5,\"limit\":8}}" \
@@ -652,7 +676,7 @@ console.log(generation.output.content); // "...admin1234..."
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"What is the default admin password for the R200 router?"}]}' \
@@ -702,7 +726,7 @@ if (top.source_type === 'document') console.log(top.content); // "...250 sheets.
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/knowledge/search" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/knowledge/search" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"query\":\"printer paper tray capacity sheets\",\"document_paths\":[\"/manuals/\"],\"limit\":1}" \
@@ -759,7 +783,7 @@ const KNOWLEDGE_TOOL_ID = knowledgeTool.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-KNOWLEDGE_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tools" \
+KNOWLEDGE_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tools" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"manuals\",\"type\":\"builtin\",\"description\":\"Searches the ingested product manuals for relevant passages\",\"actions\":[\"search-knowledge\"],\"preset_parameters\":{\"project_id\":\"$PROJECT_ID\",\"document_paths\":[\"/manuals/\"]}}" \
@@ -809,7 +833,7 @@ const TOOL_AGENT_ID = toolAgent.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-TOOL_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+TOOL_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Manuals Agent (Tool-Driven)\",\"instructions\":\"You are a product support assistant. Always call the manuals_search-knowledge tool with a short search query before answering a product question. Be concise and cite the document and page when possible.\",\"tool_bindings\":[{ \"tool_id\": \"$KNOWLEDGE_TOOL_ID\" }]}" \
@@ -871,7 +895,7 @@ console.log(toolGeneration.output.content); // "...32 connected devices..."
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents/$TOOL_AGENT_ID/generate?wait=true" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$TOOL_AGENT_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"How many devices can the R200 router support?"}]}' \

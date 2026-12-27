@@ -44,7 +44,7 @@ const naturaliEngine = new NaturaliEngineClient({ baseUrl: 'http://localhost:504
 <TabItem value="curl" label="curl">
 
 ```bash
-export NATURALI_ENGINE_URL=http://localhost:5047
+export NATURALI_ENGINE_BASE_URL=http://localhost:5047
 ```
 
 </TabItem>
@@ -83,7 +83,7 @@ const adminNaturaliEngine = new NaturaliEngineClient({
 <TabItem value="curl" label="curl">
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/users/login" \
+ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/users/login" \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"Admin1234!"}' | jq -r '.token')
 ```
@@ -162,22 +162,22 @@ const { data: session } = await adminNaturaliEngine.sessions.createSession({
 <TabItem value="curl" label="curl">
 
 ```bash
-PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/projects" \
+PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/projects" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Debug Graph Demo"}' | jq -r '.id')
 
-AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/ai-providers" \
+AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/ai-providers" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Local Ollama\",\"provider\":\"ollama\",\"default_model\":\"qwen2.5:0.5b\"}" | jq -r '.id')
 
-AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Debug Assistant\",\"instructions\":\"You are a concise debugging assistant.\"}" | jq -r '.id')
 
-SESSION_RESP=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/sessions" \
+SESSION_RESP=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"agent_id\":\"$AGENT_ID\",\"name\":\"Debug Session\",\"auto_generate\":false}")
@@ -264,22 +264,22 @@ const debugLinks = [
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/sessions/$SESSION_ID/messages" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$SESSION_ID/messages" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"message":"Explain what a generation is in one sentence."}' > /dev/null
 
-GEN_1=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/sessions/$SESSION_ID/generate?wait=true" \
+GEN_1=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$SESSION_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{}')
 
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/sessions/$SESSION_ID/messages" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$SESSION_ID/messages" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"message":"Now explain what a trace is in one sentence."}' > /dev/null
 
-GEN_2=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/sessions/$SESSION_ID/generate?wait=true" \
+GEN_2=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$SESSION_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{}')
@@ -328,7 +328,7 @@ const timeline = messagePage.data.map((m: ConversationMessageRecord) => ({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/conversations/$CONV_ID/messages?limit=50" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/conversations/$CONV_ID/messages?limit=50" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '.data[] | {position, role, content}'
 ```
 
@@ -366,10 +366,10 @@ const { data: traceTree1 } = await adminNaturaliEngine.traces.getTraceTree({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/traces/$(printf '%s\n' "$GEN_1" | jq -r '.trace_id')" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/traces/$(printf '%s\n' "$GEN_1" | jq -r '.trace_id')" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '{id, agent_id, parent_trace_id, root_trace_id, step_count}'
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/traces/$(printf '%s\n' "$GEN_1" | jq -r '.trace_id')/tree" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/traces/$(printf '%s\n' "$GEN_1" | jq -r '.trace_id')/tree" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '{id, children: [.children[].id]}'
 ```
 
@@ -415,12 +415,12 @@ const rawTraceStep = JSON.parse(
 <TabItem value="curl" label="curl">
 
 ```bash
-TRACE_FILE_ID=$(curl -s -G "$NATURALI_ENGINE_URL/api/v1/files" \
+TRACE_FILE_ID=$(curl -s -G "$NATURALI_ENGINE_BASE_URL/api/v1/files" \
   --data-urlencode "project_id=$PROJECT_ID" \
   --data-urlencode "path_prefix=/.system/traces/$TRACE_1_ID/" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.data[0].id')
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/files/$TRACE_FILE_ID/download/base64" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/files/$TRACE_FILE_ID/download/base64" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq -r '.content' | base64 -d | jq '.content'
 ```
@@ -470,7 +470,7 @@ const reverse = linksByTraceId.get(gen1.trace_id);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/generations?trace_id=$TRACE_1_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/generations?trace_id=$TRACE_1_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '[.data[].id]'
 
 cat > /tmp/debug-links.json <<EOF

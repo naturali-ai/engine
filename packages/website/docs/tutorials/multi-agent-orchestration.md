@@ -47,7 +47,7 @@ const config = createConfig({
 <TabItem value="curl" label="curl">
 
 ```bash
-export NATURALI_ENGINE_URL=http://localhost:5047
+export NATURALI_ENGINE_BASE_URL=http://localhost:5047
 ```
 
 </TabItem>
@@ -87,7 +87,7 @@ const adminNaturaliEngine = new NaturaliEngineClient({
 <TabItem value="curl" label="curl">
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/users/login" \
+ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/users/login" \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"Admin1234!"}' | jq -r '.token')
 ```
@@ -123,7 +123,7 @@ const PROJECT_ID = project.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/projects" \
+PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/projects" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Sonnet Workshop"}' | jq -r '.id')
@@ -170,7 +170,7 @@ const AI_PROVIDER_ID = aiProvider.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/ai-providers" \
+AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/ai-providers" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Local Ollama\",\"provider\":\"ollama\",\"default_model\":\"qwen2.5:0.5b\"}" \
@@ -216,7 +216,7 @@ const POEM_DOC_ID = poemDoc.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-POEM_DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/documents" \
+POEM_DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/documents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"content\":\"(empty - will be overwritten by stanza agents)\",\"path\":\"/poems/sonnet.txt\"}" \
@@ -292,14 +292,14 @@ const WRITE_STANZA_TOOL_ID = writeStanzaTool.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-READ_POEM_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tools" \
+READ_POEM_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tools" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"poem-read\",\"type\":\"builtin\",\"description\":\"Read the shared poem document\",\"actions\":[\"get-document\"],\"preset_parameters\":{\"documentId\":\"$POEM_DOC_ID\"}}" \
   | jq -r '.id')
 echo "READ_POEM_TOOL_ID: $READ_POEM_TOOL_ID"
 
-WRITE_STANZA_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tools" \
+WRITE_STANZA_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tools" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"poem-write\",\"type\":\"builtin\",\"description\":\"Update the shared poem document\",\"actions\":[\"update-document\"],\"preset_parameters\":{\"documentId\":\"$POEM_DOC_ID\"}}" \
@@ -436,28 +436,28 @@ const [STANZA1_AGENT_ID, STANZA2_AGENT_ID, STANZA3_AGENT_ID, STANZA4_AGENT_ID] =
 <TabItem value="curl" label="curl">
 
 ```bash
-STANZA1_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+STANZA1_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Stanza 1 - First Quatrain\",\"instructions\":\"You are deterministic stanza worker 1. Do exactly two tool calls: first poem-read, then poem-write. Never ask follow-up questions. Write the poem title on the first line, add a blank line, then write the FIRST quatrain (4 lines) using ABAB. In poem-write, set content to the full poem-so-far including your stanza.\",\"tool_bindings\":[{ \"tool_id\": \"$READ_POEM_TOOL_ID\" }, { \"tool_id\": \"$WRITE_STANZA_TOOL_ID\" }],\"step_rules\":[{\"step\":1,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"poem-read_get-document\"}},{\"step\":2,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"poem-write_update-document\"}}],\"stop_conditions\":[{\"type\":\"has_tool_call\",\"tool_name\":\"poem-write_update-document\"}],\"max_steps\":5}" \
   | jq -r '.id')
 echo "STANZA1_AGENT_ID: $STANZA1_AGENT_ID"
 
-STANZA2_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+STANZA2_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Stanza 2 - Second Quatrain\",\"instructions\":\"You are deterministic stanza worker 2. Do exactly two tool calls: first poem-read, then poem-write. Never ask follow-up questions. Write the SECOND quatrain (4 lines) using CDCD. In poem-write, set content to the full poem-so-far including your stanza.\",\"tool_bindings\":[{ \"tool_id\": \"$READ_POEM_TOOL_ID\" }, { \"tool_id\": \"$WRITE_STANZA_TOOL_ID\" }],\"step_rules\":[{\"step\":1,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"poem-read_get-document\"}},{\"step\":2,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"poem-write_update-document\"}}],\"stop_conditions\":[{\"type\":\"has_tool_call\",\"tool_name\":\"poem-write_update-document\"}],\"max_steps\":5}" \
   | jq -r '.id')
 echo "STANZA2_AGENT_ID: $STANZA2_AGENT_ID"
 
-STANZA3_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+STANZA3_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Stanza 3 - Third Quatrain\",\"instructions\":\"You are deterministic stanza worker 3. Do exactly two tool calls: first poem-read, then poem-write. Never ask follow-up questions. Write the THIRD quatrain (4 lines) using EFEF. In poem-write, set content to the full poem-so-far including your stanza.\",\"tool_bindings\":[{ \"tool_id\": \"$READ_POEM_TOOL_ID\" }, { \"tool_id\": \"$WRITE_STANZA_TOOL_ID\" }],\"step_rules\":[{\"step\":1,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"poem-read_get-document\"}},{\"step\":2,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"poem-write_update-document\"}}],\"stop_conditions\":[{\"type\":\"has_tool_call\",\"tool_name\":\"poem-write_update-document\"}],\"max_steps\":5}" \
   | jq -r '.id')
 echo "STANZA3_AGENT_ID: $STANZA3_AGENT_ID"
 
-STANZA4_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+STANZA4_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Stanza 4 - Final Couplet\",\"instructions\":\"You are deterministic stanza worker 4. Do exactly two tool calls: first poem-read, then poem-write. Never ask follow-up questions. Write the FINAL couplet (2 lines) using GG. In poem-write, set content to the full poem-so-far including your couplet.\",\"tool_bindings\":[{ \"tool_id\": \"$READ_POEM_TOOL_ID\" }, { \"tool_id\": \"$WRITE_STANZA_TOOL_ID\" }],\"step_rules\":[{\"step\":1,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"poem-read_get-document\"}},{\"step\":2,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"poem-write_update-document\"}}],\"stop_conditions\":[{\"type\":\"has_tool_call\",\"tool_name\":\"poem-write_update-document\"}],\"max_steps\":5}" \
@@ -630,27 +630,27 @@ const READ_FINAL_POEM_TOOL_ID = readFinalPoemTool.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-CALL_STANZA1_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tools" \
+CALL_STANZA1_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tools" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"call-stanza-1\",\"type\":\"builtin\",\"description\":\"Call stanza 1 agent\",\"actions\":[\"create-agent-generation\"],\"preset_parameters\":{\"agentId\":\"$STANZA1_AGENT_ID\",\"messages\":[{\"role\":\"user\",\"content\":\"Theme: artificial intelligence. Write stanza 1 with title + first quatrain.\"}]}}" | jq -r '.id')
 
-CALL_STANZA2_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tools" \
+CALL_STANZA2_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tools" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"call-stanza-2\",\"type\":\"builtin\",\"description\":\"Call stanza 2 agent\",\"actions\":[\"create-agent-generation\"],\"preset_parameters\":{\"agentId\":\"$STANZA2_AGENT_ID\",\"messages\":[{\"role\":\"user\",\"content\":\"Theme: artificial intelligence. Write stanza 2 (second quatrain).\"}]}}" | jq -r '.id')
 
-CALL_STANZA3_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tools" \
+CALL_STANZA3_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tools" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"call-stanza-3\",\"type\":\"builtin\",\"description\":\"Call stanza 3 agent\",\"actions\":[\"create-agent-generation\"],\"preset_parameters\":{\"agentId\":\"$STANZA3_AGENT_ID\",\"messages\":[{\"role\":\"user\",\"content\":\"Theme: artificial intelligence. Write stanza 3 (third quatrain).\"}]}}" | jq -r '.id')
 
-CALL_STANZA4_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tools" \
+CALL_STANZA4_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tools" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"call-stanza-4\",\"type\":\"builtin\",\"description\":\"Call stanza 4 agent\",\"actions\":[\"create-agent-generation\"],\"preset_parameters\":{\"agentId\":\"$STANZA4_AGENT_ID\",\"messages\":[{\"role\":\"user\",\"content\":\"Theme: artificial intelligence. Write stanza 4 (final couplet).\"}]}}" | jq -r '.id')
 
-READ_FINAL_POEM_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tools" \
+READ_FINAL_POEM_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tools" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"read-final-poem\",\"type\":\"builtin\",\"description\":\"Read the final poem from the shared document\",\"actions\":[\"get-document\"],\"preset_parameters\":{\"documentId\":\"$POEM_DOC_ID\"}}" | jq -r '.id')
@@ -751,7 +751,7 @@ const ORCHESTRATOR_ID = orchestrator.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-ORCHESTRATOR_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+ORCHESTRATOR_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Sonnet Orchestrator\",\"instructions\":\"Call tools in this exact order: call-stanza-1, call-stanza-2, call-stanza-3, call-stanza-4, then read-final-poem. Do not ask follow-up questions. Return ONLY the poem text.\",\"tool_bindings\":[{ \"tool_id\": \"$CALL_STANZA1_TOOL_ID\" }, { \"tool_id\": \"$CALL_STANZA2_TOOL_ID\" }, { \"tool_id\": \"$CALL_STANZA3_TOOL_ID\" }, { \"tool_id\": \"$CALL_STANZA4_TOOL_ID\" }, { \"tool_id\": \"$READ_FINAL_POEM_TOOL_ID\" }],\"step_rules\":[{\"step\":1,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"call-stanza-1_create-agent-generation\"}},{\"step\":2,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"call-stanza-2_create-agent-generation\"}},{\"step\":3,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"call-stanza-3_create-agent-generation\"}},{\"step\":4,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"call-stanza-4_create-agent-generation\"}},{\"step\":5,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"read-final-poem_get-document\"}}],\"max_steps\":6}" \
@@ -848,7 +848,7 @@ const TRACE_ID = result.trace_id;
 <TabItem value="curl" label="curl">
 
 ```bash
-RESULT=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents/$ORCHESTRATOR_ID/generate?wait=true" \
+RESULT=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$ORCHESTRATOR_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"Write a sonnet about the theme: artificial intelligence"}]}')
@@ -904,7 +904,7 @@ console.log(poem.content);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/documents/$POEM_DOC_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/documents/$POEM_DOC_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.content'
 ```
 
@@ -971,16 +971,16 @@ const FILE_ID = stepFiles.data[0].id;
 <TabItem value="curl" label="curl">
 
 ```bash
-TRACE=$(curl -s "$NATURALI_ENGINE_URL/api/v1/traces/$TRACE_ID" \
+TRACE=$(curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/traces/$TRACE_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN")
 printf '%s\n' "$TRACE" | jq '.'
-FILE_ID=$(curl -s -G "$NATURALI_ENGINE_URL/api/v1/files" \
+FILE_ID=$(curl -s -G "$NATURALI_ENGINE_BASE_URL/api/v1/files" \
   --data-urlencode "project_id=$PROJECT_ID" \
   --data-urlencode "path_prefix=/.system/traces/$TRACE_ID/" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.data[0].id')
 
 # Download the first step
-curl -s "$NATURALI_ENGINE_URL/api/v1/files/$FILE_ID/download" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/files/$FILE_ID/download" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '.'
 ```
 
@@ -1043,7 +1043,7 @@ console.log('Nested agent traces:', tree.children?.length ?? 0);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/traces/$TRACE_ID/tree" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/traces/$TRACE_ID/tree" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '.'
 ```
 
@@ -1094,7 +1094,7 @@ for (const t of traces.data ?? []) {
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/traces?project_id=$PROJECT_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/traces?project_id=$PROJECT_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '.data[] | {id, agent_id, step_count, parent_trace_id}'
 ```
 

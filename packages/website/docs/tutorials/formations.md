@@ -43,7 +43,7 @@ const adminNaturaliEngine = new NaturaliEngineClient({ baseUrl: 'http://localhos
 <TabItem value="curl" label="curl">
 
 ```bash
-export NATURALI_ENGINE_URL=http://localhost:5047
+export NATURALI_ENGINE_BASE_URL=http://localhost:5047
 ```
 
 </TabItem>
@@ -81,7 +81,7 @@ const authClient = new NaturaliEngineClient({
 <TabItem value="curl" label="curl">
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/users/login" \
+ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/users/login" \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"Admin1234!"}' | jq -r '.token')
 ```
@@ -117,7 +117,7 @@ const PROJECT_ID = project.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/projects" \
+PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/projects" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Sonnet Workshop"}' | jq -r '.id')
@@ -860,7 +860,7 @@ console.log('Valid:', validation.valid);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/formations/validate" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/formations/validate" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"template\": $TEMPLATE}" | jq '.'
@@ -921,7 +921,7 @@ for (const change of plan.changes) {
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/formations/plan" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/formations/plan" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\": \"$PROJECT_ID\", \"template\": $TEMPLATE}" | jq '.'
@@ -978,7 +978,7 @@ console.log('Poem doc:', POEM_DOC_ID);
 <TabItem value="curl" label="curl">
 
 ```bash
-FORMATION=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/formations" \
+FORMATION=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/formations" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\": \"$PROJECT_ID\", \"name\": \"sonnet-workshop\", \"template\": $TEMPLATE}")
@@ -1024,7 +1024,7 @@ console.log(
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/formations/$FORMATION_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/formations/$FORMATION_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '{id, name, status, outputs}'
 ```
 
@@ -1083,7 +1083,7 @@ console.log('Trace:', TRACE_ID);
 <TabItem value="curl" label="curl">
 
 ```bash
-RESULT=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents/$ORCHESTRATOR_ID/generate?wait=true" \
+RESULT=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$ORCHESTRATOR_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"Write a sonnet about the theme: artificial intelligence"}]}')
@@ -1148,7 +1148,7 @@ console.log(doc.content);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/documents/$POEM_DOC_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/documents/$POEM_DOC_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.content'
 ```
 
@@ -1202,7 +1202,7 @@ console.log('Nested agent traces:', tree.children?.length ?? 0);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/traces/$TRACE_ID/tree" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/traces/$TRACE_ID/tree" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '{id, step_count, children_count: (.children | length)}'
 ```
 
@@ -1249,7 +1249,7 @@ console.log('Status:', updated.status);
 UPDATED_TEMPLATE=$(printf '%s' "$TEMPLATE" | jq \
   '.resources.orchestrator.properties.instructions = "Call tools in this exact order: call-stanza-1, call-stanza-2, call-stanza-3, call-stanza-4, then read-final-poem. Do not ask follow-up questions. Return ONLY the poem text. Focus on vivid imagery."')
 
-curl -s -X PUT "$NATURALI_ENGINE_URL/api/v1/formations/$FORMATION_ID" \
+curl -s -X PUT "$NATURALI_ENGINE_BASE_URL/api/v1/formations/$FORMATION_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"template\": $UPDATED_TEMPLATE}" | jq '{id, status}'
@@ -1296,7 +1296,7 @@ for (const op of events.data) {
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/formations/$FORMATION_ID/events" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/formations/$FORMATION_ID/events" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '.[] | {operation_type, status}'
 ```
 
@@ -1343,10 +1343,10 @@ console.log('Formation status:', remaining?.status); // 'delete_failed'
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X DELETE "$NATURALI_ENGINE_URL/api/v1/formations/$FORMATION_ID" \
+curl -s -X DELETE "$NATURALI_ENGINE_BASE_URL/api/v1/formations/$FORMATION_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '.error.meta.failures'
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/formations/$FORMATION_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/formations/$FORMATION_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '{id, status}'
 ```
 
