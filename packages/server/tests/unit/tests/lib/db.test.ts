@@ -317,7 +317,9 @@ describe('a schema sync kept waiting by an open transaction', () => {
       await syncBlocked();
       await sequelize.query(
         `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-          WHERE datname = current_database() AND wait_event_type = 'Lock'`
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        // The sync resets every connection handed out while it runs, busy or not.
+        { transaction }
       );
       await sync;
     });
