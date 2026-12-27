@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.210.0](https://github.com/naturali-ai/engine/compare/v0.209.2...v0.210.0) (2026-12-27)
+
+* fix(sdk)!: every schema type carries every property the spec declares (#2859) ([76f5365](https://github.com/naturali-ai/engine/commit/76f53657751a799e2e1212e11bd4c9e928b33be9)), references [#2859](https://github.com/naturali-ai/engine/issues/2859)
+
+### Bug Fixes
+
+* **sdk:** a list response's items are typed, not unknown ([#2860](https://github.com/naturali-ai/engine/issues/2860)) ([602bc7b](https://github.com/naturali-ai/engine/commit/602bc7b8a5bd1d1b70bd144906c67bc0c2933554))
+
+### BREAKING CHANGES
+
+* the SDK no longer exports the `*Writable` request types
+  (e.g. `AgentWritable`, `OrchestrationRunWritable`); use the schema's own type.
+
 ## [0.209.2](https://github.com/naturali-ai/engine/compare/v0.209.1...v0.209.2) (2026-12-27)
 
 **Note:** Version bump only for package @naturali/engine-sdk
