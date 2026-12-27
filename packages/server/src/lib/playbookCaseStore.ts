@@ -78,18 +78,17 @@ export const caseSnapshot = async (args: {
   caseDbId: number;
   transaction?: Transaction;
 }): Promise<PlaybookCaseSnapshot> => {
-  const [entries, executions] = await Promise.all([
-    db.PlaybookEntry.findAll({
-      where: { caseId: args.caseDbId },
-      order: [['revision', 'ASC']],
-      transaction: args.transaction,
-    }),
-    db.PlaybookExecution.findAll({
-      where: { caseId: args.caseDbId },
-      order: [['id', 'ASC']],
-      transaction: args.transaction,
-    }),
-  ]);
+  // One after another: a transaction's queries share its one client.
+  const entries = await db.PlaybookEntry.findAll({
+    where: { caseId: args.caseDbId },
+    order: [['revision', 'ASC']],
+    transaction: args.transaction,
+  });
+  const executions = await db.PlaybookExecution.findAll({
+    where: { caseId: args.caseDbId },
+    order: [['id', 'ASC']],
+    transaction: args.transaction,
+  });
   return snapshotFromRecords({ entries, executions });
 };
 
@@ -109,15 +108,13 @@ const nodeStatesWith = async (args: {
   transaction?: Transaction;
   statesOf: PlaybookCaseStatesOf;
 }): Promise<NodeStates> => {
-  const [snapshot, pull, row] = await Promise.all([
-    caseSnapshot(args),
-    upstreamPull(args),
-    db.PlaybookCase.findByPk(args.caseDbId, {
-      attributes: ['subject'],
-      rejectOnEmpty: true,
-      transaction: args.transaction,
-    }),
-  ]);
+  const snapshot = await caseSnapshot(args);
+  const pull = await upstreamPull(args);
+  const row = await db.PlaybookCase.findByPk(args.caseDbId, {
+    attributes: ['subject'],
+    rejectOnEmpty: true,
+    transaction: args.transaction,
+  });
   return {
     snapshot,
     views: playbookNodeStates({

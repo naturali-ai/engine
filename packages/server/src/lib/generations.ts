@@ -89,10 +89,14 @@ const traceOfNewGeneration = async (helperArgs: {
   transaction: Transaction;
 }) => {
   const { args, agentDbId, transaction } = helperArgs;
-  const [parentTraceDbId, rootTraceDbId] = await Promise.all([
-    findTraceDbId({ traceId: args.parentTraceId, transaction }),
-    findTraceDbId({ traceId: args.rootTraceId, transaction }),
-  ]);
+  const parentTraceDbId = await findTraceDbId({
+    traceId: args.parentTraceId,
+    transaction,
+  });
+  const rootTraceDbId = await findTraceDbId({
+    traceId: args.rootTraceId,
+    transaction,
+  });
   return findOrCreateTrace({
     traceId: args.traceId,
     projectId: args.projectId,
