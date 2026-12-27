@@ -787,7 +787,7 @@ describe('Reading supervisions', () => {
     });
 
     test.each([
-      ['', 'null'],
+      ['', '{"evaluated_at":"2026-01-01T00:00:00.000Z"}'],
       ['inputs', '['.repeat(5000) + ']'.repeat(5000)],
       ['inputs,0,candidates,0', 'null'],
       ['inputs,0,candidates,0,observation_id', '5'],
