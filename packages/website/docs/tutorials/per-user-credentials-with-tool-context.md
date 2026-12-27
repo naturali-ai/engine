@@ -345,8 +345,8 @@ naturali-engine get-tool --tool-id "$ORDER_TOOL_ID" | jq -e '.execute.headers.Au
 const { data: readBack } = await adminNaturaliEngine.tools.getTool({
   path: { tool_id: ORDER_TOOL_ID },
 });
-console.log(readBack.execute?.headers?.Authorization);
-// "Bearer {{context:userToken}}" — the template, never a resolved value
+console.log(readBack.execute);
+// headers.Authorization is "Bearer {{context:userToken}}" — the template, never a resolved value
 ```
 
 </TabItem>

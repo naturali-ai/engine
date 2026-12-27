@@ -18,7 +18,7 @@
   "scripts": {
     "prepare": "husky",
     "docs-lint": "pnpm --filter @naturali/engine-cli generate && node scripts/docs-lint.mjs && pnpm --filter @naturali/engine-website check-client-examples",
-    "test:harness": "node --test \"tests/harness/*.test.mjs\"",
+    "test:harness": "pnpm --filter @naturali/engine-sdk generate && node --test \"tests/harness/*.test.mjs\"",
     "declare-error-codes": "node scripts/declareRouteErrorCodes.mjs",
     "smoke-tests": "bash tests/compose-test.sh tests/docker-compose.smoke.yml smoke-test",
     "postsmoke-tests": "docker compose -f tests/docker-compose.smoke.yml down --volumes --remove-orphans",

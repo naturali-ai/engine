@@ -49,7 +49,7 @@ import { NaturaliEngineClient } from '@naturali/engine-sdk';
 <TabItem value="curl" label="curl">
 
 ```bash
-export NATURALI_ENGINE_URL=http://localhost:5047
+export NATURALI_ENGINE_BASE_URL=http://localhost:5047
 ```
 
 </TabItem>
@@ -89,7 +89,7 @@ const adminNaturaliEngine = new NaturaliEngineClient({
 <TabItem value="curl" label="curl">
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/users/login" \
+ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/users/login" \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"Admin1234!"}' | jq -r '.token')
 ```
@@ -125,7 +125,7 @@ const PROJECT_ID = project.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/projects" \
+PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/projects" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Orchestrated Sonnet"}' | jq -r '.id')
@@ -172,7 +172,7 @@ const AI_PROVIDER_ID = aiProvider.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/ai-providers" \
+AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/ai-providers" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Local Ollama\",\"provider\":\"ollama\",\"default_model\":\"qwen2.5:0.5b\"}" \
@@ -239,14 +239,14 @@ const WRITE_POEM_TOOL_ID = writePoemTool.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-POEM_DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/documents" \
+POEM_DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/documents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"content\":\"(empty - orchestration will write the poem)\",\"path\":\"/poems/orchestrated-sonnet.txt\"}" \
   | jq -r '.id')
 echo "POEM_DOC_ID: $POEM_DOC_ID"
 
-WRITE_POEM_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/tools" \
+WRITE_POEM_TOOL_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/tools" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"persist-poem\",\"type\":\"builtin\",\"description\":\"Write the completed poem to the shared document\",\"actions\":[\"update-document\"],\"preset_parameters\":{\"documentId\":\"$POEM_DOC_ID\"}}" \
@@ -370,31 +370,31 @@ const [STANZA1_AGENT_ID, STANZA2_AGENT_ID, STANZA3_AGENT_ID, STANZA4_AGENT_ID] =
 <TabItem value="curl" label="curl">
 
 ```bash
-TITLE_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+TITLE_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Sonnet Title Agent\",\"instructions\":\"You receive context lines such as theme: \\\"...\\\". Return ONLY compact JSON matching {\\\"title\\\":\\\"...\\\"}. Create a short poetic sonnet title about the theme. No markdown, no code fences.\",\"max_steps\":1}" \
   | jq -r '.id')
 
-STANZA1_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+STANZA1_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Sonnet Stanza 1 Agent\",\"instructions\":\"You receive context lines such as theme, title, and previous stanzas. Return ONLY compact JSON matching {\\\"stanza\\\":\\\"...\\\"}. Write the first quatrain of a sonnet using ABAB rhyme. Exactly 4 lines. Do not repeat previous text.\",\"max_steps\":1}" \
   | jq -r '.id')
 
-STANZA2_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+STANZA2_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Sonnet Stanza 2 Agent\",\"instructions\":\"You receive context lines such as theme, title, and previous stanzas. Return ONLY compact JSON matching {\\\"stanza\\\":\\\"...\\\"}. Write the second quatrain of a sonnet using CDCD rhyme. Exactly 4 lines. Do not repeat previous text.\",\"max_steps\":1}" \
   | jq -r '.id')
 
-STANZA3_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+STANZA3_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Sonnet Stanza 3 Agent\",\"instructions\":\"You receive context lines such as theme, title, and previous stanzas. Return ONLY compact JSON matching {\\\"stanza\\\":\\\"...\\\"}. Write the third quatrain of a sonnet using EFEF rhyme. Exactly 4 lines. Do not repeat previous text.\",\"max_steps\":1}" \
   | jq -r '.id')
 
-STANZA4_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+STANZA4_AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Sonnet Couplet Agent\",\"instructions\":\"You receive context lines such as theme, title, and previous stanzas. Return ONLY compact JSON matching {\\\"stanza\\\":\\\"...\\\"}. Write the final couplet of a sonnet using GG rhyme. Exactly 2 lines. Do not repeat previous text.\",\"max_steps\":1}" \
@@ -635,7 +635,7 @@ const ORCHESTRATION_ID = orchestration.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-CREATE_ORCHESTRATION_RESP=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/orchestrations" \
+CREATE_ORCHESTRATION_RESP=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestrations" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Direct Sonnet Orchestration\",\"description\":\"Direct agent-node sonnet pipeline\",\"nodes\":[{\"id\":\"generate-title\",\"type\":\"agent\",\"agent_id\":\"$TITLE_AGENT_ID\",\"input_mapping\":{\"theme\":{\"var\": \"input.theme\"}},\"output_schema\":{\"type\":\"object\",\"required\":[\"title\"],\"properties\":{\"title\":{\"type\":\"string\"}}},\"state_mapping\":{\"state.title\":{\"var\":\"output.object.title\"}}},{\"id\":\"generate-stanza-1\",\"type\":\"agent\",\"agent_id\":\"$STANZA1_AGENT_ID\",\"input_mapping\":{\"theme\":{\"var\": \"input.theme\"},\"title\":{\"var\": \"title\"}},\"output_schema\":{\"type\":\"object\",\"required\":[\"stanza\"],\"properties\":{\"stanza\":{\"type\":\"string\"}}},\"state_mapping\":{\"state.stanza1\":{\"var\":\"output.object.stanza\"}}},{\"id\":\"generate-stanza-2\",\"type\":\"agent\",\"agent_id\":\"$STANZA2_AGENT_ID\",\"input_mapping\":{\"theme\":{\"var\": \"input.theme\"},\"title\":{\"var\": \"title\"},\"stanza1\":{\"var\": \"stanza1\"}},\"output_schema\":{\"type\":\"object\",\"required\":[\"stanza\"],\"properties\":{\"stanza\":{\"type\":\"string\"}}},\"state_mapping\":{\"state.stanza2\":{\"var\":\"output.object.stanza\"}}},{\"id\":\"generate-stanza-3\",\"type\":\"agent\",\"agent_id\":\"$STANZA3_AGENT_ID\",\"input_mapping\":{\"theme\":{\"var\": \"input.theme\"},\"title\":{\"var\": \"title\"},\"stanza1\":{\"var\": \"stanza1\"},\"stanza2\":{\"var\": \"stanza2\"}},\"output_schema\":{\"type\":\"object\",\"required\":[\"stanza\"],\"properties\":{\"stanza\":{\"type\":\"string\"}}},\"state_mapping\":{\"state.stanza3\":{\"var\":\"output.object.stanza\"}}},{\"id\":\"generate-stanza-4\",\"type\":\"agent\",\"agent_id\":\"$STANZA4_AGENT_ID\",\"input_mapping\":{\"theme\":{\"var\": \"input.theme\"},\"title\":{\"var\": \"title\"},\"stanza1\":{\"var\": \"stanza1\"},\"stanza2\":{\"var\": \"stanza2\"},\"stanza3\":{\"var\": \"stanza3\"}},\"output_schema\":{\"type\":\"object\",\"required\":[\"stanza\"],\"properties\":{\"stanza\":{\"type\":\"string\"}}},\"state_mapping\":{\"state.stanza4\":{\"var\":\"output.object.stanza\"}}},{\"id\":\"assemble-poem\",\"type\":\"transform\",\"expression\":{\"cat\":[{\"var\":\"title\"},\"\\n\\n\",{\"var\":\"stanza1\"},\"\\n\\n\",{\"var\":\"stanza2\"},\"\\n\\n\",{\"var\":\"stanza3\"},\"\\n\\n\",{\"var\":\"stanza4\"}]},\"state_mapping\":{\"state.poem\":{\"var\":\"output.result\"}}},{\"id\":\"persist-poem\",\"type\":\"tool\",\"tool_id\":\"$WRITE_POEM_TOOL_ID\",\"operation_id\":\"update-document\",\"input_mapping\":{\"content\":{\"var\": \"poem\"}}},{\"id\":\"return-poem\",\"type\":\"transform\",\"expression\":{\"var\":\"poem\"}}],\"edges\":[{\"from\":\"generate-title\",\"to\":\"generate-stanza-1\"},{\"from\":\"generate-stanza-1\",\"to\":\"generate-stanza-2\"},{\"from\":\"generate-stanza-2\",\"to\":\"generate-stanza-3\"},{\"from\":\"generate-stanza-3\",\"to\":\"generate-stanza-4\"},{\"from\":\"generate-stanza-4\",\"to\":\"assemble-poem\"},{\"from\":\"assemble-poem\",\"to\":\"persist-poem\"},{\"from\":\"assemble-poem\",\"to\":\"return-poem\"}]}" )
@@ -704,7 +704,7 @@ const { data: run } = await adminNaturaliEngine.orchestrations.startOrchestratio
 
 console.log('Status:', run.status);
 console.log('Trace ID:', run.trace_id);
-console.log('Final poem:\n', run.output?.['return-poem']?.result);
+console.log('Final poem:\n', run.output?.['return-poem']);
 const RUN_ID = run.id;
 ```
 
@@ -712,7 +712,7 @@ const RUN_ID = run.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-RUN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/orchestration-runs" \
+RUN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{\"theme\":\"artificial intelligence\"},\"wait\":true}")
@@ -753,7 +753,7 @@ console.log(poem.content);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/documents/$POEM_DOC_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/documents/$POEM_DOC_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq -r '.content'
 ```
 
@@ -789,14 +789,14 @@ const { data: runState } = await adminNaturaliEngine.orchestrations.getOrchestra
   path: { orchestration_run_id: RUN_ID },
 });
 console.log(JSON.stringify(runState.state, null, 2));
-console.log(runState.output?.['return-poem']?.result);
+console.log(runState.output?.['return-poem']);
 ```
 
 </TabItem>
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/orchestration-runs/$RUN_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs/$RUN_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '{status, state, output}'
 ```
 

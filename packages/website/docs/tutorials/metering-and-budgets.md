@@ -45,7 +45,7 @@ import { NaturaliEngineClient } from '@naturali/engine-sdk';
 <TabItem value="curl" label="curl">
 
 ```bash
-export NATURALI_ENGINE_URL=http://localhost:5047
+export NATURALI_ENGINE_BASE_URL=http://localhost:5047
 ```
 
 </TabItem>
@@ -85,7 +85,7 @@ const adminNaturaliEngine = new NaturaliEngineClient({
 <TabItem value="curl" label="curl">
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/users/login" \
+ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/users/login" \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"Admin1234!"}' | jq -r '.token')
 ```
@@ -121,7 +121,7 @@ const PROJECT_ID = project.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/projects" \
+PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/projects" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Metering Demo"}' | jq -r '.id')
@@ -187,6 +187,7 @@ const { data: generation } = await adminNaturaliEngine.agents.createAgentGenerat
   query: { wait: true },
   body: { messages: [{ role: 'user', content: 'Name three uses for a paperclip.' }] },
 });
+if (generation.status === 'accepted') throw new Error('Generation still running');
 const GENERATION_ID = generation.id;
 ```
 
@@ -194,13 +195,13 @@ const GENERATION_ID = generation.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/ai-providers" \
+AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/ai-providers" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Local Ollama\",\"provider\":\"ollama\",\"default_model\":\"qwen2.5:0.5b\"}" | jq -r '.id')
-AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Metered Agent\",\"instructions\":\"You are a concise assistant. Keep answers under 20 words.\"}" | jq -r '.id')
-GENERATION_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
+GENERATION_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"Name three uses for a paperclip."}]}' | jq -r '.id')
 echo "GENERATION_ID: $GENERATION_ID"
@@ -240,7 +241,7 @@ console.log(meters.data);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/usage/events?generation_id=$GENERATION_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/usage/events?generation_id=$GENERATION_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq
 ```
 
@@ -272,14 +273,14 @@ naturali-engine get-usage-receipt --generation-id "$GENERATION_ID"
 const { data: receipt } = await adminNaturaliEngine.usage.getUsageReceipt({
   query: { generation_id: GENERATION_ID },
 });
-console.log(receipt.input_tokens, receipt.output_tokens);
+console.log(receipt.totals.input_tokens, receipt.totals.output_tokens);
 ```
 
 </TabItem>
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/usage/receipt?generation_id=$GENERATION_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/usage/receipt?generation_id=$GENERATION_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq
 ```
 
@@ -320,9 +321,9 @@ console.log(byDay.totals, byModel.groups.data);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/usage/aggregate?project_id=$PROJECT_ID&group_by=day" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/usage/aggregate?project_id=$PROJECT_ID&group_by=day" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq
-curl -s "$NATURALI_ENGINE_URL/api/v1/usage/aggregate?project_id=$PROJECT_ID&group_by=model" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/usage/aggregate?project_id=$PROJECT_ID&group_by=model" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq
 ```
 
@@ -357,8 +358,8 @@ naturali-engine get-price-book
 await adminNaturaliEngine.usage.upsertPriceBook({
   body: {
     prices: [
-      { provider: 'ollama', model: 'qwen2.5:0.5b', component: 'input_tokens', unit: 'token', unit_price: 0.0000001, effective_from: '2099-01-01T00:00:00.000Z' },
-      { provider: 'ollama', model: 'qwen2.5:0.5b', component: 'output_tokens', unit: 'token', unit_price: 0.0000002, effective_from: '2099-01-01T00:00:00.000Z' },
+      { provider: 'ollama', model: 'qwen2.5:0.5b', component: 'input_tokens', unit: 'token', unit_price: 0.0000001, effective_from: new Date('2099-01-01T00:00:00.000Z') },
+      { provider: 'ollama', model: 'qwen2.5:0.5b', component: 'output_tokens', unit: 'token', unit_price: 0.0000002, effective_from: new Date('2099-01-01T00:00:00.000Z') },
     ],
   },
 });
@@ -370,10 +371,10 @@ console.log(prices.prices);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X PUT "$NATURALI_ENGINE_URL/api/v1/usage/prices" \
+curl -s -X PUT "$NATURALI_ENGINE_BASE_URL/api/v1/usage/prices" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d '{"prices":[{"provider":"ollama","model":"qwen2.5:0.5b","component":"input_tokens","unit":"token","unit_price":0.0000001,"effective_from":"2099-01-01T00:00:00.000Z"},{"provider":"ollama","model":"qwen2.5:0.5b","component":"output_tokens","unit":"token","unit_price":0.0000002,"effective_from":"2099-01-01T00:00:00.000Z"}]}'
-curl -s "$NATURALI_ENGINE_URL/api/v1/usage/prices" -H "Authorization: Bearer $ADMIN_TOKEN" | jq
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/usage/prices" -H "Authorization: Bearer $ADMIN_TOKEN" | jq
 ```
 
 </TabItem>
@@ -456,19 +457,19 @@ console.log(thresholds.data);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/usage/thresholds" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/usage/thresholds" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"metric\":\"tokens\",\"window\":\"rolling_24h\",\"threshold\":1}"
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/usage/thresholds" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/usage/thresholds" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"metric\":\"cost_usd\",\"window\":\"calendar_month\",\"threshold\":50}"
-HOOK_POLICY_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/policies" \
+HOOK_POLICY_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/policies" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d '{"name":"budget-alerts-reader","document":{"statement":[{"effect":"Allow","action":["usage:ListThresholds"]}]}}' | jq -r '.id')
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/webhooks" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/webhooks" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"budget-alerts\",\"url\":\"https://example.com/usage-alerts\",\"events\":[\"usage_thresholds.crossed\"],\"policy_ids\":[\"$HOOK_POLICY_ID\"]}"
-curl -s "$NATURALI_ENGINE_URL/api/v1/usage/thresholds?project_id=$PROJECT_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/usage/thresholds?project_id=$PROJECT_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq
 ```
 

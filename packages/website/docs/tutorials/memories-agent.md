@@ -52,7 +52,7 @@ import {
 <TabItem value="curl" label="curl">
 
 ```bash
-export NATURALI_ENGINE_URL=http://localhost:5047
+export NATURALI_ENGINE_BASE_URL=http://localhost:5047
 ```
 
 </TabItem>
@@ -103,7 +103,7 @@ const authClient = createClient(
 <TabItem value="curl" label="curl">
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/users/login" \
+ADMIN_TOKEN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/users/login" \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"Admin1234!"}' | jq -r '.token')
 ```
@@ -139,7 +139,7 @@ const PROJECT_ID = project.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/projects" \
+PROJECT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/projects" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Support Demo"}' | jq -r '.id')
@@ -186,7 +186,7 @@ const AI_PROVIDER_ID = aiProvider.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/ai-providers" \
+AI_PROVIDER_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/ai-providers" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Local Ollama\",\"provider\":\"ollama\",\"default_model\":\"qwen2.5:0.5b\"}" \
@@ -236,7 +236,7 @@ const MEMORY_STORE_ID = memoryStore.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-MEMORY_STORE_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memory-stores" \
+MEMORY_STORE_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/memory-stores" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"Alice Profile\",\"description\":\"Facts about customer Alice gathered during support interactions\",\"tags\":{\"customer\":\"alice\",\"kind\":\"profile\"}}" \
@@ -292,7 +292,7 @@ console.log(e1.action); // "created"
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memories" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/memories" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memory_store_id":"'"$MEMORY_STORE_ID"'","content":"Alice prefers email over phone calls for all support communication"}' | jq .
@@ -334,7 +334,7 @@ console.log(e2.action); // "skipped"
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memories" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/memories" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memory_store_id":"'"$MEMORY_STORE_ID"'","content":"Alice prefers email over phone calls for support communication"}' | jq .
@@ -378,7 +378,7 @@ console.log(e3.action); // "created"
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memories" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/memories" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memory_store_id":"'"$MEMORY_STORE_ID"'","content":"Alice prefers email, especially for billing inquiries; she checks it twice a day"}' | jq .
@@ -421,7 +421,7 @@ console.log(e4.action); // "created"
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memories" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/memories" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"memory_store_id":"'"$MEMORY_STORE_ID"'","content":"The Alice Corp fiscal year ends in March; she starts renewal discussions in January"}' | jq .
@@ -464,7 +464,7 @@ console.log(
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/memory-stores/$MEMORY_STORE_ID/assertions" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/memory-stores/$MEMORY_STORE_ID/assertions" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq '[.data[] | {outcome, mechanism, principal_type, content}]'
 ```
@@ -511,7 +511,7 @@ console.log(page.data.map((e) => e.content));
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '[.data[] | .content]'
 ```
 
@@ -556,7 +556,7 @@ const DOC_ID = doc.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/documents" \
+DOC_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/documents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"path\":\"/alice/support-policy.txt\",\"content\":\"Alice Corp Support Policy: All priority-1 incidents must receive an initial response within 2 hours. Priority-2 incidents within 8 hours. Refunds are approved automatically for outages exceeding 4 hours. Alice Corp is entitled to a dedicated support engineer during business hours (9 AM-6 PM EST).\"}" \
@@ -614,7 +614,7 @@ const AGENT_ID = agent.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents" \
+AGENT_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"ai_provider_id\":\"$AI_PROVIDER_ID\",\"name\":\"Support Agent\",\"instructions\":\"You are a helpful customer support assistant. Use the provided knowledge context to answer questions accurately and concisely.\",\"temperature\":0,\"knowledge_config\":{\"memory_store_ids\":[\"$MEMORY_STORE_ID\"],\"document_paths\":[\"/alice/\"],\"limit\":5}}" \
@@ -672,6 +672,7 @@ const { data: generation } = await adminNaturaliEngine.agents.createAgentGenerat
   },
 });
 
+if (generation.status === 'accepted') throw new Error('Generation still running');
 console.log(generation.status); // "completed"
 console.log(generation.output.content);
 // e.g. "P1 SLA requires a response within 2 hours ... reach Alice by email ..."
@@ -681,7 +682,7 @@ console.log(generation.output.content);
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"Alice has a P1 outage since 3 hours ago. How should we handle it and how do we best reach her?"}]}' \
@@ -739,7 +740,7 @@ await adminNaturaliEngine.agents.updateAgent({
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X PUT "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID" \
+curl -s -X PUT "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$AGENT_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"knowledge_config\":{\"memory_store_ids\":[\"$MEMORY_STORE_ID\"],\"document_paths\":[\"/alice/\"],\"limit\":5,\"write_memory_store_id\":\"$MEMORY_STORE_ID\"},\"step_rules\":[{\"step\":1,\"tool_choice\":{\"type\":\"tool\",\"tool_name\":\"write_memory\"}},{\"step\":2,\"tool_choice\":\"none\"}]}" \
@@ -790,7 +791,7 @@ console.log(gen2.status); // "completed"
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"Just so you know, Alice moved to the West Coast and is now in the PT timezone."}]}' \
@@ -825,7 +826,7 @@ console.log(page.data.map((e) => [e.content, e.source_type, e.source_id]));
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq '[.data[] | {content, source_type, source_id}]'
 ```
@@ -864,7 +865,7 @@ console.log(toolWrites.data.map((a) => [a.principal_id, a.generation_id]));
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s "$NATURALI_ENGINE_URL/api/v1/memory-stores/$MEMORY_STORE_ID/assertions?mechanism=tool" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/memory-stores/$MEMORY_STORE_ID/assertions?mechanism=tool" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq '[.data[] | {outcome, principal_id, generation_id, content}]'
 ```
@@ -949,18 +950,18 @@ const MEMORY_RULE_ID = rule.id;
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X PUT "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID" \
+curl -s -X PUT "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$AGENT_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"knowledge_config\":{\"memory_store_ids\":[\"$MEMORY_STORE_ID\"],\"document_paths\":[\"/alice/\"],\"limit\":5},\"step_rules\":null}" \
   | jq '{knowledge_config, step_rules}'
 
-RULE_POLICY_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/policies" \
+RULE_POLICY_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/policies" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"memory-rule-grant","document":{"statement":[{"effect":"Allow","action":["memories:CreateMemory"]}]}}' | jq -r '.id')
 
-MEMORY_RULE_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memory-rules" \
+MEMORY_RULE_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/memory-rules" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"memory_store_id\":\"$MEMORY_STORE_ID\",\"policy_ids\":[\"$RULE_POLICY_ID\"],\"on\":\"generations.completed\",\"source_agent_ids\":[\"$AGENT_ID\"]}" \
@@ -1022,6 +1023,7 @@ const { data: gen3 } = await adminNaturaliEngine.agents.createAgentGeneration({
     ],
   },
 });
+if (gen3.status === 'accepted') throw new Error('Generation still running');
 
 // The rule fires asynchronously after the turn completes.
 let extraction;
@@ -1051,22 +1053,22 @@ console.log(ruleWrites.data.map((a) => [a.outcome, a.rule_id, a.generation_id]))
 <TabItem value="curl" label="curl">
 
 ```bash
-GENERATION_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
+GENERATION_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/$AGENT_ID/generate?wait=true" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"By the way, Alice signed a 2-year contract renewal last week."}]}' \
   | jq -r '.id')
 
 # The rule fires asynchronously after the turn completes.
-until curl -s "$NATURALI_ENGINE_URL/api/v1/generations/$GENERATION_ID" \
+until curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/generations/$GENERATION_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq -e --arg rule "$MEMORY_RULE_ID" '.extraction[$rule]'; do sleep 1; done
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq '[.data[] | {content, source_type, source_id}]'
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/memory-stores/$MEMORY_STORE_ID/assertions?mechanism=rule" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/memory-stores/$MEMORY_STORE_ID/assertions?mechanism=rule" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq '[.data[] | {outcome, rule_id, generation_id, content}]'
 ```
@@ -1121,23 +1123,17 @@ They are different numbers: `score` encodes each result's position in the vector
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const res = await fetch('http://localhost:5047/api/v1/knowledge/search', {
-  method: 'POST',
-  headers: {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${ADMIN_TOKEN}`,
-  },
-  body: JSON.stringify({
+const { data: search } = await adminNaturaliEngine.knowledge.searchKnowledge({
+  body: {
     project_id: PROJECT_ID,
     query: 'P1 outage response and how to reach Alice',
     memory_store_ids: [MEMORY_STORE_ID],
     document_paths: ['/alice/'],
-  }),
+  },
 });
 
-const { results } = await res.json();
-results.forEach((r) =>
-  console.log(r.score, r.similarity_score, r.source_type, r.content)
+search.results.forEach((r) =>
+  console.log(r.score, r.similarity_score, r.source_type, r.source_type === 'task' ? r.snippet : r.content)
 );
 ```
 
@@ -1145,7 +1141,7 @@ results.forEach((r) =>
 <TabItem value="curl" label="curl">
 
 ```bash
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/knowledge/search" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/knowledge/search" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"query\":\"P1 outage response and how to reach Alice\",\"memory_store_ids\":[\"$MEMORY_STORE_ID\"],\"document_paths\":[\"/alice/\"]}" \
@@ -1244,27 +1240,27 @@ if (traced?.source_id) {
 <TabItem value="curl" label="curl">
 
 ```bash
-CONVERSATION_ID=$(curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/conversations" \
+CONVERSATION_ID=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/conversations" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"project_id\":\"$PROJECT_ID\",\"name\":\"alice-renewal-call\"}" \
   | jq -r '.id')
 
-curl -s -X POST "$NATURALI_ENGINE_URL/api/v1/memories" \
+curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/memories" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d "{\"memory_store_id\":\"$MEMORY_STORE_ID\",\"content\":\"Alice's account manager is Priya\",\"source_type\":\"conversation\",\"source_id\":\"$CONVERSATION_ID\"}" \
   | jq '{content, source_type, source_id}'
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq '[.data[] | {source_type, source_id}]'
 
-SRC_ID=$(curl -s "$NATURALI_ENGINE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" \
+SRC_ID=$(curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/memories?memory_store_id=$MEMORY_STORE_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   | jq -r '[.data[] | select(.source_type == "conversation")][0].source_id')
 
-curl -s "$NATURALI_ENGINE_URL/api/v1/conversations/$SRC_ID" \
+curl -s "$NATURALI_ENGINE_BASE_URL/api/v1/conversations/$SRC_ID" \
   -H "Authorization: Bearer $ADMIN_TOKEN" | jq '{id, name}'
 ```
 

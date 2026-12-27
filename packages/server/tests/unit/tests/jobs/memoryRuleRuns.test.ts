@@ -20,7 +20,7 @@ import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
  * an item is written rather than caused: a claim nobody renews.
  */
 
-const EXTRACTOR_MARKER = 'Respond with a JSON array of strings';
+const EXTRACTOR_MARKER = 'is a JSON array of strings';
 const HANDLER_MARKER = 'Respond with JSON of the shape';
 
 const REPLY = secretSentinel({ label: 'reply' });

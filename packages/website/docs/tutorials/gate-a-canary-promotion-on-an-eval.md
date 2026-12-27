@@ -722,34 +722,39 @@ const { data: webhook } = await adminNaturaliEngine.webhooks.createWebhook({
   },
 });
 
-const nightlyTemplate = structuredClone(candidateTemplate);
-nightlyTemplate.resources.nightlyRunner = {
-  type: 'policy',
-  properties: {
-    name: 'nightly-release-notes-gate',
-    document: {
-      statement: [
-        {
-          effect: 'Allow',
-          action: ['evaluations:RunEval', 'agents:CreateAgentGeneration'],
-          resource: [`srn:project/${project.id}`],
+const nightlyTemplate = {
+  ...candidateTemplate,
+  resources: {
+    ...candidateTemplate.resources,
+    nightlyRunner: {
+      type: 'policy',
+      properties: {
+        name: 'nightly-release-notes-gate',
+        document: {
+          statement: [
+            {
+              effect: 'Allow',
+              action: ['evaluations:RunEval', 'agents:CreateAgentGeneration'],
+              resource: [`srn:project/${project.id}`],
+            },
+          ],
         },
-      ],
+      },
+    },
+    nightly: {
+      type: 'trigger',
+      properties: {
+        name: 'nightly-release-notes-gate',
+        type: 'schedule',
+        target_type: 'eval',
+        target_id: { ref: 'gate' },
+        cron: '0 3 * * *',
+        policy_ids: [{ ref: 'nightlyRunner' }],
+      },
     },
   },
+  outputs: { ...candidateTemplate.outputs, trigger_id: { ref: 'nightly' } },
 };
-nightlyTemplate.resources.nightly = {
-  type: 'trigger',
-  properties: {
-    name: 'nightly-release-notes-gate',
-    type: 'schedule',
-    target_type: 'eval',
-    target_id: { ref: 'gate' },
-    cron: '0 3 * * *',
-    policy_ids: [{ ref: 'nightlyRunner' }],
-  },
-};
-nightlyTemplate.outputs.trigger_id = { ref: 'nightly' };
 
 const { data: withNightly } = await adminNaturaliEngine.formations.updateFormation({
   path: { formation_id: stack.id },

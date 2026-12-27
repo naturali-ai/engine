@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.209.2](https://github.com/naturali-ai/engine/compare/v0.209.1...v0.209.2) (2026-12-27)
+
+### Bug Fixes
+
+* **control:** a report seen too late keeps the reason a person is called for ([#2832](https://github.com/naturali-ai/engine/issues/2832)) ([eebd30e](https://github.com/naturali-ai/engine/commit/eebd30e689113a6942382612537ac6b41b6b09be))
+* **control:** order restock up to a level instead of a quantity ([#2841](https://github.com/naturali-ai/engine/issues/2841)) ([03b1318](https://github.com/naturali-ai/engine/commit/03b1318a657c185e6e8fb6ce7722a0b5b71c4c25))
+* **evaluations:** constrain the llm_judge reply to the verdict JSON schema ([#2847](https://github.com/naturali-ai/engine/issues/2847)) ([b7784de](https://github.com/naturali-ai/engine/commit/b7784de5307ab491425cca20a902a674e1e5f0e3))
+* **server:** a paused project holds the actions of its supervisions ([#2851](https://github.com/naturali-ai/engine/issues/2851)) ([5ef76d2](https://github.com/naturali-ai/engine/commit/5ef76d273ce4a35fb80f47b65d97b1b23fb44607))
+* **tests:** a tutorial step that answers an error fails the tutorial ([#2831](https://github.com/naturali-ai/engine/issues/2831)) ([b4f3146](https://github.com/naturali-ai/engine/commit/b4f31467ae2e41bf010be9a4d5304e7f24758413))
+* **website:** a tutorial page cannot state an output no step asserts ([#2845](https://github.com/naturali-ai/engine/issues/2845)) ([08c9b3a](https://github.com/naturali-ai/engine/commit/08c9b3a374061ddf46433344f5a4b9c3de846466))
+* **website:** six tutorials assert the values they state ([#2838](https://github.com/naturali-ai/engine/issues/2838)) ([3c365c7](https://github.com/naturali-ai/engine/commit/3c365c77d2f1eec29ffc22a1a5be75df2f5d3e79))
+* **website:** the memories-agent tutorial asserts its near-duplicate is skipped ([#2833](https://github.com/naturali-ai/engine/issues/2833)) ([3cfa151](https://github.com/naturali-ai/engine/commit/3cfa15108a27b48a52e7c0d00bffdd599e1d220b))
+* **website:** the memories-agent tutorial writes the memories it states ([#2836](https://github.com/naturali-ai/engine/issues/2836)) ([24508e9](https://github.com/naturali-ai/engine/commit/24508e9b9c9456d17d5391142c4c60a6fc0741c7))
+
 ## [0.209.1](https://github.com/naturali-ai/engine/compare/v0.209.0...v0.209.1) (2026-12-26)
 
 ### Bug Fixes

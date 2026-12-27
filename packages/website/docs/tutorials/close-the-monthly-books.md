@@ -342,6 +342,8 @@ Expected validation output:
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { type OrchestrationEdge } from '@naturali/engine-sdk';
+
 const closeNodes = [
   {
     id: 'bank_recon',
@@ -478,7 +480,7 @@ const closeNodes = [
   },
 ];
 
-const closeEdges = [
+const closeEdges: OrchestrationEdge[] = [
   {
     from: 'bank_recon',
     to: 'total_variance',

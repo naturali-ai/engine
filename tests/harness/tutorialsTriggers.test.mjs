@@ -175,10 +175,11 @@ describe('tutorials CI triggers', () => {
     assert.deepEqual(skipped, []);
   });
 
-  test('a tutorial page starts no other heavy job', () => {
+  test('a tutorial page starts no other heavy job but the site build', () => {
     assert.deepEqual(startedJobs({ files: [`${TUTORIALS}/permissions.md`] }), [
       'changes',
       'docs-lint',
+      'website-build',
       JOB,
       'release-lockfile',
       'all-checks',

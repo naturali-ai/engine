@@ -319,8 +319,7 @@ Expected output:
 
 ```ts
 const { data: run } = await adminNaturaliEngine.orchestrations.startOrchestrationRun({
-  query: { wait: true },
-  body: { orchestration_id: ORCHESTRATION_ID, input: { amount: 500 } },
+  body: { orchestration_id: ORCHESTRATION_ID, input: { amount: 500 }, wait: true },
 });
 
 console.log('Status:', run.status);
@@ -333,10 +332,10 @@ const DECISION_ID = run.required_action.decision_id;
 <TabItem value="curl" label="curl">
 
 ```bash
-RUN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs?wait=true" \
+RUN=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{\"amount\":500}}")
+  -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{\"amount\":500},\"wait\":true}")
 
 printf '%s\n' "$RUN" | jq '{status, required_action}'
 RUN_ID=$(printf '%s\n' "$RUN" | jq -r '.id')
@@ -487,8 +486,7 @@ Expected output:
 
 ```ts
 const { data: run2 } = await adminNaturaliEngine.orchestrations.startOrchestrationRun({
-  query: { wait: true },
-  body: { orchestration_id: ORCHESTRATION_ID, input: { amount: 999 } },
+  body: { orchestration_id: ORCHESTRATION_ID, input: { amount: 999 }, wait: true },
 });
 
 await adminNaturaliEngine.deciders.answerDecision({
@@ -511,10 +509,10 @@ console.log('Outcome:', rejected.state.outcome);
 <TabItem value="curl" label="curl">
 
 ```bash
-RUN2=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs?wait=true" \
+RUN2=$(curl -s -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/orchestration-runs" \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{\"amount\":999}}")
+  -d "{\"orchestration_id\":\"$ORCHESTRATION_ID\",\"input\":{\"amount\":999},\"wait\":true}")
 RUN2_ID=$(printf '%s\n' "$RUN2" | jq -r '.id')
 DECISION2_ID=$(printf '%s\n' "$RUN2" | jq -r '.required_action.decision_id')
 

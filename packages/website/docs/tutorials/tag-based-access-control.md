@@ -489,14 +489,14 @@ const { data: asAdmin } = await adminNaturaliEngine.knowledge.searchKnowledge({
 });
 
 // Both — the finance chunk is indexed and matches the query
-console.log(asAdmin.results.map((r) => r.document_id));
+console.log(asAdmin.results.filter((r) => r.source_type === 'document').map((r) => r.document_id));
 
 const { data: asDana } = await danaNaturaliEngine.knowledge.searchKnowledge({
   body: { project_id: PROJECT_ID, query: QUESTION, limit: 10 },
 });
 
 // Only ENG_DOC_ID — the condition compiled into the vector query
-console.log(asDana.results.map((r) => r.document_id));
+console.log(asDana.results.filter((r) => r.source_type === 'document').map((r) => r.document_id));
 ```
 
 </TabItem>
@@ -654,11 +654,11 @@ const { data: entries } = await danaNaturaliEngine.memories.listMemories({
 });
 console.log(entries.data.map((e) => e.id)); // [engEntry.id]
 
-const { error: financeEntriesErr } =
+const { response: financeEntriesRes } =
   await danaNaturaliEngine.memories.listMemories({
     query: { memory_store_id: financeMemoryStore.id },
   });
-console.log(financeEntriesErr?.status); // 403
+console.log(financeEntriesRes.status); // 403
 
 const { data: search } = await danaNaturaliEngine.knowledge.searchKnowledge({
   body: {
@@ -669,7 +669,7 @@ const { data: search } = await danaNaturaliEngine.knowledge.searchKnowledge({
 });
 // Only engEntry — financeEntry is excluded by its own tag, and the finance
 // store's memories by their store's.
-console.log(search.results.map((r) => r.memory_id));
+console.log(search.results.filter((r) => r.source_type === 'memory').map((r) => r.memory_id));
 ```
 
 </TabItem>
@@ -763,7 +763,7 @@ naturali-engine create-policy \
 <TabItem value="sdk" label="SDK">
 
 ```ts
-const { error: typoErr } = await adminNaturaliEngine.policies.createPolicy({
+const { response: typoRes } = await adminNaturaliEngine.policies.createPolicy({
   body: {
     name: 'typo-condition-key',
     description: 'Rejected: ResourceTags is not a condition key',
@@ -783,7 +783,7 @@ const { error: typoErr } = await adminNaturaliEngine.policies.createPolicy({
   },
 });
 
-console.log(typoErr?.status); // 400
+console.log(typoRes.status); // 400
 ```
 
 </TabItem>

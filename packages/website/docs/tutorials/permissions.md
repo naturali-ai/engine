@@ -618,14 +618,14 @@ const bobKeyNaturaliEngine = new NaturaliEngineClient({
   token: BOB_API_KEY,
 });
 
-const { error: bobUploadErr } = await bobKeyNaturaliEngine.files.uploadFile({
+const { response: bobUploadRes } = await bobKeyNaturaliEngine.files.uploadFile({
   body: {
     file: new Blob(['hello world'], { type: 'text/plain' }),
     project_id: PROJECT_ID,
   },
 });
 
-console.log(bobUploadErr?.status); // 403
+console.log(bobUploadRes.status); // 403
 ```
 
 </TabItem>
@@ -671,7 +671,7 @@ const { data: files, error: listErr } = await bobKeyNaturaliEngine.files.listFil
 });
 
 if (listErr) throw new Error(JSON.stringify(listErr)); // should not throw
-console.log('files visible to bob:', files.length);
+console.log('files visible to bob:', files.data.length);
 ```
 
 </TabItem>
@@ -728,14 +728,14 @@ const escalatedNaturaliEngine = new NaturaliEngineClient({
 });
 
 // Still gets 403 — the intersection with Bob's read-only user policy wins
-const { error } = await escalatedNaturaliEngine.files.uploadFile({
+const { response } = await escalatedNaturaliEngine.files.uploadFile({
   body: {
     file: new Blob(['hello world'], { type: 'text/plain' }),
     project_id: PROJECT_ID,
   },
 });
 
-console.log(error?.status); // 403
+console.log(response.status); // 403
 ```
 
 </TabItem>

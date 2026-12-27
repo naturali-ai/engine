@@ -23,6 +23,7 @@ jobs:
       knowledge_docs: ${{ steps.filter.outputs.knowledge_docs }}
       server_tests: ${{ steps.filter.outputs.server_tests }}
       tutorials: ${{ steps.filter.outputs.tutorials }}
+      website: ${{ steps.filter.outputs.website }}
       # The jobs a green run of the PR passed on this queue entry's exact tree
       # (`.github/scripts/queueTestGate.mjs`): a heavy job named here skips, any other
       # follows its own condition. The cheap ones always run.
@@ -72,8 +73,8 @@ jobs:
         with:
           # `code`: any file other than Markdown. The others are the Markdown a
           # job reads as input; `knowledgeEvalTriggers.test.mjs`,
-          # `serverTestsTriggers.test.mjs` and `tutorialsTriggers.test.mjs` fail
-          # on an input outside them.
+          # `serverTestsTriggers.test.mjs`, `tutorialsTriggers.test.mjs` and
+          # `websiteBuildTriggers.test.mjs` fail on an input outside them.
           filters: |
             code:
               - '!**/*.md'
@@ -83,6 +84,9 @@ jobs:
               - 'packages/website/docs/modules/guardrails.md'
             tutorials:
               - 'packages/website/docs/tutorials/**'
+            website:
+              - 'packages/website/docs/**'
+              - 'packages/website/src/pages/**'
 
   docs-lint:
     name: Docs Lint
@@ -191,6 +195,31 @@ jobs:
           compression-level: 0
           retention-days: 1
           overwrite: true
+
+  # Docs Lint resolves no link, anchor or MDX import; Build and Test builds the
+  # site whenever `code` is on, so this runs only on Markdown-only changes.
+  website-build:
+    name: Website Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: changes
+    if: "needs.changes.outputs.code != 'true' && needs.changes.outputs.website == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Website Build')"
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.13.0'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the website
+        run: pnpm turbo run build --filter=@naturali/engine-website
 
   server-tests:
     name: Server Tests (${{ matrix.shard }}/${{ strategy.job-total }})
@@ -498,6 +527,7 @@ jobs:
       - changes
       - docs-lint
       - build-and-test
+      - website-build
       - server-tests
       - server-test-heap
       - server-coverage
@@ -515,6 +545,7 @@ jobs:
             "${{ needs.changes.result }}" \
             "${{ needs.docs-lint.result }}" \
             "${{ needs.build-and-test.result }}" \
+            "${{ needs.website-build.result }}" \
             "${{ needs.server-tests.result }}" \
             "${{ needs.server-test-heap.result }}" \
             "${{ needs.server-coverage.result }}" \

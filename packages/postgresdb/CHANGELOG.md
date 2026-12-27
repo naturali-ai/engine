@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.209.2](https://github.com/naturali-ai/engine/compare/v0.209.1...v0.209.2) (2026-12-27)
+
+### Bug Fixes
+
+* **server:** a paused project holds the actions of its supervisions ([#2851](https://github.com/naturali-ai/engine/issues/2851)) ([5ef76d2](https://github.com/naturali-ai/engine/commit/5ef76d273ce4a35fb80f47b65d97b1b23fb44607))
+
 ## [0.209.1](https://github.com/naturali-ai/engine/compare/v0.209.0...v0.209.1) (2026-12-26)
 
 ### Performance Improvements

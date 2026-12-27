@@ -83,6 +83,8 @@ export NATURALI_ENGINE_TOKEN=$ADMIN_TOKEN
 <TabItem value="sdk" label="SDK">
 
 ```ts
+import { NaturaliEngineClient } from '@naturali/engine-sdk';
+
 const naturaliEngine = new NaturaliEngineClient({ baseUrl: 'http://localhost:5047' });
 const { data: login } = await naturaliEngine.users.loginUser({
   body: { username: 'admin', password: 'Admin1234!' },
@@ -899,7 +901,9 @@ const { data: imageSearch } = await adminNaturaliEngine.knowledge.searchKnowledg
     limit: 3,
   },
 });
-for (const r of imageSearch.results) console.log(r.document_id, r.similarity_score);
+for (const r of imageSearch.results) {
+  if (r.source_type === 'document') console.log(r.document_id, r.similarity_score);
+}
 
 const { data: audioSearch } = await adminNaturaliEngine.knowledge.searchKnowledge({
   body: {
@@ -909,7 +913,9 @@ const { data: audioSearch } = await adminNaturaliEngine.knowledge.searchKnowledg
     limit: 3,
   },
 });
-for (const r of audioSearch.results) console.log(r.document_id, r.similarity_score);
+for (const r of audioSearch.results) {
+  if (r.source_type === 'document') console.log(r.document_id, r.similarity_score);
+}
 ```
 
 </TabItem>

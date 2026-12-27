@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.209.2](https://github.com/naturali-ai/engine/compare/v0.209.1...v0.209.2) (2026-12-27)
+
+### Bug Fixes
+
+* **control:** order restock up to a level instead of a quantity ([#2841](https://github.com/naturali-ai/engine/issues/2841)) ([03b1318](https://github.com/naturali-ai/engine/commit/03b1318a657c185e6e8fb6ce7722a0b5b71c4c25))
+* **evaluations:** constrain the llm_judge reply to the verdict JSON schema ([#2847](https://github.com/naturali-ai/engine/issues/2847)) ([b7784de](https://github.com/naturali-ai/engine/commit/b7784de5307ab491425cca20a902a674e1e5f0e3))
+* **server:** a database clock that goes back refuses no reading in order ([#2855](https://github.com/naturali-ai/engine/issues/2855)) ([7b35fd9](https://github.com/naturali-ai/engine/commit/7b35fd95aaf42b9fa50acbb52766b7280bbcde85))
+* **server:** a paused project holds the actions of its supervisions ([#2851](https://github.com/naturali-ai/engine/issues/2851)) ([5ef76d2](https://github.com/naturali-ai/engine/commit/5ef76d273ce4a35fb80f47b65d97b1b23fb44607))
+* **server:** the clock finds what a stop held, however it is spread over projects ([#2829](https://github.com/naturali-ai/engine/issues/2829)) ([7dc8f34](https://github.com/naturali-ai/engine/commit/7dc8f340aa8519fcb711dd52b965df0e8de54893))
+
 ## [0.209.1](https://github.com/naturali-ai/engine/compare/v0.209.0...v0.209.1) (2026-12-26)
 
 ### Bug Fixes

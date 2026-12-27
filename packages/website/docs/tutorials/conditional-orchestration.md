@@ -288,7 +288,7 @@ const { data: alertExecutions } =
   });
 
 // send_alert ran; queue_task was skipped
-console.log(alertExecutions!.data.map(e => ({ id: e.node_id, status: e.status })));
+console.log(alertExecutions!.data.map((e) => ({ id: e.node_id, status: e.status })));
 ```
 
 </TabItem>
@@ -360,7 +360,7 @@ const { data: queueExecutions } =
     path: { orchestration_run_id: queueRun!.id },
   });
 
-console.log(queueExecutions!.data.map(e => ({ id: e.node_id, status: e.status })));
+console.log(queueExecutions!.data.map((e) => ({ id: e.node_id, status: e.status })));
 ```
 
 </TabItem>

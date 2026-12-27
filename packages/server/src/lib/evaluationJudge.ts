@@ -11,12 +11,13 @@
  * two pure halves of judging live here, exported so they can be tested without
  * a provider.
  */
-import type { Output } from 'ai';
-import { generateText, NoOutputGeneratedError } from 'ai';
+import type { JSONSchema7 } from 'ai';
+import { generateText } from 'ai';
 import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import type { JudgeBinding } from './evaluationScorerModels';
+import { jsonReplyOutput, jsonReplyText } from './jsonReplyOutput';
 import { meterCompletion, routedMaxRetries } from './modelRoutes';
 import { isPlainObject } from './plainObject';
 import { resolveProjectScopedModel } from './projectScopedModel';
@@ -40,48 +41,17 @@ export type JudgeVerdict = {
 };
 
 /**
- * Sent as structured output so the provider constrains the reply: left to the
- * prompt, a small model answers with invalid JSON. The parse still checks it.
+ * The verdict's JSON schema, sent as structured output; the parse still checks
+ * the reply.
  */
-const JUDGE_VERDICT_OUTPUT: Output.Output<string, string, never> = {
-  name: 'judge_verdict',
-  responseFormat: Promise.resolve({
-    type: 'json',
-    name: 'judge_verdict',
-    schema: {
-      type: 'object',
-      properties: {
-        score: { type: 'number', minimum: 0, maximum: 1 },
-        reasoning: { type: 'string' },
-      },
-      required: ['score', 'reasoning'],
-      additionalProperties: false,
-    },
-  }),
-  parseCompleteOutput: ({ text }) => {
-    return Promise.resolve(text);
+const JUDGE_VERDICT_SCHEMA: JSONSchema7 = {
+  type: 'object',
+  properties: {
+    score: { type: 'number', minimum: 0, maximum: 1 },
+    reasoning: { type: 'string' },
   },
-  // Only streamText calls these two; the judge uses generateText.
-  parsePartialOutput: /* istanbul ignore next */ ({ text }) => {
-    return Promise.resolve({ partial: text });
-  },
-  createElementStreamTransform: /* istanbul ignore next */ () => {
-    return undefined;
-  },
-};
-
-/**
- * The reply the verdict is parsed from: the provider's structured answer, else
- * whatever text came back, so an empty or cut-off reply errors the item the
- * same way prose does.
- */
-const replyText = (result: { output: string; text: string }): string => {
-  try {
-    return result.output;
-  } catch (error) {
-    if (NoOutputGeneratedError.isInstance(error)) return result.text;
-    throw error;
-  }
+  required: ['score', 'reasoning'],
+  additionalProperties: false,
 };
 
 // ── Prompt rendering ───────────────────────────────────────────────────────
@@ -238,7 +208,10 @@ export const runJudgeCompletion = async (args: {
   const result = await generateText({
     model,
     prompt,
-    output: JUDGE_VERDICT_OUTPUT,
+    output: jsonReplyOutput({
+      name: 'judge_verdict',
+      schema: JUDGE_VERDICT_SCHEMA,
+    }),
     temperature: 0,
     abortSignal: args.abortSignal,
     maxRetries: routedMaxRetries(model) ?? 1,
@@ -255,5 +228,5 @@ export const runJudgeCompletion = async (args: {
     usage: result.usage,
   });
 
-  return parseJudgeVerdict(replyText(result));
+  return parseJudgeVerdict(jsonReplyText(result));
 };

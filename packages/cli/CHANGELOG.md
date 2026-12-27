@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.209.2](https://github.com/naturali-ai/engine/compare/v0.209.1...v0.209.2) (2026-12-27)
+
+### Bug Fixes
+
+* **tests:** a tutorial step that answers an error fails the tutorial ([#2831](https://github.com/naturali-ai/engine/issues/2831)) ([b4f3146](https://github.com/naturali-ai/engine/commit/b4f31467ae2e41bf010be9a4d5304e7f24758413))
+* **website:** the memories-agent tutorial writes the memories it states ([#2836](https://github.com/naturali-ai/engine/issues/2836)) ([24508e9](https://github.com/naturali-ai/engine/commit/24508e9b9c9456d17d5391142c4c60a6fc0741c7))
+
 ## [0.209.1](https://github.com/naturali-ai/engine/compare/v0.209.0...v0.209.1) (2026-12-26)
 
 **Note:** Version bump only for package @naturali/engine-cli
