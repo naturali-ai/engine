@@ -37,6 +37,8 @@ const shown = (value: unknown): string => {
 export const pollFor = async <O, T>(args: {
   read: () => Promise<O> | O;
   pick: (observation: O) => T | undefined;
+  /** What else explains an exhausted budget, read once it is. */
+  explain?: () => Promise<unknown>;
 }): Promise<T> => {
   const startedAt = now();
   for (;;) {
@@ -45,8 +47,9 @@ export const pollFor = async <O, T>(args: {
     if (picked !== undefined) return picked;
     const elapsed = now() - startedAt;
     if (elapsed >= BUDGET_MS) {
+      const why = args.explain ? `; ${shown(await args.explain())}` : '';
       throw new Error(
-        `poll never settled after ${elapsed} ms; last read: ${shown(observation)}`
+        `poll never settled after ${elapsed} ms; last read: ${shown(observation)}${why}`
       );
     }
     await sleep();
@@ -57,9 +60,11 @@ export const pollFor = async <O, T>(args: {
 export const pollUntil = async <T>(args: {
   read: () => Promise<T> | T;
   done: (value: T) => boolean;
+  explain?: () => Promise<unknown>;
 }): Promise<T> => {
   const settled = await pollFor({
     read: args.read,
+    explain: args.explain,
     pick: (value) => {
       return args.done(value) ? { value } : undefined;
     },

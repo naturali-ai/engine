@@ -2,6 +2,7 @@ import { Op } from '@ttoss/postgresdb';
 import { db } from 'src/db';
 import { fireAgentContinuation } from 'src/lib/agentContinuation';
 import { deliveryQueue, turnQueue } from 'src/lib/channelQueueNames';
+import { onTurnStoring } from 'src/lib/generatedTurnHook';
 import { enqueue } from 'src/lib/queue';
 import { parseWorkAuthority } from 'src/lib/workAuthority';
 
@@ -108,6 +109,27 @@ test('ends a turn that failed before the crash, and runs nothing again', async (
   expect(outcomes[0].status).toBe('failed');
   expect(texts()).toHaveLength(1);
   expect(flow.modelRequests).toEqual([]);
+});
+
+test('a turn that does not settle is reported with its attempts and what failed them', async () => {
+  const held = Promise.withResolvers<void>();
+  let stores = 0;
+  onTurnStoring(async () => {
+    stores += 1;
+    if (stores === 1) throw new Error('the reply cannot be stored');
+    await held.promise;
+  });
+  const { channelId, write } = await flow.connect({ driver });
+  await write({ text: 'Hi' });
+
+  const report = await settledOutcomes({ channelId, events: 1 }).catch(String);
+  held.resolve();
+
+  expect(report).toContain('"queue":"channel_turns"');
+  expect(report).toMatch(/"attempts":2,"failures":1/);
+  expect(report).toContain('Error: the reply cannot be stored');
+  const [{ status }] = await settledOutcomes({ channelId, events: 1 });
+  expect(status).toBe('answered');
 });
 
 test('does not send again an answer the crash left written', async () => {
