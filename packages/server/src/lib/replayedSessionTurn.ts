@@ -36,13 +36,12 @@ const contentUnavailable = (generationId: string) => {
   );
 };
 
-const loadTurn = async (generationId: string) => {
-  const generation = await db.Generation.findOne({
+const loadTurn = (generationId: string) => {
+  return db.Generation.findOne({
     where: { publicId: generationId },
     attributes: ['id', 'status', 'error', 'completedAt', 'conversationId'],
+    rejectOnEmpty: contentUnavailable(generationId),
   });
-  if (!generation) throw contentUnavailable(generationId);
-  return generation;
 };
 
 /**
@@ -62,15 +61,18 @@ const replayedTurnStart = async (args: {
 const replayedTurnReply = async (args: { generationId: string }) => {
   const { generationId } = args;
   const { completedAt, conversationId } = await loadTurn(generationId);
-  if (conversationId === null) throw contentUnavailable(generationId);
-  const deadline = (completedAt?.getTime() ?? 0) + REPLY_STORED_MS;
+  const deadline = Number(completedAt) + REPLY_STORED_MS;
   for (;;) {
     const message: ConversationMessageRow | null =
       await db.ConversationMessage.findOne({
         where: { conversationId, generationPublicId: generationId },
         include: conversationMessageIncludes(),
       });
-    if (message) return mapMessage(message);
+    if (message) {
+      const mapped = await mapMessage(message);
+      if (mapped.content === null) throw contentUnavailable(generationId);
+      return { message: mapped, content: mapped.content };
+    }
     if (Date.now() > deadline) throw contentUnavailable(generationId);
     await sleep(REPLY_POLL_MS, undefined, { signal: callerSignal() });
   }
@@ -91,7 +93,7 @@ export const replayedTurnStream = async (args: {
   return {
     afterSeq: await replayedTurnStart(args),
     answer: async () => {
-      return (await replayedTurnReply(args)).content ?? '';
+      return (await replayedTurnReply(args)).content;
     },
   };
 };
@@ -166,11 +168,9 @@ export const replayedTurnResult = async (ids: GenerationIds) => {
       },
     });
   }
-  const message = await replayedTurnReply({ generationId });
   return mapGeneratedTurn({
     ...ids,
     status: 'completed',
-    content: message.content ?? '',
-    message,
+    ...(await replayedTurnReply({ generationId })),
   });
 };

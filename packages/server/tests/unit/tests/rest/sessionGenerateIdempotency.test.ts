@@ -14,7 +14,7 @@ import {
   textCompletion,
   toolCallCompletion,
 } from '../../fixtures/chatCompletionsStub';
-import { pollUntil } from '../../fixtures/poll';
+import { holdsThroughout, pollUntil } from '../../fixtures/poll';
 import { startSecondServerProcess } from '../../fixtures/secondServerProcess';
 import { authenticatedTestClient, testClient } from '../../testClient';
 
@@ -484,6 +484,143 @@ describe('POST /api/v1/sessions/:session_id/generate with an idempotency key', (
       expect(stub.completions).toHaveLength(1);
     });
 
+    test('whose reply is still being stored waits for it', async () => {
+      const session = await openSession();
+      const key = newKey();
+      const first = await waited({ session, key });
+      const generationId = first.body.generation_id;
+      const [hidden] = await db.ConversationMessage.update(
+        { generationPublicId: null },
+        { where: { generationPublicId: generationId } }
+      );
+      expect(hidden).toBe(1);
+
+      const repeat = waited({ session, key });
+      setTimeout(() => {
+        void db.ConversationMessage.update(
+          { generationPublicId: generationId },
+          { where: { role: 'assistant', generationPublicId: null } }
+        );
+      }, 400);
+
+      expect((await repeat).body.generation_id).toBe(generationId);
+    });
+
+    test('with an empty answer streams its end and no text', async () => {
+      const session = await openSession();
+      const key = newKey();
+      stub.reply(answer(''));
+      const first = await waited({ session, key });
+      expect(first.status).toBe(200);
+
+      const repeat = await streamed({ session, key });
+
+      expect(readStream(repeat.text)).toMatchObject({
+        text: '',
+        lastRow: 'generations.completed',
+        end: '[DONE]',
+      });
+    });
+
+    test.each([
+      [
+        'a code of another service',
+        { code: 'THEIR_OWN_CODE', message: 'Not today.', meta: { shelf: 3 } },
+        { message: 'Not today.', meta: { shelf: 3 } },
+      ],
+      ['no error', null, { message: 'Generation failed.' }],
+    ])(
+      'that failed with %s is a GENERATION_FAILED',
+      async (_name, error, answered) => {
+        const session = await openSession();
+        const key = newKey();
+        const first = await waited({ session, key });
+        await db.Generation.update(
+          { status: 'failed', error },
+          { where: { publicId: first.body.generation_id } }
+        );
+
+        const repeat = await waited({ session, key });
+
+        expect(repeat.body.error).toMatchObject({
+          code: 'GENERATION_FAILED',
+          ...answered,
+        });
+        expect(repeat.body.error.meta.generation_id).toBe(
+          first.body.generation_id
+        );
+      }
+    );
+
+    test('whose text left the storage is 409, and ends a stream', async () => {
+      const session = await openSession();
+      const key = newKey();
+      const first = await waited({ session, key });
+      const document = await db.Document.findOne({
+        where: { publicId: first.body.message.document_id },
+        rejectOnEmpty: true,
+      });
+      await db.File.update(
+        { storagePath: '/nowhere/reply.txt' },
+        { where: { id: document.fileId } }
+      );
+
+      const repeat = await waited({ session, key });
+      const stream = await streamed({ session, key });
+
+      expect(repeat.status).toBe(409);
+      expect(repeat.body.error.code).toBe('GENERATION_CONTENT_UNAVAILABLE');
+      expect(stream.text).toContain('GENERATION_CONTENT_UNAVAILABLE');
+      expect(stub.completions).toHaveLength(1);
+    });
+
+    test('paused and resumed under a waiting repeat is answered as it ends', async () => {
+      const session = await openSession();
+      const key = newKey();
+      const first = await waited({ session, key });
+      const where = { publicId: first.body.generation_id };
+      const { id } = await db.Generation.findOne({
+        where,
+        rejectOnEmpty: true,
+      });
+      const append = async (type: string) => {
+        const last = Number(
+          await db.GenerationProgressEvent.max('seq', {
+            where: { generationId: id },
+          })
+        );
+        await db.GenerationProgressEvent.create({
+          generationId: id,
+          seq: last + 1,
+          type,
+        });
+      };
+      await db.Generation.update({ status: 'running' }, { where });
+      await db.GenerationProgressEvent.destroy({
+        where: { generationId: id, type: 'generations.completed' },
+      });
+
+      let answered = false;
+      const repeat = waited({ session, key }).finally(() => {
+        answered = true;
+      });
+      // Resumed before the repeat reads the pause: the row is there, the status is not.
+      await append('generations.requires_action');
+      await holdsThroughout({
+        read: () => {
+          return answered;
+        },
+        check: (settled) => {
+          expect(settled).toBe(false);
+        },
+      });
+      await db.Generation.update({ status: 'completed' }, { where });
+      await append('generations.completed');
+
+      expect((await repeat).body.content).toBe(ANSWER);
+      expect(stub.completions).toHaveLength(1);
+    });
+
     test('is answered on a closed session', async () => {
       const session = await openSession();
       const key = newKey();
@@ -552,6 +689,22 @@ describe('POST /api/v1/sessions/:session_id/generate with an idempotency key', (
       end: '[DONE]',
     });
     expect(stub.completions).toHaveLength(1);
+
+    const { pendingState } = await db.Generation.findOne({
+      where: { publicId: paused.body.generation_id },
+      rejectOnEmpty: true,
+    });
+    const setPendingState = (state: typeof pendingState) => {
+      return db.Generation.update(
+        { pendingState: state },
+        { where: { publicId: paused.body.generation_id } }
+      );
+    };
+    await setPendingState(null);
+    const erased = await waited({ session, key });
+    expect(erased.status).toBe(409);
+    expect(erased.body.error.code).toBe('GENERATION_CONTENT_UNAVAILABLE');
+    await setPendingState(pendingState);
 
     stub.reply(answer(ANSWER));
     const resumed = await api()
