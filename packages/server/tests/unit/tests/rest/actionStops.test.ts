@@ -1,9 +1,11 @@
 import { db } from 'src/db';
+import { lockForTransaction } from 'src/lib/advisoryLocks';
 
 import {
   createScopedPrincipal,
   setupProjectWithUsers,
 } from '../../fixtures/bootstrap';
+import { asWire, captureEvents } from '../../fixtures/eventCapture';
 import { authenticatedTestClient } from '../../testClient';
 
 /** What a stop does to a decision is in `supervisions.test.ts`. */
@@ -172,5 +174,85 @@ describe('POST /api/v1/action-stops with an Idempotency-Key', () => {
       { where: { publicId: body.id } }
     );
     await expect(rewrite).rejects.toThrow('changes only by its one release');
+  });
+
+  describe('its events', () => {
+    /** What `action` announces of the stops of the project, and no more. */
+    const announced = async (args: {
+      type: string;
+      action: () => Promise<unknown>;
+      count?: number;
+    }) => {
+      const events = await captureEvents({
+        ...args,
+        where: ({ projectPublicId }) => {
+          return projectPublicId === projectId;
+        },
+        settle: true,
+      });
+      return events.map(({ name, data }) => {
+        return { name, data: asWire(data) };
+      });
+    };
+
+    test('a stop is announced once, however many times it is sent', async () => {
+      let body: { id: string; srn: string } | undefined;
+      const events = await announced({
+        type: 'action_stops.created',
+        action: async () => {
+          const sent = Array.from({ length: 6 }, () => {
+            return stop({ key: 'told' });
+          });
+          [{ body }] = await Promise.all(sent);
+          await stop({ key: 'told' });
+        },
+      });
+      expect(events).toEqual([{ name: body?.srn, data: body }]);
+    });
+
+    test('of releases sent at once, only the first is announced', async () => {
+      const { body } = await stop({});
+      let released: unknown;
+      const events = await announced({
+        type: 'action_stops.released',
+        action: async () => {
+          const sent = Array.from({ length: 6 }, () => {
+            return release(body.id);
+          });
+          [released] = await Promise.all(sent);
+          await release(body.id);
+        },
+      });
+      expect(events).toEqual([{ name: body.srn, data: released }]);
+    });
+
+    test('404 for a release while the project is being deleted, with no event', async () => {
+      const { body } = await stop({});
+      const row = await db.ActionStop.findOne({
+        where: { publicId: body.id },
+        rejectOnEmpty: true,
+      });
+      const events = await announced({
+        type: 'action_stops.released',
+        count: 0,
+        action: () => {
+          return db.sequelize.transaction(async (transaction) => {
+            await lockForTransaction({
+              sequelize: db.sequelize,
+              transaction,
+              namespace: 'projectDeletion',
+              id: row.projectId,
+            });
+            const answer = await authenticatedTestClient(userToken).post(
+              `/api/v1/action-stops/${body.id}/release`
+            );
+            expect(answer.status).toBe(404);
+            expect(answer.body.error.code).toBe('RESOURCE_NOT_FOUND');
+          });
+        },
+      });
+      expect(events).toEqual([]);
+      expect(await activeIds()).toEqual([body.id]);
+    });
   });
 });
