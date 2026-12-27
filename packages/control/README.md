@@ -34,8 +34,9 @@ most 2^20 characters, so work and memory follow the static cost.
 
 `canonicalJson(value)` writes RFC 8785, or throws a `CanonicalJsonError` for a
 number that is not finite, text with a lone surrogate or U+0000, more than 64 levels or an output of
-more than 2^20 characters. A length in an expression or of the canonical JSON is in UTF-16
-units, and that in a schema or of the `id` of an event, in Unicode code points.
+more than 2^20 characters. A length in characters is in UTF-16 units, but for one in
+a schema and that of the `id` of an event, in Unicode code points. A size in bytes is that of the
+canonical JSON in UTF-8.
 
 `checkExpression({ expression, roots })`, in `src/expr/check.ts`, runs at publication. It answers the first
 problem it finds, with its place, or none and a bound on the nodes one evaluation
@@ -235,7 +236,7 @@ A supervision is a kind with a config, from `openSupervision` on, which throws f
 first whether they may open it, with `authorize` of a `close`. For each event the host asks
 `eventProblems` whether it is a request to this kind and `authorize` whether the
 sender may send it, runs `inputQueries` and calls `step`. The `id` of an event has 1 to 256
-characters, and its `input` at most 16 KiB of canonical JSON in UTF-8, as every size here.
+characters, and its `input` at most 16 KiB.
 
 `inputQueries({ kind, supervision, event })` answers what to look for: the last reading
 of each stream that has the `subject`, the `name`, the `revision`, one of the
@@ -264,8 +265,8 @@ So a `timeout` hides what only a row would have seen at that event. Where a dead
 success, let a row of the `confirm` look for the bad reading. It ends an open action like
 any other proof, with the `effect` `confirms`.
 
-**Inputs.** The core checks each candidate against the query and the role again, and leaves out of the record
-what does not answer them. A `close` reads no input, and changes no memory.
+**Inputs.** The core checks each candidate against the query again, with its `since` and its `causation`,
+and against the role, and leaves out of the record what does not answer them. A `close` reads no input, and changes no memory.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
 `max_age`. The age counts from `observed_at`, however late the reading was
 recorded. `max_age` is a constant, and cannot read the config.
@@ -273,7 +274,7 @@ recorded. `max_age` is a constant, and cannot read the config.
 The candidates go from the last observed to the first; of one `observed_at`, from the last
 recorded; of one `recorded_at` too, by `observation_id`, the lowest first, compared as the canonical JSON sorts keys. The record, `chosen`
 and the list of `all` keep that order. `latest` takes the first of them, less
-those withdrawn: `withdrawn_by` is the observation that took it back, later in the same
+those withdrawn, and is `missing` if none is left: `withdrawn_by` is the observation that took it back, later in the same
 stream and by the same identity, with any credential of theirs. `all` gives `value` as the list, each with its own status, and
 is `ok` if one is, or else has the status of the first. A rule reads the `status` of an input and, of the reading taken
 or of each in the list, `status`, `value`, `revision`, `observed_at`, `recorded_at`,
@@ -281,10 +282,10 @@ or of each in the list, `status`, `value`, `revision`, `observed_at`, `recorded_
 after `now` is kept among the candidates of the record and counts from then.
 
 The `status` of an input is `ok`, `missing`, `expired`, `withdrawn`, `redacted` or `unreadable`. Its
-`deadline` is that of the reading taken, over or not, and with `all` the first of those that are `ok`. No reading recorded
+`deadline` is that of the reading taken, over or not, and with `all` the earliest of those that are `ok`. No reading recorded
 before the supervision was opened counts. With `last_action` and `last_settle`,
 a reading counts if its place in the stream is after what that decision had `seen`, and its
-`recorded_at` is that of the decision or later; with `last_settle`, its `observed_at` too. Where
+`recorded_at` is that of the decision or later; with a `last_settle`, its `observed_at` too. Where
 `seen` lacked the stream, the time decides alone. Four things follow
 that a kind has to allow for:
 
@@ -402,8 +403,8 @@ commits to, calls `step` with the same evidence and compares the whole record. I
 answers `{ verified, diverged, unverifiable }`:
 
 - `diverged` is the first generation that does not hold, and why; the audit ends
-  there. Generation 0 is the opening: `input` if its creator is another, `sender` if the config
-  gives them no role to open it. The others are below.
+  there. Generation 0 is the opening: `record` if its creator or their salt cannot be read,
+  `input` if the creator is another, `sender` if the config gives them no role to open it. The others are below.
 - `unverifiable` lists the generations an erased content keeps from being redone, 0 where it is
   that of the creator, and never the one that diverged.
   The chain covers them, and their record still says a person decided. What is left
@@ -414,30 +415,33 @@ answers `{ verified, diverged, unverifiable }`:
 
 Of each entry, the first of these that does not hold is why it diverges:
 
-1. `head`: the record before it is not yet the head of the header. After the last entry it is,
+1. `head`: the record before it, or the opening, is not yet the head of the header. After the last entry it is,
    or the generation that is missing diverges;
 2. `record`: it has the fields that the core writes, and no other;
 3. `sequence`: it is the next generation of this supervision, at or after the time of the last,
    and that was no `close`;
-4. `chain`: `prev` is the digest before it, and `digest` its own;
-5. `record`: each observation is one its inputs name, or what withdrew one, once each, and each
-   salt it reads is one;
+4. `chain`: `prev` is the digest before it, and `digest` its own. Where `prev` holds, a record
+   with no canonical JSON is `record`;
+5. `record`: each observation is one its inputs name, or what withdrew one, once each. What the
+   next two compare can be read: each content has a canonical JSON, and each salt is one;
 6. `input`: the event, the action and the evidence are those committed to. An id or an action is
    `null` just where the record commits to none. A principal is of the `kind` in the clear. A body
    has the id, the place and the `withdraws` that the record gives it, and is absent if
    `redacted`. A withdrawal is of the stream and the identity of its reading;
 7. `memory`: it is the one committed to;
 8. `sender`: the config gives them a role to send it, but for a clock, which needs none;
-9. where nothing it needs was erased, the step gives the same: it does not throw (`record`), and
-   it answers the same candidates (`input`), the rest of the inputs and the decision
+9. where nothing it needs was erased, the step gives the same: each salt is
+   one, used or not, and it does not throw (`record`); it answers the same candidates (`input`), the rest of the inputs and the decision
    (`decision`), the memory (`memory`) and all else (`record`);
-10. `record`, where something was: the clear text tells what the kind does. Its versions are those
+10. `record`, where something was: the clear text tells what the kind does. Its
+    `evaluated_at` is a time as the core writes it. Its versions are those
     of the supervision, and its states and its event the kind's. Its `meaning` is that of the
     status. `action_commitment` and `action_until` are `null` but where it `acts`, and then the
     second is the deadline of the state it leads to. `state_from` is where the memory before it was left, if that is known, and `state_to` where its own is.
 
 A redone step needs each content, but for the memory, and each salt of what it commits to. It also
-needs the memory before it: after one that was erased, the audit goes on from the next memory kept.
+needs the memory before it, which is known where that step was redone, or where that memory and its
+salt were kept. From one that is not known, the audit goes on at the next that is.
 
 It proves that the rule gives these decisions for this evidence, and that nobody changed what
 the chain commits to. The rest is the word of the host: that it left out no reading and no

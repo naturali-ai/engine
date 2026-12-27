@@ -647,6 +647,65 @@
     }
   },
   {
+    "name": "a sender with no role, after a memory erased",
+    "supervision": "restock",
+    "generations": 6,
+    "set": {
+      "/0/head": "sha256:3176f89f805cee8e5b81db5fde2ba2eb959329d15216be9fe81f2d6889485a12",
+      "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
+      "/6/record/digest": "sha256:3176f89f805cee8e5b81db5fde2ba2eb959329d15216be9fe81f2d6889485a12",
+      "/6/content/principal/id": "zz"
+    },
+    "remove": ["/5/content/memory", "/5/salts/memory"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 6,
+        "reason": "sender"
+      },
+      "unverifiable": [5]
+    }
+  },
+  {
+    "name": "an input with no canonical form, and another event id",
+    "supervision": "restock",
+    "generations": 6,
+    "set": {
+      "/6/content/event_id": "z",
+      "/6/content/input": "\u0000"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 6,
+        "reason": "record"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "the salt of a memory erased alone",
+    "supervision": "restock",
+    "generations": 9,
+    "remove": ["/2/salts/memory"],
+    "verdict": {
+      "verified": false,
+      "diverged": null,
+      "unverifiable": [2, 3]
+    }
+  },
+  {
+    "name": "a memory erased, and its salt kept",
+    "supervision": "restock",
+    "generations": 9,
+    "remove": ["/2/content/memory"],
+    "verdict": {
+      "verified": true,
+      "diverged": null,
+      "unverifiable": []
+    }
+  },
+  {
     "name": "another creator",
     "supervision": "restock",
     "generations": 9,
