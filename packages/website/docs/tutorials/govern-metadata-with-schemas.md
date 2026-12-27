@@ -561,8 +561,6 @@ naturali-engine create-document \
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type MetadataSchemaRecord } from '@naturali/engine-sdk';
-
 const { data: declared, error: listErr } =
   await adminNaturaliEngine.metadataSchemas.listMetadataSchemas({
     query: { project_id: PROJECT_ID },
@@ -570,7 +568,7 @@ const { data: declared, error: listErr } =
 
 if (listErr) throw new Error(JSON.stringify(listErr));
 
-console.log(declared.data.map((d: MetadataSchemaRecord) => [d.path_prefix, d.schema]));
+console.log(declared.data.map((d) => [d.path_prefix, d.schema]));
 
 await adminNaturaliEngine.metadataSchemas.deleteMetadataSchema({
   path: { metadata_schema_id: REPORT_SCHEMA_ID },

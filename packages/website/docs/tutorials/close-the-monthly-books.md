@@ -600,8 +600,6 @@ Expected output once the run settles:
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type NodeExecution } from '@naturali/engine-sdk';
-
 const { data: queued } = await adminNaturaliEngine.orchestrations.startOrchestrationRun({
   body: {
     orchestration_id: CLOSE_ORCH_ID,
@@ -644,7 +642,7 @@ const { data: cleanExecutions } =
   await adminNaturaliEngine.orchestrations.listOrchestrationRunNodeExecutions({
     path: { orchestration_run_id: cleanRun.id },
   });
-console.log(cleanExecutions.data.map((n: NodeExecution) => [n.node_id, n.status]));
+console.log(cleanExecutions.data.map((n) => [n.node_id, n.status]));
 ```
 
 </TabItem>
@@ -1318,13 +1316,11 @@ Project-wide activity: [Activity](/docs/modules/activity) and
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type TaskTransition } from '@naturali/engine-sdk';
-
 const { data: page } = await adminNaturaliEngine.tasks.getTaskHistory({
   path: { task_id: TASK_ID },
 });
 console.log(
-  page?.data.map((h: TaskTransition) => [
+  page?.data.map((h) => [
     h.transition,
     h.from_state,
     h.to_state,

@@ -227,13 +227,11 @@ naturali-engine list-documents --project-id "$PROJECT_ID" --tags team:finance \
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type DocumentRecord } from '@naturali/engine-sdk';
-
 const { data: financeOnly } = await adminNaturaliEngine.documents.listDocuments({
   query: { project_id: PROJECT_ID, tags: ['team:finance'] },
 });
 
-console.log(financeOnly.data.map((d: DocumentRecord) => d.id)); // [FINANCE_DOC_ID]
+console.log(financeOnly.data.map((d) => d.id)); // [FINANCE_DOC_ID]
 ```
 
 </TabItem>
@@ -426,13 +424,11 @@ NATURALI_ENGINE_TOKEN="$DANA_TOKEN" naturali-engine list-documents --project-id 
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type DocumentRecord } from '@naturali/engine-sdk';
-
 const { data: visible } = await danaNaturaliEngine.documents.listDocuments({
   query: { project_id: PROJECT_ID },
 });
 
-console.log(visible.data.map((d: DocumentRecord) => d.id)); // [ENG_DOC_ID]
+console.log(visible.data.map((d) => d.id)); // [ENG_DOC_ID]
 ```
 
 </TabItem>
@@ -609,8 +605,6 @@ naturali-engine search-knowledge \
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type Memory, type MemoryStore } from '@naturali/engine-sdk';
-
 const { data: financeMemoryStore } = await adminNaturaliEngine.memoryStores.createMemoryStore({
   body: {
     project_id: PROJECT_ID,
@@ -653,12 +647,12 @@ const { data: financeEntry } = await adminNaturaliEngine.memories.createMemory({
 const { data: memoryStores } = await danaNaturaliEngine.memoryStores.listMemoryStores({
   query: { project_id: PROJECT_ID },
 });
-console.log(memoryStores.data.map((m: MemoryStore) => m.id)); // [engMemoryStore.id]
+console.log(memoryStores.data.map((m) => m.id)); // [engMemoryStore.id]
 
 const { data: entries } = await danaNaturaliEngine.memories.listMemories({
   query: { memory_store_id: engMemoryStore.id },
 });
-console.log(entries.data.map((e: Memory) => e.id)); // [engEntry.id]
+console.log(entries.data.map((e) => e.id)); // [engEntry.id]
 
 const { response: financeEntriesRes } =
   await danaNaturaliEngine.memories.listMemories({

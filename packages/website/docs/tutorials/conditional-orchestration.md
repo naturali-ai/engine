@@ -274,8 +274,6 @@ Expected output:
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type NodeExecution } from '@naturali/engine-sdk';
-
 const { data: alertRun } = await adminNaturaliEngine.orchestrations.startOrchestrationRun({
   body: {
     orchestration_id: ORCH_ID,
@@ -290,7 +288,7 @@ const { data: alertExecutions } =
   });
 
 // send_alert ran; queue_task was skipped
-console.log(alertExecutions!.data.map((e: NodeExecution) => ({ id: e.node_id, status: e.status })));
+console.log(alertExecutions!.data.map((e) => ({ id: e.node_id, status: e.status })));
 ```
 
 </TabItem>
@@ -349,8 +347,6 @@ Expected output:
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type NodeExecution } from '@naturali/engine-sdk';
-
 const { data: queueRun } = await adminNaturaliEngine.orchestrations.startOrchestrationRun({
   body: {
     orchestration_id: ORCH_ID,
@@ -364,7 +360,7 @@ const { data: queueExecutions } =
     path: { orchestration_run_id: queueRun!.id },
   });
 
-console.log(queueExecutions!.data.map((e: NodeExecution) => ({ id: e.node_id, status: e.status })));
+console.log(queueExecutions!.data.map((e) => ({ id: e.node_id, status: e.status })));
 ```
 
 </TabItem>

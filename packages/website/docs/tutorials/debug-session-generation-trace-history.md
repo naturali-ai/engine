@@ -309,15 +309,13 @@ naturali-engine list-conversation-messages \
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type ConversationMessageRecord } from '@naturali/engine-sdk';
-
 const { data: messagePage } =
   await adminNaturaliEngine.conversations.listConversationMessages({
     path: { conversation_id: session.conversation_id },
     query: { limit: 50 },
   });
 
-const timeline = messagePage.data.map((m: ConversationMessageRecord) => ({
+const timeline = messagePage.data.map((m) => ({
   position: m.position,
   role: m.role,
   content: m.content,
