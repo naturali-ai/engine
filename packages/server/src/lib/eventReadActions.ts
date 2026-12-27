@@ -1,4 +1,5 @@
 import type { NaturaliEngineResourceType } from './naturaliEngineEvents';
+import { USAGE_THRESHOLD_TYPE } from './srnRegistry';
 
 /**
  * The action that reads the resource an event is about, keyed by the event's
@@ -32,5 +33,5 @@ export const EVENT_READ_ACTIONS: Readonly<
   spend_binding: 'spend-bindings:GetSpendBinding',
   task: 'tasks:GetTask',
   trace: 'traces:GetTrace',
-  usage_threshold: 'usage:ListThresholds',
+  [USAGE_THRESHOLD_TYPE]: 'usage:ListThresholds',
 };

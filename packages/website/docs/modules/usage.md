@@ -523,10 +523,10 @@ The webhook payload (`data`) is the [`UsageThreshold`](#usagethreshold) record a
 
 ### Who may act on a usage threshold
 
-A threshold is this module's only addressable resource. Its `srn` is
-`srn:project/<project_id>/usage_threshold/<threshold_id>`, but deleting one is
-authorized against `srn:project/<project_id>/usage/<threshold_id>`, which
-names that threshold, not the project:
+A threshold is this module's only addressable resource, and one name serves
+its record and its authorization: `srn:project/<project_id>/usage_threshold`
+for listing and creating, `srn:project/<project_id>/usage_threshold/<threshold_id>`
+for deleting one. A statement naming one threshold allows deleting that one:
 
 ```json
 {
@@ -535,17 +535,20 @@ names that threshold, not the project:
       "effect": "Allow",
       "action": ["usage:ManageThresholds"],
       "resource": [
-        "srn:project/proj_V1StGXR8Z5jdHi6B/usage/uthr_V1StGXR8Z5jdHi6B"
+        "srn:project/proj_V1StGXR8Z5jdHi6B/usage_threshold/uthr_V1StGXR8Z5jdHi6B"
       ]
     }
   ]
 }
 ```
 
-Everything else here — the aggregates, the event feed, the receipts — is a
-question _about a project_, so it stays project-scoped, as does creating a
-threshold. A refusal on a threshold it may not delete is `403`; a credential
-scoped to another project is `403 API_KEY_PROJECT_SCOPE`.
+A statement on `srn:project/<project_id>/usage` allows none of them. The
+`usage_thresholds.crossed` event is delivered to a subscriber allowed
+`usage:ListThresholds` on the threshold. Everything else here — the
+aggregates, the event feed, the receipts — is a question _about a project_,
+checked on `srn:project/<project_id>/usage`. A refusal on a threshold it may
+not delete is `403`; a credential scoped to another project is
+`403 API_KEY_PROJECT_SCOPE`.
 
 ## Configuration
 

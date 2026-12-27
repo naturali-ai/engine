@@ -87,7 +87,7 @@ const KINDS = [
   'session',
   'tool',
   'trace',
-  'usage',
+  'usage_threshold',
 ];
 
 describe('POST /api/v1/agents/:agent_id/generate — builtin resource kinds', () => {
@@ -490,7 +490,7 @@ describe('POST /api/v1/agents/:agent_id/generate — builtin resource kinds', ()
         absentId: 'trace_absent',
       }),
       own({
-        kind: 'usage',
+        kind: 'usage_threshold',
         action: 'delete-usage-threshold',
         from: 'threshold_id',
         realId: await create('/api/v1/usage/thresholds', {
@@ -598,7 +598,7 @@ describe('POST /api/v1/agents/:agent_id/generate — builtin resource kinds', ()
     // Admitted, the call runs: a read answers the resource, and the one
     // write (`delete-usage-threshold`) answers nothing.
     expect(resultOf(entry, entry.realId)).toEqual(
-      entry.kind === 'usage'
+      entry.kind === 'usage_threshold'
         ? null
         : expect.objectContaining({ id: entry.realId })
     );
