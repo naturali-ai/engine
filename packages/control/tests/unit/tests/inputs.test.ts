@@ -1,10 +1,12 @@
 import {
   digest,
   inputQueries,
+  type JsonObject,
   type JsonValue,
   type Observation,
   step,
   type Supervision,
+  watchedReadings,
 } from 'src/index';
 
 import {
@@ -262,6 +264,36 @@ describe('inputs', () => {
     // The newest is over, and the list is not.
     expect(inputOf([over, long, short])).toEqual(ok);
     expect(inputOf([over])).toEqual({ status: 'expired', deadline: null });
+  });
+
+  test('a config says which readings wake its supervision, as a step asks for them', () => {
+    const [level] = restock.inputs;
+    const observation = { subject: { var: 'config.other' }, name: 'n' };
+    const kind = accepted(
+      change({
+        kind: 'restock',
+        set: {
+          '/config/properties/other': { type: 'string' },
+          '/inputs': [level, { ...level, name: 'other', observation }],
+        },
+      })
+    );
+    const watched = (other: JsonObject) => {
+      const config = { ...RESTOCK_CONFIG, ...other };
+      const supervision = start({ kind, config });
+      const readings = watchedReadings({ kind, config });
+      const queries = inputQueries({ kind, supervision, event: tick });
+      expect(readings).toMatchObject(
+        Object.values(queries).map(({ subject, name }) => {
+          return { subject, name };
+        })
+      );
+      return readings.slice(1);
+    };
+    const at = '/inputs/1/observation/subject';
+    expect(watched({ other: 'x' })).toEqual([{ at, subject: 'x', name: 'n' }]);
+    expect(watched({ other: '' })).toEqual([]);
+    expect(watched({})).toEqual([]);
   });
 
   test('what an input asks for reads the generation being decided', () => {

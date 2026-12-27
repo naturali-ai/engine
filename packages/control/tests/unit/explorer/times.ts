@@ -1,9 +1,5 @@
-import {
-  evaluate,
-  type JsonObject,
-  type JsonValue,
-  type Kind,
-} from 'src/index';
+import { evaluate } from 'src/expr/evaluate';
+import { type JsonObject, type JsonValue, type Kind } from 'src/index';
 
 import { isObject, isVar, refuse, type Use, usesOf, writesOf } from './uses';
 

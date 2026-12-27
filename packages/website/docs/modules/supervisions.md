@@ -108,7 +108,7 @@ The config is checked once, when the supervision is created: against the schema 
 
 ### What a kind reads
 
-Each of the `inputs` of a kind names the [observations](./observations.md) it takes. This one is the effect that `four-eyes` waits for:
+Each of the `inputs` of a kind, 16 at most, names the [observations](./observations.md) it takes. This one is the effect that `four-eyes` waits for:
 
 ```json
 {
@@ -204,7 +204,7 @@ It reads only what is recorded from its creation on. A reading its kind needs is
 
 The IAM permission says who may call the route; the role says who may send an event. A role is held by the exact `{ type, id }` of a credential, and may take only a `kind` of principal, so a role for people refuses an OAuth token of the same person. [Who observed](./observations.md#who-observed) describes `type`, `id`, `kind` and `identity`, and [Who is behind a key](./api-keys.md#who-is-behind-a-key) how a key becomes a service.
 
-In a kind that acts, whoever observes what it reads neither acts nor arranges, and whoever arranges neither executes nor proposes unattended. The roles are compared by who can act as each, so two keys of one person, or of one service, do not pass for two, and a service's key counts as its owner too: `422 SUPERVISION_ROLE_OVERLAP`, with the roles in `meta.roles`. One credential in two such roles is already `422 SUPERVISION_CONFIG_INVALID`.
+In a kind with an `executor`, whoever observes what it reads neither acts nor arranges, and whoever arranges neither executes nor proposes unattended. The roles are compared by who can act as each, so two keys of one person, or of one service, do not pass for two, and a service's key counts as its owner too: `422 SUPERVISION_ROLE_OVERLAP`, with the roles in `meta.roles`. One credential in two such roles is already `422 SUPERVISION_CONFIG_INVALID`.
 
 The check knows the users, the keys and the services of the deployment, and nothing beyond them:
 

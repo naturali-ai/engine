@@ -1,6 +1,5 @@
 import {
   commitPrincipal,
-  type Evidence,
   inputQueries,
   type InputQuery,
   type JsonObject,
@@ -13,7 +12,7 @@ import {
   type StepResult,
   type Supervision,
 } from 'src/index';
-import type { SupervisionEvent } from 'src/supervision/types';
+import type { Evidence, SupervisionEvent } from 'src/supervision/types';
 
 import { accepted, kindJson, RESTOCK_CONFIG } from './kinds';
 

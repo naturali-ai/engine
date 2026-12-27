@@ -4,14 +4,12 @@ import {
   authorize,
   CLOSE,
   commitPrincipal,
-  evaluate,
-  ExpressionError,
   type JsonObject,
-  type JsonValue,
   type Kind,
   openSupervision,
   type Sender,
   validateConfig,
+  watchedReadings,
 } from '@naturali/control';
 import {
   generatePublicId,
@@ -54,21 +52,6 @@ const refuseConfig = (
   });
 };
 
-/** The subject the config gives, or null if it gives none to read. */
-const subjectOf = (args: {
-  expression: JsonValue;
-  config: JsonObject;
-}): string | null => {
-  const { expression, config } = args;
-  try {
-    const subject = evaluate({ expression, scope: { config } });
-    return typeof subject === 'string' && subject !== '' ? subject : null;
-  } catch (error) {
-    if (error instanceof ExpressionError) return null;
-    throw error;
-  }
-};
-
 const assertSubject = (args: { subject: string; at: string }): void => {
   const { subject, at } = args;
   if (Array.from(subject).length <= MAX_SUBJECT_LENGTH) return;
@@ -79,14 +62,8 @@ const assertSubject = (args: { subject: string; at: string }): void => {
 /** The readings that wake the supervision. */
 const watchesOf = (args: { kind: Kind; config: JsonObject }): Watch[] => {
   const watches = new Map<string, Watch>();
-  for (const [index, { observation }] of args.kind.inputs.entries()) {
-    const subject = subjectOf({
-      expression: observation.subject,
-      config: args.config,
-    });
-    if (subject === null) continue;
-    assertSubject({ subject, at: `/inputs/${index}/observation/subject` });
-    const { name } = observation;
+  for (const { at, subject, name } of watchedReadings(args)) {
+    assertSubject({ subject, at });
     watches.set(JSON.stringify([subject, name]), { subject, name });
   }
   return [...watches.values()];
