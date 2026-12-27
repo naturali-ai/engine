@@ -6,7 +6,7 @@ import {
   type JsonValue,
   measureJson,
 } from '../json';
-import { effectOf, handlerIn } from '../kind/machine';
+import { type CoreReason, effectOf, handlerIn } from '../kind/machine';
 import type { Confirm, Effect, Kind, Outcome, Row, State } from '../kind/types';
 import { compileSchema } from '../schema';
 import { addSeconds } from '../time';
@@ -140,7 +140,7 @@ const decideRow = (deciding: Deciding, row: Row): Decision => {
   if (row.action && isStopped) {
     return {
       status: 'HELD',
-      reason: 'stopped',
+      reason: 'stopped' satisfies CoreReason,
       rule_id,
       effect: 'keeps',
       action: null,

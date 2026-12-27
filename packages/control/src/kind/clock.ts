@@ -1,6 +1,6 @@
 import { comparedWithNow, isNow } from '../expr/reads';
 import type { JsonValue } from '../json';
-import { handlerIn } from './machine';
+import { conditionsOf, expressionsIn, handlerIn } from './machine';
 import type { KindProblem } from './problem';
 import type { Kind } from './types';
 
@@ -26,28 +26,14 @@ export const clockReads = (args: {
   const { kind, state, clock } = args;
   const placed = handlerIn({ kind, state, event: clock });
   if (!placed) return [];
-  const { at: place, handler } = placed;
-  const { rows } = handler;
-  const conditionsOf = (at: string, rows: { when: JsonValue }[] = []) => {
-    return rows.map(({ when }, index) => {
-      return { at: `${at}/${index}/when`, expression: when };
-    });
-  };
   return [
     ...conditionsOf(
       `/machine/states/${state}/confirm`,
       kind.machine.states[state].confirm
     ),
-    ...conditionsOf(`${place}/rows`, rows),
-    ...rows.flatMap(({ set }, index) => {
-      return Object.entries(set ?? {})
-        .filter(([, expression]) => {
-          // It changes the memory, and a change wakes the supervision by itself.
-          return !isNow(expression);
-        })
-        .map(([key, expression]) => {
-          return { at: `${place}/rows/${index}/set/${key}`, expression };
-        });
+    ...expressionsIn(placed).filter(({ part, expression }) => {
+      // `now` changes the memory, and a change wakes the supervision by itself.
+      return part !== 'action' && !(part === 'set' && isNow(expression));
     }),
   ];
 };
@@ -61,13 +47,13 @@ export const clockActions = (args: {
   const { kind, state, clock } = args;
   const placed = handlerIn({ kind, state, event: clock });
   if (!placed) return [];
-  return placed.handler.rows.flatMap(({ action }) => {
-    return Object.values(action ?? {});
+  return expressionsIn(placed).flatMap(({ part, expression }) => {
+    return part === 'action' ? [expression] : [];
   });
 };
 
 /** What time changes and nobody knows when would be seen late. */
-export const clockProblems = (kind: Kind): KindProblem[] => {
+export const nowProblems = (kind: Kind): KindProblem[] => {
   const clock = clockOf(kind);
   if (clock === undefined) return [];
   return Object.keys(kind.machine.states).flatMap((state) => {

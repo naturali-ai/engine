@@ -1,7 +1,7 @@
 import { readsRoot } from '../expr/reads';
 import { isJsonObject } from '../json';
 import { compileSchema } from '../schema';
-import { effectOf, handlerIn, own, statusesOf } from './machine';
+import { effectOf, expressionsIn, handlerIn, own, statusesOf } from './machine';
 import type { KindProblem } from './problem';
 import { takesOnlyPeople } from './roles';
 import type { Effect, Exit, Kind, Outcome } from './types';
@@ -66,13 +66,11 @@ const readsEvidence = (args: {
   state: string;
   event: string;
 }): boolean => {
-  const { needs, rows = [] } = handlerIn(args)?.handler ?? {};
-  const read = rows.flatMap(({ when, set, action }) => {
-    return [when, ...Object.values(set ?? {}), ...Object.values(action ?? {})];
-  });
+  const placed = handlerIn(args);
+  if (!placed) return false;
   return (
-    !!needs?.length ||
-    read.some((expression) => {
+    !!placed.handler.needs?.length ||
+    expressionsIn(placed).some(({ expression }) => {
       return readsRoot({ expression, roots: ['inputs'] });
     })
   );

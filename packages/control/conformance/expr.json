@@ -802,6 +802,30 @@
         ]
       },
       "error": "list_too_long"
+    },
+    {
+      "name": "distinct_by refuses an item that is no object",
+      "expression": {
+        "distinct_by": [
+          {
+            "var": "list"
+          },
+          "id"
+        ]
+      },
+      "error": "type_mismatch"
+    },
+    {
+      "name": "distinct_by refuses a key that is no text",
+      "expression": {
+        "distinct_by": [
+          {
+            "var": "items"
+          },
+          1
+        ]
+      },
+      "error": "type_mismatch"
     }
   ]
 }

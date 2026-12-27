@@ -266,8 +266,8 @@ or that is not the one of the supervision, a field too many or too few, a sender
 role, a time in another form or before the last decision, an event after the `close`, a salt
 that is not 16 bytes, two readings of one stream in an input, and a reading past what `seen`
 says of its stream. The two read the same shapes, in `src/supervision/shapes.ts`. It keeps
-the digest of each kind object it is given, so the first step of a kind costs more, and a
-kind changed in place is not noticed.
+the digest of each kind object it is given: one loaded anew is digested again, and one
+changed in place is not noticed.
 
 **Waking.** `wake_at` is when time alone may change the decision: a second after the
 state or the memory changes, or else the first of the deadline of the state, the

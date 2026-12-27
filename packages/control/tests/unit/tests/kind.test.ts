@@ -354,12 +354,17 @@ describe('validateKind', () => {
     expect(found(kind)).toEqual([{ code: 'too_costly', at }]);
   });
 
-  test('lets an open schema require what it does not declare', () => {
+  test('lets an open schema require, and a rule read, what it does not declare', () => {
     const listed = { type: 'object', required: ['elsewhere'] };
     accepted(
       change({
         kind: 'restock',
-        set: { '/memory/schema/properties/listed': listed },
+        set: {
+          '/memory/schema/properties/listed': listed,
+          '/machine/states/normal/on/tick/rows/0/when': {
+            is_null: [{ var: 'memory.listed.elsewhere' }],
+          },
+        },
       })
     );
   });
@@ -598,6 +603,7 @@ describe('validateConfig', () => {
     ['a field nobody declared', { extra: 1 }, 'bad_value', '/extra'],
     ['a value of another type', { min: '5' }, 'bad_value', '/min'],
     ['an empty subject', { subject: '' }, 'bad_value', '/subject'],
+    ['a malformed text', { subject: '\ud800' }, 'not_canonical', ''],
     ['an invariant', { min: 10 }, 'invariant_violated', '/config_invariants/0'],
   ])('refuses %s', (_name, edit, code, at) => {
     const config = JSON.parse(JSON.stringify({ ...RESTOCK_CONFIG, ...edit }));

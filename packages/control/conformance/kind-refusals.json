@@ -7805,5 +7805,64 @@
       "code": "bad_format",
       "at": "/x"
     }
+  },
+  {
+    "name": "missing evidence with a status not declared",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/on_missing/status": "LOST"
+    },
+    "problem": {
+      "code": "undeclared",
+      "at": "/machine/states/normal/on/tick/on_missing/status"
+    }
+  },
+  {
+    "name": "a clock that reads the time inside a list",
+    "kind": "restock",
+    "set": {
+      "/machine/states/normal/on/tick/rows/0/when": {
+        "is_null": [
+          [
+            {
+              "var": "now"
+            }
+          ]
+        ]
+      }
+    },
+    "problem": {
+      "code": "bad_now",
+      "at": "/machine/states/normal/on/tick/rows/0/when"
+    }
+  },
+  {
+    "name": "a person who leaves only by an action that reads the evidence",
+    "kind": "restock",
+    "set": {
+      "/machine/states/review_silent/on/resolve/rows/0/action": {
+        "order_up_to": {
+          "var": "inputs.level.value.qty"
+        }
+      },
+      "/machine/states/review_silent/on/resolve/rows/0/to": "ordered"
+    },
+    "problem": {
+      "code": "no_exit",
+      "at": "/machine/states/review_silent"
+    }
+  },
+  {
+    "name": "a value that may be none of a list",
+    "kind": "restock",
+    "set": {
+      "/config/properties/x": {
+        "enum": []
+      }
+    },
+    "problem": {
+      "code": "bad_format",
+      "at": "/config/properties/x/enum"
+    }
   }
 ]

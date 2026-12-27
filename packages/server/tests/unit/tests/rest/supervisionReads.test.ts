@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { digest, type JsonObject, type Sender } from '@naturali/control';
+import { load } from 'js-yaml';
 import { db } from 'src/db';
 import {
   auditSupervision,
@@ -41,6 +42,29 @@ const ACTIONS = [
 ];
 
 const AUDIT_CLI = path.join(__dirname, '../../../../../control/dist/audit.mjs');
+
+const SPEC = path.join(
+  __dirname,
+  '../../../../src/rest/openapi/v1/supervisions.yaml'
+);
+
+type Diverged = NonNullable<
+  Awaited<ReturnType<typeof auditSupervision>>['diverged']
+>;
+
+/** Every reason an audit gives, held complete by its type. */
+const DIVERGENCES: Record<Diverged['reason'], true> = {
+  sequence: true,
+  chain: true,
+  input: true,
+  sender: true,
+  decision: true,
+  memory: true,
+  record: true,
+  head: true,
+  kind: true,
+  supervision: true,
+};
 
 type Answered = Pick<Awaited<ReturnType<typeof sendAsHost>>, 'record'>;
 type Answer = Pick<Response, 'body' | 'status' | 'text' | 'headers'>;
@@ -905,6 +929,14 @@ describe('Reading supervisions', () => {
       await expect(
         previewEvent({ supervision, event: { ...event, cause: null } })
       ).rejects.toMatchObject(gone);
+    });
+
+    test('diverges for the reasons the specification lists', async () => {
+      const spec = load(await fs.readFile(SPEC, 'utf-8'));
+      expect(spec).toHaveProperty(
+        'components.schemas.SupervisionAudit.properties.diverged.properties.reason.enum',
+        Object.keys(DIVERGENCES)
+      );
     });
 
     test('of a new one is empty, and holds', async () => {

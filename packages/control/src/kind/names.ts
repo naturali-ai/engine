@@ -1,18 +1,13 @@
 import { propertiesOf } from '../schema';
-import { confirmsOf, CORE_STATUSES, handlerIn, handlersOf } from './machine';
+import {
+  confirmsOf,
+  CORE_REASONS,
+  CORE_STATUSES,
+  handlerIn,
+  handlersOf,
+} from './machine';
 import type { KindProblem } from './problem';
 import { type Kind, type Outcome, RESERVED_MEMORY } from './types';
-
-/** What the core itself writes in a record. */
-const RESERVED_REASONS = [
-  'action_too_large',
-  'candidates_exceeded',
-  'closed',
-  'evaluation_failed',
-  'memory_invalid',
-  'memory_too_large',
-  'stopped',
-];
 
 type Name = { at: string; name: string };
 
@@ -187,7 +182,7 @@ const referenceProblems = (kind: Kind): KindProblem[] => {
     }),
     ...reserved({
       names: keysOf('/reasons', kind.reasons),
-      taken: RESERVED_REASONS,
+      taken: [...CORE_REASONS],
     }),
   ];
 };

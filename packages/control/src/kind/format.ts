@@ -2,7 +2,7 @@ import type { JsonObject } from '../json';
 import { compileSchema } from '../schema';
 import { MAX_SECONDS } from '../time';
 import type { KindProblem } from './problem';
-import { EVALUATOR, type Kind, PRINCIPAL_KINDS } from './types';
+import { EVALUATOR, type Kind, PRINCIPAL_KINDS, WORDS } from './types';
 
 const NAME = '^[A-Za-z][A-Za-z0-9_-]{0,63}$';
 
@@ -50,7 +50,7 @@ const listOf = (args: { of: JsonObject; max: number }): JsonObject => {
 
 const EXPRESSIONS = mapOf({ of: ANY, max: 256 });
 
-const MEANING = { type: 'string', enum: ['answers', 'calls', 'waits'] };
+const MEANING = { type: 'string', enum: [...WORDS.meaning] };
 
 const OUTCOME = { status: NAMED, reason: NAMED, to: NAMED };
 
@@ -121,7 +121,7 @@ const ROLE = {
   ...record({
     required: ['class'],
     properties: {
-      class: { enum: ['actor', 'executor', 'observer', 'provisioner'] },
+      class: { enum: [...WORDS.role] },
       events: { ...listOf({ of: NAMED, max: 64 }), uniqueItems: true },
       principal_kind: {
         ...listOf({
@@ -146,7 +146,7 @@ const ROLE = {
 const EVENT = {
   ...record({
     required: ['class'],
-    properties: { class: { enum: ['actor', 'clock'] }, input: OBJECT_SCHEMA },
+    properties: { class: { enum: [...WORDS.event] }, input: OBJECT_SCHEMA },
   }),
   if: { properties: { class: { const: 'clock' } } },
   then: { properties: { input: false } },
@@ -165,10 +165,10 @@ const INPUT = record({
       },
     }),
     observer: NAMED,
-    since: { enum: ['last_action', 'last_settle', 'supervision_opened'] },
+    since: { enum: [...WORDS.since] },
     causation: { const: true },
     max_age: { type: 'integer', minimum: 1, maximum: MAX_SECONDS },
-    pick: { enum: ['all', 'latest'] },
+    pick: { enum: [...WORDS.pick] },
   },
 });
 

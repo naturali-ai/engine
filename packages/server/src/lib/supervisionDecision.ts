@@ -31,14 +31,6 @@ import { throwValidationProblems } from './validationProblems';
  * writes nothing: an event records the answer, and a preview shows it.
  */
 
-export const SALTS = [
-  'event_id',
-  'input',
-  'principal',
-  'action',
-  'memory',
-] as const satisfies (keyof Salts)[];
-
 export type Submission = {
   /** From `loadSupervision`: what may have changed since is read again. */
   supervision: SupervisionRow;
@@ -178,11 +170,13 @@ export const decide = async (args: {
     queries: inputQueries({ kind, supervision, event }),
     transaction,
   });
-  const salts = Object.fromEntries(
-    SALTS.map((name) => {
-      return [name, randomBytes(16)];
-    })
-  ) as Record<keyof Salts, Buffer>;
+  const salts: Salts = {
+    event_id: randomBytes(16),
+    input: randomBytes(16),
+    principal: randomBytes(16),
+    action: randomBytes(16),
+    memory: randomBytes(16),
+  };
   const result = step({
     kind,
     supervision,

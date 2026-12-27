@@ -1,5 +1,5 @@
 import { type JsonValue, measureJson } from '../json';
-import { clockProblems } from './clock';
+import { nowProblems } from './clock';
 import { deadlineProblems } from './deadline';
 import { expressionProblems } from './expressions';
 import { flowProblems } from './flow';
@@ -59,7 +59,7 @@ export const validateKind = (
       ? parts
       : [
           ...flowProblems(kind),
-          ...clockProblems(kind),
+          ...nowProblems(kind),
           ...deadlineProblems({ kind, scope: {} }),
         ]
   );

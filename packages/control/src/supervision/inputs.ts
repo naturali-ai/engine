@@ -1,6 +1,7 @@
 import { evaluate } from '../expr/evaluate';
 import type { JsonObject, JsonValue } from '../json';
 import { CLOSE } from '../kind/authorize';
+import type { ReadingField } from '../kind/expressions';
 import { own } from '../kind/machine';
 import { hasRole, type Holder, holdersOf } from '../kind/roles';
 import type { Kind, KindInput, PrincipalKind } from '../kind/types';
@@ -208,9 +209,8 @@ const readingOf = (args: {
 const viewOf = ({ observation, status, deadline }: Reading): JsonObject => {
   const { revision, observed_at, recorded_at, observation_id, observer } =
     observation;
-  return {
+  const view: Record<Exclude<ReadingField, 'value'>, JsonValue> = {
     status,
-    ...(status === 'ok' ? { value: observation.value } : {}),
     revision,
     observed_at,
     recorded_at,
@@ -218,6 +218,7 @@ const viewOf = ({ observation, status, deadline }: Reading): JsonObject => {
     observation_id,
     observer,
   };
+  return status === 'ok' ? { ...view, value: observation.value } : view;
 };
 
 /**

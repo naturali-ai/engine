@@ -1,11 +1,7 @@
 import { ExpressionError } from '../expr/error';
+import type { CoreReason } from '../kind/machine';
 
-type FailureReason =
-  | 'action_too_large'
-  | 'candidates_exceeded'
-  | 'evaluation_failed'
-  | 'memory_invalid'
-  | 'memory_too_large';
+type FailureReason = Exclude<CoreReason, 'closed' | 'stopped'>;
 
 /** The status of a decision that the data made impossible. */
 export const FAILED = 'CONTROL_INVALID';

@@ -8,7 +8,7 @@ import {
 } from '../json';
 import { CLOSE, isEntitled } from '../kind/authorize';
 import { validateConfig } from '../kind/config';
-import { own, statusesOf } from '../kind/machine';
+import { type CoreReason, own, statusesOf } from '../kind/machine';
 import { EVALUATOR, type Kind } from '../kind/types';
 import { validateKind } from '../kind/validate';
 import { compileSchema, type Mismatch } from '../schema';
@@ -204,7 +204,7 @@ const requireReadings = ({ candidates, seen }: StepArgs): void => {
 const closing = (supervision: Supervision): Decision => {
   return {
     status: 'CLOSED',
-    reason: 'closed',
+    reason: 'closed' satisfies CoreReason,
     rule_id: null,
     effect: 'keeps',
     action: null,

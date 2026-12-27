@@ -394,10 +394,38 @@ describe('checkExpression', () => {
     }
   });
 
-  test('refuses a wrong number of arguments and arguments outside a list', () => {
-    expect(codesOf({ '<': [1] })).toEqual(['bad_arity']);
-    expect(codesOf({ if: [true, 1] })).toEqual(['bad_arity']);
+  test('refuses arguments outside a list', () => {
     expect(codesOf({ '!': true })).toEqual(['bad_arity']);
+  });
+
+  /** The operators by the fewest and the most arguments they take. */
+  const ARITIES: [number, number, string[]][] = [
+    [1, 1, ['!', 'is_null', 'len']],
+    [1, Infinity, ['and', 'or']],
+    [2, 2, ['==', '!=', '<', '<=', '>', '>=', '-', 'in', 'append']],
+    [2, 2, ['time_add', 'distinct_by', 'filter']],
+    [2, 3, ['set_difference', 'set_intersection', 'set_union']],
+    [2, Infinity, ['+']],
+    [3, 3, ['if']],
+  ];
+
+  test.each(ARITIES)('takes %d to %d arguments in %j', (min, max, names) => {
+    for (const operator of names) {
+      const taken = [0, 1, 2, 3, 4, 5].filter((length) => {
+        return codesOf({ [operator]: Array(length).fill(1) }).length === 0;
+      });
+      const expected = [0, 1, 2, 3, 4, 5].filter((length) => {
+        return length >= min && length <= max;
+      });
+      expect({ operator, taken }).toEqual({ operator, taken: expected });
+    }
+  });
+
+  test('knows how many arguments every operator takes', () => {
+    const names = ARITIES.flatMap(([, , operators]) => {
+      return operators;
+    });
+    expect(names).toEqual(expect.arrayContaining(Object.keys(OPERATORS)));
   });
 
   test('reaches a problem at any depth and says where it is', () => {

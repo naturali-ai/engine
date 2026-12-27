@@ -1,3 +1,4 @@
+import type { JsonValue } from '../json';
 import type { Confirm, Effect, Handler, Kind, Meaning, Row } from './types';
 
 /** `undefined` for a name the map only inherits. */
@@ -8,7 +9,7 @@ export const own = <T>(
   return map && Object.hasOwn(map, key) ? map[key] : undefined;
 };
 
-export type PlacedHandler = { at: string; event: string; handler: Handler };
+type PlacedHandler = { at: string; event: string; handler: Handler };
 
 type PlacedConfirm = { at: string; rows: Confirm[] };
 
@@ -40,6 +41,39 @@ export const confirmsOf = (kind: Kind): PlacedConfirm[] => {
   });
 };
 
+/** An expression, where it is, and in which part of a row. */
+type RowExpression = {
+  at: string;
+  part: 'action' | 'set' | 'when';
+  expression: JsonValue;
+};
+
+export const conditionsOf = (
+  at: string,
+  rows: { when: JsonValue }[] = []
+): RowExpression[] => {
+  return rows.map(({ when }, index) => {
+    return { at: `${at}/${index}/when`, part: 'when', expression: when };
+  });
+};
+
+/** Every expression of a handler. Whoever wants only some reads the `part`. */
+export const expressionsIn = ({
+  at,
+  handler,
+}: PlacedHandler): RowExpression[] => {
+  return [
+    ...conditionsOf(`${at}/rows`, handler.rows),
+    ...handler.rows.flatMap((row, index) => {
+      return (['action', 'set'] as const).flatMap((part) => {
+        return Object.entries(row[part] ?? {}).map(([key, expression]) => {
+          return { at: `${at}/rows/${index}/${part}/${key}`, part, expression };
+        });
+      });
+    }),
+  ];
+};
+
 export const effectOf = (row: Row): Effect => {
   if (row.action) return 'acts';
   return row.settle ? 'settles' : 'keeps';
@@ -51,6 +85,19 @@ export const CORE_STATUSES: Record<string, Meaning> = {
   CONTROL_INVALID: 'waits',
   HELD: 'waits',
 };
+
+/** What the core itself writes as a reason, so no kind declares it. */
+export const CORE_REASONS = [
+  'action_too_large',
+  'candidates_exceeded',
+  'closed',
+  'evaluation_failed',
+  'memory_invalid',
+  'memory_too_large',
+  'stopped',
+] as const;
+
+export type CoreReason = (typeof CORE_REASONS)[number];
 
 export const statusesOf = (kind: Kind): Record<string, Meaning> => {
   return { ...kind.statuses, ...CORE_STATUSES };
