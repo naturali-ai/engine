@@ -13,6 +13,7 @@ import { DomainError, notFound } from '../errors';
 import { tryShareForTransaction } from './advisoryLocks';
 import { DATABASE_NOW, databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
+import { emitResourceEvent } from './eventBus';
 import { idempotencyKeyReused } from './idempotencyClaim';
 import { type Page, paginatedList } from './pagination';
 import { awaitDecisions, type ProjectRef, writeInProject } from './projectHold';
@@ -53,15 +54,43 @@ export const actionStopNotFound = (id: string) => {
   return notFound({ noun: 'Action stop', id });
 };
 
+const loadStop = async (args: {
+  id: string;
+  transaction?: Transaction;
+}): Promise<StopRow> => {
+  const { id, transaction } = args;
+  const row = await db.ActionStop.findOne({
+    where: { publicId: id },
+    include: include(),
+    transaction,
+  });
+  if (!row) throw actionStopNotFound(id);
+  return row;
+};
+
 export const getActionStop = async (args: {
   id: string;
 }): Promise<MappedStop> => {
-  const row = await db.ActionStop.findOne({
-    where: { publicId: args.id },
-    include: include(),
+  return mapStop(await loadStop(args));
+};
+
+/** With the write it announces, which waits for no decision under way. */
+const emitStopEvent = async (args: {
+  type: 'action_stops.created' | 'action_stops.released';
+  id: string;
+  transaction: Transaction;
+}): Promise<void> => {
+  const { type, id, transaction } = args;
+  const row = await loadStop({ id, transaction });
+  await emitResourceEvent({
+    transaction,
+    type,
+    projectId: row.projectId,
+    projectPublicId: row.project.publicId,
+    resourceType: 'action_stop',
+    resourceId: id,
+    data: mapStop(row),
   });
-  if (!row) throw actionStopNotFound(args.id);
-  return mapStop(row);
 };
 
 export const listActionStops = async (args: {
@@ -138,11 +167,12 @@ const writeStop = (args: Stop): Promise<{ id: string; created: boolean }> => {
       const replayed = await replayOf({ ...args, transaction });
       if (replayed !== null) return { id: replayed, created: false };
       const createdAt = await databaseNow(transaction);
-      const { publicId } = await db.ActionStop.create(
+      const { publicId: id } = await db.ActionStop.create(
         { projectId, reason, createdBy: sender, createdAt, idempotencyKey },
         { transaction }
       );
-      return { id: publicId, created: true };
+      await emitStopEvent({ type: 'action_stops.created', id, transaction });
+      return { id, created: true };
     },
   });
 };
@@ -174,10 +204,19 @@ export const releaseStop = async (args: {
     );
   }
   log('releaseStop: id=%s', id);
-  await db.ActionStop.update(
-    { releasedBy: sender, releasedAt: db.sequelize.literal(DATABASE_NOW) },
-    { where: { publicId: id, releasedAt: null } }
-  );
+  const { projectId, project } = await loadStop({ id });
+  await writeInProject({
+    projectId,
+    projectPublicId: project.publicId,
+    write: async (transaction) => {
+      const [released] = await db.ActionStop.update(
+        { releasedBy: sender, releasedAt: db.sequelize.literal(DATABASE_NOW) },
+        { where: { publicId: id, releasedAt: null }, transaction }
+      );
+      if (released === 0) return;
+      await emitStopEvent({ type: 'action_stops.released', id, transaction });
+    },
+  });
   return getActionStop({ id });
 };
 
