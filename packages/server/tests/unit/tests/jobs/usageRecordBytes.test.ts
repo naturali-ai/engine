@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import {
   generatePublicId,
   PUBLIC_ID_PREFIXES,
+  ROW_INVARIANTS,
 } from '@naturali/engine-postgresdb';
 import { db } from 'src/db';
 import { runStorageSnapshot } from 'src/lib/usageStorage';
@@ -39,6 +40,7 @@ const AUDIT_DETAIL_CHARS = 900;
 const ACTIVITY_SUMMARY_CHARS = 600;
 const DECISION_METADATA_CHARS = 800;
 const DECISION_QUESTIONS_CHARS = 700;
+const KEPT_ROW_CHARS = 1_500;
 const OTHER_PROJECT_CHARS = 20_000;
 const TRACE_FILE_BYTES = 250_000;
 
@@ -87,6 +89,119 @@ const seedGeneration = async (args: Seeded & { chars: number }) => {
     startedAt: new Date(),
     inputMessages: [{ role: 'user', content: text(args.chars) }],
   });
+};
+
+const seedStream = async (project: Seeded, subject = 'item') => {
+  return db.ObservationStream.create({
+    projectId: project.projectId,
+    observerIdentity: 'meter',
+    subject,
+    name: 'stock.count',
+  });
+};
+
+const seedKind = async (project: Seeded, content = {}) => {
+  return db.SupervisionKindVersion.create({
+    projectId: project.projectId,
+    key: 'restock',
+    version: 1,
+    content,
+    digest: 'kind',
+    createdAt: new Date(),
+  });
+};
+
+const seedSupervision = async (project: Seeded, config = {}) => {
+  const kind = await seedKind(project);
+  return db.Supervision.create({
+    projectId: project.projectId,
+    kindVersionId: kind.id,
+    kindKey: 'restock',
+    subject: 'item',
+    config,
+    configSalt: 'salt',
+    configDigest: 'config',
+    createdAt: new Date(),
+    head: 'genesis',
+    memory: {},
+  });
+};
+
+/**
+ * One row, with `note` in it, in each table whose rows the database keeps. They
+ * only accumulate, so a table that joins `ROW_INVARIANTS` is metered too.
+ */
+const KEPT_ROWS: Record<
+  string,
+  (project: Seeded, note: string) => Promise<unknown>
+> = {
+  observation_streams: seedStream,
+  observations: async (project, note) => {
+    const stream = await seedStream(project);
+    return db.Observation.create({
+      projectId: project.projectId,
+      streamId: stream.id,
+      streamSeq: 1,
+      value: note,
+      valueSalt: 'salt',
+      valueCommitment: 'commitment',
+      observedAt: new Date(),
+      recordedAt: new Date(),
+      observerType: 'api_key',
+      observerId: 'key',
+      observerKind: 'service',
+      observerIdentity: 'meter',
+      observerSalt: 'salt',
+      observerCommitment: 'commitment',
+      requestDigest: 'digest',
+    });
+  },
+  supervision_kind_versions: async (project, note) => {
+    return seedKind(project, { note });
+  },
+  supervisions: async (project, note) => {
+    return seedSupervision(project, { note });
+  },
+  supervision_records: async (project, note) => {
+    const supervision = await seedSupervision(project);
+    return db.SupervisionRecord.create({
+      supervisionId: supervision.id,
+      generation: 1,
+      projectId: project.projectId,
+      record: {
+        supervision_id: supervision.publicId,
+        generation: 1,
+        event: { type: 'tick' },
+        evaluated_at: new Date().toISOString(),
+        seen: {},
+        decision: { status: 'WAIT' },
+        prev: 'genesis',
+        digest: 'one',
+      },
+      input: note,
+      principal: {},
+      memory: {},
+      salts: {},
+      settles: false,
+    });
+  },
+  supervision_watches: async (project, note) => {
+    const supervision = await seedSupervision(project);
+    return db.SupervisionWatch.create({
+      supervisionId: supervision.id,
+      projectId: project.projectId,
+      subject: note,
+      name: 'stock.count',
+    });
+  },
+  action_stops: async (project, note) => {
+    return db.ActionStop.create({
+      projectId: project.projectId,
+      reason: note,
+      createdBy: {},
+      createdAt: new Date(),
+    });
+  },
 };
 
 type MeteredComponents = Record<string, { quantity: number; unit: string }>;
@@ -298,6 +413,15 @@ describe('Usage — what the storage snapshot counts as records of work', () => 
         });
       },
     },
+    ...Object.keys(ROW_INVARIANTS).map((table) => {
+      return {
+        kind: `a row of ${table}`,
+        chars: KEPT_ROW_CHARS,
+        seed: async (project: Seeded) => {
+          await KEPT_ROWS[table](project, text(KEPT_ROW_CHARS));
+        },
+      };
+    }),
   ])('counts $kind', async ({ kind, chars, seed }) => {
     const project = await seedProject(`records-${kind}`);
     const first = await snapshot({ project, day: '2026-08-01' });
