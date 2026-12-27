@@ -17,7 +17,7 @@ import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import type { JudgeBinding } from './evaluationScorerModels';
-import { jsonReplyOutput, jsonReplyText } from './jsonReplyOutput';
+import { completeJsonReply, jsonReplyText } from './jsonReplyOutput';
 import { meterCompletion, routedMaxRetries } from './modelRoutes';
 import { isPlainObject } from './plainObject';
 import { resolveProjectScopedModel } from './projectScopedModel';
@@ -205,16 +205,19 @@ export const runJudgeCompletion = async (args: {
     prompt.length
   );
 
-  const result = await generateText({
-    model,
-    prompt,
-    output: jsonReplyOutput({
-      name: 'judge_verdict',
-      schema: JUDGE_VERDICT_SCHEMA,
-    }),
-    temperature: 0,
-    abortSignal: args.abortSignal,
-    maxRetries: routedMaxRetries(model) ?? 1,
+  const result = await completeJsonReply({
+    name: 'judge_verdict',
+    schema: JUDGE_VERDICT_SCHEMA,
+    complete: (output) => {
+      return generateText({
+        model,
+        prompt,
+        output,
+        temperature: 0,
+        abortSignal: args.abortSignal,
+        maxRetries: routedMaxRetries(model) ?? 1,
+      });
+    },
   });
 
   // A real provider call, so it meters like any other. Attributed `eval_judge`

@@ -1,4 +1,10 @@
 import { setupProjectWithUsers, testGrant } from '../../fixtures/bootstrap';
+import {
+  type ChatCompletionStub,
+  type ChatReply,
+  type ChatRequest,
+  startChatCompletionStub,
+} from '../../fixtures/chatCompletionStub';
 import { evalTaskRows } from '../../fixtures/queuedTasks';
 import {
   startStubChatProvider,
@@ -21,7 +27,10 @@ describe('POST /api/v1/evals/:eval_id/runs — llm_judge provider resolution', (
   let agentId: string;
   let judgeProviderId: string;
   let otherProjectProviderId: string;
+  let refusingProviderId: string;
   let judge: StubChatProvider;
+  let refusingJudge: ChatCompletionStub;
+  let refusingReply: (request: ChatRequest) => ChatReply;
   let judgedModels: string[] = [];
 
   beforeAll(async () => {
@@ -44,6 +53,12 @@ describe('POST /api/v1/evals/:eval_id/runs — llm_judge provider resolution', (
         return stubCompletion({
           content: '{"score": 0.9, "reasoning": "close enough"}',
         });
+      },
+    });
+
+    refusingJudge = await startChatCompletionStub({
+      reply: (request) => {
+        return refusingReply(request);
       },
     });
 
@@ -76,6 +91,12 @@ describe('POST /api/v1/evals/:eval_id/runs — llm_judge provider resolution', (
       baseUrl: judge.baseUrl,
     });
 
+    refusingProviderId = await createProvider({
+      project: projectId,
+      name: 'schemaless-judge-provider',
+      baseUrl: refusingJudge.baseUrl,
+    });
+
     const agentRes = await authenticatedTestClient(adminToken)
       .post('/api/v1/agents')
       .send({
@@ -90,12 +111,14 @@ describe('POST /api/v1/evals/:eval_id/runs — llm_judge provider resolution', (
   afterAll(async () => {
     delete process.env.EVAL_WORKER_DISABLED;
     await judge.close();
+    await refusingJudge.close();
   });
 
   afterEach(async () => {
     // Shared spy: clear, never restore.
     jest.clearAllMocks();
     judgedModels = [];
+    refusingJudge.requests.length = 0;
     await evalTaskRows.destroy({ where: {} });
   });
 
@@ -168,5 +191,55 @@ describe('POST /api/v1/evals/:eval_id/runs — llm_judge provider resolution', (
     expect(run.errored_count).toBe(1);
     expect(result.error.message).toMatch(/not found in the project/);
     expect(judgedModels).toEqual([]);
+  });
+
+  // Not every model an OpenAI-compatible provider serves takes a JSON schema:
+  // some refuse the request that carries one.
+  describe('a judge on a model that refuses a JSON schema', () => {
+    const refusesSchema = (content: string) => {
+      return (request: ChatRequest): ChatReply => {
+        return request.response_format
+          ? { error: 'This response_format type is unavailable now' }
+          : { content };
+      };
+    };
+
+    test('is asked again from its prompt alone and grades the item', async () => {
+      refusingReply = refusesSchema('{"score": 0.8, "reasoning": "fine"}');
+
+      const { run, result } = await runJudged({
+        ai_provider_id: refusingProviderId,
+      });
+
+      expect(run.errored_count).toBe(0);
+      expect(result.scores).toEqual([
+        expect.objectContaining({ scorer: 'llm_judge', score: 0.8 }),
+      ]);
+      expect(refusingJudge.requests).toHaveLength(2);
+      expect(refusingJudge.requests[1].response_format).toBeUndefined();
+      expect(refusingJudge.requests[1].messages).toEqual(
+        refusingJudge.requests[0].messages
+      );
+    });
+
+    test('still has its plain-text reply checked as a verdict', async () => {
+      refusingReply = refusesSchema('It looks right to me.');
+
+      const { run } = await runJudged({ ai_provider_id: refusingProviderId });
+
+      expect(run.errored_count).toBe(1);
+      expect(refusingJudge.requests).toHaveLength(2);
+    });
+
+    test('is not asked again on a failure that is not a schema refusal', async () => {
+      refusingReply = () => {
+        return { error: 'model overloaded' };
+      };
+
+      const { run } = await runJudged({ ai_provider_id: refusingProviderId });
+
+      expect(run.errored_count).toBe(1);
+      expect(refusingJudge.requests).toHaveLength(1);
+    });
   });
 });
