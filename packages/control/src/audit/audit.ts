@@ -212,7 +212,7 @@ const tellsOfAction = (
  * What the clear text of a record says that the supervision and the kind deny.
  */
 const isImpossible = (course: Course, entry: AuditEntry): boolean => {
-  const { kind, supervision, knowsMemory } = course;
+  const { kind, supervision } = course;
   const { event, versions, decision } = entry.record;
   const { state_from, state_to, status, meaning } = decision;
   const { memory } = entry.content;
@@ -224,7 +224,7 @@ const isImpossible = (course: Course, entry: AuditEntry): boolean => {
     (event.type !== CLOSE && !own(kind.events, event.type)) ||
     meaning !== own(statusesOf(kind), status) ||
     !tellsOfAction(course, entry.record) ||
-    (knowsMemory && state_from !== supervision.memory.state) ||
+    state_from !== supervision.memory.state ||
     (memory !== undefined && memory.state !== state_to)
   );
 };
@@ -237,7 +237,8 @@ const follow = (course: Course, entry: Checked): Supervision => {
   const { record, content } = entry;
   requireTimes([record.evaluated_at]);
   if (isImpossible(course, entry)) throw new Divergence('record');
-  const memory = content.memory ?? supervision.memory;
+  const { state_to: state } = record.decision;
+  const memory = content.memory ?? { ...supervision.memory, state };
   return afterRecord({ supervision, record, memory });
 };
 

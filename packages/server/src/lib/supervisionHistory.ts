@@ -37,8 +37,6 @@ type RecordRow = InstanceType<(typeof db)['SupervisionRecord']>;
 /** Each may name hundreds of observations, and all of a batch are in memory. */
 const BATCH_SIZE = 10;
 
-const SALT_BYTES = 16;
-
 export const mapRecord = (row: RecordRow) => {
   return {
     generation: row.generation,
@@ -181,19 +179,13 @@ const readEntries = async function* (args: {
   if (remains === 0) throw supervisionNotFound(publicId);
 };
 
-const isSalt = (hex: string): boolean => {
-  const salt = Buffer.from(hex, 'hex');
-  return salt.length === SALT_BYTES && salt.toString('hex') === hex;
-};
-
 type OpeningFault = 'chain' | 'kind';
 
 const headerIn = (supervision: SupervisionRow): AuditHeader | OpeningFault => {
-  const { kind, configSalt, configDigest, creatorSalt } = supervision;
+  const { kind, configSalt, configDigest } = supervision;
   const config = supervision.config as JsonValue;
   const salt = Buffer.from(configSalt, 'hex');
   if (
-    ![configSalt, creatorSalt ?? configSalt].every(isSalt) ||
     digest(kind.content as JsonValue) !== kind.digest ||
     commit({ value: config, salt }) !== configDigest
   ) {
@@ -277,9 +269,10 @@ const openingOf = async (
 ): Promise<AuditHeader | OpeningFault> => {
   try {
     const header = headerIn(supervision);
+    if (typeof header === 'string') return header;
     // With no entry it reads the header alone, and throws if it is none.
-    if (typeof header !== 'string') await audit({ header, entries: [] });
-    return header;
+    const { diverged } = await audit({ header, entries: [] });
+    return diverged?.reason === 'record' ? 'chain' : header;
   } catch (error) {
     if (!isAltered(error)) throw error;
     return 'chain';

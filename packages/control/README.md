@@ -210,7 +210,8 @@ what the config requires.
 Only a provisioner sends `close`, and nobody sends a clock.
 
 The `evaluator` of a kind, `control/3`, names the rules that admit it as well as
-those that decide, because an audit admits it again. Within a version:
+those that decide, because an audit admits it again. From the first
+supervision decided under a version:
 
 - admission may accept more, and never less;
 - what a step answers for a kind it admits never changes: the decision, `wake_at`, each
@@ -438,7 +439,8 @@ Of each entry, the first of these that does not hold is why it diverges:
     `evaluated_at` is a time as the core writes it. Its versions are those
     of the supervision, and its states and its event the kind's. Its `meaning` is that of the
     status. `action_commitment` and `action_until` are `null` but where it `acts`, and then the
-    second is the deadline of the state it leads to. `state_from` is where the memory before it was left, if that is known, and `state_to` where its own is.
+    second is the deadline of the state it leads to. `state_from` is the `state_to` of the record before,
+    and `state_to` where its own memory is.
 
 A redone step needs each content, but for the memory, and each salt of what it commits to. It also
 needs the memory before it: that of the opening is known, and another where that step was redone, or where that memory and its

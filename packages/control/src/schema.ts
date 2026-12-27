@@ -24,7 +24,7 @@ export const pointerStep = (name: string): string => {
 };
 
 /** Of these, ajv does not say what it asks for. */
-const RESTATED = ['const', 'contains', 'enum', 'not'];
+const RESTATED = ['const', 'contains', 'enum', 'not', 'propertyNames'];
 
 const messageOf = ({ keyword, schema, message }: ErrorObject): string => {
   if (keyword === 'false schema') return 'must not be here';
