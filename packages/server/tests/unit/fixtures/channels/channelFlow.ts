@@ -1,4 +1,9 @@
 import { db } from 'src/db';
+import {
+  deliveryQueue,
+  inboundQueue,
+  turnQueue,
+} from 'src/lib/channelQueueNames';
 
 import { testClient } from '../../testClient';
 import { pollFor, pollUntil } from '../poll';
@@ -82,6 +87,30 @@ export const repliedEvents = async (channelId: string) => {
   });
 };
 
+/**
+ * The channel queues' items, each with its attempts and latest failure, and
+ * what the test logged: `setupEachFile.ts` mutes the only copy of an
+ * unexpected error.
+ */
+const explainUnsettled = async () => {
+  const items = await db.QueueItem.findAll({
+    where: { queue: [inboundQueue.name, turnQueue.name, deliveryQueue.name] },
+    attributes: [
+      'queue',
+      'payload',
+      'attempts',
+      'failures',
+      'error',
+      'availableAt',
+      'claimedAt',
+      'failedAt',
+    ],
+    order: [['id', 'ASC']],
+  });
+  // eslint-disable-next-line no-console
+  return { items, logged: jest.mocked(console.error).mock.calls };
+};
+
 /** Waits until every event of the channel is settled and every answer posted. */
 export const settledOutcomes = async (args: {
   channelId: string;
@@ -99,6 +128,7 @@ export const settledOutcomes = async (args: {
         })
       );
     },
+    explain: explainUnsettled,
   });
   await pollUntil({
     read: () => {
@@ -107,6 +137,7 @@ export const settledOutcomes = async (args: {
     done: (pending) => {
       return pending === 0;
     },
+    explain: explainUnsettled,
   });
   return outcomes;
 };
