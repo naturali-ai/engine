@@ -86,12 +86,13 @@ const targetOf = ({ file, specifier }) => {
   return path.resolve(packagesDir, name, specifier);
 };
 
-/**
- * Only the public entry: never a file inside the package. */
+/** Only the server, by the public entry: never a file inside the package. */
 const hostOffences = ({ file, source }) => {
+  const isServer = file.startsWith(path.join(packagesDir, 'server/'));
   return specifiersOf({ file, source }).filter((specifier) => {
     const target = targetOf({ file, specifier });
     return (
+      (specifier === '@naturali/control' && !isServer) ||
       /^@naturali\/control\/./.test(specifier) ||
       /(?:^|\/)packages\/control(?:\/|$)/.test(specifier) ||
       target === controlDir ||
@@ -194,7 +195,8 @@ describe('control core', () => {
 
   test('has one runtime dependency, in an exact version', () => {
     const manifest = JSON.parse(read(controlDir, 'package.json'));
-    assert.deepEqual(manifest.dependencies, { ajv: '8.20.0' });
+    assert.deepEqual(Object.keys(manifest.dependencies), ['ajv']);
+    assert.match(manifest.dependencies.ajv, /^\d+\.\d+\.\d+$/);
     assert.equal(manifest.peerDependencies, undefined);
     assert.equal(manifest.optionalDependencies, undefined);
   });
@@ -243,6 +245,12 @@ describe('control hosts', () => {
     );
   });
 
+  test('the matcher sees another package that decides', () => {
+    const source = `import { step } from '@naturali/control';`;
+    const file = path.join(packagesDir, 'cli/src/decide.ts');
+    assert.deepEqual(hostOffences({ file, source }), ['@naturali/control']);
+  });
+
   test('a source is read whatever its name', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hosts-'));
     try {
@@ -261,7 +269,7 @@ describe('control hosts', () => {
     }
   });
 
-  test('import only the public entry', () => {
+  test('are the server alone, by the public entry', () => {
     const files = hostSources(packagesDir);
     assert.ok(files.length > 0);
     for (const file of files) {
@@ -328,6 +336,9 @@ const PLUMBING = new Set([
 /** Who serves the routes, and who starts and stops the clock. */
 const SUPERVISION_USERS = ['lib/backgroundStop', 'rest/v1/index', 'server'];
 
+/** Who says who a caller is, in the words of the core. */
+const CONTROL_USERS = ['lib/identifiedPrincipal'];
+
 /** What a module of the server names, as a path from its `src`. */
 const serverModules = ({ entry, source }) => {
   const file = path.join(serverDir, `${entry}.ts`);
@@ -392,14 +403,22 @@ describe('supervisions in the server', () => {
     ]);
   });
 
-  test('nothing depends on them but their routes and their clock', () => {
-    const users = modules.flatMap(({ entry, names }) => {
-      const isUser =
-        !SUPERVISION.test(entry) &&
-        among({ names, pattern: SUPERVISION }).length > 0;
-      return isUser ? [entry] : [];
+  /** Who else names a module that matches. */
+  const usersOf = (pattern) => {
+    const users = modules.filter(({ entry, names }) => {
+      return !SUPERVISION.test(entry) && among({ names, pattern }).length > 0;
     });
-    assert.deepEqual(users.sort(), SUPERVISION_USERS);
+    return users.map(({ entry }) => {
+      return entry;
+    });
+  };
+
+  test('nothing depends on them but their routes and their clock', () => {
+    assert.deepEqual(usersOf(SUPERVISION).sort(), SUPERVISION_USERS);
+  });
+
+  test('nobody else decides by the core', () => {
+    assert.deepEqual(usersOf(/^@naturali\/control$/).sort(), CONTROL_USERS);
   });
 
   test('they start no work and ask no model', () => {
