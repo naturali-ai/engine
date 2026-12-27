@@ -24,9 +24,9 @@ const includes = (args: { withContent: boolean }) => {
 };
 
 /**
- * The last action may still be done: the project is not paused, and no stop is
- * dated from its decision, when its state was entered, or later. `IS NOT NULL`
- * spares reading the stops for each supervision without an action.
+ * The last action may still be done: the project is not paused, and has no stop
+ * its decision did not see. Counted, so no clock says which came first. `IS NOT
+ * NULL` spares counting for each supervision without an action.
  */
 const IS_PENDING = `("Supervision"."action_until" IS NOT NULL
   AND "Supervision"."action_until" > statement_timestamp()
@@ -34,11 +34,13 @@ const IS_PENDING = `("Supervision"."action_until" IS NOT NULL
     SELECT FROM projects paused
      WHERE paused.id = "Supervision"."project_id"
        AND paused.paused_at IS NOT NULL)
-  AND NOT EXISTS (
-    SELECT FROM action_stops stop
+  AND (
+    SELECT count(*) FROM action_stops stop
      WHERE stop.project_id = "Supervision"."project_id"
-       AND stop.created_at >=
-           ("Supervision"."memory"->>'entered_at')::timestamptz))`;
+  ) = (
+    SELECT stops_seen FROM supervision_records
+     WHERE supervision_id = "Supervision"."id"
+       AND generation = "Supervision"."last_action_generation"))`;
 
 /** A review is said before what keeps the clock from deciding. */
 const CALLED_BY = `COALESCE("Supervision"."review_generation",

@@ -49,8 +49,8 @@ export const writeInProject = async <T>(
 };
 
 /**
- * For whoever stops or pauses a project: waits for each decision of a
- * supervision under way, and lets none begin until the transaction ends.
+ * Waits for each decision of a supervision under way, and lets none begin until
+ * the transaction ends.
  */
 export const lockActions = async (args: {
   projectId: number;
@@ -62,5 +62,20 @@ export const lockActions = async (args: {
     transaction,
     namespace: 'actionStop',
     id: projectId,
+  });
+};
+
+/**
+ * For whoever stopped or paused a project, once that is committed: every
+ * decision that did not see it has ended when this answers.
+ */
+export const awaitDecisions = (args: ProjectRef): Promise<void> => {
+  const { projectId, projectPublicId } = args;
+  return writeInProject({
+    projectId,
+    projectPublicId,
+    write: (transaction) => {
+      return lockActions({ projectId, transaction });
+    },
   });
 };

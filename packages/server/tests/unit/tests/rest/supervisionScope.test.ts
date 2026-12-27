@@ -247,25 +247,37 @@ describe('supervisions of two projects', () => {
     expect(await close(own)).toEqual([200, undefined]);
   });
 
-  test('a stop is dated after the decisions of its project alone', async () => {
-    const { id } = await supervise(neighbour, newSubject());
-    const decided = new Date(Date.now() + 60_000);
+  test('a stop ends what its project alone decided, even ahead of the clock', async () => {
+    const pending = async ({ id }: Supervised) => {
+      const { body } = await authenticatedTestClient(adminToken).get(
+        `/api/v1/supervisions/${id}`
+      );
+      return body.pending_action;
+    };
+    const act = async (side: Side) => {
+      const made = await supervise(side, newSubject());
+      await level(side, made.subject, 1);
+      await sendAsHost(made);
+      expect(await pending(made)).not.toBeNull();
+      return made;
+    };
+    const [own, other] = [await act(mine), await act(neighbour)];
+    const decided = new Date(Date.now() + 60_000).toISOString();
     await db.sequelize.transaction(async (transaction) => {
       await db.sequelize.query(
         `SET LOCAL session_replication_role = replica;
-         UPDATE supervisions SET last_evaluated_at = :decided
+         UPDATE supervisions SET last_evaluated_at = :decided, memory =
+                jsonb_set(memory::jsonb, '{entered_at}', to_jsonb(:decided::text))
           WHERE public_id = :id`,
-        { replacements: { id, decided }, transaction }
+        { replacements: { id: other.id, decided }, transaction }
       );
     });
-    const made = async ({ projectId }: Side) => {
-      const body = { project_id: projectId, reason: 'wrong prices' };
-      const { id: made, created_at } = await done('/action-stops', body);
-      await release(made);
-      return Date.parse(created_at);
-    };
-    expect(await made(neighbour)).toBe(decided.getTime());
-    expect(await made(mine)).toBeLessThan(decided.getTime());
+    const body = { project_id: neighbour.projectId, reason: 'wrong prices' };
+    const { id, created_at } = await done('/action-stops', body);
+    expect(created_at < decided).toBe(true);
+    await release(id);
+    expect(await pending(other)).toBeNull();
+    expect(await pending(own)).not.toBeNull();
   });
 
   test('a key of one project records its own reading in another', async () => {
