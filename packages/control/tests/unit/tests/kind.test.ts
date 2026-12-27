@@ -110,6 +110,25 @@ describe('validateKind', () => {
     expect(kind).toBeNull();
     const message = expect.stringMatching(/\w/);
     expect(problems).toContainEqual({ ...problem, message });
+    if (problem.code === 'bad_format') expect(problems).toHaveLength(1);
+  });
+
+  test.each<[string, JsonValue, string]>([
+    ['/config/properties/min/type', 'text', 'must be equal to one of'],
+    ['/config/properties/min/type', 5, 'must be string'],
+    ['/config/properties/min/type/1', ['null', 'x'], 'must be equal to one of'],
+    ['/config/required', ['roles'], '{"const":"subject"}'],
+    ['/config/required', [], '{"const":"subject"}'],
+    ['/config/required', ['subject'], '{"const":"roles"}'],
+    ['/inputs/0/pick', 'first', '["all","latest"]'],
+    ['/roles/buyer/events', ['resolve'], 'must not be here'],
+    ['/roles/a b', { class: 'executor' }, 'property name must be valid'],
+  ])('one mistake, at %s with %j, is one problem', (at, value, message) => {
+    const place = at.replace(/\/\d+$/, '');
+    const kind = change({ kind: 'restock', set: { [place]: value } });
+    expect(validateKind(kind).problems).toEqual([
+      { code: 'bad_format', at, message: expect.stringContaining(message) },
+    ]);
   });
 
   test.each(PUBLISHED)('%s holds with its statuses renamed', (name) => {
@@ -309,7 +328,7 @@ describe('validateKind', () => {
     const kind = change({ kind: 'restock' });
     const states = { ['/'.repeat(30_000)]: state };
     const machine = { initial: 'a', states };
-    expect(validateKind({ ...kind, machine }).problems.length).toBeLessThan(4);
+    expect(validateKind({ ...kind, machine }).problems).toHaveLength(1);
   });
 
   test('two waits that a person ends', () => {

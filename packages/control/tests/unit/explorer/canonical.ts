@@ -1,5 +1,5 @@
+import { evaluate } from 'src/expr/evaluate';
 import {
-  evaluate,
   type JsonValue,
   type Kind,
   type Observation,

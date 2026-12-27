@@ -8,8 +8,8 @@ Private to this workspace.
 
 ## Expressions
 
-`evaluate({ expression, scope })` reads the JSON Logic syntax with strict
-semantics. For an expression that `checkExpression` accepts and a scope that
+`evaluate({ expression, scope })`, in `src/expr/evaluate.ts`, reads the JSON Logic
+syntax with strict semantics. For an expression that `checkExpression` accepts and a scope that
 `canonicalJson` accepts, it answers or throws an `ExpressionError` with a
 `reason`. It never coerces a value. `validateKind` makes the first check for every expression
 of a kind: without the two it refuses only the malformed parts it reaches.
@@ -90,10 +90,11 @@ declared as `answers` passes for one.
 
 `validateKind(json)` runs at publication and answers `{ kind, problems }`: the
 kind and no problems, or `null` and at most 100 problems, each with its `code`, its
-place as a JSON Pointer and a message. It names only the first mismatch of the
-format, and the first problem of each expression. A handler, a `confirm`, the
-queries of the inputs and what `validateConfig` evaluates, counted with the seconds
-of every `time_add`, visit at most 2^16 nodes each.
+place as a JSON Pointer and a message. Of the format it names only the first mismatch, as
+of any schema. A kind has at most 256 KiB, and 16 inputs, so that a record can name
+64 streams of each. A handler, a `confirm`, the subjects of the inputs, their
+revisions and what `validateConfig` evaluates, counted with the seconds of every
+`time_add`, visit at most 2^16 nodes each.
 
 The flow of the machine and its constant deadlines are read once all the rest is
 accepted. The flow is followed without reading its conditions, so for any config and any
@@ -120,8 +121,9 @@ Only an `actor` names `events`. Every role names the `principal_kind` it takes, 
 A row of a `confirm` has no `set`, and cannot read `event`: what the sender says is
 no evidence. Nor can it read an input whose `revision` reads the event, which would let
 the sender choose it. It can read the memory, where a row may have kept what a sender
-said. The `subject` of an input reads only the config, so a host knows from the config
-which supervisions an observation wakes.
+said. Who observes for an input with `causation` is no agent. The `subject` of an input
+reads only the config, so `watchedReadings({ kind, config })` answers which observations wake
+a supervision: each `subject` and `name`, and `at`, the place in the kind that asks.
 
 `validateKind` accepts a kind where an agent's events move a supervision between waits, and so
 put off for ever the deadline that calls a person. It does not prove that a condition is ever true, nor that a `confirm` reads good
@@ -170,14 +172,13 @@ that would pass it is then refused; without it the memory keeps a longer list, w
 operator that reads a list refuses from then on.
 
 `validateConfig({ kind, config })` runs when a supervision is created. It answers the
-declared memory the supervision starts with, or the problems, where a schema names its
-first mismatch only. A config has at most 64
+declared memory the supervision starts with, or the problems. A config has at most 64
 KiB, and binds every role of the kind to at least one `{ type, id }`.
 
-In a kind that acts, who observes neither sends events, does nor arranges, and who arranges
+In a kind with an `executor`, who observes neither sends events, does nor arranges, and who arranges
 (the `provisioner`) neither does nor sends events that another than a person may send.
-`validateConfig` refuses one `{ type, id }` with two such roles. `overlappingRoles({ kind, holders })`
-is the same rule over the identities a host finds behind each holder, and names the roles.
+`validateConfig` refuses one `{ type, id }` with two such roles, and `overlappingRoles({ kind, holders })`
+names those of one identity that a host finds behind the holders.
 
 A deadline is a whole number of seconds, from 1 to 10^9. A constant one is
 checked with the kind, and one that reads the config, with the config. It reads
@@ -206,8 +207,7 @@ that it does not measure passes as good: let it name what it measured, and compa
 what the config requires.
 
 `authorize({ kind, config, type, principal })` answers `allowed` or `forbidden`.
-Only a provisioner sends `close`, and nobody sends a clock. The host takes
-`principal` from the credential, never from the request.
+Only a provisioner sends `close`, and nobody sends a clock.
 
 The `evaluator` of a kind, `control/3`, names the rules that admit it as well as
 those that decide, because an audit admits it again. Within a version:
@@ -240,8 +240,7 @@ characters, and its `input` at most 16 KiB.
 
 `inputQueries({ kind, supervision, event })` answers what to look for: the last reading
 of each stream that has the `subject`, the `name`, the `revision`, one of the
-`observers` and one of the `principal_kind`, up to 65 streams an input. The host
-filters by all of them before it takes the last, and by the `causation` after. An input it leaves out has no candidate.
+`observers` and one of the `principal_kind`, up to 65 streams an input. An input it leaves out has no candidate.
 
 `seen` is the last place of each stream the host watches, read together with the
 candidates. It may lack a stream.
@@ -269,7 +268,7 @@ any other proof, with the `effect` `confirms`.
 and against the role, and leaves out of the record what does not answer them. A `close` reads no input, and changes no memory.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
 `max_age`. The age counts from `observed_at`, however late the reading was
-recorded. `max_age` is a constant, and cannot read the config.
+recorded. `max_age` is a constant.
 
 The candidates go from the last observed to the first; of one `observed_at`, from the last
 recorded; of one `recorded_at` too, by `observation_id`, the lowest first, compared as the canonical JSON sorts keys. The record, `chosen`
@@ -320,13 +319,13 @@ The reasons of the core, which no kind declares, are:
 | `stopped`             | Nothing: a stop holds the action, and the status is `HELD`             |
 | `closed`              | Nothing: the event is a `close`, and the status is `CLOSED`            |
 
-`step` throws for whatever the audit of its record would refuse: a kind of another evaluator
+`step` throws for what the audit of its record would refuse: a kind of another evaluator
 or that is not the one of the supervision, a field too many or too few, an event that `eventProblems`
 refuses, a sender with no role, a time in another form or before the last decision, an event after the `close`, a `close` with
 an action open, a salt
 that is not 16 bytes, two readings of one stream in an input, a reading withdrawn by itself or
-before it was made, and a reading, or what withdrew it, past what `seen` says of its stream. That a withdrawal is of the stream of
-its reading only the audit can tell. The two read the same shapes, in `src/supervision/shapes.ts`. It keeps
+before it was made, and a reading, or what withdrew it, past what `seen` says of its stream. Only the audit can tell
+a withdrawal of another stream than its reading's, or one `observation_id` on two readings. The two read the same shapes, in `src/supervision/shapes.ts`. It keeps
 the digest of each kind object it is given: one loaded anew is digested again, and one
 changed in place is not noticed.
 
@@ -339,9 +338,7 @@ when there is none.
 It says the same after a failure, where the times an action compares with `now`
 count too: before `wake_at`, only new evidence or an event mends it. The
 exceptions are an action that fails and reads `now` in another way, and a `now`
-that the memory refuses to keep: nobody knows when time would mend them. After
-an event somebody sent, the host takes the earlier of this time and the one it
-had.
+that the memory refuses to keep: nobody knows when time would mend them.
 
 **The record** commits to what somebody wrote or is, and holds the rest in the
 clear. Its `decision` tells a host all that follows, without the kind. Only `HELD` and
@@ -364,27 +361,30 @@ clear. Its `decision` tells a host all that follows, without the kind. Only `HEL
 
 `effect` is what became of the open action: it `acts`, `confirms` it by evidence, `settles` it by
 a person, or `keeps` things as they were, as evidence does with no action open.
-`action_until` is until when the action decided here may be done, and `null` where none is. `digest` covers it all and `prev` is the digest before, or the genesis, so
+`action_until` is until when the action decided here may be done, and `null` where none is. `digest` covers it all, so
 erasing a content and its salt leaves the chain whole. The config is the one content that
 cannot be erased, nor changed: an audit opens the supervision from it. To give a role to
 another, close the supervision and open a new one. Nor can an id be erased, of a supervision,
-a stream, an observation or a stop: let none say who somebody is. The host never lets a
-caller write `cause`, which is in the clear.
+a stream, an observation or a stop: let none say who somebody is.
 
 ## Host obligations
 
 The core cannot see what a host does around it. A host:
 
 - sends the clock to a new supervision at once, and then at each `wake_at`, at each new
-  observation of a subject it reads, and when a stop is lifted;
-- finds the last reading of each stream for every query, and does not leave out one it has:
+  observation of a subject it reads, and when a stop is lifted. After an event somebody sent it
+  takes the earlier of the new `wake_at` and the one it had;
+- finds the last reading of each stream for every query, filtered by the `causation` after it takes
+  the last and by all else before, and does not leave out one it has:
   the core cannot tell an absent reading from one not looked for;
 - takes the events of one supervision one at a time, with a `now` that never goes back;
 - keeps the supervision as `step` answers it, and stores the record, the content and the
   salts in one transaction, each salt made anew at random;
-- gives an observation one id and one place in its stream, and never changes it. It writes the
-  commitments with `commitObservation` and `commitPrincipal`;
-- takes the principal from the credential, and compares roles by who is behind each
+- gives an observation one id and one place in its stream, and never changes it. It commits
+  to what it says with `commitObservation`, and to who sent or observed with `commitPrincipal`;
+- takes the principal from the credential, never from the request, and never lets a caller write
+  `cause`, which is in the clear;
+- compares roles by who is behind each
   credential, with `overlappingRoles`;
 - does an event once: the same `id` with the same type, the same `input_commitment` and the same
   principal, committed with the salts of the first record, gets the first answer, and any other
@@ -448,12 +448,8 @@ It proves that the rule gives these decisions for this evidence, and that nobody
 the chain commits to. The rest is the word of the host: that it left out no reading and no
 withdrawal, what it says of `seen`, `now`, `cause` and `stop`, when each observation was
 recorded, which credential sent what, and that the evidence is true. Each generation is checked
-on its own evidence, so one that leaves out a withdrawal an earlier one names is not found. Nor can it tell a history written again from its opening: compare the
-head with one kept elsewhere. It throws for a header that is no supervision, or whose kind or config is refused.
+on its own evidence, so one that leaves out a withdrawal an earlier one names is not found. Nor can it tell a history written again from its opening. It throws for a header that is no supervision, or whose kind or config is refused.
 A history with no record has the digest of its opening as `head`.
-
-The commitments cover each content whole, and the `kind` of a principal stays beside, in the
-clear. An observation commits to its `withdraws` too, so a withdrawal cannot stand for a reading.
 
 An export is JSON Lines: the header, then one entry a record (`AuditHeader` and
 `AuditEntry`). Only what is in `content` and `salts`, and the `body`, the `observer` and the salts
@@ -484,12 +480,11 @@ version refuses its kind or config, and 3 if the chain holds but something was e
 names nobody. `commit({ value, salt })` is `sha256s:` and the same with 16 random bytes
 first, for what a person wrote or is: without the salt, a value with few possibilities is
 found by trying each.
-`commitObservation` commits an observation, and `commitPrincipal` who sent or observed.
 The first record of a supervision follows the `digest` of its opening, an object with
 `supervision_id`, `kind_digest`, `evaluator`, `config_commitment`, `creator` (`kind` and
 `commitment`) and `created_at`. The `digest` of a record is that of the record without the key
-`digest`. The body of an observation is all that it says, `withdraws` included, and a principal is
-committed without its `kind`. The `causation` of a reading that confirms an action is
+`digest`. The body of an observation is all that it says, `withdraws` included, so a withdrawal cannot
+stand for a reading, and a principal is committed without its `kind`, which stays in the clear. The `causation` of a reading that confirms an action is
 `supervision:<supervision_id>:<generation>`. An id is opaque.
 
 ## Boundary

@@ -1,4 +1,5 @@
 import { isJsonObject, isText, type JsonValue } from '../json';
+import type { SyntaxRefusal } from './error';
 import { OPERATORS } from './operators';
 
 /** Evaluated only as far as the answer needs, so they own their arguments. */
@@ -20,12 +21,6 @@ const arityOf = (
   if (Object.hasOwn(LAZY_ARITY, operator)) return LAZY_ARITY[operator];
   if (Object.hasOwn(OPERATORS, operator)) return OPERATORS[operator];
   return undefined;
-};
-
-/** Why something is not an expression, whatever the values are. */
-export type SyntaxRefusal = {
-  code: 'bad_arity' | 'bad_literal' | 'unknown_operator';
-  message: string;
 };
 
 type ExpressionNode =

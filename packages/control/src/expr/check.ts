@@ -1,6 +1,7 @@
 import { type JsonValue, MAX_CANONICAL_LENGTH } from '../json';
+import type { SyntaxRefusal } from './error';
 import { COMPARES_ITEMS, MAX_LIST_ITEMS } from './operators';
-import { isIterator, readNode, type SyntaxRefusal } from './syntax';
+import { isIterator, readNode } from './syntax';
 
 /** `leaf` ends a path; `any` is a value nobody declared the inside of. */
 export type PathShape = 'any' | 'leaf' | { [key: string]: PathShape };

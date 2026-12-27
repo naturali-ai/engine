@@ -1,6 +1,9 @@
-import { evaluate, type JsonValue, validateKind } from 'src/index';
+import { evaluate } from 'src/expr/evaluate';
+import { audit, type JsonValue, validateKind } from 'src/index';
 
-import { change } from '../fixtures/kinds';
+import { historyOf } from '../fixtures/history';
+import { change, RESTOCK_CONFIG } from '../fixtures/kinds';
+import { at, reading, withdrawal } from '../fixtures/supervision';
 
 const listOf = (item: JsonValue) => {
   return (length: number): JsonValue => {
@@ -59,7 +62,7 @@ const FORMAT: [string, (size: number) => JsonValue, number | null, number][] = [
   ['/statuses', mapOf('waits'), null, 64],
   ['/reasons', mapOf('a'), null, 1024],
   ['/reasons/settled', text, 1, 1024],
-  ['/inputs', listOf(INPUT), null, 32],
+  ['/inputs', listOf(INPUT), null, 16],
   ['/inputs/0/name', text, 1, 64],
   ['/inputs/0/observation/name', text, 1, 128],
   ['/inputs/0/max_age', itself, 1, 1_000_000_000],
@@ -69,7 +72,7 @@ const FORMAT: [string, (size: number) => JsonValue, number | null, number][] = [
   ['/machine/default', mapOf({ rows: [ROW] }), null, 64],
   [`${NORMAL}/on`, mapOf({ rows: [ROW] }), null, 64],
   [`${NORMAL}/confirm`, listOf(ROW), null, 128],
-  [`${TICK}/needs`, names, null, 32],
+  [`${TICK}/needs`, names, null, 16],
   [`${TICK}/rows`, listOf(ROW), 1, 128],
   [`${TICK}/rows/0/id`, text, 1, 64],
   [`${TICK}/rows/0/action`, mapOf(1), null, 256],
@@ -113,7 +116,7 @@ describe('the limits of the version', () => {
   ])('the %s of a schema', (keyword, least, under) => {
     const at = `${FIELD}/${keyword}`;
     expect(refusedAt(at, least)).toEqual([]);
-    expect(refusedAt(at, under)[0]).toMatch(new RegExp(`^${at}`));
+    expect(refusedAt(at, under)).toEqual([expect.stringMatching(`^${at}`)]);
   });
 
   test.each(['subject', 'revision'])(
@@ -182,5 +185,51 @@ describe('the limits of the version', () => {
     };
     expect(answer(most)).not.toThrow();
     expect(answer(over)).toThrow(expect.objectContaining({ reason }));
+  });
+});
+
+describe('the limits together', () => {
+  const kindWith = (length: number) => {
+    const others = names(length - 1).map((name) => {
+      const observation = { subject: 'store:1', name };
+      return { ...INPUT, name, observation, pick: 'all' };
+    });
+    const level = { ...INPUT, observation: { subject: 'store:1', name: 'n' } };
+    const set = { '/inputs': [level, ...others] };
+    return validateKind(change({ kind: 'restock', set })).kind;
+  };
+
+  const idOf = (prefix: string, place: number): string => {
+    return `${prefix}_${String(place).padStart(64, '0')}`;
+  };
+
+  test('a step records, and an audit redoes, as much as a kind may ask for', async () => {
+    let length = 1;
+    while (kindWith(length + 1)) length += 1;
+    const kind = kindWith(length);
+    if (!kind) throw new Error('the kind was refused');
+    const readings = kind.inputs.flatMap(({ observation: { name } }, input) => {
+      return Array.from({ length: 64 }, (_, stream) => {
+        const place = input * 64 + stream;
+        return reading({
+          name,
+          observation_id: idOf('obs', place),
+          stream_id: idOf('stream', place),
+          recorded_at: at(1),
+          withdrawn_by: withdrawal(2, idOf('back', place)),
+        });
+      });
+    });
+    const { header, entries } = historyOf({
+      kind,
+      config: RESTOCK_CONFIG,
+      moves: [{ now: at(2), readings }],
+    });
+    const named = entries[0].record.inputs.flatMap(({ candidates }) => {
+      return candidates;
+    });
+    expect(named).toHaveLength(length * 64);
+    const verified = { verified: true, diverged: null, unverifiable: [] };
+    expect(await audit({ header, entries })).toEqual(verified);
   });
 });

@@ -4,8 +4,8 @@ import { compileSchema } from '../schema';
 import type { Observation, Seen, SupervisionEvent } from './types';
 
 /**
- * What a step takes and an audit reads, each said once: no decision is made of
- * what the audit of it would refuse.
+ * What a step takes and an audit reads, each said once, so that neither takes a
+ * form the other refuses.
  */
 export const object = (required: JsonObject, optional: JsonObject = {}) => {
   return {
@@ -19,7 +19,7 @@ export const object = (required: JsonObject, optional: JsonObject = {}) => {
 export const text = { type: 'string' };
 export const count = { type: 'integer', minimum: 0 };
 /** A stream counts its observations from one. */
-export const place = { type: 'integer', minimum: 1 };
+const place = { type: 'integer', minimum: 1 };
 const nature = { enum: [...PRINCIPAL_KINDS] };
 
 export const orNull = (type: string) => {
