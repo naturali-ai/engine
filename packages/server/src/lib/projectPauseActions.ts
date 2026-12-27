@@ -12,7 +12,7 @@ import {
 } from './orchestrationRunActions';
 import { clearRunPause, PAUSABLE_RUN_STATUSES } from './orchestrationRunPause';
 import { kickPlaybookWorker } from './playbookWorker';
-import { lockActions, writeInProject } from './projectHold';
+import { awaitDecisions, writeInProject } from './projectHold';
 import { readPauseReason } from './projectPause';
 import { getProjectOrThrow, mapProject } from './projects';
 import { pauseTask, resumeTask } from './tasksPauseActions';
@@ -141,7 +141,6 @@ export const pauseProject = async (args: {
   const projectId = project.id as number;
 
   const write = async (transaction: Transaction) => {
-    await lockActions({ projectId, transaction });
     const [updated] = await db.Project.update(
       { pausedAt: new Date(), pauseReason: reason },
       { where: { id: projectId, pausedAt: null }, transaction }
@@ -157,18 +156,17 @@ export const pauseProject = async (args: {
     }
     return updated > 0;
   };
-  const claimed = await writeInProject({
-    projectId,
-    projectPublicId: args.id,
-    write,
-  });
-  if (!claimed) {
+  const ref = { projectId, projectPublicId: args.id };
+  const claimed = await writeInProject({ ...ref, write });
+  if (claimed) {
+    await pauseLiveRuns({ projectId, reason });
+    await pauseOpenTasks({ projectId, reason });
+  } else {
     log('pauseProject: id=%s already paused', args.id);
-    return mapProject(project);
   }
-
-  await pauseLiveRuns({ projectId, reason });
-  await pauseOpenTasks({ projectId, reason });
+  // Last, and on a repeated pause too: if it fails, the pause holds and all is
+  // swept, and the retry waits again.
+  await awaitDecisions(ref);
 
   return mapProject(project);
 };

@@ -1,5 +1,8 @@
 import { db } from 'src/db';
+import { stopActions } from 'src/lib/actionStops';
 import { lockForTransaction } from 'src/lib/advisoryLocks';
+import type { Transaction } from 'src/lib/dbTransaction';
+import { writeInProject } from 'src/lib/projectHold';
 import { findDue } from 'src/lib/supervisionDue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
@@ -247,25 +250,71 @@ describe('supervisions of two projects', () => {
     expect(await close(own)).toEqual([200, undefined]);
   });
 
-  test('a stop is dated after the decisions of its project alone', async () => {
-    const { id } = await supervise(neighbour, newSubject());
-    const decided = new Date(Date.now() + 60_000);
+  test('a project deleted just before a write is not found', async () => {
+    const admin = authenticatedTestClient(adminToken);
+    const { body } = await admin
+      .post('/api/v1/projects')
+      .send({ name: 'deleted before the write' });
+    const project = await db.Project.findOne({
+      where: { publicId: body.id },
+      rejectOnEmpty: true,
+    });
+    const ref = { projectId: project.id, projectPublicId: body.id };
+    const sender = {
+      type: 'user',
+      id: 'user_1',
+      kind: 'human' as const,
+      identity: 'user_1',
+      acts_for: null,
+    };
+    const stop = { reason: 'too late', sender, idempotencyKey: undefined };
+    await admin.delete(`/api/v1/projects/${body.id}?force=true`);
+    const refusal = `Project '${body.id}' not found.`;
+    await expect(stopActions({ ...ref, ...stop })).rejects.toThrow(refusal);
+    const write = (transaction: Transaction) => {
+      return project.reload({ transaction });
+    };
+    await expect(writeInProject({ ...ref, write })).rejects.toThrow(refusal);
+    const defect = async () => {
+      throw new Error('a defect');
+    };
+    const { projectId } = await db.Supervision.findOne({ rejectOnEmpty: true });
+    await expect(
+      writeInProject({ ...ref, projectId, write: defect })
+    ).rejects.toThrow('a defect');
+  });
+
+  test('a stop ends what its project alone decided, even ahead of the clock', async () => {
+    const pending = async ({ id }: Supervised) => {
+      const { body } = await authenticatedTestClient(adminToken).get(
+        `/api/v1/supervisions/${id}`
+      );
+      return body.pending_action;
+    };
+    const act = async (side: Side) => {
+      const made = await supervise(side, newSubject());
+      await level(side, made.subject, 1);
+      await sendAsHost(made);
+      expect(await pending(made)).not.toBeNull();
+      return made;
+    };
+    const [own, other] = [await act(mine), await act(neighbour)];
+    const decided = new Date(Date.now() + 60_000).toISOString();
     await db.sequelize.transaction(async (transaction) => {
       await db.sequelize.query(
         `SET LOCAL session_replication_role = replica;
-         UPDATE supervisions SET last_evaluated_at = :decided
+         UPDATE supervisions SET last_evaluated_at = :decided, memory =
+                jsonb_set(memory::jsonb, '{entered_at}', to_jsonb(:decided::text))
           WHERE public_id = :id`,
-        { replacements: { id, decided }, transaction }
+        { replacements: { id: other.id, decided }, transaction }
       );
     });
-    const made = async ({ projectId }: Side) => {
-      const body = { project_id: projectId, reason: 'wrong prices' };
-      const { id: made, created_at } = await done('/action-stops', body);
-      await release(made);
-      return Date.parse(created_at);
-    };
-    expect(await made(neighbour)).toBe(decided.getTime());
-    expect(await made(mine)).toBeLessThan(decided.getTime());
+    const body = { project_id: neighbour.projectId, reason: 'wrong prices' };
+    const { id, created_at } = await done('/action-stops', body);
+    expect(created_at < decided).toBe(true);
+    await release(id);
+    expect(await pending(other)).toBeNull();
+    expect(await pending(own)).not.toBeNull();
   });
 
   test('a key of one project records its own reading in another', async () => {

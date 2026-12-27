@@ -12,7 +12,7 @@ import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError } from '../errors';
-import { readStop } from './actionStops';
+import { type Hold, readStop } from './actionStops';
 import { isLockNotAvailable } from './databaseErrorCode';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
@@ -109,13 +109,13 @@ const lockSupervision = async (args: {
   return row!;
 };
 
-/** The active stop, that no other precedes until the end. */
-const stopOf = async (args: Held): Promise<{ id: string } | null> => {
+/** What holds, where whoever stops or pauses waits for the end. */
+const holdOf = async (args: Held): Promise<Hold> => {
   const { current, transaction } = args;
   const { projectId } = current;
-  const stop = await readStop({ projectId, transaction });
-  if (stop === false) throw busy();
-  return stop;
+  const hold = await readStop({ projectId, transaction });
+  if (hold === false) throw busy();
+  return hold;
 };
 
 /** Whether what the sender decided on is still so. */
@@ -150,6 +150,7 @@ const actionUntil = (
 const write = async (
   args: Within & {
     current: SupervisionRow;
+    stops: number;
     result: StepResult;
     salts: Salts;
   }
@@ -175,6 +176,7 @@ const write = async (
       ),
       settles: supervision.last_settle?.generation === generation,
       actionUntil: actionUntil(args),
+      stopsSeen: args.stops,
     },
     { transaction }
   );
@@ -231,10 +233,10 @@ export const submitEvent = async (args: Submission): Promise<Answer> => {
     if (recorded) return recorded;
     assertAccepted({ ...args, current });
     assertCurrent({ ...args, current });
-    const stop = await stopOf({ current, transaction });
+    const { stop, stops } = await holdOf({ current, transaction });
     const now = (await timeOf({ current, transaction })).toISOString();
     const decided = await decide({ ...within, current, stop, now });
-    return write({ ...within, current, ...decided });
+    return write({ ...within, current, stops, ...decided });
   };
   return inTurn({ supervision, orWait: false, turn });
 };
@@ -253,7 +255,7 @@ export const wakeSupervision = async (args: {
   const turn = async (held: Held): Promise<Answer | null> => {
     const { current, transaction } = held;
     if (current.closedAt) return null;
-    const stop = await stopOf({ current, transaction });
+    const { stop, stops } = await holdOf({ current, transaction });
     const time = await timeOf({ current, transaction });
     const cause = await causeOf({ current, stop, now: time, transaction });
     if (cause === null) return null;
@@ -262,7 +264,7 @@ export const wakeSupervision = async (args: {
     const within = { supervision, event, transaction };
     const now = time.toISOString();
     const decided = await decide({ ...within, current, stop, now });
-    return write({ ...within, current, ...decided });
+    return write({ ...within, current, stops, ...decided });
   };
   return inTurn({ supervision, orWait: true, turn });
 };

@@ -698,11 +698,8 @@ describe('Supervisions', () => {
         );
         await db.sequelize.query(`${table} ENABLE TRIGGER USER`);
       };
-      const now = Date.now();
-      await decideAt(new Date(now + 60_000));
+      await decideAt(new Date(Date.now() + 60_000));
       const res = await propose(id, { expected_generation: 1 });
-      // The stops of the project are dated from its last decision.
-      await decideAt(new Date(now));
       expect(codeOf(res)).toEqual({
         status: 409,
         code: 'SUPERVISION_CLOCK_REGRESSED',

@@ -15,14 +15,15 @@ import { DATABASE_NOW, databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { idempotencyKeyReused } from './idempotencyClaim';
 import { type Page, paginatedList } from './pagination';
-import { lockActions, type ProjectRef, writeInProject } from './projectHold';
+import { awaitDecisions, type ProjectRef, writeInProject } from './projectHold';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
+import { isUniqueViolationOf } from './uniqueViolation';
 
 /**
- * What holds the actions of a project: its stops and its pause. A decision
- * reads them under the shared lock, and whoever stops or pauses takes the
- * exclusive one, so none acts after it answers.
+ * What holds the actions of a project: its stops and its pause, each from its
+ * commit. A decision reads them under the shared lock, and whoever stopped or
+ * paused then takes the exclusive one, so none acts after it answers.
  */
 
 const log = createDebug('naturali-engine:supervisions');
@@ -89,24 +90,6 @@ export const listActionStops = async (args: {
   });
 };
 
-/**
- * Never before what was decided, even where the clock went back: a stop ends
- * every action decided until it, and a release brings none back.
- */
-const stopTime = async (args: {
-  projectId: number;
-  transaction: Transaction;
-}): Promise<Date> => {
-  const { projectId, transaction } = args;
-  const now = await databaseNow(transaction);
-  const last = await db.Supervision.findOne({
-    where: { projectId, lastEvaluatedAt: { [Op.gt]: now } },
-    order: [['lastEvaluatedAt', 'DESC']],
-    transaction,
-  });
-  return last ? last.lastEvaluatedAt : now;
-};
-
 type Stop = ProjectRef & {
   reason: string;
   sender: Sender;
@@ -123,6 +106,8 @@ const assertReason = (reason: string): void => {
     throw new DomainError('VALIDATION_FAILED', message, { field: 'reason' });
   }
 };
+
+const KEY_INDEX = 'action_stops_project_id_idempotency_key_identity_unique';
 
 /** The id of the stop the key already made, or null. */
 const replayOf = async (
@@ -145,19 +130,14 @@ const replayOf = async (
   return row.publicId;
 };
 
-export const stopActions = async (
-  args: Stop
-): Promise<{ stop: MappedStop; created: boolean }> => {
+const writeStop = (args: Stop): Promise<{ id: string; created: boolean }> => {
   const { projectId, reason, sender, idempotencyKey } = args;
-  assertReason(reason);
-  log('stopActions: projectId=%d', projectId);
-  const { id, created } = await writeInProject({
+  return writeInProject({
     ...args,
     write: async (transaction) => {
-      await lockActions({ projectId, transaction });
       const replayed = await replayOf({ ...args, transaction });
       if (replayed !== null) return { id: replayed, created: false };
-      const createdAt = await stopTime({ projectId, transaction });
+      const createdAt = await databaseNow(transaction);
       const { publicId } = await db.ActionStop.create(
         { projectId, reason, createdBy: sender, createdAt, idempotencyKey },
         { transaction }
@@ -165,6 +145,19 @@ export const stopActions = async (
       return { id: publicId, created: true };
     },
   });
+};
+
+export const stopActions = async (
+  args: Stop
+): Promise<{ stop: MappedStop; created: boolean }> => {
+  assertReason(args.reason);
+  log('stopActions: projectId=%d', args.projectId);
+  const { id, created } = await writeStop(args).catch((error: unknown) => {
+    // The same request, sent at once, was written first: it is there to answer.
+    if (!isUniqueViolationOf({ error, index: KEY_INDEX })) throw error;
+    return writeStop(args);
+  });
+  await awaitDecisions(args);
   return { stop: await getActionStop({ id }), created };
 };
 
@@ -188,34 +181,44 @@ export const releaseStop = async (args: {
   return getActionStop({ id });
 };
 
-/** What holds actions as the transaction sees it: a stop, or the pause. */
+/** What holds, if anything, and how many stops the project ever had. */
+export type Hold = { stop: { id: string } | null; stops: number };
+
+/**
+ * What holds actions as the transaction sees it: a stop, or the pause. Counted
+ * first: one made between the two reads holds, or ends what is decided.
+ */
 export const activeStop = async (args: {
   projectId: number;
   transaction: Transaction;
-}): Promise<{ id: string } | null> => {
+}): Promise<Hold> => {
   const { projectId, transaction } = args;
+  const stops = await db.ActionStop.count({
+    where: { projectId },
+    transaction,
+  });
   const row = await db.ActionStop.findOne({
     where: { projectId, releasedAt: null },
     order: [['id', 'ASC']],
     transaction,
   });
-  if (row) return { id: row.publicId };
+  if (row) return { stop: { id: row.publicId }, stops };
   const paused = await db.Project.findOne({
     where: { id: projectId, pausedAt: { [Op.ne]: null } },
     attributes: ['publicId'],
     transaction,
   });
-  return paused && { id: paused.publicId };
+  return { stop: paused && { id: paused.publicId }, stops };
 };
 
 /**
- * An active stop, or null, that no other can precede until the transaction
- * ends. False at once while one is being made: who decides never waits.
+ * What holds, read where whoever stops or pauses waits for the transaction to
+ * end. False at once while one waits: who decides never does.
  */
 export const readStop = async (args: {
   projectId: number;
   transaction: Transaction;
-}): Promise<{ id: string } | null | false> => {
+}): Promise<Hold | false> => {
   const { projectId, transaction } = args;
   const held = await tryShareForTransaction({
     sequelize: db.sequelize,
