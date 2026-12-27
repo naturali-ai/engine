@@ -396,8 +396,6 @@ naturali-engine list-agent-versions --agent-id "$AGENT_ID" | jq '.data | map({ve
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type AgentVersion } from '@naturali/engine-sdk';
-
 const candidateTemplate = structuredClone(template);
 candidateTemplate.resources.agent.properties.instructions =
   'Summarize the change in one sentence, in past tense, starting with a verb.';
@@ -410,7 +408,7 @@ await adminNaturaliEngine.formations.updateFormation({
 const { data: versions } = await adminNaturaliEngine.agentVersions.listAgentVersions({
   path: { agent_id: AGENT_ID },
 });
-console.log(versions.data.map((v: AgentVersion) => v.version)); // [2, 1]
+console.log(versions.data.map((v) => v.version)); // [2, 1]
 ```
 
 </TabItem>

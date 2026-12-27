@@ -141,14 +141,14 @@ export const sdkTabModule = (args) => {
   };
 };
 
-const tscPath = () => {
+export const tscPath = () => {
   const requireFromSdk = createRequire(path.join(SDK, 'package.json'));
   const pkg = requireFromSdk.resolve('typescript/package.json');
   return path.join(path.dirname(pkg), 'bin/tsc');
 };
 
 /** `file(line,col): error TSnnnn: message`, with its indented detail lines. */
-const parseDiagnostics = (output) => {
+export const parseDiagnostics = (output) => {
   const diagnostics = [];
   for (const line of output.split('\n')) {
     const head = line.match(/^(.+?)\((\d+),\d+\): error (TS\d+): (.*)$/);

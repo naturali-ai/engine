@@ -340,13 +340,11 @@ naturali-engine restore-document-version --document-id "$Q1_ID" --version 1 | jq
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type DocumentVersion } from '@naturali/engine-sdk';
-
 const { data: versions } = await adminNaturaliEngine.documents.listDocumentVersions({
   path: { document_id: Q1_ID },
 });
 
-console.log(versions!.data.map((v: DocumentVersion) => v.version)); // [3, 2, 1]
+console.log(versions!.data.map((v) => v.version)); // [3, 2, 1]
 
 const { data: v1 } = await adminNaturaliEngine.documents.getDocumentVersion({
   path: { document_id: Q1_ID, version: 1 },
@@ -409,8 +407,6 @@ naturali-engine restore-document-version --document-id "$Q1_ID" --version 3 | jq
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type DocumentRecord } from '@naturali/engine-sdk';
-
 const { data: withdrawn, error: withdrawErr } =
   await adminNaturaliEngine.documents.withdrawDocument({
     path: { document_id: Q1_ID },
@@ -435,7 +431,7 @@ const { data: all } = await adminNaturaliEngine.documents.listDocuments({
   },
 });
 
-console.log(all!.data.map((d: DocumentRecord) => d.status)); // ['withdrawn']
+console.log(all!.data.map((d) => d.status)); // ['withdrawn']
 
 const { data: back, error: backErr } =
   await adminNaturaliEngine.documents.restoreDocumentVersion({
@@ -496,8 +492,6 @@ naturali-engine list-document-relations --document-id "$SUMMARY_ID" | jq '.data'
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type DocumentRecord } from '@naturali/engine-sdk';
-
 const { data: summary, error: summaryErr } =
   await adminNaturaliEngine.documents.createDocument({
     body: {
@@ -522,7 +516,7 @@ const { data: neighbours } = await adminNaturaliEngine.documents.listDocuments({
   query: { project_id: PROJECT_ID, related_to: Q1_ID },
 });
 
-console.log(neighbours!.data.map((d: DocumentRecord) => d.path)); // ['/reports/q1-summary.txt']
+console.log(neighbours!.data.map((d) => d.path)); // ['/reports/q1-summary.txt']
 ```
 
 </TabItem>
@@ -582,8 +576,6 @@ naturali-engine list-memory-assertions --memory-id "$FACT_ID" | jq '[.data[] | {
 <TabItem value="sdk" label="SDK">
 
 ```ts
-import { type MemoryAssertion } from '@naturali/engine-sdk';
-
 const { data: store, error: storeErr } =
   await adminNaturaliEngine.memoryStores.createMemoryStore({
     body: { project_id: PROJECT_ID, name: 'report-facts' },
@@ -618,7 +610,7 @@ const { data: assertions } = await adminNaturaliEngine.memories.listMemoryAssert
   path: { memory_id: FACT_ID },
 });
 
-console.log(assertions!.data.map((a: MemoryAssertion) => a.outcome)); // ['created', 'retracted']
+console.log(assertions!.data.map((a) => a.outcome)); // ['created', 'retracted']
 ```
 
 </TabItem>
