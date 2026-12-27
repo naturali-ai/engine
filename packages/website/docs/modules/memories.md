@@ -518,7 +518,7 @@ The three fields that configure the built-in extractor cannot be combined with a
 
 Provider resolution for the built-in extractor: `ai_provider_id` → the source agent's pinned provider → the agent's [`model_route_id`](./model-routes.md) → the project's [`default_model_route_id`](./model-routes.md#project-default-route). Model resolution for the provider cases: the rule's `model` → the override provider's `default_model` (when `ai_provider_id` is set) → the agent's `model` → the agent provider's `default_model`. A provider override falls back to *that* provider's default because the agent's model name is usually meaningless on a different provider. When resolution lands on a route, each target names its own model (so `model` does not apply), the call gets ordered provider failover, and it is metered against the target that served.
 
-The custom `prompt` controls *what* to extract, not the response format; the server always appends the `facts` contract line and the transcript, and requests that shape as structured output.
+The custom `prompt` controls *what* to extract, not the response format; the server always appends the `facts` contract line and the transcript, and requests that shape as structured output. A model that refuses a JSON schema is asked again from the prompt alone.
 
 #### What a firing records
 

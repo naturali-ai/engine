@@ -21,7 +21,9 @@ const EXTRACTION_CONTRACT = 'Respond with a JSON object whose "facts"';
 
 const DEFAULT_REPLY = '{"facts": ["The customer prefers email."]}';
 
-let extractionReply: ChatReply = { content: DEFAULT_REPLY };
+let extractionReply: ChatReply | ((request: ChatRequest) => ChatReply) = {
+  content: DEFAULT_REPLY,
+};
 
 const isExtraction = (request: ChatRequest): boolean => {
   return request.messages.some((message) => {
@@ -34,7 +36,11 @@ const isExtraction = (request: ChatRequest): boolean => {
 
 const stubPromise = startChatCompletionStub({
   reply: (request) => {
-    if (isExtraction(request)) return extractionReply;
+    if (isExtraction(request)) {
+      return typeof extractionReply === 'function'
+        ? extractionReply(request)
+        : extractionReply;
+    }
     const said = request.messages
       .filter((message) => {
         return message.role === 'user';
@@ -387,6 +393,30 @@ describe('Memory rules — the built-in extractor', () => {
       expect(extractions).toHaveLength(1);
       expect(summaries[ruleId].candidates).toBe(0);
       expect(await memoriesIn(scope.memoryStoreId)).toHaveLength(0);
+    });
+
+    // Not every model an OpenAI-compatible provider serves takes a JSON schema:
+    // some refuse the request that carries one.
+    test('a provider refusing the JSON schema extracts from the prompt alone', async () => {
+      const scope = await createScope();
+      const agentId = await create('/api/v1/agents', {
+        project_id: scope.projectId,
+        ai_provider_id: scope.providerId,
+        name: 'schemaless-agent',
+      });
+      const ruleId = await createRule({ memory_store_id: scope.memoryStoreId });
+      extractionReply = (request) => {
+        return request.response_format
+          ? { error: 'This response_format type is unavailable now' }
+          : { content: DEFAULT_REPLY };
+      };
+
+      const { summaries, extractions } = await runTurn({ agentId });
+
+      expect(summaries[ruleId]).toMatchObject({ candidates: 1, created: 1 });
+      expect(extractions).toHaveLength(2);
+      expect(extractions[1].response_format).toBeUndefined();
+      expect(extractions[1].messages).toEqual(extractions[0].messages);
     });
 
     test('a turn with nothing said proposes nothing, without calling the model', async () => {

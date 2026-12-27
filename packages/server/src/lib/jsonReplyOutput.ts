@@ -1,23 +1,24 @@
 import type { JSONSchema7, Output } from 'ai';
-import { NoOutputGeneratedError } from 'ai';
+import { APICallError, NoOutputGeneratedError } from 'ai';
 
 /**
  * The structured-output spec of a completion whose reply the engine parses as
  * JSON: the provider constrains the reply to `schema`, where a small model left
  * to the prompt's wording answers with invalid JSON. The reply stays text, so
- * the caller's own parse still checks it.
+ * the caller's own parse still checks it. A `null` schema asks for plain text,
+ * for a model that refuses one ({@link refusesJsonSchema}).
  */
 export const jsonReplyOutput = (args: {
   name: string;
-  schema: JSONSchema7;
+  schema: JSONSchema7 | null;
 }): Output.Output<string, string, never> => {
   return {
     name: args.name,
-    responseFormat: Promise.resolve({
-      type: 'json',
-      name: args.name,
-      schema: args.schema,
-    }),
+    responseFormat: Promise.resolve(
+      args.schema
+        ? { type: 'json', name: args.name, schema: args.schema }
+        : { type: 'text' }
+    ),
     parseCompleteOutput: ({ text }) => {
       return Promise.resolve(text);
     },
@@ -46,4 +47,21 @@ export const jsonReplyText = (result: {
     if (NoOutputGeneratedError.isInstance(error)) return result.text;
     throw error;
   }
+};
+
+const SCHEMA_REFUSAL =
+  /response[_ ]?format|json[_ ]?schema|structured[_ ]?output/i;
+
+/**
+ * Whether a failed completion is the provider refusing the JSON schema itself:
+ * not every model an OpenAI-compatible endpoint serves takes one, and only the
+ * refusal's text says so. A shared provider's fault carries the vendor's as its
+ * `cause`.
+ */
+export const refusesJsonSchema = (error: unknown): boolean => {
+  if (!APICallError.isInstance(error)) return false;
+  if (error.statusCode === 400 || error.statusCode === 422) {
+    return SCHEMA_REFUSAL.test(`${error.message}\n${error.responseBody ?? ''}`);
+  }
+  return refusesJsonSchema(error.cause);
 };

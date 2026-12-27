@@ -1,9 +1,13 @@
-import type { JSONSchema7 } from 'ai';
+import type { JSONSchema7, LanguageModel } from 'ai';
 import { generateText } from 'ai';
 import createDebug from 'debug';
 
 import { resolveCompletionModel } from './completionModel';
-import { jsonReplyOutput, jsonReplyText } from './jsonReplyOutput';
+import {
+  jsonReplyOutput,
+  jsonReplyText,
+  refusesJsonSchema,
+} from './jsonReplyOutput';
 import { meterCompletion, routedMaxRetries } from './modelRoutes';
 import { quotaBreachError } from './quotaEnforcement';
 import { checkGenerationQuota } from './quotaGates';
@@ -16,6 +20,36 @@ const MEMORY_FACTS_SCHEMA: JSONSchema7 = {
   properties: { facts: { type: 'array', items: { type: 'string' } } },
   required: ['facts'],
   additionalProperties: false,
+};
+
+const completeFacts = (args: {
+  model: LanguageModel;
+  prompt: string;
+  schema: JSONSchema7 | null;
+}) => {
+  return generateText({
+    model: args.model,
+    prompt: args.prompt,
+    output: jsonReplyOutput({ name: 'memory_facts', schema: args.schema }),
+    temperature: 0,
+    // A routed model owns every attempt itself (see `routedMaxRetries`).
+    maxRetries: routedMaxRetries(args.model),
+  });
+};
+
+/**
+ * Asks for the facts under their schema, and from the prompt alone when the
+ * model refuses a schema: the prompt states the shape and the parse is lenient,
+ * so such a model still extracts.
+ */
+const requestFacts = async (args: { model: LanguageModel; prompt: string }) => {
+  try {
+    return await completeFacts({ ...args, schema: MEMORY_FACTS_SCHEMA });
+  } catch (error) {
+    if (!refusesJsonSchema(error)) throw error;
+    log('requestFacts: the model refuses a JSON schema, asking without one');
+    return completeFacts({ ...args, schema: null });
+  }
 };
 
 /**
@@ -54,16 +88,9 @@ export const runExtractionCompletion = async (args: {
     resolved.modelName
   );
 
-  const result = await generateText({
+  const result = await requestFacts({
     model: resolved.model,
     prompt: args.prompt,
-    output: jsonReplyOutput({
-      name: 'memory_facts',
-      schema: MEMORY_FACTS_SCHEMA,
-    }),
-    temperature: 0,
-    // A routed model owns every attempt itself (see `routedMaxRetries`).
-    maxRetries: routedMaxRetries(resolved.model),
   });
 
   // Extraction is a real provider call, so it meters like any other — against
