@@ -9,13 +9,12 @@ const GOLDEN_PATH = 'packages/server/tests/eval/knowledge/golden.json';
 
 /**
  * The retrieval eval seeds part of its corpus from the module docs, so editing
- * one of those sections moves the numbers. `changes` filters on `!**` + `/*.md`,
- * so a Markdown-only PR reports `code: false` and skips the eval — and
- * `main.yml` has no eval job to catch it afterwards. The drift would land
- * silently and fail the next unrelated code PR.
+ * one of those sections moves the numbers. No heavy job reads Markdown unless
+ * `.github/scripts/jobInputs.mjs` says so, and an eval skipped here drifts
+ * silently until an unrelated change runs it.
  *
- * These lock the two halves that keep that from happening: the fixtures stay
- * inside one directory, and the job triggers on that directory.
+ * These lock the two halves that prevent it: the fixtures stay inside one
+ * directory, and the job triggers on that directory.
  */
 
 /** Every `source` the golden set seeds from a doc. */

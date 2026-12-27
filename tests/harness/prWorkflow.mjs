@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { compileFunction } from 'node:vm';
 
+import { affectedInputs } from '../../.github/scripts/jobInputs.mjs';
 import { touchesSchema } from '../../.github/scripts/schemaChanges.mjs';
 
 export const ROOT = new URL('../..', import.meta.url).pathname;
@@ -65,6 +66,15 @@ const filterOutputs = (args) => {
   );
 };
 
+/** Step outputs reach an expression as strings. */
+const stringValues = (record) => {
+  return Object.fromEntries(
+    Object.entries(record).map(([name, value]) => {
+      return [name, String(value)];
+    })
+  );
+};
+
 const EXPRESSION_FUNCTIONS = {
   always: () => {
     return true;
@@ -84,18 +94,21 @@ const evaluate = (args) => {
   )(...Object.values(scope));
 };
 
-/** The ids of the jobs a `pull_request` run starts when the diff is `files`. */
+/** The ids of the jobs a run on `event` starts when the diff is `files`. */
 export const startedJobs = (args) => {
+  const { files, event = 'pull_request' } = args;
   const steps = {
-    filter: { outputs: filterOutputs(args) },
+    // `filter` runs on a pull request only.
+    filter: { outputs: event === 'pull_request' ? filterOutputs(args) : {} },
     gate: { outputs: {} },
-    schema: { outputs: { schema: String(touchesSchema(args)) } },
+    inputs: { outputs: stringValues(affectedInputs({ files })) },
+    schema: { outputs: { schema: String(touchesSchema({ files })) } },
     tree: { outputs: {} },
   };
   const outputs = Object.fromEntries(
     Object.entries(PR.jobs.changes.outputs).map(([name, value]) => {
       const expression = value.replace(/^\$\{\{(.*)\}\}$/, '$1');
-      const context = { steps, github: { event_name: 'pull_request' } };
+      const context = { steps, github: { event_name: event } };
       return [name, String(evaluate({ expression, context }))];
     })
   );

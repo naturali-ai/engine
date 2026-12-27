@@ -24,8 +24,10 @@ Shards are balanced by `tests/unit/testDurations.json`
 (`tests/unit/durationSequencer.mjs`); when they drift apart, refresh it from the
 `coverage-shard-*` artifacts of three or more green runs with
 `packages/server/scripts/updateTestDurations.mjs`.
-A pull request starts the shards on any Markdown a test reads
-(`tests/harness/serverTestsTriggers.test.mjs`); other Markdown does not.
+A heavy job of `pr.yml` skips, on a pull request and in the queue, when the
+change touches only what `.github/scripts/jobInputs.mjs` lists as unread by it.
+List a path there only when `tests/harness/jobInputs.test.mjs` still passes; an
+unlisted path starts every heavy job.
 
 ```bash
 pnpm --filter @naturali/engine-server test --testPathPatterns=users.test.ts

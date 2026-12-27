@@ -18,11 +18,14 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      # The queue's branch has no PR diff to filter: `code` is true there.
+      # The queue builds every entry: `turbo-cache.yml` serves its cache on `main`.
       code: ${{ github.event_name == 'merge_group' || steps.filter.outputs.code }}
-      knowledge_docs: ${{ steps.filter.outputs.knowledge_docs }}
-      server_tests: ${{ steps.filter.outputs.server_tests }}
-      tutorials: ${{ steps.filter.outputs.tutorials }}
+      # Whether the change touches what a group of heavy jobs reads
+      # (`.github/scripts/jobInputs.mjs`).
+      knowledge_eval: ${{ steps.inputs.outputs.knowledge_eval }}
+      server_tests: ${{ steps.inputs.outputs.server_tests }}
+      smoke_tests: ${{ steps.inputs.outputs.smoke_tests }}
+      tutorials: ${{ steps.inputs.outputs.tutorials }}
       website: ${{ steps.filter.outputs.website }}
       # The jobs a green run of the PR passed on this queue entry's exact tree
       # (`.github/scripts/queueTestGate.mjs`): a heavy job named here skips, any other
@@ -60,6 +63,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      - name: Name the inputs the change touches
+        id: inputs
+        run: node .github/scripts/jobInputs.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - name: Name the jobs a PR run already passed on this tree
         id: gate
         if: github.event_name == 'merge_group'
@@ -71,19 +80,11 @@ jobs:
         id: filter
         if: github.event_name == 'pull_request'
         with:
-          # `code`: any file other than Markdown. The others are the Markdown a
-          # job reads as input; `knowledgeEvalTriggers.test.mjs`,
-          # `serverTestsTriggers.test.mjs`, `tutorialsTriggers.test.mjs` and
-          # `websiteBuildTriggers.test.mjs` fail on an input outside them.
+          # `code`: any file other than Markdown. `website`: the Markdown the
+          # site renders (`websiteBuildTriggers.test.mjs`).
           filters: |
             code:
               - '!**/*.md'
-            knowledge_docs:
-              - 'packages/website/docs/modules/**'
-            server_tests:
-              - 'packages/website/docs/modules/guardrails.md'
-            tutorials:
-              - 'packages/website/docs/tutorials/**'
             website:
               - 'packages/website/docs/**'
               - 'packages/website/src/pages/**'
@@ -226,7 +227,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     needs: changes
-    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.server_tests == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Server Tests')"
+    if: "needs.changes.outputs.server_tests == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Tests')"
 
     strategy:
       # Every shard should report, so one failure does not hide the others.
@@ -298,7 +299,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Test Heap')"
+    if: "needs.changes.outputs.server_tests == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Test Heap')"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -324,7 +325,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [changes, server-tests]
-    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.server_tests == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Server Coverage')"
+    if: "needs.changes.outputs.server_tests == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Coverage')"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -354,9 +355,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: changes
-    # Also on a Markdown-only PR that edits the module docs: the corpus is
-    # seeded from them, so those edits move the numbers this job gates on.
-    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.knowledge_docs == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Knowledge Retrieval Eval')"
+    if: "needs.changes.outputs.knowledge_eval == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Knowledge Retrieval Eval')"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -388,7 +387,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: changes
-    if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Smoke Tests')"
+    if: "needs.changes.outputs.smoke_tests == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Smoke Tests')"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -463,8 +462,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: changes
-    # The run replays the tutorial pages, so a Markdown-only edit to one starts it.
-    if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.tutorials == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Tutorials Tests')"
+    if: "needs.changes.outputs.tutorials == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Tutorials Tests')"
 
     # Each shard brings its own server; `run-tutorials.sh` picks the slice from
     # TUTORIAL_SHARD.
