@@ -11,8 +11,8 @@ Private to this workspace.
 `evaluate({ expression, scope })` reads the JSON Logic syntax with strict
 semantics. For an expression that `checkExpression` accepts and a scope that
 `canonicalJson` accepts, it answers or throws an `ExpressionError` with a
-`reason`. It never coerces a value. The host makes both checks before calling:
-without them it refuses only the malformed parts it reaches.
+`reason`. It never coerces a value. `validateKind` makes the first check for every expression
+of a kind: without the two it refuses only the malformed parts it reaches.
 
 - An absent value reads as `null`. Comparing `null` (`==`, `!=`, an order, or in
   `in`, on either side) is an error; test it with `is_null`.
@@ -34,7 +34,7 @@ most 2^20 characters, so work and memory follow the static cost.
 number that is not finite, text with a lone surrogate or U+0000, more than 64 levels or an output of
 more than 2^20 characters.
 
-`checkExpression({ expression, roots })` runs at publication. It answers the first
+`checkExpression({ expression, roots })`, in `src/expr/check.ts`, runs at publication. It answers the first
 problem it finds, with its place, or none and a bound on the nodes one evaluation
 can visit, where a set operator or `distinct_by` counts as 4096. It refuses:
 
@@ -53,8 +53,9 @@ implementation to run.
 ## Kinds
 
 A kind is the rule of a supervision, as data: a state machine in the format
-`kind/1`. Each state declares how evidence leaves it (`confirm`), its deadline
-(`timeout`) and what every event decides (`on`, or `default`).
+`kind/2`. Each state declares the evidence that ends it (`confirm`, a list of rows),
+its deadline (`timeout`) and what every event decides (`on`, or `default`). An event
+turns somebody away with a first row whose status waits.
 `src/kind/format.ts` is the whole format, and `src/expr/operators.ts` and
 `src/expr/syntax.ts` have every operator. `conformance/kinds` holds ten:
 
@@ -71,6 +72,18 @@ A kind is the rule of a supervision, as data: a state machine in the format
 | `receivable`         | What a debt requires: to match a payment, settle, follow up a promise or collect, or nothing                  |
 | `publication`        | What a post requires to go out approved and on time, or that a person look at it                              |
 
+`statuses` gives each status its meaning for who follows the supervision:
+
+| Meaning   | What it says                                             | An earlier call to a person       |
+| --------- | -------------------------------------------------------- | --------------------------------- |
+| `waits`   | The decision is to go on waiting                         | Goes on, unless the state changes |
+| `calls`   | A person is to look at it                                | Starts again                      |
+| `answers` | The decision is made: to act, to refuse or to do nothing | Ends                              |
+
+The core adds `HELD` and `CONTROL_INVALID`, which wait, and `CLOSED`, which answers. The
+name of a status means nothing to it. It takes the word of who writes a kind: a wait
+declared as `answers` passes for one.
+
 `validateKind(json)` runs at publication and answers `{ kind, problems }`: the
 kind and no problems, or `null` and at most 100 problems, each with its `code`, its
 place as a JSON Pointer and a message. It names only the first mismatch of the
@@ -82,28 +95,36 @@ The flow of the machine and its constant deadlines are read once all the rest is
 accepted. The flow is followed without reading its conditions, so for any config and any
 evidence:
 
-- the clock cannot answer `WAIT` forever. A state where it may stay waiting has a
-  timeout, or an event that only people send, that reads no input there and that leads
-  to another state. States that waits link in a circle have such an event in at
-  least one of them, because each move starts the deadline again;
+- the clock cannot wait forever, by the meaning of its statuses. The wait of a state ends
+  by its deadline or by an event that only people send and that reads no input there. Either ends
+  it where it calls or answers, or where it leads to a state whose wait ends. A person's
+  event must lead to another state. Going round a circle of waits ends nothing, because
+  each move starts the deadline again;
 - an action leads to another state that has a timeout, and none is decided while
   another is open;
+- no outcome names the state it is already in, if that has a timeout: to stay does not
+  start the deadline again, so a row that stays names no `to`;
 - an open action ends by evidence (`confirm`), or by a person, in a row with
   `settle` of an event whose input requires `outcome`, `done` or `cancelled`.
   Deadlines and people alone always lead to such a row, and in that state nothing the
   event evaluates reads an input.
 
-A row of a `confirm` has no `set`, and cannot read `event`: what the sender says is
-no evidence. It can read the memory, where a row may have kept what a sender said,
-and an input whose query read the event.
+Only an `actor` names `events`, and an `executor` names no `principal_kind`, which nothing
+would read.
 
-It does not prove that a condition is ever true, nor that a `confirm` reads good
+A row of a `confirm` has no `set`, and cannot read `event`: what the sender says is
+no evidence. Nor can it read an input whose `revision` reads the event, which would let
+the sender choose it. It can read the memory, where a row may have kept what a sender
+said. The `subject` of an input reads only the config, so a host knows from the config
+which supervisions an observation wakes.
+
+`validateKind` accepts a kind where an agent's events move a supervision between waits, and so
+put off for ever the deadline that calls a person. It does not prove that a condition is ever true, nor that a `confirm` reads good
 evidence, nor that an expression answers, nor that a clock ever rests: one that
 changes the memory each time is due again a second later. Whatever fails each time on a person's
 way to a settle leaves the action open: a config value that is absent, the
-memory, a write its schema refuses, or an input no value fits. Let every event on that way, with its
-`confirm`, `refuse` and rows, read only what its own input requires. It knows a
-wait by the status `WAIT`, and by no other.
+memory, a write its schema refuses, or an input no value fits. Let the rows of every event
+on that way read only what its own input requires.
 
 That is for an exploration to find. `tests/unit/explorer` follows a kind, with a small
 model of what it controls, through every order of events until no new state
@@ -148,6 +169,11 @@ declared memory the supervision starts with, or the problems, where a schema nam
 first mismatch only. A config has at most 64
 KiB, and binds every role of the kind to at least one `{ type, id }`.
 
+In a kind that acts, who observes neither sends events, does nor arranges, and who arranges
+(the `provisioner`) neither does nor sends events that another than a person may send.
+`validateConfig` refuses one `{ type, id }` with two such roles. `overlappingRoles({ kind, holders })`
+is the same rule over the identities a host finds behind each holder, and names the roles.
+
 A deadline is a whole number of seconds, from 1 to 10^9. A constant one is
 checked with the kind, and one that reads the config, with the config. It reads
 nothing else, so it can always be counted. The seconds of a `time_add` that read
@@ -158,9 +184,10 @@ is absent pass: the rule may test for it first.
 Only a provisioner sends `close`, and nobody sends a clock. The host takes
 `principal` from the credential, never from the request.
 
-The `evaluator` of a kind, `control/1`, names the rules that admit it as well as
+The `evaluator` of a kind, `control/2`, names the rules that admit it as well as
 those that decide, because an audit admits it again. Within a version they may
-accept more and never less: to refuse what they accepted takes a new version.
+accept more and never less: to refuse what they accepted takes a new version. So does
+the name of a format, `kind/2` or `supervision/2`, when its shape changes.
 
 `conformance/kind-refusals.json` holds invalid kinds, each as an edit of one of
 `restock` and `four-eyes` and the problem it has. The two refusals of the whole document,
@@ -173,7 +200,8 @@ any way. The host sends a clock with no input, so it declares none.
 
 ## Supervisions
 
-A supervision is a kind with a config, from `openSupervision` on. For each event the host asks
+A supervision is a kind with a config, from `openSupervision` on, which throws for what
+`validateKind` or `validateConfig` refuses. For each event the host asks
 `eventProblems` whether it is a request to this kind and `authorize` whether the
 sender may send it, runs `inputQueries` and calls `step`.
 
@@ -190,18 +218,14 @@ candidates. It may lack a stream.
 clock and changes no argument, so a preview is the same call. It decides by the
 first of these that answers:
 
-1. a `confirm` of the state that is true. One that fails stops here, before
-   the deadline; from the deadline on, step 2 decides;
+1. a `confirm` of the state that is true. The clock looks for one, and from the deadline
+   on any event does, so who comes first changes nothing. One that fails stops here,
+   before the deadline; from the deadline on, step 2 decides;
 2. the `timeout`, if `now` is at or after it, on any event;
 3. `on_missing`, if an input the handler needs is not `ok`;
-4. a `refuse` that is true, as `WAIT`;
-5. the first row that is true. Under a `stop`, a row with an `action` gives `HELD`
+4. the first row that is true. Under a `stop`, a row with an `action` gives `HELD`
    and changes nothing. The entries of its `action`, and then of its `set`, are
    evaluated in the order of the canonical JSON: the first to fail is the reason.
-
-`dueAt({ kind, config, memory })` answers when the state of the memory ends by
-itself, or `null`. After an action that is until when it may be done. An outcome that
-names the state it is already in does not restart its deadline.
 
 **Inputs.** The core checks each candidate against the query and the role again.
 A reading stops being `ok` at its deadline: `valid_until`, or its age reaching
@@ -217,7 +241,7 @@ a reading counts if it came after that decision, by its place in the stream and
 by its time; by its time alone, if `seen` lacked the stream. Four things follow
 that a kind has to allow for:
 
-- before the first action, an input `after` the `last_action` is `missing`, so the
+- before the first action, an input `since` the `last_action` is `missing`, so the
   evidence for that action cannot ask for it. Before the first settle, `last_settle`
   counts from the opening;
 - the time compared after an action is `recorded_at`, so what was measured before it
@@ -236,10 +260,14 @@ that a kind has to allow for:
 **Failures.** What the data makes impossible is a record with `CONTROL_INVALID`,
 its `reason` and the rule, and the memory stays. An input with over 64 streams,
 or whose query fails, is `unreadable` and fails only the decision that reads it.
-`step` throws for a request the host should have refused, for a time in another form,
-for two readings of one stream in an input and for a reading past what `seen` says of
-its stream. The host never calls it after a `close`, nor with a `now` before the last
-record: the step does not refuse that, and the audit does.
+
+`step` throws for whatever the audit of its record would refuse: a kind of another evaluator
+or that is not the one of the supervision, a field too many or too few, a sender with no
+role, a time in another form or before the last decision, an event after the `close`, a salt
+that is not 16 bytes, two readings of one stream in an input, and a reading past what `seen`
+says of its stream. The two read the same shapes, in `src/supervision/shapes.ts`. It keeps
+the digest of each kind object it is given, so the first step of a kind costs more, and a
+kind changed in place is not noticed.
 
 **Waking.** `wake_at` is when time alone may change the decision: a second after the
 state or the memory changes, or else the first of the deadline of the state, the
@@ -255,9 +283,54 @@ an event somebody sent, the host takes the earlier of this time and the one it
 had.
 
 **The record** commits to what somebody wrote or is, and holds the rest in the
-clear. `digest` covers it all and `prev` is the digest before, or the genesis, so
-erasing a content and its salt leaves the chain whole. The host never lets a
+clear. Its `decision` tells a host all that follows, without the kind. Only `HELD` and
+`CONTROL_INVALID` are known by name, to show what is stuck:
+
+```json
+{
+  "status": "REVIEW",
+  "meaning": "calls",
+  "effect": "keeps",
+  "reason": "effect_unconfirmed",
+  "state_from": "executing",
+  "state_to": "review",
+  "rule_id": null,
+  "action_commitment": null,
+  "action_until": null,
+  "wake_at": "2026-01-01T10:01:03.000Z"
+}
+```
+
+`effect` is what became of the open action: it `acts`, `confirms` it by evidence, `settles` it by
+a person, or `keeps` things as they were, as evidence does with no action open.
+`action_until` is until when the action decided here may be done, and `null` where none is. `digest` covers it all and `prev` is the digest before, or the genesis, so
+erasing a content and its salt leaves the chain whole. The config is the one content that
+cannot be erased: an audit opens the supervision from it. The host never lets a
 caller write `cause`, which is in the clear.
+
+## Host obligations
+
+The core cannot see what a host does around it. A host:
+
+- sends the clock to a new supervision at once, and then at each `wake_at`, at each new
+  observation of a subject it reads, and when a stop is lifted;
+- finds the last reading of each stream for every query, and does not leave out one it has:
+  the core cannot tell an absent reading from one not looked for;
+- takes the events of one supervision one at a time, with a `now` that never goes back;
+- keeps the supervision as `step` answers it, and stores the record, the content and the
+  salts in one transaction, each salt made anew at random;
+- gives an observation one id and one place in its stream, and never changes it. It writes the
+  commitments with `commitObservation` and `commitPrincipal`;
+- takes the principal from the credential, and compares roles by who is behind each
+  credential, with `overlappingRoles`;
+- does an event once: the same `id` with the same type, the same `input_commitment` and the same
+  principal, committed with the salts of the first record, gets the first answer, and any other
+  use of the `id` is refused;
+- folds the call to a person from the records: `calls` starts it; `answers`, or a `state_to`
+  other than the `state_from`, ends it; any other decision keeps it;
+- gives an action to who does it once, by its generation, until its `action_until` and not under a stop;
+- decides nothing for a kind whose `evaluator` it does not know, and leaves it due;
+- keeps the head of the chain where who writes the records cannot.
 
 ## Audit
 
@@ -303,9 +376,9 @@ version refuses its kind or config, and 3 if the chain holds but something was e
 `digest(value)` is the SHA-256 of the canonical JSON, for what names nobody.
 `commit({ value, salt })` puts 16 random bytes first, for what a person wrote or
 is: without the salt, a value with few possibilities is found by trying each.
-`digestObservation` commits an observation, `commitPrincipal` who sent or observed,
-`requestDigest` a request, and `genesis` is what the first record of a
-supervision follows.
+`commitObservation` commits an observation, and `commitPrincipal` who sent or observed.
+The first record of a supervision follows the digest of its id, its `created_at`, its
+`evaluator`, its `kind_digest` and its `config_commitment`.
 
 ## Boundary
 

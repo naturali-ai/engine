@@ -6,8 +6,8 @@ import {
   type JsonValue,
   measureJson,
 } from '../json';
-import { handlerIn, own } from '../kind/machine';
-import type { Confirm, Kind, Outcome, Row, State } from '../kind/types';
+import { effectOf, handlerIn } from '../kind/machine';
+import type { Confirm, Effect, Kind, Outcome, Row, State } from '../kind/types';
 import { compileSchema } from '../schema';
 import { addSeconds } from '../time';
 import { attempt, DataFailure } from './failure';
@@ -19,7 +19,7 @@ export type Decision = {
   status: string;
   reason: string;
   rule_id: string | null;
-  effect: 'acts' | 'confirms' | 'keeps' | 'settles';
+  effect: Effect;
   action: JsonObject | null;
   memory: Memory;
 };
@@ -99,7 +99,7 @@ const checkMemory = (kind: Kind, memory: JsonObject): void => {
 const remember = (args: {
   deciding: Deciding;
   outcome: Outcome;
-  effect: Decision['effect'];
+  effect: Effect;
   set?: JsonObject;
 }): Memory => {
   const { deciding, outcome, effect, set } = args;
@@ -126,7 +126,7 @@ const decideAs = (args: {
   deciding: Deciding;
   outcome: Outcome;
   rule_id?: string;
-  effect?: Decision['effect'];
+  effect?: Effect;
 }): Decision => {
   const { deciding, outcome, rule_id = null, effect = 'keeps' } = args;
   const { status, reason } = outcome;
@@ -151,8 +151,7 @@ const decideRow = (deciding: Deciding, row: Row): Decision => {
     rule_id,
     run: () => {
       const action = actionOf(row, scope);
-      const closes = row.settle ? 'settles' : 'keeps';
-      const effect = action ? 'acts' : closes;
+      const effect = effectOf(row);
       const set = row.set && evaluateMap(row.set, scope);
       const memory = remember({ deciding, outcome: row, effect, set });
       return { status, reason, rule_id, effect, action, memory };
@@ -173,19 +172,21 @@ const decideTimeout = (deciding: Deciding, state: State): Decision | null => {
 };
 
 /**
- * The evidence that is true. Evidence that fails decides nothing before the
- * deadline, and cannot hide it: a deadline never acts, it asks a person.
+ * The clock looks for evidence, and once the deadline is due any event does, or
+ * who comes first would decide. Evidence that fails cannot hide the deadline.
  */
 const proofOf = (args: {
   deciding: Deciding;
   state: State;
-  isEnded: boolean;
+  isDue: boolean;
 }): Confirm | undefined => {
-  const { deciding, state, isEnded } = args;
+  const { deciding, state, isDue } = args;
+  const { kind, type, scope } = deciding;
+  if (!isDue && kind.events[type].class !== 'clock') return undefined;
   try {
-    return firstTrue(own(state.confirm, deciding.type), deciding.scope);
+    return firstTrue(state.confirm, scope);
   } catch (error) {
-    if (isEnded && error instanceof DataFailure) return undefined;
+    if (isDue && error instanceof DataFailure) return undefined;
     throw error;
   }
 };
@@ -197,7 +198,7 @@ const isMissing = (scope: JsonObject, name: string): boolean => {
 
 /**
  * What the event decides: evidence, then the deadline, then what the handler
- * needs, refuses and states. The first that answers is the decision.
+ * needs and states. The first that answers is the decision.
  */
 export const decide = (deciding: Deciding): Decision => {
   const { kind, supervision, type, scope } = deciding;
@@ -205,13 +206,15 @@ export const decide = (deciding: Deciding): Decision => {
   const state = kind.machine.states[name];
   const placed = handlerIn({ kind, state: name, event: type });
   if (!placed) throw new RangeError(`the kind declares no event "${type}"`);
-  const { needs = [], on_missing, refuse, rows } = placed.handler;
+  const { needs = [], on_missing, rows } = placed.handler;
 
   const ended = decideTimeout(deciding, state);
-  const proof = proofOf({ deciding, state, isEnded: ended !== null });
+  const proof = proofOf({ deciding, state, isDue: ended !== null });
   if (proof) {
     const { id: rule_id } = proof;
-    return decideAs({ deciding, outcome: proof, rule_id, effect: 'confirms' });
+    const isOpen = supervision.memory.open_action !== 0;
+    const effect = isOpen ? 'confirms' : 'keeps';
+    return decideAs({ deciding, outcome: proof, rule_id, effect });
   }
   if (ended) return ended;
   const lacks = attempt({
@@ -223,11 +226,6 @@ export const decide = (deciding: Deciding): Decision => {
     },
   });
   if (lacks && on_missing) return decideAs({ deciding, outcome: on_missing });
-  const refusal = firstTrue(refuse, scope);
-  if (refusal) {
-    const { id: rule_id, reason } = refusal;
-    return decideAs({ deciding, outcome: { status: 'WAIT', reason }, rule_id });
-  }
   const row = firstTrue(rows, scope);
   if (!row) throw new RangeError('a published handler ends in `when: true`');
   return decideRow(deciding, row);

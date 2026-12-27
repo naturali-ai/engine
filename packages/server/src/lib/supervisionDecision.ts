@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import {
   authorize,
+  CLOSE,
   eventProblems,
   inputQueries,
   type JsonObject,
@@ -21,6 +22,7 @@ import { DomainError } from '../errors';
 import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { readInputs } from './supervisionInputs';
+import { decidableKind } from './supervisionKinds';
 import type { SupervisionRow } from './supervisions';
 import { throwValidationProblems } from './validationProblems';
 
@@ -31,7 +33,6 @@ import { throwValidationProblems } from './validationProblems';
 
 export const SALTS = [
   'event_id',
-  'request',
   'input',
   'principal',
   'action',
@@ -57,7 +58,7 @@ export const assertEvent = (
   args: Pick<Submission, 'supervision' | 'event'>
 ): void => {
   const { supervision, event } = args;
-  const kind = supervision.kind.content as Kind;
+  const kind = decidableKind(supervision.kind);
   const problems = eventProblems({ kind, ...event });
   if (problems.length === 0) return;
   throwValidationProblems({
@@ -91,7 +92,7 @@ export const assertAccepted = (
       `The config gives you no role that sends '${type}'.`
     );
   }
-  if (type === 'close' && (current.memory as Memory).open_action !== 0) {
+  if (type === CLOSE && (current.memory as Memory).open_action !== 0) {
     throw new DomainError(
       'SUPERVISION_INTERVENTION_OPEN',
       'An action is still open: confirm or settle it before closing.'
@@ -148,10 +149,12 @@ const stateOf = async (args: {
     created_at: current.createdAt.toISOString(),
     kind_digest: args.supervision.kind.digest,
     config: current.config as JsonObject,
-    config_digest: current.configDigest,
+    config_commitment: current.configDigest,
     generation: current.generation,
     head: current.head,
     memory: current.memory as Memory,
+    evaluated_at: current.lastEvaluatedAt.toISOString(),
+    closed: current.closedAt !== null,
     last_action,
     last_settle,
   };

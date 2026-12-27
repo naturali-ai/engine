@@ -1,5 +1,4 @@
 import {
-  digest,
   inputQueries,
   type InputQuery,
   type JsonObject,
@@ -10,9 +9,8 @@ import {
   step,
   type StepResult,
   type Supervision,
-  type SupervisionEvent,
-  validateConfig,
 } from 'src/index';
+import type { SupervisionEvent } from 'src/supervision/types';
 
 import { accepted, kindJson, RESTOCK_CONFIG } from './kinds';
 
@@ -29,7 +27,6 @@ const salt = (byte: number): Uint8Array => {
 
 export const SALTS = {
   event_id: salt(1),
-  request: salt(2),
   input: salt(3),
   principal: salt(4),
   action: salt(5),
@@ -40,17 +37,13 @@ export const start = (args: {
   kind: Kind;
   config: JsonObject;
 }): Supervision => {
-  const { memory, problems } = validateConfig(args);
-  expect(problems).toEqual([]);
-  if (!memory) throw new Error('the config was refused');
-  return openSupervision({
+  const { supervision } = openSupervision({
     ...args,
-    memory,
     supervision_id: 'sup_1',
-    kind_digest: digest(args.kind),
     config_salt: salt(9),
     created_at: OPENED,
   });
+  return supervision;
 };
 
 export const tick: SupervisionEvent = {
@@ -210,10 +203,10 @@ export const inState = (
  * Below the minimum at 10 s: the supervision orders, and waits for the
  * delivery.
  */
-export const ordered = (): Supervision => {
+export const ordered = (kind = restock): Supervision => {
   const result = run({
-    kind: restock,
-    supervision: opened(),
+    kind,
+    supervision: start({ kind, config: RESTOCK_CONFIG }),
     now: at(10),
     readings: [level(9, 2)],
   });

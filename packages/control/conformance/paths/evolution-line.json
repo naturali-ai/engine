@@ -1,9 +1,9 @@
 {
   "kind": {
-    "format": "kind/1",
+    "format": "kind/2",
     "key": "evolution-line",
     "version": 1,
-    "evaluator": "control/1",
+    "evaluator": "control/2",
     "config": {
       "type": "object",
       "additionalProperties": false,
@@ -152,7 +152,14 @@
         }
       }
     },
-    "statuses": ["OK", "WAIT", "READY", "REPAIR", "REDUCE", "REVIEW"],
+    "statuses": {
+      "OK": "answers",
+      "WAIT": "waits",
+      "READY": "answers",
+      "REPAIR": "answers",
+      "REDUCE": "answers",
+      "REVIEW": "calls"
+    },
     "reasons": {
       "idle": "No change is being judged",
       "judging": "The change waits for its evidence",
@@ -193,7 +200,7 @@
           }
         },
         "observer": "ci",
-        "after": "supervision_opened",
+        "since": "supervision_opened",
         "pick": "latest"
       },
       {
@@ -208,7 +215,7 @@
           }
         },
         "observer": "analyser",
-        "after": "supervision_opened",
+        "since": "supervision_opened",
         "pick": "latest"
       },
       {
@@ -220,7 +227,7 @@
           "name": "git.ref"
         },
         "observer": "reader",
-        "after": "supervision_opened",
+        "since": "supervision_opened",
         "pick": "latest"
       },
       {
@@ -232,7 +239,7 @@
           "name": "git.ref"
         },
         "observer": "reader",
-        "after": "last_action",
+        "since": "last_action",
         "pick": "latest"
       }
     ],
@@ -936,81 +943,79 @@
           }
         },
         "integrating": {
-          "confirm": {
-            "tick": [
-              {
-                "id": "integrated",
-                "when": {
-                  "and": [
-                    {
-                      "==": [
-                        {
-                          "var": "inputs.landed.status"
-                        },
-                        "ok"
-                      ]
-                    },
-                    {
-                      "==": [
-                        {
-                          "var": "inputs.landed.value.revision"
-                        },
-                        {
-                          "var": "memory.candidate"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                "status": "OK",
-                "reason": "integrated",
-                "to": "integrated"
+          "confirm": [
+            {
+              "id": "integrated",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.value.revision"
+                      },
+                      {
+                        "var": "memory.candidate"
+                      }
+                    ]
+                  }
+                ]
               },
-              {
-                "id": "diverged",
-                "when": {
-                  "and": [
-                    {
-                      "==": [
-                        {
-                          "var": "inputs.landed.status"
-                        },
-                        "ok"
-                      ]
-                    },
-                    {
-                      "!=": [
-                        {
-                          "var": "inputs.landed.value.revision"
-                        },
-                        {
-                          "if": [
-                            {
-                              "==": [
-                                {
-                                  "var": "memory.base"
-                                },
-                                ""
-                              ]
-                            },
-                            {
-                              "var": "config.base"
-                            },
-                            {
-                              "var": "memory.base"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                },
-                "status": "REVIEW",
-                "reason": "diverged",
-                "to": "review"
-              }
-            ]
-          },
+              "status": "OK",
+              "reason": "integrated",
+              "to": "integrated"
+            },
+            {
+              "id": "diverged",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "!=": [
+                      {
+                        "var": "inputs.landed.value.revision"
+                      },
+                      {
+                        "if": [
+                          {
+                            "==": [
+                              {
+                                "var": "memory.base"
+                              },
+                              ""
+                            ]
+                          },
+                          {
+                            "var": "config.base"
+                          },
+                          {
+                            "var": "memory.base"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "REVIEW",
+              "reason": "diverged",
+              "to": "review"
+            }
+          ],
           "timeout": {
             "after": {
               "var": "config.integrate_within"
@@ -1062,81 +1067,79 @@
           }
         },
         "review_integration": {
-          "confirm": {
-            "tick": [
-              {
-                "id": "integrated",
-                "when": {
-                  "and": [
-                    {
-                      "==": [
-                        {
-                          "var": "inputs.landed.status"
-                        },
-                        "ok"
-                      ]
-                    },
-                    {
-                      "==": [
-                        {
-                          "var": "inputs.landed.value.revision"
-                        },
-                        {
-                          "var": "memory.candidate"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                "status": "OK",
-                "reason": "integrated",
-                "to": "integrated"
+          "confirm": [
+            {
+              "id": "integrated",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.value.revision"
+                      },
+                      {
+                        "var": "memory.candidate"
+                      }
+                    ]
+                  }
+                ]
               },
-              {
-                "id": "diverged",
-                "when": {
-                  "and": [
-                    {
-                      "==": [
-                        {
-                          "var": "inputs.landed.status"
-                        },
-                        "ok"
-                      ]
-                    },
-                    {
-                      "!=": [
-                        {
-                          "var": "inputs.landed.value.revision"
-                        },
-                        {
-                          "if": [
-                            {
-                              "==": [
-                                {
-                                  "var": "memory.base"
-                                },
-                                ""
-                              ]
-                            },
-                            {
-                              "var": "config.base"
-                            },
-                            {
-                              "var": "memory.base"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                },
-                "status": "REVIEW",
-                "reason": "diverged",
-                "to": "review"
-              }
-            ]
-          },
+              "status": "OK",
+              "reason": "integrated",
+              "to": "integrated"
+            },
+            {
+              "id": "diverged",
+              "when": {
+                "and": [
+                  {
+                    "==": [
+                      {
+                        "var": "inputs.landed.status"
+                      },
+                      "ok"
+                    ]
+                  },
+                  {
+                    "!=": [
+                      {
+                        "var": "inputs.landed.value.revision"
+                      },
+                      {
+                        "if": [
+                          {
+                            "==": [
+                              {
+                                "var": "memory.base"
+                              },
+                              ""
+                            ]
+                          },
+                          {
+                            "var": "config.base"
+                          },
+                          {
+                            "var": "memory.base"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "status": "REVIEW",
+              "reason": "diverged",
+              "to": "review"
+            }
+          ],
           "on": {
             "tick": {
               "needs": [],
@@ -2534,6 +2537,15 @@
         }
       },
       {
+        "wait": 1
+      },
+      {
+        "clock": true,
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      },
+      {
         "observes": {
           "stream_id": "git",
           "name": "git.ref",
@@ -2542,21 +2554,6 @@
           },
           "ago": 0
         }
-      },
-      {
-        "wait": 1
-      },
-      {
-        "sends": {
-          "type": "check",
-          "input": {
-            "revision": "plain"
-          },
-          "by": "a"
-        },
-        "reason": "unconfirmed",
-        "state": "review_integration",
-        "pending": null
       },
       {
         "clock": true,
@@ -2737,6 +2734,15 @@
         }
       },
       {
+        "wait": 1
+      },
+      {
+        "clock": true,
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      },
+      {
         "observes": {
           "stream_id": "git",
           "name": "git.ref",
@@ -2745,21 +2751,6 @@
           },
           "ago": 0
         }
-      },
-      {
-        "wait": 1
-      },
-      {
-        "sends": {
-          "type": "check",
-          "input": {
-            "revision": "plain"
-          },
-          "by": "a"
-        },
-        "reason": "unconfirmed",
-        "state": "review_integration",
-        "pending": null
       },
       {
         "sends": {
@@ -3815,6 +3806,15 @@
         }
       },
       {
+        "wait": 1
+      },
+      {
+        "clock": true,
+        "reason": "unconfirmed",
+        "state": "review_integration",
+        "pending": null
+      },
+      {
         "observes": {
           "stream_id": "git",
           "name": "git.ref",
@@ -3823,21 +3823,6 @@
           },
           "ago": 0
         }
-      },
-      {
-        "wait": 1
-      },
-      {
-        "sends": {
-          "type": "check",
-          "input": {
-            "revision": "plain"
-          },
-          "by": "a"
-        },
-        "reason": "unconfirmed",
-        "state": "review_integration",
-        "pending": null
       },
       {
         "clock": true,

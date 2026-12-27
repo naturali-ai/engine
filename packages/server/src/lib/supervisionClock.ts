@@ -28,8 +28,12 @@ const GIVEN_UP_AFTER_MS = 60_000;
 /** Failures printed between two lines. `failed` counts them all. */
 const PRINTED_FAILURES = 10;
 
-/** What needs nobody: the next round finds it if it is still due. */
-const PASSES = ['SUPERVISION_BUSY', 'RESOURCE_NOT_FOUND'];
+/** What needs nobody here: it stays due, for the next round or a newer server. */
+const PASSES = [
+  'SUPERVISION_BUSY',
+  'SUPERVISION_KIND_UNSUPPORTED',
+  'RESOURCE_NOT_FOUND',
+];
 
 /** Half of the connections of the process, so requests keep the other half. */
 const wakeWorkers = (): number => {

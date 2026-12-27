@@ -48,25 +48,53 @@ const holds = (rows: { id: string }[] | undefined, rule: string | null) => {
   });
 };
 
+const handlerOf = ({ kind }: Golden, { record }: AuditEntry) => {
+  const { state_from } = record.decision;
+  const { type } = record.event;
+  const { on } = kind.machine.states[state_from];
+  return on[type] ?? kind.machine.default?.[type];
+};
+
+/** What stopped it, and what a failure had beside it. */
+const failureShown = (golden: Golden, entry: AuditEntry): string[] => {
+  const { decision, inputs } = entry.record;
+  const { status, reason, rule_id, wake_at } = decision;
+  const failed = handlerOf(golden, entry)?.rows.find(({ id }) => {
+    return status === 'CONTROL_INVALID' && id === rule_id;
+  });
+  return [
+    `${status} ${reason}`,
+    ...shownIn({
+      'a failure beside a reading that ends':
+        failed &&
+        inputs.some((input) => {
+          return input.status === 'ok' && input.deadline === wake_at;
+        }),
+      'a failure of two entries at once':
+        Object.keys(failed?.set ?? {}).length > 1,
+    }),
+  ];
+};
+
 /** By which way the generation was decided. */
-const wayShown = ({ kind }: Golden, { record }: AuditEntry): string[] => {
-  const { decision, event } = record;
+const wayShown = (golden: Golden, entry: AuditEntry): string[] => {
+  const { decision, event } = entry.record;
   const { status, reason, state_from, rule_id } = decision;
   if (['CLOSED', 'CONTROL_INVALID', 'HELD'].includes(status)) {
-    return [`${status} ${reason}`];
+    return failureShown(golden, entry);
   }
-  const { confirm, timeout, on } = kind.machine.states[state_from];
-  const handler = on[event.type] ?? kind.machine.default?.[event.type];
-  const settles = handler?.rows.filter(({ settle }) => {
-    return settle;
-  });
+  const { kind } = golden;
+  const { confirm, timeout } = kind.machine.states[state_from];
+  const handler = handlerOf(golden, entry);
   const isByNoRow = rule_id === null;
+  const isConfirmed = holds(confirm, rule_id);
   return shownIn({
     action: decision.action_commitment !== null,
-    confirm: holds(confirm?.[event.type], rule_id),
+    confirm: isConfirmed,
+    'confirm at the event of a person':
+      isConfirmed && kind.events[event.type].class !== 'clock',
     on_missing: isByNoRow && handler?.on_missing?.reason === reason,
-    refuse: holds(handler?.refuse, rule_id),
-    settle: holds(settles, rule_id),
+    settle: decision.effect === 'settles',
     timeout: isByNoRow && timeout?.reason === reason,
   });
 };
@@ -78,14 +106,14 @@ const inputsShown = (golden: Golden, { record }: AuditEntry): string[] => {
     return wayShown(golden, entry).includes('settle');
   });
   return record.inputs.flatMap(({ status, candidates }, index) => {
-    const { pick, causation, after } = kind.inputs[index];
+    const { pick, causation, since } = kind.inputs[index];
     if (status !== 'ok') return [`input ${status}`];
     const isMixed = candidates.some(({ withdrawn_by }) => {
       return withdrawn_by !== null;
     });
     return shownIn({
       'input ok': true,
-      [`after ${after}`]: after !== 'last_settle' || isSettled,
+      [`since ${since}`]: since !== 'last_settle' || isSettled,
       [`pick ${pick}`]: true,
       causation,
       'ok beside a withdrawn one': isMixed,
@@ -162,6 +190,8 @@ describe('the published supervisions', () => {
           ...readingsShown(entry),
           ...inputsShown(golden, entry),
           ...wayShown(golden, entry),
+          `meaning ${entry.record.decision.meaning}`,
+          `effect ${entry.record.decision.effect}`,
         ];
       });
     });
@@ -172,9 +202,9 @@ describe('the published supervisions', () => {
         'input ok',
         'input unreadable',
         'input withdrawn',
-        'after last_action',
-        'after last_settle',
-        'after supervision_opened',
+        'since last_action',
+        'since last_settle',
+        'since supervision_opened',
         'pick all',
         'pick latest',
         'causation',
@@ -189,10 +219,19 @@ describe('the published supervisions', () => {
         'CONTROL_INVALID memory_invalid',
         'CONTROL_INVALID memory_too_large',
         'HELD stopped',
+        'a failure beside a reading that ends',
+        'a failure of two entries at once',
+        'meaning answers',
+        'meaning calls',
+        'meaning waits',
+        'effect acts',
+        'effect confirms',
+        'effect keeps',
+        'effect settles',
         'action',
         'confirm',
+        'confirm at the event of a person',
         'on_missing',
-        'refuse',
         'settle',
         'timeout',
       ].sort()

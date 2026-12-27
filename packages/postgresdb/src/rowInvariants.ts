@@ -247,6 +247,19 @@ const SUPERVISION_NEXT = `
     END IF;
 
     decision := written->'decision';
+    -- expand-contract: 2026-12-27-supervision-record-settles-nullable
+    -- What a record of the previous release says beside its decision.
+    IF decision->'meaning' IS NULL THEN
+      decision := decision || jsonb_build_object(
+        'meaning', CASE
+          WHEN decision->>'status' = 'REVIEW' THEN 'calls'
+          WHEN decision->>'status' IN ('WAIT', 'HELD', 'CONTROL_INVALID')
+            THEN 'waits'
+          ELSE 'answers' END,
+        'effect', CASE WHEN content.settles THEN 'settles' END,
+        'action_until', content.action_until
+      );
+    END IF;
     status := decision->>'status';
     wake := decision->>'wake_at';
     it.generation := it.generation + 1;
@@ -263,16 +276,17 @@ const SUPERVISION_NEXT = `
     it.last_evaluated_at := at;
     IF decision->>'action_commitment' IS NOT NULL THEN
       it.last_action_generation := it.generation;
-      it.action_until := content.action_until;
+      it.action_until := (decision->>'action_until')::timestamptz;
     ELSIF moved THEN
       it.action_until := NULL;
     END IF;
-    IF status = 'REVIEW' THEN
+    IF decision->>'meaning' = 'calls' THEN
       it.review_generation := it.generation;
-    ELSIF moved OR status NOT IN ('WAIT', 'HELD', 'CONTROL_INVALID') THEN
+    ELSIF decision->>'meaning' = 'answers'
+        OR decision->>'state_from' <> decision->>'state_to' THEN
       it.review_generation := NULL;
     END IF;
-    IF content.settles THEN
+    IF decision->>'effect' = 'settles' THEN
       it.last_settle_generation := it.generation;
     END IF;
     IF written->'event'->>'type' = 'close' THEN

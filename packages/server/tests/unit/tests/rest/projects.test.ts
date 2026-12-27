@@ -1106,14 +1106,13 @@ describe('Projects', () => {
           event: { type: 'tick' },
           evaluated_at: now.toISOString(),
           seen: {},
-          decision: { status: 'WAIT' },
+          decision: { status: 'WAIT', meaning: 'waits' },
           prev: 'genesis',
           digest: 'one',
         },
         principal: {},
         memory: {},
         salts: {},
-        settles: false,
       });
       await db.SupervisionWatch.create({
         supervisionId: supervision.id,

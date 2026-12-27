@@ -12,4 +12,13 @@ export type PendingContraction = {
   shims: string[];
 };
 
-export const PENDING_CONTRACTIONS: PendingContraction[] = [];
+export const PENDING_CONTRACTIONS: PendingContraction[] = [
+  {
+    expand: '2026-12-27-supervision-record-settles-nullable',
+    oldShape: 'supervision_records.settles and .action_until',
+    shims: [
+      'packages/postgresdb/src/rowInvariants.ts',
+      'packages/postgresdb/tests/unit/tests/rowInvariants.test.ts',
+    ],
+  },
+];

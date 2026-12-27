@@ -185,7 +185,7 @@ describe('the explorer', () => {
     [
       'compared with a number',
       {
-        '/machine/states/proposed/on/approve/refuse/0/when': {
+        '/machine/states/proposed/on/approve/rows/0/when': {
           '==': [{ var: 'memory.proposal' }, 5],
         },
       },
@@ -240,7 +240,7 @@ describe('the explorer', () => {
     'takes no world that confuses a generation and a number: %s',
     (_, input) => {
       // The proposal is a generation, and the count is not.
-      const at = '/machine/states/proposed/on/approve/refuse/1/when';
+      const at = '/machine/states/proposed/on/approve/rows/1/when';
       const isMany = { '>': [{ var: 'event.input.count' }, 5] };
       const moves = () => {
         return [{ label: 'approves', sends: sent('approve', input, 'bia') }];
@@ -467,7 +467,7 @@ describe('the explorer', () => {
       const aged = {
         ...kind.inputs[0],
         name: 'aged',
-        after: 'supervision_opened',
+        since: 'supervision_opened',
       };
       const inputs = JSON.parse(JSON.stringify([since, aged]));
       walkBoth({ ...restock(), kind: { ...kind, inputs } }, seed);

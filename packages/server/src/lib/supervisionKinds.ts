@@ -1,4 +1,10 @@
-import { digest, type JsonObject, validateKind } from '@naturali/control';
+import {
+  digest,
+  EVALUATOR,
+  type JsonObject,
+  type Kind,
+  validateKind,
+} from '@naturali/control';
 import createDebug from 'debug';
 
 import { db } from '../db';
@@ -42,6 +48,16 @@ type MappedKind = ReturnType<typeof mapKind>;
 
 export const kindNotFound = (id: string) => {
   return notFound({ noun: 'Supervision kind', id });
+};
+
+/** The kind to decide by. Another version of the server decides the rest. */
+export const decidableKind = (row: KindRow): Kind => {
+  const kind = row.content as Kind;
+  if (kind.evaluator === EVALUATOR) return kind;
+  throw new DomainError(
+    'SUPERVISION_KIND_UNSUPPORTED',
+    `The kind '${row.key}@${row.version}' is of '${kind.evaluator}', and this server decides by '${EVALUATOR}'.`
+  );
 };
 
 export const getSupervisionKind = async (args: {

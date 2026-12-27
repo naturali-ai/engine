@@ -2,10 +2,10 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import {
   canonicalJson,
+  commit,
+  commitObservation,
   commitPrincipal,
-  digestObservation,
   type Observation,
-  requestDigest,
 } from '@naturali/control';
 import {
   generatePublicId,
@@ -69,12 +69,9 @@ const lockStream = async (args: Within): Promise<void> => {
 };
 
 const digestOf = (args: Write & { salt: Uint8Array }): string => {
-  return requestDigest({
-    principal: args.observer,
-    type: 'observation',
-    input: args.content,
-    salt: args.salt,
-  });
+  const { observer, content, salt } = args;
+  const value = { principal: observer, type: 'observation', input: content };
+  return commit({ value, salt });
 };
 
 /** What the key already recorded, or null. */
@@ -209,7 +206,7 @@ const insert = async (
       revision: content.revision,
       value: content.value,
       valueSalt: valueSalt.toString('hex'),
-      valueCommitment: digestObservation({
+      valueCommitment: commitObservation({
         body: {
           ...content,
           observation_id: publicId,
@@ -317,11 +314,14 @@ const attempt = (args: Write): Promise<Recorded> => {
 export const recordObservation = async (args: Write): Promise<Recorded> => {
   log('recordObservation: projectId=%d', args.projectId);
   try {
-    return await attempt(args);
+    return await attempt(args).catch((error) => {
+      // The key was taken meanwhile in another stream, which this one never locks.
+      if (!isUniqueViolationOf({ error, index: IDEMPOTENCY_INDEX }))
+        throw error;
+      return attempt(args);
+    });
   } catch (error) {
     if (isLockNotAvailable(error)) throw busy();
-    // The key was taken meanwhile in another stream, which this one never locks.
-    if (!isUniqueViolationOf({ error, index: IDEMPOTENCY_INDEX })) throw error;
-    return attempt(args);
+    throw error;
   }
 };

@@ -1,4 +1,4 @@
-import type { JsonValue } from 'src/index';
+import { digest } from 'src/index';
 
 import { explore } from '../explorer/explore';
 import type { Decide, Exploring, World } from '../explorer/model';
@@ -9,6 +9,7 @@ import {
   hastyRestock,
   restock,
   SHELF,
+  withRow,
 } from '../explorer/samples';
 import { anyCount, stockWorld } from '../explorer/stock';
 import { run, tick } from '../fixtures/supervision';
@@ -18,7 +19,10 @@ const deafToDeadlines: Decide = (args) => {
   if ((args.event ?? tick) === tick) return run(args);
   const kind = structuredClone(args.kind);
   for (const state of Object.values(kind.machine.states)) delete state.timeout;
-  return run({ ...args, kind });
+  const { kind_digest } = args.supervision;
+  const supervision = { ...args.supervision, kind_digest: digest(kind) };
+  const result = run({ ...args, kind, supervision });
+  return { ...result, supervision: { ...result.supervision, kind_digest } };
 };
 
 /** The core without one of the two changes that wake a supervision at once. */
@@ -34,10 +38,17 @@ const sleepingAfter = (change: 'memory' | 'state'): Decide => {
 
 const STATES = '/machine/states';
 
+/** The approvals that count for nothing: of another proposal, or repeated. */
+const TURNED_AWAY = edited(
+  'four-eyes',
+  {}
+).machine.states.proposed.on.approve.rows.slice(0, 3);
+
 /** The quorum is counted by people, and the clock acts on it. */
 const CLOCK_ACTS: Edit = {
   set: {
     [`${STATES}/proposed/on/approve/rows`]: [
+      ...TURNED_AWAY,
       {
         id: 'count',
         when: true,
@@ -91,14 +102,9 @@ const REVIEWING = [
   { id: 'in-review', when: true, status: 'WAIT', reason: 'in_review' },
 ];
 
-const refusing = (kept: number[]): Edit => {
-  const { refuse } = edited('four-eyes', {}).machine.states.proposed.on.approve;
-  const left = kept.map((index) => {
-    return refuse?.[index] ?? null;
-  });
-  return {
-    set: { [`${STATES}/proposed/on/approve/refuse`]: left as JsonValue },
-  };
+/** An approval is taken without the row that turns some away. */
+const taking = (id: string): Edit => {
+  return withRow({ kind: 'four-eyes', at: 'proposed/on/approve/rows', id });
 };
 
 /** A machine that goes round by itself. */
@@ -277,7 +283,7 @@ const inRules: Plant[] = [
   ],
   [
     'counts the approval of another proposal',
-    find(fourEyes(refusing([1, 2]))),
+    find(fourEyes(taking('stale'))),
     [
       'acts without two approvals',
       3,
@@ -286,12 +292,12 @@ const inRules: Plant[] = [
   ],
   [
     'counts the approval of who proposed',
-    find(fourEyes(refusing([0, 2]))),
+    find(fourEyes(taking('self'))),
     ['acts without two approvals', 3, 'bia approves it: approved -> executing'],
   ],
   [
     'counts one person twice',
-    find(fourEyes(refusing([0, 1]))),
+    find(fourEyes(taking('again'))),
     ['acts without two approvals', 3, 'bia approves it: approved -> executing'],
   ],
   [

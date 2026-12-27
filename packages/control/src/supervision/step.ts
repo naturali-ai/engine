@@ -1,57 +1,98 @@
-import { commit, genesis } from '../digest';
-import { isText, type JsonObject, type JsonValue, measureJson } from '../json';
-import { CLOSE } from '../kind/authorize';
-import { own } from '../kind/machine';
-import type { Kind } from '../kind/types';
+import { commit, digest, genesis, requireSalt } from '../digest';
+import {
+  isJsonObject,
+  isText,
+  type JsonObject,
+  type JsonValue,
+  measureJson,
+} from '../json';
+import { CLOSE, isEntitled } from '../kind/authorize';
+import { validateConfig } from '../kind/config';
+import { own, statusesOf } from '../kind/machine';
+import { EVALUATOR, type Kind } from '../kind/types';
+import { validateKind } from '../kind/validate';
 import { compileSchema, type Mismatch } from '../schema';
 import { requireTimes } from '../time';
-import { decide, type Decision } from './decide';
+import { decide, type Decision, dueAt } from './decide';
 import { DataFailure, FAILED } from './failure';
 import { type ResolvedInput, resolveInputs, scopeOfInputs } from './inputs';
-import { type Salts, type SupervisionRecord, writeRecord } from './record';
-import type { Observation, Seen, Supervision, SupervisionEvent } from './types';
+import {
+  afterRecord,
+  type Salts,
+  type SupervisionRecord,
+  writeRecord,
+} from './record';
+import { readRequest, type Request } from './shapes';
+import type { Supervision } from './types';
 import { wakeAt } from './wake';
 
 const MAX_INPUT_BYTES = 16 * 1024;
 
 const MAX_ID_LENGTH = 256;
 
-/** A new supervision, from the memory `validateConfig` answered. */
+/** Digesting takes longer than deciding, and a published kind never changes. */
+const digests = new WeakMap<Kind, string>();
+
+const digestOf = (kind: Kind): string => {
+  const known = digests.get(kind) ?? digest(kind);
+  digests.set(kind, known);
+  return known;
+};
+
+/**
+ * A new supervision. It throws for a kind or a config that `validateKind` or
+ * `validateConfig` refuses, so a step need not ask again.
+ */
 export const openSupervision = (args: {
   supervision_id: string;
-  kind: Kind;
-  kind_digest: string;
-  config: JsonObject;
+  kind: JsonValue;
+  config: JsonValue;
   config_salt: Uint8Array;
-  memory: JsonObject;
   created_at: string;
-}): Supervision => {
-  const { supervision_id, kind, kind_digest, config, created_at } = args;
+}): { kind: Kind; supervision: Supervision } => {
+  const { supervision_id, config, created_at } = args;
   requireTimes([created_at]);
-  const config_digest = commit({ value: config, salt: args.config_salt });
-  return {
+  const { kind, problems } = validateKind(args.kind);
+  if (!kind) {
+    const [{ at, message }] = problems;
+    throw new RangeError(`the kind: ${at} ${message}`);
+  }
+  const start = validateConfig({ kind, config });
+  if (!start.memory || !isJsonObject(config)) {
+    const { at, message } = { ...start.problems[0] };
+    throw new RangeError(`the config: ${at} ${message}`);
+  }
+  const kind_digest = digestOf(kind);
+  const config_commitment = commit({
+    value: config,
+    salt: args.config_salt,
+  });
+  const supervision = {
     supervision_id,
     created_at,
     kind_digest,
     config,
-    config_digest,
+    config_commitment,
     generation: 0,
     head: genesis({
       supervision_id,
       kind_digest,
-      control: kind.evaluator,
-      config_digest,
+      evaluator: kind.evaluator,
+      config_commitment,
       created_at,
     }),
     memory: {
-      ...args.memory,
+      ...start.memory,
       state: kind.machine.initial,
       entered_at: created_at,
       open_action: 0,
     },
+    evaluated_at: created_at,
+    closed: false,
     last_action: null,
     last_settle: null,
   };
+  return { kind, supervision };
 };
 
 const isEventId = (id: string): boolean => {
@@ -59,14 +100,18 @@ const isEventId = (id: string): boolean => {
 };
 
 const inputProblems = (schema: JsonObject, input: JsonValue): Mismatch[] => {
-  // The digest of the request holds the input one level down.
-  const size = measureJson([input]);
+  const size = measureJson(input);
   if ('error' in size) return [{ at: '', message: size.error }];
-  if (size.bytes - '[]'.length > MAX_INPUT_BYTES) {
+  if (size.bytes > MAX_INPUT_BYTES) {
     const message = `an input has at most ${MAX_INPUT_BYTES} bytes`;
     return [{ at: '', message }];
   }
   return compileSchema(schema)(input).mismatches;
+};
+
+const requireEvaluator = ({ evaluator }: Kind): void => {
+  if (evaluator === EVALUATOR) return;
+  throw new RangeError(`only ${EVALUATOR} is decided here`);
 };
 
 /** Why an event is no request to this kind, so it leaves no record. */
@@ -77,6 +122,7 @@ export const eventProblems = (args: {
   input: JsonValue;
 }): Mismatch[] => {
   const { kind, id, type, input } = args;
+  requireEvaluator(kind);
   const event = own(kind.events, type);
   if (id !== null && !isEventId(id)) {
     const message = `the id of an event is text of 1 to ${MAX_ID_LENGTH} characters`;
@@ -90,17 +136,9 @@ export const eventProblems = (args: {
   return [{ at: '', message: `"${type}" takes no input` }];
 };
 
-type StepArgs = {
+type StepArgs = Request & {
   kind: Kind;
   supervision: Supervision;
-  event: SupervisionEvent;
-  /**
-   * What the host found for each of `inputQueries`, by the name of the input.
-   */
-  candidates: Record<string, Observation[]>;
-  seen: Seen;
-  /** The active stop of the project. */
-  stop: { id: string } | null;
   now: string;
   salts: Salts;
 };
@@ -112,14 +150,34 @@ export type StepResult = {
   supervision: Supervision;
 };
 
-/** What the host checks before it asks. Skipping it is a defect of the host. */
 const requireRequest = (args: StepArgs): void => {
-  const { kind, supervision, event, candidates, seen, now } = args;
-  const [problem] = eventProblems({ kind, ...event });
+  const { event, candidates, seen, stop } = args;
+  const request = { event, candidates, seen, stop };
+  const [mismatch] = readRequest(request).mismatches;
+  const [problem] = mismatch
+    ? [mismatch]
+    : eventProblems({ ...args, ...event });
   if (problem) throw new RangeError(`${problem.at} ${problem.message}`.trim());
-  if (event.type === CLOSE && supervision.memory.open_action !== 0) {
-    throw new RangeError('a supervision with an open action cannot be closed');
+};
+
+/** Each is one the audit would refuse. */
+const requireTurn = (args: StepArgs): void => {
+  const { kind, supervision, event, now } = args;
+  const { config, memory, closed, evaluated_at, kind_digest } = supervision;
+  const isLoose = event.type === CLOSE && memory.open_action !== 0;
+  const refusals: [boolean, string][] = [
+    [digestOf(kind) !== kind_digest, 'the supervision is of another kind'],
+    [closed, 'the supervision is closed'],
+    [now < evaluated_at, 'the time is before the last decision'],
+    [!isEntitled({ kind, config, ...event }), 'the sender has no role for it'],
+    [isLoose, 'a supervision with an open action cannot be closed'],
+  ];
+  for (const [isRefused, message] of refusals) {
+    if (isRefused) throw new RangeError(message);
   }
+};
+
+const requireReadings = ({ candidates, seen }: StepArgs): void => {
   for (const [name, observations] of Object.entries(candidates)) {
     const streams = new Set(
       observations.map(({ stream_id }) => {
@@ -129,7 +187,10 @@ const requireRequest = (args: StepArgs): void => {
     if (streams.size < observations.length) {
       throw new RangeError(`the input "${name}" has two readings of a stream`);
     }
-    for (const { stream_id, stream_seq } of observations) {
+    for (const reading of observations) {
+      const { stream_id, stream_seq } = reading;
+      const { observed_at, recorded_at, valid_until } = reading;
+      requireTimes([observed_at, recorded_at, valid_until]);
       // `seen` may lack a stream: a host watches only so many.
       if (stream_seq > (own(seen, stream_id) ?? stream_seq)) {
         throw new RangeError(
@@ -138,15 +199,6 @@ const requireRequest = (args: StepArgs): void => {
       }
     }
   }
-  requireTimes([
-    now,
-    ...Object.values(candidates).flatMap((observations) => {
-      return observations.flatMap((observation) => {
-        const { observed_at, recorded_at, valid_until } = observation;
-        return [observed_at, recorded_at, valid_until];
-      });
-    }),
-  ]);
 };
 
 const closing = (supervision: Supervision): Decision => {
@@ -207,30 +259,25 @@ const evaluateEvent = (
  * host should have refused.
  */
 export const step = (args: StepArgs): StepResult => {
+  const { kind, supervision, now, salts } = args;
+  requireTimes([now]);
+  for (const salt of Object.values(salts)) requireSalt(salt);
   requireRequest(args);
-  const { supervision, now, seen } = args;
+  requireTurn(args);
+  requireReadings(args);
   const inputs = resolveInputs(args);
   const { decision, wake_at } = evaluateEvent({ ...args, inputs });
-  const { status, reason, rule_id, effect, action, memory } = decision;
+  const { action, memory, ...decided } = decision;
+  const meaning = statusesOf(kind)[decided.status];
+  const { config } = supervision;
+  const action_until = action && dueAt({ kind, config, memory });
   const record = writeRecord({
     ...args,
     inputs,
-    decision: { status, reason, rule_id, wake_at },
+    decision: { ...decided, meaning, action_until, wake_at },
     action,
     memory,
   });
-  const { generation } = record;
-  const anchor = { generation, evaluated_at: now, seen };
-  return {
-    record,
-    action,
-    supervision: {
-      ...supervision,
-      generation,
-      head: record.digest,
-      memory,
-      last_action: effect === 'acts' ? anchor : supervision.last_action,
-      last_settle: effect === 'settles' ? anchor : supervision.last_settle,
-    },
-  };
+  const after = afterRecord({ supervision, record, memory });
+  return { record, action, supervision: after };
 };

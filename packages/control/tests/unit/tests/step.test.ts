@@ -1,14 +1,16 @@
+import { genesis } from 'src/digest';
 import {
   commit,
   eventProblems,
-  genesis,
   type JsonObject,
   type JsonValue,
   type Observation,
-  recordDigest,
+  openSupervision,
   step,
   type Supervision,
 } from 'src/index';
+import { recordDigest } from 'src/supervision/record';
+import type { SupervisionEvent } from 'src/supervision/types';
 
 import {
   accepted,
@@ -26,6 +28,7 @@ import {
   opened,
   ordered,
   overdue,
+  reading,
   restock,
   run,
   SALTS,
@@ -33,6 +36,33 @@ import {
   start,
   tick,
 } from '../fixtures/supervision';
+
+/** One approval at 2 s orders the change, which has 60 s to be observed. */
+const executing = () => {
+  const kind = fourEyes;
+  let supervision = start({ kind, config: { ...FOUR_EYES_CONFIG, n: 1 } });
+  for (const [seconds, event] of [
+    [1, sent('propose', { change: 'a' }, 'ana')],
+    [2, sent('approve', { proposal: 1 }, 'bia')],
+  ] as const) {
+    const now = at(seconds);
+    supervision = run({ kind, supervision, now, event }).supervision;
+  }
+  const applied = reading({
+    recorded_at: at(3),
+    name: 'change.applied',
+    subject: 'repo:1',
+    causation: 'supervision:sup_1:2',
+  });
+  const decide = (args: {
+    now?: string;
+    event: SupervisionEvent;
+    readings: Observation[];
+  }) => {
+    return run({ now: at(62), ...args, kind, supervision });
+  };
+  return { decide, applied };
+};
 
 describe('the course of a supervision', () => {
   test('acts once below the minimum and opens the action', () => {
@@ -77,7 +107,36 @@ describe('the course of a supervision', () => {
       state_to: 'normal',
       rule_id: 'restocked',
     });
+    expect(late.record.decision.effect).toBe('confirms');
     expect(late.supervision.memory.open_action).toBe(0);
+  });
+
+  test('evidence with no action open confirms nothing', () => {
+    const supervision = inState(opened(), 'blind');
+    const readings = [level(5, 20)];
+    const back = run({ kind: restock, supervision, now: at(9), readings });
+    expect(back.record.decision).toMatchObject({
+      rule_id: 'back',
+      state_to: 'normal',
+      effect: 'keeps',
+    });
+  });
+
+  test('says until when the action may be done, and only where it decides one', () => {
+    const readings = [level(9, 2)];
+    const acted = run({
+      kind: restock,
+      supervision: opened(),
+      now: at(10),
+      readings,
+    });
+    expect(acted.record.decision.action_until).toBe(at(3610));
+    const { supervision } = acted;
+    const kept = run({ kind: restock, supervision, now: at(11), readings });
+    expect(kept.record.decision).toMatchObject({
+      effect: 'keeps',
+      action_until: null,
+    });
   });
 
   test('the deadline is exclusive, and beats staying on any event', () => {
@@ -97,31 +156,12 @@ describe('the course of a supervision', () => {
     }
   });
 
-  test('an outcome that names its own state leaves the deadline where it was', () => {
-    const awaiting = '/machine/states/ordered/on/tick/rows/0/to';
-    const kind = accepted(
-      change({ kind: 'restock', set: { [awaiting]: 'ordered' } })
-    );
-    const waited = run({
-      kind,
-      supervision: ordered(),
-      now: at(20),
-      readings: [level(15, 2, 2)],
-    });
-    expect(decided(waited).rule_id).toBe('awaiting');
-    expect(waited.supervision.memory).toEqual(ordered().memory);
-    const { supervision } = waited;
-    expect(decided(run({ kind, supervision, now: at(3610) })).reason).toBe(
-      'delivery_overdue'
-    );
-  });
-
   test('evidence that fails holds the supervision only until the deadline', () => {
     const kind = accepted(
       change({ kind: 'restock', remove: ['/inputs/0/max_age'] })
     );
     const readings = [{ ...level(15, 0, 2), value: { qty: 'two' } }];
-    const supervision = ordered();
+    const supervision = ordered(kind);
     const before = run({ kind, supervision, now: at(3609), readings });
     expect(decided(before)).toMatchObject({
       status: 'CONTROL_INVALID',
@@ -140,6 +180,95 @@ describe('the course of a supervision', () => {
       readings,
     });
     expect(settled.supervision.memory.open_action).toBe(0);
+  });
+
+  test.each<[string, SupervisionEvent]>([
+    ['the clock', tick],
+    ['a person', sent('propose', { change: 'b' }, 'ana')],
+    ['a person who changes nothing', sent('approve', { proposal: 9 }, 'bia')],
+  ])('past the deadline %s finds the same evidence', (_, event) => {
+    const { decide, applied } = executing();
+    const answer = { status: 'OK', reason: 'executed', state_to: 'idle' };
+    expect(decided(decide({ event, readings: [applied] }))).toMatchObject(
+      answer
+    );
+    expect(decided(decide({ event, readings: [] }))).toMatchObject({
+      status: 'REVIEW',
+      reason: 'effect_unconfirmed',
+      state_to: 'review',
+    });
+  });
+
+  test('before the deadline only the clock looks for evidence', () => {
+    const { decide, applied } = executing();
+    const early = { now: at(61), readings: [applied] };
+    const event = sent('propose', { change: 'b' }, 'ana');
+    expect(decided(decide({ ...early, event })).reason).toBe('already_open');
+    expect(decided(decide({ ...early, event: tick })).reason).toBe('executed');
+  });
+
+  test('evidence that a person finds late, and fails, hides no deadline', () => {
+    const kind = accepted(
+      change({ kind: 'restock', remove: ['/inputs/0/max_age'] })
+    );
+    const event = sent('settle', { outcome: 'done', note: 'x' }, 'r');
+    const readings = [{ ...level(15, 0, 2), value: { qty: 'two' } }];
+    const supervision = ordered(kind);
+    const answer = (now: string) => {
+      return decided(run({ kind, supervision, now, event, readings })).reason;
+    };
+    expect(answer(at(3609))).toBe('nothing_to_settle');
+    expect(answer(at(3610))).toBe('delivery_overdue');
+  });
+
+  test('an approval that expires calls until somebody answers', () => {
+    const kind = fourEyes;
+    const event = sent('propose', { change: 'a' }, 'ana');
+    const first = run({
+      kind,
+      supervision: start({ kind, config: FOUR_EYES_CONFIG }),
+      now: at(1),
+      event,
+    });
+    const expired = run({
+      kind,
+      supervision: first.supervision,
+      now: at(61),
+    });
+    expect(expired.record.decision).toMatchObject({
+      meaning: 'calls',
+      reason: 'approval_expired',
+    });
+    const answer = (answering: SupervisionEvent) => {
+      const { supervision } = expired;
+      const { decision } = run({
+        kind,
+        supervision,
+        now: at(99),
+        event: answering,
+      }).record;
+      return [decision.meaning, decision.reason, decision.state_to];
+    };
+    expect(answer(tick)).toEqual(['waits', 'in_review', 'expired']);
+    expect(answer(event)).toEqual(['waits', 'proposed', 'proposed']);
+    expect(answer(sent('settle', { outcome: 'cancelled' }, 'bia'))).toEqual([
+      'answers',
+      'dismissed',
+      'idle',
+    ]);
+  });
+
+  test('evidence ends a review that nobody answers', () => {
+    const { decide, applied } = executing();
+    const { supervision } = decide({ event: tick, readings: [] });
+    const late = run({
+      kind: fourEyes,
+      supervision,
+      now: at(500),
+      readings: [applied],
+    });
+    expect(decided(late).reason).toBe('executed');
+    expect(late.supervision.memory.open_action).toBe(0);
   });
 
   test('after a person settles, only a new count can order again', () => {
@@ -175,27 +304,7 @@ describe('the course of a supervision', () => {
     expect(decided(next(level(3700, 2, 8)))).toMatchObject(again);
   });
 
-  test('refuses only after what the handler needs is there', () => {
-    const when = { '>': [{ var: 'config.min' }, 0] };
-    const refuse = [{ id: 'held', when, reason: 'in_review' }];
-    const kind = accepted(
-      change({
-        kind: 'restock',
-        set: { '/machine/states/blind/on/tick/refuse': refuse },
-      })
-    );
-    const supervision = inState(
-      start({ kind, config: RESTOCK_CONFIG }),
-      'blind'
-    );
-    const decide = (readings: Observation[]) => {
-      return decided(run({ kind, supervision, now: at(10), readings }));
-    };
-    expect(decide([]).reason).toBe('no_reading');
-    expect(decide([level(9, 2)]).rule_id).toBe('held');
-  });
-
-  test('refuses before the rows, and counts distinct people', () => {
+  test('an approval goes by the first row that is true, and people are distinct', () => {
     const kind = fourEyes;
     const propose = (args: {
       supervision: Supervision;
@@ -544,11 +653,14 @@ describe('close', () => {
     });
     expect(result.record.decision).toEqual({
       status: 'CLOSED',
+      meaning: 'answers',
+      effect: 'keeps',
       reason: 'closed',
       state_from: 'normal',
       state_to: 'normal',
       rule_id: null,
       action_commitment: null,
+      action_until: null,
       wake_at: null,
     });
     expect(result.supervision.memory).toEqual(supervision.memory);
@@ -572,7 +684,7 @@ describe('the record', () => {
       kind: restock,
       supervision: opened(),
       now: at(10),
-      event: sent('settle', { outcome: 'done', note: 'secret' }, 'ana'),
+      event: sent('resolve', { note: 'secret' }, 'r'),
       readings: [level(9, 9)],
       seen: { stream_m: 1, stream_z: 4 },
     });
@@ -591,17 +703,16 @@ describe('the record', () => {
       'memory_commitment',
       'prev',
       'principal',
-      'request_digest',
       'seen',
       'stop',
       'supervision_id',
       'versions',
     ]);
     expect(event).toEqual({
-      id_commitment: commit({ value: 'settle-ana', salt: SALTS.event_id }),
-      type: 'settle',
+      id_commitment: commit({ value: 'resolve-r', salt: SALTS.event_id }),
+      type: 'resolve',
       input_commitment: commit({
-        value: { outcome: 'done', note: 'secret' },
+        value: { note: 'secret' },
         salt: SALTS.input,
       }),
       cause: null,
@@ -611,17 +722,17 @@ describe('the record', () => {
       commitment: commit({
         value: {
           type: 'user',
-          id: 'ana',
-          identity: 'user:ana',
+          id: 'r',
+          identity: 'user:r',
           acts_for: null,
         },
         salt: SALTS.principal,
       }),
     });
     expect(record.versions).toEqual({
-      control: 'control/1',
-      kind: { key: 'restock', version: 2, digest: supervision.kind_digest },
-      config_digest: supervision.config_digest,
+      evaluator: 'control/2',
+      kind: { key: 'restock', version: 1, digest: supervision.kind_digest },
+      config_commitment: supervision.config_commitment,
     });
     expect(record.memory_commitment).toBe(
       commit({ value: supervision.memory, salt: SALTS.memory })
@@ -630,19 +741,20 @@ describe('the record', () => {
       {
         observation_id: 'obs_1',
         stream_seq: 1,
-        value_commitment: 'sha256s:value',
+        commitment: 'sha256s:value',
         observer: { kind: 'service', commitment: 'sha256s:observer' },
         withdrawn_by: null,
       },
     ]);
     expect(record.seen).toEqual({ stream_m: 1, stream_z: 4 });
-    expect(JSON.stringify(record)).not.toMatch(/secret|ana|qty/);
+    expect(JSON.stringify(record)).not.toMatch(/secret|user:r|qty/);
   });
 
   test('commits to the action it decided', () => {
+    const kind = { ...restock, version: 7 };
     const { record, action } = run({
-      kind: { ...restock, version: 7 },
-      supervision: opened(),
+      kind,
+      supervision: start({ kind, config: RESTOCK_CONFIG }),
       now: at(10),
       readings: [level(9, 2)],
     });
@@ -652,13 +764,13 @@ describe('the record', () => {
     expect(record.versions.kind.version).toBe(7);
   });
 
-  test('a clock has no event id', () => {
+  test('a clock commits to no event id', () => {
     const { record } = run({
       kind: restock,
       supervision: opened(),
       now: at(1),
     });
-    expect(record.event).not.toHaveProperty('id_commitment');
+    expect(record.event.id_commitment).toBeNull();
   });
 
   test('follows the genesis, then the record before it', () => {
@@ -667,8 +779,8 @@ describe('the record', () => {
       genesis({
         supervision_id: supervision.supervision_id,
         kind_digest: supervision.kind_digest,
-        control: 'control/1',
-        config_digest: supervision.config_digest,
+        evaluator: 'control/2',
+        config_commitment: supervision.config_commitment,
         created_at: OPENED,
       })
     );
@@ -721,6 +833,13 @@ describe('what the host owes', () => {
     ).toHaveLength(problems);
   });
 
+  test('reads no event for a kind of another evaluator', () => {
+    const kind = Object.assign({}, restock, { evaluator: 'control/9' });
+    expect(() => {
+      return eventProblems({ kind, id: null, type: 'tick', input: null });
+    }).toThrow('only control/2');
+  });
+
   test('an input it accepted never makes the step throw', () => {
     const kind = accepted(
       change({
@@ -737,14 +856,14 @@ describe('what the host owes', () => {
     const problems = (input: JsonValue) => {
       return eventProblems({ kind, id: 'e', type: 'resolve', input });
     };
-    expect(problems(nested(63))).toEqual([]);
+    expect(problems(nested(64))).toEqual([]);
     run({
       kind,
       supervision,
       now: at(1),
-      event: sent('resolve', nested(63), 'r'),
+      event: sent('resolve', nested(64), 'r'),
     });
-    expect(problems(nested(64))).toHaveLength(1);
+    expect(problems(nested(65))).toHaveLength(1);
     const sized = (bytes: number) => {
       return { note: 'a'.repeat(bytes - '{"note":""}'.length) };
     };
@@ -781,6 +900,34 @@ describe('what the host owes', () => {
       { event: { ...tick, input: {} } },
       'no input',
     ],
+    ['a time before the last decision', { now: at(-1) }, 'before the last'],
+    [
+      'a sender with no role',
+      { event: sent('close', null, 'r') },
+      'has no role',
+    ],
+    [
+      'the event of a closed supervision',
+      { supervision: { ...opened(), closed: true } },
+      'closed',
+    ],
+    [
+      'the kind of another supervision',
+      { kind: { ...restock, version: 9 } },
+      'another kind',
+    ],
+    [
+      'a kind of another evaluator',
+      { kind: Object.assign({}, restock, { evaluator: 'control/9' }) },
+      'control/2',
+    ],
+    [
+      'a principal with a field of its own',
+      { event: { ...tick, principal: { ...tick.principal, ...{ note: 1 } } } },
+      '/event/principal/note',
+    ],
+    ['a place below zero', { seen: { stream_m: -1 } }, '/seen/stream_m'],
+    ['a stream with no first', { readings: [level(9, 9, 0)] }, 'must be >= 1'],
     [
       'an input over 16 KiB',
       { event: sent('resolve', { note: 'é'.repeat(9000) }, 'r') },
@@ -792,6 +939,37 @@ describe('what the host owes', () => {
         kind: restock,
         supervision: opened(),
         now: at(10),
+        ...edit,
+      });
+    }).toThrow(message);
+  });
+
+  test('throws for a salt that hides nothing', () => {
+    expect(() => {
+      return step({
+        kind: restock,
+        supervision: opened(),
+        event: tick,
+        candidates: {},
+        seen: {},
+        stop: null,
+        now: at(1),
+        salts: { ...SALTS, event_id: new Uint8Array(0) },
+      });
+    }).toThrow('a salt');
+  });
+
+  test.each<[string, JsonObject, string]>([
+    ['a kind', { kind: { ...restock, format: 'kind/1' } }, 'the kind: /format'],
+    ['a config', { config: {} }, 'the config: /'],
+  ])('opens nothing with %s that is refused', (_, edit, message) => {
+    expect(() => {
+      return openSupervision({
+        supervision_id: 'sup_1',
+        kind: restock,
+        config: RESTOCK_CONFIG,
+        config_salt: SALTS.input,
+        created_at: OPENED,
         ...edit,
       });
     }).toThrow(message);

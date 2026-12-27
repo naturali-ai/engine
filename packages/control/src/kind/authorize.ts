@@ -1,15 +1,10 @@
 import { isJsonObject, type JsonObject } from '../json';
-import { isPrincipal } from './config';
 import { own } from './machine';
-import type { Kind, PrincipalKind } from './types';
-
-/** Who sends the event, as the host's credential says and never the request. */
-export type Principal = { type: string; id: string; kind: PrincipalKind };
+import { hasRole, type Principal } from './roles';
+import { type Kind, PRINCIPAL_KINDS } from './types';
 
 /** The one event no kind declares: it ends the supervision. */
 export const CLOSE = 'close';
-
-const PRINCIPAL_KINDS = ['agent', 'human', 'service'];
 
 const rolesThatSend = (kind: Kind, type: string): string[] => {
   return Object.keys(kind.roles).filter((name) => {
@@ -19,41 +14,18 @@ const rolesThatSend = (kind: Kind, type: string): string[] => {
   });
 };
 
-/** Whether the config binds the role to this principal, of a kind it takes. */
-export const hasRole = (args: {
+type Sending = {
   kind: Kind;
   config: JsonObject;
-  role: string;
+  type: string;
   principal: Principal;
-}): boolean => {
-  const { kind, config, role, principal } = args;
-  const kinds = kind.roles[role].principal_kind;
-  if (kinds && !kinds.includes(principal.kind)) return false;
-  const bindings = own(config, 'roles');
-  const holders = isJsonObject(bindings) ? own(bindings, role) : undefined;
-  return (
-    Array.isArray(holders) &&
-    holders.some((holder) => {
-      return (
-        isPrincipal(holder) &&
-        isJsonObject(holder) &&
-        holder.type === principal.type &&
-        holder.id === principal.id
-      );
-    })
-  );
 };
 
 /**
  * Whether a principal may send an event to a supervision. The clock is
  * nobody's: the host sends it without asking.
  */
-export const authorize = (args: {
-  kind: Kind;
-  config: JsonObject;
-  type: string;
-  principal: Principal;
-}): 'allowed' | 'forbidden' => {
+export const authorize = (args: Sending): 'allowed' | 'forbidden' => {
   const { kind, config, type, principal } = args;
   if (!isJsonObject(principal) || !PRINCIPAL_KINDS.includes(principal.kind)) {
     return 'forbidden';
@@ -62,4 +34,10 @@ export const authorize = (args: {
     return hasRole({ kind, config, role, principal });
   });
   return allowed ? 'allowed' : 'forbidden';
+};
+
+/** Whether a decision may come of it: of the clock, or of who has the role. */
+export const isEntitled = (args: Sending): boolean => {
+  const isClock = own(args.kind.events, args.type)?.class === 'clock';
+  return isClock || authorize(args) === 'allowed';
 };

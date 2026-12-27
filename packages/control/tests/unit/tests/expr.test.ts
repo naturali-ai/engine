@@ -1,17 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { checkExpression, type PathShape } from 'src/expr/check';
 import { OPERATORS } from 'src/expr/operators';
 import {
   canonicalJson,
   CanonicalJsonError,
-  checkExpression,
   evaluate,
   ExpressionError,
   type JsonObject,
   type JsonValue,
   MAX_LIST_ITEMS,
-  type PathShape,
 } from 'src/index';
 
 type Vector = {

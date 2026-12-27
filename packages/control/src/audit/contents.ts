@@ -45,13 +45,11 @@ const whoMatches = (
 };
 
 const eventMatches = ({ record, content, salts }: AuditEntry): Match[] => {
-  const { event, request_digest, decision } = record;
+  const { event, decision } = record;
   const { principal, input } = content;
-  const { type } = event;
-  const isWhole = principal !== undefined && input !== undefined;
   return [
     matchOfOptional({
-      commitment: event.id_commitment ?? null,
+      commitment: event.id_commitment,
       value: content.event_id,
       salt: salts.event_id,
     }),
@@ -61,11 +59,6 @@ const eventMatches = ({ record, content, salts }: AuditEntry): Match[] => {
       salt: salts.input,
     }),
     ...whoMatches(record.principal, principal, salts.principal),
-    matchOf({
-      commitment: request_digest,
-      value: isWhole ? { principal, type, input } : undefined,
-      salt: salts.request,
-    }),
     matchOfOptional({
       commitment: decision.action_commitment,
       value: content.action,
@@ -86,7 +79,7 @@ const bodyMatches = (
     body.observation_id === candidate.observation_id &&
     body.stream_seq === candidate.stream_seq;
   return [
-    matchOf({ commitment: candidate.value_commitment, value: body, salt }),
+    matchOf({ commitment: candidate.commitment, value: body, salt }),
     isPlaced ? 'same' : 'differs',
   ];
 };

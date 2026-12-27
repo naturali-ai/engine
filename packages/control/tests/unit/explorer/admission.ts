@@ -1,4 +1,5 @@
-import type { Memory, StepResult, SupervisionEvent } from 'src/index';
+import type { Memory, StepResult } from 'src/index';
+import type { SupervisionEvent } from 'src/supervision/types';
 
 import { bind } from '../fixtures/kinds';
 import { sent } from '../fixtures/supervision';

@@ -1185,6 +1185,11 @@ export const ERROR_CODES = {
     description:
       'The supervision has an open action, so it cannot be closed. Nothing was recorded.',
   },
+  SUPERVISION_KIND_UNSUPPORTED: {
+    httpStatus: 409,
+    description:
+      'The `evaluator` of the kind is not the one this server decides by. Nothing was recorded.',
+  },
   SUPERVISION_READERS_EXCEEDED: {
     httpStatus: 422,
     description:

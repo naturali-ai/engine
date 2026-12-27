@@ -14,6 +14,8 @@ export const SUPERVISION_RESOLUTIONS: Record<string, string> = {
   SUPERVISION_EVENT_REUSED: 'Send a new event under an `id` of its own.',
   SUPERVISION_INTERVENTION_OPEN:
     'Wait for the action to be confirmed, or settle it, and close the supervision then.',
+  SUPERVISION_KIND_UNSUPPORTED:
+    'Publish the kind under another `key`, by the `evaluator` of this server, with {{POST /supervision-kinds}}, and supervise the subject by it.',
   SUPERVISION_READERS_EXCEEDED:
     'Close supervisions that no longer matter, or observe a narrower `subject`.',
   SUPERVISION_ROLE_FORBIDDEN:

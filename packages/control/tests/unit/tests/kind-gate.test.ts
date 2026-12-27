@@ -151,7 +151,7 @@ describe('a change enters by the gate', () => {
         'a better one, then a poorer',
         {
           remove: [`${STATES}/review_merge/on/settle`],
-          set: { [`${STATES}/review_merge/confirm/tick`]: [] },
+          set: { [`${STATES}/review_merge/confirm`]: [] },
         },
         'has no way back',
       ],

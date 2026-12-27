@@ -1,6 +1,11 @@
 import type { JsonObject, JsonValue } from '../json';
 
-export type PrincipalKind = 'agent' | 'human' | 'service';
+/** The rules that admit a kind and decide by it. */
+export const EVALUATOR = 'control/2';
+
+export const PRINCIPAL_KINDS = ['agent', 'human', 'service'] as const;
+
+export type PrincipalKind = (typeof PRINCIPAL_KINDS)[number];
 
 export type Role = {
   class: 'actor' | 'executor' | 'observer' | 'provisioner';
@@ -12,11 +17,20 @@ export type KindInput = {
   name: string;
   observation: { subject: JsonValue; name: string; revision?: JsonValue };
   observer: string;
-  after: 'last_action' | 'last_settle' | 'supervision_opened';
+  since: 'last_action' | 'last_settle' | 'supervision_opened';
   causation?: true;
   max_age?: number;
   pick: 'all' | 'latest';
 };
+
+/**
+ * What a status says to who follows: it waits, and keeps an earlier call; it
+ * calls a person; or it answers, and an earlier call ends.
+ */
+export type Meaning = 'answers' | 'calls' | 'waits';
+
+/** What a decision does to the open action. */
+export type Effect = 'acts' | 'confirms' | 'keeps' | 'settles';
 
 export type Outcome = { status: string; reason: string; to?: string };
 
@@ -35,29 +49,28 @@ export type Row = Outcome & {
 export type Handler = {
   needs?: string[];
   on_missing?: Outcome;
-  refuse?: { id: string; when: JsonValue; reason: string }[];
   rows: Row[];
 };
 
 export type State = {
-  confirm?: Record<string, Confirm[]>;
+  confirm?: Confirm[];
   timeout?: Exit & { after: JsonValue };
   on: Record<string, Handler>;
 };
 
 /**
- * The rule of a supervision, as data: a state machine in the format `kind/1`.
+ * The rule of a supervision, as data: a state machine in the format `kind/2`.
  */
 export type Kind = {
-  format: 'kind/1';
+  format: 'kind/2';
   key: string;
   version: number;
-  evaluator: 'control/1';
+  evaluator: typeof EVALUATOR;
   config: JsonObject;
   config_invariants?: JsonValue[];
   roles: Record<string, Role>;
   events: Record<string, { class: 'actor' | 'clock'; input?: JsonObject }>;
-  statuses: string[];
+  statuses: Record<string, Meaning>;
   reasons: Record<string, string>;
   inputs: KindInput[];
   memory: {
@@ -70,7 +83,6 @@ export type Kind = {
     states: Record<string, State>;
     default?: Record<string, Handler>;
   };
-  x?: JsonValue;
 };
 
 /** The state, when the supervision entered it, and the open action or 0. */

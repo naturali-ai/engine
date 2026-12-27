@@ -15,7 +15,7 @@ export type ObservationBody = Omit<
 };
 
 /** The `value_commitment` of an observation. */
-export const digestObservation = (args: {
+export const commitObservation = (args: {
   body: ObservationBody;
   salt: Uint8Array;
 }): string => {

@@ -3,8 +3,8 @@ import type {
   Observation,
   StepResult,
   Supervision,
-  SupervisionEvent,
 } from 'src/index';
+import type { SupervisionEvent } from 'src/supervision/types';
 
 import { accepted, bind, kindJson } from '../fixtures/kinds';
 import {

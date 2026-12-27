@@ -80,7 +80,7 @@ export const FOUR_EYES_CONFIG = {
   confirm_within: 60,
   roles: {
     proposer: bind('ana'),
-    approver: [...bind('ana'), ...bind('bia')],
+    approver: [...bind('ana'), ...bind('bia'), ...bind('caio')],
     executor: bind('x', 'agent'),
     meter: bind('m', 'service'),
     provisioner: bind('p'),

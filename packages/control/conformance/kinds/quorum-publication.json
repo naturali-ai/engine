@@ -1,8 +1,8 @@
 {
-  "format": "kind/1",
+  "format": "kind/2",
   "key": "quorum-publication",
   "version": 1,
-  "evaluator": "control/1",
+  "evaluator": "control/2",
   "config": {
     "type": "object",
     "additionalProperties": false,
@@ -165,7 +165,13 @@
       }
     }
   },
-  "statuses": ["OK", "WAIT", "ACT", "REVISE", "REVIEW"],
+  "statuses": {
+    "OK": "answers",
+    "WAIT": "waits",
+    "ACT": "answers",
+    "REVISE": "answers",
+    "REVIEW": "calls"
+  },
   "reasons": {
     "idle": "What is published still has its sources",
     "weighing": "The proposal waits for its sources",
@@ -200,7 +206,7 @@
         "name": "fact.value"
       },
       "observer": "source",
-      "after": "supervision_opened",
+      "since": "supervision_opened",
       "pick": "all"
     },
     {
@@ -212,7 +218,7 @@
         "name": "catalog.value"
       },
       "observer": "reader",
-      "after": "last_action",
+      "since": "last_action",
       "causation": true,
       "pick": "latest"
     }
@@ -648,38 +654,36 @@
         }
       },
       "publishing": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "published",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.catalog.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.catalog.value.text"
-                      },
-                      {
-                        "var": "memory.candidate"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "published",
-              "to": "published"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "published",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.catalog.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "==": [
+                    {
+                      "var": "inputs.catalog.value.text"
+                    },
+                    {
+                      "var": "memory.candidate"
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "published",
+            "to": "published"
+          }
+        ],
         "timeout": {
           "after": {
             "var": "config.publish_within"
@@ -725,38 +729,36 @@
         }
       },
       "review_publication": {
-        "confirm": {
-          "tick": [
-            {
-              "id": "published",
-              "when": {
-                "and": [
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.catalog.status"
-                      },
-                      "ok"
-                    ]
-                  },
-                  {
-                    "==": [
-                      {
-                        "var": "inputs.catalog.value.text"
-                      },
-                      {
-                        "var": "memory.candidate"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "status": "OK",
-              "reason": "published",
-              "to": "published"
-            }
-          ]
-        },
+        "confirm": [
+          {
+            "id": "published",
+            "when": {
+              "and": [
+                {
+                  "==": [
+                    {
+                      "var": "inputs.catalog.status"
+                    },
+                    "ok"
+                  ]
+                },
+                {
+                  "==": [
+                    {
+                      "var": "inputs.catalog.value.text"
+                    },
+                    {
+                      "var": "memory.candidate"
+                    }
+                  ]
+                }
+              ]
+            },
+            "status": "OK",
+            "reason": "published",
+            "to": "published"
+          }
+        ],
         "on": {
           "tick": {
             "needs": [],

@@ -1,4 +1,3 @@
-import type { JsonObject } from '@naturali/control';
 import { db } from 'src/db';
 import { readStop } from 'src/lib/actionStops';
 import { lockActions } from 'src/lib/projectHold';
@@ -16,20 +15,6 @@ import {
   wake,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
-
-/** `restock`, whose subject its memory decides, so that no reading wakes it. */
-const unwatched = (): JsonObject => {
-  const kind = conformanceKind('restock') as JsonObject & {
-    inputs: { observation: JsonObject }[];
-  };
-  const [input] = kind.inputs;
-  const config = { var: 'config.subject' };
-  const subject = {
-    if: [{ '==': [{ var: 'memory.state' }, 'normal'] }, config, config],
-  };
-  const observation = { ...input.observation, subject };
-  return { ...kind, key: 'unwatched', inputs: [{ ...input, observation }] };
-};
 
 const LOW = 1;
 const ENOUGH = 15;
@@ -83,12 +68,12 @@ describe('what holds the actions of a project', () => {
   };
 
   /** A supervision that already decided once, by `qty`. */
-  const restock = async (qty: number, key = 'restock') => {
+  const restock = async (qty: number) => {
     seq += 1;
     const id = String(decodeJwtClaims(adminToken).publicId);
     const { id: supervision, subject } = await post('/supervisions', {
       project_id: projectId,
-      kind: { key, version: 2 },
+      kind: { key: 'restock', version: 1 },
       config: restockConfig({
         subject: `held:${seq}`,
         person: { type: 'user', id },
@@ -273,7 +258,6 @@ describe('what holds the actions of a project', () => {
     for (const content of [
       conformanceKind('restock'),
       conformanceKind('four-eyes'),
-      unwatched(),
     ]) {
       await post('/supervision-kinds', { project_id: projectId, content });
     }
@@ -543,13 +527,5 @@ describe('what holds the actions of a project', () => {
         .sort()
     );
     await quiet();
-  });
-
-  test('a subject the config does not fix is read, and its place recorded', async () => {
-    const { id } = await restock(ENOUGH, 'unwatched');
-    const { decision, seen, inputs } = await lastOf(id);
-    expect(decision).toMatchObject({ reason: 'level_ok' });
-    expect(Object.keys(seen)).toHaveLength(1);
-    expect(inputs[0].chosen).toHaveLength(1);
   });
 });

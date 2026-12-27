@@ -1,12 +1,7 @@
 export { audit, type AuditVerdict } from './audit/audit';
 export type { AuditEntry, AuditHeader, StoredObservation } from './audit/entry';
-export { commit, digest, genesis, requestDigest } from './digest';
-export {
-  checkExpression,
-  type ExpressionProblem,
-  type PathShape,
-} from './expr/check';
-export { ExpressionError, type ExpressionErrorReason } from './expr/error';
+export { commit, digest } from './digest';
+export { ExpressionError } from './expr/error';
 export { evaluate } from './expr/evaluate';
 export { MAX_LIST_ITEMS } from './expr/operators';
 export {
@@ -15,24 +10,15 @@ export {
   type JsonObject,
   type JsonValue,
 } from './json';
-export { authorize, type Principal } from './kind/authorize';
+export { authorize, CLOSE } from './kind/authorize';
 export { clockOf } from './kind/clock';
-export { type ConfigProblem, validateConfig } from './kind/config';
-export type { KindProblem } from './kind/problem';
-export type { Kind } from './kind/types';
+export { validateConfig } from './kind/config';
+export { overlappingRoles, type Principal } from './kind/roles';
+export { EVALUATOR, type Kind } from './kind/types';
 export { validateKind } from './kind/validate';
-export {
-  commitPrincipal,
-  digestObservation,
-  type ObservationBody,
-} from './supervision/commitments';
-export { dueAt } from './supervision/decide';
+export { commitObservation, commitPrincipal } from './supervision/commitments';
 export { inputQueries, type InputQuery } from './supervision/inputs';
-export {
-  recordDigest,
-  type Salts,
-  type SupervisionRecord,
-} from './supervision/record';
+export type { Salts, SupervisionRecord } from './supervision/record';
 export {
   eventProblems,
   openSupervision,
@@ -45,5 +31,4 @@ export type {
   Seen,
   Sender,
   Supervision,
-  SupervisionEvent,
 } from './supervision/types';

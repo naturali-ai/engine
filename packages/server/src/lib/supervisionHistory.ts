@@ -77,7 +77,7 @@ export const listRecords = async (args: {
 
 const headerOf = (supervision: SupervisionRow): AuditHeader => {
   return {
-    format: 'supervision/1',
+    format: 'supervision/2',
     supervision_id: supervision.publicId,
     created_at: supervision.createdAt.toISOString(),
     kind: supervision.kind.content as Kind,
@@ -148,7 +148,7 @@ const hasItsHeader = (supervision: SupervisionRow): boolean => {
   );
 };
 
-/** By the rules of this version, which may be stricter than those it began by. */
+/** By the rules of this version, which may be of another evaluator. */
 const isAdmitted = (supervision: SupervisionRow): boolean => {
   const { kind } = validateKind(supervision.kind.content as JsonValue);
   if (!kind) return false;
@@ -160,14 +160,11 @@ const isAdmitted = (supervision: SupervisionRow): boolean => {
 const givenOf = (supervision: SupervisionRow): JsonObject => {
   const kind = supervision.kind.content as Kind;
   const config = supervision.config as JsonObject;
-  const { memory } = validateConfig({ kind, config });
-  const opened = openSupervision({
+  const { supervision: opened } = openSupervision({
     supervision_id: supervision.publicId,
     kind,
-    kind_digest: supervision.kind.digest,
     config,
     config_salt: Buffer.from(supervision.configSalt, 'hex'),
-    memory: memory!,
     created_at: supervision.createdAt.toISOString(),
   });
   return {

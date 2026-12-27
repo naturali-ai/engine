@@ -1,6 +1,12 @@
-import type { JsonObject, StepResult, SupervisionEvent } from 'src/index';
+import {
+  digest,
+  type JsonObject,
+  type StepResult,
+  validateConfig,
+} from 'src/index';
+import type { SupervisionEvent } from 'src/supervision/types';
 
-import { start, tick } from '../fixtures/supervision';
+import { tick } from '../fixtures/supervision';
 import { age, canonicalOf } from './canonical';
 import { type Edge, firstRestless, firstStuck } from './graph';
 import {
@@ -48,8 +54,8 @@ const faultOf = <W>(args: {
   if (state.supervision.memory.open_action !== 0)
     return 'acts with an action open';
   // What follows an action is no evidence for one.
-  const isBlind = exploring.kind.inputs.some(({ after }, index) => {
-    return after !== 'last_action' && inputs[index].status !== 'ok';
+  const isBlind = exploring.kind.inputs.some(({ since }, index) => {
+    return since !== 'last_action' && inputs[index].status !== 'ok';
   });
   return isBlind && event === tick ? 'acts without evidence' : null;
 };
@@ -178,15 +184,24 @@ export const nextOf = <W>(
 
 const LONG_AGO = '2000-01-01T00:00:00.000Z';
 
+/** Opened by hand: a planted defect may be one that the core never opens. */
 export const opening = <W>({ kind, config, world }: Exploring<W>): State<W> => {
-  const { config: _, ...supervision } = start({ kind, config });
+  const { memory, problems } = validateConfig({ kind, config });
+  if (!memory) throw new Error(`the config: ${problems[0]?.message}`);
+  const { initial: state } = kind.machine;
   return {
     supervision: {
-      ...supervision,
+      supervision_id: 'sup_1',
+      kind_digest: digest(kind),
+      config_commitment: '',
       head: '',
       generation: FIRST_GENERATION,
       created_at: LONG_AGO,
-      memory: { ...supervision.memory, entered_at: NOW },
+      evaluated_at: LONG_AGO,
+      closed: false,
+      memory: { ...memory, state, entered_at: NOW, open_action: 0 },
+      last_action: null,
+      last_settle: null,
     },
     readings: [],
     pending: null,

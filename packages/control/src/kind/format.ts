@@ -2,7 +2,7 @@ import type { JsonObject } from '../json';
 import { compileSchema } from '../schema';
 import { MAX_SECONDS } from '../time';
 import type { KindProblem } from './problem';
-import type { Kind } from './types';
+import { EVALUATOR, type Kind, PRINCIPAL_KINDS } from './types';
 
 const NAME = '^[A-Za-z][A-Za-z0-9_-]{0,63}$';
 
@@ -49,6 +49,8 @@ const listOf = (args: { of: JsonObject; max: number }): JsonObject => {
 };
 
 const EXPRESSIONS = mapOf({ of: ANY, max: 256 });
+
+const MEANING = { type: 'string', enum: ['answers', 'calls', 'waits'] };
 
 const OUTCOME = { status: NAMED, reason: NAMED, to: NAMED };
 
@@ -123,8 +125,8 @@ const ROLE = {
       events: { ...listOf({ of: NAMED, max: 64 }), uniqueItems: true },
       principal_kind: {
         ...listOf({
-          of: { type: 'string', enum: ['agent', 'human', 'service'] },
-          max: 3,
+          of: { type: 'string', enum: [...PRINCIPAL_KINDS] },
+          max: PRINCIPAL_KINDS.length,
         }),
         minItems: 1,
         uniqueItems: true,
@@ -133,7 +135,11 @@ const ROLE = {
   }),
   if: { properties: { class: { const: 'actor' } } },
   then: { required: ['events'], properties: { events: { minItems: 1 } } },
-  else: { properties: { events: false } },
+  else: {
+    properties: { events: false },
+    if: { properties: { class: { const: 'executor' } } },
+    then: { properties: { principal_kind: false } },
+  },
 };
 
 /** The host sends a clock, and always with no input. */
@@ -147,7 +153,7 @@ const EVENT = {
 };
 
 const INPUT = record({
-  required: ['name', 'observation', 'observer', 'after', 'pick'],
+  required: ['name', 'observation', 'observer', 'since', 'pick'],
   properties: {
     name: NAMED,
     observation: record({
@@ -159,7 +165,7 @@ const INPUT = record({
       },
     }),
     observer: NAMED,
-    after: { enum: ['last_action', 'last_settle', 'supervision_opened'] },
+    since: { enum: ['last_action', 'last_settle', 'supervision_opened'] },
     causation: { const: true },
     max_age: { type: 'integer', minimum: 1, maximum: MAX_SECONDS },
     pick: { enum: ['all', 'latest'] },
@@ -173,13 +179,6 @@ const HANDLER = record({
     on_missing: record({
       required: ['status', 'reason'],
       properties: OUTCOME,
-    }),
-    refuse: listOf({
-      of: record({
-        required: ['id', 'when', 'reason'],
-        properties: { id: ID, when: ANY, reason: NAMED },
-      }),
-      max: 128,
     }),
     rows: {
       ...listOf({
@@ -205,12 +204,9 @@ const HANDLER = record({
 const STATE = record({
   required: ['on'],
   properties: {
-    confirm: mapOf({
-      of: listOf({
-        of: record({ required: Object.keys(ROW), properties: ROW }),
-        max: 128,
-      }),
-      max: 64,
+    confirm: listOf({
+      of: record({ required: Object.keys(ROW), properties: ROW }),
+      max: 128,
     }),
     timeout: record({
       required: ['after', 'status', 'reason', 'to'],
@@ -237,19 +233,19 @@ const KIND: JsonObject = {
       'machine',
     ],
     properties: {
-      format: { const: 'kind/1' },
+      format: { const: 'kind/2' },
       key: ID,
       version: {
         type: 'integer',
         minimum: 1,
         maximum: MAX_VERSION,
       },
-      evaluator: { const: 'control/1' },
+      evaluator: { const: EVALUATOR },
       config: CONFIG_SCHEMA,
       config_invariants: listOf({ of: ANY, max: 128 }),
       roles: mapOf({ of: ROLE, max: 64 }),
       events: mapOf({ of: EVENT, max: 64 }),
-      statuses: { ...listOf({ of: NAMED, max: 64 }), uniqueItems: true },
+      statuses: mapOf({ of: MEANING, max: 64 }),
       reasons: mapOf({ of: TEXT, max: 1024 }),
       inputs: listOf({ of: INPUT, max: 32 }),
       memory: record({
@@ -268,7 +264,6 @@ const KIND: JsonObject = {
           default: mapOf({ of: HANDLER, max: 64 }),
         },
       }),
-      x: ANY,
     },
   }),
   $defs: {
@@ -279,7 +274,7 @@ const KIND: JsonObject = {
 const readKind = compileSchema<Kind>(KIND);
 
 /**
- * The kind as its format reads it, or the first place where it is not `kind/1`.
+ * The kind as its format reads it, or the first place where it is not `kind/2`.
  */
 export const readFormat = (
   value: unknown

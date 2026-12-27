@@ -1,4 +1,5 @@
 import {
+  digest,
   inputQueries,
   type JsonValue,
   type Observation,
@@ -65,10 +66,10 @@ describe('inputs', () => {
         '/machine/states/normal/on/tick/rows/0/when': QUORUM,
         '/machine/states/normal/on/tick/rows/0/action': { order_up_to: 1 },
         '/machine/states/blind/on/tick/rows/0/action': { order_up_to: 1 },
-        '/machine/states/ordered/confirm/tick/0/when': QUORUM,
-        '/machine/states/review_overdue/confirm/tick/0/when': QUORUM,
-        '/machine/states/review_silent/confirm/tick/0/when': QUORUM,
-        '/machine/states/blind/confirm/tick/0/when': { '==': [1, 2] },
+        '/machine/states/ordered/confirm/0/when': QUORUM,
+        '/machine/states/review_overdue/confirm/0/when': QUORUM,
+        '/machine/states/review_silent/confirm/0/when': QUORUM,
+        '/machine/states/blind/confirm/0/when': { '==': [1, 2] },
       },
     })
   );
@@ -224,6 +225,12 @@ describe('inputs', () => {
         set: {
           '/inputs/0/observation/revision': { var: 'event.principal.id' },
         },
+        // A confirm reads nothing the sender chooses.
+        remove: ['blind', 'ordered', 'review_overdue', 'review_silent'].map(
+          (state) => {
+            return `/machine/states/${state}/confirm`;
+          }
+        ),
       })
     );
     const supervision = start({ kind, config: RESTOCK_CONFIG });
@@ -448,10 +455,10 @@ describe('inputs', () => {
   });
 
   test('a stream the action did not see counts only from its time', () => {
-    const supervision = ordered();
     const kind = accepted(
-      change({ kind: 'restock', set: { '/inputs/0/after': 'last_action' } })
+      change({ kind: 'restock', set: { '/inputs/0/since': 'last_action' } })
     );
+    const supervision = { ...ordered(), kind_digest: digest(kind) };
     const reason = (seconds: number, observed_at = at(seconds)) => {
       const other = {
         ...level(seconds, 20),
@@ -532,7 +539,7 @@ describe('inputs', () => {
       change({
         kind: 'restock',
         set: {
-          '/machine/states/blind/confirm/tick/0/when': {
+          '/machine/states/blind/confirm/0/when': {
             is_null: [{ var: 'inputs.level.value' }],
           },
         },

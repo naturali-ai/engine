@@ -149,6 +149,7 @@ import { sealedCredentialColumnsContracted } from './2026-12-25-sealedCredential
 import { supervisionProjectIndexDropped } from './2026-12-25-supervisionProjectIndexDropped';
 import { triggerFiringLeaseDropped } from './2026-12-25-triggerFiringLeaseDropped';
 import { queueItemIdsBigint } from './2026-12-27-queueItemIdsBigint';
+import { supervisionRecordSettlesNullable } from './2026-12-27-supervisionRecordSettlesNullable';
 
 /**
  * The schema changes `sync` cannot make, in the order they run. Order is a
@@ -319,4 +320,5 @@ export const MIGRATIONS: Migration[] = [
   sealedCredentialColumnsContracted,
   supervisionProjectIndexDropped,
   queueItemIdsBigint,
+  supervisionRecordSettlesNullable,
 ];

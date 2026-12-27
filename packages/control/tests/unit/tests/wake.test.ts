@@ -1,8 +1,8 @@
 import {
   type JsonObject,
   type JsonValue,
+  type Kind,
   type Observation,
-  type Supervision,
 } from 'src/index';
 
 import { accepted, change, RESTOCK_CONFIG } from '../fixtures/kinds';
@@ -99,37 +99,6 @@ describe('when the supervision wakes', () => {
     expect(wakeOf({ kind, supervision, now: at(10), readings })).toBe(at(100));
   });
 
-  test('when a refusal compares with the time', () => {
-    const kind = accepted(
-      change({
-        kind: 'restock',
-        set: {
-          '/machine/states/blind/on/tick/refuse': [
-            {
-              id: 'early',
-              when: {
-                '<': [
-                  { var: 'now' },
-                  { time_add: [{ var: 'memory.entered_at' }, 100] },
-                ],
-              },
-              reason: 'in_review',
-            },
-          ],
-        },
-      })
-    );
-    const supervision = inState(
-      start({ kind, config: RESTOCK_CONFIG }),
-      'blind'
-    );
-    const readings = [level(1, 2)];
-    expect(wakeOf({ kind, supervision, now: at(10), readings })).toBe(at(100));
-    expect(
-      run({ kind, supervision, now: at(100), readings }).action
-    ).not.toBeNull();
-  });
-
   test('not for a deadline that already passed', () => {
     const kind = accepted(
       change({
@@ -201,7 +170,7 @@ describe('when the supervision wakes', () => {
         kind: 'restock',
         set: {
           '/machine/states/review_overdue/on/tick/rows/0/when': true,
-          '/machine/states/review_overdue/confirm/tick/0/when': {
+          '/machine/states/review_overdue/confirm/0/when': {
             or: [guarded, { '>': [{ var: 'now' }, later] }],
           },
         },
@@ -213,7 +182,7 @@ describe('when the supervision wakes', () => {
     );
     expect(wakeOf({ kind, supervision, now: at(50) })).toBe(at(100));
     const other = [{ ...level(1, 0), value: { at: 'x', qty: 1 } }];
-    const compared = `/machine/states/review_overdue/confirm/tick/0/when`;
+    const compared = `/machine/states/review_overdue/confirm/0/when`;
     const failing = accepted(
       change({
         kind: 'restock',
@@ -237,8 +206,17 @@ describe('when the supervision wakes', () => {
         },
       })
     );
+    const reviewed = inState(
+      start({ kind: failing, config: RESTOCK_CONFIG }),
+      'review_overdue'
+    );
     expect(
-      wakeOf({ kind: failing, supervision, now: at(50), readings: other })
+      wakeOf({
+        kind: failing,
+        supervision: reviewed,
+        now: at(50),
+        readings: other,
+      })
     ).toBe(at(100));
     // Still false at the very time it compares with.
     expect(wakeOf({ kind, supervision, now: at(100) })).toBe(at(101));
@@ -257,14 +235,18 @@ describe('when a supervision that failed wakes', () => {
     '>=': [{ var: 'now' }, { time_add: [{ var: 'memory.entered_at' }, 100] }],
   };
 
+  const opening = (kind: Kind) => {
+    return start({ kind, config: RESTOCK_CONFIG });
+  };
+
   /** Each time it wakes, and what it decides then, until it sleeps for good. */
   const courseOf = (args: {
     set?: Record<string, JsonValue>;
     readings: Observation[];
-    from?: Supervision;
+    from?: typeof ordered;
   }): string[] => {
     const kind = accepted(change({ kind: 'restock', set: args.set }));
-    let supervision = args.from ?? start({ kind, config: RESTOCK_CONFIG });
+    let supervision = (args.from ?? opening)(kind);
     const course: string[] = [];
     for (let now: string | null = at(10); now !== null;) {
       const { readings } = args;
@@ -318,7 +300,7 @@ describe('when a supervision that failed wakes', () => {
       courseOf({
         set: { '/inputs/0/max_age': 86_400 },
         readings,
-        from: ordered(),
+        from: ordered,
       }).slice(0, 3)
     ).toEqual([
       '10 no_reading',

@@ -27,10 +27,11 @@ const readError = (error: ErrorObject): Mismatch => {
   const { additionalProperty, missingProperty, propertyName } = error.params;
   const name: unknown = additionalProperty ?? missingProperty ?? propertyName;
   const step = typeof name === 'string' ? pointerStep(name) : '';
-  return {
-    at: `${error.instancePath}${step}`,
-    message: error.message ?? error.keyword,
-  };
+  const message =
+    error.keyword === 'const'
+      ? `must be ${JSON.stringify(error.params.allowedValue)}`
+      : (error.message ?? error.keyword);
+  return { at: `${error.instancePath}${step}`, message };
 };
 
 /** Compiling takes far longer than checking, and a published kind never changes. */
