@@ -1080,7 +1080,7 @@ describe('Projects', () => {
         projectId,
         key: 'restock',
         version: 1,
-        content: {},
+        content: { evaluator: 'of-the-kind' },
         digest: 'kind',
         createdAt: now,
       });
@@ -1105,6 +1105,7 @@ describe('Projects', () => {
           generation: 1,
           event: { type: 'tick' },
           evaluated_at: now.toISOString(),
+          versions: { evaluator: 'of-the-kind' },
           seen: {},
           decision: { status: 'WAIT', meaning: 'waits' },
           prev: 'genesis',
