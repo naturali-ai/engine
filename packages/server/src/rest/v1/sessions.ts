@@ -22,13 +22,13 @@ import {
   resourceTagCheck,
 } from 'src/lib/tags';
 import { setAuditResourceHint } from 'src/middleware/audit';
+import { scopeSrn } from 'src/middleware/authProjectResolvers';
 
 import {
   parseEnumListQuery,
   parseNullableToolContextBody,
   parsePagination,
   requireAuth,
-  scopeSrn,
 } from './helpers';
 import { resolveListScope } from './listScope';
 import { parseStringQuery } from './queryParams';

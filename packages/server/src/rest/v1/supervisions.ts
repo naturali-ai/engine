@@ -42,7 +42,7 @@ import {
 import { idempotencyKeyOf } from './idempotencyKey';
 import { resolveListScope } from './listScope';
 import { sendNdjson } from './ndjsonResponse';
-import { oneQueryValue } from './queryParams';
+import { parseStringQuery } from './queryParams';
 import { requireAllowed } from './resourceAccess';
 
 const supervisionsRouter = new Router<Context>();
@@ -83,7 +83,7 @@ supervisionsRouter.get('/supervision-kinds', async (ctx: Context) => {
   });
   ctx.body = await listSupervisionKinds({
     projectIds,
-    key: oneQueryValue(ctx, 'key'),
+    key: parseStringQuery({ ctx, name: 'key' }),
     ...parsePagination(ctx),
   });
 });
@@ -138,8 +138,8 @@ supervisionsRouter.get('/supervisions', async (ctx: Context) => {
   });
   ctx.body = await listSupervisions({
     projectIds,
-    kind: oneQueryValue(ctx, 'kind'),
-    subject: oneQueryValue(ctx, 'subject'),
+    kind: parseStringQuery({ ctx, name: 'kind' }),
+    subject: parseStringQuery({ ctx, name: 'subject' }),
     pendingAction: booleanQuery(ctx, 'pending_action'),
     suspendedAction: booleanQuery(ctx, 'suspended_action'),
     needsPerson: booleanQuery(ctx, 'needs_person'),
@@ -231,7 +231,7 @@ const MAX_GENERATION = 2 ** 31 - 1;
 
 /** The generation a reader already has. */
 const afterQuery = (ctx: Context): number | undefined => {
-  const value = oneQueryValue(ctx, 'after');
+  const value = parseStringQuery({ ctx, name: 'after' });
   if (value === undefined) return undefined;
   const after = /^\d+$/.test(value) ? Number(value) : Infinity;
   if (after > MAX_GENERATION) {

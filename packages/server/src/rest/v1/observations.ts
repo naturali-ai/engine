@@ -20,7 +20,7 @@ import {
 } from './helpers';
 import { idempotencyKeyOf } from './idempotencyKey';
 import { resolveListScope } from './listScope';
-import { oneQueryValue, parseDateQuery } from './queryParams';
+import { parseDateQuery, parseStringQuery } from './queryParams';
 import { requireAllowed } from './resourceAccess';
 
 const observationsRouter = new Router<Context>();
@@ -58,10 +58,10 @@ observationsRouter.get('/observations', async (ctx: Context) => {
   });
   ctx.body = await listObservations({
     projectIds,
-    subject: oneQueryValue(ctx, 'subject'),
-    name: oneQueryValue(ctx, 'name'),
-    revision: oneQueryValue(ctx, 'revision'),
-    observer: oneQueryValue(ctx, 'observer'),
+    subject: parseStringQuery({ ctx, name: 'subject' }),
+    name: parseStringQuery({ ctx, name: 'name' }),
+    revision: parseStringQuery({ ctx, name: 'revision' }),
+    observer: parseStringQuery({ ctx, name: 'observer' }),
     from: parseDateQuery({ ctx, name: 'from' }),
     to: parseDateQuery({ ctx, name: 'to' }),
     ...parsePagination(ctx),

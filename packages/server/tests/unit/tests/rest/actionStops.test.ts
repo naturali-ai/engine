@@ -176,6 +176,18 @@ describe('POST /api/v1/action-stops with an Idempotency-Key', () => {
     await expect(rewrite).rejects.toThrow('changes only by its one release');
   });
 
+  test.each(['a b', ' ', '\\', '\0', '*', '\u{1f600}'])(
+    'a project that no name can hold is one it may not reach: %j',
+    async (project) => {
+      expect((await stop({ project })).status).toBe(403);
+      expect((await stop({ project, token: adminToken })).status).toBe(403);
+      const { status } = await authenticatedTestClient(userToken)
+        .get('/api/v1/action-stops')
+        .query({ project_id: project });
+      expect(status).toBe(403);
+    }
+  );
+
   describe('its events', () => {
     /** What `action` announces of the stops of the project, and no more. */
     const announced = async (args: {

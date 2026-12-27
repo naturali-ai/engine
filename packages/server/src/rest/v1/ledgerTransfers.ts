@@ -15,7 +15,7 @@ import {
 import { parsePagination } from './helpers';
 import { idempotencyKeyOf } from './idempotencyKey';
 import { type LedgerTarget, requireLedger } from './ledgerAccess';
-import { oneQueryValue } from './queryParams';
+import { parseStringQuery } from './queryParams';
 
 const ledgerTransfersRouter = new Router<Context>();
 
@@ -124,7 +124,7 @@ ledgerTransfersRouter.get(
     });
     ctx.body = await listLedgerTransfers({
       ledger,
-      account: oneQueryValue(ctx, 'account'),
+      account: parseStringQuery({ ctx, name: 'account' }),
       ...parsePagination(ctx),
     });
   }

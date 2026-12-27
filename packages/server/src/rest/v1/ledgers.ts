@@ -24,7 +24,7 @@ import { setAuditResourceHint } from 'src/middleware/audit';
 import { parsePagination, requireAuth, resolveWriteProjectId } from './helpers';
 import { requireLedger } from './ledgerAccess';
 import { resolveListScope } from './listScope';
-import { oneQueryValue } from './queryParams';
+import { parseStringQuery } from './queryParams';
 
 const ledgersRouter = new Router<Context>();
 
@@ -192,9 +192,9 @@ ledgersRouter.get(
     ctx.body = await getLedgerAccountStatement({
       ledger,
       key,
-      from: oneQueryValue(ctx, 'from'),
-      to: oneQueryValue(ctx, 'to'),
-      groupBy: oneQueryValue(ctx, 'group_by'),
+      from: parseStringQuery({ ctx, name: 'from' }),
+      to: parseStringQuery({ ctx, name: 'to' }),
+      groupBy: parseStringQuery({ ctx, name: 'group_by' }),
     });
   }
 );
