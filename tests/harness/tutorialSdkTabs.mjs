@@ -4,18 +4,8 @@
 // nested in the one before, so a tab sees every name an earlier tab declares
 // and may declare one again; imports lift to the top. Tabs show the happy
 // path, so `strictNullChecks` is off: a tab may read `data` unchecked.
-// A field the API spec declares on a schema the SDK's type omits is the SDK's
-// gap, not the tab's: the SDK generator drops a free-form object property of a
-// schema that refers to a `readOnly` one.
 import { spawnSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -26,11 +16,6 @@ import { tutorialFences } from './tutorialFences.mjs';
 const SDK = fileURLToPath(new URL('../../packages/sdk/', import.meta.url));
 const SDK_ENTRY = path.join(SDK, 'src/index.ts');
 const SDK_GENERATED = path.join(SDK, 'src/generated/index.ts');
-const SERVER = fileURLToPath(
-  new URL('../../packages/server/', import.meta.url)
-);
-const SPEC_DIR = path.join(SERVER, 'src/rest/openapi/v1');
-const MISSING_PROPERTY = /^Property '(\w+)' does not exist on type '(\w+)'\.$/;
 
 /** One import statement, which never carries a `;` before its end. */
 const IMPORT = /^import\b[^;]*;[^\S\n]*$/gm;
@@ -48,41 +33,6 @@ const COMPILER_OPTIONS = {
   types: ['node'],
   typeRoots: [path.join(SDK, 'node_modules/@types')],
   paths: { '@naturali/engine-sdk': [SDK_ENTRY] },
-};
-
-let specProperties;
-
-const propertiesOf = (schema) => {
-  return [schema, ...(schema.allOf ?? [])].flatMap((part) => {
-    return Object.keys(part.properties ?? {});
-  });
-};
-
-/** Schema name → the property names the v1 specs declare on it. */
-const declaredProperties = () => {
-  if (specProperties) return specProperties;
-  const { load } = createRequire(path.join(SERVER, 'package.json'))('js-yaml');
-  specProperties = new Map();
-  const files = readdirSync(SPEC_DIR).filter((file) => {
-    return file.endsWith('.yaml');
-  });
-  for (const file of files) {
-    const spec = load(readFileSync(path.join(SPEC_DIR, file), 'utf8'));
-    const schemas = Object.entries(spec.components?.schemas ?? {});
-    for (const [name, schema] of schemas) {
-      const names = specProperties.get(name) ?? new Set();
-      for (const property of propertiesOf(schema)) names.add(property);
-      specProperties.set(name, names);
-    }
-  }
-  return specProperties;
-};
-
-/** A missing property the spec declares on that schema: the SDK's gap. */
-const isSdkGap = (diagnostic) => {
-  if (diagnostic.code !== 'TS2339') return false;
-  const match = diagnostic.message.match(MISSING_PROPERTY);
-  return Boolean(match && declaredProperties().get(match[2])?.has(match[1]));
 };
 
 /** Named imports merged per module, so two tabs may import one name. */
@@ -208,7 +158,7 @@ export const checkSdkTabs = (args) => {
     // The SDK's own sources typecheck under its own config, not these options.
     return diagnostics.flatMap((d) => {
       const module = modules.get(d.file);
-      if (!module || isSdkGap(d)) return [];
+      if (!module) return [];
       return [
         {
           page: module.page,

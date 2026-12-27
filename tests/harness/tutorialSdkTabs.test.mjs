@@ -99,20 +99,6 @@ describe('an SDK tab', () => {
     );
   });
 
-  test('a field the spec declares and the SDK type omits is no finding', () => {
-    const run = [
-      'const { data: run } = await naturaliEngine.orchestrations.getOrchestrationRun({',
-      "  path: { orchestration_run_id: 'run_1' },",
-      '});',
-    ];
-    assert.deepEqual(
-      findingsOf(
-        sdk(...LOGIN, ...run, 'console.log(run.state, run.no_such_field);')
-      ),
-      ['page.md:10 TS2339']
-    );
-  });
-
   test('a name no earlier tab declares is a finding', () => {
     assert.deepEqual(findingsOf(sdk(...LOGIN, 'console.log(PROJECT_ID);')), [
       'page.md:7 TS2304',
