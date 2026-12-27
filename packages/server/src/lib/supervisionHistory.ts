@@ -77,12 +77,29 @@ export const listRecords = async (args: {
   });
 };
 
+/** The core refuses a value that it never wrote. */
+const isAltered = (error: unknown): boolean => {
+  return error instanceof RangeError || error instanceof CanonicalJsonError;
+};
+
+/** Empty for who no genesis commits to: an audit finds that it is not theirs. */
+const creatorCommitment = (
+  args: Parameters<typeof commitPrincipal>[0]
+): string => {
+  try {
+    return commitPrincipal(args);
+  } catch (error) {
+    if (!isAltered(error)) throw error;
+    return '';
+  }
+};
+
 /** Who opened it, as its genesis commits to them. */
 const creatorOf = ({ creator, creatorSalt }: SupervisionRow) => {
   if (!creator || !creatorSalt) return null;
   const principal = creator as Sender;
   const salt = Buffer.from(creatorSalt, 'hex');
-  const commitment = commitPrincipal({ principal, salt });
+  const commitment = creatorCommitment({ principal, salt });
   return {
     creator: { kind: principal.kind, commitment },
     content: { creator: principal },
@@ -92,9 +109,10 @@ const creatorOf = ({ creator, creatorSalt }: SupervisionRow) => {
 
 /** In the format of its evaluator: one that names no creator says so. */
 const headerOf = (supervision: SupervisionRow) => {
-  const kind = supervision.kind.content as Kind;
+  const kind = supervision.kind.content as JsonObject | null;
+  const evaluator = String(kind?.evaluator ?? '');
   return {
-    format: kind.evaluator.replace('control/', 'supervision/'),
+    format: evaluator.replace('control/', 'supervision/'),
     supervision_id: supervision.publicId,
     created_at: supervision.createdAt.toISOString(),
     kind,
@@ -184,7 +202,7 @@ const headerIn = (supervision: SupervisionRow): AuditHeader | OpeningFault => {
   const { kind: known } = validateKind(kind.content as JsonValue);
   if (!known || !validateConfig({ kind: known, config }).memory) return 'kind';
   const opener = creatorOf(supervision);
-  if (!opener) return 'chain';
+  if (!opener?.creator.commitment) return 'chain';
   return { ...headerOf(supervision), ...opener, format: 'supervision/3' };
 };
 
@@ -263,9 +281,7 @@ const openingOf = async (
     if (typeof header !== 'string') await audit({ header, entries: [] });
     return header;
   } catch (error) {
-    const isAltered =
-      error instanceof RangeError || error instanceof CanonicalJsonError;
-    if (!isAltered) throw error;
+    if (!isAltered(error)) throw error;
     return 'chain';
   }
 };

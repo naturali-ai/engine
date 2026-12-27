@@ -1,6 +1,4 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 
 import { digest, type JsonObject, type Sender } from '@naturali/control';
@@ -21,6 +19,7 @@ import {
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
 import { pollFor } from '../../fixtures/poll';
 import {
+  auditOutside,
   conformanceKind,
   createServiceKey,
   sendAsHost,
@@ -40,8 +39,6 @@ const ACTIONS = [
   'supervisions:CreateActionStop',
   'supervisions:ReleaseActionStop',
 ];
-
-const AUDIT_CLI = path.join(__dirname, '../../../../../control/dist/audit.mjs');
 
 const SPEC = path.join(
   __dirname,
@@ -68,6 +65,10 @@ const DIVERGENCES: Record<Diverged['reason'], true> = {
 
 type Answered = Pick<Awaited<ReturnType<typeof sendAsHost>>, 'record'>;
 type Answer = Pick<Response, 'body' | 'status' | 'text' | 'headers'>;
+
+const saidOutside = async (lines: string[]): Promise<string> => {
+  return (await auditOutside(lines.join('\n'))).said;
+};
 
 const codeOf = ({ status, body }: Answer) => {
   return { status, code: body.error?.code };
@@ -113,22 +114,6 @@ const FOLDED = {
 const CANCELLED = { outcome: 'cancelled', note: 'the supplier closed' };
 
 let seq = 0;
-
-/** The verdict of the audit that ships with the kernel, on a file alone. */
-const auditOutside = async (lines: string[]): Promise<string> => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'supervision-'));
-  const file = path.join(dir, 'supervision.ndjson');
-  await fs.writeFile(file, lines.join('\n'));
-  try {
-    return await new Promise((resolve) => {
-      execFile(process.execPath, [AUDIT_CLI, file], (_error, out, err) => {
-        resolve((out || err).trim());
-      });
-    });
-  } finally {
-    await fs.rm(dir, { recursive: true });
-  }
-};
 
 describe('Reading supervisions', () => {
   let projectId: string;
@@ -681,7 +666,7 @@ describe('Reading supervisions', () => {
         generation,
         head,
       });
-      expect(await auditOutside(await exported(id))).toBe(
+      expect(await saidOutside(await exported(id))).toBe(
         'verified: 4 generations'
       );
     });
@@ -693,7 +678,7 @@ describe('Reading supervisions', () => {
       const [header, ...added] = await exported(id, { after: 4 });
 
       expect(added).toHaveLength(1);
-      expect(await auditOutside([header, ...kept, ...added])).toBe(
+      expect(await saidOutside([header, ...kept, ...added])).toBe(
         'verified: 5 generations'
       );
     });
@@ -805,7 +790,7 @@ describe('Reading supervisions', () => {
       expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
         diverged: { at: 2, reason: 'record' },
       });
-      expect(await auditOutside(await exported(id))).toContain('2: record');
+      expect(await saidOutside(await exported(id))).toContain('2: record');
     });
 
     test('shows the withdrawal that a decision was made without', async () => {
@@ -845,7 +830,7 @@ describe('Reading supervisions', () => {
       });
       const lines = await exported(id);
       expect(JSON.parse(lines[1]).observations).toHaveLength(2);
-      expect(await auditOutside(lines)).toBe('verified: 1 generations');
+      expect(await saidOutside(lines)).toBe('verified: 1 generations');
       await behindTheApplication(
         `UPDATE observations SET stream_seq = 3
           WHERE public_id = '${withdrawn_by?.observation_id}' AND :id <> ''`,
@@ -971,7 +956,7 @@ describe('Reading supervisions', () => {
       await sendAsHost({ id });
       const kept: string[] = [];
       for await (const line of lines) kept.push(line.trimEnd());
-      expect(await auditOutside(kept)).toBe('verified: 101 generations');
+      expect(await saidOutside(kept)).toBe('verified: 101 generations');
     });
 
     const erase = async (id: string) => {

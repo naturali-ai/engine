@@ -625,6 +625,7 @@ describe('the clock of supervisions', () => {
         });
         expect(lines(out)[1].failed).toBeGreaterThan(0);
         expect(lines(out)[1].slowest_ms).toBeGreaterThan(0);
+        expect(lines(out)[1].slowest_ms).toBeLessThan(performance.now());
         expect(lines(out)[1].most_late_ms).toBeGreaterThan(0);
       } finally {
         out.mockRestore();
