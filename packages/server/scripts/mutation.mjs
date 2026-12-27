@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
  */
 export const MUTATION_TARGETS = {
   chunking: ['chunking'],
+  dag: ['dag'],
   eventMatching: ['eventMatching'],
   filePaths: ['filePaths'],
   formationsHelpers: ['formationsHelpers', 'formationsValidation'],

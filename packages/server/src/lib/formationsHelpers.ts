@@ -149,6 +149,7 @@ export const resolveRefs = (
     value,
     resolvedIds,
     srnOf,
+    // Stryker disable next-line StringLiteral: every value but 'declared' fails.
     unresolved: 'fail',
   });
 };

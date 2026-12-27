@@ -68,13 +68,13 @@ if (waitError) throw new Error(JSON.stringify(waitError));
 
 ```bash
 # Background (default): returns a handle immediately
-curl -X POST "$NATURALI_ENGINE_URL/api/v1/agents/agent_01/generate" \
+curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/agent_01/generate" \
   -H "Authorization: Bearer $NATURALI_ENGINE_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"messages":[{"role":"user","content":"Summarize Q1"}]}'
 
 # Blocking: returns the finished generation
-curl -X POST "$NATURALI_ENGINE_URL/api/v1/agents/agent_01/generate?wait=true" \
+curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/agents/agent_01/generate?wait=true" \
   -H "Authorization: Bearer $NATURALI_ENGINE_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"messages":[{"role":"user","content":"Summarize Q1"}]}'

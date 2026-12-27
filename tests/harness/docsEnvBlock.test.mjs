@@ -1,4 +1,4 @@
-// Every tutorial names the server as `.claude/rules/tutorials.md` § Env block
+// Every docs page names the server as `.claude/rules/tutorials.md` § Env block
 // says: `NATURALI_ENGINE_BASE_URL`, set to the bare origin, in CLI and curl.
 // Run: pnpm run test:harness
 import assert from 'node:assert/strict';
@@ -6,8 +6,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const TUTORIALS = fileURLToPath(
-  new URL('../../packages/website/docs/tutorials/', import.meta.url)
+const DOCS = fileURLToPath(
+  new URL('../../packages/website/docs/', import.meta.url)
 );
 
 const BASE_URL_EXPORT = /^\s*export NATURALI_ENGINE_BASE_URL=(\S*)/;
@@ -25,7 +25,7 @@ const envFindings = (markdown) => {
   });
 };
 
-describe('a tutorial env block', () => {
+describe('a docs page env block', () => {
   test('naming NATURALI_ENGINE_URL is a finding', () => {
     assert.deepEqual(
       envFindings(
@@ -53,13 +53,13 @@ describe('a tutorial env block', () => {
     );
   });
 
-  const pages = readdirSync(TUTORIALS).filter((name) => {
-    return name.endsWith('.md');
+  const pages = readdirSync(DOCS, { recursive: true }).filter((name) => {
+    return /\.mdx?$/.test(name);
   });
 
   for (const name of pages) {
     test(`${name} sets NATURALI_ENGINE_BASE_URL only`, () => {
-      const markdown = readFileSync(`${TUTORIALS}${name}`, 'utf8');
+      const markdown = readFileSync(`${DOCS}${name}`, 'utf8');
       assert.deepEqual(envFindings(markdown), []);
     });
   }

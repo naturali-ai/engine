@@ -49,6 +49,48 @@ describe('topologicalWaves', () => {
     ).toEqual({ waves: [['a']], cycles: [['s'], ['x', 'y']] });
   });
 
+  test('a wave keeps declaration order whichever key it waited for', () => {
+    expect(
+      topologicalWaves(dag({ a: [], b: [], c: ['b'], d: ['a'] })).waves
+    ).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+    ]);
+  });
+
+  test('names a cycle that read by one already named', () => {
+    expect(
+      topologicalWaves(dag({ s: ['t', 'p'], t: ['s'], p: ['q'], q: ['p'] }))
+        .cycles
+    ).toEqual([
+      ['s', 't'],
+      ['p', 'q'],
+    ]);
+  });
+
+  test('names once a self-cycle that reads another, in declaration order', () => {
+    expect(topologicalWaves(dag({ a: ['a'], b: ['a', 'b'] })).cycles).toEqual([
+      ['a'],
+      ['b'],
+    ]);
+  });
+
+  test('a deep acyclic chain does not exhaust the stack', () => {
+    const keys = Array.from({ length: 50_000 }, (_, index) => {
+      return `k${index}`;
+    });
+    const { waves, cycles } = topologicalWaves({
+      keys,
+      sourcesOf: (key) => {
+        const index = Number(key.slice(1));
+        return index === 0 ? [] : [`k${index - 1}`];
+      },
+    });
+
+    expect(waves).toHaveLength(keys.length);
+    expect(cycles).toEqual([]);
+  });
+
   test('an empty graph has no waves', () => {
     expect(topologicalWaves(dag({}))).toEqual({ waves: [], cycles: [] });
   });
