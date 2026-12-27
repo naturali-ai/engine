@@ -57,7 +57,7 @@ const specifiersOf = ({ file, source }) => {
 
 /** What would make the same input answer differently, or reach the world. */
 const IMPURE =
-  /(?<!\bnew )\bDate\b(?!\.(?:parse|UTC)\b)|\bnew Date\b(?!\s*\(\s*[^)\s])|\bTemporal\b|(?<!node:)\bcrypto\b|\bimport\s*\(\s*[^'"`\s]|\bMath\b(?!\.(?!random\b)\w)|\b(?:Intl|WebSocket|setImmediate|AbortSignal|eval|console|process|globalThis|fetch|setTimeout|setInterval|performance)\b/g;
+  /(?<!\bnew )\bDate\b(?!\.(?:parse|UTC)\b)|\bnew Date\b(?!\s*\((?![^()]*,)\s*[^)\s])|\bTemporal\b|(?<!node:)\bcrypto\b|\bimport\s*\(\s*[^'"`\s]|\bMath\b(?!\.(?!random\b)\w)|\b(?:Intl|WebSocket|setImmediate|AbortSignal|eval|console|process|globalThis|fetch|setTimeout|setInterval|performance|queueMicrotask|localeCompare|toLocale\w*|get(?:Date|Day|FullYear|Month|Hours|Minutes|Seconds|TimezoneOffset))\b/g;
 
 /** The only thing the core takes from `node:crypto`, which also has chance. */
 const HASH = /import \{ createHash \} from 'node:crypto';/g;
@@ -88,6 +88,8 @@ const targetOf = ({ file, specifier }) => {
 
 /** Only the server, by the public entry: never a file inside the package. */
 const hostOffences = ({ file, source }) => {
+  // Each name below has the word, and to parse every source takes seconds.
+  if (!source.includes('control')) return [];
   const isServer = file.startsWith(path.join(packagesDir, 'server/'));
   return specifiersOf({ file, source }).filter((specifier) => {
     const target = targetOf({ file, specifier });
@@ -143,17 +145,13 @@ describe('control core', () => {
         import fs from 'node:fs';
         import { db } from '../../../server/src/db';
         import type { X } from "@naturali/engine-postgresdb";
-        import 'dotenv';
-        await import('node:net');
+        import 'dotenv'; await import('node:net');
         const at = Date.now() + Math.random() + new Date() + new Date + Date();
-        await import(name);
-        const { now } = Date;
-        Temporal.Now.instant();
-        crypto.randomUUID();
-        const { random } = Math;
+        await import(name); const { now } = Date;
+        Temporal.Now.instant() + crypto.randomUUID() + Math['random']();
         new Intl.DateTimeFormat().format();
-        const most = Math.max(1, 2);
-        const fine = new Date(Date.parse(text) + 1) - Date.UTC(2026);
+        const fine = new Date(Date.parse(text) + 1) - Math.max(1, Date.UTC(1));
+        new Date(2026, 0).getHours() + left.localeCompare(right.toLocaleString());
         import { digest } from './digest';
         import { db } from '../../server/src/db';
         import { digest } from './kind/../digest';
@@ -181,6 +179,10 @@ describe('control core', () => {
         'crypto',
         'Math',
         'Intl',
+        'new Date',
+        'getHours',
+        'localeCompare',
+        'toLocaleString',
       ]
     );
   });

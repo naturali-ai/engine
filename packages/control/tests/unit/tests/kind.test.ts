@@ -102,6 +102,16 @@ describe('the published kinds', () => {
     });
     expect(lost).toEqual([]);
   });
+
+  // One that nothing reads is a time or a limit whose place another took.
+  test.each(PUBLISHED)('%s reads all of its config', (name) => {
+    const { config, ...rules } = accepted(kindJson(name));
+    const text = JSON.stringify(rules);
+    const unread = Object.keys(Object(config.properties)).filter((key) => {
+      return !text.includes(`{"var":"config.${key}"}`);
+    });
+    expect(unread).toEqual(['roles']);
+  });
 });
 
 describe('validateKind', () => {

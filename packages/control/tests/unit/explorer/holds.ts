@@ -44,10 +44,6 @@ export const describeKind = <W>(args: {
     return found;
   };
 
-  test('is a kind', () => {
-    accepted(JSON.parse(JSON.stringify(kind)));
-  });
-
   test.each(people)('lets only a person send %s', (event) => {
     const senders = Object.values(kind.roles).filter((role) => {
       return role.class === 'actor' && role.events?.includes(event);
