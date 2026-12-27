@@ -99,7 +99,7 @@ export const openSupervision = (args: {
 };
 
 const isEventId = (id: string): boolean => {
-  return id !== '' && id.length <= MAX_ID_LENGTH && isText(id);
+  return id !== '' && [...id].length <= MAX_ID_LENGTH && isText(id);
 };
 
 const inputProblems = (schema: JsonObject, input: JsonValue): Mismatch[] => {

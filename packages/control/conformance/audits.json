@@ -1,0 +1,739 @@
+[
+  {
+    "name": "a record after the head",
+    "supervision": "restock",
+    "generations": 5,
+    "set": {
+      "/0/head": "sha256:cdb62e20c481bcc931aec16f7e883d21dfd26089c002ff8cfbeb4c22128a0e37"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 5,
+        "reason": "head"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "the last record left out",
+    "supervision": "restock",
+    "generations": 8,
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 9,
+        "reason": "head"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a field that no record has",
+    "supervision": "restock",
+    "generations": 2,
+    "set": {
+      "/0/head": "sha256:bced20f49977d6d7a268e4556464b87586bcd46c0f51856698d56f0d77e95df8",
+      "/2/record/digest": "sha256:bced20f49977d6d7a268e4556464b87586bcd46c0f51856698d56f0d77e95df8",
+      "/2/record/note": "x"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 2,
+        "reason": "record"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a salt that is not lowercase hexadecimal",
+    "supervision": "restock",
+    "generations": 2,
+    "set": {
+      "/2/salts/memory": "A6A6A6A6A6A6A6A6A6A6A6A6A6A6A6A6"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 2,
+        "reason": "record"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a record out of its place",
+    "supervision": "restock",
+    "generations": 2,
+    "set": {
+      "/0/head": "sha256:5fdca85c7eb964101ca42b56dd580ce446e75f7535dc03b01f43ce5deda65e5c",
+      "/2/record/generation": 3,
+      "/2/record/digest": "sha256:5fdca85c7eb964101ca42b56dd580ce446e75f7535dc03b01f43ce5deda65e5c"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 2,
+        "reason": "sequence"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a time before the last decision",
+    "supervision": "restock",
+    "generations": 2,
+    "set": {
+      "/0/head": "sha256:d146b31642eddc19afbca075c4779d61520f2b806ee95fbfcb27956e21b1343c",
+      "/2/record/evaluated_at": "2026-01-01T10:00:09.000Z",
+      "/2/record/digest": "sha256:d146b31642eddc19afbca075c4779d61520f2b806ee95fbfcb27956e21b1343c"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 2,
+        "reason": "sequence"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a decision changed under its digest",
+    "supervision": "restock",
+    "generations": 2,
+    "set": {
+      "/2/record/decision/reason": "level_ok"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 2,
+        "reason": "chain"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "an observation twice",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/1/observations": [
+        {
+          "observation_id": "obs_1",
+          "body": {
+            "observation_id": "obs_1",
+            "stream_id": "stream_m",
+            "stream_seq": 1,
+            "subject": "store:1",
+            "name": "stock.level",
+            "revision": null,
+            "value": {
+              "qty": 2
+            },
+            "observed_at": "2026-01-01T10:00:09.000Z",
+            "valid_until": null,
+            "causation": null,
+            "recorded_at": "2026-01-01T10:00:09.000Z",
+            "withdraws": null
+          },
+          "salt": "07070707070707070707070707070707",
+          "observer": {
+            "type": "service",
+            "id": "m",
+            "kind": "service",
+            "identity": "svc:m"
+          },
+          "observer_salt": "07070707070707070707070707070707"
+        },
+        {
+          "observation_id": "obs_1",
+          "body": {
+            "observation_id": "obs_1",
+            "stream_id": "stream_m",
+            "stream_seq": 1,
+            "subject": "store:1",
+            "name": "stock.level",
+            "revision": null,
+            "value": {
+              "qty": 2
+            },
+            "observed_at": "2026-01-01T10:00:09.000Z",
+            "valid_until": null,
+            "causation": null,
+            "recorded_at": "2026-01-01T10:00:09.000Z",
+            "withdraws": null
+          },
+          "salt": "07070707070707070707070707070707",
+          "observer": {
+            "type": "service",
+            "id": "m",
+            "kind": "service",
+            "identity": "svc:m"
+          },
+          "observer_salt": "07070707070707070707070707070707"
+        }
+      ]
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 1,
+        "reason": "record"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a reading changed",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/1/observations/0/body/value/qty": 3
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 1,
+        "reason": "input"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "an action changed",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/1/content/action/order_up_to": 21
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 1,
+        "reason": "input"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "an observer of another kind",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/1/observations/0/observer/kind": "human"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 1,
+        "reason": "input"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a withdrawal from another stream",
+    "supervision": "course",
+    "generations": 15,
+    "set": {
+      "/0/head": "sha256:faf3a121f6802605b5bfac08a5f0d675120f1c848737e589f1ed724e9fa85b0f",
+      "/15/record/inputs/0/candidates/0/withdrawn_by/commitment": "sha256s:81078904806b692f6ad477c32c962de7ea321263e9cb213b718d81c7d10bd710",
+      "/15/record/digest": "sha256:faf3a121f6802605b5bfac08a5f0d675120f1c848737e589f1ed724e9fa85b0f",
+      "/15/observations/2/body/stream_id": "other"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 15,
+        "reason": "input"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a reading said to be erased, and kept",
+    "supervision": "restock",
+    "generations": 2,
+    "set": {
+      "/0/head": "sha256:ff9602b80b23eeab3e3bc9b41e359379dc8edf57629a64ca8a6ed7a8683597b1",
+      "/2/record/inputs/0/candidates/0/redacted": true,
+      "/2/record/digest": "sha256:ff9602b80b23eeab3e3bc9b41e359379dc8edf57629a64ca8a6ed7a8683597b1"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 2,
+        "reason": "input"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a memory changed",
+    "supervision": "restock",
+    "generations": 4,
+    "set": {
+      "/4/content/memory/open_action": 9
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 4,
+        "reason": "memory"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a sender with no role",
+    "supervision": "restock",
+    "generations": 6,
+    "set": {
+      "/0/head": "sha256:3176f89f805cee8e5b81db5fde2ba2eb959329d15216be9fe81f2d6889485a12",
+      "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
+      "/6/record/digest": "sha256:3176f89f805cee8e5b81db5fde2ba2eb959329d15216be9fe81f2d6889485a12",
+      "/6/content/principal/id": "zz"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 6,
+        "reason": "sender"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a sender with no role, of an event erased in part",
+    "supervision": "restock",
+    "generations": 6,
+    "set": {
+      "/0/head": "sha256:3176f89f805cee8e5b81db5fde2ba2eb959329d15216be9fe81f2d6889485a12",
+      "/6/record/principal/commitment": "sha256s:ffc69b83fe722254d1b2930aeaa308aa6a3407b0b5179acf0c814d5387b31f31",
+      "/6/record/digest": "sha256:3176f89f805cee8e5b81db5fde2ba2eb959329d15216be9fe81f2d6889485a12",
+      "/6/content/principal/id": "zz"
+    },
+    "remove": ["/6/content/input", "/6/salts/input"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 6,
+        "reason": "sender"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "another decision",
+    "supervision": "restock",
+    "generations": 3,
+    "set": {
+      "/0/head": "sha256:35931f65ca38d2885252596777de920f0c8423479f3e42e9f584b1b5887853c2",
+      "/3/record/decision/status": "OK",
+      "/3/record/decision/reason": "level_ok",
+      "/3/record/decision/rule_id": "ok",
+      "/3/record/decision/meaning": "answers",
+      "/3/record/digest": "sha256:35931f65ca38d2885252596777de920f0c8423479f3e42e9f584b1b5887853c2"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 3,
+        "reason": "decision"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "an input said to be read otherwise",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/0/head": "sha256:692b0e8c66730ef2166cce6333ac066545bc68cf15c86556eb273e060a1116d3",
+      "/1/record/inputs/0/chosen": [],
+      "/1/record/digest": "sha256:692b0e8c66730ef2166cce6333ac066545bc68cf15c86556eb273e060a1116d3"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 1,
+        "reason": "decision"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "another memory, with its commitment",
+    "supervision": "restock",
+    "generations": 2,
+    "set": {
+      "/0/head": "sha256:64e2b2e738fea836e54aac0c056b6edf5980ef23adeeff9dc3d5ff023d5760b0",
+      "/2/record/memory_commitment": "sha256s:049bff6605f3a3f96b5c2467f9bf46c2030e4f0196b63a513867cb3f110c8176",
+      "/2/record/digest": "sha256:64e2b2e738fea836e54aac0c056b6edf5980ef23adeeff9dc3d5ff023d5760b0",
+      "/2/content/memory/open_action": 1
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 2,
+        "reason": "memory"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "another version of the kind",
+    "supervision": "restock",
+    "generations": 2,
+    "set": {
+      "/0/head": "sha256:ffe0e44de43b583bcfb5e9e596d4963f17c4972779ecb0fa9ba8c74bcdb7155a",
+      "/2/record/versions/kind/version": 2,
+      "/2/record/digest": "sha256:ffe0e44de43b583bcfb5e9e596d4963f17c4972779ecb0fa9ba8c74bcdb7155a"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 2,
+        "reason": "record"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a close with an action open",
+    "supervision": "restock",
+    "generations": 5,
+    "set": {
+      "/0/head": "sha256:ee9e16bf81c252df620c2d05979c510c56894304bfbdbc622d85dd46ca2e3d52",
+      "/5/record/event/id_commitment": "sha256s:31c3ea077f5767d2718af2b72b700098a9f84a4ff8250baa876e80cc78c2cc6f",
+      "/5/record/event/type": "close",
+      "/5/record/principal/kind": "human",
+      "/5/record/principal/commitment": "sha256s:fc7bc19f2934eafd92a8f9159123c7526191bbf2c8f2c76a2e277353b1d677ed",
+      "/5/record/evaluated_at": "2026-01-01T10:00:50.000Z",
+      "/5/record/inputs": [],
+      "/5/record/decision/status": "CLOSED",
+      "/5/record/decision/reason": "closed",
+      "/5/record/decision/meaning": "answers",
+      "/5/record/decision/wake_at": null,
+      "/5/record/decision/state_to": "ordered",
+      "/5/record/memory_commitment": "sha256s:ae1ae125f7d860a269cf33493f9ef47de0cc55a858dbfff77754f187ee66bd5c",
+      "/5/record/digest": "sha256:ee9e16bf81c252df620c2d05979c510c56894304bfbdbc622d85dd46ca2e3d52",
+      "/5/content/event_id": "close-p",
+      "/5/content/principal/type": "user",
+      "/5/content/principal/id": "p",
+      "/5/content/principal/kind": "human",
+      "/5/content/principal/identity": "user:p",
+      "/5/content/memory/state": "ordered",
+      "/5/content/memory/entered_at": "2026-01-01T10:00:40.000Z",
+      "/5/observations": []
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 5,
+        "reason": "record"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "an event id of 257 characters",
+    "supervision": "restock",
+    "generations": 6,
+    "set": {
+      "/0/head": "sha256:c9c23b5847670dde60d95cb1124722bf09e88a91da3446e50a955fe3f02bd2b7",
+      "/6/record/event/id_commitment": "sha256s:c589464bf7ca6c4f5b12bd98abad06e59883969a34e3827b7bc1854c3c460ee7",
+      "/6/record/digest": "sha256:c9c23b5847670dde60d95cb1124722bf09e88a91da3446e50a955fe3f02bd2b7",
+      "/6/content/event_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 6,
+        "reason": "record"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "an event id of 256 characters that take 512 units",
+    "supervision": "restock",
+    "generations": 6,
+    "set": {
+      "/0/head": "sha256:584fe0c05cd1bfc50b49796d1d6530e3565a03b43c5bb604d75e41bc8ad3f0f0",
+      "/6/record/event/id_commitment": "sha256s:8a97072e3a9532325dba04eeb5f7ce519f756262e150b52d3adde50fee8c21f5",
+      "/6/record/digest": "sha256:584fe0c05cd1bfc50b49796d1d6530e3565a03b43c5bb604d75e41bc8ad3f0f0",
+      "/6/content/event_id": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    },
+    "verdict": {
+      "verified": true,
+      "diverged": null,
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "all erased of who sent an event",
+    "supervision": "restock",
+    "generations": 9,
+    "remove": ["/6/content/principal", "/6/salts/principal"],
+    "verdict": {
+      "verified": false,
+      "diverged": null,
+      "unverifiable": [6]
+    }
+  },
+  {
+    "name": "all erased of an event",
+    "supervision": "restock",
+    "generations": 9,
+    "remove": [
+      "/6/content/event_id",
+      "/6/content/input",
+      "/6/content/principal",
+      "/6/content/action",
+      "/6/content/memory",
+      "/6/salts/event_id",
+      "/6/salts/input",
+      "/6/salts/principal",
+      "/6/salts/action",
+      "/6/salts/memory"
+    ],
+    "verdict": {
+      "verified": false,
+      "diverged": null,
+      "unverifiable": [6, 7]
+    }
+  },
+  {
+    "name": "a reading erased after the decision",
+    "supervision": "restock",
+    "generations": 9,
+    "remove": ["/1/observations/0/body", "/1/observations/0/salt"],
+    "verdict": {
+      "verified": false,
+      "diverged": null,
+      "unverifiable": [1]
+    }
+  },
+  {
+    "name": "a decision on a reading erased by then",
+    "supervision": "restock",
+    "generations": 9,
+    "set": {
+      "/0/head": "sha256:123d416686443ad8b6c5b27fab0753d3a568ae50941c4a8645ee0553110e1eff",
+      "/8/record/inputs/0/candidates/0/redacted": true,
+      "/8/record/digest": "sha256:fc32cda4c5150e2c2f9cdd788c94be7b278939ae8a0c511568a043ab526cbd11",
+      "/9/record/prev": "sha256:fc32cda4c5150e2c2f9cdd788c94be7b278939ae8a0c511568a043ab526cbd11",
+      "/9/record/digest": "sha256:123d416686443ad8b6c5b27fab0753d3a568ae50941c4a8645ee0553110e1eff"
+    },
+    "remove": ["/8/observations/0/body", "/8/observations/0/salt"],
+    "verdict": {
+      "verified": false,
+      "diverged": null,
+      "unverifiable": [8]
+    }
+  },
+  {
+    "name": "an observation that is not there",
+    "supervision": "restock",
+    "generations": 9,
+    "set": {
+      "/1/observations": []
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": null,
+      "unverifiable": [1]
+    }
+  },
+  {
+    "name": "a salt erased alone",
+    "supervision": "restock",
+    "generations": 9,
+    "remove": ["/6/salts/input"],
+    "verdict": {
+      "verified": false,
+      "diverged": null,
+      "unverifiable": [6]
+    }
+  },
+  {
+    "name": "a memory erased, and known again by the next",
+    "supervision": "restock",
+    "generations": 9,
+    "remove": ["/2/content/memory", "/2/salts/memory"],
+    "verdict": {
+      "verified": false,
+      "diverged": null,
+      "unverifiable": [2, 3]
+    }
+  },
+  {
+    "name": "an erased action said to last longer",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/0/head": "sha256:6edf062395c0b1ed5676af437e0bc27877e43fcbf1e5388476d64b84253a8de4",
+      "/1/record/decision/action_until": "2030-01-01T00:00:00.000Z",
+      "/1/record/digest": "sha256:6edf062395c0b1ed5676af437e0bc27877e43fcbf1e5388476d64b84253a8de4"
+    },
+    "remove": ["/1/content/action", "/1/salts/action"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 1,
+        "reason": "record"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "an erased decision said to call nobody",
+    "supervision": "restock",
+    "generations": 5,
+    "set": {
+      "/0/head": "sha256:cac0e02c69b685e7ac4ecc97009a3a6eb191df01721769e6d0ab40031a7827d6",
+      "/5/record/decision/meaning": "answers",
+      "/5/record/digest": "sha256:cac0e02c69b685e7ac4ecc97009a3a6eb191df01721769e6d0ab40031a7827d6"
+    },
+    "remove": ["/5/content/principal", "/5/salts/principal"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 5,
+        "reason": "record"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "an erased decision said to start elsewhere",
+    "supervision": "restock",
+    "generations": 2,
+    "set": {
+      "/0/head": "sha256:909e6c5345ce398f30ff8b3a581216c68326a73c2c1e6549a976db584343b0bc",
+      "/2/record/decision/state_from": "normal",
+      "/2/record/digest": "sha256:909e6c5345ce398f30ff8b3a581216c68326a73c2c1e6549a976db584343b0bc"
+    },
+    "remove": ["/2/content/principal", "/2/salts/principal"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 2,
+        "reason": "record"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a record hidden after an erased one",
+    "supervision": "restock",
+    "generations": 3,
+    "set": {
+      "/0/head": "sha256:f12d46197d4273ec59c8eba95d2561b75e0c9f9df9ac4f6ed5bd254f33ad623c",
+      "/3/record/prev": "sha256:7c4bf58d22b17a25982dfbff8bf40a52eaceffb9313e5b1e74d610cea82996ca",
+      "/3/record/digest": "sha256:f12d46197d4273ec59c8eba95d2561b75e0c9f9df9ac4f6ed5bd254f33ad623c"
+    },
+    "remove": ["/2/content/principal", "/2/salts/principal"],
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 3,
+        "reason": "chain"
+      },
+      "unverifiable": [2]
+    }
+  },
+  {
+    "name": "another creator",
+    "supervision": "restock",
+    "generations": 9,
+    "set": {
+      "/0/content/creator/id": "q"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 0,
+        "reason": "input"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a creator with no role",
+    "supervision": "restock",
+    "generations": 1,
+    "set": {
+      "/0/creator/commitment": "sha256s:32e40022590a289901f46a8ffb721dab7fc84d132dd44bf3b641bf30ac370b20",
+      "/0/content/creator/id": "q",
+      "/0/head": "sha256:c5e9da28c8034b3d4ab87b9596ef79fc574a395bfc6cad167e129db3aeca925f",
+      "/1/record/prev": "sha256:a0aede449c37a1b32c0a8b5bc8e9dfd916a95d1130c4a8e3b1fd990703077a91",
+      "/1/record/digest": "sha256:c5e9da28c8034b3d4ab87b9596ef79fc574a395bfc6cad167e129db3aeca925f"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 0,
+        "reason": "sender"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "the creator erased",
+    "supervision": "restock",
+    "generations": 9,
+    "remove": ["/0/content/creator", "/0/salts/creator"],
+    "verdict": {
+      "verified": false,
+      "diverged": null,
+      "unverifiable": [0]
+    }
+  },
+  {
+    "name": "another head",
+    "supervision": "restock",
+    "generations": 9,
+    "set": {
+      "/0/head": "sha256:b0b5153666ba34dd7fdc23ca6fae3eee517537fe9cbc37745828778c38c59cf0"
+    },
+    "verdict": {
+      "verified": false,
+      "diverged": {
+        "at": 10,
+        "reason": "head"
+      },
+      "unverifiable": []
+    }
+  },
+  {
+    "name": "a kind of another evaluator",
+    "supervision": "restock",
+    "generations": 9,
+    "set": {
+      "/0/kind/evaluator": "control/2"
+    },
+    "verdict": null
+  },
+  {
+    "name": "a config the kind refuses",
+    "supervision": "restock",
+    "generations": 9,
+    "set": {
+      "/0/config/target": 5
+    },
+    "verdict": null
+  },
+  {
+    "name": "another format",
+    "supervision": "restock",
+    "generations": 9,
+    "set": {
+      "/0/format": "supervision/2"
+    },
+    "verdict": null
+  }
+]

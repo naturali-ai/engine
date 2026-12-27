@@ -76,8 +76,9 @@ components:
           type: string
           description: >-
             What names them: an `ActingPrincipalType`, `service` for a key the
-            operator says is a service's, or the `principal.type` of an IAM
-            token whose key is a trusted issuer.
+            operator says is a service's, the `principal.type` of an IAM token
+            whose key is a trusted issuer, or `system` for the engine itself,
+            which sends the clock of a supervision.
           example: user
         id:
           type: string

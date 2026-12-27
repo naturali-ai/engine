@@ -1,5 +1,5 @@
 import { canonicalJson, type JsonValue } from '../json';
-import { authorize, CLOSE, isEntitled } from '../kind/authorize';
+import { CLOSE, isEntitled } from '../kind/authorize';
 import { own, statusesOf } from '../kind/machine';
 import type { Kind } from '../kind/types';
 import { dueAt } from '../supervision/decide';
@@ -11,7 +11,7 @@ import {
   versionsOf,
 } from '../supervision/record';
 import { openSupervision, step } from '../supervision/step';
-import type { Observation, Supervision } from '../supervision/types';
+import type { Observation, Sender, Supervision } from '../supervision/types';
 import { requireTimes } from '../time';
 import { checkContents, checkCreator, observationsOf } from './contents';
 import {
@@ -67,6 +67,18 @@ const openCourse = (document: JsonValue): Course => {
   return { ...openSupervision({ ...header, config_salt }), knowsMemory: true };
 };
 
+/** Whoever is still named has a role for it, though the rest was erased. */
+const checkSender = (
+  { kind, supervision }: Omit<Course, 'knowsMemory'>,
+  type: string,
+  principal: Sender | undefined
+): void => {
+  const { config } = supervision;
+  if (principal && !isEntitled({ kind, config, type, principal })) {
+    throw new Divergence('sender');
+  }
+};
+
 /** Whether who opened it is known, and whom the config lets open it. */
 const checkOpening = (
   { kind, supervision }: Course,
@@ -74,13 +86,8 @@ const checkOpening = (
 ): boolean => {
   const match = checkCreator(header);
   if (match === 'differs') throw new Divergence('input');
-  const { creator: principal } = header.content;
-  if (match === 'erased' || !principal) return false;
-  const { config } = supervision;
-  if (authorize({ kind, config, type: CLOSE, principal }) === 'forbidden') {
-    throw new Divergence('sender');
-  }
-  return true;
+  checkSender({ kind, supervision }, CLOSE, header.content.creator);
+  return match === 'same';
 };
 
 const checkChain = (course: Course, record: SupervisionRecord): void => {
@@ -164,10 +171,6 @@ const redo = (course: Course, entry: Checked): Supervision => {
   const { event_id: id = null, input = null, principal } = content;
   const { type, cause } = record.event;
   if (!principal) throw new Divergence('record');
-  const { config } = supervision;
-  if (!isEntitled({ kind, config, type, principal })) {
-    throw new Divergence('sender');
-  }
   const redone = step({
     kind,
     supervision,
@@ -251,6 +254,7 @@ const advance = (
   const { evidence, memory } = checkContents(entry, stored);
   if (evidence === 'differs') throw new Divergence('input');
   if (memory === 'differs') throw new Divergence('memory');
+  checkSender(course, record.event.type, entry.content.principal);
   const isRedone =
     course.knowsMemory &&
     evidence === 'same' &&
@@ -279,14 +283,9 @@ export const audit = async (args: {
 }): Promise<AuditVerdict> => {
   const { header, entries } = args;
   const unverifiable: number[] = [];
-  const divergedAt = (at: number, reason: DivergenceReason): AuditVerdict => {
-    return { verified: false, diverged: { at, reason }, unverifiable };
-  };
   const foundAt = (at: number, error: unknown): AuditVerdict => {
-    return divergedAt(
-      at,
-      error instanceof Divergence ? error.reason : 'record'
-    );
+    const reason = error instanceof Divergence ? error.reason : 'record';
+    return { verified: false, diverged: { at, reason }, unverifiable };
   };
   let course = openCourse(header);
   try {
@@ -296,8 +295,8 @@ export const audit = async (args: {
   }
   for await (const entry of entries) {
     const at = course.supervision.generation + 1;
-    if (course.supervision.head === header.head) return divergedAt(at, 'head');
     try {
+      if (course.supervision.head === header.head) throw new Divergence('head');
       const next = advance(course, entry);
       course = next.course;
       if (!next.isRedone) unverifiable.push(at);
@@ -306,7 +305,8 @@ export const audit = async (args: {
     }
   }
   const { head, generation } = course.supervision;
-  if (head !== header.head) return divergedAt(generation + 1, 'head');
+  if (head !== header.head)
+    return foundAt(generation + 1, new Divergence('head'));
   return {
     verified: unverifiable.length === 0,
     diverged: null,
