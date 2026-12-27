@@ -1,9 +1,16 @@
 import { Op } from '@ttoss/postgresdb';
 
 import { db } from '../db';
+import type { Transaction } from './dbTransaction';
 
 /** How long a session marked busy is taken for running with no turn recorded. */
 const GENERATING_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
+ * The longest a turn takes from marking its session busy to recording its
+ * generation: a mark older than this with no turn behind it is a dead one.
+ */
+export const UNRECORDED_MS = 60_000;
 
 type BusyMark = Pick<
   InstanceType<(typeof db)['Session']>,
@@ -11,13 +18,17 @@ type BusyMark = Pick<
 >;
 
 /** Whether a turn recorded in the session waits on the queue or renews its lease. */
-const runsRecordedTurn = async (session: BusyMark): Promise<boolean> => {
+export const runsRecordedTurn = async (
+  session: BusyMark,
+  transaction?: Transaction
+): Promise<boolean> => {
   const running = await db.Generation.count({
     where: {
       sessionId: session.id as number,
       status: 'running',
       leaseExpiresAt: { [Op.or]: [null, { [Op.gt]: new Date() }] },
     },
+    transaction,
   });
   return running > 0;
 };
@@ -32,10 +43,13 @@ const markedFor = (session: BusyMark): number => {
  * Whether a turn runs in the session: it was marked busy a moment ago, or the
  * turn that marked it still renews its lease, however long it has run.
  */
-export const isSessionBusy = async (session: BusyMark): Promise<boolean> => {
+export const isSessionBusy = async (
+  session: BusyMark,
+  transaction?: Transaction
+): Promise<boolean> => {
   if (!session.generatingAt) return false;
   if (markedFor(session) < GENERATING_TIMEOUT_MS) return true;
-  return runsRecordedTurn(session);
+  return runsRecordedTurn(session, transaction);
 };
 
 /**

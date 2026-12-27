@@ -46,7 +46,6 @@ import { checkGenerationQuota } from './quotaGates';
 import { admitSharedCall } from './shareCaps';
 import { assertValidToolContext } from './toolContext';
 import { resolveTraceContentModeForAgent } from './traceContentPolicy';
-import { isUniqueViolation } from './uniqueViolation';
 import type { WorkAuthority } from './workAuthority';
 
 const log = createDebug('naturali-engine:generation');
@@ -220,11 +219,13 @@ const resolveContextAndRecord = async (
     ...callerGenerationOf(args.authUser),
   }).catch((error) => {
     if (enqueue) throw error;
-    // Write failures that must not be swallowed: a claimed key or a claimed
-    // single-use file means another generation already owns it, and a starter
-    // that named the generation finds it by its record.
-    if (args.idempotency && isUniqueViolation(error)) throw error;
-    if (args.generationId || isFileClaimRefusal(error)) throw error;
+    // Write failures that must not be swallowed: a keyed turn that runs with
+    // no record would run again on a repeat, a claimed single-use file means
+    // another generation owns it, and a starter that named the generation
+    // finds it by its record.
+    if (args.idempotency || args.generationId || isFileClaimRefusal(error)) {
+      throw error;
+    }
     log(
       'resolveContextAndRecord: failed to create generation record generationId=%s error=%o',
       ctx.generationId,

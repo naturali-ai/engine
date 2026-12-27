@@ -80,6 +80,8 @@ type InsertMessageArgs = {
   citations?: Citation[];
   idempotencyKey: string | null;
   idempotencyDigest?: string | null;
+  /** The generation an assistant message answers; a fork copies none. */
+  generationPublicId?: string;
   /** What the message's content feeds a turn it is sent to. */
   provenance: ProvenanceCounts;
   /** Writes that commit with the message. */
@@ -107,6 +109,7 @@ const messageColumns = (args: InsertMessageArgs) => {
     role: args.role,
     actorId: args.actorId ?? null,
     agentId: args.agentId ?? null,
+    generationPublicId: args.generationPublicId ?? null,
     ...contentColumns(args),
     ...provenanceColumns(args.provenance),
     idempotencyKey: args.idempotencyKey,

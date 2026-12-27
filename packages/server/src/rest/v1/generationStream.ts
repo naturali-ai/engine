@@ -8,8 +8,10 @@ import {
   followGenerationEvents,
   type GenerationEvent,
 } from 'src/lib/generationEventFeed';
+import { SETTLED_PROGRESS_TYPES } from 'src/lib/generationProgress';
 import { getGenerationTraceId } from 'src/lib/generations';
 import { readsShowing } from 'src/lib/permissionCatalog';
+import type { ReplayedTurn } from 'src/lib/replayedSessionTurn';
 import { serveSse, type SseFrame } from 'src/lib/sse';
 import { traceRows } from 'src/lib/traces';
 
@@ -150,6 +152,8 @@ export const serveGenerationEvents = async (args: {
   label: string;
   prelude?: SseFrame[];
   deltas?: TextDeltaQueue;
+  /** The whole answer of a turn whose deltas this stream does not carry. */
+  answer?: () => Promise<string>;
 }): Promise<void> => {
   const resume = { generation_id: args.generationId, after_seq: args.afterSeq };
   await serveSse({
@@ -170,6 +174,10 @@ export const serveGenerationEvents = async (args: {
         if (!('seq' in item)) {
           yield item;
           continue;
+        }
+        if (args.answer && item.type === SETTLED_PROGRESS_TYPES.completed) {
+          const text = await args.answer();
+          if (text) yield textDeltaFrame(text);
         }
         resume.after_seq = item.seq;
         yield progressFrame(item);
@@ -264,7 +272,8 @@ export async function* withProgressFrames(args: {
  * A turn started with `stream: true`: an `accepted` frame naming the handle,
  * then the generation's events with the answer's text deltas among them,
  * under the grant that started the turn. Step content is trace detail: it
- * needs `traces:GetTrace`, as on the events route.
+ * needs `traces:GetTrace`, as on the events route. A turn another request
+ * started has its answer whole, in one delta before it ends.
  */
 const serveTurnStream = async (args: {
   ctx: Context;
@@ -272,28 +281,33 @@ const serveTurnStream = async (args: {
   accepted: Record<string, unknown>;
   label: string;
   deltas: TextDeltaQueue;
+  replayed: ReplayedTurn | undefined;
 }): Promise<void> => {
+  const { generationId } = args;
   const includeContent = await authorizeGenerationContent({
     ctx: args.ctx,
-    generationId: args.generationId,
+    generationId,
     onDenied: 'omit',
   });
   await serveGenerationEvents({
     ctx: args.ctx,
-    generationId: args.generationId,
-    afterSeq: 0,
+    generationId,
+    afterSeq: args.replayed?.afterSeq ?? 0,
     includeContent,
     label: args.label,
     prelude: [{ event: 'accepted', data: args.accepted }],
-    deltas: args.deltas,
+    ...(args.replayed
+      ? { answer: args.replayed.answer }
+      : { deltas: args.deltas }),
   });
 };
 
 /**
  * Answers a turn that does not block, once its record exists: with the `202`
  * handle of a turn left to the queue (`start`), or with `stream` that handle's
- * stream of one this request runs (`run`). `handle` names the resource the turn
- * belongs to (`{ session_id }`).
+ * stream of one this request runs (`run`), or of the one its idempotency key
+ * already started, which `run` answers as `replayed`. `handle` names the
+ * resource the turn belongs to (`{ session_id }`).
  */
 export const respondAcceptedTurn = async (args: {
   ctx: Context;
@@ -304,7 +318,7 @@ export const respondAcceptedTurn = async (args: {
   run: (hooks: {
     onRecorded: (ids: GenerationIds) => void;
     onTextDelta: TextDeltaSink;
-  }) => Promise<GenerationIds>;
+  }) => Promise<GenerationIds & { replayed?: ReplayedTurn }>;
 }): Promise<void> => {
   const { ctx } = args;
   const acceptedOf = (ids: GenerationIds) => {
@@ -332,5 +346,6 @@ export const respondAcceptedTurn = async (args: {
     accepted: acceptedOf(ids),
     label: args.label,
     deltas,
+    replayed: 'replayed' in ids ? ids.replayed : undefined,
   });
 };

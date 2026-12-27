@@ -5991,6 +5991,24 @@ echo "Reused idempotency_key with a different message returns 409: OK"
 
 echo "add-session-message idempotency_key: OK"
 
+# idempotency_key on generate-session-response: a repeat gets the same turn
+echo "--- generate-session-response idempotency_key ---"
+IDEM_TURN_FIRST=$($NATURALI_ENGINE_CLI generate-session-response --wait true \
+  --session_id "$IDEM_SESSION_ID" \
+  --idempotency_key "$IDEM_KEY" | sanitize_json)
+IDEM_TURN_REPEAT=$($NATURALI_ENGINE_CLI generate-session-response --wait true \
+  --session_id "$IDEM_SESSION_ID" \
+  --idempotency_key "$IDEM_KEY" | sanitize_json)
+IDEM_TURN_ID=$(printf '%s\n' "$IDEM_TURN_FIRST" | jq -r '.generation_id')
+IDEM_TURN_ANSWER=$(printf '%s\n' "$IDEM_TURN_FIRST" | jq -c '[.generation_id, .content]')
+if [ -z "$IDEM_TURN_ID" ] || [ "$IDEM_TURN_ID" = "null" ] || \
+  [ "$(printf '%s\n' "$IDEM_TURN_REPEAT" | jq -c '[.generation_id, .content]')" != "$IDEM_TURN_ANSWER" ]; then
+  echo "ERROR: a repeated generate did not answer the turn its key started" >&2
+  printf '%s\n' "$IDEM_TURN_FIRST" "$IDEM_TURN_REPEAT" >&2
+  exit 1
+fi
+echo "generate-session-response idempotency_key: OK"
+
 # A session's tool_context is what its tools authorize with, so it is accepted
 # on a write and never returned on a read.
 SESSION_CTX_RESP=$($NATURALI_ENGINE_CLI create-session \

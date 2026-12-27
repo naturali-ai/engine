@@ -316,6 +316,7 @@ const createTextMessage = async (
     citations: args.citations,
     idempotencyKey: args.idempotencyKey ?? null,
     idempotencyDigest: args.idempotencyDigest,
+    generationPublicId: args.answers?.generationId,
     provenance: args.provenance,
     within: args.within,
   });

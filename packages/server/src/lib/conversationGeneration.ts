@@ -15,6 +15,7 @@ import { addConversationMessage } from './conversationMessages';
 import { windowOf } from './conversationWindow';
 import { generationPrincipal } from './embeddingAdmission';
 import { turnStoring } from './generatedTurnHook';
+import type { GenerationIdempotency } from './generationIdempotency';
 import {
   readGenerationProvenance,
   storedProvenance,
@@ -71,6 +72,7 @@ const generationRequestOf = (args: {
   initiatorGenerationId?: string | null;
   // See `CreateGenerationArgs.channelTurn`.
   channelTurn?: boolean;
+  idempotency?: GenerationIdempotency;
   onRecorded?: GenerationRecorded;
   onTextDelta?: TextDeltaSink;
 }): CreateGenerationArgs => {
@@ -98,6 +100,7 @@ const generationRequestOf = (args: {
     authUser: args.authUser,
     initiatorGenerationId: args.initiatorGenerationId,
     channelTurn: args.channelTurn,
+    idempotency: args.idempotency,
     onRecorded: args.onRecorded,
     onTextDelta: args.onTextDelta,
   };
@@ -388,6 +391,8 @@ export type ConversationTurnArgs = {
   maxContextMessages?: number | null;
   // See `CreateGenerationArgs.channelTurn`.
   channelTurn?: boolean;
+  // The key the turn's record claims, once in its session.
+  idempotency?: GenerationIdempotency;
   // Called once the turn's generation record exists, before the provider is.
   onRecorded?: GenerationRecorded;
   // Called with each delta of the answer's text, for a caller streaming it.
@@ -433,6 +438,7 @@ export const conversationTurnOf = async (
     authUser: args.authUser,
     initiatorGenerationId: args.initiatorGenerationId,
     channelTurn: args.channelTurn,
+    idempotency: args.idempotency,
     onRecorded: args.onRecorded,
     onTextDelta: args.onTextDelta,
   });

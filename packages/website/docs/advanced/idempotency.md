@@ -24,11 +24,12 @@ This page is the canonical definition. Module pages describe what their own repl
 | [`POST /api/v1/ledgers/{ledger_id}/transfers/{transfer_id}/reverse`](/docs/api/ledgers/reverse-ledger-transfer) | ledger | `201` | `200` with the reversal | `409 IDEMPOTENCY_KEY_REUSED` |
 | [`POST /api/v1/observations`](/docs/api/observations/create-observation) | observer, in a project | `201` | `200` with the observation | `409 IDEMPOTENCY_KEY_REUSED` |
 | [`POST /api/v1/orchestration-runs`](/docs/api/orchestrations/start-orchestration-run) | project | `201` | `200` with the run | `409 IDEMPOTENCY_KEY_REUSED` |
+| [`POST /api/v1/sessions/{session_id}/generate`](/docs/api/sessions/generate-session-response) | session | runs as usual | the same turn, as the request asks for it | `409 IDEMPOTENCY_KEY_REUSED` |
 | [`POST /api/v1/sessions/{session_id}/messages`](/docs/api/sessions/add-session-message) | session | `201` | `200` with the original message | `409 IDEMPOTENCY_KEY_REUSED` |
 | [`POST /api/v1/tasks`](/docs/api/tasks/create-task) | project | `201` | `200` with the task as it is now | `409 IDEMPOTENCY_KEY_REUSED` |
 | [`POST /api/v1/tasks/{task_id}/transitions`](/docs/api/tasks/transition-task) | task | `200` | `200` with the task as it is now | `409 IDEMPOTENCY_KEY_REUSED` |
 
-A retry that arrives while the original is still running replays it too. What each operation compares to decide "same request" is on its module page: [action stops](../modules/supervisions.md#stopping-every-action), [agents](../modules/agents.md#running-a-generation-at-most-once), [ledgers](../modules/ledgers.md#exactly-once), [observations](../modules/observations.md#retrying), [orchestrations](../modules/orchestrations.md#starting-a-run-at-most-once), [sessions](../modules/sessions.md#idempotency), [task creates](../modules/workflows.md#retrying-a-create), [task transitions](../modules/workflows.md#retrying-a-transition).
+A retry that arrives while the original is still running replays it too. What each operation compares to decide "same request" is on its module page: [action stops](../modules/supervisions.md#stopping-every-action), [agents](../modules/agents.md#running-a-generation-at-most-once), [ledgers](../modules/ledgers.md#exactly-once), [observations](../modules/observations.md#retrying), [orchestrations](../modules/orchestrations.md#starting-a-run-at-most-once), [session messages](../modules/sessions.md#idempotency), [session turns](../modules/sessions.md#starting-a-turn-at-most-once), [task creates](../modules/workflows.md#retrying-a-create), [task transitions](../modules/workflows.md#retrying-a-transition).
 
 ## Sending a key
 

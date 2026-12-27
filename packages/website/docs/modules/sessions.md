@@ -283,7 +283,7 @@ Whichever request starts the turn — `.../messages` (auto-generated or debounce
 
 ### Connect-your-account notice
 
-When a tool with [`mcp.auth`](./tools.md#acting-as-the-calls-actor-mcpauth) is unavailable because the session's actor has no OAuth connection for it, or its server refuses the actor's credential with `401`, the model is told to ask the person to connect their account in the app ([A binding that cannot be resolved](./agents.md#a-binding-that-cannot-be-resolved)). A caller that offers no such step turns this off per turn with `connection_notice: false` on [`POST /api/v1/sessions/{session_id}/messages`](/docs/api/sessions/add-session-message) (for the turn it auto-generates) or [`POST /api/v1/sessions/{session_id}/generate`](/docs/api/sessions/generate-session-response); the model is then only told the tool is unavailable. It defaults to `true`, and is not part of the request an [idempotency key](#idempotency) names.
+When a tool with [`mcp.auth`](./tools.md#acting-as-the-calls-actor-mcpauth) is unavailable because the session's actor has no OAuth connection for it, or its server refuses the actor's credential with `401`, the model is told to ask the person to connect their account in the app ([A binding that cannot be resolved](./agents.md#a-binding-that-cannot-be-resolved)). A caller that offers no such step turns this off per turn with `connection_notice: false` on [`POST /api/v1/sessions/{session_id}/messages`](/docs/api/sessions/add-session-message) (for the turn it auto-generates) or [`POST /api/v1/sessions/{session_id}/generate`](/docs/api/sessions/generate-session-response); the model is then only told the tool is unavailable. It defaults to `true`. It is not part of the request a message's [idempotency key](#idempotency) names, and is part of the one a [turn's](#starting-a-turn-at-most-once) does.
 
 ### Message Delay (Debounce)
 
@@ -320,6 +320,62 @@ Channels like WhatsApp use at-least-once webhook delivery, so the same inbound m
 The key is scoped to the session and applies to every variant. `message`, `file_ids`, `document_id` and `tool_context` are the request a key names: reusing a key with any of them changed is `409 IDEMPOTENCY_KEY_REUSED` and saves nothing. The key's format, the `Idempotency-Key` header and how long a key lasts are in [Idempotency](../advanced/idempotency.md).
 
 The saved message carries the key as `idempotency_key` in the session's [conversation messages](./conversations.md#conversation-message), so the transcript row for a provider message is found by its provider id.
+
+### Starting a turn at most once
+
+Pass `idempotency_key` on [`POST /api/v1/sessions/{session_id}/generate`](/docs/api/sessions/generate-session-response) and a resent request, from a proxy that cut the connection or a client that timed out, never starts a second turn. One key starts at most one turn in the session, also when both requests are in flight together:
+
+<Tabs groupId="client">
+<TabItem value="cli" label="CLI" default>
+
+```bash
+naturali-engine generate-session-response \
+  --session-id "$SESSION_ID" \
+  --wait true \
+  --idempotency-key "send-6f1c2a40"
+```
+
+</TabItem>
+<TabItem value="sdk" label="SDK">
+
+```ts
+const { data, error } = await naturaliEngine.sessions.generateSessionResponse({
+  path: { session_id: SESSION_ID },
+  query: { wait: true },
+  body: { idempotency_key: 'send-6f1c2a40' },
+});
+if (error) throw new Error(JSON.stringify(error));
+```
+
+</TabItem>
+<TabItem value="curl" label="curl">
+
+```bash
+curl -X POST "$NATURALI_ENGINE_BASE_URL/api/v1/sessions/$SESSION_ID/generate?wait=true" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: send-6f1c2a40" \
+  -d '{}'
+```
+
+</TabItem>
+</Tabs>
+
+A repeat answers with the turn the key started, in the mode the repeat asks for, whichever mode the first request used:
+
+| Repeat | The turn is running | It completed | It waits on client tool outputs | It failed |
+| --- | --- | --- | --- | --- |
+| Default | `202` with its handle | the same `202` | the same `202` | the same `202` |
+| `?wait=true` | waits for it to settle | `200` with its [turn](#generated-turn), without `model` | `200` with its `required_action` | its error |
+| `stream: true` | its events, live, and its whole answer in one text delta before `generations.completed` | the same frames, at once | its events, up to `generations.requires_action` | its events, up to `generations.failed` |
+
+- A repeat never cancels the turn it names. A request under another key, or none, behaves as one [does without keys](#background-generation).
+- A repeat is answered on a `closed` or `expired` session too. It needs `agents:SendSessionMessage` on the session, as starting the turn does.
+- A first request refused before its turn was recorded (`NO_MESSAGE_TO_ANSWER`, `MODEL_NOT_OFFERED`) leaves the key free, and the repeat starts the turn. A repeat that arrives while the first is still being recorded waits for it, up to a minute when its process died.
+- `model`, `tool_context` and `connection_notice` are the request the key names: changed, it is `409 IDEMPOTENCY_KEY_REUSED` and nothing runs. `stream` and `wait` are not part of it.
+- A completed turn whose reply was deleted from the conversation is `409 GENERATION_CONTENT_UNAVAILABLE` with `?wait=true`; a stream of it ends on a `{"error":{...}}` frame with that code.
+
+The key is scoped to the session, apart from the keys of its messages, and reads back as the [generation's](./generations.md) `idempotency_key`. Its format, the header and how long it lasts are in [Idempotency](../advanced/idempotency.md).
 
 ### Inactivity TTL
 

@@ -11,8 +11,8 @@ import { sessionIncludes, sessions } from './sessionAccessor';
 import { emitSessionEvent, readSessionRecord } from './sessionEvents';
 import { applySessionFieldUpdates } from './sessionFieldUpdates';
 import { mapSession } from './sessionMapper';
-import { abortSessionGeneration } from './sessionOperations';
 import { createSessionTransaction } from './sessionTransaction';
+import { abortSessionGeneration } from './sessionTurnMark';
 import { cancelDelayedTurn } from './sessionTurnQueue';
 import { applySystemTagFilter, applyTagFilter, type SystemTags } from './tags';
 import {
@@ -451,7 +451,6 @@ export {
   addSessionMessage,
   generateSessionResponse,
   getSessionTags,
-  startSessionResponse,
   submitSessionToolOutputs,
   updateSessionTags,
 } from './sessionOperations';

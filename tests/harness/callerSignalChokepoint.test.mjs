@@ -49,6 +49,8 @@ const ALLOWED = {
     'lib/generationSegment.ts',
     'lib/knowledge.ts',
     'lib/knowledgeEmbedding.ts',
+    'lib/replayedSessionTurn.ts',
+    'lib/sessionTurnClaim.ts',
     'lib/triggerFiringWait.ts',
   ],
   withCallerSignal: ['lib/modelInputBoundary.ts', 'lib/modelRouteExecutor.ts'],

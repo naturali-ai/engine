@@ -62,7 +62,8 @@ export type CreateGenerationArgs = {
   // The id the record takes, fixed beforehand by a starter that must find its
   // generation again: a second start under it is refused. Internal only.
   generationId?: string;
-  // Written only by `claimKeyedGeneration`, which checks the key first.
+  // Written only by `claimKeyedGeneration` and `claimSessionTurn`, which check
+  // the key first.
   idempotency?: GenerationIdempotency;
   // The schema a decider's question set compiles to. Internal only: no route
   // reads a per-call schema, so a call site cannot widen what an agent answers.

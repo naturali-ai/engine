@@ -196,6 +196,15 @@ export class Session extends Model {
   @Column({ type: DataType.DATE, allowNull: true, field: 'generating_at' })
   declare generatingAt: Date | null;
 
+  // The idempotency key of the turn `generatingAt` marks, so a repeat arriving
+  // before the turn's generation is recorded waits for it. Null when unkeyed.
+  @Column({
+    type: DataType.STRING(255),
+    allowNull: true,
+    field: 'generating_idempotency_key',
+  })
+  declare generatingIdempotencyKey: string | null;
+
   @Column({
     type: DataType.BOOLEAN,
     allowNull: false,

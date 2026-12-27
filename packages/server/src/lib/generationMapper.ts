@@ -81,6 +81,14 @@ const linkedPublicId = (
   return linked?.publicId ?? null;
 };
 
+/** The key the generation claimed, in its project or in its session. */
+const claimedKey = (gen: {
+  idempotencyKey: string | null;
+  sessionIdempotencyKey: string | null;
+}): string | null => {
+  return gen.idempotencyKey ?? gen.sessionIdempotencyKey;
+};
+
 /**
  * The opaque principal the work acts for, read off its stored authority: a
  * resume narrows that authority but keeps the starter's.
@@ -170,7 +178,7 @@ export const mapGeneration = (
     retrieval: gen.retrieval as KnowledgeRetrieval,
     // Written only by `toCitationPointers`, so the stored shape is the wire shape.
     citations: gen.citations as CitationPointer[] | null,
-    idempotency_key: gen.idempotencyKey,
+    idempotency_key: claimedKey(gen),
     // Caller-owned bag, verbatim. `pendingState` has no entry here at all.
     metadata: gen.metadata ?? undefined,
     content_redacted_at: gen.contentRedactedAt,

@@ -118,6 +118,15 @@ export class ConversationMessage extends Model {
   })
   declare idempotencyDigest: string | null;
 
+  // The generation whose turn an assistant message answers. A public id, not a
+  // foreign key: the message outlives its generation unchanged.
+  @Column({
+    type: DataType.STRING(32),
+    allowNull: true,
+    field: 'generation_public_id',
+  })
+  declare generationPublicId: string | null;
+
   @Column({
     type: DataType.JSON,
     allowNull: true,
