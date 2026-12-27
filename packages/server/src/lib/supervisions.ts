@@ -43,15 +43,19 @@ const IS_UNSTOPPED = `((
      WHERE supervision_id = "Supervision"."id"
        AND generation = "Supervision"."last_action_generation"))`;
 
-const IS_FREE = `(NOT EXISTS (
+/**
+ * What keeps the last action from being done, or null. The stop is said before
+ * the pause: no resume ends it.
+ */
+const HELD_BY = `(CASE
+  WHEN ${IS_UNSTOPPED} IS NOT TRUE THEN 'stopped'
+  WHEN EXISTS (
     SELECT FROM projects paused
      WHERE paused.id = "Supervision"."project_id"
-       AND paused.paused_at IS NOT NULL)
-  AND ${IS_UNSTOPPED})`;
+       AND paused.paused_at IS NOT NULL) THEN 'paused' END)`;
 
-/** Of an action in time, one of the two holds, and never both. */
-const IS_PENDING = `(${IS_IN_TIME} AND ${IS_FREE})`;
-const IS_SUSPENDED = `(${IS_IN_TIME} AND ${IS_FREE} IS NOT TRUE)`;
+const IS_PENDING = `(${IS_IN_TIME} AND ${HELD_BY} IS NULL)`;
+const IS_SUSPENDED = `(${IS_IN_TIME} AND ${HELD_BY} IS NOT NULL)`;
 
 /** A review is said before what keeps the clock from deciding. */
 const CALLED_BY = `COALESCE("Supervision"."review_generation",
@@ -66,18 +70,9 @@ const recordAt = (generation: string, shape: string): string => {
              AND generation = ${generation}`;
 };
 
-const LAST_ACTION = `'generation', generation, 'action', action`;
-
-const ACTION = `CASE WHEN ${IS_PENDING} THEN (${recordAt(
+const ACTION = `CASE WHEN ${IS_IN_TIME} THEN (${recordAt(
   '"Supervision"."last_action_generation"',
-  LAST_ACTION
-)}) END`;
-
-/** The stop is said before the pause: no resume ends it. */
-const SUSPENDED = `CASE WHEN ${IS_SUSPENDED} THEN (${recordAt(
-  '"Supervision"."last_action_generation"',
-  `${LAST_ACTION}, 'reason',
-   CASE WHEN ${IS_UNSTOPPED} THEN 'paused' ELSE 'stopped' END`
+  `'generation', generation, 'action', action, 'held_by', ${HELD_BY}`
 )}) END`;
 
 const PERSON = `(${recordAt(
@@ -88,22 +83,30 @@ const PERSON = `(${recordAt(
 /** What only the records and the stops say, read with the supervision. */
 const attributes = {
   include: [
-    [Sequelize.literal(ACTION), 'pendingAction'],
-    [Sequelize.literal(SUSPENDED), 'suspendedAction'],
+    [Sequelize.literal(ACTION), 'actionInTime'],
     [Sequelize.literal(PERSON), 'needsPerson'],
   ] as [ReturnType<typeof Sequelize.literal>, string][],
 };
 
-type PendingAction = { generation: number; action: JsonObject };
-type SuspendedAction = PendingAction & { reason: 'stopped' | 'paused' };
+type ActionInTime = {
+  generation: number;
+  action: JsonObject;
+  held_by: 'stopped' | 'paused' | null;
+};
 type NeedsPerson = { reason: string; since: string };
 
-const withUntil = <T extends PendingAction>(args: {
-  row: SupervisionRow;
-  action: T | null;
-}) => {
-  const { row, action } = args;
-  return action && { ...action, until: row.actionUntil as Date };
+/** The action in time, as the one field of the two that says it. */
+const actionOf = (row: SupervisionRow) => {
+  const last = row.get('actionInTime') as ActionInTime | null;
+  if (!last) {
+    return { pending_action: null, suspended_action: null };
+  }
+  const { held_by: reason, ...said } = last;
+  const action = { ...said, until: row.actionUntil as Date };
+  return {
+    pending_action: reason ? null : action,
+    suspended_action: reason && { ...action, reason },
+  };
 };
 
 const mapSupervision = (row: SupervisionRow) => {
@@ -125,14 +128,7 @@ const mapSupervision = (row: SupervisionRow) => {
     state,
     status: row.status,
     open_action: open_action === 0 ? null : open_action,
-    pending_action: withUntil({
-      row,
-      action: row.get('pendingAction') as PendingAction | null,
-    }),
-    suspended_action: withUntil({
-      row,
-      action: row.get('suspendedAction') as SuspendedAction | null,
-    }),
+    ...actionOf(row),
     needs_person: row.get('needsPerson') as NeedsPerson | null,
     memory: row.memory,
     head: row.head,
