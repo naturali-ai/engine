@@ -6,9 +6,9 @@ import { APICallError, NoOutputGeneratedError } from 'ai';
  * JSON: the provider constrains the reply to `schema`, where a small model left
  * to the prompt's wording answers with invalid JSON. The reply stays text, so
  * the caller's own parse still checks it. A `null` schema asks for plain text,
- * for a model that refuses one ({@link refusesJsonSchema}).
+ * for a model that refuses one ({@link completeJsonReply}).
  */
-export const jsonReplyOutput = (args: {
+const jsonReplyOutput = (args: {
   name: string;
   schema: JSONSchema7 | null;
 }): Output.Output<string, string, never> => {
@@ -64,4 +64,24 @@ export const refusesJsonSchema = (error: unknown): boolean => {
     return SCHEMA_REFUSAL.test(`${error.message}\n${error.responseBody ?? ''}`);
   }
   return refusesJsonSchema(error.cause);
+};
+
+/**
+ * Runs a completion under `schema`, and once more from the prompt alone when
+ * the model refuses a schema: every engine-parsed completion retries here, so
+ * the prompt's own wording and the caller's parse carry such a model.
+ */
+export const completeJsonReply = async <T>(args: {
+  name: string;
+  schema: JSONSchema7;
+  complete: (output: Output.Output<string, string, never>) => Promise<T>;
+}): Promise<T> => {
+  try {
+    return await args.complete(
+      jsonReplyOutput({ name: args.name, schema: args.schema })
+    );
+  } catch (error) {
+    if (!refusesJsonSchema(error)) throw error;
+    return args.complete(jsonReplyOutput({ name: args.name, schema: null }));
+  }
 };

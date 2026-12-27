@@ -228,7 +228,8 @@ written):
 The judge must answer with a JSON object carrying a numeric `score` between 0 and 1 and an
 optional `reasoning` string (stored on the result). The call requests that shape as
 structured output (a JSON schema of `score` and `reasoning`), so a provider that supports
-it, Ollama included, constrains the reply to it whatever the prompt says. Prose or a code
+it, Ollama included, constrains the reply to it whatever the prompt says. A model that
+refuses a JSON schema is asked again from the prompt alone. Prose or a code
 fence around it is tolerated (the first `{…}` span is parsed). A non-JSON reply, non-numeric score, or score
 outside 0–1 marks the **item** errored — never the run failed, never a score of 0.
 
