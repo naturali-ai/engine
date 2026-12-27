@@ -916,6 +916,48 @@ describe('an action is to be done', () => {
   });
 });
 
+// expand-contract: 2026-12-27-supervision-record-settles-nullable
+describe('a record of the previous release', () => {
+  const alter = (what: string) => {
+    return sequelize.query(`ALTER TABLE supervision_records ${what}`);
+  };
+  const said = {
+    meaning: undefined,
+    effect: undefined,
+    actionUntil: undefined,
+  };
+
+  beforeAll(async () => {
+    await alter(`ADD COLUMN settles boolean DEFAULT false,
+      ADD COLUMN action_until timestamptz DEFAULT '${later(9)}'`);
+  });
+
+  afterAll(async () => {
+    await alter('DROP COLUMN settles, DROP COLUMN action_until');
+  });
+
+  test('tells of its action, its call and its settling', async () => {
+    const supervision = await append(await openSupervision(), {
+      ...said,
+      status: 'ACT',
+      acts: true,
+      memory: { state: 'idle', open_action: 1 },
+    });
+    expect(supervision.actionUntil).toEqual(new Date(later(9)));
+
+    await append(supervision, { ...said, status: 'REVIEW' });
+    await append(supervision, { ...said, status: 'WAIT' });
+    expect(supervision.reviewGeneration).toBe(2);
+
+    await alter('ALTER COLUMN settles SET DEFAULT true');
+    await append(supervision, { ...said, status: 'OK' });
+    expect(supervision).toMatchObject({
+      reviewGeneration: null,
+      lastSettleGeneration: 4,
+    });
+  });
+});
+
 describe('a person is needed', () => {
   const FAILED = { status: 'CONTROL_INVALID' };
   const actor = { eventId: 'actor' };

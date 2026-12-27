@@ -247,6 +247,19 @@ const SUPERVISION_NEXT = `
     END IF;
 
     decision := written->'decision';
+    -- expand-contract: 2026-12-27-supervision-record-settles-nullable
+    -- What a record of the previous release says beside its decision.
+    IF decision->'meaning' IS NULL THEN
+      decision := decision || jsonb_build_object(
+        'meaning', CASE
+          WHEN decision->>'status' = 'REVIEW' THEN 'calls'
+          WHEN decision->>'status' IN ('WAIT', 'HELD', 'CONTROL_INVALID')
+            THEN 'waits'
+          ELSE 'answers' END,
+        'effect', CASE WHEN content.settles THEN 'settles' END,
+        'action_until', content.action_until
+      );
+    END IF;
     status := decision->>'status';
     wake := decision->>'wake_at';
     it.generation := it.generation + 1;
