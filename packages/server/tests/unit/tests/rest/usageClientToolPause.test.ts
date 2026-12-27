@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { recordGenerationUsage } from 'src/lib/usage';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
+import { generationSubject } from '../../fixtures/generationSubject';
 import { authenticatedTestClient } from '../../testClient';
 
 const TURN = {
@@ -288,6 +289,7 @@ describe('Usage of a generation that pauses on a client tool', () => {
     // Replays of both segments: the one that paused and the resumed one that
     // started after its single step.
     await recordGenerationUsage({
+      subject: await generationSubject(paused.id),
       generationId: paused.id,
       model: 'stub-model',
       usage: undefined,
@@ -295,6 +297,7 @@ describe('Usage of a generation that pauses on a client tool', () => {
       turn: TURN,
     });
     await recordGenerationUsage({
+      subject: await generationSubject(paused.id),
       generationId: paused.id,
       model: 'stub-model',
       usage: undefined,

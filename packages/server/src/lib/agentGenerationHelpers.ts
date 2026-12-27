@@ -8,6 +8,7 @@ import {
   toAgentConfig,
   type TypedAgent,
 } from './agentGenerationTypes';
+import type { CallSubject } from './callSubject';
 import { resolveTurnCitations } from './citations';
 import type { GenerationRequiredActionWire } from './generationEvents';
 import { recordSegmentUsage } from './generationLifecycle';
@@ -147,6 +148,7 @@ const toPendingToolCalls = (
 };
 
 const storePendingGenerationState = (args: {
+  subject: CallSubject;
   generationId: string;
   traceId: string;
   parentTraceId?: string | null;
@@ -191,6 +193,7 @@ const storePendingGenerationState = (args: {
     parentTraceId: args.parentTraceId ?? null,
     rootTraceId: args.rootTraceId ?? null,
     generationId: args.generationId,
+    subject: args.subject,
     pendingToolCalls,
     syntheticToolResults,
     messages,
@@ -255,6 +258,8 @@ export const servedAiProviderId = (args: {
 };
 
 export const savePendingGeneration = async (args: {
+  /** Who the turn is, as it was admitted; the resumed segment meters to it. */
+  subject: CallSubject;
   generationId: string;
   traceId: string;
   parentTraceId?: string | null;
@@ -311,6 +316,7 @@ export const savePendingGeneration = async (args: {
 
 // A turn that completed in one `generateText` call is one metered segment.
 const meterCompletedTurn = (args: {
+  subject: CallSubject;
   generationId: string;
   reportedModelId: string | undefined;
   model: LanguageModel;
@@ -322,6 +328,7 @@ const meterCompletedTurn = (args: {
   };
 }): Promise<void> => {
   return recordSegmentUsage({
+    subject: args.subject,
     generationId: args.generationId,
     model: args.model,
     reportedModelId: args.reportedModelId,
@@ -346,6 +353,8 @@ export const servedTurnMessages = (messages: unknown[]) => {
 };
 
 export const buildCompletedGenerationResult = async (args: {
+  /** Who the turn is, as it was admitted. */
+  subject: CallSubject;
   generationId: string;
   traceId: string;
   parentTraceId?: string | null;

@@ -7,6 +7,7 @@ import { db } from 'src/db';
 import { DomainError } from 'src/errors';
 import { pendingGenerations } from 'src/lib/agentGenerationHelpers';
 import type { PendingGeneration } from 'src/lib/agentGenerationTypes';
+import { projectSubject } from 'src/lib/callSubject';
 import { createGenerationProvenance } from 'src/lib/generationProvenance';
 import { createGenerationRecord } from 'src/lib/generations';
 
@@ -669,6 +670,10 @@ describe('Agent Generation Routes', () => {
         connectionNotice: true,
         agentId,
         projectId: projectDbId,
+        subject: projectSubject({
+          projectId: projectDbId,
+          apiKeyPublicId: null,
+        }),
         projectPublicId,
         traceId: 'trc_stub_test',
         parentTraceId: null,
@@ -864,6 +869,10 @@ describe('Agent Generation Routes', () => {
         connectionNotice: true,
         agentId,
         projectId: otherProject!.id as number,
+        subject: projectSubject({
+          projectId: otherProject!.id as number,
+          apiKeyPublicId: null,
+        }),
         projectPublicId: otherProjectRes.body.id,
         traceId: 'trc_foreign',
         parentTraceId: null,
@@ -1237,6 +1246,10 @@ describe('Agent Generation Routes', () => {
           connectionNotice: true,
           agentId: pausingAgentId,
           projectId: projectDbId,
+          subject: projectSubject({
+            projectId: projectDbId,
+            apiKeyPublicId: null,
+          }),
           projectPublicId,
           traceId: 'trc_text_encoded_continuation',
           parentTraceId: null,

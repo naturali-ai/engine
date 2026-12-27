@@ -3,6 +3,7 @@ import createDebug from 'debug';
 
 import { DomainError } from '../errors';
 import type { PendingGeneration } from './agentGenerationTypes';
+import type { CallSubject } from './callSubject';
 import type { TurnCitations } from './citations';
 import { segmentAbortReason } from './generationSegment';
 import { logSettleFailure, settleGeneration } from './generationSettle';
@@ -37,6 +38,8 @@ const log = createDebug('naturali-engine:generation');
  * no path answers either question for itself.
  */
 export const recordSegmentUsage = (args: {
+  /** Who the turn is, as it was admitted. */
+  subject: CallSubject;
   generationId: string;
   model: LanguageModel;
   /** The id the provider answered with; absent when it reported none. */
@@ -46,6 +49,7 @@ export const recordSegmentUsage = (args: {
   turn: GenerationTurnFacts;
 }): Promise<void> => {
   return recordGenerationUsage({
+    subject: args.subject,
     generationId: args.generationId,
     model: servedModelName({
       model: args.model,
@@ -60,6 +64,7 @@ export const recordSegmentUsage = (args: {
 
 // The tokens a failed segment spent, when the provider reported any.
 const meterFailedSegment = (args: {
+  subject: CallSubject;
   generationId: string;
   model: LanguageModel;
   reportedModelId: string | undefined;
@@ -77,6 +82,8 @@ const meterFailedSegment = (args: {
  * callers can debug the failure post-mortem.
  */
 export const recordGenerationFailure = async (args: {
+  /** Who the turn is, as it was admitted; its spent tokens are metered to it. */
+  subject: CallSubject;
   generationId: string;
   traceId: string;
   error: unknown;
@@ -187,6 +194,7 @@ export const recordContinuationFailure = async (args: {
   error: unknown;
 }): Promise<unknown> => {
   return recordGenerationFailure({
+    subject: args.pending.subject,
     generationId: args.generationId,
     traceId: args.pending.traceId,
     error: args.error,
@@ -239,6 +247,7 @@ export const meterContinuationSegment = (args: {
   };
 }): Promise<void> => {
   return meterTurnSegment({
+    subject: args.pending.subject,
     generationId: args.generationId,
     model: args.pending.resolvedModel,
     reportedModelId: args.result.response?.modelId,

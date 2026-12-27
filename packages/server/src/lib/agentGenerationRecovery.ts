@@ -331,6 +331,7 @@ const buildPendingFromState = async (args: {
     parentTraceId: args.pendingState.parentTraceId,
     rootTraceId: args.pendingState.rootTraceId,
     generationId: args.generationId,
+    subject: args.subject,
     pendingToolCalls: args.pendingState.pendingToolCalls.map((tc) => {
       return {
         toolCallId: tc.toolCallId,

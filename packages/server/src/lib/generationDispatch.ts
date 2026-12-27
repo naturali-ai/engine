@@ -11,6 +11,7 @@ import { assertStreamingSupportsOutputSchema } from './outputSchema';
 export type PreparedTurn = {
   ctx: Pick<
     GenerationContext,
+    | 'subject'
     | 'model'
     | 'allMessages'
     | 'resolvedTools'
@@ -41,6 +42,7 @@ const dispatchGeneration = (
   args: PreparedTurn & TurnTransport
 ): Promise<GenerationResult | ReadableStream> => {
   const turn = {
+    subject: args.ctx.subject,
     model: args.ctx.model,
     allMessages: args.ctx.allMessages,
     resolvedTools: args.ctx.resolvedTools,
@@ -83,6 +85,7 @@ export const runRecordedTurn = async (
     return await dispatchGeneration({ ...turn, ...transport });
   } catch (error) {
     throw await recordGenerationFailure({
+      subject: ctx.subject,
       generationId,
       traceId,
       error,

@@ -9,6 +9,7 @@ import {
 } from '@naturali/engine-postgresdb';
 import { db } from 'src/db';
 import { createGeneration } from 'src/lib/agentGeneration';
+import { projectSubject } from 'src/lib/callSubject';
 import { eventBus, type NaturaliEngineEvent } from 'src/lib/eventBus';
 import { startOrchestrationRun } from 'src/lib/orchestrationEngine';
 import {
@@ -28,6 +29,7 @@ import {
   createScopedPrincipal,
   setupProjectWithUsers,
 } from '../../fixtures/bootstrap';
+import { generationSubject } from '../../fixtures/generationSubject';
 import { pollUntil } from '../../fixtures/poll';
 import { userAuthority } from '../../fixtures/workAuthority';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
@@ -1003,6 +1005,7 @@ describe('Usage', () => {
 
       await expect(
         recordGenerationUsage({
+          subject: await generationSubject(generationId),
           generationId,
           model: 'stub-model',
           usage: undefined,
@@ -1044,6 +1047,7 @@ describe('Usage', () => {
 
       await expect(
         recordGenerationUsage({
+          subject: await generationSubject(generationId),
           generationId,
           model: 'stub-model',
           usage: undefined,
@@ -1058,6 +1062,7 @@ describe('Usage', () => {
   describe('recordGenerationUsage idempotency', () => {
     test('re-recording the same generation is a no-op (idempotent)', async () => {
       await recordGenerationUsage({
+        subject: await generationSubject(generationId),
         generationId,
         model: 'stub-model',
         usage: undefined,
@@ -1072,8 +1077,15 @@ describe('Usage', () => {
     });
 
     test('recording usage for an unknown generation is a no-op', async () => {
+      const project = await db.Project.findOne({
+        where: { publicId: projectId },
+      });
       await expect(
         recordGenerationUsage({
+          subject: projectSubject({
+            projectId: project?.id as number,
+            apiKeyPublicId: null,
+          }),
           generationId: 'gen_doesNotExist01',
           model: 'm',
           usage: undefined,

@@ -5,7 +5,7 @@ import {
 import type { LanguageModelUsage } from 'ai';
 
 import { db } from '../db';
-import { subjectOfRows } from './callSubject';
+import type { CallSubject } from './callSubject';
 import { getEffectivePrice } from './priceBook';
 import {
   buildTokenComponents,
@@ -124,20 +124,17 @@ export const priceTokenComponents = (args: {
   });
 };
 
-// All nullable but the project: a chat or memory store completion has no Generation
-// row behind it and still meters identically. `actorId`/`sessionId` are set
-// only where an end user is behind the call, frozen at write time like `cost_usd`.
+// What an event records beside its subject, which alone sets its project, agent
+// and actor. All nullable: a chat or memory store completion has no Generation
+// row behind it and still meters identically.
 export type TokenEventAttribution = {
-  projectId: number;
   orchestrationRunId: number | null;
   nodeId: string | null;
-  agentId: number | null;
   generationId: number | null;
   // Required beside `generationId`: the FK nulls when the generation is
   // deleted, and this is what `totals.distinct.generations` counts.
   generationPublicId: string | null;
   traceId: number | null;
-  actorId: number | null;
   sessionId: number | null;
   aiProviderId: number | null;
   triggerId: string | null;
@@ -163,6 +160,7 @@ export type TokenEventAttribution = {
  * the caller can fire threshold evaluation exactly once per real write.
  */
 export const persistTokenEvent = async (args: {
+  subject: CallSubject;
   attribution: TokenEventAttribution;
   idempotencyKey: string;
   provider: string;
@@ -170,12 +168,7 @@ export const persistTokenEvent = async (args: {
   priced: PricedComponent[];
   costUsd: string | null;
 }): Promise<boolean> => {
-  const { attribution } = args;
-  const subject = await subjectOfRows({
-    projectId: attribution.projectId,
-    agentId: attribution.agentId,
-    actorId: attribution.actorId,
-  });
+  const { attribution, subject } = args;
   return db.sequelize.transaction(async (transaction) => {
     const [event, created] = await insertUsageEvent({
       subject,

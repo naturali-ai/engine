@@ -22,6 +22,7 @@ import {
 } from './agentStepRules';
 import { resolveAnswerStep, resolveStopWhen } from './agentStopConditions';
 import { answerTextStream } from './answerTextDeltas';
+import type { CallSubject } from './callSubject';
 import { resolveTurnCitations, type TurnCitations } from './citations';
 import {
   recordGenerationFailure,
@@ -88,6 +89,7 @@ const recordStreamedTextEncodedToolCall = (args: {
  * delivered, so there is no caller left to throw at.
  */
 const fireStreamEndSideEffects = (args: {
+  subject: CallSubject;
   generationId: string;
   traceId: string;
   parentTraceId: string | null;
@@ -123,6 +125,7 @@ const fireStreamEndSideEffects = (args: {
   );
   // Never rejects: `recordGenerationUsage` beneath it catches internally.
   const usageWrite = recordSegmentUsage({
+    subject: args.subject,
     generationId: args.generationId,
     model: args.model,
     reportedModelId: args.reportedModelId,
@@ -184,6 +187,7 @@ const fireStreamEndSideEffects = (args: {
  * stream fails so the record is truthful when the caller reads the error frame.
  */
 const recordStreamFailure = async (args: {
+  subject: CallSubject;
   generationId: string;
   traceId: string;
   typedAgent: TypedAgent;
@@ -191,6 +195,7 @@ const recordStreamFailure = async (args: {
   error: unknown;
 }): Promise<unknown> => {
   return recordGenerationFailure({
+    subject: args.subject,
     generationId: args.generationId,
     traceId: args.traceId,
     error: toProviderDomainError(args.error) ?? args.error,
@@ -252,6 +257,7 @@ const withTerminalError = (args: {
 };
 
 type StreamRunArgs = {
+  subject: CallSubject;
   model: LanguageModel;
   allMessages: Array<{ role: string; content: unknown }>;
   resolvedTools: Record<string, Tool>;
@@ -295,6 +301,7 @@ const settleStreamedClientCalls = (args: {
 }): Promise<GenerationResult | null> => {
   const { run, end } = args;
   return settleInitialClientCalls({
+    subject: run.subject,
     generationId: run.generationId,
     traceId: run.traceId,
     parentTraceId: run.parentTraceId ?? null,
@@ -322,6 +329,7 @@ const fireStreamEnd = (args: {
 }): void => {
   const { run, end } = args;
   fireStreamEndSideEffects({
+    subject: run.subject,
     generationId: run.generationId,
     traceId: run.traceId,
     parentTraceId: run.parentTraceId ?? null,
@@ -458,6 +466,7 @@ export const runStreamGeneration = async (
     },
     recordFailure: (error) => {
       return recordStreamFailure({
+        subject: args.subject,
         generationId: args.generationId,
         traceId: args.traceId,
         typedAgent: args.typedAgent,

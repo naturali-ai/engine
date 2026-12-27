@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import createDebug from 'debug';
 
 import { db } from '../db';
-import { resolveEndUserSubject } from './callSubject';
+import { resolveEndUserSubject, subjectOfRows } from './callSubject';
 import type { EmbeddingSubject } from './embedding';
 import { readEmbeddingInputTokenPriceUsd } from './embeddingPrice';
 import type { GenerationEndUser } from './generationAttribution';
@@ -148,10 +148,16 @@ export const recordEmbeddingUsage = async (args: {
       })
     );
 
+    const { agentId, actorId, ...attribution } =
+      await resolveEmbeddingAttribution(args);
     const created = await persistTokenEvent({
-      attribution: {
-        ...(await resolveEmbeddingAttribution(args)),
+      subject: await subjectOfRows({
         projectId: args.projectId,
+        agentId,
+        actorId,
+      }),
+      attribution: {
+        ...attribution,
         aiProviderId: null,
         documentId:
           args.subject && 'documentId' in args.subject

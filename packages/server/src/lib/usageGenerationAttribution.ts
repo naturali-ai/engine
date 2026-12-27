@@ -7,20 +7,24 @@ import type { TokenEventAttribution } from './usageTokenEvent';
  * cannot bill another run, trigger or end user. The token and embedding meters
  * both read it, so the events of one turn are attributed alike.
  */
-export type GenerationEventAttribution = Pick<
+export type GenerationTokenAttribution = Pick<
   TokenEventAttribution,
   | 'orchestrationRunId'
   | 'nodeId'
-  | 'agentId'
   | 'generationId'
   | 'generationPublicId'
   | 'traceId'
-  | 'actorId'
   | 'sessionId'
   | 'triggerId'
   | 'actionId'
   | 'publisherProjectId'
 >;
+
+/** The token attribution plus the generation's agent and end user. */
+export type GenerationEventAttribution = GenerationTokenAttribution & {
+  agentId: number | null;
+  actorId: number | null;
+};
 
 // Resolves the run's public id to its internal FK. Returns null when absent or
 // the run no longer exists — the event is still recorded, just without the run
@@ -48,23 +52,35 @@ const resolvePublisherProjectId = async (
   return agent.projectId;
 };
 
-export const readGenerationEventAttribution = async (
+/**
+ * What a turn's token event records beside the subject the turn was admitted
+ * with, which names its agent and end user.
+ */
+export const readGenerationTokenAttribution = async (
   generation: InstanceType<(typeof db)['Generation']>
-): Promise<GenerationEventAttribution> => {
+): Promise<GenerationTokenAttribution> => {
   return {
     publisherProjectId: await resolvePublisherProjectId(generation),
     orchestrationRunId: await resolveOrchestrationRunId(
       generation.orchestrationRunId
     ),
     nodeId: generation.nodeId,
-    agentId: generation.agentId,
     generationId: generation.id,
     generationPublicId: generation.publicId,
     traceId: generation.traceId,
-    // End-user attribution, copied from the generation's own FK columns.
-    actorId: generation.startedByActorId,
     sessionId: generation.sessionId,
     triggerId: generation.triggerId,
     actionId: generation.actionId,
+  };
+};
+
+export const readGenerationEventAttribution = async (
+  generation: InstanceType<(typeof db)['Generation']>
+): Promise<GenerationEventAttribution> => {
+  return {
+    ...(await readGenerationTokenAttribution(generation)),
+    agentId: generation.agentId,
+    // End-user attribution, copied from the generation's own FK columns.
+    actorId: generation.startedByActorId,
   };
 };
