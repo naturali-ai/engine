@@ -190,11 +190,6 @@ const proofOf = (args: {
   }
 };
 
-const isMissing = (scope: JsonObject, name: string): boolean => {
-  const expression = { '!=': [{ var: `inputs.${name}.status` }, 'ok'] };
-  return asBoolean(evaluate({ expression, scope }));
-};
-
 /**
  * What the event decides: evidence, then the deadline, then what the handler
  * needs and states. The first that answers is the decision.
@@ -216,15 +211,17 @@ export const decide = (deciding: Deciding): Decision => {
     return decideAs({ deciding, outcome: proof, rule_id, effect });
   }
   if (ended) return ended;
-  const lacks = attempt({
+  const [lacking] = attempt({
     rule_id: null,
     run: () => {
-      return needs.some((input) => {
-        return isMissing(scope, input);
+      // All are read, in one order: which one fails never depends on the list.
+      return [...needs].sort().filter((input) => {
+        const expression = { '!=': [{ var: `inputs.${input}.status` }, 'ok'] };
+        return asBoolean(evaluate({ expression, scope }));
       });
     },
   });
-  if (lacks && on_missing) return decideAs({ deciding, outcome: on_missing });
+  if (lacking && on_missing) return decideAs({ deciding, outcome: on_missing });
   const row = firstTrue(rows, scope);
   if (!row) throw new RangeError('a published handler ends in `when: true`');
   return decideRow(deciding, row);

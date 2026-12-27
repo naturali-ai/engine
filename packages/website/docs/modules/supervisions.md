@@ -133,7 +133,7 @@ For each decision, a reading is chosen in this order:
 
 With `latest`, the rule reads the `status` of the input, and its `value` only while that is `ok`. It is `missing` when no reading is left, and `expired` from the `valid_until` of the reading, or once the reading is older than the `max_age` of the input. With `all`, the `value` is the list, each reading with a `status` of its own, a withdrawn one included; the input is `ok` if one of them is, and `missing` if the list is empty.
 
-An event lists in `needs` the inputs it cannot decide without, and `on_missing` says what it decides when one of them is not `ok`. [Preview](#previewing-an-event) shows what each input takes, and the [README of `packages/control`](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md#supervisions) has the exact rules.
+An event lists in `needs` the inputs it cannot decide without, and `on_missing` says what it decides when one of them is not `ok`. One that cannot be read at all fails the decision, whatever the others say. [Preview](#previewing-an-event) shows what each input takes, and the [README of `packages/control`](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md#supervisions) has the exact rules.
 
 ### Creating a supervision
 

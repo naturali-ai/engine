@@ -47,12 +47,18 @@ export const takesOnlyPeople = ({ principal_kind: kinds }: Role): boolean => {
   );
 };
 
-/** Whether who has the role `one` must not have `other`. */
+/** What a holder of each class must not have too. Each pair is asked both ways. */
+const APART: Record<Role['class'], Role['class'][]> = {
+  actor: [],
+  executor: [],
+  observer: ['actor', 'executor', 'provisioner'],
+  provisioner: ['actor', 'executor'],
+};
+
+/** Who arranges may still act as a person. */
 const areApart = (one: Role, other: Role): boolean => {
-  if (one.class === 'observer') return other.class !== 'observer';
-  if (one.class !== 'provisioner') return false;
-  const isUnattended = other.class === 'actor' && !takesOnlyPeople(other);
-  return other.class === 'executor' || isUnattended;
+  const isAttended = one.class === 'provisioner' && takesOnlyPeople(other);
+  return APART[one.class].includes(other.class) && !isAttended;
 };
 
 /**

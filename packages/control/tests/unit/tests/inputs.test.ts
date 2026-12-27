@@ -43,6 +43,17 @@ describe('inputs', () => {
     })
   );
 
+  const LEVEL = {
+    observation: {
+      subject: { var: 'config.subject' },
+      name: 'stock.level',
+    },
+    observer: 'meter',
+    since: 'last_settle',
+    pick: 'latest',
+    name: 'level',
+  };
+
   /** Two readings that are `ok` make it act. */
   const QUORUM: JsonValue = {
     '>=': [
@@ -609,5 +620,57 @@ describe('inputs', () => {
     });
     expect(record.inputs[0].status).toBe('expired');
     expect(record.decision.rule_id).toBe('back');
+  });
+
+  test('what a handler needs is a set, in whatever order it is listed', () => {
+    const { observation, ...input } = LEVEL;
+    const asks = (name: string, subject: JsonValue, reading: string) => {
+      return { ...input, name, observation: { subject, name: reading } };
+    };
+    const reasonOf = (needs: string[]) => {
+      const kind = accepted(
+        change({
+          kind: 'restock',
+          set: {
+            '/config/properties/nobody': { type: 'string' },
+            '/inputs': [
+              { ...input, observation },
+              asks('crowd', observation.subject, 'stock.count'),
+              asks('blank', { var: 'config.nobody' }, 'stock.level'),
+            ],
+            '/machine/states/normal/on/tick/needs': needs,
+          },
+        })
+      );
+      const { record } = run({
+        kind,
+        supervision: start({
+          kind,
+          config: { ...RESTOCK_CONFIG, nobody: '' },
+        }),
+        now: at(20),
+        readings: Array.from({ length: 65 }, (_, index) => {
+          return {
+            ...level(9, 2),
+            name: 'stock.count',
+            stream_id: `s${index}`,
+          };
+        }),
+      });
+      return record.decision.reason;
+    };
+    expect(reasonOf(['level'])).toBe('no_reading');
+    for (const needs of [
+      ['level', 'crowd'],
+      ['crowd', 'level'],
+    ]) {
+      expect(reasonOf(needs)).toBe('candidates_exceeded');
+    }
+    for (const needs of [
+      ['blank', 'crowd'],
+      ['crowd', 'blank'],
+    ]) {
+      expect(reasonOf(needs)).toBe('evaluation_failed');
+    }
   });
 });
