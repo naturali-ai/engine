@@ -3,6 +3,7 @@ import {
   Column,
   DataType,
   ForeignKey,
+  HasMany,
   Model,
   Op,
   Table,
@@ -10,6 +11,7 @@ import {
 
 import { applyRowInvariants } from '../rowInvariants';
 import { generatePublicId, PUBLIC_ID_PREFIXES } from '../utils/publicId';
+import { Observation } from './Observation';
 import { Project } from './Project';
 
 /**
@@ -90,4 +92,12 @@ export class ObservationStream extends Model {
    */
   @Column({ type: DataType.DATE, allowNull: true })
   declare movedAt: Date | null;
+
+  @HasMany(
+    () => {
+      return Observation;
+    },
+    { foreignKey: 'streamId', constraints: false }
+  )
+  declare observations: Observation[];
 }

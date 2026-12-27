@@ -287,6 +287,7 @@ const PLUMBING = new Set([
   'lib/identifiedPrincipal',
   'lib/jsonLogicTime',
   'lib/loggableError',
+  'lib/modelIncludes',
   'lib/pagination',
   'lib/projectHold',
   'lib/projectScope',

@@ -76,6 +76,60 @@ Use a supervision when a wrong or repeated action costs, and when it must be pos
 
 A kind is long: start from a complete one in [`packages/control/conformance/kinds`](https://github.com/naturali-ai/engine/tree/main/packages/control/conformance/kinds). The examples below use `four-eyes.json`, published first. The rules of the format are in the [README of `packages/control`](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md).
 
+### What a kind asks of its config
+
+The `config` of a kind is a JSON Schema with the [keywords the format takes](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md#kinds). It always requires `subject` and `roles`; the rest is what the rule needs to be told of each subject: a limit, a deadline, a target. Rules between values go in `config_invariants`, expressions that must all be true. `four-eyes` asks for at least one approval:
+
+```json
+{
+  "config": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["subject", "roles", "n", "ttl", "confirm_within"],
+    "properties": {
+      "subject": { "type": "string" },
+      "n": { "type": "integer" },
+      "ttl": { "type": "integer", "minimum": 1 },
+      "confirm_within": { "type": "integer", "minimum": 1 },
+      "roles": {
+        "type": "object",
+        "required": ["proposer", "approver", "executor", "meter", "provisioner"]
+      }
+    }
+  },
+  "config_invariants": [{ ">=": [{ "var": "config.n" }, 1] }]
+}
+```
+
+The config is checked once, when the supervision is created: against the schema and the invariants, that every role has at least one `{ type, id }`, and that the deadlines it gives can be counted. What does not fit is `422 SUPERVISION_CONFIG_INVALID`, each problem in `meta.problems` with its place. It never changes afterwards: for another config, [close](#closing) the supervision and create another.
+
+### What a kind reads
+
+Each of the `inputs` of a kind names the [observations](./observations.md) it takes. This one is the effect that `four-eyes` waits for:
+
+```json
+{
+  "name": "effect",
+  "observation": {
+    "subject": { "var": "config.subject" },
+    "name": "change.applied"
+  },
+  "observer": "meter",
+  "since": "last_action",
+  "causation": true,
+  "pick": "latest"
+}
+```
+
+For each decision, a reading is chosen in this order:
+
+1. **Which readings.** Those with the `subject`, the `name` and, where the input gives one, the `revision`, made by a credential that holds the `observer` role.
+2. **The last of each [stream](./observations.md#streams).** An earlier one never stands in for it, even when the last is withdrawn or expired. With a `revision`, it is the last of that revision.
+3. **Whether it counts.** It was recorded after the supervision was created or, by `since`, came after the `last_action` or the `last_settle`. With `causation`, it also names that action as its cause.
+4. **One, or all.** `latest` takes the one observed last among the streams, less those withdrawn. `all` gives the rule the last of every stream.
+
+The rule reads the `status` of the input, and the `value` only while it is `ok`. It is `missing` when no reading is left, and `expired` from the `valid_until` of the reading, or once the reading is older than the `max_age` of the input. An event lists in `needs` the inputs it cannot decide without, and `on_missing` says what it decides when one of them is not `ok`. [Preview](#previewing-an-event) shows what each input takes, and the [README of `packages/control`](https://github.com/naturali-ai/engine/blob/main/packages/control/README.md#supervisions) has the exact rules.
+
 ### Creating a supervision
 
 <Tabs groupId="client">
@@ -277,6 +331,30 @@ curl "https://api.example.com/api/v1/supervisions?project_id=$PROJECT_ID&pending
 4. Somebody else, bound to the observer role of the kind's input, records the effect under the `subject` and `name` it reads. Where the input asks for the cause, `causation` is `supervision:<id>:<generation>`, and the observer is a person or a [service's key](./api-keys.md#who-is-behind-a-key), not an ordinary key. A reading from anyone else is recorded and does not count, nor hides the observer's, even from another credential of the same person.
 
 To settle is to send, as a person, the event the kind declares for it, with `input.outcome` `done` or `cancelled`. The deadline ends no action: the kind's `timeout` decides then, and [calls a person](#calling-a-person) if its status says so, but the action stays open until it is confirmed or settled. A kind may take the settle only from there on, as `four-eyes` does. Whoever settles sooner, or resolves what stopped an action before its `until`, first makes sure that nothing is still being written.
+
+### Being told of a decision
+
+A [webhook](./webhooks.md) on `supervisions.decided` tells an executor to look, sooner than its next look at the list:
+
+```json
+{
+  "name": "executor",
+  "url": "https://example.com/supervisions",
+  "events": ["supervisions.decided"],
+  "event_resources": ["srn:project/proj_ABC/supervision/*"],
+  "policy_ids": ["pol_ABC"]
+}
+```
+
+Its policy allows `supervisions:GetSupervision`. The body is the [event envelope](./webhooks.md#event-payload), with the [notice](#events) in `data`. It is stored with the decision, so the supervision already shows the decision when the notice arrives.
+
+1. [Verify the signature](./webhooks.md#secret-and-signature-verification) and answer at once.
+2. Read the supervision `data.id`. With no `pending_action`, there is nothing to do.
+3. Do `pending_action` as [above](#doing-the-action), unless you already took its `(id, generation)`. Keep that pair where the write itself is recorded.
+
+Use the `generation` of `pending_action`, not the one of the notice. The notice has the generation of a decision, and later decisions that keep the action open send notices of their own: dropping repeats by the event's `id` would let the same action through twice.
+
+Notices may repeat, arrive out of order or, after the [last attempt](./webhooks.md#delivery-durability), not arrive. So the executor also lists `?pending_action=true` from time to time.
 
 ### Calling a person
 
