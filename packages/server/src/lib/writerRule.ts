@@ -5,7 +5,7 @@ import { DomainError } from '../errors';
 import type { IsAllowedFn } from '../middleware/authProjectResolvers';
 import { actionNotHeld } from './authorizationDenial';
 import { carriedResource, type CarriedTarget } from './carriedResource';
-import { itemActionKeys } from './itemActionKeys';
+import { itemCheckContext } from './itemActionKeys';
 import {
   EVERY_PROJECT,
   POLICY_CARRIERS,
@@ -344,10 +344,11 @@ export const assertActionsHeld = async (args: {
       projectPublicId: args.projectPublicId,
       action: carried.action,
       resource,
-      context: {
-        ...itemActionKeys(carried),
-        ...carried.context,
-      },
+      context: itemCheckContext({
+        resourceType: carried.resourceType,
+        resourceId: carried.resourceId,
+        context: carried.context,
+      }),
     });
     if (allowed) continue;
     log('assertActionsHeld: refused %s on %s', carried.action, resource);

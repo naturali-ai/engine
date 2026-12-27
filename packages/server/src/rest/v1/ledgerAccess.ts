@@ -9,7 +9,7 @@ import { authorizeResource, type ResourceAccess } from './resourceAccess';
 
 /**
  * What a ledger route checks its action on: the ledger, one of its accounts
- * (by key, with `ledgers:AccountKey` from `itemActionKeys`, so a policy can
+ * (by key, with `ledgers:AccountKey` from `itemCheckContext`, so a policy can
  * bind it to `actor:${iam:ActorId}`), or one of its transfers. A collection is
  * checked with no `id`.
  */

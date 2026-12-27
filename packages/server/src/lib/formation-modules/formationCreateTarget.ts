@@ -4,7 +4,7 @@ import type {
   FormationActor,
 } from '../formationsTypes';
 import { formationTarget } from '../formationTarget';
-import { itemActionKeys } from '../itemActionKeys';
+import { itemCheckContext } from '../itemActionKeys';
 import {
   assertPathWriteAllowed,
   type PathWriteIsAllowed,
@@ -55,10 +55,11 @@ export const checkCreateTarget = async (args: {
   const allowed = await isAllowed({
     projectPublicId,
     ...denied,
-    context: {
-      ...buildRequestTagContext(requestTags),
-      ...itemActionKeys({ resourceType: target.type, resourceId: target.id }),
-    },
+    context: itemCheckContext({
+      resourceType: target.type,
+      resourceId: target.id,
+      context: buildRequestTagContext(requestTags),
+    }),
   });
   if (allowed) return;
   throw authorizationDenied({

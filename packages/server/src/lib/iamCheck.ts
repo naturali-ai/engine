@@ -6,7 +6,7 @@ import {
   findActionResourceTypes,
   findOrganizationActionResourceTypes,
 } from './iamRegistrations';
-import { itemActionKeys } from './itemActionKeys';
+import { itemCheckContext } from './itemActionKeys';
 import { conditionKeysOf } from './permissionCatalog';
 import { parseSrn, type SrnStep } from './srn';
 import { findSrnType, srnPlacementError, WHOLE_ROOT } from './srnRegistry';
@@ -53,10 +53,11 @@ const checkedKeys = (args: {
   sent: Record<string, string>;
 }): Record<string, string> => {
   const leaf = args.name.steps[args.name.steps.length - 1];
-  return {
-    ...args.sent,
-    ...itemActionKeys({ resourceType: leaf.type, resourceId: leaf.id }),
-  };
+  return itemCheckContext({
+    resourceType: leaf.type,
+    resourceId: leaf.id,
+    context: args.sent,
+  });
 };
 
 /** The steps of `name` that carry tags, root first. */
