@@ -59,9 +59,12 @@ const openSupervision = async (row: object = {}) => {
   });
 };
 
+const EVALUATOR = 'control/9';
+
 type Row = Partial<{
   generation: number;
   recordGeneration: number;
+  evaluator: string | null;
   prev: string;
   at: string;
   type: string;
@@ -94,6 +97,7 @@ const append = async (supervision: Supervision, row: Row = {}) => {
     actionUntil: null,
     generation: next,
     recordGeneration: next,
+    evaluator: EVALUATOR,
     prev: supervision.head,
     at: later(next),
     type: 'tick',
@@ -121,6 +125,7 @@ const append = async (supervision: Supervision, row: Row = {}) => {
       generation: said.recordGeneration,
       event: { type: said.type, id_commitment: said.idCommitment },
       evaluated_at: said.at,
+      versions: { evaluator: said.evaluator },
       seen: said.seen,
       decision: {
         status: said.status,
@@ -230,7 +235,7 @@ beforeEach(async () => {
     projectId,
     key: 'restock',
     version: 1,
-    content: { events: { tick: { class: 'clock' } } },
+    content: { evaluator: EVALUATOR, events: { tick: { class: 'clock' } } },
     digest: 'kind',
     createdAt: START,
   });
@@ -716,6 +721,8 @@ describe('a supervision follows its records', () => {
     ['goes back in time', { at: later(0) }],
     ['has no time', { at: '' }],
     ['is of another supervision', { supervisionId: 'sup_other' }],
+    ['is of another evaluator', { evaluator: 'control/8' }],
+    ['names no evaluator', { evaluator: null }],
     ['repeats an event', { eventId: 'one' }],
     ['is an actor to the replay alone', { eventId: 'x', idCommitment: null }],
     ['is an actor to the clock alone', { eventId: null, idCommitment: 'x' }],
@@ -835,7 +842,7 @@ describe('what wakes a supervision', () => {
       projectId,
       key: 'restock',
       version: 2,
-      content: { events: { note: { class: 'actor' } } },
+      content: { evaluator: EVALUATOR, events: { note: { class: 'actor' } } },
       digest: 'kind',
       createdAt: START,
     });
@@ -913,48 +920,6 @@ describe('an action is to be done', () => {
     const supervision = await append(await openSupervision(), act);
 
     expect((await append(supervision, { memory })).actionUntil).toBeNull();
-  });
-});
-
-// expand-contract: 2026-12-27-supervision-record-settles-nullable
-describe('a record of the previous release', () => {
-  const alter = (what: string) => {
-    return sequelize.query(`ALTER TABLE supervision_records ${what}`);
-  };
-  const said = {
-    meaning: undefined,
-    effect: undefined,
-    actionUntil: undefined,
-  };
-
-  beforeAll(async () => {
-    await alter(`ADD COLUMN settles boolean DEFAULT false,
-      ADD COLUMN action_until timestamptz DEFAULT '${later(9)}'`);
-  });
-
-  afterAll(async () => {
-    await alter('DROP COLUMN settles, DROP COLUMN action_until');
-  });
-
-  test('tells of its action, its call and its settling', async () => {
-    const supervision = await append(await openSupervision(), {
-      ...said,
-      status: 'ACT',
-      acts: true,
-      memory: { state: 'idle', open_action: 1 },
-    });
-    expect(supervision.actionUntil).toEqual(new Date(later(9)));
-
-    await append(supervision, { ...said, status: 'REVIEW' });
-    await append(supervision, { ...said, status: 'WAIT' });
-    expect(supervision.reviewGeneration).toBe(2);
-
-    await alter('ALTER COLUMN settles SET DEFAULT true');
-    await append(supervision, { ...said, status: 'OK' });
-    expect(supervision).toMatchObject({
-      reviewGeneration: null,
-      lastSettleGeneration: 4,
-    });
   });
 });
 

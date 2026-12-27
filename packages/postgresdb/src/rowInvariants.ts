@@ -247,19 +247,6 @@ const SUPERVISION_NEXT = `
     END IF;
 
     decision := written->'decision';
-    -- expand-contract: 2026-12-27-supervision-record-settles-nullable
-    -- What a record of the previous release says beside its decision.
-    IF decision->'meaning' IS NULL THEN
-      decision := decision || jsonb_build_object(
-        'meaning', CASE
-          WHEN decision->>'status' = 'REVIEW' THEN 'calls'
-          WHEN decision->>'status' IN ('WAIT', 'HELD', 'CONTROL_INVALID')
-            THEN 'waits'
-          ELSE 'answers' END,
-        'effect', CASE WHEN content.settles THEN 'settles' END,
-        'action_until', content.action_until
-      );
-    END IF;
     status := decision->>'status';
     wake := decision->>'wake_at';
     it.generation := it.generation + 1;
@@ -348,11 +335,17 @@ const SUPERVISION_FOLLOWS = `
     RETURN after;
   END`;
 
-/** The replay reads the column, and the clock is told by the record. */
-const IS_ONE_SENDER = {
+/**
+ * The replay reads the column, and the clock is told by the record. The
+ * evaluator keeps out a server of a version that does not know the kind's.
+ */
+const IS_OF_THE_SUPERVISION = {
   sql: `(NEW.event_id IS NULL) =
-    (NEW.record->'event'->>'id_commitment' IS NULL)`,
-  says: 'the record is of an actor by its event_id or its id_commitment alone',
+      (NEW.record->'event'->>'id_commitment' IS NULL)
+    AND NEW.record->'versions'->>'evaluator' = (
+      SELECT content->>'evaluator' FROM supervision_kind_versions
+       WHERE id = supervisions.kind_version_id)`,
+  says: 'the record is of an actor by its event_id or its id_commitment alone, or of another evaluator than the kind',
 };
 
 /**
@@ -419,7 +412,7 @@ export const ROW_INVARIANTS: Record<string, string> = {
     within({
       table: 'supervision_records',
       parents: {
-        supervision_id: { of: 'supervisions', where: IS_ONE_SENDER },
+        supervision_id: { of: 'supervisions', where: IS_OF_THE_SUPERVISION },
       },
     }),
   action_stops:
