@@ -13,12 +13,18 @@ import {
   databaseConnection,
   dropDatabase,
 } from './migrationFixtures';
+import {
+  AT_REST,
+  FROZEN,
+  IDLE,
+  later,
+  type Row,
+  START,
+} from './supervisionHistory';
 
 jest.setTimeout(180_000);
 
 const DATABASE = `naturali_engine_row_invariants_${process.pid}`;
-
-const START = '2026-01-01T00:00:00.000Z';
 
 const TABLES = Object.keys(ROW_INVARIANTS);
 
@@ -26,10 +32,6 @@ let sequelize: Sequelize;
 let projectId: number;
 let kindVersionId: number;
 let count = 0;
-
-const later = (seconds: number): string => {
-  return new Date(Date.parse(START) + seconds * 1000).toISOString();
-};
 
 const run = async (sql: string) => {
   const [rows] = await sequelize.query(sql);
@@ -61,28 +63,20 @@ const openSupervision = async (row: object = {}) => {
 
 const EVALUATOR = 'control/9';
 
-type Row = Partial<{
-  generation: number;
-  recordGeneration: number;
-  evaluator: string | null;
-  prev: string;
-  at: string;
-  type: string;
-  eventId: string | null;
-  idCommitment: string | null;
-  status: string;
-  meaning: string;
-  effect: string;
-  from: string;
-  to: string;
-  wakeAt: string | null;
-  acts: boolean;
-  actionUntil: string;
-  projectId: number;
-  supervisionId: string;
-  memory: object;
-  seen: Record<string, number>;
-}>;
+const createKind = async (args: {
+  version: number;
+  sender: 'actor' | 'clock';
+}): Promise<number> => {
+  const kind = await models.SupervisionKindVersion.create({
+    projectId,
+    key: 'restock',
+    version: args.version,
+    content: { evaluator: EVALUATOR, events: { any: { class: args.sender } } },
+    digest: 'kind',
+    createdAt: START,
+  });
+  return kind.id;
+};
 
 type Supervision = Awaited<ReturnType<typeof openSupervision>>;
 
@@ -231,15 +225,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   projectId = await createProject();
-  const kind = await models.SupervisionKindVersion.create({
-    projectId,
-    key: 'restock',
-    version: 1,
-    content: { evaluator: EVALUATOR, events: { tick: { class: 'clock' } } },
-    digest: 'kind',
-    createdAt: START,
-  });
-  kindVersionId = kind.id;
+  kindVersionId = await createKind({ version: 1, sender: 'clock' });
 });
 
 afterAll(async () => {
@@ -816,6 +802,69 @@ describe('a supervision follows its records', () => {
   });
 });
 
+/** What its creator gives, which no record changes, and the sweep's own. */
+const UNFOLDED = new Set([
+  'id',
+  'publicId',
+  'projectId',
+  'kindVersionId',
+  'kindKey',
+  'subject',
+  'config',
+  'configSalt',
+  'configDigest',
+  'creator',
+  'creatorSalt',
+  'createdAt',
+  'wakeAttemptedAt',
+]);
+
+const foldedOf = (supervision: Supervision): object => {
+  const columns = Object.entries(supervision.toJSON()).filter(([name]) => {
+    return !UNFOLDED.has(name);
+  });
+  return JSON.parse(JSON.stringify(Object.fromEntries(columns)));
+};
+
+/**
+ * An audit folds the stored records again and refuses a row that holds another
+ * answer. So if this fails, add the migration that folds every stored
+ * supervision again, and freeze the new answer in the same change.
+ */
+describe('a changed fold needs a migration that folds the stored rows', () => {
+  test('that hold what each record decided', async () => {
+    const supervision = await openSupervision({ memory: IDLE });
+    const rows = [foldedOf(await supervision.reload())];
+    const expected: (typeof AT_REST)[] = [AT_REST];
+    for (const [index, [record, changes]] of FROZEN.entries()) {
+      const generation = index + 1;
+      const last = expected[index];
+      const { at = later(generation), memory = last.memory } = record;
+      await append(supervision, { ...record, memory });
+      rows.push(foldedOf(supervision));
+      expected.push({
+        ...last,
+        generation,
+        head: `digest-${generation}`,
+        lastEvaluatedAt: at,
+        ...changes,
+      });
+    }
+
+    expect(rows).toEqual(expected);
+  });
+
+  test('that rest without a clock', async () => {
+    kindVersionId = await createKind({ version: 2, sender: 'actor' });
+    const supervision = await openSupervision({ memory: IDLE });
+
+    expect(foldedOf(await supervision.reload())).toEqual({
+      ...AT_REST,
+      nextWakeAt: null,
+    });
+  });
+});
+
 describe('what wakes a supervision', () => {
   const actor = { eventId: 'actor' };
   const FAILED = { status: 'CONTROL_INVALID' };
@@ -838,15 +887,8 @@ describe('what wakes a supervision', () => {
   });
 
   test('nothing does where the kind has no clock', async () => {
-    const { id } = await models.SupervisionKindVersion.create({
-      projectId,
-      key: 'restock',
-      version: 2,
-      content: { evaluator: EVALUATOR, events: { note: { class: 'actor' } } },
-      digest: 'kind',
-      createdAt: START,
-    });
-    const supervision = await openSupervision({ kindVersionId: id });
+    kindVersionId = await createKind({ version: 2, sender: 'actor' });
+    const supervision = await openSupervision();
     expect(supervision.nextWakeAt).toBeNull();
     await append(supervision, { ...actor, wakeAt: null });
     expect(supervision.nextWakeAt).toBeNull();
