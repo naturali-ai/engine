@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.214.0](https://github.com/naturali-ai/engine/compare/v0.213.0...v0.214.0) (2026-12-27)
+
+### Features
+
+* **server:** show what a stop suspends, tell when it is made or released, and list what is due ([#2892](https://github.com/naturali-ai/engine/issues/2892)) ([79b285a](https://github.com/naturali-ai/engine/commit/79b285a179e22ee04e06b3890d187243d74d36df))
+
 ## [0.213.0](https://github.com/naturali-ai/engine/compare/v0.212.0...v0.213.0) (2026-12-27)
 
 ### ⚠ BREAKING CHANGES
