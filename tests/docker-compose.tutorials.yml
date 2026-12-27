@@ -5,7 +5,7 @@ services:
   # ── Infrastructure ───────────────────────────────────────────────────────────
 
   database:
-    image: pgvector/pgvector:0.8.2-pg18-trixie
+    image: pgvector/pgvector:0.8.7-pg18-trixie
     stop_grace_period: 2s
     environment:
       POSTGRES_DB: naturali_engine_tutorials
@@ -23,7 +23,7 @@ services:
   # `tool_choice` shim under `MODEL_BACKEND=ollama` (docker-compose.ollama.yml).
   # The mounts keep the repository's layout, which the stub's imports follow.
   model-backend:
-    image: node:26.13.0-alpine
+    image: node:26.15.1-alpine
     volumes:
       - ./mocks:/repo/tests/mocks:ro
       - ../packages/server/tests/eval/knowledge/featureHashEmbedding.ts:/repo/packages/server/tests/eval/knowledge/featureHashEmbedding.ts:ro
@@ -52,7 +52,7 @@ services:
   # the tutorial sent against the checked-in fixtures before returning canned
   # text, so a broken tutorial fails loudly. See tests/mocks/mock-providers.mjs.
   mock-providers:
-    image: node:26.13.0-alpine
+    image: node:26.15.1-alpine
     stop_grace_period: 2s
     volumes:
       - ./mocks/mock-providers.mjs:/mock-providers.mjs:ro

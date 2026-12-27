@@ -8,7 +8,7 @@ import {
 } from './testDatabase';
 import { applyTestEnv } from './testEnv';
 
-const POSTGRES_IMAGE = 'pgvector/pgvector:0.8.2-pg18-trixie';
+const POSTGRES_IMAGE = 'pgvector/pgvector:0.8.7-pg18-trixie';
 
 /**
  * One PostgreSQL for the whole run. `TEST_DB_HOST` reuses an already-running
