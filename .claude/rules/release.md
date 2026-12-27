@@ -72,13 +72,10 @@ Before the real run, lerna's "current project version" must equal
 
 ## Breaking changes
 
-A breaking change carries both, always:
+A breaking change carries `!` before the colon in the PR title. `lerna version`
+reads it from the squash subject: a minor bump while the version is 0.x, and the
+title as the CHANGELOG's breaking entry (`tests/harness/releaseBump.test.mjs`).
 
-- `!` before the colon in the PR title, for the reader.
-- A `BREAKING CHANGE: <what breaks>` footer in a commit message of the PR, for
-  `lerna version`: a minor bump while the version is 0.x. The squash body is the
-  commit messages, never the PR description.
-
-`!` alone gives a patch bump and no CHANGELOG entry, because lerna's default
-preset, `angular`, reads no `!`. Before squash-merging a breaking PR, confirm
-the title has the `!` and a commit in it carries the footer.
+Add a `BREAKING CHANGE: <what breaks>` footer to a commit message of the PR when
+the title does not say what a caller must change: its text replaces the title in
+that entry. The squash body is the commit messages, never the PR description.

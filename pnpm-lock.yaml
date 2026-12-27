@@ -212,6 +212,9 @@ importers:
       '@ttoss/monorepo':
         specifier: ^3.0.1
         version: 3.0.1
+      conventional-changelog-conventionalcommits:
+        specifier: ^10.4.3
+        version: 10.4.3
       eslint:
         specifier: ^10.17.0
         version: 10.17.0(jiti@2.7.0)(supports-color@8.1.1)

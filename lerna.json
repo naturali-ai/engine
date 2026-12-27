@@ -10,6 +10,7 @@
     },
     "version": {
       "conventionalCommits": true,
+      "changelogPreset": "conventional-changelog-conventionalcommits",
       "createRelease": "github",
       "forcePublish": true,
       "message": "chore(release): publish packages",

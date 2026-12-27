@@ -13,8 +13,7 @@ This project adds:
 - **Breaking and large changes do not weigh** in a trade while the product is
   v0: never list a public contract change or a change's size under what an
   option worsens. The breaking-change mechanics stay (`!` in the
-  title and the `BREAKING CHANGE:` footer, `release.md`; the
-  changelog entry).
+  title, `release.md`; the changelog entry).
 - **A proposal names the closed decisions it touches.** Before recommending,
   `list-decisions` in Track and match the subject's words; the proposal says
   which closed decision each option keeps, refines or reverses.
