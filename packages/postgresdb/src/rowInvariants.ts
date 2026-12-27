@@ -349,19 +349,20 @@ const IS_OF_THE_SUPERVISION = {
 };
 
 /**
- * The time a record says, for a generated column. `IMMUTABLE` holds because
- * only the one form the core writes passes, which no setting reads otherwise.
+ * The time a record says, for a generated column. `IMMUTABLE` holds because only
+ * the one form the core writes passes, and no zone is named: a session can give
+ * `Z` and `UTC` another meaning.
  */
 export const CANONICAL_TIME = `
   CREATE OR REPLACE FUNCTION canonical_time(value text)
   RETURNS timestamptz IMMUTABLE AS $$
   BEGIN
-    IF (value = to_char(value::timestamptz AT TIME ZONE 'UTC',
+    IF (length(value) = 24 AND value = to_char(left(value, 23)::timestamp,
           'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) IS NOT TRUE THEN
       RAISE EXCEPTION '% is no time of a record', value
         USING ERRCODE = 'restrict_violation';
     END IF;
-    RETURN value::timestamptz;
+    RETURN (left(value, 23) || '+00')::timestamptz;
   END ${END_OF_FUNCTION}`;
 
 /**

@@ -169,6 +169,9 @@ describe.each([
   ['America/Sao_Paulo', 'SQL, DMY'],
   ['Asia/Tokyo', 'German, YMD'],
   ['UTC', 'Postgres, MDY'],
+  // Postgres 18 reads the names a session gives its own zone before the known.
+  ['<UTC>5<Z>5', 'ISO, MDY'],
+  ['UTC-3', 'ISO, MDY'],
 ])('in a session of %s and %s', (zone, style) => {
   const timeHere = async (time: string | null) => {
     return sequelize.transaction(async (transaction) => {
@@ -206,6 +209,7 @@ describe.each([
     '2026-03-04T24:00:00.000Z',
     '2026-03-04T05:06:60.000Z',
     '2026-03-04T05:06:07.089Z BC',
+    '10000-01-01T00:00:00.000Z',
   ])('%p is refused', async (time) => {
     await expect(timeHere(time)).rejects.toThrow(/time|date/);
   });
