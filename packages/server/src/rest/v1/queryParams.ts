@@ -99,6 +99,20 @@ export const parseStringQuery = (args: {
 };
 
 /**
+ * The time of an ISO 8601 date, or `null`. `Date` reads 30 February as a day of
+ * March, and the database keeps the years 1 to 9999.
+ */
+const readDate = (value: string): Date | null => {
+  const [day = ''] = /^\d{4}-\d{2}-\d{2}/.exec(value) ?? [];
+  const date = new Date(value);
+  const midnight = new Date(day);
+  if (Number.isNaN(date.getTime() + midnight.getTime())) return null;
+  const year = date.getUTCFullYear();
+  const isDay = midnight.toISOString().startsWith(day);
+  return isDay && year >= 1 && year <= 9999 ? date : null;
+};
+
+/**
  * One end of a time-range filter (`from`, `to`, `expires_to`), as a `Date`.
  *
  * Absent is not invalid: an unsupplied bound is simply not applied. A supplied
@@ -118,8 +132,8 @@ export const parseDateQuery = (args: {
     );
   }
   if (value === undefined || value.length === 0) return undefined;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
+  const date = readDate(value);
+  if (!date) {
     throw new DomainError(
       'VALIDATION_FAILED',
       `'${args.name}' is not a valid ISO 8601 date: '${value}'.`,
