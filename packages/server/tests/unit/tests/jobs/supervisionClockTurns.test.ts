@@ -1,5 +1,6 @@
 import { db } from 'src/db';
 import { wakeDueSupervisions } from 'src/lib/supervisionClock';
+import { findDue } from 'src/lib/supervisionDue';
 
 import { setupProjectWithUsers } from '../../fixtures/bootstrap';
 import { decodeJwtClaims } from '../../fixtures/jwtClaims';
@@ -8,6 +9,7 @@ import {
   closeSupervisions,
   conformanceKind,
   restockConfig,
+  setBehind,
 } from '../../fixtures/supervisions';
 import { authenticatedTestClient } from '../../testClient';
 
@@ -16,6 +18,8 @@ describe('the clock, while what it wakes waits', () => {
   let projectId: string;
   let otherProjectId: string;
   let subjects = 0;
+  /** Ahead of the time, so that each round signals. */
+  let minutes = 0;
 
   /** Due at once, as every new one is. */
   const create = async (project_id: string): Promise<string> => {
@@ -71,58 +75,94 @@ describe('the clock, while what it wakes waits', () => {
 
   afterEach(closeSupervisions);
 
-  test('leaves half of the connections to the requests', async () => {
-    const pool = jest.replaceProperty(db.sequelize.options, 'pool', { max: 4 });
-    const ids = [
-      await create(projectId),
-      await create(projectId),
-      await create(projectId),
-    ];
-    try {
-      await whileHeld(ids, async () => {
-        expect(await wakeDueSupervisions()).toBe(3);
-        await pollFor({
-          read: waiting,
-          pick: (count) => {
-            return count === 2 || undefined;
-          },
-        });
-        await holdsThroughout({
-          read: waiting,
-          check: (count) => {
-            expect(count).toBeLessThanOrEqual(2);
-          },
-        });
+  test.each([
+    ['is not said', undefined],
+    ['is none', '0'],
+  ])(
+    'leaves half of the connections where the number of workers %s',
+    async (_, workers) => {
+      const before = await db.SupervisionRecord.count();
+      const pool = jest.replaceProperty(db.sequelize.options, 'pool', {
+        max: 4,
       });
-    } finally {
-      pool.restore();
+      const ids = [
+        await create(projectId),
+        await create(projectId),
+        await create(projectId),
+      ];
+      try {
+        if (workers) process.env.SUPERVISION_CLOCK_WORKERS = workers;
+        await whileHeld(ids, async () => {
+          expect(await wakeDueSupervisions()).toBe(3);
+          await pollFor({
+            read: waiting,
+            pick: (count) => {
+              return count === 2 || undefined;
+            },
+          });
+          await holdsThroughout({
+            read: waiting,
+            check: (count) => {
+              expect(count).toBeLessThanOrEqual(2);
+            },
+          });
+        });
+      } finally {
+        delete process.env.SUPERVISION_CLOCK_WORKERS;
+        pool.restore();
+      }
+      await pollFor({
+        read: () => {
+          return db.SupervisionRecord.count();
+        },
+        pick: (count) => {
+          return count === before + 3 || undefined;
+        },
+      });
     }
-    await pollFor({
-      read: () => {
-        return db.SupervisionRecord.count();
-      },
-      pick: (count) => {
-        return count === 3 || undefined;
-      },
-    });
+  );
+
+  test('tries first the one it did not try', async () => {
+    const both = [await create(projectId), await create(projectId)];
+    const next = async () => {
+      const [{ public_id }] = await findDue({ limit: 1 });
+      return public_id;
+    };
+    const first = await next();
+    await setBehind('wake_attempted_at = now()', first);
+    expect([first, await next()].sort()).toEqual(both.sort());
   });
 
-  test('passes over one that is deleted before its turn', async () => {
+  const close = async (id: string) => {
+    const { status } = await authenticatedTestClient(adminToken)
+      .post(`/api/v1/supervisions/${id}/events`)
+      .send({ event: { id: 'end', type: 'close' }, expected_generation: 0 });
+    expect(status).toBe(200);
+  };
+
+  const deleteProject = async () => {
+    const { status } = await authenticatedTestClient(adminToken).delete(
+      `/api/v1/projects/${otherProjectId}?force=true`
+    );
+    expect(status).toBe(204);
+  };
+
+  /** Deleted last: it leaves no project to create the other in. */
+  test.each([
+    ['closed', close],
+    ['deleted', deleteProject],
+  ])('passes over one that is %s before its turn', async (_, end) => {
     const out = jest.spyOn(console, 'log').mockReturnValue();
     const err = jest.spyOn(console, 'error').mockReturnValue();
     process.env.SUPERVISION_CLOCK_WORKERS = '1';
     try {
       await whileHeld([await create(projectId)], async () => {
         expect(await wakeDueSupervisions()).toBe(1);
-        await create(otherProjectId);
+        const id = await create(otherProjectId);
         expect(await wakeDueSupervisions()).toBe(1);
-        const { status } = await authenticatedTestClient(adminToken).delete(
-          `/api/v1/projects/${otherProjectId}?force=true`
-        );
-        expect(status).toBe(204);
+        await end(id);
       });
 
-      let minutes = 0;
       const line = await pollFor({
         read: async () => {
           minutes += 2;

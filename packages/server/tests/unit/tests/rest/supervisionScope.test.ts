@@ -285,17 +285,20 @@ describe('supervisions of two projects', () => {
   });
 
   test('a stop ends what its project alone decided, even ahead of the clock', async () => {
-    const pending = async ({ id }: Supervised) => {
-      const { body } = await authenticatedTestClient(adminToken).get(
-        `/api/v1/supervisions/${id}`
-      );
-      return body.pending_action;
+    /** As it is read, and as the filter finds it. */
+    const pending = async ({ id, subject }: Supervised) => {
+      const client = authenticatedTestClient(adminToken);
+      const { body } = await client.get(`/api/v1/supervisions/${id}`);
+      const { body: listed } = await client
+        .get('/api/v1/supervisions')
+        .query({ subject, pending_action: true });
+      return [body.pending_action !== null, listed.data.length === 1];
     };
     const act = async (side: Side) => {
       const made = await supervise(side, newSubject());
       await level(side, made.subject, 1);
       await sendAsHost(made);
-      expect(await pending(made)).not.toBeNull();
+      expect(await pending(made)).toEqual([true, true]);
       return made;
     };
     const [own, other] = [await act(mine), await act(neighbour)];
@@ -313,8 +316,8 @@ describe('supervisions of two projects', () => {
     const { id, created_at } = await done('/action-stops', body);
     expect(created_at < decided).toBe(true);
     await release(id);
-    expect(await pending(other)).toBeNull();
-    expect(await pending(own)).not.toBeNull();
+    expect(await pending(other)).toEqual([false, false]);
+    expect(await pending(own)).toEqual([true, true]);
   });
 
   test('a key of one project records its own reading in another', async () => {

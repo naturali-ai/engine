@@ -343,7 +343,7 @@ describe('Observations', () => {
 
     test('400 for the future, past what clocks may differ', async () => {
       const subject = newSubject();
-      expect(await refusal({ subject, observed_at: ago(-10) })).toEqual({
+      expect(await refusal({ subject, observed_at: ago(-8.5) })).toEqual({
         status: 400,
         code: 'OBSERVATION_FUTURE',
       });
@@ -351,7 +351,7 @@ describe('Observations', () => {
 
     test('a clock a little ahead measures no later than it arrives', async () => {
       const subject = newSubject();
-      const first = await record({ subject, observed_at: ago(-3) });
+      const first = await record({ subject, observed_at: ago(-4.9) });
       expect(first.observed_at).toBe(first.recorded_at);
       const next = await record({ subject, observed_at: ago(0) });
       expect(next.stream_seq).toBe(2);

@@ -272,10 +272,7 @@ describe('Supervisions', () => {
 
     test('watches the readings whose subject the config fixes', async () => {
       const { id, subject } = await restock();
-      const row = await db.Supervision.findOne({
-        where: { publicId: id },
-        rejectOnEmpty: true,
-      });
+      const row = await rowOf(id);
       const watches = await db.SupervisionWatch.findAll({
         where: { supervisionId: row.id },
       });
@@ -703,12 +700,15 @@ describe('Supervisions', () => {
         );
         await db.sequelize.query(`${table} ENABLE TRIGGER USER`);
       };
-      await decideAt(new Date(Date.now() + 60_000));
+      const last = new Date(Date.now() + 60_000);
+      await decideAt(last);
       const res = await propose(id, { expected_generation: 1 });
       expect(codeOf(res)).toEqual({
         status: 409,
         code: 'SUPERVISION_CLOCK_REGRESSED',
       });
+      const { meta } = res.body.error;
+      expect(meta).toEqual({ last_evaluated_at: last.toISOString() });
       expect(await recordsOf(id)).toBe(1);
     });
 

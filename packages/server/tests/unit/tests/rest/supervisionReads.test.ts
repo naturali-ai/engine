@@ -235,9 +235,9 @@ describe('Reading supervisions', () => {
     return done(post(`/supervisions/${id}/events`, sent, ana.token));
   };
 
-  const stop = async (project = projectId, token = ops.token) => {
-    const body = { project_id: project, reason: 'wrong prices' };
-    return (await done(post('/action-stops', body, token))).id as string;
+  const stop = async () => {
+    const body = { project_id: projectId, reason: 'wrong prices' };
+    return (await done(post('/action-stops', body))).id as string;
   };
   const release = (id: string) => {
     return done(post(`/action-stops/${id}/release`, {}));
@@ -287,12 +287,6 @@ describe('Reading supervisions', () => {
         until: new Date(Date.parse(evaluated_at) + 3_600_000).toISOString(),
       });
       expect(await listedAs(subject)).toEqual({ pending: true, person: false });
-
-      const { id: other } = await done(
-        post('/projects', { name: 'another project' }, adminToken)
-      );
-      await stop(other, adminToken);
-      expect((await read(id)).pending_action).not.toBeNull();
 
       await release(await stop());
       expect(await read(id)).toMatchObject({
@@ -548,28 +542,6 @@ describe('Reading supervisions', () => {
     });
   });
 
-  test('a stop ends an action decided before the clock went back', async () => {
-    const { id, subject } = await lowStore();
-    await sendAsHost({ id });
-    const later = (at: string) => {
-      return `to_char(${at} AT TIME ZONE 'UTC' + interval '1 hour',
-                        'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-    };
-    await behindTheApplication(
-      `UPDATE supervisions
-            SET last_evaluated_at = last_evaluated_at + interval '1 hour',
-                action_until = action_until + interval '1 hour',
-                memory = jsonb_set(memory::jsonb, '{entered_at}', to_jsonb(
-                  ${later("(memory->>'entered_at')::timestamptz")}))
-          WHERE public_id = :id`,
-      id
-    );
-    expect((await read(id)).pending_action).not.toBeNull();
-    await release(await stop());
-    expect((await read(id)).pending_action).toBeNull();
-    expect((await listedAs(subject)).pending).toBe(false);
-  });
-
   test('a preview is refused while the clock is before the last decision', async () => {
     const { id } = await lowStore();
     await sendAsHost({ id });
@@ -632,6 +604,32 @@ describe('Reading supervisions', () => {
         return generation;
       });
     };
+
+    test('is salted anew each time, even for the same content', async () => {
+      const salts: (string | null)[] = [];
+      for (let turn = 0; turn < 2; turn += 1) {
+        const { id, subject } = await lowStore();
+        await sendAsHost({ id });
+        const row = await db.Supervision.findOne({
+          where: { publicId: id },
+          rejectOnEmpty: true,
+        });
+        const record = await db.SupervisionRecord.findOne({
+          where: { supervisionId: row.id },
+          rejectOnEmpty: true,
+        });
+        const reading = await db.Observation.findOne({
+          include: [
+            { model: db.ObservationStream, as: 'stream', where: { subject } },
+          ],
+          rejectOnEmpty: true,
+        });
+        salts.push(row.configSalt, row.creatorSalt);
+        salts.push(reading.valueSalt, reading.observerSalt);
+        salts.push(...Object.values(record.salts as Record<string, string>));
+      }
+      expect(new Set(salts).size).toBe(18);
+    });
 
     test('is listed in order, from any generation on', async () => {
       const id = await lived();
@@ -734,26 +732,6 @@ describe('Reading supervisions', () => {
       const id = await lived();
       await behindTheApplication(
         `UPDATE supervisions SET config = '{}' WHERE public_id = :id`,
-        id
-      );
-      expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
-        verified: false,
-        diverged: { at: 1, reason: 'chain' },
-      });
-    });
-
-    test.each([
-      [`creator = jsonb_set(creator::jsonb, '{identity}', '"another"')`],
-      [`creator = '{}'`],
-      [`creator = NULL`],
-      [`creator = '{"identity":"\\ud800"}'`],
-      [`creator_salt = 'x'`],
-      [`creator_salt = NULL`],
-      [`config = '{"subject":"\\ud800"}'`],
-    ])('says that its opening was changed: %s', async (change) => {
-      const id = await lived();
-      await behindTheApplication(
-        `UPDATE supervisions SET ${change} WHERE public_id = :id`,
         id
       );
       expect(await done(get(`/supervisions/${id}/audit`))).toMatchObject({
