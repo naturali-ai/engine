@@ -3,6 +3,27 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.212.0](https://github.com/naturali-ai/engine/compare/v0.211.0...v0.212.0) (2026-12-27)
+
+### ⚠ BREAKING CHANGES
+
+* **usage:** a policy allowing usage:ListThresholds or usage:ManageThresholds on srn:project/<p>/usage or srn:project/<p>/usage/<threshold_id> no longer allows them; name srn:project/<p>/usage_threshold or srn:project/<p>/usage_threshold/<threshold_id>.
+* **formations:** in `FORMATION_RESOURCE_TYPES_CONFIG`, a `writer.carries` entry
+  whose `resource_type` sits under another type must name, in `parent`, the
+  property holding that parent's id, and `writer.resource_type` must sit directly
+  under the project; the boot fails otherwise.
+
+### Bug Fixes
+
+* **formations:** a carried action on a nested type names its parent ([#2889](https://github.com/naturali-ai/engine/issues/2889)) ([ce1a3a4](https://github.com/naturali-ai/engine/commit/ce1a3a40cd353aa696e1ef7f13479cd834906df9))
+* **postgresdb:** a supervision record names the evaluator of its kind ([#2885](https://github.com/naturali-ai/engine/issues/2885)) ([05dd00c](https://github.com/naturali-ai/engine/commit/05dd00cec9ca4266162bdf9135556f08fc0affdf))
+* **release:** a breaking title alone releases a breaking change ([#2880](https://github.com/naturali-ai/engine/issues/2880)) ([85e9ed0](https://github.com/naturali-ai/engine/commit/85e9ed0445da221149cfb52e3351fa9c98bf45ef))
+* **usage:** authorize usage thresholds on usage_threshold ([#2883](https://github.com/naturali-ai/engine/issues/2883)) ([973d889](https://github.com/naturali-ai/engine/commit/973d889fc44974def59de031156a191839eb6698))
+
+### Reverts
+
+* "ci: a pull request runs the suite once its merge is requested ([#2840](https://github.com/naturali-ai/engine/issues/2840))" ([#2858](https://github.com/naturali-ai/engine/issues/2858)) ([1fa4e89](https://github.com/naturali-ai/engine/commit/1fa4e89487055dc2ed357fa2b88be95e30bd95cd)), references [#2855](https://github.com/naturali-ai/engine/issues/2855) [#2852](https://github.com/naturali-ai/engine/issues/2852)
+
 # [0.211.0](https://github.com/naturali-ai/engine/compare/v0.210.1...v0.211.0) (2026-12-27)
 
 ### Features

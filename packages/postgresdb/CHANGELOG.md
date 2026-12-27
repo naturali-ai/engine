@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.212.0](https://github.com/naturali-ai/engine/compare/v0.211.0...v0.212.0) (2026-12-27)
+
+### Bug Fixes
+
+* **postgresdb:** a supervision record names the evaluator of its kind ([#2885](https://github.com/naturali-ai/engine/issues/2885)) ([05dd00c](https://github.com/naturali-ai/engine/commit/05dd00cec9ca4266162bdf9135556f08fc0affdf))
+
 # [0.211.0](https://github.com/naturali-ai/engine/compare/v0.210.1...v0.211.0) (2026-12-27)
 
 **Note:** Version bump only for package @naturali/engine-postgresdb
