@@ -332,6 +332,7 @@ describe('what holds the actions of a project', () => {
     await pause();
     await level(subject, LOW);
     await quiet();
+    expect((await lastOf(id)).stop).toEqual({ id: stop.id });
     await post(`/action-stops/${stop.id}/release`);
     expect(await wake(id)).toBeNull();
     expect(await findDue({ limit: 1000 })).toEqual([]);

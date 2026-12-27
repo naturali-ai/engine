@@ -217,6 +217,56 @@ describe('a debt is paid, resolved or held', () => {
     expect([action, record.decision.status]).toEqual([null, 'CONTROL_INVALID']);
   });
 
+  const observed = { payment_observed: true };
+  const broken = { promise: 'ACTIVE', promised_at: at(0) };
+
+  test.each<[string, Said, Said]>([
+    ['collecting', {}, { last_at: at(1) }],
+    [
+      'following_up',
+      { standing: broken },
+      { standing: { ...broken, promised_at: at(9) } },
+    ],
+    [
+      'reconciling',
+      { standing: observed },
+      { standing: { ...observed, payment_matched: true } },
+    ],
+    [
+      'settling',
+      { standing: { discount: 1 } },
+      { standing: { status: 'RESOLVED' } },
+    ],
+  ])('%s ends by the effect it causes alone', (state, cause, effect) => {
+    const { kind } = receivable([], 0);
+    const { supervision: acted } = answerTo(cause);
+    const own = `supervision:sup_1:${acted.generation}`;
+    const readingsAs = (said: Said, causation: string | null) => {
+      return readingsOf(said, 1).map((each) => {
+        return { ...each, stream_seq: 2, causation };
+      });
+    };
+    const tell = (supervision: Supervision, ...said: [Said, string | null]) => {
+      const readings = readingsAs(...said);
+      return decided(run({ kind, supervision, readings, now: at(1) })).state_to;
+    };
+    for (const from of [state, 'review_action']) {
+      const asked = inState(acted, from);
+      expect(tell(asked, cause, own)).toBe(from);
+      expect(tell(asked, effect, null)).toBe(from);
+      expect(tell(asked, effect, own)).toBe('watching');
+    }
+    // What the ledger said before a person settles asks for nothing after.
+    const { supervision: settled } = run({
+      kind,
+      supervision: inState(acted, 'review_action'),
+      event: sent('settle', { outcome: 'done', note: '' }, 'r'),
+      readings: readingsAs(cause, own),
+      now: at(1),
+    });
+    expect(tell(settled, cause, own)).toBe('blind');
+  });
+
   test.each<[string, JsonObject]>([
     ['has no date', { last_at: null }],
     ['is an old one', { last_at: at(-9) }],

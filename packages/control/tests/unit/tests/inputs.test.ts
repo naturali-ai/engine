@@ -89,12 +89,14 @@ describe('inputs', () => {
   );
 
   test('asks for observers of the kinds the role names', () => {
-    const kind = restock;
+    const principal_kind = ['human', 'service'];
+    const set = { '/roles/meter/principal_kind': principal_kind };
+    const kind = accepted(change({ kind: 'restock', set }));
     const supervision = opened();
     expect(inputQueries({ kind, supervision, event: tick })).toEqual({
       level: expect.objectContaining({
         observers: RESTOCK_CONFIG.roles.meter,
-        principal_kind: ['service'],
+        principal_kind,
       }),
     });
   });

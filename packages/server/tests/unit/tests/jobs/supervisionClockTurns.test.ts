@@ -22,7 +22,10 @@ describe('the clock, while what it wakes waits', () => {
   let minutes = 0;
 
   /** Due at once, as every new one is. */
-  const create = async (project_id: string): Promise<string> => {
+  const create = async (
+    project_id: string,
+    key = 'restock'
+  ): Promise<string> => {
     subjects += 1;
     const id = String(decodeJwtClaims(adminToken).publicId);
     const person = { type: 'user', id };
@@ -30,7 +33,7 @@ describe('the clock, while what it wakes waits', () => {
       .post('/api/v1/supervisions')
       .send({
         project_id,
-        kind: { key: 'restock', version: 1 },
+        kind: { key, version: 1 },
         config: restockConfig({ subject: `turn:${subjects}`, person }),
       });
     expect(status).toBe(201);
@@ -64,8 +67,12 @@ describe('the clock, while what it wakes waits', () => {
     });
     ({ adminToken, projectId } = setup);
     otherProjectId = setup.otherProjectId as string;
-    for (const project_id of [projectId, otherProjectId]) {
-      const content = conformanceKind('restock');
+    for (const [project_id, key] of [
+      [projectId, 'restock'],
+      [otherProjectId, 'restock'],
+      [otherProjectId, 'restock-next'],
+    ]) {
+      const content = { ...conformanceKind('restock'), key };
       const { status } = await authenticatedTestClient(adminToken)
         .post('/api/v1/supervision-kinds')
         .send({ project_id, content });
@@ -147,18 +154,29 @@ describe('the clock, while what it wakes waits', () => {
     expect(status).toBe(204);
   };
 
+  /** As a newer server leaves it, where this one still runs. */
+  const upgradeKind = async () => {
+    await db.sequelize.query(
+      `SET LOCAL session_replication_role = replica;
+       UPDATE supervision_kind_versions
+          SET content = replace(content::text, 'control/', 'control/9')::json
+        WHERE key = 'restock-next'`
+    );
+  };
+
   /** Deleted last: it leaves no project to create the other in. */
   test.each([
-    ['closed', close],
-    ['deleted', deleteProject],
-  ])('passes over one that is %s before its turn', async (_, end) => {
+    ['closed', 'restock', close],
+    ['of a kind to come', 'restock-next', upgradeKind],
+    ['deleted', 'restock', deleteProject],
+  ])('passes over one that is %s before its turn', async (_, key, end) => {
     const out = jest.spyOn(console, 'log').mockReturnValue();
     const err = jest.spyOn(console, 'error').mockReturnValue();
     process.env.SUPERVISION_CLOCK_WORKERS = '1';
     try {
       await whileHeld([await create(projectId)], async () => {
         expect(await wakeDueSupervisions()).toBe(1);
-        const id = await create(otherProjectId);
+        const id = await create(otherProjectId, key);
         expect(await wakeDueSupervisions()).toBe(1);
         await end(id);
       });

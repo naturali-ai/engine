@@ -47,9 +47,9 @@ const isObject = (part: unknown): part is object => {
 const keyIn = (known: Known, parts: unknown[]): string => {
   let key = '';
   for (const part of parts) {
-    key += isObject(part)
-      ? `#${numberOf(known, part)}`
-      : `,${JSON.stringify(part)}`;
+    if (isObject(part)) key += `#${numberOf(known, part)}`;
+    else if (typeof part === 'string') key += `"${part.length}:${part}`;
+    else key += `,${part}`;
   }
   return key;
 };

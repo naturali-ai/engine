@@ -399,6 +399,11 @@ describe('Observations', () => {
       ['an observer of its choice', { observer: { id: 'user_x' } }],
       ['a withdrawal with a value', { withdraws: 'obs_x', value: 1 }],
       ['a withdrawal with a revision', { withdraws: 'obs_x', revision: 'r' }],
+      ['a withdrawal with a cause', { withdraws: 'obs_x', causation: 'c' }],
+      [
+        'a withdrawal with an end',
+        { withdraws: 'obs_x', valid_until: '2026-02-20T00:00:00Z' },
+      ],
     ])('400 for %s', async (_label, body) => {
       expect(await refusal({ subject: newSubject(), ...body })).toEqual({
         status: 400,
@@ -454,32 +459,40 @@ describe('Observations', () => {
 
     test('the event names the observation and carries none of its content', async () => {
       const subject = newSubject();
-      let result: Record<string, unknown> = {};
+      const made: Record<string, unknown>[] = [];
       const recorded = await captureEvents({
         type: 'observations.recorded',
-        where: ({ resourceId }) => {
-          return resourceId === result.id || result.id === undefined;
+        count: 2,
+        where: ({ projectPublicId }) => {
+          return projectPublicId === projectId;
         },
         action: async () => {
-          result = await record({
+          const reading = await record({
             subject,
             value: 'private',
             causation: 'why',
             revision: 'r9',
           });
+          made.push(reading, await record({ subject, withdraws: reading.id }));
         },
         settle: true,
       });
-      expect(recorded).toHaveLength(1);
-      expect(recorded[0].data).toEqual({
-        id: result.id,
-        project_id: projectId,
-        stream_id: result.stream_id,
-        stream_seq: 1,
-        withdraws: null,
-        value_commitment: result.value_commitment,
-        observer_commitment: expect.stringMatching(/^sha256s:/),
+      const told = made.map((observation, index) => {
+        return {
+          id: observation.id,
+          project_id: projectId,
+          stream_id: observation.stream_id,
+          stream_seq: index + 1,
+          withdraws: index === 0 ? null : made[0].id,
+          value_commitment: observation.value_commitment,
+          observer_commitment: expect.stringMatching(/^sha256s:/),
+        };
       });
+      expect(
+        recorded.map(({ data }) => {
+          return data;
+        })
+      ).toEqual(told);
     });
   });
 

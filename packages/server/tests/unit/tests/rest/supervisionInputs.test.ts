@@ -1,4 +1,4 @@
-import type { JsonObject } from '@naturali/control';
+import type { JsonObject, Kind } from '@naturali/control';
 import { db } from 'src/db';
 import { signToken } from 'src/lib/signedTokens';
 
@@ -318,6 +318,29 @@ describe('what an input reads', () => {
     expect(await decisionOf(id)).toEqual({
       reason: 'level_ok',
       chosen: [last],
+    });
+  });
+
+  test('one of a subject longer than any reading has is not supervised', async () => {
+    const key = 'restock-depot';
+    const content = { ...conformanceKind('restock'), key } as unknown as Kind;
+    Object.assign(Object(content.config.properties), {
+      depot: { type: 'string' },
+    });
+    content.inputs[0].observation.subject = { var: 'config.depot' };
+    await post('/supervision-kinds', { project_id: projectId, content });
+    const shelf = restockConfig({ subject: unique('store'), person: admin });
+    const { status, body } = await authenticatedTestClient(adminToken)
+      .post('/api/v1/supervisions')
+      .send({
+        project_id: projectId,
+        kind: { key, version: 1 },
+        config: { ...shelf, depot: 's'.repeat(513) },
+      });
+    expect({ status, ...body.error }).toMatchObject({
+      status: 422,
+      code: 'SUPERVISION_CONFIG_INVALID',
+      meta: { problems: [{ path: '/inputs/0/observation/subject' }] },
     });
   });
 

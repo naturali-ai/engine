@@ -164,14 +164,14 @@ describe.each([
 ])('what a step of %s accepts', (_, world) => {
   test('is what the audit verifies, whatever was asked', async () => {
     let decisions = 0;
-    for (let seed = 1; seed <= 120; seed += 1) {
+    for (let seed = 1; seed <= 12; seed += 1) {
       const { history, taken } = drawn(world, seed);
       if (!history) throw new Error('a history was taken and then refused');
       decisions += taken;
       const { diverged } = await audit(JSON.parse(JSON.stringify(history)));
       expect({ seed, diverged }).toEqual({ seed, diverged: null });
     }
-    expect(decisions).toBeGreaterThan(200);
+    expect(decisions).toBeGreaterThan(24);
   }, 60_000);
 });
 

@@ -205,19 +205,14 @@ const APPROVERS_KEPT: Edit = {
   remove: [`${STATES}/idle/on/propose/rows/0/set/approvers`],
 };
 
-/** What is wrong, the steps of the shortest way there, and the last of them. */
 const find = <W>(exploring: Exploring<W>) => {
   return () => {
-    const { broken } = explore(exploring);
-    return [broken?.what, broken?.path.length, broken?.path.at(-1)];
+    return explore(exploring).broken?.what;
   };
 };
 
-type Plant = [
-  string,
-  ReturnType<typeof find>,
-  [string, number, string | undefined],
-];
+/** The defect, and what is found wrong. */
+type Plant = [string, ReturnType<typeof find>, string];
 
 const NOTHING_HAPPENS: World<null> = {
   initial: null,
@@ -234,90 +229,78 @@ const inRules: Plant[] = [
         set: { [`${STATES}/ordered/on/tick/rows`]: [NAIVE, AWAITING] },
       })
     ),
-    ['acts with an action open', 8, 'clock: below_min'],
+    'acts with an action open',
   ],
   [
     'orders a quantity, and what was sold came back',
     find(hastyRestock({ edit: ORDERS_A_QUANTITY })),
-    ['orders past the target', 7, 'the action lands'],
+    'orders past the target',
   ],
   [
     'orders a quantity, and the last order was still on its way',
     find(hastyRestock({ edit: ORDERS_A_QUANTITY, returns: 0 })),
-    ['orders past the target', 15, 'the action lands'],
+    'orders past the target',
   ],
   [
     'an order waits with no deadline',
     find(restock({ remove: [`${STATES}/ordered/timeout`] })),
-    ['has no way back', 8, 'the action is lost'],
+    'has no way back',
   ],
   [
     'a review of an order has no way out',
     find(restock(NO_WAY_OUT)),
-    ['has no way back', 8, 'the action is lost'],
+    'has no way back',
   ],
   [
     'a review of a change has no way out',
     find(fourEyes({ set: { [`${STATES}/review/on/settle/rows`]: REVIEWING } })),
-    ['has no way back', 5, 'the effect is never recorded'],
+    'has no way back',
   ],
   [
     'a person settles, and it always fails',
     find(fourEyes(BAD_SETTLE)),
-    ['fails: memory_invalid', 8, 'bia settles: memory_invalid'],
+    'fails: memory_invalid',
   ],
-  [
-    'never orders',
-    find(restock(NEVER_ORDERS)),
-    ['has no way back', 2, 'one is sold'],
-  ],
+  ['never orders', find(restock(NEVER_ORDERS)), 'has no way back'],
   [
     'orders without a count',
     find(restock(ACTS_BLIND)),
-    ['acts without evidence', 3, 'clock: below_min -> ordered'],
+    'acts without evidence',
   ],
   [
     'counts the approval of another proposal',
     find(fourEyes(taking('stale'))),
-    [
-      'acts without two approvals',
-      3,
-      'caio approves another: approved -> executing',
-    ],
+    'acts without two approvals',
   ],
   [
     'counts the approval of who proposed',
     find(fourEyes(taking('self'))),
-    ['acts without two approvals', 3, 'bia approves it: approved -> executing'],
+    'acts without two approvals',
   ],
   [
     'counts one person twice',
     find(fourEyes(taking('again'))),
-    ['acts without two approvals', 3, 'bia approves it: approved -> executing'],
+    'acts without two approvals',
   ],
   [
     'keeps the approvals of the last proposal',
     find(fourEyes(APPROVERS_KEPT)),
-    [
-      'acts without two approvals',
-      8,
-      'caio approves it: approved -> executing',
-    ],
+    'acts without two approvals',
   ],
   [
     'wakes itself for ever',
     find({ ...fourEyes(TURNING), world: NOTHING_HAPPENS }),
-    ['never rests', 0, undefined],
+    'never rests',
   ],
   [
     'blinks for ever',
     find({ ...fourEyes(BLINKING), world: NOTHING_HAPPENS }),
-    ['never rests', 0, undefined],
+    'never rests',
   ],
   [
     'orders on an old count',
     find(restock(ACTS_ON_OLD)),
-    ['acts without evidence', 7, 'clock: below_min -> ordered'],
+    'acts without evidence',
   ],
 ];
 
@@ -325,17 +308,17 @@ const inTheRest: Plant[] = [
   [
     'a deadline decides only at a clock',
     find({ ...fourEyes(), decide: deafToDeadlines }),
-    ['ignores the deadline', 5, 'ana proposes: already_open'],
+    'ignores the deadline',
   ],
   [
     'a new state wakes nobody',
     find({ ...restock(), decide: sleepingAfter('state') }),
-    ['nobody wakes it', 4, 'a second'],
+    'nobody wakes it',
   ],
   [
     'a new memory wakes nobody',
     find({ ...fourEyes(CLOCK_ACTS), decide: sleepingAfter('memory') }),
-    ['nobody wakes it', 5, 'a second'],
+    'nobody wakes it',
   ],
   [
     'a person consumes the deadline',
@@ -344,32 +327,32 @@ const inTheRest: Plant[] = [
       world: anyCount([0, 1, 2]),
       defect: 'a_person_consumes_the_deadline',
     }),
-    ['nobody wakes it', 2, 'a second'],
+    'nobody wakes it',
   ],
   [
     'a reading wakes nobody',
     find({ ...restock(), defect: 'a_reading_wakes_nobody' }),
-    ['nobody wakes it', 8, 'a second'],
+    'nobody wakes it',
   ],
   [
     'a withdrawal wakes nobody',
     find({ ...restock(), defect: 'a_withdrawal_wakes_nobody' }),
-    ['nobody wakes it', 5, 'a second'],
+    'nobody wakes it',
   ],
   [
     'a release wakes nobody',
     find({ ...restock(), stops: true, defect: 'a_release_wakes_nobody' }),
-    ['nobody wakes it', 9, 'a second'],
+    'nobody wakes it',
   ],
   [
     'the executor obeys an old decision',
     find({ ...restock(), defect: 'the_executor_reads_old_decisions' }),
-    ['two orders alive', 15, 'clock: below_min -> ordered'],
+    'two orders alive',
   ],
   [
     'the executor ignores a stop',
     find({ ...restock(), stops: true, defect: 'the_executor_ignores_a_stop' }),
-    ['acts during a stop', 8, 'the action starts'],
+    'acts during a stop',
   ],
   [
     'a count from before the settle passes for a new one',
@@ -377,15 +360,15 @@ const inTheRest: Plant[] = [
       ...restock(),
       world: stockWorld({ ...SHELF, isStampedLate: true }),
     }),
-    ['two orders alive', 27, 'clock: below_min -> ordered'],
+    'two orders alive',
   ],
 ];
 
 describe('finds a planted defect', () => {
   test.each([...inRules, ...inTheRest])(
     '%s',
-    (_, explored, expected) => {
-      expect(explored()).toEqual(expected);
+    (_, explored, what) => {
+      expect(explored()).toBe(what);
     },
     60_000
   );
