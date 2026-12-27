@@ -36,7 +36,7 @@ jobs:
       schema: ${{ steps.schema.outputs.schema }}
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/scripts
 
@@ -70,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         if: github.event_name == 'pull_request'
         with:
@@ -98,11 +98,11 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -124,11 +124,11 @@ jobs:
     if: "needs.changes.outputs.code == 'true'"
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -137,7 +137,7 @@ jobs:
       # what `turbo-cache.yml` saves on `main`.
       - name: Restore this PR's turbo cache
         if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
@@ -145,7 +145,7 @@ jobs:
             ${{ runner.os }}-turbo-pr-${{ github.event.pull_request.number }}-
 
       - name: Restore main's turbo cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-main-${{ github.sha }}
@@ -178,7 +178,7 @@ jobs:
 
       - name: Save this PR's turbo cache
         if: github.event_name == 'pull_request'
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo
           key: ${{ runner.os }}-turbo-pr-${{ github.event.pull_request.number }}-${{ github.sha }}
@@ -210,11 +210,11 @@ jobs:
     if: "needs.changes.outputs.code != 'true' && needs.changes.outputs.website == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Website Build')"
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -239,11 +239,11 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -259,7 +259,7 @@ jobs:
       # Every worker otherwise transforms (and instruments) the whole of `src`
       # before its first file runs.
       - name: Restore Jest transform cache
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/jest-cache
           key: jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-${{ github.run_id }}
@@ -281,7 +281,7 @@ jobs:
       # One shard saves, so a run writes one cache entry.
       - name: Save Jest transform cache
         if: matrix.shard == 1
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/jest-cache
           key: jest-cache-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'packages/server/tests/unit/babel.config.cjs', 'packages/server/tests/unit/jest.config.ts') }}-${{ github.run_id }}
@@ -305,11 +305,11 @@ jobs:
     if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Server Test Heap')"
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -331,11 +331,11 @@ jobs:
     if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.server_tests == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Server Coverage')"
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -363,11 +363,11 @@ jobs:
     if: "(needs.changes.outputs.code == 'true' || needs.changes.outputs.knowledge_docs == 'true') && !contains(fromJSON(needs.changes.outputs.passed), 'Knowledge Retrieval Eval')"
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.13.0'
           cache: 'pnpm'
@@ -395,7 +395,7 @@ jobs:
     if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Smoke Tests')"
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Free disk space
         uses: ./.github/actions/free-disk-space
@@ -408,7 +408,7 @@ jobs:
       # `docker compose up`, and every dependency it needs is installed inside
       # the images. Installing the workspace here cost ~24s plus a ~11s store
       # save on teardown, for a `node_modules` nothing read.
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.13.0'
 
@@ -436,7 +436,7 @@ jobs:
     if: "needs.changes.outputs.code == 'true' && !contains(fromJSON(needs.changes.outputs.passed), 'Previous Release Smoke Tests') && needs.changes.outputs.schema == 'true'"
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Free disk space
         uses: ./.github/actions/free-disk-space
@@ -445,7 +445,7 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.13.0'
 
@@ -478,7 +478,7 @@ jobs:
         shard: [1, 2]
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Free disk space
         uses: ./.github/actions/free-disk-space
@@ -512,11 +512,11 @@ jobs:
     # with a frozen install. It runs whatever files changed.
 
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.13.0'
           cache: 'pnpm'

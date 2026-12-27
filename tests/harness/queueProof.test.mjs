@@ -28,7 +28,7 @@ const { load } = createRequire(join(ROOT, 'packages/server/package.json'))(
 );
 const MAIN = load(readFileSync(`${ROOT}.github/workflows/main.yml`, 'utf-8'));
 const SHA = 'a'.repeat(40);
-const CHECKOUT = 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803';
+const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1';
 
 const [PROOF_STEP] = MAIN.jobs['queue-proof'].steps;
 
