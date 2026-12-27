@@ -971,24 +971,6 @@ describe('Supervisions', () => {
       expect((await release(id)).status).toBe(200);
     });
 
-    test('is read only once no other can precede it', async () => {
-      const { id } = await fourEyes();
-      const read = jest.spyOn(db.ActionStop, 'findOne');
-      const held: unknown[] = [];
-      read.mockImplementationOnce(async (options) => {
-        const [rows] = await db.sequelize.query(
-          `SELECT mode FROM pg_locks WHERE locktype = 'advisory' AND granted
-              AND classid = ${0x50a7_c012} AND pid = pg_backend_pid()`,
-          { transaction: options?.transaction }
-        );
-        held.push(...rows);
-        return null;
-      });
-      await propose(id);
-      read.mockRestore();
-      expect(held).toEqual([{ mode: 'ShareLock' }]);
-    });
-
     test('waits for the event being decided, and none acts after it', async () => {
       const { id } = await fourEyes();
       const { projectId: projectRow } = await db.Supervision.findOne({

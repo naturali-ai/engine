@@ -1,5 +1,3 @@
-import { Op, Sequelize } from '@ttoss/postgresdb';
-
 import { db } from '../db';
 import { tryShareForTransaction } from './advisoryLocks';
 import type { Transaction } from './dbTransaction';
@@ -24,34 +22,28 @@ const isHeld = (project: string) => {
 /** What holds, if anything, and how many stops the project ever had. */
 export type Hold = { stop: { id: string } | null; stops: number };
 
-/**
- * What holds actions as the transaction sees it: a stop, or the pause. Counted
- * first: one made between the two reads holds, or ends what is decided.
- */
+/** What holds, the stop before the pause, in the one view of a statement. */
 export const activeStop = async (args: {
   projectId: number;
   transaction: Transaction;
 }): Promise<Hold> => {
   const { projectId, transaction } = args;
-  const stops = await db.ActionStop.count({
-    where: { projectId },
-    transaction,
-  });
-  const row = await db.ActionStop.findOne({
-    where: { projectId, releasedAt: null },
-    order: [['id', 'ASC']],
-    transaction,
-  });
-  if (row) return { stop: { id: row.publicId }, stops };
-  const paused = await db.Project.findOne({
-    where: {
-      id: projectId,
-      [Op.and]: Sequelize.literal(isHeld('"Project"')),
-    },
-    attributes: ['publicId'],
-    transaction,
-  });
-  return { stop: paused && { id: paused.publicId }, stops };
+  const [rows] = await db.sequelize.query(
+    `SELECT (
+              SELECT count(*)::integer FROM action_stops
+               WHERE project_id = project.id
+            ) AS stops, COALESCE((
+              SELECT public_id FROM action_stops
+               WHERE project_id = project.id AND released_at IS NULL
+               ORDER BY id LIMIT 1
+            ), CASE WHEN ${isHeld('project')} THEN public_id END) AS held_by
+       FROM projects project WHERE id = :projectId`,
+    { replacements: { projectId }, transaction }
+  );
+  const [{ stops, held_by: id }] = rows as [
+    { stops: number; held_by: string | null },
+  ];
+  return { stop: id === null ? null : { id }, stops };
 };
 
 /**
