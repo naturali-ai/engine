@@ -326,6 +326,26 @@ describe('Observations', () => {
       expect(next.stream_seq).toBe(2);
     });
 
+    test('the clock of the database going back refuses no reading in order', async () => {
+      const subject = newSubject();
+      const { id } = await record({ subject, observed_at: ago(0) });
+      const last = ago(-2);
+      await db.sequelize.transaction(async (transaction) => {
+        await db.sequelize.query(
+          `SET LOCAL session_replication_role = replica;
+           UPDATE observations SET observed_at = '${last}', recorded_at = '${last}'
+            WHERE public_id = '${id}'`,
+          { transaction }
+        );
+      });
+      const next = await record({ subject, observed_at: ago(-3) });
+      expect(next).toMatchObject({ stream_seq: 2, observed_at: last });
+      expect(await refusal({ subject, observed_at: ago(-1) })).toEqual({
+        status: 409,
+        code: 'OBSERVATION_OUT_OF_ORDER',
+      });
+    });
+
     test.each([
       ['a value over 16 KiB', { value: 'é'.repeat(8 * 1024) }],
       ['a list over 256 items', { value: { a: [Array(257).fill(0)] } }],

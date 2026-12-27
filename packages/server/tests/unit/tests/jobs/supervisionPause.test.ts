@@ -41,6 +41,7 @@ describe('what holds the actions of a project', () => {
   let projectId: string;
   let projectRow: number;
   let meterKey: string;
+  let userToken: string;
 
   const post = async (path: string, body: object = {}, token = adminToken) => {
     const answer = await authenticatedTestClient(token)
@@ -120,9 +121,12 @@ describe('what holds the actions of a project', () => {
   };
 
   beforeAll(async () => {
-    ({ adminToken, projectId } = await setupProjectWithUsers({
+    ({ adminToken, projectId, userToken } = await setupProjectWithUsers({
       prefix: 'supervisionpause',
-      policyActions: [],
+      policyActions: [
+        'supervisions:CreateSupervision',
+        'supervisions:SubmitSupervisionEvent',
+      ],
     }));
     ({ key: meterKey } = await createServiceKey({
       adminToken,
@@ -134,7 +138,11 @@ describe('what holds the actions of a project', () => {
       rejectOnEmpty: true,
     });
     projectRow = project.id;
-    for (const content of [conformanceKind('restock'), unwatched()]) {
+    for (const content of [
+      conformanceKind('restock'),
+      conformanceKind('four-eyes'),
+      unwatched(),
+    ]) {
       await post('/supervision-kinds', { project_id: projectId, content });
     }
   }, 60_000);
@@ -166,6 +174,69 @@ describe('what holds the actions of a project', () => {
     expect((await lastOf(id)).event.cause).toEqual({ released: true });
     expect(await get(`/supervisions/${id}/audit`)).toMatchObject({
       verified: true,
+    });
+  });
+
+  test('a pause holds the approval of a person, as its preview says', async () => {
+    const personOf = (token: string) => {
+      return [{ type: 'user', id: String(decodeJwtClaims(token).publicId) }];
+    };
+    const service = (id: string) => {
+      return [{ type: 'service', id }];
+    };
+    const { id } = await post(
+      '/supervisions',
+      {
+        project_id: projectId,
+        kind: { key: 'four-eyes', version: 1 },
+        config: {
+          subject: 'change:1',
+          n: 1,
+          ttl: 3600,
+          confirm_within: 3600,
+          roles: {
+            proposer: personOf(userToken),
+            approver: personOf(adminToken),
+            executor: service('merger'),
+            meter: service('meter'),
+            provisioner: personOf(userToken),
+          },
+        },
+      },
+      userToken
+    );
+    const proposal = { id: 'p', type: 'propose', input: { change: 'one' } };
+    await post(
+      `/supervisions/${id}/events`,
+      { event: proposal, expected_generation: 0 },
+      userToken
+    );
+    const approval = { type: 'approve', input: { proposal: 1 } };
+    const preview = () => {
+      return post(`/supervisions/${id}/preview`, { event: approval });
+    };
+    const approve = async (eventId: string) => {
+      const sent = {
+        event: { ...approval, id: eventId },
+        expected_generation: 1,
+      };
+      return (await post(`/supervisions/${id}/events`, sent)).record;
+    };
+    const held = { status: 'HELD', reason: 'stopped' };
+
+    await pause();
+    expect(await preview()).toMatchObject({ decision: held, action: null });
+    expect(await approve('a')).toMatchObject({
+      action: null,
+      record: { decision: held, stop: { id: projectId } },
+    });
+
+    await resume();
+    const acts = { decision: { status: 'ACT' }, action: { proposal: 1 } };
+    expect(await preview()).toMatchObject(acts);
+    expect(await approve('b')).toMatchObject({
+      action: acts.action,
+      record: { decision: acts.decision, stop: null },
     });
   });
 
