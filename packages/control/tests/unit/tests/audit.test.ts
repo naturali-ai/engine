@@ -252,6 +252,14 @@ describe('audit', () => {
       'chain',
     ],
     [
+      'a generation of zero',
+      (e) => {
+        e[3].record.generation = 0;
+      },
+      4,
+      'sequence',
+    ],
+    [
       'the value of a reading',
       (e) => {
         const { body } = e[3].observations[0];

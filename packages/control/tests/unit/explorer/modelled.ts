@@ -8,6 +8,7 @@ import {
   mapLeaves,
   NOW,
 } from './model';
+import { once } from './parts';
 import { isDomainTime, requireModelledClock, timeKeysOf } from './times';
 import { isObject, isVar, refuse, type Use, usesOf, writesOf } from './uses';
 
@@ -277,18 +278,7 @@ export const requireModelledReading = (
   if (holdsGeneration) refuse('a reading of a generation');
 };
 
-/**
- * Refuses a time that the world makes up: the distance from it to those of the
- * supervision would be lost. One the kind only compares with `now` has none to
- * lose.
- */
-export const requireModelledTimes = (
-  kind: Kind,
-  from: unknown,
-  world: unknown,
-  observes: { value?: JsonValue } | null = null
-): void => {
-  if (world === from && !observes) return;
+const isMadeUp = (kind: Kind, from: unknown, held: unknown[]): boolean => {
   const timesIn = (value: unknown): string[] => {
     return JSON.stringify(value)?.match(/\d{4}-\d\d-\d\dT[^"]*/g) ?? [];
   };
@@ -298,16 +288,34 @@ export const requireModelledTimes = (
       return keys.has(key) ? null : leaf;
     });
   };
+  const [world, observes] = held;
   const kept = mapLeaves(withoutThose(world), (leaf, key) => {
     if (key !== 'observed_at' && holdsTime(leaf)) refuse(`a time as ${key}`);
     return leaf;
   });
   const known = [NOW, JUST_BEFORE, ...timesIn(withoutThose(from))];
   const recorded = observes && { ...observes, value: null };
-  const isKnown = timesIn([kept, recorded]).every((time) => {
-    return known.includes(time);
+  return timesIn([kept, recorded]).some((time) => {
+    return !known.includes(time);
   });
-  if (!isKnown) refuse('a time that the world makes up');
+};
+
+/**
+ * Refuses a time that the world makes up: the distance from it to those of the
+ * supervision would be lost. One the kind only compares with `now` has none to
+ * lose.
+ */
+export const requireModelledTimes = <W>(
+  exploring: Exploring<W>,
+  from: W,
+  world: W,
+  observes: { value?: JsonValue } | null = null
+): void => {
+  if (world === from && !observes) return;
+  const refused = once(exploring, ['times', from, world, observes], () => {
+    return isMadeUp(exploring.kind, from, [world, observes]);
+  });
+  if (refused) refuse('a time that the world makes up');
 };
 
 /** Refuses an input where a generation and a quantity could be confused. */

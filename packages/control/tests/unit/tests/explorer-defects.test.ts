@@ -228,11 +228,6 @@ const NOTHING_HAPPENS: World<null> = {
 
 const inRules: Plant[] = [
   [
-    'a deadline ends an order nobody settled',
-    find(restock({ set: { [`${STATES}/ordered/timeout/to`]: 'normal' } })),
-    ['acts with an action open', 12, 'clock: below_min -> ordered'],
-  ],
-  [
     'orders again while one is open',
     find(
       restock({

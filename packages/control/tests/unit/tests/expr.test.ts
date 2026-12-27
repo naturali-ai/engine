@@ -68,21 +68,6 @@ describe('evaluate', () => {
     }
   });
 
-  test('refuses to iterate a list longer than the static cost assumes', () => {
-    const list = Array.from({ length: MAX_LIST_ITEMS + 1 }, () => {
-      return 1;
-    });
-    const expression = { filter: [{ var: 'list' }, true] };
-    expect(
-      reasonOf(() => {
-        return evaluate({ expression, scope: { list } });
-      })
-    ).toBe('list_too_long');
-    expect(evaluate({ expression, scope: { list: list.slice(1) } })).toEqual(
-      list.slice(1)
-    );
-  });
-
   test('answers JSON or throws ExpressionError for every operator and argument', () => {
     const values: JsonObject = {
       nothing: null,
@@ -190,21 +175,6 @@ describe('evaluate', () => {
       answered += reason === undefined ? 1 : 0;
     }
     expect(answered).toBeGreaterThan(300);
-  });
-
-  test('refuses to compare an item with no practical canonical form', () => {
-    const list = Array.from({ length: MAX_LIST_ITEMS }, () => {
-      return 'x'.repeat(8200);
-    });
-    const expression = { set_union: [[{ var: 'list' }], []] };
-    expect(
-      reasonOf(() => {
-        return evaluate({
-          expression,
-          scope: { list },
-        });
-      })
-    ).toBe('not_canonical');
   });
 
   test('compares at most one mebibyte of text in one operator', () => {

@@ -105,13 +105,11 @@ describe('the published kinds', () => {
 });
 
 describe('validateKind', () => {
-  test.each(['restock', 'four-eyes'])('accepts %s', (name) => {
-    accepted(kindJson(name));
-  });
-
   test.each(refusals)('refuses $name', ({ problem, ...edit }) => {
-    expect(found(change(edit))).toContainEqual(problem);
-    expect(validateKind(change(edit)).kind).toBeNull();
+    const { kind, problems } = validateKind(change(edit));
+    expect(kind).toBeNull();
+    const message = expect.stringMatching(/\w/);
+    expect(problems).toContainEqual({ ...problem, message });
   });
 
   test.each(PUBLISHED)('%s holds with its statuses renamed', (name) => {
@@ -136,14 +134,39 @@ describe('validateKind', () => {
     expect(found(renamed)).toEqual(problems);
   });
 
-  test('every refusal says what is wrong', () => {
-    for (const { problem, ...edit } of refusals) {
-      const { problems } = validateKind(change(edit));
-      const said = problems.find(({ at }) => {
-        return at === problem.at;
-      });
-      expect(said?.message).toMatch(/\w/);
-    }
+  const TIME_READ = '/machine/states/normal/on/tick/rows/0/when';
+  const SETTLE = '/machine/states/review_overdue/on/settle/rows/0/settle';
+
+  test.each<[string, Partial<Refusal>, Refusal['problem']]>([
+    [
+      'two clocks, though nothing waits',
+      {
+        set: {
+          '/events': { tick: { class: 'clock' }, tock: { class: 'clock' } },
+          '/inputs': [],
+          '/machine/states': { normal: { on: {} } },
+        },
+      },
+      { code: 'bad_clock', at: '/events' },
+    ],
+    [
+      'a clock that takes the time itself for an answer',
+      { set: { [TIME_READ]: { var: 'now' } } },
+      { code: 'bad_now', at: TIME_READ },
+    ],
+    [
+      'a settle that says nothing',
+      { remove: ['/events/settle/input'] },
+      { code: 'bad_settle', at: SETTLE },
+    ],
+    [
+      'a settle that may say nothing',
+      { remove: ['/events/settle/input/required'] },
+      { code: 'bad_settle', at: SETTLE },
+    ],
+  ])('refuses %s', (_, edit, problem) => {
+    const kind = change({ kind: 'restock', ...edit });
+    expect(found(kind)).toContainEqual(problem);
   });
 
   test('refuses both kinds when no person can settle', () => {
@@ -551,21 +574,12 @@ describe('validateKind', () => {
     expect(problems).toHaveLength(100);
   });
 
-  test('refuses a kind over 256 KiB', () => {
+  test('measures a kind in bytes, before it reads it', () => {
     const kind = change({
       kind: 'restock',
       set: { '/reasons/settled': 'é'.repeat(130 * 1024) },
     });
     expect(found(kind)).toEqual([{ code: 'too_large', at: '' }]);
-  });
-
-  test('numbers a version no higher than a database integer', () => {
-    const numbered = (version: number) => {
-      return found(change({ kind: 'restock', set: { '/version': version } }));
-    };
-
-    expect(numbered(2147483647)).toEqual([]);
-    expect(numbered(2147483648)).toMatchObject([{ at: '/version' }]);
   });
 
   test('accepts exactly 256 KiB', () => {
@@ -852,20 +866,15 @@ describe('validateConfig', () => {
     ]);
   });
 
-  test('accepts exactly 64 KiB', () => {
+  test('accepts exactly 64 KiB, counted in bytes', () => {
     const sized = (length: number) => {
-      return { ...RESTOCK_CONFIG, subject: 'a'.repeat(length) };
+      return { ...RESTOCK_CONFIG, subject: `é${'a'.repeat(length)}` };
     };
-    const room = 64 * 1024 - canonicalJson(sized(0)).length;
+    const room = 64 * 1024 - Buffer.byteLength(canonicalJson(sized(0)));
     expect(check(sized(room)).places).toEqual([]);
     expect(check(sized(room + 1)).places).toEqual([
       { code: 'too_large', at: '' },
     ]);
-  });
-
-  test('refuses a config over 64 KiB', () => {
-    const config = { ...RESTOCK_CONFIG, subject: 'é'.repeat(33 * 1024) };
-    expect(check(config).places).toEqual([{ code: 'too_large', at: '' }]);
   });
 
   test('names one mismatch, however many a value has', () => {

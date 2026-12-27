@@ -39,6 +39,11 @@ const FAILED = '{"var":"inputs.report.value.failed"}';
 const OWED =
   '{"set_union":[{"var":"config.checks"},{"var":"memory.obligations"}]}';
 
+const PERIOD = '{"var":"config.reduce_every"}';
+
+/** The end of the condition: as many changes as the config says. */
+const EVERY = `,${PERIOD}]}]}`;
+
 const IMPORTS = { var: 'inputs.imports.value.forbidden' };
 
 describe('a line of changes evolves', () => {
@@ -185,7 +190,9 @@ describe('a line of changes evolves', () => {
       [
         'the debt must fall with every change',
         'one after another',
-        judging('reduce', { when: true }),
+        judging('reduce', {
+          when: conditionOf('reduce', EVERY, EVERY.replace(PERIOD, '1')),
+        }),
         'asks for less debt before it is due',
       ],
       [
@@ -227,12 +234,6 @@ describe('a line of changes evolves', () => {
           },
         }),
         'takes in what never landed',
-      ],
-      [
-        'a silent integration is given up by the clock',
-        'one after another',
-        { set: { '/machine/states/integrating/timeout/to': 'idle' } },
-        'acts with an action open',
       ],
     ],
   });

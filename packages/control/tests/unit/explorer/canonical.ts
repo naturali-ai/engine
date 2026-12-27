@@ -16,6 +16,7 @@ import {
   type State,
 } from './model';
 import { requireModelled } from './modelled';
+import { once } from './parts';
 import { reachOf } from './times';
 import { refuse } from './uses';
 
@@ -100,10 +101,13 @@ const isSpent = (kind: Kind, reading: Observation): boolean => {
   );
 };
 
-const readable = <W>(kind: Kind, state: State<W>): Observation[] => {
-  return state.readings
+const readable = (
+  kind: Kind,
+  { supervision, readings }: Pick<State<never>, 'readings' | 'supervision'>
+): Observation[] => {
+  return readings
     .filter((reading) => {
-      return !isDead(kind, state.supervision, reading);
+      return !isDead(kind, supervision, reading);
     })
     .map((reading) => {
       return isSpent(kind, reading) ? { ...reading, value: null } : reading;
@@ -176,7 +180,7 @@ const generationsOf = (value: unknown): number[] => {
 };
 
 /** One in a key or inside a text would keep its number, and match another. */
-const requireInSight = (held: unknown[], found: number[]): void => {
+const requireInSight = (held: unknown, found: number[]): number[] => {
   const written = JSON.stringify(held).match(/\d{13,}/g) ?? [];
   const { length } = written.filter((digits) => {
     return Number(digits) > FIRST_GENERATION;
@@ -184,16 +188,22 @@ const requireInSight = (held: unknown[], found: number[]): void => {
   if (length !== found.length) {
     refuse('a generation in a key or in a text');
   }
+  return found;
 };
 
 /** Generations are only told apart, and the last is the greatest. */
-const rankGenerations = <W>(state: State<W>): Map<number, number> => {
-  const { world, pending, readings, supervision } = state;
-  const held = [world, pending, readings, supervision.memory];
-  const found = generationsOf(held);
-  requireInSight(held, found);
-  const all = new Set([...found, ...generationsOf(supervision.last_action)]);
-  const order = [...all].sort((left, right) => {
+const rankGenerations = <W>(
+  exploring: Exploring<W>,
+  { world, pending, readings, supervision }: State<W>
+): Map<number, number> => {
+  const { memory, last_action } = supervision;
+  const found = [world, pending, readings, memory].flatMap((held) => {
+    return once(exploring, ['in sight', held], () => {
+      return requireInSight(held, generationsOf(held));
+    });
+  });
+  if (last_action) found.push(last_action.generation);
+  const order = [...new Set(found)].sort((left, right) => {
     return left - right;
   });
   return new Map(
@@ -278,93 +288,150 @@ const observedIn = (held: unknown): string[] => {
   return times;
 };
 
+/** What the reduction asks of a kind and its config. */
+const readingOf = <W>(exploring: Exploring<W>) => {
+  const { kind } = exploring;
+  return {
+    oldest: before(NOW, horizonOf(exploring)),
+    readsActions: readsSince(kind, 'last_action'),
+    readsSettles: readsSince(kind, 'last_settle'),
+    // The world names no input, so what it holds keeps the longest age.
+    longest: longestOf(kind.inputs),
+  };
+};
+
+type Held = Pick<State<never>, 'readings' | 'supervision'>;
+
+/** The supervision and its readings, but for the generations. */
+const reduce = (args: {
+  kind: Kind;
+  asks: ReturnType<typeof readingOf>;
+  held: Held;
+  /** When each measure that the world holds was taken. */
+  measured: string[];
+}): Held => {
+  const { kind, asks, held, measured } = args;
+  const { supervision } = held;
+  const { oldest, readsActions, readsSettles } = asks;
+  const { memory } = supervision;
+  const last_action = readsActions ? supervision.last_action : null;
+  const last_settle = readsSettles ? supervision.last_settle : null;
+  const settled = last_settle?.evaluated_at ?? '';
+  const readings = placeRecorded({
+    kind,
+    readings: readable(kind, held),
+    anchors: [last_action, last_settle],
+    oldest,
+  }).map((reading) => {
+    const readers = kind.inputs.filter(({ observation }) => {
+      return observation.name === reading.name;
+    });
+    const observed_at = placeObserved({
+      time: reading.observed_at,
+      longest: longestOf(readers),
+      settled,
+    });
+    return { ...reading, observed_at };
+  });
+  const anchored = readings.filter((reading) => {
+    return isAnchored(kind, reading);
+  });
+  const taken = asks.longest > 0 ? [...observedIn(readings), ...measured] : [];
+  const settle = placeAnchor(last_settle, anchored, taken);
+  const isTimed = kind.machine.states[memory.state].timeout;
+  return {
+    readings: renumber(readings),
+    supervision: {
+      ...supervision,
+      generation: 0,
+      evaluated_at: oldest,
+      memory: { ...memory, entered_at: isTimed ? memory.entered_at : oldest },
+      last_action: placeAnchor(last_action, anchored),
+      last_settle: settle && { ...settle, generation: 0 },
+    },
+  };
+};
+
 /**
  * The same state for every two that the rule and the world cannot tell apart,
  * so that they are finite in number.
  */
 export const canonicalOf = <W>(exploring: Exploring<W>) => {
-  const { kind } = exploring;
   requireModelled(exploring);
-  const oldest = before(NOW, horizonOf(exploring));
-  const readsActions = readsSince(kind, 'last_action');
-  const readsSettles = readsSince(kind, 'last_settle');
-  // The world names no input, so what it holds keeps the longest age.
-  const longest = longestOf(kind.inputs);
+  const asks = readingOf(exploring);
+  const { oldest, longest, readsSettles } = asks;
 
-  const reduce = (state: State<W>): State<W> => {
-    const { supervision, next_wake_at } = state;
-    const { memory } = supervision;
-    const last_action = readsActions ? supervision.last_action : null;
-    const last_settle = readsSettles ? supervision.last_settle : null;
-    const settled = last_settle?.evaluated_at ?? '';
-    const readings = placeRecorded({
-      kind,
-      readings: readable(kind, state),
-      anchors: [last_action, last_settle],
-      oldest,
-    }).map((reading) => {
-      const readers = kind.inputs.filter(({ observation }) => {
-        return observation.name === reading.name;
-      });
-      const observed_at = placeObserved({
-        time: reading.observed_at,
-        longest: longestOf(readers),
-        settled,
-      });
-      return { ...reading, observed_at };
+  /** A part with its generations ranked, and none of its times too old. */
+  const placed = <T>(
+    part: T,
+    ranks: Map<number, number>,
+    settled: string
+  ): T => {
+    const own = once(exploring, ['generations', part], () => {
+      return generationsOf(part);
+    }).map((generation) => {
+      return ranks.get(generation);
     });
-    const anchored = readings.filter((reading) => {
-      return isAnchored(kind, reading);
+    return once(exploring, ['placed', part, settled, ...own], () => {
+      return mapLeaves(part, (leaf, key) => {
+        const rank = ranks.get(generationIn(leaf) ?? 0);
+        if (rank)
+          return typeof leaf === 'number' ? rank : `supervision:sup_1:${rank}`;
+        if (typeof leaf !== 'string') return leaf;
+        if (key === 'observed_at' && isTime(leaf)) {
+          return placeObserved({ time: leaf, longest, settled });
+        }
+        return isTime(leaf) && leaf < oldest ? oldest : leaf;
+      });
     });
-    const measured = longest > 0 ? observedIn([readings, state.world]) : [];
-    const settle = placeAnchor(last_settle, anchored, measured);
-    const isTimed = kind.machine.states[memory.state].timeout;
-    return {
-      ...state,
-      readings: renumber(readings),
-      next_wake_at:
-        next_wake_at !== null && next_wake_at < NOW ? NOW : next_wake_at,
-      supervision: {
-        ...supervision,
-        generation: 0,
-        evaluated_at: oldest,
-        memory: { ...memory, entered_at: isTimed ? memory.entered_at : oldest },
-        last_action: placeAnchor(last_action, anchored),
-        last_settle: settle && { ...settle, generation: 0 },
-      },
-    };
   };
 
   return (state: State<W>): State<W> => {
-    const { last_settle } = state.supervision;
+    const { supervision, readings, world, pending, next_wake_at } = state;
+    const { last_settle } = supervision;
     const settled = (readsSettles && last_settle?.evaluated_at) || '';
-    const reduced = reduce(state);
-    const ranks = rankGenerations(reduced);
-    if (Math.max(0, ...ranks.keys()) > state.supervision.generation) {
+    const measured = settled
+      ? once(exploring, ['measured', world], () => {
+          return observedIn(world);
+        })
+      : [];
+    const reduced = once(
+      exploring,
+      ['reduced', supervision, readings, ...measured],
+      () => {
+        return reduce({ kind: exploring.kind, asks, held: state, measured });
+      }
+    );
+    const ranks = rankGenerations(exploring, { ...state, ...reduced });
+    if (Math.max(0, ...ranks.keys()) > supervision.generation) {
       refuse('a quantity as large as a generation');
     }
-    const canonical = mapLeaves(reduced, (leaf, key) => {
-      const rank = ranks.get(generationIn(leaf) ?? 0);
-      if (rank)
-        return typeof leaf === 'number' ? rank : `supervision:sup_1:${rank}`;
-      if (typeof leaf !== 'string') return leaf;
-      if (key === 'observed_at' && isTime(leaf)) {
-        return placeObserved({ time: leaf, longest, settled });
-      }
-      return isTime(leaf) && leaf < oldest ? oldest : leaf;
-    });
     const generation = FIRST_GENERATION + ranks.size;
+    const ranked = placed(reduced.supervision, ranks, settled);
     return {
-      ...canonical,
-      supervision: { ...canonical.supervision, generation },
+      ...state,
+      world: placed(world, ranks, settled),
+      pending: placed(pending, ranks, settled),
+      readings: placed(reduced.readings, ranks, settled),
+      next_wake_at:
+        next_wake_at !== null && next_wake_at < NOW ? NOW : next_wake_at,
+      supervision: once(exploring, ['ranked', ranked, generation], () => {
+        return { ...ranked, generation };
+      }),
     };
   };
 };
 
 /** The state a second later. */
-export const age = <W>(state: State<W>): State<W> => {
-  return mapLeaves(state, (leaf) => {
-    if (typeof leaf !== 'string' || !isTime(leaf)) return leaf;
-    return before(leaf, 1);
+export const age = <W>(exploring: Exploring<W>, state: State<W>): State<W> => {
+  const parts = Object.entries(state).map(([name, part]) => {
+    const older = once(exploring, ['older', part], () => {
+      return mapLeaves(part, (leaf) => {
+        if (typeof leaf !== 'string' || !isTime(leaf)) return leaf;
+        return before(leaf, 1);
+      });
+    });
+    return [name, older];
   });
+  return Object.fromEntries(parts);
 };

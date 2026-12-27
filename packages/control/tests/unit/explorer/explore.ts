@@ -9,15 +9,7 @@ import type { SupervisionEvent } from 'src/supervision/types';
 import { tick } from '../fixtures/supervision';
 import { age, canonicalOf } from './canonical';
 import { type Edge, firstRestless, firstStuck } from './graph';
-import {
-  apply,
-  ask,
-  isChange,
-  isDue,
-  isOverdue,
-  pendingOf,
-  take,
-} from './host';
+import { apply, ask, isDue, isOverdue, pendingOf, take } from './host';
 import {
   type Exploring,
   FIRST_GENERATION,
@@ -27,6 +19,7 @@ import {
   type Step,
   type Verdict,
 } from './model';
+import { keyOf, once, sharing } from './parts';
 
 type Next<World> = {
   label: string;
@@ -68,17 +61,18 @@ const decided = <W>(args: {
   event: SupervisionEvent;
 }): Next<W> => {
   const { exploring, state, label, step, event } = args;
-  const result = ask(exploring, state, event);
+  const answer = ask(exploring, state, event);
+  const { result } = answer;
   const { reason, state_from, state_to } = result.record.decision;
   const isMoved = state_from !== state_to;
-  const after = take({ exploring, state, event, result });
+  const after = take({ exploring, state, event, answer });
   const pending = pendingOf(exploring, after);
   return {
     label: `${label}: ${reason}${isMoved ? ` -> ${state_to}` : ''}`,
     step: { ...step, reason, state: state_to, pending },
     state: after,
     isStill: event === tick,
-    isChange: event === tick && isChange(state, result),
+    isChange: event === tick && answer.isChange,
     what: faultOf({ exploring, state, event, result }),
   };
 };
@@ -86,14 +80,14 @@ const decided = <W>(args: {
 /** A clock would change the supervision, and none is on its way. */
 const isAsleep = <W>(exploring: Exploring<W>, state: State<W>): boolean => {
   if (isDue(exploring, state)) return false;
-  return isChange(state, ask(exploring, state, tick));
+  return ask(exploring, state, tick).isChange;
 };
 
 const waiting = <W>(exploring: Exploring<W>, state: State<W>): Next<W>[] => {
   const isLate = isDue(exploring, state);
   if (isLate && state.waited >= exploring.slack) return [];
   const { whenOverdue } = exploring.world;
-  const older = age(state);
+  const older = age(exploring, state);
   const aged =
     whenOverdue && isOverdue(exploring, older)
       ? { ...older, world: whenOverdue(older.world) }
@@ -138,26 +132,29 @@ export const nextOf = <W>(
   const { memory } = supervision;
   const pending = pendingOf(exploring, state);
   const quiet = { isStill: false, isChange: false };
-  const moves = world
-    .moves({
+  const known = [state.world, memory, pending];
+  const moves = once(exploring, ['moves', ...known], () => {
+    const args = {
       world: state.world,
       memory: { ...memory, entered_at: NOW },
       pending,
-    })
-    .map((move) => {
-      const after = apply(exploring, state, move);
-      const { label, sends: event } = move;
-      const step = stepOf(move, pending);
-      return event && step
-        ? decided({ exploring, state: after, label, step, event })
-        : {
-            label,
-            step,
-            state: after,
-            ...quiet,
-            what: move.executes && isStopped ? 'acts during a stop' : null,
-          };
+    };
+    return world.moves(args).map((move) => {
+      return { move, step: stepOf(move, pending) };
     });
+  }).map(({ move, step }) => {
+    const after = apply(exploring, state, move);
+    const { label, sends: event } = move;
+    return event && step
+      ? decided({ exploring, state: after, label, step, event })
+      : {
+          label,
+          step,
+          state: after,
+          ...quiet,
+          what: move.executes && isStopped ? 'acts during a stop' : null,
+        };
+  });
   const stop = {
     label: isStopped ? 'release' : 'stop',
     step: { stops: !isStopped },
@@ -219,9 +216,9 @@ type Came = { from: number; label: string; step?: Step };
 /** The states found so far, each once, and how each was first reached. */
 const mapOf = <W>(exploring: Exploring<W>) => {
   const canonical = canonicalOf(exploring);
-  const first = canonical(opening(exploring));
+  const first = sharing(exploring, canonical(opening(exploring)));
   const states = [first];
-  const places = new Map([[JSON.stringify(first), 0]]);
+  const places = new Map([[keyOf(exploring, first), 0]]);
   const came: Came[] = [{ from: 0, label: '' }];
   const decisions = new Map<string, Step[]>();
   const cameTo = (at: number): Came[] => {
@@ -236,11 +233,11 @@ const mapOf = <W>(exploring: Exploring<W>) => {
     canonical,
     /** Where the state is, now that it was reached. */
     place: (state: State<W>, { from, label, step }: Came): number => {
-      const key = JSON.stringify(state);
+      const key = keyOf(exploring, state);
       const at = places.get(key) ?? states.length;
       if (at === states.length) {
         places.set(key, at);
-        states.push(state);
+        states.push(sharing(exploring, state));
         came.push({ from, label, step });
       }
       return at;
@@ -280,24 +277,20 @@ const faultOfWhole = <W>(
 /** Where a state is once reduced, and what is wrong with the world there. */
 type Reached = { to: number; broken?: string | null };
 
-/** Each state is a long text, and all of them together fill the heap. */
-const REMEMBERED = 40_000;
-
-/** Many ways lead to one same state, mostly soon after one another. */
+/** Many ways lead to one same state. */
 const reachOf = <W>(
   exploring: Exploring<W>,
   { canonical, place }: ReturnType<typeof mapOf<W>>
 ) => {
   const known = new Map<string, Reached>();
   return ({ state: raw, label, step }: Next<W>, from: number): Reached => {
-    const key = JSON.stringify(raw);
+    const key = keyOf(exploring, raw);
     const found = known.get(key);
     if (found) return found;
     const state = canonical(raw);
     const pending = pendingOf(exploring, state);
     const broken = exploring.world.broken?.({ world: state.world, pending });
     const reached = { to: place(state, { from, label, step }), broken };
-    if (known.size >= REMEMBERED) known.clear();
     known.set(key, reached);
     return reached;
   };
