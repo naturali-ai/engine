@@ -27,6 +27,7 @@ export type ResolvedChatModel = {
   model: LanguageModel;
   /** Model name for logs — the route id when the call runs through a route. */
   modelName: string;
+  /** The one project the model check, the spend check and the meter name. */
   projectId: number;
   attribution: CompletionAttribution | null;
 };
@@ -46,19 +47,17 @@ export const buildResolvedChatModel = async (args: {
   modelName: string;
 }): Promise<ResolvedChatModel> => {
   const { resolved } = args;
+  // The project the completion is made from: the chat's, which a shared
+  // provider governs and meters in, or the provider's own for a stateless call.
+  const projectId = resolved.grantee ?? resolved.projectId;
   return {
     model: await buildPricedModel({
-      // The project the completion is made from: the chat's, or the
-      // provider's own for a stateless call.
-      subject: projectSubject({
-        projectId: resolved.grantee ?? resolved.projectId,
-        apiKeyPublicId: null,
-      }),
+      subject: projectSubject({ projectId, apiKeyPublicId: null }),
       aiProvider: resolved,
       model: args.modelName,
     }),
     modelName: args.modelName,
-    projectId: resolved.projectId,
+    projectId,
     attribution: {
       provider: resolved.provider,
       modelName: args.modelName,

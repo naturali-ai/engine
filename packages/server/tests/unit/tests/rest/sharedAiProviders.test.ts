@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { createProjectPolicy } from '../../fixtures/bootstrap';
+import { pollUntil } from '../../fixtures/poll';
 import { authenticatedTestClient, loginAs, testClient } from '../../testClient';
 
 const VENDOR_DETAIL = 'vendor-secret-detail';
@@ -630,6 +631,64 @@ describe('Shared AI providers', () => {
     });
   });
 
+  describe('POST /api/v1/chat/completions on a grantee chat', () => {
+    test('the grantee meters the completion and its spend quota refuses the next', async () => {
+      const providerId = await createProvider({ name: 'Chat shared', baseUrl });
+      await share(providerId);
+      const chat = await grantee()
+        .post('/api/v1/chats')
+        .send({ ai_provider_id: providerId });
+      expect(chat.status).toBe(201);
+      const complete = () => {
+        return grantee()
+          .post('/api/v1/chat/completions')
+          .send({
+            chat_id: chat.body.id,
+            messages: [{ role: 'user', content: 'hello' }],
+          });
+      };
+
+      expect((await complete()).status).toBe(200);
+      const events = await pollUntil({
+        read: async () => {
+          const listed = await admin().get('/api/v1/usage/events').query({
+            meter_type: 'llm_tokens',
+            ai_provider_id: providerId,
+          });
+          return listed.body.data as { project_id: string }[];
+        },
+        done: (data) => {
+          return data.length > 0;
+        },
+      });
+      expect(
+        events.map((event) => {
+          return event.project_id;
+        })
+      ).toEqual([granteeId]);
+
+      const quota = await admin().post('/api/v1/quotas').send({
+        project_id: granteeId,
+        scope: 'project',
+        window: 'calendar_month',
+        metric: 'tokens',
+        limit: 1,
+      });
+      expect(quota.status).toBe(201);
+      try {
+        const refused = await complete();
+
+        expect(refused.status).toBe(429);
+        expect(refused.body.error).toMatchObject({
+          code: 'QUOTA_EXCEEDED',
+          meta: { quota_id: quota.body.id },
+        });
+      } finally {
+        await admin().delete(`/api/v1/quotas/${quota.body.id}`);
+      }
+    });
+  });
+
   describe('POST /api/v1/model-routes', () => {
     test('a grantee route targets the shared provider', async () => {
       const response = await grantee()
@@ -655,7 +714,7 @@ describe('Shared AI providers', () => {
       expect(response.body.error.code).toBe('AI_PROVIDER_NOT_FOUND');
     });
 
-    test('a revoked share no longer resolves', async () => {
+    test('a revoked share does not resolve', async () => {
       const revokedId = await createProvider({ name: 'Revoked', baseUrl });
       const revokedShare = await share(revokedId);
       await admin().post(`/api/v1/shares/${revokedShare}/revoke`);
