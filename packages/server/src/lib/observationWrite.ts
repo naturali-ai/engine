@@ -16,6 +16,7 @@ import createDebug from 'debug';
 import { db } from '../db';
 import { DomainError } from '../errors';
 import { lockForTransaction } from './advisoryLocks';
+import { isLockNotAvailable } from './databaseErrorCode';
 import { databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
@@ -268,6 +269,18 @@ const announce = async (args: {
   });
 };
 
+/** Each wait holds a connection, and enough of them would leave a stop none. */
+const STREAM_WAIT = '250ms';
+const RETRY_AFTER_MS = 50;
+
+const busy = (): DomainError => {
+  return new DomainError(
+    'OBSERVATION_BUSY',
+    'Another observation of the stream is being recorded.',
+    { retry_after_ms: RETRY_AFTER_MS }
+  );
+};
+
 type Recorded = { observation: MappedObservation; created: boolean };
 
 const attempt = (args: Write): Promise<Recorded> => {
@@ -298,7 +311,7 @@ const attempt = (args: Write): Promise<Recorded> => {
     );
     return { observation: mapObservation(row), created: true };
   };
-  return writeInProject({ ...args, write });
+  return writeInProject({ ...args, lockWait: STREAM_WAIT, write });
 };
 
 export const recordObservation = async (args: Write): Promise<Recorded> => {
@@ -306,6 +319,7 @@ export const recordObservation = async (args: Write): Promise<Recorded> => {
   try {
     return await attempt(args);
   } catch (error) {
+    if (isLockNotAvailable(error)) throw busy();
     // The key was taken meanwhile in another stream, which this one never locks.
     if (!isUniqueViolationOf({ error, index: IDEMPOTENCY_INDEX })) throw error;
     return attempt(args);

@@ -24,6 +24,8 @@ export const SUPERVISION_RESOLUTIONS: Record<string, string> = {
     'Read the supervision with {{GET /supervisions/{supervision_id}}}, decide again, and send a new event with its `generation`.',
   SUPERVISION_SUBJECT_TAKEN:
     'Find the open one with {{GET /supervisions}} by `kind` and `subject`, and use it or close it first.',
+  OBSERVATION_BUSY:
+    'Wait `meta.retry_after_ms`, then send the same observation again.',
   OBSERVATION_FUTURE:
     'Check the clock of whatever measured it. Never replace `observed_at` with the time of sending: the age of a reading counts from when it was measured.',
   OBSERVATION_OUT_OF_ORDER:

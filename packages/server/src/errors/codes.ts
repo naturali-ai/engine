@@ -1215,6 +1215,11 @@ export const ERROR_CODES = {
     description:
       'The observation says it was measured more than 5 seconds after the clock of the server, which `meta.now` gives. Nothing was recorded.',
   },
+  OBSERVATION_BUSY: {
+    httpStatus: 409,
+    description:
+      'Other observations of the same observer, `subject` and `name` are being written, and this one waited too long. Nothing was recorded. `meta.retry_after_ms` says when to send it again.',
+  },
   OBSERVATION_OUT_OF_ORDER: {
     httpStatus: 409,
     description:
