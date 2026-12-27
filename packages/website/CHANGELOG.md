@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.210.1](https://github.com/naturali-ai/engine/compare/v0.210.0...v0.210.1) (2026-12-27)
+
+### Bug Fixes
+
+* **server:** an action stop holds from its commit ([#2863](https://github.com/naturali-ai/engine/issues/2863)) ([7d5fb33](https://github.com/naturali-ai/engine/commit/7d5fb33abab0d090fe1fa9e9e69318f1e03f86be))
+* **server:** the storage metering counts supervisions and observations ([#2861](https://github.com/naturali-ai/engine/issues/2861)) ([3d978ff](https://github.com/naturali-ai/engine/commit/3d978ff9975e83f313bef19167ee634f08d20e2f))
+* **website:** curl examples use NATURALI_ENGINE_BASE_URL on every docs page ([#2870](https://github.com/naturali-ai/engine/issues/2870)) ([fe4d384](https://github.com/naturali-ai/engine/commit/fe4d384236013943fd7a105a9fa02877615f7f2a))
+
 # [0.210.0](https://github.com/naturali-ai/engine/compare/v0.209.2...v0.210.0) (2026-12-27)
 
 ### Bug Fixes

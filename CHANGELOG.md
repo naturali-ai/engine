@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.210.1](https://github.com/naturali-ai/engine/compare/v0.210.0...v0.210.1) (2026-12-27)
+
+### Bug Fixes
+
+* **server:** an action stop holds from its commit ([#2863](https://github.com/naturali-ai/engine/issues/2863)) ([7d5fb33](https://github.com/naturali-ai/engine/commit/7d5fb33abab0d090fe1fa9e9e69318f1e03f86be))
+* **server:** queue items never run out of ids ([#2862](https://github.com/naturali-ai/engine/issues/2862)) ([ae81d43](https://github.com/naturali-ai/engine/commit/ae81d43b81860c984c24f44d7314238689dba24b))
+* **server:** the storage metering counts supervisions and observations ([#2861](https://github.com/naturali-ai/engine/issues/2861)) ([3d978ff](https://github.com/naturali-ai/engine/commit/3d978ff9975e83f313bef19167ee634f08d20e2f))
+* **website:** curl examples use NATURALI_ENGINE_BASE_URL on every docs page ([#2870](https://github.com/naturali-ai/engine/issues/2870)) ([fe4d384](https://github.com/naturali-ai/engine/commit/fe4d384236013943fd7a105a9fa02877615f7f2a))
+
 # [0.210.0](https://github.com/naturali-ai/engine/compare/v0.209.2...v0.210.0) (2026-12-27)
 
 * fix(sdk)!: every schema type carries every property the spec declares (#2859) ([76f5365](https://github.com/naturali-ai/engine/commit/76f53657751a799e2e1212e11bd4c9e928b33be9)), references [#2859](https://github.com/naturali-ai/engine/issues/2859)
