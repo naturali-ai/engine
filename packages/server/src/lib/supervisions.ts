@@ -8,6 +8,7 @@ import { type Page, paginatedList } from './pagination';
 import { type ProjectScope, projectScopeWhere } from './projectScope';
 import { rowSrn } from './srnNames';
 import { IS_DUE } from './supervisionDue';
+import { HELD_BY } from './supervisionHolds';
 
 const log = createDebug('naturali-engine:supervisions');
 
@@ -30,29 +31,6 @@ const includes = (args: { withContent: boolean }) => {
  */
 const IS_IN_TIME = `("Supervision"."action_until" IS NOT NULL
   AND "Supervision"."action_until" > statement_timestamp())`;
-
-/**
- * The project has no stop that the decision of the last action did not see.
- * Counted, so no clock says which came first.
- */
-const IS_UNSTOPPED = `((
-    SELECT count(*) FROM action_stops stop
-     WHERE stop.project_id = "Supervision"."project_id"
-  ) = (
-    SELECT stops_seen FROM supervision_records
-     WHERE supervision_id = "Supervision"."id"
-       AND generation = "Supervision"."last_action_generation"))`;
-
-/**
- * What keeps the last action from being done, or null. The stop is said before
- * the pause: no resume ends it.
- */
-const HELD_BY = `(CASE
-  WHEN ${IS_UNSTOPPED} IS NOT TRUE THEN 'stopped'
-  WHEN EXISTS (
-    SELECT FROM projects paused
-     WHERE paused.id = "Supervision"."project_id"
-       AND paused.paused_at IS NOT NULL) THEN 'paused' END)`;
 
 const IS_PENDING = `(${IS_IN_TIME} AND ${HELD_BY} IS NULL)`;
 const IS_SUSPENDED = `(${IS_IN_TIME} AND ${HELD_BY} IS NOT NULL)`;

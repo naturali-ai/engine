@@ -5,12 +5,10 @@ import {
   CanonicalJsonError,
   type Sender,
 } from '@naturali/control';
-import { Op } from '@ttoss/postgresdb';
 import createDebug from 'debug';
 
 import { db } from '../db';
 import { DomainError, notFound } from '../errors';
-import { tryShareForTransaction } from './advisoryLocks';
 import { DATABASE_NOW, databaseNow } from './databaseTime';
 import type { Transaction } from './dbTransaction';
 import { emitResourceEvent } from './eventBus';
@@ -22,9 +20,8 @@ import { rowSrn } from './srnNames';
 import { isUniqueViolationOf } from './uniqueViolation';
 
 /**
- * What holds the actions of a project: its stops and its pause, each from its
- * commit. A decision reads them under the shared lock, and whoever stopped or
- * paused then takes the exclusive one, so none acts after it answers.
+ * The stops of a project: each made, released once, and announced. What they
+ * hold is said in `supervisionHolds.ts`.
  */
 
 const log = createDebug('naturali-engine:supervisions');
@@ -218,53 +215,4 @@ export const releaseStop = async (args: {
     },
   });
   return getActionStop({ id });
-};
-
-/** What holds, if anything, and how many stops the project ever had. */
-export type Hold = { stop: { id: string } | null; stops: number };
-
-/**
- * What holds actions as the transaction sees it: a stop, or the pause. Counted
- * first: one made between the two reads holds, or ends what is decided.
- */
-export const activeStop = async (args: {
-  projectId: number;
-  transaction: Transaction;
-}): Promise<Hold> => {
-  const { projectId, transaction } = args;
-  const stops = await db.ActionStop.count({
-    where: { projectId },
-    transaction,
-  });
-  const row = await db.ActionStop.findOne({
-    where: { projectId, releasedAt: null },
-    order: [['id', 'ASC']],
-    transaction,
-  });
-  if (row) return { stop: { id: row.publicId }, stops };
-  const paused = await db.Project.findOne({
-    where: { id: projectId, pausedAt: { [Op.ne]: null } },
-    attributes: ['publicId'],
-    transaction,
-  });
-  return { stop: paused && { id: paused.publicId }, stops };
-};
-
-/**
- * What holds, read where whoever stops or pauses waits for the transaction to
- * end. False at once while one waits: who decides never does.
- */
-export const readStop = async (args: {
-  projectId: number;
-  transaction: Transaction;
-}): Promise<Hold | false> => {
-  const { projectId, transaction } = args;
-  const held = await tryShareForTransaction({
-    sequelize: db.sequelize,
-    transaction,
-    namespace: 'actionStop',
-    id: projectId,
-  });
-  if (!held) return false;
-  return activeStop({ projectId, transaction });
 };
